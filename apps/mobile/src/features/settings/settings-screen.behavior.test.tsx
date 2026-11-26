@@ -193,7 +193,6 @@ const expoUiMockState = vi.hoisted(() => ({
     values?: string[];
     selectedIndex?: number;
     style?: unknown;
-    onValueChange?: (value: string) => void;
   }[],
   checkboxProps: [] as {
     disabled?: boolean;
@@ -280,6 +279,7 @@ const flushMicrotasks = async () => {
 
 vi.mock("expo-router", () => ({
   useIsFocused: () => true,
+  useNavigation: () => ({ isFocused: () => true }),
   usePathname: () => "/settings",
   useFocusEffect: (callback: () => void | (() => void)) => {
     focusEffects.callbacks.push(callback);
@@ -721,29 +721,32 @@ vi.mock("@expo/ui/community/segmented-control", async () => {
   const { Text, View } = await import("react-native");
 
   const SegmentedControl = ({
-    onValueChange,
+    onChange,
     selectedIndex,
     style,
     values,
   }: {
-    onValueChange?: (value: string) => void;
+    onChange?: (event: {
+      nativeEvent: { selectedSegmentIndex: number };
+    }) => void;
     selectedIndex?: number;
     style?: unknown;
     values?: string[];
   }) => {
     expoUiMockState.segmentedControlProps.push({
-      onValueChange,
       selectedIndex,
       style,
       values,
     });
     return (
       <View>
-        {values?.map((value) => (
+        {values?.map((value, selectedSegmentIndex) => (
           <Text
             accessibilityRole="button"
             key={value}
-            onPress={() => onValueChange?.(value)}
+            onPress={() =>
+              onChange?.({ nativeEvent: { selectedSegmentIndex } })
+            }
           >
             {value}
           </Text>
@@ -1176,6 +1179,7 @@ import SettingsScreen, {
   PodcastSettingsScreen,
   WordbooksSettingsScreen,
 } from "./SettingsScreens";
+import ChangePasswordScreen from "./ChangePasswordScreen";
 import AboutSettingsScreen from "../../../app/settings/about";
 
 function deferred<T>() {
@@ -2259,15 +2263,16 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("Appearance")).toBeTruthy();
     });
 
-    fireEvent.press(screen.getByText("System"));
+    const selector = within(screen.getByTestId("settings-theme-control"));
+    expect(
+      selector.getByRole("button", { name: "Light", selected: true }),
+    ).toBeTruthy();
+    fireEvent.press(
+      selector.getByRole("button", { name: "System", selected: false }),
+    );
 
     expect(settingsMocks.setTheme).toHaveBeenCalledWith("system");
     expect(storeMockState.settings.theme).toBe("system");
-    expect(
-      expoUiMockState.segmentedControlProps.find((props) =>
-        props.values?.includes("System"),
-      )?.values,
-    ).toEqual(["System", "Light", "Dark"]);
   });
 
   it("updates the app language preference", async () => {
@@ -2774,9 +2779,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getByText("Account Actions")).toBeTruthy();
     expect(screen.queryByText("Account security")).toBeNull();
     const addAccount = screen.getByRole("button", { name: "Add Account" });
-    expect(screen.getByTestId("forward-chevron")).toBe(
-      within(addAccount).getByTestId("forward-chevron"),
-    );
+    expect(within(addAccount).getByTestId("forward-chevron")).toBeTruthy();
     expect(
       StyleSheet.flatten(
         screen.getByLabelText("Remove second@test.com from this device").props
@@ -2888,7 +2891,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(settingsMocks.replace).not.toHaveBeenCalled();
   });
 
-  it("shows password validation inside the password form", async () => {
+  it("opens the separate Change Password screen from Account", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -2896,22 +2899,36 @@ describe("SettingsScreen saved accounts", () => {
       accounts: [],
       tokensByAccountId: {},
     });
-
     renderWithProviders(<AccountSettingsScreen />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Change Password")).toBeTruthy();
-    });
+    fireEvent.press(await screen.findByText("Change Password"));
 
-    fireEvent.press(screen.getByText("Change Password"));
+    expect(settingsMocks.push).toHaveBeenCalledWith(
+      "/settings/change-password",
+    );
+    expect(screen.queryByLabelText("New Password")).toBeNull();
+  });
 
-    expect(screen.getByText("Current Password")).toBeTruthy();
-    expect(screen.getByText("New Password")).toBeTruthy();
+  it("validates the two secure password fields before submitting", async () => {
+    renderWithProviders(<ChangePasswordScreen />);
+    const currentPassword = screen.getByLabelText("Current Password");
+    const newPassword = screen.getByLabelText("New Password");
+    expect(currentPassword.props.secureTextEntry).toBe(true);
+    expect(newPassword.props.secureTextEntry).toBe(true);
 
     fireEvent.press(screen.getByText("Update"));
-
-    expect(screen.getByTestId("password-form-error").props.children).toBe(
+    expect(screen.getByRole("alert").props.children).toBe(
       "Enter both current and new password.",
+    );
+    expect(settingsMocks.changePassword).not.toHaveBeenCalled();
+
+    fireEvent.changeText(currentPassword, "FixturePrevious");
+    fireEvent.changeText(newPassword, "FixtureReplacement");
+    fireEvent.press(screen.getByText("Update"));
+    await waitFor(() => expect(settingsMocks.back).toHaveBeenCalledTimes(1));
+    expect(settingsMocks.changePassword).toHaveBeenCalledExactlyOnceWith(
+      "FixturePrevious",
+      "FixtureReplacement",
     );
   });
 

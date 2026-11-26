@@ -147,7 +147,6 @@ import {
   type ExpoSettingsPickerOption,
   ExpoSettingsSwitch,
   SettingsActionButton,
-  SettingsPasswordDialog,
   SettingsTextField,
 } from "./ExpoSettingsControls";
 import {
@@ -388,6 +387,7 @@ const Item = memo(function SettingsItem({
   segmentedValue,
   segmentedOptions,
   onSegmentedChange,
+  syncSelectionWithTheme,
   testID,
   controlTestID,
 }: any) {
@@ -412,6 +412,7 @@ const Item = memo(function SettingsItem({
           <ExpoSettingsSegmentedControl
             onValueChange={onSegmentedChange}
             options={segmentedOptions}
+            syncSelectionWithTheme={syncSelectionWithTheme}
             testID={controlTestID}
             value={segmentedValue}
           />
@@ -678,7 +679,7 @@ function SettingsScreen({
   screen?: SettingsRouteScreen;
   backToPrevious?: boolean;
 }) {
-  const { formatMessage, formatter, t } = useI18n();
+  const { formatter, t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const { bottom } = useSafeAreaInsets();
   const tabBarInset = backToPrevious
@@ -687,8 +688,8 @@ function SettingsScreen({
       ? getFloatingTabBarInset(bottom)
       : 0;
   const themedStyles = useThemedStyles(styles);
-  const { logout, user, sessionScope, changePassword, isLoading, refreshUser } =
-    useAuthStore();
+  const { logout, user, sessionScope, refreshUser } = useAuthStore();
+  const logoutPending = useRef(false);
   const reauthenticationEpisode = useReauthenticationEpisode();
   const {
     betaFeaturesEnabled,
@@ -888,14 +889,8 @@ function SettingsScreen({
     [resolveFailure],
   );
 
-  const [passwordFormVisible, setPasswordFormVisible] = useState(false);
   const avatarAttempt = useAvatarUploadAttempt();
   const avatarBusy = avatarAttempt.busy;
-  const [oldPassword, setOldPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [passwordError, setPasswordError] = useState<MessageDescriptor | null>(
-    null,
-  );
   const {
     data: wordbookRecords,
     availability: wordbooksAvailability,
@@ -1170,20 +1165,17 @@ function SettingsScreen({
       }
       if (showBusy && !info.available) {
         showNativeNotice({
-          message: describeMessage(
-            "settings:podcast.cache.controlsUnavailable",
-          ),
+          message: describeMessage("settings:podcast.cache.unavailableTitle"),
           tone: "warning",
+          showIcon: false,
         });
       }
     } catch (error) {
       if (readId !== playbackCacheReadId.current) return;
-      const feedback = resolveFailure(
-        error,
-        "settings:podcast.cache.unavailableTitle",
-        "settings:podcast.cache.unavailableMessage",
-        "settings.podcast_cache.read",
-      );
+      reportMobileActionFailure(error, {
+        operation: "settings.podcast_cache.read",
+        severity: "warning",
+      });
       setPlaybackCacheInfo(
         (current) =>
           current ?? {
@@ -1194,8 +1186,9 @@ function SettingsScreen({
       );
       if (showBusy) {
         showNativeNotice({
-          message: feedback.messageDescriptor,
+          message: describeMessage("settings:podcast.cache.unavailableTitle"),
           tone: "warning",
+          showIcon: false,
         });
       }
     } finally {
@@ -1237,6 +1230,8 @@ function SettingsScreen({
   useEffect(() => cancelPendingScrollUnlock, [cancelPendingScrollUnlock]);
 
   const handleLogout = () => {
+    if (logoutPending.current) return;
+    logoutPending.current = true;
     const releaseLookup = holdNativeLookupProjection();
     detachActiveWordbookSnapshot();
     void (async () => {
@@ -1244,11 +1239,15 @@ function SettingsScreen({
         const { audiobookDownloadService } =
           await import("../../services/AudiobookDownloadService");
         await audiobookDownloadService.revokeOfflineAdmission();
+        // The root auth guard owns the signed-out transition.
         await logout();
-        await refreshAccounts();
-        router.replace("/auth/login");
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "settings.account.logout",
+        });
       } finally {
         releaseLookup();
+        logoutPending.current = false;
       }
     })();
   };
@@ -1319,44 +1318,6 @@ function SettingsScreen({
 
   const handleAddAccount = () => {
     router.push(mobileRoutes.authAddAccount() as never);
-  };
-
-  const closePasswordSheet = useCallback(() => {
-    setPasswordFormVisible(false);
-    setOldPassword("");
-    setNewPassword("");
-    setPasswordError(null);
-  }, []);
-
-  const handleChangePassword = async () => {
-    if (!oldPassword || !newPassword) {
-      setPasswordError(describeMessage("auth:account.password.bothRequired"));
-      return;
-    }
-
-    if (newPassword.length < 8) {
-      setPasswordError(describeMessage("auth:account.password.tooShort"));
-      return;
-    }
-
-    setPasswordError(null);
-    try {
-      await changePassword(oldPassword, newPassword);
-      closePasswordSheet();
-      showNativeNotice({
-        message: describeMessage("auth:account.password.updated"),
-        tone: "success",
-      });
-    } catch (error) {
-      setPasswordError(
-        resolveFailure(
-          error,
-          "settings:account.password.changedTitle",
-          "settings:account.password.changedMessage",
-          "settings.password.update",
-        ).messageDescriptor,
-      );
-    }
   };
 
   const toggleNotifications = async (value: boolean) => {
@@ -1843,11 +1804,7 @@ function SettingsScreen({
           <Item
             icon={Key}
             label={t("auth:account.actions.changePassword")}
-            onPress={() => {
-              setPasswordError(null);
-              setPasswordFormVisible(true);
-            }}
-            showChevron={false}
+            onPress={() => router.push(mobileRoutes.settingsChangePassword())}
           />
         )}
         {user?.email && activeAccount ? (
@@ -1944,6 +1901,8 @@ function SettingsScreen({
           segmentedValue={theme}
           segmentedOptions={themeOptions}
           onSegmentedChange={setTheme}
+          syncSelectionWithTheme
+          controlTestID="settings-theme-control"
         />
         <Item
           icon={FlaskConical}
@@ -2403,63 +2362,6 @@ function SettingsScreen({
       >
         {renderScreenContent()}
       </ScrollView>
-
-      <SettingsPasswordDialog
-        actions={
-          <>
-            <View className="flex-1">
-              <SettingsActionButton
-                label={t("common:actions.cancel")}
-                onPress={closePasswordSheet}
-                variant="secondary"
-              />
-            </View>
-            <View className="flex-1">
-              <SettingsActionButton
-                disabled={isLoading}
-                label={t("auth:account.password.update")}
-                loading={isLoading}
-                onPress={() => {
-                  void handleChangePassword();
-                }}
-                variant="primary"
-              />
-            </View>
-          </>
-        }
-        onDismiss={closePasswordSheet}
-        title={t("auth:account.actions.changePassword")}
-        visible={passwordFormVisible}
-      >
-        <SettingsTextField
-          label={t("settings:account.password.current")}
-          onChangeText={(value) => {
-            setOldPassword(value);
-            if (passwordError) setPasswordError(null);
-          }}
-          secureTextEntry
-          value={oldPassword}
-        />
-        <SettingsTextField
-          label={t("settings:account.password.new")}
-          onChangeText={(value) => {
-            setNewPassword(value);
-            if (passwordError) setPasswordError(null);
-          }}
-          secureTextEntry
-          value={newPassword}
-        />
-        {passwordError ? (
-          <Text
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            className="text-xs text-action-destructive-bg"
-            testID="password-form-error"
-          >
-            {formatMessage(passwordError)}
-          </Text>
-        ) : null}
-      </SettingsPasswordDialog>
     </MobileTabScreen>
   );
 }

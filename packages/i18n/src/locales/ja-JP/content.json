@@ -427,6 +427,8 @@
       "urlLabel": "RSS フィード URL",
       "preview": "フィードをプレビュー",
       "previewFailed": "このフィードをプレビューできませんでした。URL を確認して、もう一度お試しください。",
+      "previewFailedNotice": "フィードをプレビューできませんでした",
+      "subscribeFailedNotice": "オーディオブックを購読できませんでした",
       "subscribeFailed": "このオーディオブックを追加できませんでした。ライブラリは変更されていません。もう一度お試しください。",
       "chapterCount_one": "{{formattedCount}} 章",
       "chapterCount_other": "{{formattedCount}} 章",

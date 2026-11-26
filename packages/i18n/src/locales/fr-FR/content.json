@@ -433,6 +433,8 @@
       "urlLabel": "URL du flux RSS",
       "preview": "Prévisualiser le flux",
       "previewFailed": "Impossible de prévisualiser ce flux. Vérifiez l’URL et réessayez.",
+      "previewFailedNotice": "Aperçu du flux indisponible",
+      "subscribeFailedNotice": "Impossible de s’abonner au livre audio",
       "subscribeFailed": "Impossible d’ajouter ce livre audio. Votre bibliothèque n’a pas été modifiée. Réessayez.",
       "chapterCount_one": "{{formattedCount}} chapitre",
       "chapterCount_many": "{{formattedCount}} chapitres",

@@ -442,6 +442,8 @@
       "urlLabel": "رابط موجز RSS",
       "preview": "معاينة الموجز",
       "previewFailed": "تعذرت معاينة هذا الموجز. تحقق من الرابط وحاول مرة أخرى.",
+      "previewFailedNotice": "تعذرت معاينة موجز RSS",
+      "subscribeFailedNotice": "تعذر الاشتراك في الكتاب الصوتي",
       "subscribeFailed": "تعذرت إضافة هذا الكتاب الصوتي. لم تتغير مكتبتك. حاول مرة أخرى.",
       "chapterCount_zero": "{{formattedCount}} فصل",
       "chapterCount_one": "{{formattedCount}} فصل",

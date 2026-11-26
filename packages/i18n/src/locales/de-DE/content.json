@@ -430,6 +430,8 @@
       "urlLabel": "RSS-Feed-URL",
       "preview": "Feed ansehen",
       "previewFailed": "Dieser Feed konnte nicht angezeigt werden. Prüfe die URL und versuche es erneut.",
+      "previewFailedNotice": "Feed-Vorschau nicht verfügbar",
+      "subscribeFailedNotice": "Hörbuch konnte nicht abonniert werden",
       "subscribeFailed": "Dieses Hörbuch konnte nicht hinzugefügt werden. Deine Bibliothek wurde nicht geändert. Versuche es erneut.",
       "chapterCount_one": "{{formattedCount}} Kapitel",
       "chapterCount_other": "{{formattedCount}} Kapitel",

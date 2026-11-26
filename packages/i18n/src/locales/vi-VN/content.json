@@ -427,6 +427,8 @@
       "urlLabel": "URL nguồn cấp RSS",
       "preview": "Xem trước nguồn cấp",
       "previewFailed": "Không thể xem trước nguồn cấp này. Hãy kiểm tra URL rồi thử lại.",
+      "previewFailedNotice": "Không thể xem trước nguồn cấp",
+      "subscribeFailedNotice": "Không thể đăng ký sách nói",
       "subscribeFailed": "Không thể thêm sách nói này. Thư viện của bạn không thay đổi. Hãy thử lại.",
       "chapterCount_one": "{{formattedCount}} chương",
       "chapterCount_other": "{{formattedCount}} chương",

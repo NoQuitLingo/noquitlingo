@@ -436,6 +436,8 @@
       "urlLabel": "URL RSS-ленты",
       "preview": "Предпросмотр ленты",
       "previewFailed": "Не удалось просмотреть эту ленту. Проверьте URL и повторите попытку.",
+      "previewFailedNotice": "Не удалось открыть предпросмотр ленты",
+      "subscribeFailedNotice": "Не удалось подписаться на аудиокнигу",
       "subscribeFailed": "Не удалось добавить эту аудиокнигу. Ваша библиотека не изменилась. Повторите попытку.",
       "chapterCount_one": "{{formattedCount}} глава",
       "chapterCount_few": "{{formattedCount}} главы",

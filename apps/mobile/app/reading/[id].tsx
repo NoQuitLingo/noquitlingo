@@ -792,6 +792,12 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     active: isReaderFocused && wordWiseForeground && !isContentReviewMode,
     paused:
       isReaderScrolling || shouldSuppressAnchorReportForRestore(restorePhase),
+    onFailure: () => {
+      showNativeNotice({
+        message: t("reading:wordWise.failed"),
+        tone: "warning",
+      });
+    },
     onUsageDenied: (error, automatic) => {
       const reason = formatMessage(
         getActionFailureFeedback(error).messageDescriptor,

@@ -435,8 +435,8 @@ describe("usePodcastIntensiveListeningAction", () => {
 
     expect(mocks.showNativeNotice).toHaveBeenCalledTimes(1);
     expect(mocks.showNativeNotice).toHaveBeenCalledWith({
-      title: { id: "errors:transcription.unavailableTitle" },
-      message: { id: "errors:transcription.unavailableMessage" },
+      message: { id: "errors:transcription.unavailableTitle" },
+      showIcon: false,
       tone: "warning",
       dedupeKey: "podcast-transcription-failed:42:start",
     });
@@ -488,8 +488,8 @@ describe("usePodcastIntensiveListeningAction", () => {
 
     await waitFor(() => {
       expect(mocks.showNativeNotice).toHaveBeenCalledWith({
-        title: { id: "errors:transcription.unavailableTitle" },
-        message: { id: "errors:transcription.unavailableMessage" },
+        message: { id: "errors:transcription.unavailableTitle" },
+        showIcon: false,
         tone: "warning",
         dedupeKey: "podcast-transcription-failed:42:job-42",
       });

@@ -433,6 +433,8 @@
       "urlLabel": "URL del feed RSS",
       "preview": "Previsualizar feed",
       "previewFailed": "No pudimos previsualizar este feed. Revisa la URL e inténtalo de nuevo.",
+      "previewFailedNotice": "No se pudo previsualizar el canal RSS",
+      "subscribeFailedNotice": "No se pudo seguir el audiolibro",
       "subscribeFailed": "No pudimos agregar este audiolibro. Tu biblioteca no cambió. Inténtalo de nuevo.",
       "chapterCount_one": "{{formattedCount}} capítulo",
       "chapterCount_many": "{{formattedCount}} capítulos",

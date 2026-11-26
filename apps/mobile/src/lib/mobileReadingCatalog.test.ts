@@ -6,6 +6,8 @@ import {
   epubStudyCatalogResource,
 } from "@lumoralingo/shared/client-cache";
 import {
+  audiobookShelfLocalResource,
+  comicShelfLocalResource,
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
   snapshotLocalResource,
@@ -28,7 +30,7 @@ vi.mock("../i18n/mobileI18n", () => ({
 }));
 import {
   getMobileReadingCatalog,
-  markMobileBooksForRefresh,
+  markMobileUploadShelvesForRefresh,
 } from "./mobileReadingCatalog";
 
 afterEach(() => {
@@ -124,19 +126,60 @@ it("reacquires cached Books reads after an import while the shelf is unmounted",
   await loadShelf();
   request.mockClear();
 
-  markMobileBooksForRefresh(
+  markMobileUploadShelvesForRefresh(
     createCacheScope("https://mobile.test", "account-b"),
+    new Set(["reading"]),
   );
   await loadShelf();
   expect(request).not.toHaveBeenCalled();
 
-  markMobileBooksForRefresh(scope);
+  markMobileUploadShelvesForRefresh(scope, new Set(["reading"]));
   await loadShelf();
   expect(request).toHaveBeenCalledTimes(2);
   expect(request).toHaveBeenCalledWith(
     expect.stringContaining("source_id=builtin%3Areading%3Alocal"),
     expect.any(Object),
   );
+});
+
+it("does not join the pre-upload acquisition when returning to a dedicated shelf", async () => {
+  const scope = createCacheScope("https://mobile.test", "account-a");
+  cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope(scope);
+  fixture = await createMobileLocalFixture(cache);
+  const { runtime } = fixture;
+  runtime.setAvailable(true);
+  const audio = audiobookShelfLocalResource(request);
+  const comic = comicShelfLocalResource(request);
+  let release!: (response: Response) => void;
+  const held = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const emptyAudio = () =>
+    Response.json({ items: [], total: 0, limit: 50, offset: 0 });
+  const imported = {
+    id: "comic-book",
+    source_id: "comic:comic-book:0",
+    title: "New Panels",
+    format: "cbz",
+    page_count: 2,
+    metadata: {},
+  };
+  request.mockImplementationOnce(() => held);
+  const beforeUpload = runtime.synchronize(comic);
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  request.mockImplementationOnce(async () => emptyAudio());
+  await runtime.synchronize(audio);
+
+  request.mockResolvedValueOnce(Response.json({ items: [imported] }));
+  markMobileUploadShelvesForRefresh(scope, new Set(["comic"]));
+  const revisit = runtime.synchronize(comic);
+  release(Response.json({ items: [] }));
+  await Promise.all([beforeUpload, revisit, runtime.synchronize(audio)]);
+
+  const context = await runtime.context();
+  expect((await comic.read(context)).data?.items).toEqual([imported]);
+  expect(request).toHaveBeenCalledTimes(3);
 });
 
 it("does not admit another account's saved catalog", async () => {

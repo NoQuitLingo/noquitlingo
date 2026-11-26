@@ -25,7 +25,7 @@ import {
   getPodcastTranscriptAction,
   getPodcastTranscriptStartRequirement,
 } from "./transcriptionAction";
-import { getPodcastTranscriptionFailureFeedback } from "./podcastTranscriptionFeedback";
+import { getPodcastTranscriptionFailureNotice } from "./podcastTranscriptionFeedback";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 
 type TranscriptStatusByEpisodeId = Record<number, string>;
@@ -258,7 +258,7 @@ export function usePodcastIntensiveListeningAction({
                     }
                   : job?.error_code === "podcast.transcription.retry.later"
                     ? { message: describeMessage("errors:service.message") }
-                    : getPodcastTranscriptionFailureFeedback(job)),
+                    : getPodcastTranscriptionFailureNotice(job)),
                 tone: "warning",
                 dedupeKey: `podcast-transcription-failed:${episodeId}:${job?.id || "current"}`,
               });
@@ -392,7 +392,7 @@ export function usePodcastIntensiveListeningAction({
               operation: "podcast.transcription.resolve_action",
             });
             showNativeNotice({
-              ...getPodcastTranscriptionFailureFeedback(statusError),
+              ...getPodcastTranscriptionFailureNotice(statusError),
               tone: "warning",
               dedupeKey: `podcast-transcription-status:${actionEpisodeId}`,
             });
@@ -462,6 +462,7 @@ export function usePodcastIntensiveListeningAction({
               message: describeMessage(
                 "podcast:transcription.downloadInProgressMessage",
               ),
+              showIcon: false,
               tone: "info",
             });
             return;
@@ -556,7 +557,7 @@ export function usePodcastIntensiveListeningAction({
           });
           if (isSurfaceCurrent()) {
             showNativeNotice({
-              ...getPodcastTranscriptionFailureFeedback(response),
+              ...getPodcastTranscriptionFailureNotice(response),
               tone: "warning",
               dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:${response.job_id || "start"}`,
             });
@@ -587,7 +588,7 @@ export function usePodcastIntensiveListeningAction({
           operation: "podcast.transcription.start",
         });
         showNativeNotice({
-          ...getPodcastTranscriptionFailureFeedback(error),
+          ...getPodcastTranscriptionFailureNotice(error),
           tone: "warning",
           dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:start`,
         });

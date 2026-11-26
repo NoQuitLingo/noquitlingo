@@ -29,11 +29,7 @@ import {
 } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
-import {
-  colorTokensByTheme,
-  rgbaToken,
-  shadowTokensByTheme,
-} from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
 const activityProbe = createCurrentActivityTestProbe();
@@ -596,7 +592,7 @@ describe("ComicReaderScreen OCR", () => {
     ).toBe(false);
   });
 
-  it("keeps the visual reader canvas and loading overlay on exact generated tokens", async () => {
+  it("keeps the light visual reader canvas and loading overlay on the reading palette", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
@@ -615,16 +611,16 @@ describe("ComicReaderScreen OCR", () => {
     ) as Record<string, unknown>;
 
     expect(rootStyle.backgroundColor).toBe(
-      colorTokensByTheme.light.surface.mediaCanvas,
+      colorTokensByTheme.light.surface.canvas,
     );
     expect(canvasStyle.backgroundColor).toBe(
-      colorTokensByTheme.light.surface.mediaCanvas,
+      colorTokensByTheme.light.surface.canvas,
     );
     expect(backdropStyle.backgroundColor).toBe(
-      colorTokensByTheme.light.surface.mediaCanvas,
+      colorTokensByTheme.light.surface.canvas,
     );
-    expect(loadingCardStyle).toMatchObject(
-      shadowTokensByTheme.light.mediaOverlay,
+    expect(loadingCardStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.card,
     );
 
     await act(async () => {

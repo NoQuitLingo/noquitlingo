@@ -43,6 +43,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputProps,
 } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
@@ -87,6 +88,7 @@ type ExpoSettingsPickerProps<T extends PickerValue> = {
 type ExpoSettingsSegmentedControlProps<T extends string> = {
   value: T;
   options: ExpoSettingsPickerOption<T>[];
+  syncSelectionWithTheme?: boolean;
   onValueChange: (value: T) => void;
   enabled?: boolean;
   testID?: string;
@@ -117,6 +119,8 @@ type SettingsActionButtonProps = {
 };
 
 type SettingsTextFieldProps = {
+  autoComplete?: TextInputProps["autoComplete"];
+  editable?: boolean;
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
   autoCorrect?: boolean;
   label: string;
@@ -263,7 +267,7 @@ const getActionButtonLabelStyle = (
 };
 
 const styles = createThemedStyles(({ colors }) => ({
-  segmentedAndroid: {
+  segmentedThemed: {
     alignSelf: "stretch",
     borderColor: colors.border.default,
     borderRadius: 999,
@@ -273,27 +277,27 @@ const styles = createThemedStyles(({ colors }) => ({
     overflow: "hidden",
     width: "100%",
   },
-  segmentedAndroidOption: {
+  segmentedThemedOption: {
     alignItems: "center",
     flex: 1,
     justifyContent: "center",
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  segmentedAndroidOptionSelected: {
+  segmentedThemedOptionSelected: {
     backgroundColor: colors.action.primaryBg,
   },
-  segmentedAndroidSeparator: {
+  segmentedThemedSeparator: {
     borderStartColor: colors.border.default,
     borderStartWidth: 1,
   },
-  segmentedAndroidText: {
+  segmentedThemedText: {
     color: colors.text.secondary,
     fontSize: 13,
     fontWeight: "600",
     textAlign: "center",
   },
-  segmentedAndroidTextSelected: {
+  segmentedThemedTextSelected: {
     color: colors.action.primaryFg,
   },
   settingsCheckboxShell: {
@@ -417,6 +421,7 @@ export function ExpoSettingsSwitch({
   disabled,
   testID,
 }: ExpoSettingsSwitchProps) {
+  const { colorScheme } = useMobileTheme();
   const { settingsSwitchColors, settingsTintModifiers } = useThemedValue(
     nativeControlValuesByTheme,
   );
@@ -438,7 +443,12 @@ export function ExpoSettingsSwitch({
   }
 
   return (
-    <Host ignoreSafeArea="all" matchContents style={switchHostStyle}>
+    <Host
+      colorScheme={colorScheme}
+      ignoreSafeArea="all"
+      matchContents
+      style={switchHostStyle}
+    >
       <ExpoSwitch
         disabled={disabled}
         label={label}
@@ -460,7 +470,7 @@ export function ExpoSettingsPicker<T extends PickerValue>({
   enabled = true,
   testID,
 }: ExpoSettingsPickerProps<T>) {
-  const { colors } = useMobileTheme();
+  const { colors, colorScheme } = useMobileTheme();
   const {
     pickerItemStyle,
     pickerStyle,
@@ -547,6 +557,7 @@ export function ExpoSettingsPicker<T extends PickerValue>({
   if (Platform.OS === "ios") {
     return (
       <Host
+        colorScheme={colorScheme}
         ignoreSafeArea="all"
         matchContents={{ vertical: true }}
         style={[pickerHostStyle, pickerStyle]}
@@ -622,37 +633,39 @@ export function ExpoSettingsSegmentedControl<T extends string>({
   options,
   onValueChange,
   enabled = true,
+  syncSelectionWithTheme = false,
   testID,
 }: ExpoSettingsSegmentedControlProps<T>) {
+  const { colorScheme } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const values = options.map((option) => option.label);
-  const selectedIndex = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
 
-  if (Platform.OS === "android") {
+  // SwiftUI selects a segment before React receives its event. For Appearance,
+  // commit the selected segment in the same React render as the new palette.
+  if (Platform.OS === "android" || syncSelectionWithTheme) {
     return (
-      <View style={themedStyles.segmentedAndroid} testID={testID}>
+      <View style={themedStyles.segmentedThemed} testID={testID}>
         {options.map((option, index) => {
           const isSelected = option.value === value;
           return (
             <Pressable
+              accessible
+              accessibilityLabel={option.label}
               accessibilityRole="button"
+              accessibilityState={{ disabled: !enabled, selected: isSelected }}
               disabled={!enabled}
               key={option.value}
               onPress={() => onValueChange(option.value)}
               style={[
-                themedStyles.segmentedAndroidOption,
-                index > 0 ? themedStyles.segmentedAndroidSeparator : null,
-                isSelected ? themedStyles.segmentedAndroidOptionSelected : null,
+                themedStyles.segmentedThemedOption,
+                index > 0 ? themedStyles.segmentedThemedSeparator : null,
+                isSelected ? themedStyles.segmentedThemedOptionSelected : null,
               ]}
             >
               <Text
                 numberOfLines={1}
                 style={[
-                  themedStyles.segmentedAndroidText,
-                  isSelected ? themedStyles.segmentedAndroidTextSelected : null,
+                  themedStyles.segmentedThemedText,
+                  isSelected ? themedStyles.segmentedThemedTextSelected : null,
                 ]}
               >
                 {option.label}
@@ -666,15 +679,19 @@ export function ExpoSettingsSegmentedControl<T extends string>({
 
   return (
     <SegmentedControl
+      appearance={colorScheme}
       enabled={enabled}
-      onValueChange={(label) => {
-        const option = options.find((item) => item.label === label);
+      onChange={({ nativeEvent }) => {
+        const option = options[nativeEvent.selectedSegmentIndex];
         if (option) onValueChange(option.value);
       }}
-      selectedIndex={selectedIndex}
+      selectedIndex={Math.max(
+        0,
+        options.findIndex((option) => option.value === value),
+      )}
       style={segmentedControlStyle}
       testID={testID}
-      values={values}
+      values={options.map((option) => option.label)}
     />
   );
 }
@@ -686,6 +703,7 @@ export function ExpoSettingsCheckbox({
   disabled,
   testID,
 }: ExpoSettingsCheckboxProps) {
+  const { colorScheme } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { settingsCheckboxColors, settingsTintModifiers } = useThemedValue(
     nativeControlValuesByTheme,
@@ -712,7 +730,12 @@ export function ExpoSettingsCheckbox({
   }
 
   return (
-    <Host ignoreSafeArea="all" matchContents style={iosCheckboxHostStyle}>
+    <Host
+      colorScheme={colorScheme}
+      ignoreSafeArea="all"
+      matchContents
+      style={iosCheckboxHostStyle}
+    >
       <ExpoCheckbox
         disabled={disabled}
         modifiers={[
@@ -795,6 +818,8 @@ export function SettingsActionButton({
 }
 
 export function SettingsTextField({
+  autoComplete,
+  editable,
   autoCapitalize = "none",
   autoCorrect = false,
   label,
@@ -812,7 +837,9 @@ export function SettingsTextField({
       <TextInput
         accessibilityLabel={label}
         autoCapitalize={autoCapitalize}
+        autoComplete={autoComplete}
         autoCorrect={autoCorrect}
+        editable={editable}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.text.muted}

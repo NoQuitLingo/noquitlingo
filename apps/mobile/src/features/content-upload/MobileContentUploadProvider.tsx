@@ -36,7 +36,7 @@ import {
   type MobileContentUploadAsset,
   type MobileContentUploadSource,
 } from "../../lib/contentUploads";
-import { markMobileBooksForRefresh } from "../../lib/mobileReadingCatalog";
+import { markMobileUploadShelvesForRefresh } from "../../lib/mobileReadingCatalog";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import {
@@ -100,7 +100,7 @@ export function MobileContentUploadProvider({
   }, [scopeKey]);
   const currentOwnerRef = useRef<typeof owner | null>(null);
   const batchOwnerRef = useRef<typeof owner | null>(null);
-  const batchHasReadyBook = useRef(false);
+  const batchReadyKinds = useRef(new Set<ContentUploadKind>());
   const feedbackOwnerRef = useRef<typeof owner | null>(null);
   const pickerRef = useRef<object | null>(null);
   const pickerPolicy = useMemo(() => ({ comicsEnabled }), [comicsEnabled]);
@@ -121,12 +121,11 @@ export function MobileContentUploadProvider({
           const upload = await executor(source, options);
           if (
             upload.status === "ready" &&
-            upload.content_kind === "reading" &&
             !options.signal?.aborted &&
             currentOwnerRef.current === runOwner &&
             runOwner?.isCurrent()
           ) {
-            batchHasReadyBook.current = true;
+            batchReadyKinds.current.add(upload.content_kind);
           }
           return upload;
         },
@@ -136,9 +135,9 @@ export function MobileContentUploadProvider({
           onBatchSettled: ({ readyCount, failedCount }) => {
             const completedOwner = batchOwnerRef.current;
             const feedbackOwner = feedbackOwnerRef.current;
-            const hasReadyBook = batchHasReadyBook.current;
+            const readyKinds = batchReadyKinds.current;
             batchOwnerRef.current = null;
-            batchHasReadyBook.current = false;
+            batchReadyKinds.current = new Set();
             feedbackOwnerRef.current = null;
             // Restored server work is silent; only a locally initiated batch gets
             // one foreground outcome cue, never one cue per imported file.
@@ -156,8 +155,10 @@ export function MobileContentUploadProvider({
               currentOwnerRef.current === completedOwner &&
               completedOwner.isCurrent()
             ) {
-              if (hasReadyBook)
-                markMobileBooksForRefresh(completedOwner.scopeKey);
+              markMobileUploadShelvesForRefresh(
+                completedOwner.scopeKey,
+                readyKinds,
+              );
               notifyContentUploadBatchCompleted(completedOwner.scopeKey);
             }
           },
@@ -175,7 +176,7 @@ export function MobileContentUploadProvider({
     return () => {
       currentOwnerRef.current = null;
       batchOwnerRef.current = null;
-      batchHasReadyBook.current = false;
+      batchReadyKinds.current.clear();
       feedbackOwnerRef.current = null;
       pickerRef.current = null;
       reportedFailuresRef.current.clear();

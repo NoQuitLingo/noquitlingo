@@ -69,6 +69,7 @@ import {
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { NativeNoticeHost } from "./ui/NativeNoticeHost";
+import { ReadFailureRow } from "./ui/ReadFailureRow";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import { useDictionaryTabs } from "./useDictionaryTabs";
@@ -133,27 +134,12 @@ const vocabularyContextStyles = createThemedStyles(({ colors }) => ({
 
 export function DictionaryReadFailure({ onRetry }: { onRetry: () => void }) {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      className="mx-4 mb-3 flex-row items-center justify-between gap-3 rounded-lg p-3"
-      style={{ borderWidth: 1, borderColor: colors.border.default }}
-    >
-      <Text className="flex-1 text-sm text-text-secondary">
-        {t("dictionary:cache.readFailed")}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("common:actions.retry")}
-        onPress={onRetry}
-        className="px-3 py-2"
-      >
-        <Text className="text-action-primary-bg">
-          {t("common:actions.retry")}
-        </Text>
-      </Pressable>
-    </View>
+    <ReadFailureRow
+      message={t("dictionary:cache.readFailed")}
+      retryAccessibilityLabel={t("common:actions.retry")}
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -2176,24 +2162,16 @@ function SentenceDictionaryModalContent({
           revealKey={`${help.sessionKey}:${help.mode}`}
         />
         {help.error ? (
-          <View accessibilityLiveRegion="polite" className="mx-4 my-2">
-            <Text className="text-status-error-fg">
-              {t("learning:sentenceAssistance.errors.message")}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-11 justify-center"
-              onPress={() =>
-                void (help.unclearError
-                  ? help.reportStillUnclear()
-                  : help.requestMode(help.mode))
-              }
-            >
-              <Text className="text-action-primary-bg">
-                {t("common:actions.retry")}
-              </Text>
-            </Pressable>
-          </View>
+          <ReadFailureRow
+            message={t("learning:sentenceAssistance.errors.title")}
+            retryAccessibilityLabel={t("common:actions.retry")}
+            retrying={help.loading || help.gating}
+            onRetry={() =>
+              void (help.unclearError
+                ? help.reportStillUnclear()
+                : help.requestMode(help.mode))
+            }
+          />
         ) : null}
         {help.showStillUnclear ? (
           <Pressable

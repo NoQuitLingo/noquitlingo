@@ -1625,6 +1625,7 @@ function PodcastPlayerScreen() {
           }
         />
         <PodcastListenBody
+          bottomAligned
           liveCaptionsVisible={liveCaptions.stageVisible}
           stage={
             liveCaptions.stageVisible ? (

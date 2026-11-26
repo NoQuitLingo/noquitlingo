@@ -17,11 +17,7 @@ export function AudiobookTranscriptPicker({
   const { data, actions } = model;
   if (!data.available) return null;
   const busy = data.loading || data.saving;
-  const showPagination = Boolean(
-    data.canBack ||
-    data.canNext ||
-    data.page?.items.some((item) => item.segment_count > 0),
-  );
+  const showPagination = data.canBack || data.canNext;
   const { text, button } = styles;
   return (
     <>
@@ -29,9 +25,11 @@ export function AudiobookTranscriptPicker({
         accessibilityRole="button"
         testID="audiobook-transcript-picker-open"
         onPress={actions.open}
-        style={button}
+        style={[button, styles.headerButton]}
       >
-        <Text style={text}>{t("content:transcriptChoices.title")}</Text>
+        <Text numberOfLines={1} style={text}>
+          {t("content:transcriptChoices.title")}
+        </Text>
       </Pressable>
       <Modal
         visible={data.open}
@@ -142,7 +140,7 @@ export function AudiobookTranscriptPicker({
               <Pressable
                 accessibilityRole="button"
                 onPress={actions.close}
-                style={button}
+                style={[button, styles.closeButton]}
               >
                 <Text style={text}>{t("common:actions.close")}</Text>
               </Pressable>
@@ -180,6 +178,8 @@ const pickerStyles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     gap: 4,
   },
+  headerButton: { paddingVertical: 0, flexShrink: 1 },
+  closeButton: { marginStart: "auto" },
   list: { flexShrink: 1 },
   rows: { gap: 8 },
   footer: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

@@ -35,7 +35,7 @@ const uploadMocks = vi.hoisted(() => ({
   getDocumentAsync: vi.fn(),
   listSessions: vi.fn(),
   notifyBatchCompleted: vi.fn(),
-  markBooksForRefresh: vi.fn(),
+  markUploadShelvesForRefresh: vi.fn(),
   haptic: vi.fn(),
   comicsEnabled: true,
 }));
@@ -63,7 +63,7 @@ vi.mock("../../lib/mobileHaptics", () => ({
 }));
 
 vi.mock("../../lib/mobileReadingCatalog", () => ({
-  markMobileBooksForRefresh: uploadMocks.markBooksForRefresh,
+  markMobileUploadShelvesForRefresh: uploadMocks.markUploadShelvesForRefresh,
 }));
 
 vi.mock("../../hooks/useFeatureEnabled", () => ({
@@ -363,7 +363,7 @@ describe("MobileContentUploadProvider", () => {
     uploadMocks.listSessions.mockResolvedValue({ items: [] });
     uploadMocks.cancelSession.mockReset();
     uploadMocks.notifyBatchCompleted.mockReset();
-    uploadMocks.markBooksForRefresh.mockReset();
+    uploadMocks.markUploadShelvesForRefresh.mockReset();
     uploadMocks.comicsEnabled = true;
     uploadMocks.haptic.mockReset();
     authService.invalidateRuntime();
@@ -471,17 +471,22 @@ describe("MobileContentUploadProvider", () => {
     await act(async () => pending[0]!(upload("ready")));
     await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
     expect(uploadMocks.notifyBatchCompleted).not.toHaveBeenCalled();
-    expect(uploadMocks.markBooksForRefresh).not.toHaveBeenCalled();
+    expect(uploadMocks.markUploadShelvesForRefresh).not.toHaveBeenCalled();
     expect(uploadMocks.haptic).not.toHaveBeenCalled();
 
-    await act(async () => pending[1]!(upload("ready")));
+    await act(async () =>
+      pending[1]!({ ...upload("ready"), content_kind: "audiobook" }),
+    );
     await waitFor(() =>
       expect(uploadMocks.notifyBatchCompleted).toHaveBeenCalledExactlyOnceWith(
         "scope-a",
       ),
     );
-    expect(uploadMocks.markBooksForRefresh).toHaveBeenCalledExactlyOnceWith(
+    expect(
+      uploadMocks.markUploadShelvesForRefresh,
+    ).toHaveBeenCalledExactlyOnceWith(
       "scope-a",
+      new Set(["reading", "audiobook"]),
     );
     expect(uploadMocks.haptic).toHaveBeenCalledExactlyOnceWith(
       "complete",

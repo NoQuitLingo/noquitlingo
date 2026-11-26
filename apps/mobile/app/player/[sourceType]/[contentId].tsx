@@ -3214,7 +3214,7 @@ export default function UnifiedPlayerRoute() {
               accessibilityLabel={t("player:session.tools")}
               accessibilityState={{ expanded: showSessionTools }}
               testID="player-session-tools-toggle"
-              className="h-9 w-9 shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
+              className="h-11 w-11 shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
               style={
                 showSessionTools
                   ? nativeWindFallbacks.primarySoft
@@ -3621,11 +3621,7 @@ export default function UnifiedPlayerRoute() {
               accessibilityState={{ selected: focusActionSegmentBookmarked }}
               onPress={saveFocusActionSegment}
               className="h-9 flex-1 rounded-lg border border-border-default flex-row items-center justify-center gap-1.5"
-              style={
-                focusActionSegmentBookmarked
-                  ? nativeWindFallbacks.primarySoft
-                  : nativeWindFallbacks.borderDefault
-              }
+              style={nativeWindFallbacks.borderDefault}
             >
               <StateTransition stateKey={focusActionSegmentBookmarked}>
                 <Bookmark

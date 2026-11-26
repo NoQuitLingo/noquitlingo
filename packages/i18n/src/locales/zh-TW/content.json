@@ -430,6 +430,8 @@
       "urlLabel": "RSS 來源網址",
       "preview": "預覽來源",
       "previewFailed": "無法預覽此來源。請檢查網址後再試一次。",
+      "previewFailedNotice": "無法預覽訂閱來源",
+      "subscribeFailedNotice": "無法訂閱有聲書",
       "subscribeFailed": "無法新增此有聲書。你的書庫未發生變更。請再試一次。",
       "chapterCount_one": "{{formattedCount}} 章",
       "chapterCount_other": "{{formattedCount}} 章",

@@ -433,6 +433,8 @@
       "urlLabel": "URL do feed RSS",
       "preview": "Visualizar feed",
       "previewFailed": "Não foi possível visualizar este feed. Confira a URL e tente novamente.",
+      "previewFailedNotice": "Não foi possível visualizar o feed",
+      "subscribeFailedNotice": "Não foi possível assinar o audiolivro",
       "subscribeFailed": "Não foi possível adicionar este audiolivro. Sua biblioteca não foi alterada. Tente novamente.",
       "chapterCount_one": "{{formattedCount}} capítulo",
       "chapterCount_many": "{{formattedCount}} capítulos",

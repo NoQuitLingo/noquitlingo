@@ -41,6 +41,9 @@ jest.mock("lucide-react-native", () => {
   const Icon = (props: Record<string, unknown>) =>
     ReactRuntime.createElement("Icon", props);
   return {
+    AlertTriangle: Icon,
+    Check: Icon,
+    Info: Icon,
     BookOpen: Icon,
     ChevronLeft: Icon,
     ChevronRight: Icon,
@@ -57,6 +60,10 @@ jest.mock("../../../utils/mobileActionFailure", () => ({
 
 import { authService } from "@lumoralingo/api";
 import { AudiobookAddSheet } from "./AudiobookAddSheet";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../../components/ui/nativeNotice";
 
 const feedPreview = {
   preview_revision: "revision-1",
@@ -99,6 +106,7 @@ describe("AudiobookAddSheet", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    resetNativeNoticesForTests();
     mockPreviewFeed.mockResolvedValue(feedPreview);
     mockSubscribeFeed.mockResolvedValue({
       status: "subscribed",
@@ -121,10 +129,8 @@ describe("AudiobookAddSheet", () => {
     );
 
     const sheet = screen.getByTestId("audiobook-add-sheet");
-    expect(StyleSheet.flatten(sheet.props.style).height).toBeLessThanOrEqual(
-      Dimensions.get("window").height * 0.65,
-    );
-    expect(sheet).toHaveStyle({ maxHeight: "85%" });
+    expect(StyleSheet.flatten(sheet.props.style).height).toBeUndefined();
+    expect(sheet).toHaveStyle({ maxHeight: "85%", flexShrink: 1 });
     expect(
       screen.getByTestId("audiobook-add-backdrop", {
         includeHiddenElements: true,
@@ -215,11 +221,10 @@ describe("AudiobookAddSheet", () => {
     );
 
     const sheet = screen.getByTestId("audiobook-add-sheet");
-    const chooserHeight = StyleSheet.flatten(sheet.props.style).height;
     fireEvent.press(screen.getByRole("button", { name: "Add RSS audiobook" }));
-    expect(sheet).toHaveStyle({ height: 344, maxHeight: "85%" });
+    expect(StyleSheet.flatten(sheet.props.style).height).toBeUndefined();
     expect(screen.getByTestId("audiobook-rss-scroll")).toHaveStyle({
-      flex: 1,
+      flexShrink: 1,
       minHeight: 0,
     });
     expect(screen.UNSAFE_getByType(KeyboardAvoidingView).props.behavior).toBe(
@@ -239,7 +244,6 @@ describe("AudiobookAddSheet", () => {
     fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("header", { name: "Add audiobook" })).toBeTruthy();
     expect(screen.getByTestId("audiobook-add-sheet")).toBe(sheet);
-    expect(sheet).toHaveStyle({ height: chooserHeight });
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
   });
 
@@ -284,11 +288,9 @@ describe("AudiobookAddSheet", () => {
         }),
       );
       const sheet = screen.getByTestId("audiobook-add-sheet");
-      expect(StyleSheet.flatten(sheet.props.style).height).toBeLessThanOrEqual(
-        320 * 0.65,
-      );
+      expect(sheet).toHaveStyle({ maxHeight: "85%", flexShrink: 1 });
       expect(screen.getByTestId("audiobook-add-methods")).toHaveStyle({
-        flex: 1,
+        flexShrink: 1,
         minHeight: 0,
       });
       expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
@@ -373,10 +375,6 @@ describe("AudiobookAddSheet", () => {
       ),
     ).toBeNull();
     expect(dismissKeyboard).toHaveBeenCalled();
-    expect(
-      StyleSheet.flatten(screen.getByTestId("audiobook-add-sheet").props.style)
-        .height,
-    ).toBe(Math.min(664, Dimensions.get("window").height * 0.8));
     expect(screen.getByText("2 chapters")).toBeTruthy();
     expect(screen.getByText("Chapter One")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Subscribe" }));
@@ -413,11 +411,13 @@ describe("AudiobookAddSheet", () => {
     );
     fireEvent.press(screen.getByRole("button", { name: "Preview feed" }));
 
-    expect(
-      await screen.findByText(
-        "We couldn't preview this feed. Check the URL and try again.",
-      ),
-    ).toBeTruthy();
+    await waitFor(() =>
+      expect(getActiveNativeNotice()).toMatchObject({
+        message: { id: "content:audiobook.rss.previewFailedNotice" },
+        tone: "warning",
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Preview feed" })).toBeEnabled();
     expect(screen.queryByText(/private\.test|token=secret/)).toBeNull();
   });
 });

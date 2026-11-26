@@ -40,7 +40,6 @@ const styles = createThemedStyles(({ colors }) => ({
     lineHeight: NATIVE_FLOW_HINT_LINE_HEIGHT,
     includeFontPadding: false,
   },
-  retry: { color: colors.action.primaryBg, textDecorationLine: "underline" },
 }));
 
 /** Measure only presented hints against the actual wrapping native row. */
@@ -69,7 +68,6 @@ interface HintRow {
   sentenceIndex: number;
   spans: readonly NativeSentenceTokenSpan[];
   hints: readonly ReadingWordWiseHint[];
-  retry?: (key: string) => void;
 }
 
 // A line can contain labels from several sentences. One paragraph layer
@@ -151,20 +149,26 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
   }, [spans]);
   const {
     data: { hints },
-    actions: { retry },
   } = useReadingWordWiseSentence(
     sentence,
     terms,
     sentenceIndex,
     collocationTerms,
   );
+  const visibleHints = useMemo(
+    () => hints.filter((hint) => hint.status !== "error"),
+    [hints],
+  );
   const rows = useMemo(
-    () => (hints.length ? [{ sentenceIndex, spans, hints, retry }] : []),
-    [sentenceIndex, spans, hints, retry],
+    () =>
+      visibleHints.length
+        ? [{ sentenceIndex, spans, hints: visibleHints }]
+        : [],
+    [sentenceIndex, spans, visibleHints],
   );
   const hintedTerms = useMemo(
-    () => new Set(hints.map((hint) => hint.term)),
-    [hints],
+    () => new Set(visibleHints.map((hint) => hint.term)),
+    [visibleHints],
   );
   useLayoutEffect(() => {
     flow?.setSentence(sentenceIndex, rows[0]);
@@ -223,7 +227,6 @@ function NativeWordWiseLayer({
       {
         hint: ReadingWordWiseHint;
         sentenceIndex: number;
-        retry?: HintRow["retry"];
       }
     >();
     const groups: Array<{
@@ -232,12 +235,11 @@ function NativeWordWiseLayer({
       term: string;
       keys: string[];
     }> = [];
-    for (const { sentenceIndex, spans, hints, retry } of rows) {
+    for (const { sentenceIndex, spans, hints } of rows) {
       for (const hint of hints) {
         targets.set(`${sentenceIndex}:${hint.term}`, {
           hint,
           sentenceIndex,
-          retry,
         });
       }
       for (const span of spans) {
@@ -351,11 +353,9 @@ function NativeWordWiseLayer({
         const text =
           hint.status === "ready"
             ? hint.gloss!
-            : hint.status === "error"
-              ? t("common:actions.retry")
-              : hint.status === "unavailable"
-                ? "—"
-                : "…";
+            : hint.status === "unavailable"
+              ? "—"
+              : "…";
         return [
           hintId,
           {
@@ -373,7 +373,7 @@ function NativeWordWiseLayer({
         ] as const;
       }),
     );
-  }, [fontScale, windowWidth, width, targets, t]);
+  }, [fontScale, windowWidth, width, targets]);
   const currentProbes = useRef(probes);
   useLayoutEffect(() => {
     currentProbes.current = probes;
@@ -451,15 +451,11 @@ function NativeWordWiseLayer({
         ))}
       </View>
       {layouts.map((label) => {
-        const { hint, retry, sentenceIndex, text } = probesByAnchor.get(
-          label.id,
-        )!;
+        const { hint, sentenceIndex, text } = probesByAnchor.get(label.id)!;
         const feedback =
-          hint.status === "error"
-            ? t("reading:wordWise.failed")
-            : hint.status === "unavailable"
-              ? t("reading:wordWise.unavailable")
-              : t("common:status.loading");
+          hint.status === "unavailable"
+            ? t("reading:wordWise.unavailable")
+            : t("common:status.loading");
         return (
           <Pressable
             {...nativeOnly}
@@ -468,12 +464,7 @@ function NativeWordWiseLayer({
             accessibilityRole="button"
             accessibilityLabel={t("reading:wordWise.annotationLabel", {
               term: hint.term,
-              meaning: [
-                hint.status === "ready" ? hint.gloss! : feedback,
-                hint.status === "error" ? t("common:actions.retry") : "",
-              ]
-                .filter(Boolean)
-                .join(" "),
+              meaning: hint.status === "ready" ? hint.gloss! : feedback,
             })}
             accessibilityState={{ expanded: label.active }}
             style={[
@@ -483,16 +474,13 @@ function NativeWordWiseLayer({
             ]}
             onPress={(event) => {
               event.stopPropagation();
-              if (hint.status === "error") retry?.(hint.key);
-              else {
-                setActiveId(label.active ? null : label.id);
-                setExpandedHeight(0);
-              }
+              setActiveId(label.active ? null : label.id);
+              setExpandedHeight(0);
             }}
           >
             <Text
               {...nativeOnly}
-              style={[textStyle, hint.status === "error" && themed.retry]}
+              style={textStyle}
               numberOfLines={label.active ? undefined : 1}
               ellipsizeMode="tail"
               onTextLayout={

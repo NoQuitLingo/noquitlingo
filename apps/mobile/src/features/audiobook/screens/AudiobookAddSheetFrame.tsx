@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { NativeNoticeHost } from "../../../components/ui/NativeNoticeHost";
 import { rgbaToken } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
@@ -19,14 +20,12 @@ import { useThemedStyles } from "../../../theme/mobileThemeContext";
 export function AudiobookAddSheetFrame({
   children,
   dismissible,
-  height,
   onClosed,
   onDismiss,
   visible,
 }: {
   children: ReactNode;
   dismissible: boolean;
-  height: number;
   onClosed?: () => void;
   onDismiss: () => void;
   visible: boolean;
@@ -60,9 +59,10 @@ export function AudiobookAddSheetFrame({
           style={styles.backdrop}
           testID="audiobook-add-backdrop"
         />
-        <View style={[styles.sheet, { height }]} testID="audiobook-add-sheet">
+        <View style={styles.sheet} testID="audiobook-add-sheet">
           {children}
         </View>
+        <NativeNoticeHost />
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -82,6 +82,7 @@ const frameStyles = createThemedStyles(({ colors }) => ({
     borderWidth: StyleSheet.hairlineWidth,
     // Resolve against the space above the keyboard, not the full app window.
     maxHeight: "85%",
+    flexShrink: 1,
     overflow: "hidden",
   },
 }));

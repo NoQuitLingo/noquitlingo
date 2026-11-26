@@ -430,6 +430,8 @@
       "urlLabel": "RSS 피드 URL",
       "preview": "피드 미리 보기",
       "previewFailed": "이 피드를 미리 볼 수 없습니다. URL을 확인하고 다시 시도하세요.",
+      "previewFailedNotice": "피드를 미리 볼 수 없습니다",
+      "subscribeFailedNotice": "오디오북을 구독할 수 없습니다",
       "subscribeFailed": "이 오디오북을 추가하지 못했습니다. 라이브러리는 변경되지 않았습니다. 다시 시도하세요.",
       "chapterCount_one": "{{formattedCount}}개 챕터",
       "chapterCount_other": "{{formattedCount}}개 챕터",

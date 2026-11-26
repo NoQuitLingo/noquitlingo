@@ -183,7 +183,7 @@ type ComicPage = {
 
 type ComicMeasuredPageDimensions = { width: number; height: number };
 
-const styles = createThemedStyles(({ colors, shadows }) => ({
+const styles = createThemedStyles(({ colors }) => ({
   cacheBanner: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderBottomColor: colors.border.default,
@@ -202,13 +202,13 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     padding: 24,
   },
   canvasTitle: {
-    color: colors.overlay.white,
+    color: colors.text.primary,
     fontSize: 18,
     fontWeight: "700",
     textAlign: "center",
   },
   canvasMessage: {
-    color: rgbaToken(colors.overlay.whiteRgb, 0.76),
+    color: colors.text.secondary,
     fontSize: 14,
     lineHeight: 22,
     marginTop: 8,
@@ -219,25 +219,10 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     zIndex: 50,
   },
   canvas: {
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
-    borderColor: colors.border.default,
-    shadowColor: colors.text.primary,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 2,
+    backgroundColor: colors.surface.canvas,
   },
-  fullscreenCanvas: {
-    backgroundColor: colors.surface.mediaCanvas,
-    borderColor: "transparent",
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  fullscreenRoot: {
-    backgroundColor: colors.surface.mediaCanvas,
-  },
-  pagedLoadingCanvas: {
-    backgroundColor: colors.surface.mediaCanvas,
+  readerHeader: {
+    backgroundColor: colors.surface.canvas,
   },
   readerTapLayer: {
     ...StyleSheet.absoluteFill,
@@ -247,18 +232,17 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     backgroundColor: colors.surface.raised,
   },
   pageLoadingBackdrop: {
-    backgroundColor: colors.surface.mediaCanvas,
+    backgroundColor: colors.surface.canvas,
   },
   pageLoadingCard: {
-    ...shadows.mediaOverlay,
-    backgroundColor: colors.surface.mediaCanvas,
-    borderColor: rgbaToken(colors.overlay.whiteRgb, 0.24),
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
   },
   pageLoadingTitle: {
-    color: colors.overlay.white,
+    color: colors.text.primary,
   },
   pageLoadingMeta: {
-    color: rgbaToken(colors.overlay.whiteRgb, 0.76),
+    color: colors.text.secondary,
   },
   zoomContainer: {
     flex: 1,
@@ -901,7 +885,13 @@ function VisualPageReaderScreen({
     pageCount > 0 ? ((currentPage + 1) / pageCount) * 100 : 0;
   const canvasWidth = Math.max(260, viewportWidth);
   const pageContentWidth = canvasWidth;
-  const fitPageHeight = Math.max(240, viewportHeight);
+  const fitPageHeight = Math.max(1, canvasHeight || viewportHeight);
+  const pagedScrollRef = useRef<ScrollView>(null);
+  useLayoutEffect(() => {
+    if (fitMode === "page") {
+      pagedScrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [fitMode]);
   const currentPageData = pages[currentPage];
   const reloadReaderLabel = t(
     config.sourceType === "pdf"
@@ -955,14 +945,6 @@ function VisualPageReaderScreen({
     imageAuthToken,
   );
   const currentImageUri = currentImageSource?.uri ?? "";
-  const isPagedImageLoading = Boolean(
-    !loading &&
-    !error &&
-    readerMode === "paged" &&
-    currentPageData &&
-    !imageError &&
-    !currentPageImageReady,
-  );
   const visualActivityContribution = useMemo(
     () =>
       sourceId
@@ -2102,7 +2084,7 @@ function VisualPageReaderScreen({
             ]}
             testID="visual-page-loading-card"
           >
-            <ActivityIndicator size="small" color={colors.overlay.white} />
+            <ActivityIndicator size="small" color={colors.text.secondary} />
             <Text
               className="mt-4 text-center text-sm font-bold"
               style={themedStyles.pageLoadingTitle}
@@ -2119,25 +2101,32 @@ function VisualPageReaderScreen({
         </View>
       );
 
-    if (fitMode === "width") {
-      return (
+    const fitsWidth = fitMode === "width";
+    const imageHeight = fitsWidth ? fitWidthHeight : fitPageHeight;
+    return (
+      <View className="w-full flex-1">
         <GestureDetector gesture={scrollNativeGesture}>
           <ScrollView
+            ref={pagedScrollRef}
             className="w-full"
+            scrollEnabled={fitsWidth}
             showsVerticalScrollIndicator={false}
             scrollEventThrottle={16}
-            onScroll={(event) =>
-              pdfChrome.actions.scrollTo(
-                event.nativeEvent.contentOffset.y,
-                event.nativeEvent.layoutMeasurement.height,
-              )
+            onScroll={
+              fitsWidth
+                ? (event) =>
+                    pdfChrome.actions.scrollTo(
+                      event.nativeEvent.contentOffset.y,
+                      event.nativeEvent.layoutMeasurement.height,
+                    )
+                : undefined
             }
             contentContainerStyle={{
               alignItems: "center",
-              paddingVertical: 12,
+              paddingVertical: fitsWidth ? 12 : 0,
             }}
           >
-            <View style={{ width: pageContentWidth, height: fitWidthHeight }}>
+            <View style={{ width: pageContentWidth, height: imageHeight }}>
               <Pressable
                 accessibilityLabel={t("content:comic.showPageTypeControls", {
                   pageType: pageTypeLabel,
@@ -2146,7 +2135,7 @@ function VisualPageReaderScreen({
                 style={themedStyles.readerTapLayer}
               />
               <CachedPageImage
-                key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
+                key={`${currentPageData.assetPath}:${imageRetryKey}`}
                 source={currentImageSource}
                 testID="visual-page-image"
                 style={[
@@ -2163,55 +2152,17 @@ function VisualPageReaderScreen({
                   void handleComicImageLoadError({ showPagedError: true });
                 }}
               />
-              {renderImageLoadingOverlay()}
               {renderComicOcrOverlay({
                 page: currentPageData,
                 overlay: currentOcrOverlay,
                 containerWidth: pageContentWidth,
-                containerHeight: fitWidthHeight,
+                containerHeight: imageHeight,
                 contentFit: "contain",
               })}
             </View>
           </ScrollView>
         </GestureDetector>
-      );
-    }
-
-    return (
-      <View style={{ width: pageContentWidth, height: fitPageHeight }}>
-        <Pressable
-          accessibilityLabel={t("content:comic.showPageTypeControls", {
-            pageType: pageTypeLabel,
-          })}
-          onPress={toggleControlsFromBlankArea}
-          style={themedStyles.readerTapLayer}
-        />
-        <CachedPageImage
-          key={`${currentPageData.assetPath}:${imageRetryKey}:page`}
-          source={currentImageSource}
-          testID="visual-page-image"
-          style={[
-            StyleSheet.absoluteFill,
-            { opacity: currentPageImageReady ? 1 : 0 },
-          ]}
-          contentFit="contain"
-          transition={150}
-          onLoad={(event) => {
-            rememberMeasuredPageShape(currentPageData.assetPath, event);
-            setCurrentPageImageReady(true);
-          }}
-          onError={() => {
-            void handleComicImageLoadError({ showPagedError: true });
-          }}
-        />
         {renderImageLoadingOverlay()}
-        {renderComicOcrOverlay({
-          page: currentPageData,
-          overlay: currentOcrOverlay,
-          containerWidth: pageContentWidth,
-          containerHeight: fitPageHeight,
-          contentFit: "contain",
-        })}
       </View>
     );
   };
@@ -2219,7 +2170,7 @@ function VisualPageReaderScreen({
   return (
     <View
       className="flex-1"
-      style={[surfaces.page, themedStyles.fullscreenRoot]}
+      style={surfaces.page}
       testID="visual-page-reader-root"
       onTouchStart={recordActiveLearning}
     >
@@ -2235,16 +2186,24 @@ function VisualPageReaderScreen({
         >
           <HeaderBackButton
             accessibilityLabel={t("common:actions.back")}
-            onMediaCanvas
             onPress={leaveReader}
           />
         </View>
       ) : controlsVisible ? (
         <View
-          className="absolute left-0 right-0 z-50 border-b border-border-default bg-surface-canvas px-3 pb-2"
+          className="z-50 border-b border-border-default px-3 pb-2"
           style={[
+            themedStyles.readerHeader,
             nativeWindFallbacks.borderBottomDefault,
-            { paddingTop: Math.max(10, insets.top + 8), top: 0 },
+            { paddingTop: insets.top + 8 },
+            // The ordinary header still overlays the stable viewport. An
+            // explicitly opened tools panel doesn't cover the page content.
+            !showReaderTools && {
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+            },
           ]}
         >
           <View className="flex-row items-center justify-between gap-3">
@@ -2378,8 +2337,6 @@ function VisualPageReaderScreen({
           className="min-h-0 flex-1 overflow-hidden"
           style={[
             themedStyles.canvas,
-            themedStyles.fullscreenCanvas,
-            isPagedImageLoading ? themedStyles.pagedLoadingCanvas : null,
             { alignSelf: "center", width: canvasWidth },
           ]}
           onLayout={(event) => setCanvasHeight(event.nativeEvent.layout.height)}
@@ -2387,7 +2344,7 @@ function VisualPageReaderScreen({
         >
           {loading ? (
             <View style={themedStyles.canvasStatus}>
-              <ActivityIndicator size="small" color={colors.overlay.white} />
+              <ActivityIndicator size="small" color={colors.text.secondary} />
               <View
                 className="mt-5 h-56 w-36 rounded-2xl"
                 style={themedStyles.pagePlaceholder}
@@ -2399,7 +2356,7 @@ function VisualPageReaderScreen({
           ) : error ? (
             <View style={themedStyles.canvasStatus}>
               <ReadFailureRow
-                variant="media"
+                variant="screen"
                 message={t(config.openErrorTitleKey)}
                 onRetry={() => void model.actions.retry()}
                 retryAccessibilityLabel={reloadReaderLabel}

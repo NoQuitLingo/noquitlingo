@@ -1,6 +1,9 @@
-import { authFetch } from "@lumoralingo/api";
+import { authFetch, type ContentUploadKind } from "@lumoralingo/api";
 import { epubStudyCatalogResource } from "@lumoralingo/shared/client-cache";
 import {
+  audiobookShelfLocalResource,
+  comicDisplayStateLocalResource,
+  comicShelfLocalResource,
   getLocalDataRuntime,
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
@@ -25,20 +28,32 @@ export async function getMobileReadingCatalog(options?: { refresh?: boolean }) {
   );
 }
 
-/** A Books tab that has never mounted can still have a shelf acquired mid-batch. */
-export function markMobileBooksForRefresh(scope: string) {
+/** Invalidate exact account-owned shelves even if they have not mounted. Fence
+ * any pre-upload acquisition before notifying the currently mounted readers. */
+export function markMobileUploadShelvesForRefresh(
+  scope: string,
+  kinds: ReadonlySet<ContentUploadKind>,
+) {
   const runtime = getLocalDataRuntime(getMobileClientCache());
   if (!runtime || runtime.getAdmission()?.scope !== scope) return;
 
-  const locale = getResolvedMobileUiLocale();
-  runtime.requestResourceRefresh(
-    libraryDirectoryLocalResource(authFetch, locale),
-  );
-  runtime.requestResourceRefresh(
-    libraryPageLocalResource(authFetch, {
-      sourceId: BOOKS_LIBRARY_SOURCE_ID,
-      locale,
-      limit: LOCAL_LIBRARY_PAGE_SIZE,
-    }),
-  );
+  if (kinds.has("audiobook"))
+    runtime.requestResourceRefresh(audiobookShelfLocalResource(authFetch));
+  if (kinds.has("comic")) {
+    runtime.requestResourceRefresh(comicShelfLocalResource(authFetch));
+    runtime.requestResourceRefresh(comicDisplayStateLocalResource(authFetch));
+  }
+  if (kinds.has("reading")) {
+    const locale = getResolvedMobileUiLocale();
+    runtime.requestResourceRefresh(
+      libraryDirectoryLocalResource(authFetch, locale),
+    );
+    runtime.requestResourceRefresh(
+      libraryPageLocalResource(authFetch, {
+        sourceId: BOOKS_LIBRARY_SOURCE_ID,
+        locale,
+        limit: LOCAL_LIBRARY_PAGE_SIZE,
+      }),
+    );
+  }
 }

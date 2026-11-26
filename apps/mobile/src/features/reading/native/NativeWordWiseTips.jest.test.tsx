@@ -490,11 +490,13 @@ it.each(["study", "wordbook", "mastered", "filtered"])(
   },
 );
 
-it("offers safe inline retry without triggering the highlighted word press", async () => {
+it("removes failed hint slots and recovers on an explicit reveal without repeated failure feedback", async () => {
   const client = jest
     .fn(async (items: WordWiseTarget[]) => response(items))
-    .mockRejectedValueOnce(new Error("private backend path"));
-  const controller = createReadingWordWise(client);
+    .mockRejectedValueOnce(new Error("private backend path"))
+    .mockRejectedValueOnce(new Error("second provider failure"));
+  const onFailure = jest.fn();
+  const controller = createReadingWordWise(client, undefined, onFailure);
   controller.configure({ autoEnabled: true, active: true });
   controller.setVisibleRange({ start: 0, end: 0 });
   const lookup = jest.fn();
@@ -504,14 +506,16 @@ it("offers safe inline retry without triggering the highlighted word press", asy
   });
   await settle();
   expect(screen.queryByText(/private backend/)).toBeNull();
-  const stopPropagation = jest.fn();
-  fireEvent.press(
-    screen.getByRole("button", {
-      name: /Hint unavailable. Your highlights are unchanged. Try again/,
-    }),
-    { stopPropagation },
-  );
-  expect(stopPropagation).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
+  expect(screen.queryByTestId("wordwise-hints-0")).toBeNull();
+  expect(onFailure).toHaveBeenCalledTimes(1);
+  const reveal = () =>
+    controller.reveal("fragile", client.mock.calls[0][0][0].context);
+  act(reveal);
+  await settle();
+  expect(client).toHaveBeenCalledTimes(2);
+  expect(onFailure).toHaveBeenCalledTimes(1);
+  act(reveal);
   await settle();
   expect(screen.getByText("easily broken")).toBeTruthy();
   expect(lookup).not.toHaveBeenCalled();

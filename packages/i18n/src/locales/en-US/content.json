@@ -430,6 +430,8 @@
       "urlLabel": "RSS feed URL",
       "preview": "Preview feed",
       "previewFailed": "We couldn't preview this feed. Check the URL and try again.",
+      "previewFailedNotice": "Couldn’t preview feed",
+      "subscribeFailedNotice": "Couldn’t subscribe to audiobook",
       "subscribeFailed": "We couldn't add this audiobook. Your library was not changed. Try again.",
       "chapterCount_one": "{{formattedCount}} chapter",
       "chapterCount_other": "{{formattedCount}} chapters",

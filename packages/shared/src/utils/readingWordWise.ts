@@ -65,6 +65,7 @@ type PreparedRegistration = Registration & {
 export function createReadingWordWise(
   client: WordWiseClient,
   onUsageDenied?: (error: unknown, automatic: boolean) => void,
+  onFailure?: () => void,
 ) {
   const registrations = new Map<symbol, PreparedRegistration>();
   const manual = new Map<string, Map<string, PreparedTarget>>();
@@ -80,6 +81,7 @@ export function createReadingWordWise(
   let paused = false;
   let usageDenied = false;
   let automaticDenialReported = false;
+  let failureReported = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let flight: AbortController | null = null;
   let demand: PreparedTarget[] = [];
@@ -197,6 +199,7 @@ export function createReadingWordWise(
     refresh();
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
+    let failed = false;
     try {
       const items: WordWiseTarget[] = batch.map((target, index) => ({
         id: String(index),
@@ -226,14 +229,16 @@ export function createReadingWordWise(
           /^[A-Za-z]+(?:['’\-][A-Za-z]+)*(?: [A-Za-z]+(?:['’\-][A-Za-z]+)*)*$/u.test(
             gloss,
           );
+        const status = ready
+          ? "ready"
+          : result?.status === "unavailable"
+            ? "unavailable"
+            : "error";
+        if (status === "error") failed = true;
         outcomes.set(target.key, {
           key: target.key,
           term: target.term,
-          status: ready
-            ? "ready"
-            : result?.status === "unavailable"
-              ? "unavailable"
-              : "error",
+          status,
           ...(ready ? { gloss } : {}),
         });
       });
@@ -243,6 +248,7 @@ export function createReadingWordWise(
         (error as { code?: unknown } | null)?.code,
       );
       if (denied) usageDenied = true;
+      else failed = true;
       batch.forEach((target) =>
         outcomes.set(target.key, {
           key: target.key,
@@ -261,6 +267,10 @@ export function createReadingWordWise(
       if (flight === controller) {
         flight = null;
         refresh();
+        if (failed && !failureReported) {
+          failureReported = true;
+          onFailure?.();
+        }
       }
     }
   }

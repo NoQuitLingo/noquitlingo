@@ -430,6 +430,8 @@
       "urlLabel": "RSS फ़ीड URL",
       "preview": "फ़ीड का पूर्वावलोकन",
       "previewFailed": "इस फ़ीड का पूर्वावलोकन नहीं हो सका। URL जाँचें और फिर कोशिश करें।",
+      "previewFailedNotice": "फ़ीड का पूर्वावलोकन नहीं खुला",
+      "subscribeFailedNotice": "ऑडियोबुक की सदस्यता नहीं हो सकी",
       "subscribeFailed": "यह ऑडियोबुक नहीं जोड़ी जा सकी। आपकी लाइब्रेरी में कोई बदलाव नहीं हुआ। फिर कोशिश करें।",
       "chapterCount_one": "{{formattedCount}} अध्याय",
       "chapterCount_other": "{{formattedCount}} अध्याय",

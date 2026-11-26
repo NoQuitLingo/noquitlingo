@@ -427,6 +427,8 @@
       "urlLabel": "URL feed RSS",
       "preview": "Pratinjau feed",
       "previewFailed": "Feed ini tidak dapat dipratinjau. Periksa URL lalu coba lagi.",
+      "previewFailedNotice": "Pratinjau feed tidak tersedia",
+      "subscribeFailedNotice": "Tidak dapat berlangganan buku audio",
       "subscribeFailed": "Buku audio ini tidak dapat ditambahkan. Koleksi Anda tidak diubah. Coba lagi.",
       "chapterCount_one": "{{formattedCount}} bab",
       "chapterCount_other": "{{formattedCount}} bab",

@@ -17,6 +17,10 @@ import type {
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
 import { localDictionaryPort } from "../../../modules/local-dictionaries";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../components/ui/nativeNotice";
 jest.mock("../../../modules/local-dictionaries", () => ({
   isLocalDictionaryAvailable: () => true,
   localDictionaryPort: {
@@ -126,6 +130,7 @@ const request = jest.mocked(localDictionaryPort.request);
 const confirm = jest.mocked(confirmNativeDialog);
 beforeEach(() => {
   jest.clearAllMocks();
+  resetNativeNoticesForTests();
   catalog = makeCatalog();
   request.mockImplementation(
     async (r: LocalDictionaryRequest): Promise<LocalDictionaryResponse> => {
@@ -196,6 +201,43 @@ const folderOptions = async () => {
   );
 };
 describe("independent device dictionary settings", () => {
+  it("leaves the folder picker uncluttered and notices just the newly selected empty folder", async () => {
+    let finish!: (result: LocalDictionaryResponse) => void;
+    const held = new Promise<LocalDictionaryResponse>((resolve) => {
+      finish = resolve;
+    });
+    request.mockImplementation(async (r) =>
+      r.operation === "link" ? held : { status: "ok", data: catalog },
+    );
+    render(<DeviceDictionarySettings />);
+    await screen.findByText("Local Dictionary");
+    const add = screen.getByRole("button", { name: "Link dictionary folder" });
+    fireEvent.press(add);
+    await waitFor(() => expect(add).toBeDisabled());
+    expect(screen.queryByTestId("dictionary-operation-progress")).toBeNull();
+    const link = request.mock.calls.find(([r]) => r.operation === "link")?.[0];
+    if (link?.operation !== "link") throw new Error("Expected folder link");
+    catalog = {
+      ...catalog,
+      folders: [
+        ...catalog.folders,
+        { folderId: "empty", label: "Empty", status: "ready" },
+      ],
+      operation: {
+        requestId: link.requestId,
+        folderId: "empty",
+        phase: "complete",
+        partial: false,
+      },
+    };
+    await act(async () => finish({ status: "ok", data: catalog }));
+    expect(getActiveNativeNotice()?.message).toEqual({
+      id: "dictionary:linked.noDictionaries",
+    });
+    expect(screen.queryByText(/No MDX\/MDD dictionaries found/)).toBeNull();
+    expect(screen.getByText("Local Dictionary")).toBeTruthy();
+  });
+
   it("requires explicit resource assignment instead of treating browsing as consent", async () => {
     request.mockImplementation(async (r) => {
       if (r.operation === "resources-list")

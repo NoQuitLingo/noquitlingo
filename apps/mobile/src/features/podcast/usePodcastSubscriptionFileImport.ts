@@ -170,7 +170,7 @@ export function usePodcastSubscriptionFileImport({
         total: report.total,
       });
       if (report.imported > 0) onImported?.();
-      if (presentation === "library") {
+      if (presentation === "library" && report.failed > 0) {
         showResult({ kind: "report", report });
       } else if (report.failed > 0) {
         const summary = message("podcast:import.partialAlertMessage", {

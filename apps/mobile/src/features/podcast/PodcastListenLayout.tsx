@@ -222,6 +222,7 @@ export function PodcastListenBody({
   transport,
   liveCaptionsVisible = false,
   wideActions = false,
+  bottomAligned = false,
 }: {
   stage: ReactNode;
   actions: ReactNode;
@@ -229,13 +230,11 @@ export function PodcastListenBody({
   transport: ReactNode;
   liveCaptionsVisible?: boolean;
   wideActions?: boolean;
+  bottomAligned?: boolean;
 }) {
   const s = useThemedStyles(styles);
-  return (
-    <View
-      testID="normal-player-body"
-      className={`flex-1 items-center px-8 ${liveCaptionsVisible ? "justify-start pb-2" : "justify-center"}`}
-    >
+  const content = (
+    <>
       {stage}
       <View
         className={wideActions ? "self-stretch mb-6" : "w-full mb-6"}
@@ -257,6 +256,26 @@ export function PodcastListenBody({
       </View>
       {progress}
       <PodcastPlaybackTransport>{transport}</PodcastPlaybackTransport>
+    </>
+  );
+  if (bottomAligned && !liveCaptionsVisible) {
+    return (
+      <ScrollView
+        testID="normal-player-body"
+        style={s.bodyScroll}
+        contentContainerStyle={s.bottomAlignedBody}
+        showsVerticalScrollIndicator={false}
+      >
+        {content}
+      </ScrollView>
+    );
+  }
+  return (
+    <View
+      testID="normal-player-body"
+      className={`flex-1 items-center px-8 ${liveCaptionsVisible ? "justify-start pb-2" : "justify-center"}`}
+    >
+      {content}
     </View>
   );
 }
@@ -269,6 +288,14 @@ const styles = createThemedStyles(() => ({
     flex: 1,
     borderRadius: PODCAST_PLAYER_ARTWORK_FACE_RADIUS,
     overflow: "hidden",
+  },
+  bodyScroll: { flex: 1 },
+  bottomAlignedBody: {
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingHorizontal: 32,
+    paddingVertical: 12,
   },
   actionRow: { flexDirection: "row", gap: 6, paddingLeft: 1, paddingRight: 1 },
   actionScroller: { width: "100%", overflow: "hidden" },

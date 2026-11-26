@@ -61,13 +61,16 @@ function projectChanges(catalog: DeviceCatalog, changes: PendingChange[]) {
 export function useDeviceDictionaryCatalog(port?: LocalDictionaryPort) {
   const [catalog, setCatalog] = useState<DeviceCatalog>();
   const [changes, setChanges] = useState<PendingChange[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<{
+    id: string;
+    usesFolderPicker: boolean;
+  }>();
   const [code, setCode] = useState<LocalDictionaryErrorCode>();
   const owner = useRef<CatalogOwner | undefined>(undefined);
   useEffect(() => {
     setCatalog(undefined);
     setChanges([]);
-    setBusy(false);
+    setJob(undefined);
     setCode(undefined);
     if (!port) return;
     const current: CatalogOwner = {
@@ -123,49 +126,71 @@ export function useDeviceDictionaryCatalog(port?: LocalDictionaryPort) {
       if (owner.current === current) owner.current = undefined;
     };
   }, [port]);
-  const perform = useCallback((request: LocalDictionaryRequest) => {
-    const current = owner.current;
-    if (!current || current.retired) return Promise.resolve(false);
-    const change = { request };
-    setChanges((pending) => [...pending, change]);
-    const run = async () => {
-      if (current.retired) return false;
-      // Only real scanning/preparation jobs own page progress and cancellation.
-      current.job = "requestId" in request ? request.requestId : undefined;
-      setBusy(Boolean(current.job));
-      setCode(undefined);
-      try {
-        await requestLocalDictionary(current.port, request);
+  const perform = useCallback(
+    (
+      request: LocalDictionaryRequest,
+      onComplete?: (catalog: DeviceCatalog) => void,
+    ) => {
+      const current = owner.current;
+      if (!current || current.retired) return Promise.resolve(false);
+      const change = { request };
+      setChanges((pending) => [...pending, change]);
+      const run = async () => {
         if (current.retired) return false;
-        const version = ++current.readVersion;
-        const next = await readDeviceCatalog(current.port);
-        if (!current.retired && version > current.publishedVersion) {
-          current.publishedVersion = version;
-          setCatalog(next);
-        }
-        return true;
-      } catch (error) {
-        if (!current.retired)
-          setCode(
-            error instanceof LocalDictionaryReadError
-              ? error.code
-              : "read-failed",
+        // Only real scanning/preparation jobs own page progress and cancellation.
+        current.job = "requestId" in request ? request.requestId : undefined;
+        setJob(
+          current.job
+            ? {
+                id: current.job,
+                usesFolderPicker:
+                  request.operation === "link" ||
+                  request.operation === "reconnect",
+              }
+            : undefined,
+        );
+        setCode(undefined);
+        try {
+          const result = await requestLocalDictionary<DeviceCatalog | null>(
+            current.port,
+            request,
           );
-        return false;
-      } finally {
-        current.job = undefined;
-        if (!current.retired) {
-          setBusy(false);
-          setChanges((pending) => pending.filter((item) => item !== change));
+          if (current.retired) return false;
+          const version = ++current.readVersion;
+          const next = await readDeviceCatalog(current.port);
+          if (!current.retired && version > current.publishedVersion) {
+            current.publishedVersion = version;
+            setCatalog(next);
+          }
+          if (current.retired) return false;
+          onComplete?.(
+            result?.operation?.requestId === current.job ? result : next,
+          );
+          return true;
+        } catch (error) {
+          if (!current.retired)
+            setCode(
+              error instanceof LocalDictionaryReadError
+                ? error.code
+                : "read-failed",
+            );
+          return false;
+        } finally {
+          current.job = undefined;
+          if (!current.retired) {
+            setJob(undefined);
+            setChanges((pending) => pending.filter((item) => item !== change));
+          }
         }
-      }
-    };
-    // Rapid taps are saved in order instead of being silently dropped while a
-    // previous native mutation is finishing. Failed choices roll back on read.
-    const result = current.queue.then(run);
-    current.queue = result;
-    return result;
-  }, []);
+      };
+      // Rapid taps are saved in order instead of being silently dropped while a
+      // previous native mutation is finishing. Failed choices roll back on read.
+      const result = current.queue.then(run);
+      current.queue = result;
+      return result;
+    },
+    [],
+  );
   const cancel = useCallback(() => {
     const current = owner.current;
     if (current?.job)
@@ -180,7 +205,10 @@ export function useDeviceDictionaryCatalog(port?: LocalDictionaryPort) {
   return {
     data: {
       catalog: displayCatalog,
-      busy,
+      busy: Boolean(job),
+      pickingFolder:
+        job?.usesFolderPicker === true &&
+        catalog?.operation?.requestId !== job.id,
       saving: changes.length > 0,
       code,
       supported: Boolean(port) && catalog?.supported !== false,

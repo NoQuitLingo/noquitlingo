@@ -427,6 +427,8 @@
       "urlLabel": "URL ฟีด RSS",
       "preview": "ดูตัวอย่างฟีด",
       "previewFailed": "ดูตัวอย่างฟีดนี้ไม่ได้ โปรดตรวจสอบ URL แล้วลองอีกครั้ง",
+      "previewFailedNotice": "ไม่สามารถดูตัวอย่างฟีดได้",
+      "subscribeFailedNotice": "ไม่สามารถติดตามหนังสือเสียงได้",
       "subscribeFailed": "ไม่สามารถเพิ่มหนังสือเสียงเล่มนี้ได้ คลังของคุณไม่มีการเปลี่ยนแปลง โปรดลองอีกครั้ง",
       "chapterCount_one": "{{formattedCount}} บท",
       "chapterCount_other": "{{formattedCount}} บท",
