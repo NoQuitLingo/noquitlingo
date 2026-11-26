@@ -3,12 +3,17 @@ import {
   act,
   fireEvent,
   userEvent,
+  waitFor,
   within,
 } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { Link, router, Stack, useSegments } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
-import { authService } from "@lumoralingo/api";
+import {
+  ApiError,
+  REGISTRATION_CHALLENGE_MESSAGE,
+  authService,
+} from "@lumoralingo/api";
 import { focusManager } from "@tanstack/react-query";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { mobileStorage } from "../lib/mmkvStorage";
@@ -18,6 +23,7 @@ import AddAccountScreen from "../../app/auth/add-account";
 import AddAccountRegisterRoute from "../../app/auth/add-account/register";
 import RegisterScreen from "../../app/auth/register";
 import { getMobileAuthGuardRedirect } from "./authGuard";
+import { mobileRoutes } from "./routes";
 
 const mockBeginAccount = jest.fn();
 const mockRollbackAccount = jest.fn();
@@ -38,7 +44,14 @@ jest.mock("../lib/platform-init", () => ({
 jest.mock("../features/auth/mobileProviderSignIn", () => ({
   mobileSocialChannel: () => null,
 }));
-jest.mock("react-native-webview", () => ({ WebView: "WebView" }));
+jest.mock("react-native-webview", () => {
+  const { View } = require("react-native");
+  return {
+    WebView: (props: Record<string, unknown>) => (
+      <View {...props} testID="registration-challenge-webview" />
+    ),
+  };
+});
 jest.mock("lucide-react-native", () => ({
   AlertTriangle: "AlertTriangle",
   ArrowRight: "ArrowRight",
@@ -160,6 +173,41 @@ async function submitRegistration(
   await user.press(screen.getByRole("button", { name: "Create account" }));
 }
 
+function requireRegistrationChallenge() {
+  jest.mocked(authService.checkRegistrationStatus).mockResolvedValue({
+    ...openStatus,
+    turnstile_required: true,
+    turnstile_site_key: "public-key",
+    challenge_page_url: `${server}/auth/bot-check`,
+  });
+  jest
+    .spyOn(authService, "getSecurityRetry")
+    .mockResolvedValue({ retry_after_seconds: 0 });
+}
+
+async function passRegistrationChallenge() {
+  await fireEvent(screen.getByTestId("registration-challenge-slot"), "layout", {
+    nativeEvent: { layout: { width: 320 } },
+  });
+  const view = await screen.findByTestId("registration-challenge-webview");
+  const url = view.props.source.uri as string;
+  const requestId = new URLSearchParams(new URL(url).hash.slice(1)).get(
+    "request_id",
+  );
+  await fireEvent(view, "message", {
+    nativeEvent: {
+      url,
+      data: JSON.stringify({
+        type: REGISTRATION_CHALLENGE_MESSAGE,
+        requestId,
+        status: "token",
+        token: "fixture-proof",
+      }),
+    },
+  });
+  return url;
+}
+
 beforeEach(() => {
   useAuthStore.setState({ user: existingUser, login: mockLogin });
   useSettingsStore.setState({
@@ -176,6 +224,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  authService.setSessionScope(null);
   mobileStorage.removeItem(setupKey);
   useAuthStore.setState(useAuthStore.getInitialState());
   useSettingsStore.setState(useSettingsStore.getInitialState());
@@ -190,22 +239,76 @@ it("opens signup from Add Account and returns to Add Account when choosing Sign 
   ).toBeVisible();
 });
 
-it("binds a newly registered account before signing in from the public form", async () => {
+it("keeps the busy form and passed check through automatic sign-in and the Home handoff", async () => {
   useAuthStore.setState({ user: null });
-  mockLogin.mockImplementation(async () => {
-    useAuthStore.setState({
-      user: { ...existingUser, email: newEmail },
-      sessionScope: verifiedScope,
-    });
+  requireRegistrationChallenge();
+  mockBeginAccount.mockImplementation(async () => {
+    authService.setSessionScope(verifiedScope);
+    useAuthStore.getState()._bindSession(verifiedScope);
+    return attempt;
   });
-  await submitRegistration(await openRegistration(false));
-  expect(await screen.findByText("Home")).toBeVisible();
+  let finishSignIn!: () => void;
+  const signInPending = new Promise<void>((resolve) => {
+    finishSignIn = resolve;
+  });
+  mockLogin.mockImplementation(async () => {
+    await signInPending;
+    useAuthStore.setState({ user: { ...existingUser, email: newEmail } });
+  });
+  // The native stack can keep rendering signup after the guard requests Home.
+  const replace = jest
+    .spyOn(router, "replace")
+    .mockImplementationOnce(() => {});
+  const user = await openRegistration(false);
+  const challengeUrl = await passRegistrationChallenge();
+  await submitRegistration(user);
+  await waitFor(() =>
+    expect(mockLogin).toHaveBeenCalledWith(newEmail, password),
+  );
   expect(mockBeginAccount).toHaveBeenCalledWith({
     email: newEmail,
-    backendBaseUrl: "https://learning.example.com",
+    backendBaseUrl: server,
   });
-  expect(mockLogin).toHaveBeenCalledWith(newEmail, password);
+
+  function expectPendingHandoff() {
+    expect(screen.getByDisplayValue(newEmail)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Creating account…" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByTestId("registration-challenge-webview").props.source.uri,
+    ).toBe(challengeUrl);
+  }
+  expectPendingHandoff();
+  await act(async () => finishSignIn());
+  expect(replace).toHaveBeenCalledWith(mobileRoutes.tabHome());
   expect(mobileStorage.getItem(setupKey)).toBe("book");
+  expectPendingHandoff();
+
+  replace.mockRestore();
+  await act(() => router.replace(mobileRoutes.tabHome() as never));
+  expect(await screen.findByText("Home")).toBeVisible();
+});
+
+it("requires a new security check when a rejected signup stays open", async () => {
+  useAuthStore.setState({ user: null });
+  requireRegistrationChallenge();
+  jest.mocked(authService.register).mockRejectedValueOnce(
+    new ApiError(400, "Fixture rejection", undefined, {
+      code: "request.failed",
+      params: { retry_after_seconds: 0 },
+      retryable: false,
+    }),
+  );
+
+  const user = await openRegistration(false);
+  const challengeUrl = await passRegistrationChallenge();
+  await submitRegistration(user);
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByDisplayValue(newEmail)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
+  expect(await passRegistrationChallenge()).not.toBe(challengeUrl);
+  expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled();
 });
 
 it("shows a password placeholder and keeps the requirements visible while typing", async () => {

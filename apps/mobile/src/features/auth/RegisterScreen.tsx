@@ -89,7 +89,10 @@ export function RegisterScreen({
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const statusIsCurrent = useRef<() => boolean>(() => false);
+  const submission = useRef<{ handoffOrigin?: string } | null>(null);
   useEffect(() => {
+    // The submit's own account binding must not reload the outgoing form.
+    if (submission.current?.handoffOrigin === origin) return;
     setAvailability(null);
     setTurnstileToken(null);
     if (!origin) return;
@@ -143,7 +146,7 @@ export function RegisterScreen({
     if (
       !settings ||
       statusCheckPending.current ||
-      loading ||
+      submission.current ||
       retry.retrySeconds > 0
     )
       return;
@@ -178,11 +181,15 @@ export function RegisterScreen({
       return;
     }
 
+    submission.current = {};
     Keyboard.dismiss();
     setLoading(true);
     setError(null);
+    // The submitted proof isn't reusable, even while its WebView is visible.
+    setTurnstileToken(null);
     let loginAttempt: LoginAccountAttempt | null = null;
     let requiresVerification = false;
+    let leavingSignup = false;
     try {
       // Register with the checked server before switching the saved account.
       // Automatic sign-in needs its own saved scope to admit protected tabs.
@@ -194,6 +201,7 @@ export function RegisterScreen({
         origin,
       );
       if (!isStatusCurrent() || !navigation.isFocused()) return;
+      submission.current.handoffOrigin = origin;
       loginAttempt = await beginMobileLoginAccountAttempt({
         email: accountEmail,
         backendBaseUrl: origin,
@@ -205,6 +213,7 @@ export function RegisterScreen({
       requiresVerification = Boolean(
         user.email_verification_required && user.is_verified !== true,
       );
+      leavingSignup = !addAccount || navigation.isFocused();
     } catch (error) {
       if (loginAttempt) {
         await rollbackMobileLoginAccountAttempt(loginAttempt).catch(
@@ -231,10 +240,13 @@ export function RegisterScreen({
       );
       return;
     } finally {
-      setTurnstileToken(null);
-      setChallengeAttempt((value) => value + 1);
-      if (!statusIsCurrent.current()) setStatusReload((value) => value + 1);
-      setLoading(false);
+      if (!leavingSignup) {
+        submission.current = null;
+        setTurnstileToken(null);
+        setChallengeAttempt((value) => value + 1);
+        if (!statusIsCurrent.current()) setStatusReload((value) => value + 1);
+        setLoading(false);
+      }
     }
 
     void syncMobilePreferencesOnce().catch((error) => {
@@ -245,7 +257,7 @@ export function RegisterScreen({
     });
     void warmAuthenticatedSseHeader();
     // The root auth guard routes signed-out signup once the user is published.
-    if (!addAccount || !navigation.isFocused()) return;
+    if (!addAccount || !leavingSignup) return;
     if (requiresVerification) {
       router.replace("/auth/verify-email");
     } else {
