@@ -493,6 +493,9 @@ async function mockSentenceStudyApis(page: Page, summaryFailsOnce = false) {
             ],
           });
           return true;
+        case "/api/content/continue":
+          await fulfillJson(route, { items: [] });
+          return true;
         case "/api/sentence-study/last-session":
           await fulfillJson(route, null);
           return true;
@@ -1070,7 +1073,8 @@ test("Reading double gestures master saved words and phrases without lookup and 
   await expect.poll(() => logs).toEqual(["learner"]);
   expect(known.has("learner")).toBe(false);
   await page.getByRole("button", { name: "Marker mode on" }).click();
-  await word("checked").dblclick({ modifiers: ["Control"] });
+  // macOS treats Control+click as a context-menu gesture, not a primary click.
+  await word("checked").dblclick({ modifiers: ["ControlOrMeta"] });
   await expect.poll(() => logs).toEqual(["learner", "checked"]);
   expect(known.has("checked")).toBe(false);
   expect(lookupTerms).toEqual([]);
@@ -1251,11 +1255,11 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
   await page
     .locator('[data-word="checked"]')
     .first()
-    .click({ modifiers: ["Control"] });
+    .click({ modifiers: ["ControlOrMeta"] });
   await page
     .locator('[data-collocation="true"]')
     .first()
-    .click({ modifiers: ["Control"] });
+    .click({ modifiers: ["ControlOrMeta"] });
   await expect.poll(() => marks).toEqual(["learner", "checked", "every clue"]);
   await expect(page.locator('[data-wordwise-tip="every clue"]')).toBeVisible();
   await expect
@@ -1467,7 +1471,7 @@ test("sentence study retries only the accepted bookmark after disk failure and w
   await expect(page.getByText("1 / 2")).toBeVisible();
   await installCanonicalBookmarkWriteControl(page);
   await setCanonicalBookmarkWriteMode(page, "fail");
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "I get it", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Try again", exact: true }),
   ).toBeVisible();
@@ -1554,7 +1558,7 @@ for (const summaryFailsOnce of [false, true]) {
       )
       .toBe(true);
 
-    await page.getByRole("button", { name: "Unclear" }).click();
+    await page.getByRole("button", { name: "I don’t get it" }).click();
 
     await expect
       .poll(() => reviewEvidenceRequests)
@@ -1625,7 +1629,7 @@ for (const summaryFailsOnce of [false, true]) {
       )
       .toBe(true);
 
-    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByRole("button", { name: "I get it", exact: true }).click();
 
     if (summaryFailsOnce) {
       await expect(
@@ -1634,7 +1638,7 @@ for (const summaryFailsOnce of [false, true]) {
         ),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Clear", exact: true }),
+        page.getByRole("button", { name: "I get it", exact: true }),
       ).toHaveCount(0);
       await expect(page.getByText("50%", { exact: true })).toHaveCount(0);
       await expect.poll(() => records).toHaveLength(2);

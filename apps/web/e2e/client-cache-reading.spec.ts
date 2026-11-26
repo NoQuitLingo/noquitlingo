@@ -733,12 +733,14 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
         ),
       )
       .toEqual([{ phase: "warm", lane: "core", id: id(1) }]);
-    // Actual wheel intent is required by the continuous reader's resistance zone.
-    await page.getByRole("img", { name: "Panel 1", exact: true }).hover();
+    // Bring the resistance zone into view without relying on compositor scroll
+    // timing under the virtual clock, then provide real forward wheel intent.
+    const continuation = page.getByRole("region", {
+      name: "Scroll to next section",
+    });
+    await continuation.scrollIntoViewIfNeeded();
+    await continuation.hover();
     await page.mouse.wheel(0, 1800);
-    await page.clock.runFor(250);
-    await page.mouse.wheel(0, 1800);
-    await page.clock.runFor(250);
     await expect(
       page.getByRole("heading", { name: "Saved pages 2", exact: true }),
     ).toBeAttached();

@@ -304,6 +304,11 @@ test("keeps all five tabs aligned without a loading flash across repeated visits
 }) => {
   await installPodcastTabs(page);
   await page.goto("/podcast");
+  // Force a classic scrollbar even on hosts that default to overlay scrollbars.
+  await page.addStyleTag({
+    content:
+      '[data-testid="podcast-layout-scroller"]::-webkit-scrollbar { width: 12px; }',
+  });
   await expect(
     page.getByText("Navigation Feed 1", { exact: true }),
   ).toBeVisible();
