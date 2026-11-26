@@ -560,6 +560,7 @@ export const MESSAGE_KEYS = [
   "auth:verification.invalid",
   "auth:verification.resend",
   "auth:verification.send",
+  "auth:verification.sendUnavailable",
   "auth:verification.sent",
   "auth:verification.title",
   "auth:verification.unavailable",
