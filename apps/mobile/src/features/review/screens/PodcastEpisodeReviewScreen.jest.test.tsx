@@ -358,6 +358,51 @@ it("keeps the playing clip through transcript reflow and permits replay, not ano
   expect(mockAnswer).toHaveBeenCalledTimes(1);
 });
 
+it("shows only the current clock format when entering and closing a loop", async () => {
+  let ready!: () => void;
+  mockAudio.mockReturnValueOnce(
+    new Promise((resolve) => {
+      ready = () =>
+        resolve({ uri: "file:///retained.m4a", release: jest.fn() });
+    }),
+  );
+  jest.mocked(createAudioPlayer).mockReturnValueOnce({
+    currentStatus: { isLoaded: true, currentTime: 0, playing: false },
+    currentTime: 0,
+    addListener: () => ({ remove() {} }),
+    setPlaybackRate: jest.fn(),
+    seekTo: jest.fn().mockResolvedValue(undefined),
+    play: jest.fn(),
+    pause: jest.fn(),
+    remove: jest.fn(),
+  } as unknown as ReturnType<typeof createAudioPlayer>);
+  await render(view());
+  await act(async () => ready());
+  const flag = () => screen.getByTestId("clip-loop");
+  const expectListeningClock = () => {
+    expect(screen.getByTestId("local-time")).toHaveTextContent(/^0:00$/);
+    expect(screen.getByText("0:08")).toBeVisible();
+    expect(screen.queryByText("/ 0:08.00")).toBeNull();
+  };
+  await waitFor(() => expect(flag()).toBeEnabled());
+  expectListeningClock();
+
+  await fireEvent.press(flag());
+  expect(screen.getByTestId("local-time")).toHaveTextContent("0:00.00");
+  expect(screen.getByText("/ 0:08.00")).toBeVisible();
+  expect(screen.queryByText("0:08")).toBeNull();
+  await fireEvent.press(flag());
+  await act(async () => {
+    await fireEvent.press(screen.getByTestId("clip-nudge-forward"));
+  });
+  await act(async () => {
+    await fireEvent.press(flag());
+  });
+  await fireEvent.press(screen.getByRole("button", { name: "Close A–B loop" }));
+
+  expectListeningClock();
+});
+
 it("taps to hear a local moment, but commits a drag only on release with its original play intent", async () => {
   mockAudio.mockResolvedValue({
     uri: "file:///retained.m4a",

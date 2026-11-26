@@ -2,6 +2,7 @@ import { createThemedStyles } from "../../../theme/mobileTheme";
 import { rgbaToken } from "../../../styles/tokens";
 
 import {
+  clipClockMinHeight,
   readerWaveGap,
   waveformLead,
   workspaceInset,
@@ -103,31 +104,25 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     width: "100%",
     maxWidth: 168,
   },
-  clockFace: { alignItems: "center", flexShrink: 1 },
-  fineTimes: { justifyContent: "center", paddingTop: 4, minHeight: 48 },
-  preciseTime: { fontSize: 16, fontWeight: "600" },
-  fineDuration: { fontSize: 12 },
   recoveryAction: { alignItems: "center" },
   waveTimes: {
-    minHeight: 32,
+    minHeight: clipClockMinHeight,
     alignItems: "center",
     direction: "ltr",
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 8,
   },
-  elapsed: {
+  centeredTimes: { justifyContent: "center" },
+  clockText: {
     fontSize: 14,
+    lineHeight: 20,
+    flexShrink: 1,
     color: colors.text.primary,
     fontVariant: ["tabular-nums"],
     writingDirection: "ltr",
   },
-  duration: {
-    fontSize: 14,
-    color: colors.text.secondary,
-    fontVariant: ["tabular-nums"],
-    writingDirection: "ltr",
-  },
+  duration: { color: colors.text.secondary },
   button: {
     minHeight: 48,
     minWidth: 48,

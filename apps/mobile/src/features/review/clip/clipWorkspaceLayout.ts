@@ -1,6 +1,7 @@
 export const workspaceInset = 12;
 export const readerWaveGap = 12;
 export const waveformLead = 9;
+export const clipClockMinHeight = 32;
 export const clipPlaySize = (height: number) => (height < 360 ? 56 : 68);
 
 // Height is the workspace itself: header, transport, tools and footer are

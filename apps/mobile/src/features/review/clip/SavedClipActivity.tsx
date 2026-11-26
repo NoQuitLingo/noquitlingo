@@ -22,6 +22,7 @@ import { ClipWaveform } from "./ClipWaveform";
 import { ClipTranscriptPreview } from "./ClipTranscriptPreview";
 import { styles } from "./styles";
 import {
+  clipClockMinHeight,
   clipPlaySize,
   fitClipWorkspace,
   waveformLead,
@@ -203,7 +204,8 @@ export function SavedClipActivity({
     reveal = useRef(read);
   const { waveHeight, readerMaxHeight } = fitClipWorkspace(
     viewport || 360,
-    (clock || 32 * fontScale) + (hasWords ? waveformLead : 0),
+    (clock || clipClockMinHeight * Math.max(1, fontScale)) +
+      (hasWords ? waveformLead : 0),
     hasWords ? textHeight || 84 * fontScale : null,
     fontScale,
   );

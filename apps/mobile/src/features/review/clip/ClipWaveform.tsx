@@ -129,7 +129,11 @@ export function ClipWaveform(props: Props) {
     return Gesture.Exclusive(pan, tap);
   }, [canSeek, duration, width]);
   const current = Math.min(duration, Math.max(0, preview ?? position));
-  const showHundredths = fine || (!props.playing && hasHundredths(current));
+  const elapsedText =
+    !fine && preview !== null
+      ? formatValue(preview)
+      : formatTime(current, fine || (!props.playing && hasHundredths(current)));
+  const durationText = formatTime(duration, fine || hasHundredths(duration));
   const fraction = duration > 0 ? current / duration : 0;
   const x = width * fraction;
   // Paint the same bars up to the head. A moving SVG clipPath can retain its
@@ -270,29 +274,15 @@ export function ClipWaveform(props: Props) {
         </View>
       </GestureDetector>
       <View
-        style={[st.waveTimes, fine && st.fineTimes]}
+        style={[st.waveTimes, fine && st.centeredTimes]}
         onLayout={({ nativeEvent: { layout } }) => onClockHeight(layout.height)}
       >
-        <View style={st.clockFace}>
-          <Text
-            style={[st.elapsed, fine && st.preciseTime]}
-            testID="local-time"
-          >
-            {!fine && preview !== null
-              ? formatValue(preview)
-              : formatTime(current, showHundredths)}
-          </Text>
-          {fine && (
-            <Text style={[st.duration, st.fineDuration]}>
-              / {formatTime(duration, true)}
-            </Text>
-          )}
-        </View>
-        {!fine && (
-          <Text style={st.duration}>
-            {formatTime(duration, hasHundredths(duration))}
-          </Text>
-        )}
+        <Text style={st.clockText} numberOfLines={1} testID="local-time">
+          {elapsedText}
+        </Text>
+        <Text style={[st.clockText, st.duration]} numberOfLines={1}>
+          {fine ? `/ ${durationText}` : durationText}
+        </Text>
       </View>
     </View>
   );
