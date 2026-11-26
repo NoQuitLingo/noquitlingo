@@ -1,6 +1,6 @@
 /**
  * StudyingView - Main sentence-by-sentence study interface
- * Shows current sentence with Clear/Unclear buttons and simplification flow
+ * Shows the current sentence and the two learner actions.
  */
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackChevronIcon } from "../../ui/DirectionalIcons";
@@ -8,7 +8,6 @@ import { useMemo } from "react";
 import type { RefObject } from "react";
 import { CheckCircle, HelpCircle, RotateCcw, BookOpen } from "lucide-react";
 import MemoizedSentence from "../../reading/MemoizedSentence";
-import ExplanationCard from "./ExplanationCard";
 import { usePodcast } from "../../../context/PodcastContext";
 import { useGlobalState } from "../../../context/GlobalContext";
 import { filterCollocationsByLevel } from "../../content/shared/collocationDifficulty";
@@ -33,17 +32,11 @@ interface StudyingViewProps {
   knownWords?: Set<string>;
   collocations?: Collocation[];
   wordClicks?: string[];
-  simplifiedText?: string;
-  simplificationError?: string;
-  simplifyStage?: number;
-  isSimplifying?: boolean;
   sentenceContainerRef?: RefObject<HTMLDivElement | null>;
   onBack: () => void;
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   onClear: () => void;
   onUnclear: () => void;
-  onRetryExplanation?: () => void;
-  onSimplifiedResponse: (isUnderstood: boolean) => void;
   onUndo: () => void;
   contextVisible?: boolean;
   onContextVisibilityChanged?: (visible: boolean) => void;
@@ -63,11 +56,6 @@ const StudyingView = ({
   knownWords = new Set(),
   collocations = [],
   wordClicks = [],
-  // State
-  simplifiedText = "",
-  simplificationError,
-  simplifyStage = 1,
-  isSimplifying = false,
   // Refs
   sentenceContainerRef,
   // Handlers
@@ -75,8 +63,6 @@ const StudyingView = ({
   onWordClick,
   onClear,
   onUnclear,
-  onRetryExplanation,
-  onSimplifiedResponse,
   onUndo,
   contextVisible = false,
   onContextVisibilityChanged,
@@ -141,11 +127,8 @@ const StudyingView = ({
         />
       </div>
 
-      {/* Main Content Area - Centered when idle, top-aligned when showing content */}
       <main className="relative z-10 flex-1 overflow-y-auto custom-scrollbar min-h-0">
-        <div
-          className={`min-h-full flex flex-col items-center p-4 md:p-8 pb-32 ${simplifiedText || simplificationError || isSimplifying ? "justify-start pt-8 md:pt-12" : "justify-center"}`}
-        >
+        <div className="min-h-full flex flex-col items-center justify-center p-4 md:p-8">
           {/* Main Sentence Card */}
 
           <div className="max-w-3xl w-full bg-surface-card backdrop-blur-xl border border-border rounded-2xl shadow-card overflow-hidden ring-1 ring-border/50">
@@ -158,12 +141,6 @@ const StudyingView = ({
                     number: formatter.formatNumber(currentIndex + 1),
                   })}
                 </span>
-                {isSimplifying && (
-                  <span className="flex items-center gap-1.5 px-2 py-0.5 bg-action-primary-bg/10 text-action-primary-bg border border-action-primary-bg/20 rounded-full text-[9px] uppercase font-bold tracking-wide animate-pulse">
-                    <div className="w-1.5 h-1.5 bg-action-primary-bg rounded-full" />
-                    {t("learning:sentenceStudy.studying.simplifying")}
-                  </span>
-                )}
               </div>
 
               {/* Right: Actions */}
@@ -286,59 +263,32 @@ const StudyingView = ({
                 </div>
               </div>
             )}
-
-            {/* Simplified version */}
-            <ExplanationCard
-              simplifiedText={simplifiedText}
-              simplifyStage={simplifyStage}
-              isSimplifying={isSimplifying}
-              errorMessage={simplificationError}
-              onSimplifiedResponse={onSimplifiedResponse}
-              onRetry={onRetryExplanation ?? onUnclear}
-            />
           </div>
         </div>
       </main>
 
-      {/* Fixed Bottom Action Buttons - hidden when explanation is showing */}
-      {!isSimplifying && !simplifiedText && !simplificationError && (
-        <footer
-          className={`flex-shrink-0 p-6 border-t border-border bg-surface-canvas/80 backdrop-blur-xl relative z-20 ${currentEpisode ? "pb-32" : ""}`}
-        >
-          <div className="max-w-2xl mx-auto flex flex-wrap justify-center gap-4">
-            <button
-              onClick={() => {
-                trackEvent({
-                  event_name: "sentence_study_response",
-                  module: "sentence_study",
-                  action: "clear",
-                  ...analyticsContext,
-                });
-                onClear();
-              }}
-              className="flex-1 flex items-center justify-center gap-3 px-8 py-4 bg-action-primary-bg text-text-inverse font-bold uppercase text-sm tracking-widest hover:bg-action-primary-bg/90 hover:scale-[1.02] active:scale-[0.98] transition-all touch-manipulation rounded-xl shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.5)]"
-            >
-              <CheckCircle className="w-5 h-5" />
-              {t("learning:sentenceStudy.studying.clear")}
-            </button>
-            <button
-              onClick={() => {
-                trackEvent({
-                  event_name: "sentence_study_response",
-                  module: "sentence_study",
-                  action: "unclear",
-                  ...analyticsContext,
-                });
-                onUnclear();
-              }}
-              className="flex-1 flex items-center justify-center gap-3 px-8 py-4 border border-border bg-surface-card text-text-primary font-bold uppercase text-sm tracking-widest hover:bg-surface-raisedHover hover:border-border-hover active:scale-[0.98] transition-all touch-manipulation rounded-xl backdrop-blur-md"
-            >
-              <HelpCircle className="w-5 h-5 text-status-warning-fg" />
-              {t("learning:sentenceStudy.studying.unclear")}
-            </button>
-          </div>
-        </footer>
-      )}
+      <footer
+        className={`flex-shrink-0 p-4 sm:p-6 border-t border-border bg-surface-canvas/80 backdrop-blur-xl relative z-20 ${currentEpisode ? "pb-32 sm:pb-32" : ""}`}
+      >
+        <div className="max-w-2xl mx-auto grid grid-cols-2 gap-3 sm:gap-4">
+          <button
+            type="button"
+            onClick={onClear}
+            className="flex items-center justify-center gap-2 px-2 sm:px-8 py-4 bg-action-primary-bg text-text-inverse font-bold uppercase text-sm tracking-wide hover:bg-action-primary-bg/90 active:scale-[0.98] transition-all touch-manipulation rounded-xl shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.3)]"
+          >
+            <CheckCircle className="w-5 h-5 shrink-0" />
+            {t("learning:study.gotIt")}
+          </button>
+          <button
+            type="button"
+            onClick={onUnclear}
+            className="flex items-center justify-center gap-2 px-2 sm:px-8 py-4 border border-border bg-surface-card text-text-primary font-bold uppercase text-sm tracking-wide hover:bg-surface-raisedHover hover:border-border-hover active:scale-[0.98] transition-all touch-manipulation rounded-xl backdrop-blur-md"
+          >
+            <HelpCircle className="w-5 h-5 shrink-0 text-status-warning-fg" />
+            {t("learning:sentenceStudy.studying.unclear")}
+          </button>
+        </div>
+      </footer>
     </div>
   );
 };

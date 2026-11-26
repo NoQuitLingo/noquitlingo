@@ -29,7 +29,7 @@ import {
   type ContextualLookupConversationViewModel,
   type LookupObservationDetail,
   type LookupOrigin,
-  type useReviewSentenceHelp,
+  type useSentenceHelp,
 } from "@lumoralingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
 import { WORD_INSPECTOR_Z_CLASS } from "./reviewState";
@@ -1457,7 +1457,7 @@ const LexicalWordInspector = ({
 
 interface SentenceWordInspectorProps {
   sentence: string;
-  sentenceHelp: ReturnType<typeof useReviewSentenceHelp>;
+  sentenceHelp: ReturnType<typeof useSentenceHelp>;
   onClose: () => void;
 }
 
@@ -1475,7 +1475,7 @@ function SentenceWordInspector({
       closeLabel={t("common:actions.close")}
       header={<h2 className="font-semibold text-text-primary">{title}</h2>}
       onClose={onClose}
-      reserveReviewSidebarSpace
+      reserveReviewSidebarSpace={help.sceneKind === "review"}
     >
       <div
         ref={scrollRef}

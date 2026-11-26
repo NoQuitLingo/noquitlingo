@@ -9,7 +9,7 @@ export * from "./useReviewHubReadModel";
 export * from "./useReviewBrowseReadModel";
 export * from "./useReviewBrowseCheckpoint";
 export * from "./useReviewChapterSession";
-export * from "./useReviewSentenceHelp";
+export * from "./useSentenceHelp";
 export * from "./usePdfReadModel";
 export * from "./useComicReadModel";
 export * from "./usePodcast";

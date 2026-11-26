@@ -1,3 +1,4 @@
+import type { SentenceHelpMode } from "../../hooks/useSentenceHelp";
 import type { ReviewActivityAnalyticsSource } from "../../utils/reviewActivityTracker";
 import type { ActivityFactV1, ActivityResourceRef } from "../types";
 import { defineActivityDomain } from "./definition";
@@ -17,20 +18,25 @@ export interface SentenceStudyObservationBase {
 export type SentenceStudyObservationDetail =
   | {
       type: "assistance_requested";
+      mode: SentenceHelpMode;
+      reason: "unclear" | "mode_selected";
+    }
+  | {
+      type: "assistance_requested";
       stage: number;
-      reason: "unclear" | "inspector_opened" | "go_deeper" | "stage_selected";
+      reason: "inspector_opened" | "go_deeper" | "stage_selected";
     }
   | {
       type: "response_recorded";
-      response: "clear" | "got_it" | "still_unclear";
-      helpStage?: number;
-      advances: boolean;
+      response: "got_it";
+      initialResponse: "clear" | "unclear";
+      helpMode?: SentenceHelpMode;
     }
   | { type: "context_revealed" }
   | {
       type: "item_advanced";
       toSentenceIndex?: number;
-      reason: "clear" | "got_it" | "max_stage";
+      reason: "got_it";
       completed: boolean;
     }
   | { type: "item_revisited"; toSentenceIndex: number; reason: "undo" }
@@ -83,7 +89,7 @@ export const sentenceStudyActivityDefinition = defineActivityDomain({
       projection: "recent_action",
       analytics: "emit",
       privacy: "identifier_only",
-      test: "only real assistance stage transitions are recorded",
+      test: "requested explanation modes are distinct from accepted answers",
     },
     responseRecorded: {
       type: "sentence_study.response_recorded.v1",
@@ -142,7 +148,7 @@ export const sentenceStudyActivityDefinition = defineActivityDomain({
       platforms: ["web", "mobile", "desktop"],
       factKeys: [],
       coverage: "journey",
-      test: "current sentence, progress, help stage, and mode remain bounded",
+      test: "current sentence, progress and active help mode remain bounded",
     },
     contextualLookup: {
       projection: "ongoing_and_recent",
@@ -158,7 +164,7 @@ export const sentenceStudyActivityDefinition = defineActivityDomain({
       platforms: ["web", "mobile", "desktop"],
       factKeys: ["assistanceRequested", "contextRevealed"],
       coverage: "journey",
-      test: "real assistance stage changes and context reveal are exact",
+      test: "real mode requests and context reveal are exact",
     },
     response: {
       projection: "ongoing_and_recent",
@@ -241,17 +247,17 @@ function detailFor(
 ): Record<string, unknown> {
   switch (observation.type) {
     case "assistance_requested":
-      return { stage: observation.stage, reason: observation.reason };
+      return {
+        ...("mode" in observation
+          ? { mode: observation.mode }
+          : { stage: observation.stage }),
+        reason: observation.reason,
+      };
     case "response_recorded":
       return {
         response: observation.response,
-        initialResponse:
-          observation.response === "got_it" ||
-          observation.response === "still_unclear"
-            ? "unclear"
-            : "clear",
-        helpStage: observation.helpStage,
-        advances: observation.advances,
+        initialResponse: observation.initialResponse,
+        helpMode: observation.helpMode,
       };
     case "context_revealed":
       return {};
@@ -353,15 +359,16 @@ export function buildSentenceStudyObservationAnalyticsEvent(
     case "assistance_requested":
       eventName = "sentence_study_assistance_requested";
       action = "request_assistance";
-      attributes.stage = observation.stage;
+      if ("mode" in observation) attributes.mode = observation.mode;
+      else attributes.stage = observation.stage;
       attributes.reason = observation.reason;
       break;
     case "response_recorded":
       eventName = "sentence_study_response_recorded";
       action = "record_response";
       attributes.response = observation.response;
-      attributes.help_stage = observation.helpStage;
-      attributes.advances = observation.advances;
+      attributes.initial_response = observation.initialResponse;
+      if (observation.helpMode) attributes.help_mode = observation.helpMode;
       break;
     case "context_revealed":
       eventName = "sentence_study_context_revealed";

@@ -15,7 +15,7 @@ import type {
   ContextualLookupConversationViewModel,
   ContextualLookupStreamHandlers,
 } from "@lumoralingo/shared";
-import { MobileReviewSentenceHelpPanel } from "../features/review/ReviewSentenceHelpPanel";
+import { MobileSentenceHelpPanel } from "../features/reading/SentenceHelpPanel";
 import { setupUser } from "../test/renderWithProviders";
 import { Puzzle } from "lucide-react-native";
 import {
@@ -235,7 +235,7 @@ it("uses the lookup sheet for contextual sentence help without dictionary contro
       reviewTargetKind: "sentence" as const,
       onClose,
     };
-    const { rerender } = render(<MobileReviewSentenceHelpPanel {...props} />);
+    const { rerender } = render(<MobileSentenceHelpPanel {...props} />);
     expect(screen.getByText(target.text)).toBeVisible();
     expect(await screen.findByText(regular)).toBeVisible();
     expect(screen.getByText("Deep dive")).toBeVisible();
@@ -263,7 +263,7 @@ it("uses the lookup sheet for contextual sentence help without dictionary contro
     ]);
     // Revoking phrase assistance withdraws the composer, not the sentence answer.
     mockPhrasePermission = false;
-    rerender(<MobileReviewSentenceHelpPanel {...props} />);
+    rerender(<MobileSentenceHelpPanel {...props} />);
     expect(
       screen.queryByPlaceholderText("Ask a follow-up question"),
     ).toBeNull();

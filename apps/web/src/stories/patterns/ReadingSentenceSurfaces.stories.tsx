@@ -2,11 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { SentenceBlock } from "../../components/content/shared/SentenceBlock";
 import type { Collocation } from "../../components/content/types";
-import ExplanationCard from "../../components/sentence-study/views/ExplanationCard";
 import { ReadingContentReviewSidebar } from "../../components/reading/ReadingContentReviewSidebar";
 import { ReadingLookupPanel } from "../../components/reading/ReadingLookupPanel";
 import type { ReadingLookupItem } from "../../components/reading/markerMode";
-import { StoryGrid, StorySection } from "../storybook-layout";
+import { StorySection } from "../storybook-layout";
 
 const meta = {
   title: "Patterns/Web/Reading Sentence Surfaces",
@@ -112,40 +111,6 @@ export const SentenceHighlightMatrix: Story = {
           </div>
         </div>
       </StorySection>
-    </div>
-  ),
-};
-
-export const ExplanationStages: Story = {
-  render: () => (
-    <div className="min-h-screen bg-surface-canvas p-6">
-      <StoryGrid>
-        <ExplanationCard
-          simplifiedText="**came up with** means to think of or produce an idea. Here it describes researchers finding a practical solution."
-          simplifyStage={1}
-          isSimplifying={false}
-          onSimplifiedResponse={noop}
-        />
-        <ExplanationCard
-          simplifiedText="The sentence has a cause-result structure: **people needed less noise**, so researchers proposed a method."
-          simplifyStage={2}
-          isSimplifying={false}
-          onSimplifiedResponse={noop}
-        />
-        <ExplanationCard
-          simplifiedText="加载失败，请重试"
-          simplifyStage={4}
-          isSimplifying={false}
-          onRetry={noop}
-          onSimplifiedResponse={noop}
-        />
-      </StoryGrid>
-      <ExplanationCard
-        simplifiedText=""
-        simplifyStage={3}
-        isSimplifying
-        onSimplifiedResponse={noop}
-      />
     </div>
   ),
 };

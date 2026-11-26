@@ -342,17 +342,8 @@ describe("sentenceStudyApi content progress", () => {
         headers: { "Content-Type": "text/event-stream" },
       }),
     );
-    apiPostMock.mockResolvedValueOnce({ simplified: "One clear sentence." });
     apiPostMock.mockResolvedValueOnce({
       collocations: [{ text: "one sentence" }],
-    });
-
-    const simplified = await sentenceStudyApi.simplify({
-      sentence: "One sentence.",
-    });
-    const simplifyStream = await sentenceStudyApi.simplifyStreaming({
-      sentence: "One sentence.",
-      stage: 2,
     });
     const collocations =
       await sentenceStudyApi.detectCollocations("One sentence.");
@@ -361,22 +352,11 @@ describe("sentenceStudyApi content progress", () => {
       sentence: "One sentence.",
     });
 
-    expect(simplified).toEqual({ simplified: "One clear sentence." });
-    expect(simplifyStream.headers.get("content-type")).toContain(
-      "text/event-stream",
-    );
     expect(explanation.ok).toBe(true);
     expect(collocations).toEqual({ collocations: [{ text: "one sentence" }] });
-    expect(apiPostMock).toHaveBeenCalledWith("/api/sentence-study/simplify", {
-      sentence: "One sentence.",
-    });
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/sentence-study/detect-collocations",
       { sentence: "One sentence." },
-    );
-    expect(authFetchMock).toHaveBeenCalledWith(
-      "/api/sentence-study/simplify",
-      expect.objectContaining({ method: "POST" }),
     );
     expect(authFetchMock).toHaveBeenCalledWith(
       "/api/sentence-study/explain-word",

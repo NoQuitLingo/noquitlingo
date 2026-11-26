@@ -1,10 +1,4 @@
-import {
-  apiGet,
-  apiPost,
-  authFetch,
-  ApiError,
-  apiErrorFromResponse,
-} from "../auth";
+import { apiGet, apiPost, ApiError } from "../auth";
 import type { components } from "../schema";
 import {
   getLocalLearningAccess,
@@ -140,18 +134,6 @@ export const sentenceStudyApi = {
         value,
       )
     );
-  },
-
-  // Simplify sentence (streaming handled by parser)
-  async simplify(data: any) {
-    const response = await authFetch("/api/sentence-study/simplify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    if (!response.ok)
-      throw await apiErrorFromResponse(response, "Explanation unavailable");
-    return response;
   },
 
   // Get completed session highlights

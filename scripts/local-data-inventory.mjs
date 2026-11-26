@@ -292,7 +292,8 @@ export const legacyExceptions = [
   {
     file: "apps/web/src/components/sentence-study/SentenceStudy.tsx",
     owner: "Sentence Study workspace",
-    reason: "Mixed workspace still owns live simplification/TTS orchestration.",
+    reason:
+      "Mixed workspace still composes live lookup and collocation requests alongside the local Study owner.",
     removal:
       "Extract live orchestration before strict whole-route coverage; loadSentenceStudyContent and its helper graph are guarded now.",
   },

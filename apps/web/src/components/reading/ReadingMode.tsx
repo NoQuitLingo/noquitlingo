@@ -145,14 +145,14 @@ import {
   canonicalizeLexicalText,
   normalizeContextualLookupSentence,
   resolveReadingReviewTarget,
-  type ReviewSentenceHelpTarget,
+  type SentenceHelpTarget,
 } from "@lumoralingo/shared";
 import {
   ReviewChapterWorkspace,
   ReviewChapterAgenda,
   useReviewChapterWorkspace,
 } from "../../views/reviewWorkspace/ReviewChapterWorkspace";
-import { ReviewSentenceHelpPanel } from "../../views/reviewWorkspace/ReviewSentenceHelpPanel";
+import { SentenceHelpPanel } from "./SentenceHelpPanel";
 
 // Minimal API shape consumed by ReadingTracker/content progress adapters.
 const api = {
@@ -459,7 +459,7 @@ const ScopedReadingMode = () => {
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
   const [selectedHelpSentence, setSelectedHelpSentence] =
-    useState<ReviewSentenceHelpTarget | null>(null);
+    useState<SentenceHelpTarget | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const currentChapterEntry = chapter?.session.data.current;
   const reviewTaskKey = currentChapterEntry
@@ -3555,7 +3555,7 @@ const ScopedReadingMode = () => {
       />
 
       {chapter && helpOpen && sentenceHelpTarget ? (
-        <ReviewSentenceHelpPanel
+        <SentenceHelpPanel
           key={sentenceHelpTarget.key}
           target={sentenceHelpTarget}
           beforeReveal={beforeSentenceReveal}

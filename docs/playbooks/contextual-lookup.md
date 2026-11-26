@@ -55,13 +55,17 @@ Context collection is best-effort for ordinary dictionary lookup. A Current Acti
 
 Text is sanitized and budgeted in the shared session builder. Do not add arbitrary metadata, routes, Recent Activity Items, internal Facts, raw HTML, full text/transcripts, asset URLs, authentication data, or provider objects to the contextual lookup session contract.
 
-## Review Whole-Sentence Help
+## Whole-Sentence Help in Study and Review
 
-`target.kind` defaults to `lexical`, preserving the 200-character word/phrase contract. The explicit `sentence` branch preserves case and the whole canonical sentence up to 1,200 characters, carries source revision/index and Review stage, rejects word-only keyword/origin fields, and skips dictionary evidence lookup. It is not a lexical lookup of a long string.
+`target.kind` defaults to `lexical`, preserving the 200-character word/phrase contract. For follow-ups, the `sentence` branch carries the exact sentence (up to 1,200 characters), source revision and index, and has no keyword or lexical origin. The scene contains at most three snippets of up to 600 characters each; the target sentence provides a snippet even without neighbors.
 
-The `?` button opens the same Word Inspector (Web) or Dictionary Modal (Mobile) in sentence mode. It never opens a lexical query, pronunciation, dictionary source, usage/history tab, or vocabulary action. It starts a regular contextual explanation automatically. Simpler and Deep dive replace that explanation in place; only typed or dictated questions submitted from the composer create conversation turns.
+Review's `?` and Sentence Study's **Don’t get it** use Word Inspector (Web) or Dictionary Modal (Mobile) in sentence mode. No lexical query, pronunciation, dictionary source, usage/history tab, or vocabulary action is mounted. The regular contextual explanation opens automatically. **Simpler** and **Deep dive** switch the explanation in place; only questions from the composer create conversation turns.
 
-`useReviewSentenceHelp` uses `/api/sentence-study/simplify` with `workflow=review`. The regular contextual answer uses `simplify_type=contextual`, stage 1, and the learning language. This has a separate cache identity from legacy stage 1 vocabulary hints. Simpler reuses stage 3 in the learning language; Deep dive reuses stage 4 in the configured Explanation Language. Ordinary Reading and Sentence Study keep their original stage semantics and cache identities.
+`useSentenceHelp` uses the existing whole-sentence transport and cache (`/api/sentence-study/simplify`, `workflow=review`). The three prompt IDs are not learner stages: contextual regular (1) and Simpler (3) use the learning language; Deep dive (4) uses the configured Explanation Language. The follow-up scene remains `sentence_study` in Study and `review` in Review. The separate Reading Sentence Inspector retains its own workflow.
+
+In Sentence Study, **Don’t get it** enrolls the canonical sentence with `sentence_unclear`. Enrollment admits the help request; reopening the popup or switching modes cannot duplicate a successful write for the current item. Closing, changing modes, and failed requests do not move the cursor. Only **Got it** records the answer and advances the bookmark. It retains the initial confusion and requested modes without emitting a legacy stage response or a Review attempt disclosure.
+
+### Review disclosure
 
 Review assistance belongs to the contextual word/phrase/sentence target admitted by `useReadingTargetReview`, not a legacy Forgot action or aggregate Article signal. Validate account/admission, target/cycle/attempt, source/revision and the selected canonical sentence before requesting help. A rejected selection gate retains the composer draft and makes no AI request; the composer clears only after submission is accepted for that same session.
 

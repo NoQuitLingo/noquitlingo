@@ -55,7 +55,7 @@ import {
   type ContextualLookupConversationViewModel,
   type LookupObservationDetail,
   type LookupOrigin,
-  type useReviewSentenceHelp,
+  type useSentenceHelp,
 } from "@lumoralingo/shared";
 import DictionaryResults from "./DictionaryResults";
 import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
@@ -1263,7 +1263,7 @@ export function DictionaryLookupDragHandle() {
 interface SentenceDictionaryModalProps {
   visible: boolean;
   sentence: string;
-  sentenceHelp: ReturnType<typeof useReviewSentenceHelp>;
+  sentenceHelp: ReturnType<typeof useSentenceHelp>;
   onClose: () => void;
 }
 

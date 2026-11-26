@@ -124,19 +124,6 @@ export const sentenceStudyApi = {
   recordLearning: sharedSentenceStudyApi.recordLearning,
   recordReviewEvidence: sharedSentenceStudyApi.recordReviewEvidence,
 
-  async simplify(data: JsonRecord) {
-    return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
-  },
-
-  async simplifyStreaming(data: JsonRecord, signal?: AbortSignal) {
-    return authFetch(`${BASE_URL}/api/sentence-study/simplify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-      signal,
-    });
-  },
-
   async getBooks(options?: { refresh?: boolean }) {
     const settings = await getDesktopLocalSentenceStudySettings();
     if (await shouldUseDesktopLocalSentenceStudy(settings)) {

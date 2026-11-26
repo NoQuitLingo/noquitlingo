@@ -12,7 +12,7 @@ import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared"
 import { getWordContexts, getWordUsages } from "../../api/client";
 import * as auth from "../../api/auth";
 import * as globalContext from "../../context/GlobalContext";
-import { ReviewSentenceHelpPanel } from "../../views/reviewWorkspace/ReviewSentenceHelpPanel";
+import { SentenceHelpPanel } from "./SentenceHelpPanel";
 import { ContextualLookupConversation } from "./ContextualLookupConversation";
 import WordInspector from "./WordInspector";
 
@@ -126,7 +126,7 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
     };
     const onHelpExposure = vi.fn(async () => true);
     render(
-      <ReviewSentenceHelpPanel
+      <SentenceHelpPanel
         target={target}
         beforeReveal={async () => true}
         onHelpExposure={onHelpExposure}

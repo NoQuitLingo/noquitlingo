@@ -1,10 +1,7 @@
 import * as React from "react";
 import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
-import {
-  useReviewSentenceHelp,
-  type ReviewSentenceHelpTarget,
-} from "./useReviewSentenceHelp";
+import { useSentenceHelp, type SentenceHelpTarget } from "./useSentenceHelp";
 import type { ContextualLookupStreamHandlers } from "../contextualLookup/contracts";
 import { openSavedTextResult } from "../localData/features/savedResults";
 
@@ -17,7 +14,7 @@ vi.mock("../localData/features/savedResults", () => ({
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
-const target: ReviewSentenceHelpTarget = {
+const target: SentenceHelpTarget = {
   key: "chapter:1",
   text: "Although Alice hesitated, Bob had already made up his mind.",
   sourceId: "epub:book:0",
@@ -54,9 +51,9 @@ it("gates follow-up and records explicit confusion only after durable admission"
   const streamTurn = vi.fn(
     (_request: unknown, _handlers: ContextualLookupStreamHandlers) => vi.fn(),
   );
-  let help!: ReturnType<typeof useReviewSentenceHelp>;
+  let help!: ReturnType<typeof useSentenceHelp>;
   function Harness() {
-    help = useReviewSentenceHelp({
+    help = useSentenceHelp({
       target: selected,
       reviewTargetKind: "sentence",
       onHelpExposure,
@@ -106,6 +103,7 @@ it("gates follow-up and records explicit confusion only after durable admission"
         kind: "review",
         snippets: [
           { text: target.previousSentence },
+          { text: target.text },
           { text: target.nextSentence },
         ],
       },
@@ -254,9 +252,9 @@ it("opens on contextual help and gates streamed and cached mode changes before d
   const streamTurn = vi.fn(
     (_request: unknown, _handlers: ContextualLookupStreamHandlers) => vi.fn(),
   );
-  let help!: ReturnType<typeof useReviewSentenceHelp>;
+  let help!: ReturnType<typeof useSentenceHelp>;
   function Harness() {
-    help = useReviewSentenceHelp({
+    help = useSentenceHelp({
       target,
       reviewTargetKind: "sentence",
       onHelpExposure,
@@ -374,9 +372,9 @@ it("retires an awaited opening and late explanation chunks when selection change
     (_request: unknown, _handlers: ContextualLookupStreamHandlers) => stop,
   );
   let onHelpExposure = vi.fn(async (_kind: string, _eventId: string) => true);
-  let help!: ReturnType<typeof useReviewSentenceHelp>;
+  let help!: ReturnType<typeof useSentenceHelp>;
   function Harness() {
-    help = useReviewSentenceHelp({
+    help = useSentenceHelp({
       target: selected,
       reviewTargetKind: "word",
       onHelpExposure,

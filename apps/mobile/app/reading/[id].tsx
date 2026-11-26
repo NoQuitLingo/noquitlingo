@@ -8,13 +8,13 @@ import {
   MobileReviewChapterDock,
   useMobileReviewChapter,
 } from "../../src/features/review/ReviewChapterWorkspace";
-import { MobileReviewSentenceHelpPanel } from "../../src/features/review/ReviewSentenceHelpPanel";
+import { MobileSentenceHelpPanel } from "../../src/features/reading/SentenceHelpPanel";
 import {
   parseReviewChapterLocation,
   canonicalizeLexicalText,
   normalizeContextualLookupSentence,
   resolveReadingReviewTarget,
-  type ReviewSentenceHelpTarget,
+  type SentenceHelpTarget,
 } from "@lumoralingo/shared";
 import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
@@ -455,7 +455,7 @@ function ScopedReadingScreen() {
 function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const chapter = useMobileReviewChapter();
   const [selectedHelpSentence, setSelectedHelpSentence] =
-    useState<ReviewSentenceHelpTarget | null>(null);
+    useState<SentenceHelpTarget | null>(null);
   const [reviewHelpOpen, setReviewHelpOpen] = useState(false);
   const closeReviewHelp = useCallback(() => setReviewHelpOpen(false), []);
   const currentReviewEntry = chapter?.session.data.current;
@@ -3954,7 +3954,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         reviewHelpOpen &&
         sentenceHelpTarget &&
         isCurrentSentenceHelp ? (
-          <MobileReviewSentenceHelpPanel
+          <MobileSentenceHelpPanel
             key={sentenceHelpTarget.key}
             target={sentenceHelpTarget}
             beforeReveal={beforeReviewHelp}

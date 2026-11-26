@@ -39,7 +39,7 @@ export default createFixtureActivityScenario({
       async waitUntil({ page, waitForPrimary, readActivity }) {
         await page.getByText("2 / 3", { exact: true }).waitFor();
         await page
-          .getByRole("button", { name: "Clear", exact: true })
+          .getByRole("button", { name: "Got it", exact: true })
           .waitFor();
         await waitForPrimary(studyPrimary);
         await waitForFact(readActivity, "sentence_study.session_started.v1");
@@ -107,16 +107,16 @@ export default createFixtureActivityScenario({
           .click();
       },
       async waitUntil({ page, readActivity }) {
-        await page.getByText("Previous Sentence", { exact: true }).waitFor();
+        await page.getByText("Previous sentence", { exact: true }).waitFor();
         await waitForFact(readActivity, "sentence_study.context_revealed.v1");
       },
     });
 
     await journey.step({
       id: "advance-clear-study-sentence",
-      label: "Mark study sentence clear",
+      label: "Advance an understood sentence",
       intent: "Record the accepted response and resulting item transition.",
-      control: { role: "button", name: "Clear" },
+      control: { role: "button", name: "Got it" },
       expect: {
         capture: "required",
         primary: studyPrimary,
@@ -135,7 +135,7 @@ export default createFixtureActivityScenario({
         coverageGapActive: false,
       },
       async action({ page }) {
-        await page.getByRole("button", { name: "Clear", exact: true }).click();
+        await page.getByRole("button", { name: "Got it", exact: true }).click();
       },
       async waitUntil({ page, readActivity }) {
         await page.getByText("3 / 3", { exact: true }).waitFor();
@@ -168,27 +168,29 @@ export default createFixtureActivityScenario({
 
     await journey.step({
       id: "request-sentence-study-help",
-      label: "Request Sentence Study help",
-      intent: "Publish help only after Review evidence is accepted.",
-      control: { role: "button", name: "Unclear" },
+      label: "Open Sentence Study help",
+      intent: "Record a help request without recording an answer or advancing.",
+      control: { role: "button", name: "Don’t get it" },
       expect: {
         capture: "required",
         primary: studyPrimary,
         factTypes: ["sentence_study.assistance_requested.v1"],
         recentItemTypes: ["sentence_study.assistance_requested.v1"],
         maxFactTypeCounts: { "sentence_study.assistance_requested.v1": 1 },
+        forbiddenFactTypes: [
+          "sentence_study.response_recorded.v1",
+          "sentence_study.item_advanced.v1",
+        ],
         coverageGapActive: false,
       },
       async action({ page }) {
         await page
-          .getByRole("button", { name: "Unclear", exact: true })
+          .getByRole("button", { name: "Don’t get it", exact: true })
           .click();
       },
       async waitUntil({ page, readActivity }) {
-        await page.getByText("词汇速查", { exact: true }).waitFor();
-        await page
-          .getByRole("button", { name: "Still Unclear", exact: true })
-          .waitFor();
+        const help = page.getByRole("dialog", { name: "Sentence help" });
+        await help.getByText("A short, deterministic explanation.").waitFor();
         await waitForFact(
           readActivity,
           "sentence_study.assistance_requested.v1",
@@ -198,44 +200,43 @@ export default createFixtureActivityScenario({
 
     await journey.step({
       id: "deepen-sentence-study-help",
-      label: "Request deeper Sentence Study help",
-      intent:
-        "Separate the still-unclear response from the next help-stage request.",
-      control: { role: "button", name: "Still Unclear" },
+      label: "Switch to Deep dive",
+      intent: "Capture the requested mode without fabricating another answer.",
+      control: { role: "button", name: "Deep dive" },
       expect: {
         capture: "required",
         primary: studyPrimary,
-        factTypes: [
+        factTypes: ["sentence_study.assistance_requested.v1"],
+        recentItemTypes: ["sentence_study.assistance_requested.v1"],
+        maxFactTypeCounts: { "sentence_study.assistance_requested.v1": 1 },
+        forbiddenFactTypes: [
           "sentence_study.response_recorded.v1",
-          "sentence_study.assistance_requested.v1",
+          "sentence_study.item_advanced.v1",
         ],
-        recentItemTypes: [
-          "sentence_study.response_recorded.v1",
-          "sentence_study.assistance_requested.v1",
-        ],
-        maxFactTypeCounts: {
-          "sentence_study.response_recorded.v1": 1,
-          "sentence_study.assistance_requested.v1": 1,
-        },
         coverageGapActive: false,
       },
       async action({ page }) {
         await page
-          .getByRole("button", { name: "Still Unclear", exact: true })
+          .getByRole("dialog", { name: "Sentence help" })
+          .getByRole("button", { name: "Deep dive" })
           .click();
       },
       async waitUntil({ page, readActivity }) {
-        await page.getByText("结构分析", { exact: true }).waitFor();
-        await page
-          .getByRole("button", { name: "Got it", exact: true })
-          .waitFor();
-        await waitForFact(readActivity, "sentence_study.response_recorded.v1");
+        const help = page.getByRole("dialog", { name: "Sentence help" });
+        await help.getByText("A short, deterministic explanation.").waitFor();
+        await help
+          .getByRole("button", { name: "Deep dive" })
+          .waitFor({ state: "detached" });
+        await waitForFact(
+          readActivity,
+          "sentence_study.assistance_requested.v1",
+        );
       },
     });
 
     await journey.step({
       id: "accept-sentence-study-help",
-      label: "Accept Sentence Study help",
+      label: "Advance after using help",
       intent: "Advance only after the assisted response is recorded.",
       control: { role: "button", name: "Got it" },
       expect: {
@@ -256,12 +257,16 @@ export default createFixtureActivityScenario({
         coverageGapActive: false,
       },
       async action({ page }) {
+        await page
+          .getByRole("dialog", { name: "Sentence help" })
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
         await page.getByRole("button", { name: "Got it", exact: true }).click();
       },
       async waitUntil({ page, readActivity }) {
         await page.getByText("3 / 3", { exact: true }).waitFor();
         await page
-          .getByRole("button", { name: "Clear", exact: true })
+          .getByRole("button", { name: "Got it", exact: true })
           .waitFor();
         await waitForFact(readActivity, "sentence_study.item_advanced.v1");
       },
@@ -272,7 +277,7 @@ export default createFixtureActivityScenario({
       label: "Complete Sentence Study session",
       intent:
         "Publish completion exactly once after the final accepted response.",
-      control: { role: "button", name: "Clear" },
+      control: { role: "button", name: "Got it" },
       expect: {
         capture: "required",
         factTypes: [
@@ -294,10 +299,12 @@ export default createFixtureActivityScenario({
         coverageGapActive: false,
       },
       async action({ page }) {
-        await page.getByRole("button", { name: "Clear", exact: true }).click();
+        await page.getByRole("button", { name: "Got it", exact: true }).click();
       },
       async waitUntil({ page, readActivity }) {
-        await page.getByText("Session Complete", { exact: true }).waitFor();
+        await page
+          .getByRole("heading", { name: currentActivityFixture.reading.title })
+          .waitFor();
         await waitForFact(readActivity, "sentence_study.session_completed.v1");
       },
     });

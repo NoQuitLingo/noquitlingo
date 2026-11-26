@@ -1,14 +1,15 @@
 import { useEffect } from "react";
 import {
-  useReviewSentenceHelp,
-  type ReviewSentenceHelpTarget,
+  useSentenceHelp,
+  type SentenceHelpSelection,
+  type SentenceHelpTarget,
 } from "@lumoralingo/shared";
 import {
   createWebContextualLookupStreamClient,
   createWebFollowUpStreamClient,
 } from "../../contextualLookup/webContextualLookupStreamClient";
 import { authFetch } from "../../api/auth";
-import WordInspector from "../../components/reading/WordInspector";
+import WordInspector from "./WordInspector";
 import { useGlobalState } from "../../context/GlobalContext";
 
 const followUpClient = createWebContextualLookupStreamClient();
@@ -23,44 +24,41 @@ const explanationClient = createWebFollowUpStreamClient<
   }),
 );
 
-export function ReviewSentenceHelpPanel({
-  target,
-  beforeReveal,
-  onHelpExposure,
-  reviewTargetKind,
-  onClose,
-}: Pick<
-  Parameters<typeof useReviewSentenceHelp>[0],
-  "beforeReveal" | "onHelpExposure" | "reviewTargetKind"
-> & {
-  target: ReviewSentenceHelpTarget;
-  onClose: () => void;
-}) {
+type PanelOptions = SentenceHelpSelection & { onClose: () => void };
+
+export function useWebSentenceHelp({ onClose, ...selection }: PanelOptions) {
   const {
     state: { settings },
   } = useGlobalState();
-  const help = useReviewSentenceHelp({
-    target,
-    beforeReveal,
-    onHelpExposure,
-    reviewTargetKind,
+  const help = useSentenceHelp({
+    ...selection,
     explanationClient,
     followUpClient,
     learningLanguage: settings.learningLanguage,
     explanationLocale: settings.explanationLocale,
   });
+  const open = Boolean(selection.target);
   useEffect(() => {
+    if (!open) return;
     const retire = () => {
       if (document.hidden) onClose();
     };
     document.addEventListener("visibilitychange", retire);
+    retire();
     return () => document.removeEventListener("visibilitychange", retire);
-  }, [onClose]);
+  }, [onClose, open]);
+  return help;
+}
+
+export function SentenceHelpPanel(
+  props: PanelOptions & { target: SentenceHelpTarget },
+) {
+  const help = useWebSentenceHelp(props);
   return (
     <WordInspector
-      sentence={target.text}
+      sentence={props.target.text}
       sentenceHelp={help}
-      onClose={onClose}
+      onClose={props.onClose}
     />
   );
 }

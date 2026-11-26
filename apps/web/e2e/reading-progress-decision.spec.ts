@@ -312,7 +312,7 @@ for (const scenario of [
     const controls = () =>
       scenario.screen === "reading"
         ? page.getByRole("button", { name: "Show WordWise hints" })
-        : page.getByRole("button", { name: "Clear", exact: true });
+        : page.getByRole("button", { name: "Got it", exact: true });
     try {
       await page.goto(route);
       await expect(controls()).toBeVisible();
