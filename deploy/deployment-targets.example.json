@@ -8,6 +8,7 @@
     },
     "staging": {
       "host": "lumora-staging",
+      "website_host": "site-publisher@staging.example",
       "remote_dir": "/home/operator/lumora-releases",
       "use_sudo": true
     }

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, nullcontext
 import getpass
 import hashlib
@@ -124,6 +124,7 @@ class DeploymentTarget:
     remote_dir: str
     use_sudo: bool = False
     sudo_password: str | None = field(default=None, repr=False, compare=False)
+    website_host: str | None = field(default=None, kw_only=True)
 
     def stage_path(self, version: str) -> str:
         if SEMVER_RE.fullmatch(version) is None:
@@ -131,6 +132,20 @@ class DeploymentTarget:
                 "Refusing staging cleanup for an invalid Release version."
             )
         return f"{self.remote_dir}/{version}"
+
+
+def _target_ssh_host(value: Any, field_name: str) -> str:
+    if (
+        not isinstance(value, str)
+        or re.fullmatch(
+            r"(?:[A-Za-z_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*", value
+        )
+        is None
+    ):
+        raise DeployError(
+            f"Target {field_name} must be an SSH alias or hostname, optionally with a login user."
+        )
+    return value
 
 
 def load_deployment_target(
@@ -165,24 +180,19 @@ def load_deployment_target(
         if (
             not name
             or not isinstance(definition, dict)
-            or set(definition) - {"host", "remote_dir", "use_sudo"}
+            or set(definition) - {"host", "remote_dir", "use_sudo", "website_host"}
         ):
             raise DeployError(
-                "Target definitions accept only host, remote_dir and use_sudo."
+                "Target definitions accept only host, remote_dir, use_sudo and website_host."
             )
-        host = definition.get("host")
+        host = _target_ssh_host(definition.get("host"), "host")
+        website_host = (
+            _target_ssh_host(definition["website_host"], "website_host")
+            if "website_host" in definition
+            else None
+        )
         remote_dir = definition.get("remote_dir")
         use_sudo = definition.get("use_sudo", False)
-        if (
-            not isinstance(host, str)
-            or re.fullmatch(
-                r"(?:[A-Za-z_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*", host
-            )
-            is None
-        ):
-            raise DeployError(
-                "Target host must be an SSH alias or hostname, optionally with a login user."
-            )
         if (
             not isinstance(remote_dir, str)
             or re.fullmatch(r"/[A-Za-z0-9_./-]+", remote_dir) is None
@@ -193,7 +203,9 @@ def load_deployment_target(
             raise DeployError(
                 "Target requires an absolute staging directory and a boolean use_sudo."
             )
-        targets[name] = DeploymentTarget(name, host, remote_dir.rstrip("/"), use_sudo)
+        targets[name] = DeploymentTarget(
+            name, host, remote_dir.rstrip("/"), use_sudo, website_host=website_host
+        )
     for alias, destination in aliases.items():
         if (
             not alias
@@ -418,6 +430,16 @@ def _remote_command(arguments: list[str]) -> str:
     return shlex.join(arguments)
 
 
+def _sudo_command(command: str, password: str | None) -> tuple[str, bytes | None]:
+    if password is None:
+        return f"sudo -n -- {command}", None
+    # Close the child's stdin even if sudo does not consume a supplied password.
+    command = _remote_command(
+        ["sudo", "-S", "-p", "", "--", "sh", "-c", f"exec {command} </dev/null"]
+    )
+    return command, (password + "\n").encode("utf-8")
+
+
 def _ssh(
     runner: CommandRunner,
     command: str,
@@ -429,21 +451,55 @@ def _ssh(
 ) -> subprocess.CompletedProcess[str]:
     input_options: dict[str, Any] = {}
     if privileged and target.use_sudo:
-        if target.sudo_password is None:
-            command = f"sudo -n -- {command}"
-        else:
-            # Close the child's stdin even if sudo accepts a cached credential
-            # without consuming the supplied password.
-            command = _remote_command(
-                ["sudo", "-S", "-p", "", "--", "sh", "-c", f"exec {command} </dev/null"]
-            )
-            input_options["input_bytes"] = (target.sudo_password + "\n").encode("utf-8")
+        command, password_input = _sudo_command(command, target.sudo_password)
+        if password_input is not None:
+            input_options["input_bytes"] = password_input
     return runner.run(
         ["ssh", *SSH_OPTIONS, target.host, command],
         timeout=timeout,
         capture_output=capture_output,
         **input_options,
     )
+
+
+def _authorize_sudo(
+    target: DeploymentTarget,
+    probe: Callable[[DeploymentTarget], object],
+    *,
+    allow_prompt: bool = True,
+) -> DeploymentTarget:
+    if not target.use_sudo:
+        return target
+    try:
+        probe(target)
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode == 255:
+            raise  # SSH authentication/transport failure, not a sudo prompt.
+        if not allow_prompt or not sys.stdin.isatty():
+            raise DeployError(
+                f"{target.host} requires sudo authentication. Run in an interactive "
+                "terminal for a hidden password prompt, or arrange approved "
+                "non-interactive sudo access. Nothing was built or uploaded."
+            ) from exc
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                password = getpass.getpass(f"Sudo password for {target.host}: ")
+        except (EOFError, getpass.GetPassWarning) as prompt_error:
+            raise DeployError(
+                "A terminal with hidden password input is required."
+            ) from prompt_error
+        if not password or any(char in password for char in "\r\n\0"):
+            raise DeployError("No valid sudo password supplied; deployment stopped.")
+        target = replace(target, sudo_password=password)
+        try:
+            probe(target)
+        except subprocess.CalledProcessError as auth_error:
+            raise DeployError(
+                f"Sudo authentication/authorization failed for {target.host}; "
+                "nothing was built or uploaded."
+            ) from auth_error
+    return target
 
 
 def _prepare_target(
@@ -453,52 +509,18 @@ def _prepare_target(
     allow_prompt: bool = True,
 ) -> DeploymentTarget:
     print(f"Target: {target.name} ({target.host}); staging: {target.remote_dir}")
-    if target.use_sudo:
-        try:
-            _ssh(
-                runner,
-                "true",
-                target=target,
-                privileged=True,
-                timeout=30,
-                capture_output=True,
-            )
-        except subprocess.CalledProcessError as exc:
-            if exc.returncode == 255:
-                raise  # SSH authentication/transport failure, not a sudo prompt.
-            if not allow_prompt or not sys.stdin.isatty():
-                raise DeployError(
-                    f"{target.host} requires sudo authentication. Run in an interactive "
-                    "terminal for a hidden password prompt, or arrange approved "
-                    "non-interactive sudo access. Nothing was built or uploaded."
-                ) from exc
-            try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("error", getpass.GetPassWarning)
-                    password = getpass.getpass(f"Sudo password for {target.host}: ")
-            except (EOFError, getpass.GetPassWarning) as prompt_error:
-                raise DeployError(
-                    "A terminal with hidden password input is required."
-                ) from prompt_error
-            if not password or any(char in password for char in "\r\n\0"):
-                raise DeployError(
-                    "No valid sudo password supplied; deployment stopped."
-                )
-            target = replace(target, sudo_password=password)
-            try:
-                _ssh(
-                    runner,
-                    "true",
-                    target=target,
-                    privileged=True,
-                    timeout=30,
-                    capture_output=True,
-                )
-            except subprocess.CalledProcessError as auth_error:
-                raise DeployError(
-                    f"Sudo authentication/authorization failed for {target.host}; "
-                    "nothing was built or uploaded."
-                ) from auth_error
+    target = _authorize_sudo(
+        target,
+        lambda candidate: _ssh(
+            runner,
+            "true",
+            target=candidate,
+            privileged=True,
+            timeout=30,
+            capture_output=True,
+        ),
+        allow_prompt=allow_prompt,
+    )
     platform = _ssh(
         runner,
         "uname -m",

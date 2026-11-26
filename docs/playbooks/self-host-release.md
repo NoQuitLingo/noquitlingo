@@ -91,8 +91,12 @@ To add a target:
    `BatchMode=yes`, so SSH key authentication must work without a password prompt.
 2. Add a named entry under `targets` with `host` (SSH alias, hostname or
    `user@hostname`), `remote_dir` (absolute upload staging path writable by the SSH
-   user), and optional boolean `use_sudo` (default `false`). These are the only
-   accepted fields. Put custom ports and keys in OpenSSH configuration. Staging
+   user), and optional boolean `use_sudo` (default `false`). The
+   [public website](../../deploy/landing/README.md) uses the same `host` and
+   `use_sudo` unless `website_host` selects an unprivileged website login. Set up
+   its gateway mount and vhost once; the publisher verifies the origin but
+   does not change gateway configuration.
+   Put custom ports and keys in OpenSSH configuration. Staging
    paths allow letters, digits, `_`, `.`, `/` and `-`, without `.` or `..` path
    components; staging does not change the Runtime root `/opt/lumoralingo`.
 3. Optionally set `default_target` or add `aliases` mapping directly to existing

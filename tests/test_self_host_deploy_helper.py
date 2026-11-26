@@ -84,6 +84,7 @@ def test_configuration_selects_default_alias_or_explicit_target(
     "changes",
     [
         {"host": "-oProxyCommand=unexpected"},
+        {"website_host": "-Funexpected"},
         {"remote_dir": "relative/staging"},
         {"remote_dir": "/srv/../staging"},
         {"use_sudo": "false"},
