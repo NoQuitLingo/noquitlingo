@@ -77,6 +77,7 @@ opencode.json
 
 /docs/evals/*
 /docs/guides/*
+/docs/drafts/
 docs/plans/pending/
 /docs/local/*
 !/docs/local/README.md
