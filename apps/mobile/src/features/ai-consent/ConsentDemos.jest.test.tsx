@@ -207,11 +207,21 @@ it("shows the finished Dictation example immediately with reduced motion", async
   expect(screen.queryByLabelText("Stop voice input")).toBeNull();
 });
 
-it("automatically starts the simulated Clip and reveals a local transcript", async () => {
+it("shows both Clip and Shake to Clip without dismissing the first transcript", async () => {
   await render(<ConsentPodcastClipDemo />);
   const phone = within(screen.getByTestId("consent-podcast-clip-phone"));
   await advance(1000);
   expect(phone.getByTestId("consent-podcast-clip-sheet")).toBeVisible();
   await advance(1000);
-  expect(screen.getByText(/The rain got heavier/)).toBeVisible();
+  expect(phone.getByText(/The rain got heavier/)).toBeVisible();
+
+  await advance(4000);
+  await advance(1000);
+  expect(phone.getByText(/The rain got heavier/)).toBeVisible();
+  await fireEvent.press(phone.getByRole("button", { name: "Close" }));
+
+  expect(phone.queryByTestId("consent-podcast-clip-sheet")).toBeNull();
+  expect(
+    phone.getByText("Shake to Clip opens the same transcript."),
+  ).toBeVisible();
 });

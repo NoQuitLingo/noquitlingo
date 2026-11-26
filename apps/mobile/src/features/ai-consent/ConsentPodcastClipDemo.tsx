@@ -52,6 +52,7 @@ const clipSeconds = 15;
 const duration = 108;
 const startingPosition = 42;
 const clipPressHoldMs = 280;
+const firstTranscriptHoldMs = 2800;
 const clipPressTiming = { duration: 95, reduceMotion: ReduceMotion.System };
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const artwork = require("./assets/consent-rainy-morning.svg");
@@ -67,6 +68,7 @@ const phoneTiming = {
 };
 const shakeTiming = { duration: 90, reduceMotion: ReduceMotion.System };
 type ShakeDemo = "ready" | "shaking" | "clip" | "returning" | "done";
+type ClipTrigger = "autoplay" | "tap" | "shake";
 
 export function ConsentPodcastClipDemo() {
   const { t } = useI18n();
@@ -76,7 +78,8 @@ export function ConsentPodcastClipDemo() {
   const { viewport, onScreenLayout } = useConsentDemoViewport();
   const [position, setPosition] = useState(startingPosition);
   const [playing, setPlaying] = useState(true);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [clipTrigger, setClipTrigger] = useState<ClipTrigger | null>(null);
+  const sheetOpen = clipTrigger !== null;
   const [capturedAt, setCapturedAt] = useState(startingPosition);
   const [transcribing, setTranscribing] = useState(false);
   const [shakeDemo, setShakeDemo] = useState<ShakeDemo>("ready");
@@ -94,18 +97,20 @@ export function ConsentPodcastClipDemo() {
   const motion = useModalSheetMotion(
     sheetOpen,
     () => {
-      setSheetOpen(false);
+      setClipTrigger(null);
       setPlaying(wasPlaying.current);
       if (shakeDemo === "ready" && wasPlaying.current) setShakeDemo("shaking");
     },
     viewport.height,
   );
-  const status =
-    playingDemo && !(shakeDemo === "shaking" && motion.presented)
-      ? t("settings:aiConsent.demo.shakeHint")
-      : shakeDemo === "done"
-        ? t("settings:aiConsent.demo.shakeDone")
-        : t("settings:aiConsent.demo.clipHint");
+  const closeClip = motion.close;
+  // Lay out the shake hint during the sheet exit, before scaling the phone.
+  // Rewrapping it at the start of the transform briefly clipped the player.
+  const status = playingDemo
+    ? t("settings:aiConsent.demo.shakeHint")
+    : shakeDemo === "done"
+      ? t("settings:aiConsent.demo.shakeDone")
+      : t("settings:aiConsent.demo.clipHint");
 
   const phoneMotion = useAnimatedStyle<ViewStyle>(() => ({
     transform: [
@@ -143,6 +148,14 @@ export function ConsentPodcastClipDemo() {
   }, [sheetOpen]);
 
   useEffect(() => {
+    if (clipTrigger !== "autoplay" || transcribing || reducedMotion) return;
+    // Preview the tap result, then give the learner the same transcript to
+    // read at their own pace after the automatic Shake to Clip example.
+    const timer = setTimeout(closeClip, firstTranscriptHoldMs);
+    return () => clearTimeout(timer);
+  }, [clipTrigger, closeClip, reducedMotion, transcribing]);
+
+  useEffect(() => {
     if (!sheetOpen || shakeDemo !== "clip") return;
     // The real player uses this cue when it accepts a shake capture.
     let current = true;
@@ -152,7 +165,8 @@ export function ConsentPodcastClipDemo() {
     };
   }, [shakeDemo, sheetOpen]);
 
-  const openClip = useEventCallback((fromShake = false) => {
+  const openClip = useEventCallback((trigger: ClipTrigger) => {
+    const fromShake = trigger === "shake";
     if (
       !mounted.current ||
       sheetOpen ||
@@ -177,7 +191,7 @@ export function ConsentPodcastClipDemo() {
     setCapturedAt(position);
     const presentClip = () => {
       setTranscribing(true);
-      setSheetOpen(true);
+      setClipTrigger(trigger);
     };
     if (fromShake) {
       setShakeDemo("clip");
@@ -195,13 +209,14 @@ export function ConsentPodcastClipDemo() {
       presentClip();
     }, clipPressHoldMs);
   });
-  const { start: playClipSample, cancel: cancelAutoplay } =
-    useConsentSampleAutoplay(() => openClip());
+  const { cancel: cancelAutoplay } = useConsentSampleAutoplay(() =>
+    openClip("autoplay"),
+  );
 
   useEffect(() => {
     if (shakeDemo !== "shaking" || motion.presented) return;
     if (reducedMotion) {
-      openClip(true);
+      openClip("shake");
       return;
     }
     phoneProgress.value = withTiming(1, phoneTiming);
@@ -213,7 +228,7 @@ export function ConsentPodcastClipDemo() {
         withTiming(6, shakeTiming),
         withTiming(-4, shakeTiming),
         withTiming(0, shakeTiming, (finished) => {
-          if (finished) scheduleOnRN(openClip, true);
+          if (finished) scheduleOnRN(openClip, "shake");
         }),
       ),
     );
@@ -312,7 +327,10 @@ export function ConsentPodcastClipDemo() {
                     setClipTouchDown(true);
                   }}
                   onPressOut={() => setClipTouchDown(false)}
-                  onPress={playClipSample}
+                  onPress={() => {
+                    cancelAutoplay();
+                    openClip("tap");
+                  }}
                   style={[
                     STYLE_PLAYER_SPEED_OPTION,
                     style.clipAction,
@@ -403,7 +421,7 @@ export function ConsentPodcastClipDemo() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("common:actions.close")}
-              onPress={motion.close}
+              onPress={closeClip}
               style={style.close}
             >
               <X size={20} color={colors.text.primary} />
