@@ -7,7 +7,7 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Reanimated, {
+import {
   cancelAnimation,
   type SharedValue,
   useAnimatedReaction,
@@ -17,12 +17,9 @@ import Reanimated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { useThemedStyles } from "../../theme/mobileThemeContext";
-import { createThemedStyles } from "../../theme/mobileTheme";
-import { rgbaToken } from "../../styles/tokens";
+import { PlaybackSeekTrack, SEEK_THUMB_SIZE } from "./PlaybackSeekTrack";
 
 const POSITION_SYNC_DURATION_MS = 220;
-const SEEK_THUMB_SIZE = 12;
 
 const clampUnit = (value: number) => {
   "worklet";
@@ -58,7 +55,6 @@ export function PlaybackSeekBar({
   thumbTone = "primary",
   trackTone = "primary",
 }: PlaybackSeekBarProps) {
-  const themedStyles = useThemedStyles(styles);
   const trackWidth = useSharedValue(0);
   const progress = useSharedValue(
     durationMillis > 0 ? clampUnit(positionMillis / durationMillis) : 0,
@@ -251,79 +247,25 @@ export function PlaybackSeekBar({
           now: Math.round(Math.max(0, positionMillis) / 1000),
         }}
         onLayout={handleLayout}
-        style={themedStyles.touchTarget}
+        style={styles.touchTarget}
       >
-        <View style={themedStyles.trackContainer}>
-          <View
-            testID={`${testIDPrefix}-track`}
-            style={[
-              themedStyles.track,
-              trackTone === "subtle" ? themedStyles.subtleTrack : undefined,
-            ]}
-          >
-            <Reanimated.View
-              key={`fill-${nativeViewGeneration}`}
-              testID={`${testIDPrefix}-fill`}
-              style={[themedStyles.fill, fillStyle]}
-            />
-          </View>
-          <Reanimated.View
-            key={`thumb-${nativeViewGeneration}`}
-            testID={`${testIDPrefix}-thumb`}
-            style={[
-              themedStyles.thumb,
-              thumbTone === "foreground"
-                ? themedStyles.foregroundThumb
-                : undefined,
-              thumbStyle,
-            ]}
-          />
-        </View>
+        <PlaybackSeekTrack
+          {...{
+            testIDPrefix,
+            trackTone,
+            thumbTone,
+            fillStyle,
+            thumbStyle,
+            nativeViewGeneration,
+          }}
+        />
       </View>
     </GestureDetector>
   );
 }
 
-const styles = createThemedStyles(({ colors }) => ({
-  touchTarget: {
-    height: 44,
-    justifyContent: "center",
-  },
-  trackContainer: {
-    position: "relative",
-    height: SEEK_THUMB_SIZE,
-    justifyContent: "center",
-  },
-  track: {
-    height: 6,
-    overflow: "hidden",
-    borderRadius: 999,
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.2),
-  },
-  subtleTrack: {
-    backgroundColor: colors.surface.subtle,
-  },
-  fill: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: 999,
-    backgroundColor: colors.action.primaryBg,
-  },
-  thumb: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: SEEK_THUMB_SIZE,
-    height: SEEK_THUMB_SIZE,
-    borderRadius: SEEK_THUMB_SIZE / 2,
-    backgroundColor: colors.action.primaryBg,
-  },
-  foregroundThumb: {
-    backgroundColor: colors.text.primary,
-  },
-}));
+const styles = StyleSheet.create({
+  touchTarget: { height: 44, justifyContent: "center" },
+});
 
 export type { PlaybackSeekBarProps };
