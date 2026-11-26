@@ -39,6 +39,39 @@ extension LookupViewController {
       label.setContentCompressionResistancePriority(.required, for: .vertical)
       return label
     }
+    func disclosure(_ title: String, content: @escaping () -> UIView) -> UIView {
+      let group = column(4)
+      var appearance = UIButton.Configuration.plain()
+      appearance.title = title
+      appearance.titleLineBreakMode = .byWordWrapping
+      appearance.image = UIImage(systemName: "chevron.down")
+      appearance.imagePlacement = .trailing
+      appearance.imagePadding = 6
+      appearance.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
+      appearance.baseForegroundColor = secondary
+      appearance.contentInsets = .zero
+      appearance.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+        var styled = attributes; styled.font = captionFont; return styled
+      }
+      let button = UIButton(configuration: appearance)
+      button.contentHorizontalAlignment = .leading
+      button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+      group.addArrangedSubview(button)
+      button.addAction(UIAction { [weak group, weak button] _ in
+        guard let group = group, let button = button else { return }
+        // Mount expanded content only when requested; hidden arranged rows with
+        // required text heights cannot be collapsed reliably by UIStackView.
+        if let detail = group.arrangedSubviews.dropFirst().first {
+          detail.removeFromSuperview()
+          button.isSelected = false
+        } else {
+          group.addArrangedSubview(content())
+          button.isSelected = true
+        }
+        button.configuration?.image = UIImage(systemName: button.isSelected ? "chevron.up" : "chevron.down")
+      }, for: .touchUpInside)
+      return group
+    }
     func append(_ value: Any?, to output: NSMutableAttributedString, font: UIFont? = nil, color: UIColor? = nil, indent: CGFloat = 0) {
       guard let text = string(value) else { return }
       let paragraph = NSMutableParagraphStyle()
@@ -69,24 +102,55 @@ extension LookupViewController {
         appendTranslations(example["translations"], to: output, indent: 10)
       }
     }
-    func appendSense(_ sense: DictionaryJSON, to output: NSMutableAttributedString) {
+    func appendSense(_ sense: DictionaryJSON, to output: NSMutableAttributedString, includeExamples: Bool = true) {
       let grammar = [string(sense["part_of_speech"]), string(sense["grammar"])].compactMap { $0 }.joined(separator: " · ")
       append(grammar, to: output, font: captionFont, color: secondary)
       for definition in records(sense["definitions"]) { appendDefinition(definition, to: output) }
       appendTranslations(sense["translations"], to: output)
-      appendExamples(sense["examples"], to: output)
+      if includeExamples { appendExamples(sense["examples"], to: output) }
       if let note = sense["note"] as? DictionaryJSON { append(note["text"], to: output, font: smallFont, color: secondary) }
     }
     func selectableText(_ content: NSMutableAttributedString) -> UITextView {
-      // All sections grow inside the Share sheet's existing outer scroller.
-      let text = makeText("")
+      // Use plain, selectable text with no data detectors. Optional sections
+      // are built lazily without capturing the Share controller.
+      let text = UITextView()
+      text.backgroundColor = .clear
+      text.isEditable = false
+      text.isSelectable = true
       text.isScrollEnabled = false
+      text.dataDetectorTypes = []
       text.textContainerInset = .zero
       text.textContainer.lineFragmentPadding = 0
-      content.deleteCharacters(in: NSRange(location: content.length - 1, length: 1))
-      text.attributedText = content
+      text.attributedText = content.attributedSubstring(from: NSRange(location: 0, length: content.length - 1))
       text.setContentCompressionResistancePriority(.required, for: .vertical)
       return text
+    }
+    func examples(_ value: Any?) -> [DictionaryJSON] {
+      records(value).filter { string($0["text"]) != nil || !translations($0["translations"]).isEmpty }
+    }
+    func exampleRow(_ example: DictionaryJSON) -> UIView {
+      let content = NSMutableAttributedString(string: "")
+      append(example["text"], to: content, font: exampleFont)
+      appendTranslations(example["translations"], to: content)
+      let rule = UIView()
+      rule.backgroundColor = border
+      rule.widthAnchor.constraint(equalToConstant: 2).isActive = true
+      let row = UIStackView(arrangedSubviews: [rule, selectableText(content)])
+      row.spacing = 10
+      return row
+    }
+    let moreExamplesTitle = copy("extraExamples")
+    func addExamples(_ items: [DictionaryJSON], to section: UIStackView) {
+      let previewCount = 2
+      for example in items.prefix(previewCount) { section.addArrangedSubview(exampleRow(example)) }
+      if items.count > previewCount {
+        let extra = items.dropFirst(previewCount)
+        section.addArrangedSubview(disclosure(moreExamplesTitle) {
+          let list = column(8)
+          for example in extra { list.addArrangedSubview(exampleRow(example)) }
+          return list
+        })
+      }
     }
 
     let senses = records(entry["senses"])
@@ -115,10 +179,16 @@ extension LookupViewController {
     if !largeText { title.addArrangedSubview(UIView()) }
     header.addArrangedSubview(title)
 
+    let accentMarkers = ["received-pronunciation": "UK", "general-american": "US", "general-australian": "AU",
+                         "uk": "UK", "us": "US", "au": "AU"]
     let pronunciations = records(entry["pronunciations"]).compactMap { item -> String? in
-      guard let value = string(item["value"]) else { return nil }
-      if let region = string(item["region"]) { return "\(region.uppercased()) \(value)" }
-      return value
+      guard let raw = string(item["value"]),
+        let value = string(raw.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) else { return nil }
+      if let region = string(item["region"]) {
+        let marker = accentMarkers[region.lowercased()] ?? region.replacingOccurrences(of: "-", with: " ").capitalized
+        return "\(marker)\u{00a0}/\(value)/"
+      }
+      return "/\(value)/"
     }
     if !pronunciations.isEmpty {
       header.addArrangedSubview(label(pronunciations.joined(separator: " · "), font: smallFont, color: secondary))
@@ -128,31 +198,38 @@ extension LookupViewController {
       if let form = form, let label = label { return "\(form) (\(label))" }
       return form ?? label
     }
-    if !forms.isEmpty { header.addArrangedSubview(label(forms.joined(separator: " · "), font: smallFont, color: secondary)) }
+    if forms.count > 2 {
+      header.addArrangedSubview(disclosure(copy("forms")) {
+        label(forms.joined(separator: "\n"), font: smallFont, color: secondary)
+      })
+    } else if !forms.isEmpty {
+      header.addArrangedSubview(label(forms.joined(separator: " · "), font: smallFont, color: secondary))
+    }
 
-    var meanings = senses.compactMap { sense -> NSMutableAttributedString? in
+    typealias Meaning = (text: NSMutableAttributedString, examples: [DictionaryJSON])
+    var meanings = senses.compactMap { sense -> Meaning? in
       let content = NSMutableAttributedString(string: "")
-      appendSense(sense, to: content)
-      return content.length > 0 ? content : nil
+      let items = examples(sense["examples"])
+      appendSense(sense, to: content, includeExamples: false)
+      return content.length > 0 || !items.isEmpty ? (content, items) : nil
     }
     // As in the in-app card, entry-level definitions are the fallback for entries without senses.
     if meanings.isEmpty {
-      meanings = records(entry["definitions"]).compactMap { definition in
+      meanings = records(entry["definitions"]).compactMap { definition -> Meaning? in
         let content = NSMutableAttributedString(string: "")
         appendDefinition(definition, to: content)
-        return content.length > 0 ? content : nil
+        return content.length > 0 ? (content, []) : nil
       }
     }
     let supplemental = NSMutableAttributedString(string: "")
-    let entryTranslations = translations(entry["translations"])
+    var entryTranslations = translations(entry["translations"])
+    var entryExamples = examples(entry["examples"])
     if meanings.isEmpty, !entryTranslations.isEmpty {
+      // When translations are the only definitions, keep them visible.
       let content = NSMutableAttributedString(string: "")
       for translation in entryTranslations { append(translation, to: content) }
-      appendExamples(entry["examples"], to: content)
-      meanings = [content]
-    } else {
-      for translation in entryTranslations { append(translation, to: supplemental, font: smallFont, color: secondary) }
-      appendExamples(entry["examples"], to: supplemental)
+      meanings = [(content, entryExamples)]
+      entryTranslations = []; entryExamples = []
     }
     for key in ["phrases", "idioms", "collocations"] {
       for phrase in records(entry[key]) {
@@ -177,7 +254,7 @@ extension LookupViewController {
     card.layer.cornerRadius = 8
     card.clipsToBounds = true
     card.addArrangedSubview(header)
-    if !meanings.isEmpty || supplemental.length > 0 {
+    if !meanings.isEmpty || supplemental.length > 0 || !entryTranslations.isEmpty || !entryExamples.isEmpty {
       let divider = UIView()
       divider.backgroundColor = border
       divider.heightAnchor.constraint(equalToConstant: 1).isActive = true
@@ -190,7 +267,7 @@ extension LookupViewController {
       let badgeFont = LookupAppearance.font(12, bold: true, textStyle: .caption1)
       let numberWidth = numbers.map { ($0 as NSString).size(withAttributes: [.font: badgeFont]).width }.max() ?? 0
       let diameter = ceil(max(24, max(numberWidth, badgeFont.lineHeight) + 8))
-      for (number, content) in zip(numbers, meanings) {
+      for (number, meaning) in zip(numbers, meanings) {
         let badge = label(number, font: badgeFont, color: primary)
         badge.numberOfLines = 1
         badge.textAlignment = .center
@@ -199,11 +276,22 @@ extension LookupViewController {
         badge.clipsToBounds = true
         badge.widthAnchor.constraint(equalToConstant: diameter).isActive = true
         badge.heightAnchor.constraint(equalToConstant: diameter).isActive = true
-        let row = UIStackView(arrangedSubviews: [badge, selectableText(content)])
+        let details = column(8)
+        if meaning.text.length > 0 { details.addArrangedSubview(selectableText(meaning.text)) }
+        addExamples(meaning.examples, to: details)
+        let row = UIStackView(arrangedSubviews: [badge, details])
         row.alignment = .top
         row.spacing = 8
         body.addArrangedSubview(row)
       }
+      if !entryTranslations.isEmpty {
+        body.addArrangedSubview(disclosure(copy("translate")) { [entryTranslations] in
+          let content = NSMutableAttributedString(string: "")
+          for translation in entryTranslations { append(translation, to: content, font: smallFont, color: secondary) }
+          return selectableText(content)
+        })
+      }
+      addExamples(entryExamples, to: body)
       if supplemental.length > 0 { body.addArrangedSubview(selectableText(supplemental)) }
       card.addArrangedSubview(body)
     }

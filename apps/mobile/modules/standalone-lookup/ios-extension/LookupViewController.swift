@@ -232,14 +232,16 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   }
   func updateControls() {
     guard settings != nil else { return }
-    search.isEnabled = editor.isEditable && !LookupInput.normalized(editor.text).isEmpty
-    dictionary.isEnabled = editor.isEditable
+    let draft = LookupInput.normalized(editor.text)
+    let canSubmit = editor.isEditable && !draft.isEmpty
+    search.isEnabled = canSubmit
+    dictionary.isEnabled = canSubmit
     let explanationAvailable = canExplain
     let active = submitted.isEmpty ? (override ?? "dictionary") : mode
     explain.isHidden = !explanationAvailable
-    explain.isEnabled = editor.isEditable && explanationAvailable
+    explain.isEnabled = canSubmit && explanationAvailable
     // Passages are AI-only. For short queries, keep Dictionary as a way back from Explain.
-    modes.isHidden = isPassage || (!explanationAvailable && active == "dictionary")
+    modes.isHidden = (draft.isEmpty && submitted.isEmpty) || isPassage || (!explanationAvailable && active == "dictionary")
     for (button, name) in [(dictionary, "dictionary"), (explain, "explain")] {
       button.backgroundColor = name == active ? LookupAppearance.color(palette.selectedBackground) : .clear
       button.setTitleColor(LookupAppearance.color(name == active ? palette.foreground : palette.muted), for: .normal)
@@ -248,7 +250,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
       button.alpha = button.isEnabled ? 1 : 0.45
     }
     search.alpha = search.isEnabled ? 1 : 0.45; clear.isHidden = editor.text.isEmpty; placeholder.isHidden = !editor.text.isEmpty
-    resultQuery.text = submitted; resultQuery.isHidden = submitted.isEmpty || LookupInput.normalized(editor.text) == submitted
+    resultQuery.text = submitted; resultQuery.isHidden = submitted.isEmpty || draft == submitted
   }
   func textViewDidChange(_ textView: UITextView) {
     updateEditorHeight(); updateControls()
@@ -301,13 +303,16 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     pendingStage = nil; retryStage = nil; passageFailure = nil
   }
   func submit(mode chosen: String? = nil, text raw: String? = nil) {
-    editor.resignFirstResponder()
     let input: LookupInput
     do { input = try LookupInput.prepare(raw ?? editor.text, mode: chosen ?? override) }
     catch {
+      // The search field already prompts for input; empty submit is a no-op.
+      guard dictionaryError(error) == "too-long" else { return }
+      editor.resignFirstResponder()
       cancelQuery(); submitted = ""; brief = nil; detail = nil; sourceScroll.isHidden = true; showMessage(nil)
-      feedback.text = copy(dictionaryError(error) == "too-long" ? "tooLong" : "empty"); feedback.textColor = LookupAppearance.color(palette.error); feedback.isHidden = false; updateControls(); return
+      feedback.text = copy("tooLong"); feedback.textColor = LookupAppearance.color(palette.error); feedback.isHidden = false; updateControls(); return
     }
+    editor.resignFirstResponder()
     cancelQuery(); state = try? LookupSharedState.read(); if let latest = state?.settings { settings = latest }
     submitted = input.text
     let passage = isPassage

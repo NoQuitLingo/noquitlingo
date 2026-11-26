@@ -108,7 +108,9 @@ module.exports = async function writeLookupResources(projectRoot, directory) {
       sourceChanged: dictionary.linked.changed,
       displayWarning: dictionary.linked.displayWarning,
       selectionUnavailable: lookup.selectionUnavailable,
-      empty: lookup.empty,
+      translate: dictionary.actions.translate,
+      forms: dictionary.sections.forms,
+      extraExamples: dictionary.sections.extraExamples,
       tooLong: lookup.tooLong.replace(
         "{{limit}}",
         new Intl.NumberFormat(locale).format(2000),
