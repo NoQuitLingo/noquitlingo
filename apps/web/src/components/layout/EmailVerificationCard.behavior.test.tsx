@@ -86,6 +86,32 @@ describe("email verification account controls", () => {
     expect(screen.queryByText("Email verified")).not.toBeInTheDocument();
   });
 
+  it("uses the dialog send button to recheck unavailable email delivery", async () => {
+    const status = { ...verificationStatus, code_active: false };
+    vi.mocked(authService.getEmailVerificationStatus)
+      .mockResolvedValueOnce({ ...status, available: false })
+      .mockResolvedValueOnce(status);
+    render(<EmailVerificationStatus {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Verify your email" }));
+
+    const recheck = await screen.findByRole("button", {
+      name: "Can’t send code. Check again",
+    });
+    expect(recheck).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Send code" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(
+      screen.queryByText(/Email verification is temporarily unavailable/),
+    ).toBeNull();
+
+    fireEvent.click(recheck);
+    expect(
+      await screen.findByRole("button", { name: "Send code" }),
+    ).toBeEnabled();
+    expect(authService.getEmailVerificationStatus).toHaveBeenCalledTimes(2);
+    expect(authService.sendEmailVerification).not.toHaveBeenCalled();
+  });
+
   it("sends a code, confirms it, and refreshes the profile", async () => {
     vi.mocked(authService.getEmailVerificationStatus).mockResolvedValueOnce({
       ...verificationStatus,
@@ -265,9 +291,11 @@ describe("email verification account controls", () => {
       new Error("offline"),
     );
     render(<EmailVerificationCard {...props} required />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Check verification status" }),
-    );
+    const recheck = await screen.findByRole("button", {
+      name: "Check verification status",
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(recheck);
     expect(
       await screen.findByLabelText("Verification code"),
     ).toBeInTheDocument();
