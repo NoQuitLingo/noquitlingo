@@ -190,9 +190,9 @@ export function HomeSetupPodcasts({
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [hasImported, setHasImported] = useState(false);
-  const [visibleShows, setVisibleShows] = useState<ReadonlySet<SetupPodcast>>(
-    () => new Set(),
-  );
+  const [admittedArtworkFeeds, setAdmittedArtworkFeeds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const isOnline = useSyncExternalStore(subscribeOnline, isOnlineSnapshot);
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const options = { scopeKey, enabled: active && !!scopeKey };
@@ -247,7 +247,15 @@ export function HomeSetupPodcasts({
 
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: { item: SetupPodcast }[] }) => {
-      setVisibleShows(new Set(viewableItems.map(({ item }) => item)));
+      // Admit artwork on first view without resetting it when a row leaves the viewport.
+      setAdmittedArtworkFeeds((previous) => {
+        let next: Set<string> | undefined;
+        for (const { item } of viewableItems) {
+          const key = podcastKey(item);
+          if (!previous.has(key)) (next ??= new Set(previous)).add(key);
+        }
+        return next ?? previous;
+      });
     },
     [],
   );
@@ -255,14 +263,14 @@ export function HomeSetupPodcasts({
   const changeQuery = (next: string) => {
     if (next === query) return;
     setQuery(next);
-    setVisibleShows(new Set());
+    setAdmittedArtworkFeeds(new Set());
   };
   const selectCategory = (slug: string | null) => {
     if (slug === selectedCategory) return;
     setSelectedCategory(slug);
     // Browse the new category locally; keep the text for an explicit search.
     setQuery("");
-    setVisibleShows(new Set());
+    setAdmittedArtworkFeeds(new Set());
   };
 
   const subscribeTo = useCallback(
@@ -299,7 +307,7 @@ export function HomeSetupPodcasts({
         <View style={style.row}>
           <PodcastArtworkImage
             uris={
-              visibleShows.has(item)
+              admittedArtworkFeeds.has(podcastKey(item))
                 ? resolvePodcastArtworkImageUrls(item, resolveAssetUrl)
                 : undefined
             }
@@ -330,6 +338,7 @@ export function HomeSetupPodcasts({
     },
     [
       active,
+      admittedArtworkFeeds,
       isOnline,
       options.enabled,
       requests,
@@ -337,7 +346,6 @@ export function HomeSetupPodcasts({
       subscribeTo,
       subscribed,
       subscriptionStateKnown,
-      visibleShows,
     ],
   );
   const unavailable = !!query && (search.hasError || search.isPaused);

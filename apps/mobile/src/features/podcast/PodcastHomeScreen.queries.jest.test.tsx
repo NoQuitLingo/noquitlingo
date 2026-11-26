@@ -60,6 +60,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
 import { HomeSetupPodcasts } from "../nav/components/HomeSetupPodcasts";
+import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 import { PodcastHomeDownloadedPlaybackRow } from "./PodcastHomePlaybackRows";
 import { preparePodcastArtworkPreview } from "./podcastArtworkPreview";
@@ -2149,7 +2150,7 @@ it("loads discovery categories and updates the selected category", async () => {
   expect(await screen.findByText("Trending in Education")).toBeTruthy();
 });
 
-it("shows bundled onboarding charts offline before account scope and only admits visible artwork", async () => {
+it("shows bundled onboarding charts offline and retains first-view artwork on scroll-back", async () => {
   mockScope = null;
   onlineManager.setOnline(false);
   render(
@@ -2168,25 +2169,36 @@ it("shows bundled onboarding charts offline before account scope and only admits
   expect(
     screen.getByLabelText("Subscribe to All Ears English Podcast"),
   ).toBeDisabled();
-  expect(mockArtworkRender.mock.calls.some(([props]) => props.uris)).toBe(
-    false,
-  );
+  const admittedArtwork = () =>
+    screen
+      .UNSAFE_getAllByType(PodcastArtworkImage)
+      .map(({ props }) => props)
+      .filter(({ uris }) => uris);
+  expect(admittedArtwork()).toEqual([]);
 
-  const list = screen.UNSAFE_getByType(FlatList);
-  await act(async () => {
-    list.props.onViewableItemsChanged({
-      viewableItems: [{ item: list.props.data[0] }],
+  const { props: list } = screen.UNSAFE_getByType(FlatList);
+  const makeViewable = (index: number) =>
+    act(async () => {
+      list.onViewableItemsChanged({
+        viewableItems: [{ item: list.data[index] }],
+      });
     });
-  });
-  const withSource = mockArtworkRender.mock.calls.filter(
-    ([props]) => props.uris,
-  );
-  expect(withSource.map(([props]) => props)).toEqual([
-    expect.objectContaining({
-      uris: [expect.stringMatching(/^https:\/\/is1-ssl\.mzstatic\.com\//)],
-      cacheOnly: true,
-    }),
-  ]);
+  const cachedArtwork = (uri: string) =>
+    expect.objectContaining({ uris: [uri], cacheOnly: true });
+  const [first, second] = list.data;
+  expect(first.artwork_url).toMatch(/^https:\/\/is1-ssl\.mzstatic\.com\//);
+
+  await makeViewable(0);
+  expect(admittedArtwork()).toEqual([cachedArtwork(first.artwork_url)]);
+
+  const both = [
+    cachedArtwork(first.artwork_url),
+    cachedArtwork(second.artwork_url),
+  ];
+  await makeViewable(1);
+  expect(admittedArtwork()).toEqual(both);
+  await makeViewable(0);
+  expect(admittedArtwork()).toEqual(both);
 
   fireEvent.press(screen.getByRole("button", { name: "Science" }));
   expect(screen.getByText("Hidden Brain")).toBeVisible();
