@@ -29,15 +29,20 @@ extension LookupViewController {
     }
   }
   func explainStage(_ stage: String) {
-    guard ["brief", "detail"].contains(stage), pendingStage == nil,
-      canLookupOnline, stage == "brief" || (canExplain && brief != nil && detail == nil) else { return }
+    guard ["brief", "detail"].contains(stage), pendingStage == nil else { return }
+    guard canLookupOnline else {
+      if isPassage, stage == "brief" { explanationFailed(stage, failure: .authentication) }
+      return
+    }
+    guard stage == "brief" || (canExplain && brief != nil && detail == nil) else { return }
     let valid = current
-    pendingStage = stage; retryStage = nil; feedback.isHidden = true; renderExplanation()
+    pendingStage = stage; retryStage = nil; passageFailure = nil; feedback.isHidden = true; renderExplanation()
     readPhrasePermission(current: valid) { [weak self] allowed, failure in
       guard let self = self, valid() else { return }
       guard allowed, let state = self.state else {
         self.pendingStage = nil
-        self.explanationFailed(stage, failure: failure ?? .forbidden); return
+        let reason = failure ?? (self.canLookupOnline ? .forbidden : .authentication)
+        self.explanationFailed(stage, failure: reason); return
       }
       self.mode = "explain"; self.renderExplanation(); self.updateControls()
       self.sendExplanation(stage, state: state, current: valid)
@@ -62,6 +67,10 @@ extension LookupViewController {
   func explanationFailed(_ stage: String, failure: LookupNetworkFailure) {
     if failure == .authentication { phraseAllowed = false; state = try? LookupSharedState.read() }
     if failure == .forbidden { phraseAllowed = false; brief = nil; detail = nil; override = nil }
+    if isPassage, brief == nil {
+      passageFailure = failure
+      renderExplanation(); updateControls(); return
+    }
     if brief == nil {
       mode = "dictionary"
       feedback.text = copy(failure == .authentication ? "localFallback" : failure == .offline ? "offlineFallback" : "briefExplainFailed")
@@ -92,7 +101,19 @@ extension LookupViewController {
   }
   func renderExplanation() {
     guard mode == "explain" else { return }
-    clearBody(); sourceScroll.isHidden = true
+    sourceScroll.isHidden = true
+    if let failure = passageFailure {
+      let key: String
+      switch failure {
+      case .authentication: key = "signInForExplanation"
+      case .forbidden: key = "phrasePermissionRequired"
+      case .offline: key = "checkConnection"
+      default: key = "briefExplainFailed"
+      }
+      // The query stays editable; the search button can submit it again.
+      showMessage(copy(key)); return
+    }
+    clearBody()
     let scroll = UIScrollView(); scroll.alwaysBounceVertical = true
     let stack = UIStackView(); stack.axis = .vertical; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false
     scroll.addSubview(stack)

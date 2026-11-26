@@ -72,6 +72,15 @@ module.exports = async function writeLookupResources(projectRoot, directory) {
     const common = JSON.parse(
       await fs.readFile(path.join(localesRoot, locale, "common.json"), "utf8"),
     );
+    const settings = JSON.parse(
+      await fs.readFile(
+        path.join(localesRoot, locale, "settings.json"),
+        "utf8",
+      ),
+    );
+    const errors = JSON.parse(
+      await fs.readFile(path.join(localesRoot, locale, "errors.json"), "utf8"),
+    );
     const lookup = dictionary.lookup;
     locales[locale] = {
       title: lookup.title,
@@ -106,6 +115,9 @@ module.exports = async function writeLookupResources(projectRoot, directory) {
       ),
       localFallback: lookup.localFallback,
       offlineFallback: lookup.offlineFallback,
+      signInForExplanation: lookup.signInForExplanationNotice,
+      phrasePermissionRequired: settings.aiConsent.permissionRequired,
+      checkConnection: errors.connection.message,
       explainFailed: lookup.explainFailed,
       briefExplainFailed: lookup.briefExplainFailed,
       detailExplainFailed: lookup.detailExplainFailed,

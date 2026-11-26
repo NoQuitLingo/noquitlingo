@@ -5,18 +5,24 @@ struct LookupInput {
   let text: String
   let mode: String
   static let maximum = 2000
+  private static let maximumDictionaryWords = 6
   // ECMAScript trim/\s, matching the shared JS standalone contract rather than
-  // ICU's different whitespace set. Routing never chooses a keyword or uses size.
+  // ICU's different whitespace set. Always retain the full normalized query.
   private static let whitespace = try! NSRegularExpression(pattern: "[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+")
   static func normalized(_ raw: String) -> String {
     whitespace.stringByReplacingMatches(in: raw, range: NSRange(raw.startIndex..., in: raw), withTemplate: " ").trimmingCharacters(in: CharacterSet(charactersIn: " "))
+  }
+  static func isPassage(_ normalizedText: String) -> Bool {
+    // Match the shared standalone lookup limit; normalized separators are ASCII spaces.
+    normalizedText.utf8.split(separator: 0x20, maxSplits: maximumDictionaryWords).count > maximumDictionaryWords
   }
   static func prepare(_ raw: String, mode: String? = nil) throws -> LookupInput {
     // Unicode scalar values, not Swift graphemes or UTF-16. Check RAW text first.
     guard raw.unicodeScalars.count <= maximum else { throw DictionaryFailure("too-long") }
     let text = normalized(raw)
     guard !text.isEmpty else { throw DictionaryFailure("empty") }
-    return LookupInput(text: text, mode: mode ?? (text.contains(" ") ? "explain" : "dictionary"))
+    let routedMode = isPassage(text) ? "explain" : (mode ?? (text.contains(" ") ? "explain" : "dictionary"))
+    return LookupInput(text: text, mode: routedMode)
   }
 }
 

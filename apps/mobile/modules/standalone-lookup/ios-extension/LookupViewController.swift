@@ -40,6 +40,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   var detail: String?
   var pendingStage: String?
   var retryStage: String?
+  var passageFailure: LookupNetworkFailure?
   var providerProgress: Progress?
   var observers: [NSObjectProtocol] = []
   var watchingDarwin = false
@@ -47,7 +48,6 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
 
   let editor = UITextView()
   let placeholder = UILabel()
-  let heading = UILabel()
   let done = UIButton(type: .system)
   let search = UIButton(type: .system)
   let clear = UIButton(type: .system)
@@ -82,6 +82,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     return (try? LookupSharedState.check(state, access: true)) != nil
   }
   var canExplain: Bool { phraseAllowed && canLookupOnline }
+  var isPassage: Bool { LookupInput.isPassage(submitted) }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -103,12 +104,11 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   }
   func buildView() {
     view.accessibilityIdentifier = "dictionary-screen"
-    heading.text = copy("title"); heading.font = LookupAppearance.font(24, bold: true, textStyle: .title2)
-    heading.adjustsFontForContentSizeCategory = true; heading.numberOfLines = 2
-    done.setTitle(copy("done"), for: .normal); done.addTarget(self, action: #selector(finish), for: .touchUpInside)
+    done.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)), for: .normal)
+    done.layer.cornerRadius = 22
+    done.addTarget(self, action: #selector(finish), for: .touchUpInside)
     done.accessibilityIdentifier = "dictionary-close"
-    let title = UIStackView(arrangedSubviews: [heading, done]); title.axis = .horizontal; title.alignment = .center; title.spacing = 12
-    done.setContentHuggingPriority(.required, for: .horizontal)
+    let header = UIStackView(arrangedSubviews: [UIView(), done]); header.axis = .horizontal; header.alignment = .center
     editor.font = LookupAppearance.font(17); editor.adjustsFontForContentSizeCategory = true
     editor.delegate = self; editor.autocapitalizationType = .none; editor.autocorrectionType = .no
     editor.returnKeyType = .search; editor.isScrollEnabled = true; editor.isEditable = false
@@ -134,7 +134,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
       query.topAnchor.constraint(equalTo: input.topAnchor, constant: 6), query.bottomAnchor.constraint(equalTo: input.bottomAnchor, constant: -6),
       clear.heightAnchor.constraint(equalToConstant: 44),
       search.widthAnchor.constraint(equalToConstant: 44), search.heightAnchor.constraint(equalToConstant: 44),
-      done.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+      done.widthAnchor.constraint(equalToConstant: 44), done.heightAnchor.constraint(equalToConstant: 44),
     ])
     let clearWidth = clear.widthAnchor.constraint(equalToConstant: 44); clearWidth.priority = .defaultHigh; clearWidth.isActive = true
     dictionary.setTitle(copy("dictionary"), for: .normal); dictionary.addTarget(self, action: #selector(dictionaryPressed), for: .touchUpInside)
@@ -144,9 +144,10 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     for button in [dictionary, explain] {
       button.titleLabel?.font = LookupAppearance.font(14, bold: true); button.titleLabel?.adjustsFontForContentSizeCategory = true
       button.titleLabel?.numberOfLines = 0; button.titleLabel?.lineBreakMode = .byWordWrapping; button.titleLabel?.textAlignment = .center
-      button.setContentCompressionResistancePriority(.required, for: .vertical)
       button.layer.cornerRadius = 8; button.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-      button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+      // Allow UIStackView to collapse hidden modes, including at accessibility text sizes.
+      let tapHeight = button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+      tapHeight.priority = .defaultHigh; tapHeight.isActive = true
     }
     feedback.font = LookupAppearance.font(13); feedback.adjustsFontForContentSizeCategory = true; feedback.numberOfLines = 0; feedback.isHidden = true
     feedback.lineBreakMode = .byWordWrapping; feedback.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -168,7 +169,7 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     let content = UIStackView(arrangedSubviews: [input, modes, feedback, resultQuery, sourceScroll, body])
     content.axis = .vertical; content.spacing = 12; content.translatesAutoresizingMaskIntoConstraints = false
     contentScroll.addSubview(content)
-    let stack = UIStackView(arrangedSubviews: [title, contentScroll]); stack.axis = .vertical; stack.spacing = 12; stack.translatesAutoresizingMaskIntoConstraints = false
+    let stack = UIStackView(arrangedSubviews: [header, contentScroll]); stack.axis = .vertical; stack.spacing = 8; stack.translatesAutoresizingMaskIntoConstraints = false
     body.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
     bodyMinimum = body.heightAnchor.constraint(greaterThanOrEqualToConstant: 0)
     let fill = content.heightAnchor.constraint(equalTo: contentScroll.frameLayoutGuide.heightAnchor); fill.priority = .defaultLow
@@ -205,15 +206,16 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
   }
   func applyAppearance() {
     guard settings != nil else { return }
-    heading.text = copy("title"); placeholder.text = copy("placeholder"); editor.accessibilityLabel = copy("placeholder")
-    done.setTitle(copy("done"), for: .normal); dictionary.setTitle(copy("dictionary"), for: .normal); explain.setTitle(copy("explain"), for: .normal)
+    placeholder.text = copy("placeholder"); editor.accessibilityLabel = copy("placeholder")
+    done.accessibilityLabel = copy("done"); dictionary.setTitle(copy("dictionary"), for: .normal); explain.setTitle(copy("explain"), for: .normal)
     search.accessibilityLabel = copy("submit"); clear.accessibilityLabel = copy("clear")
     overrideUserInterfaceStyle = settings.themePreference == "system" ? .unspecified : settings.themePreference == "dark" ? .dark : .light
     view.backgroundColor = LookupAppearance.color(palette.background)
     input.backgroundColor = LookupAppearance.color(palette.card); input.layer.borderColor = LookupAppearance.color(palette.border).cgColor
     view.semanticContentAttribute = settings.locale == "ar-SA" ? .forceRightToLeft : .forceLeftToRight
-    heading.textColor = LookupAppearance.color(palette.foreground); editor.textColor = heading.textColor; placeholder.textColor = LookupAppearance.color(palette.muted)
-    done.tintColor = heading.textColor; clear.tintColor = LookupAppearance.color(palette.muted)
+    editor.textColor = LookupAppearance.color(palette.foreground); placeholder.textColor = LookupAppearance.color(palette.muted)
+    done.tintColor = LookupAppearance.color(palette.foreground); done.backgroundColor = LookupAppearance.color(palette.selectedBackground)
+    clear.tintColor = LookupAppearance.color(palette.muted)
     search.backgroundColor = LookupAppearance.color(palette.primaryBackground); search.tintColor = LookupAppearance.color(palette.primaryForeground); search.layer.cornerRadius = 10
     feedback.textColor = LookupAppearance.color(palette.secondary); resultQuery.textColor = LookupAppearance.color(palette.foreground)
   }
@@ -232,9 +234,12 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     guard settings != nil else { return }
     search.isEnabled = editor.isEditable && !LookupInput.normalized(editor.text).isEmpty
     dictionary.isEnabled = editor.isEditable
-    explain.isHidden = !canExplain
-    explain.isEnabled = editor.isEditable && canExplain
+    let explanationAvailable = canExplain
     let active = submitted.isEmpty ? (override ?? "dictionary") : mode
+    explain.isHidden = !explanationAvailable
+    explain.isEnabled = editor.isEditable && explanationAvailable
+    // Passages are AI-only. For short queries, keep Dictionary as a way back from Explain.
+    modes.isHidden = isPassage || (!explanationAvailable && active == "dictionary")
     for (button, name) in [(dictionary, "dictionary"), (explain, "explain")] {
       button.backgroundColor = name == active ? LookupAppearance.color(palette.selectedBackground) : .clear
       button.setTitleColor(LookupAppearance.color(name == active ? palette.foreground : palette.muted), for: .normal)
@@ -292,7 +297,8 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
     advanceOwnership(); providerProgress?.cancel(); providerProgress = nil; editor.isEditable = true
     network.cancel(); reader?.retire(); reader = nil
     publisher?.retired(); publisher?.removeFromSuperview(); publisher = nil; rendered = nil
-    rows.removeAll(); selected = nil; selectionWasExplicit = false; localPending = false; localUnavailable = false; remotePending = false; pendingStage = nil; retryStage = nil
+    rows.removeAll(); selected = nil; selectionWasExplicit = false; localPending = false; localUnavailable = false; remotePending = false
+    pendingStage = nil; retryStage = nil; passageFailure = nil
   }
   func submit(mode chosen: String? = nil, text raw: String? = nil) {
     editor.resignFirstResponder()
@@ -303,12 +309,20 @@ final class LookupViewController: UIViewController, UITextViewDelegate {
       feedback.text = copy(dictionaryError(error) == "too-long" ? "tooLong" : "empty"); feedback.textColor = LookupAppearance.color(palette.error); feedback.isHidden = false; updateControls(); return
     }
     cancelQuery(); state = try? LookupSharedState.read(); if let latest = state?.settings { settings = latest }
-    let wantsExplanation = input.mode == "explain" && canLookupOnline
-    submitted = input.text; mode = "dictionary"
+    submitted = input.text
+    let passage = isPassage
+    mode = passage ? "explain" : "dictionary"
     phraseAllowed = false; brief = nil; detail = nil; feedback.isHidden = true
-    applyAppearance(); updateControls(); showMessage(copy("lookingUp"), loading: true)
-    // Both readers remain independent of AI. A phrase starts with local lookup;
-    // use ordinary server dictionaries if there is no permitted explanation.
+    applyAppearance(); updateControls()
+    if passage {
+      sourceScroll.isHidden = true
+      explainStage("brief")
+      return
+    }
+    let wantsExplanation = input.mode == "explain" && canLookupOnline
+    showMessage(copy("lookingUp"), loading: true)
+    // Both readers remain independent of AI for short queries. A phrase starts
+    // with local lookup; use server dictionaries if explanation is unavailable.
     startDictionary(input.text, current: current, remote: !wantsExplanation && canLookupOnline)
     if wantsExplanation { explainStage("brief") }
     else { readPhrasePermission(current: current) { _, _ in } }
