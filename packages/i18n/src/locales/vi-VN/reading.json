@@ -23,6 +23,7 @@
     "shortcut": "Nhấn Ctrl/⌘ hai lần để bật hoặc tắt WordWise. Dùng Ctrl/⌘+nhấp để tô sáng và hiển thị gợi ý.",
     "unavailable": "Không có nghĩa ngắn cho ngữ cảnh này",
     "failed": "Gợi ý không khả dụng. Phần tô sáng của bạn không thay đổi.",
+    "hintUnavailable": "Gợi ý không khả dụng",
     "automaticPaused": "{{reason}} Đã tạm dừng giải thích tự động. Bạn có thể tiếp tục đọc."
   },
   "title": "Đọc",

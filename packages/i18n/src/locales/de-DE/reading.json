@@ -23,6 +23,7 @@
     "shortcut": "Drücke zweimal Strg/⌘, um WordWise umzuschalten. Mit Strg/⌘+Klick markierst du Text und zeigst einen Hinweis an.",
     "unavailable": "Keine kurze Bedeutung für diesen Kontext",
     "failed": "Hinweis nicht verfügbar. Deine Markierungen bleiben unverändert.",
+    "hintUnavailable": "Hinweise nicht verfügbar",
     "automaticPaused": "{{reason}} Automatische Erklärungen sind pausiert. Du kannst weiterlesen."
   },
   "title": "Lesen",

@@ -23,6 +23,7 @@
     "shortcut": "Ctrl/⌘ を2回押すと WordWise を切り替えます。Ctrl/⌘ を押しながらクリックするとハイライトしてヒントを表示します。",
     "unavailable": "この文脈の短い意味はありません",
     "failed": "ヒントを表示できません。ハイライトは変更されていません。",
+    "hintUnavailable": "ヒントを利用できません",
     "automaticPaused": "{{reason}} 自動解説を一時停止しました。引き続き読書できます。"
   },
   "title": "リーディング",

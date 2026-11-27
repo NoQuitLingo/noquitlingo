@@ -23,6 +23,7 @@
     "shortcut": "连按两次 Ctrl/⌘ 切换 WordWise。按住 Ctrl/⌘ 点击可高亮并显示提示。",
     "unavailable": "此语境暂无简短释义",
     "failed": "提示暂不可用。你的高亮未受影响。",
+    "hintUnavailable": "提示暂不可用",
     "automaticPaused": "{{reason}}已暂停自动解释，你可以继续阅读。"
   },
   "title": "阅读",

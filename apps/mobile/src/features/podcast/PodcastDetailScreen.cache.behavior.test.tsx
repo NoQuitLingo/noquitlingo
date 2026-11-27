@@ -94,7 +94,10 @@ vi.mock("expo-router", () => ({
   }),
   Stack: { Screen: () => null },
 }));
-vi.mock("lucide-react-native", () => ({ ChevronLeft: () => null }));
+vi.mock("lucide-react-native", () => ({
+  ChevronLeft: () => null,
+  RefreshCw: () => null,
+}));
 vi.mock("../../services/AudioService", () => ({
   audioService: { playEpisode: fixture.play },
 }));
@@ -161,13 +164,7 @@ vi.mock("../../components/podcast/PodcastDetailView", async () => {
               <Text>Retry filter</Text>
             </TouchableOpacity>
           ) : null}
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Refresh podcast"
-            onPress={props.onRefresh}
-          >
-            <Text>Refresh</Text>
-          </TouchableOpacity>
+          {props.channelAction}
           {props.data.episodes.map((episode: any) => (
             <View key={episode.id}>
               <Text>{episode.title}</Text>
@@ -228,7 +225,7 @@ const body = () => ({
     rss_url: "https://feed.test/rss?token=private",
   },
   total_episodes: 1,
-  is_subscribed: false,
+  is_subscribed: true,
   episodes: [{ ...current, position_seconds: 12 }],
 });
 const clients: QueryClient[] = [];

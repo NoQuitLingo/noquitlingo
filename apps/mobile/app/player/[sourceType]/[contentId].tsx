@@ -150,6 +150,7 @@ import {
   shouldAutoScrollMobileUnifiedTranscript,
   shouldSelectMobileUnifiedSegmentForLookup,
   shouldEnableMobileUnifiedTranscriptLookup,
+  MOBILE_PLAYER_HEADER_CONTROL_SIZE,
   type MobileTranscriptVisibility,
 } from "../../../src/features/player/mobileUnifiedPlayerLayout";
 import { buildNativeSentenceTokenSpans } from "../../../src/features/reading/native/renderSentenceTokens";
@@ -187,6 +188,11 @@ type TranscriptVisibleWindow = {
 };
 
 const playerRouteStyles = createThemedStyles(({ colors }) => ({
+  sessionToolsButton: {
+    alignSelf: "stretch",
+    minHeight: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
+    width: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
+  },
   unavailableHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -3214,12 +3220,13 @@ export default function UnifiedPlayerRoute() {
               accessibilityLabel={t("player:session.tools")}
               accessibilityState={{ expanded: showSessionTools }}
               testID="player-session-tools-toggle"
-              className="h-11 w-11 shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
-              style={
+              className="shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
+              style={[
+                themedPlayerRouteStyles.sessionToolsButton,
                 showSessionTools
                   ? nativeWindFallbacks.primarySoft
-                  : nativeWindFallbacks.borderDefault
-              }
+                  : nativeWindFallbacks.borderDefault,
+              ]}
             >
               <SlidersHorizontal
                 size={15}

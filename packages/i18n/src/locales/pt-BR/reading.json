@@ -23,6 +23,7 @@
     "shortcut": "Pressione Ctrl/⌘ duas vezes para alternar o WordWise. Use Ctrl/⌘+clique para destacar e mostrar uma dica.",
     "unavailable": "Não há um significado curto para este contexto",
     "failed": "A dica não está disponível. Seus destaques não foram alterados.",
+    "hintUnavailable": "Dicas indisponíveis",
     "automaticPaused": "{{reason}} As explicações automáticas estão pausadas. Você pode continuar lendo."
   },
   "title": "Leitura",

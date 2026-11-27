@@ -151,6 +151,7 @@ export function AudiobookAddSheet({
       setPreview(null);
       showNativeNotice({
         message: message("content:audiobook.rss.previewFailedNotice"),
+        showIcon: false,
         tone: "warning",
         dedupeKey: "audiobook:preview-failed",
       });

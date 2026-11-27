@@ -108,7 +108,7 @@ const renderReadingList = (
   );
 
 describe("UnifiedArticleListMobile header navigation", () => {
-  it("renders an actionable back control when the caller provides a back handler", async () => {
+  it("uses only the book title in the Reading header and keeps both controls actionable", async () => {
     const onBackPress = jest.fn();
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [{ id: "book-a", title: "Book A", article_count: 1 }],
@@ -125,12 +125,14 @@ describe("UnifiedArticleListMobile header navigation", () => {
       ],
     });
 
-    renderReadingList({ onBackPress });
+    renderReadingList({ title: undefined, onBackPress });
 
     await screen.findByText("Chapter 1");
+    expect(screen.queryByText("Reading")).toBeNull();
     fireEvent.press(await screen.findByText("Back"));
-
     expect(onBackPress).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByRole("button", { name: "Book A" }));
+    expect(await screen.findByText("Select Book")).toBeVisible();
   });
 
   it("opens a chapter with the selected book title snapshot", async () => {

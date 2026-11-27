@@ -5,13 +5,12 @@ import {
   useIsFocused,
   useLocalSearchParams,
   useRouter,
+  Redirect,
   Stack,
 } from "expo-router";
 import { usePodcastPreview } from "@lumoralingo/shared";
 import {
   authService,
-  podcastApi,
-  runWithRequestDeadline,
   type PodcastEpisode,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
@@ -36,8 +35,7 @@ import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobil
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { showRefreshNotice } from "../../src/components/ui/nativeNotice";
-import { useManualRefresh } from "../../src/hooks/useManualRefresh";
+import { mobileRoutes } from "../../src/navigation/routes";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -76,24 +74,6 @@ export default function PodcastPreviewScreen() {
       ? JSON.stringify([podcastScopeKey, rss_url])
       : null;
   const lastFocusedPreviewRef = useRef<string | null>(null);
-  const episodeImportRetry = useManualRefresh(
-    async () => {
-      if (!data?.is_subscribed) return;
-      const isCurrent = authService.captureRuntimeGuard();
-      await runWithRequestDeadline(
-        (signal) => podcastApi.retryEpisodeImport(data.feed.id, { signal }),
-        15_000,
-      );
-      if (isCurrent()) return refetch();
-    },
-    previewIdentity,
-    (error) => {
-      reportMobileActionFailure(error, {
-        operation: "podcast.feed.episode_import.retry",
-      });
-      showRefreshNotice(describeMessage("podcast:feed.episodeImportFailed"));
-    },
-  );
 
   useFocusEffect(
     useCallback(() => {
@@ -220,6 +200,10 @@ export default function PodcastPreviewScreen() {
     );
   }
 
+  if (data.is_subscribed) {
+    return <Redirect href={mobileRoutes.podcastFeed(data.feed.id) as never} />;
+  }
+
   const handleSelectPlaylist = async (
     playlistId: string,
     shouldInclude: boolean,
@@ -335,14 +319,10 @@ export default function PodcastPreviewScreen() {
           <PodcastSubscribeButton
             feed={data.feed}
             isSubscribed={data.is_subscribed}
-            onSubscribed={() => void refetch()}
+            onSubscribed={(feed) =>
+              router.replace(mobileRoutes.podcastFeed(feed.id) as never)
+            }
           />
-        }
-        isRetryingEpisodeImport={episodeImportRetry.refreshing}
-        onRetryEpisodeImport={
-          data.is_subscribed
-            ? () => void episodeImportRetry.refresh()
-            : undefined
         }
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}

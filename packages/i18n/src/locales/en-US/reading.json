@@ -23,6 +23,7 @@
     "shortcut": "Double-tap Ctrl/⌘ to toggle WordWise. Ctrl/⌘+click to highlight and show a hint.",
     "unavailable": "No short meaning for this context",
     "failed": "Hint unavailable. Your highlights are unchanged.",
+    "hintUnavailable": "Hints unavailable",
     "automaticPaused": "{{reason}} Automatic explanations are paused. You can keep reading."
   },
   "title": "Reading",

@@ -23,6 +23,7 @@
     "shortcut": "Presiona Ctrl/⌘ dos veces para alternar WordWise. Usa Ctrl/⌘+clic para resaltar y mostrar una pista.",
     "unavailable": "No hay un significado breve para este contexto",
     "failed": "La pista no está disponible. Tus resaltados no cambiaron.",
+    "hintUnavailable": "Sugerencias no disponibles",
     "automaticPaused": "{{reason}} Las explicaciones automáticas están en pausa. Puedes seguir leyendo."
   },
   "title": "Lectura",

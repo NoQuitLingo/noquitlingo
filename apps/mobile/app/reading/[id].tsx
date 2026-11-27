@@ -794,7 +794,8 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       isReaderScrolling || shouldSuppressAnchorReportForRestore(restorePhase),
     onFailure: () => {
       showNativeNotice({
-        message: t("reading:wordWise.failed"),
+        message: t("reading:wordWise.hintUnavailable"),
+        showIcon: false,
         tone: "warning",
       });
     },

@@ -231,8 +231,9 @@ describe("independent device dictionary settings", () => {
       },
     };
     await act(async () => finish({ status: "ok", data: catalog }));
-    expect(getActiveNativeNotice()?.message).toEqual({
-      id: "dictionary:linked.noDictionaries",
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: { id: "dictionary:linked.noDictionaries" },
+      showIcon: false,
     });
     expect(screen.queryByText(/No MDX\/MDD dictionaries found/)).toBeNull();
     expect(screen.getByText("Local Dictionary")).toBeTruthy();

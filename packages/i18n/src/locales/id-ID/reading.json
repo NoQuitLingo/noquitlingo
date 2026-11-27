@@ -23,6 +23,7 @@
     "shortcut": "Tekan Ctrl/⌘ dua kali untuk mengaktifkan atau menonaktifkan WordWise. Gunakan Ctrl/⌘+klik untuk menyorot dan menampilkan petunjuk.",
     "unavailable": "Tidak ada arti singkat untuk konteks ini",
     "failed": "Petunjuk tidak tersedia. Sorotan Anda tidak berubah.",
+    "hintUnavailable": "Petunjuk tidak tersedia",
     "automaticPaused": "{{reason}} Penjelasan otomatis dijeda. Anda dapat melanjutkan membaca."
   },
   "title": "Membaca",

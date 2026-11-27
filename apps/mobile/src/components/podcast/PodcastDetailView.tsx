@@ -25,7 +25,6 @@ import {
   CheckCheck,
   RotateCcw,
   BookOpen,
-  RefreshCw,
 } from "lucide-react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -64,14 +63,11 @@ import {
 interface Props {
   data: FeedDetailResponse;
   channelAction?: ReactNode;
-  isRefreshing?: boolean;
   isUpdating?: boolean;
   updateFailed?: boolean;
   onRetryUpdate?: () => void;
   onRetryEpisodeImport?: () => void;
   isRetryingEpisodeImport?: boolean;
-  isRefreshDisabled?: boolean;
-  onRefresh?: () => void;
   onPlayEpisode: (episode: PodcastEpisode) => void;
   onDownloadEpisode?: (episode: PodcastEpisode) => void;
   onIntensiveEpisode?: (episode: PodcastEpisode) => void;
@@ -235,7 +231,6 @@ const styles = createThemedStyles(({ colors }) => ({
   channelActions: {
     alignItems: "center",
     end: 12,
-    gap: 8,
     position: "absolute",
     top: 12,
     zIndex: 1,
@@ -712,14 +707,11 @@ function areEpisodeRowsEqual(
 export const PodcastDetailView = ({
   data,
   channelAction,
-  isRefreshing,
   isUpdating = false,
   updateFailed = false,
   onRetryUpdate,
   onRetryEpisodeImport,
   isRetryingEpisodeImport,
-  isRefreshDisabled,
-  onRefresh,
   onPlayEpisode,
   onDownloadEpisode,
   onIntensiveEpisode,
@@ -806,33 +798,12 @@ export const PodcastDetailView = ({
         className="relative mb-3 rounded-2xl border bg-surface-card p-3"
         style={STYLE_BORDER_DEFAULT}
       >
-        {channelAction || onRefresh ? (
+        {channelAction ? (
           <View
             testID="podcast-channel-actions"
             style={themedStyles.channelActions}
           >
             {channelAction}
-            {onRefresh ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={onRefresh}
-                disabled={!!isRefreshDisabled || !!isRefreshing}
-                hitSlop={4}
-                className="h-9 w-9 items-center justify-center rounded-full border bg-surface-raised"
-                style={STYLE_BORDER_DEFAULT}
-                accessibilityLabel={t(
-                  isRefreshing
-                    ? "podcast:feed.refreshing"
-                    : "podcast:feed.refresh",
-                )}
-              >
-                {isRefreshing ? (
-                  <ActivityIndicator size="small" color={colors.text.muted} />
-                ) : (
-                  <RefreshCw size={15} color={colors.text.muted} />
-                )}
-              </TouchableOpacity>
-            ) : null}
           </View>
         ) : null}
 
@@ -845,9 +816,7 @@ export const PodcastDetailView = ({
           <View
             className="ms-3 flex-1 justify-center"
             style={
-              channelAction || onRefresh
-                ? themedStyles.channelInfoWithActions
-                : undefined
+              channelAction ? themedStyles.channelInfoWithActions : undefined
             }
           >
             <Text

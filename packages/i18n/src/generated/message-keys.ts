@@ -3630,6 +3630,7 @@ export const MESSAGE_KEYS = [
   "reading:wordWise.automaticPaused",
   "reading:wordWise.description",
   "reading:wordWise.failed",
+  "reading:wordWise.hintUnavailable",
   "reading:wordWise.includeUnhighlightedCollocations",
   "reading:wordWise.includeUnhighlightedCollocationsDescription",
   "reading:wordWise.shortcut",

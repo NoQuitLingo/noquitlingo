@@ -1,11 +1,6 @@
 import React from "react";
 import { Modal } from "react-native";
-import {
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import {
   LastPageLight,
   LoadErrorLight,
@@ -47,10 +42,8 @@ it("hides the real modal, replays conflict, and recovers with a local choice", (
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(screen.queryByRole("alert")).toBeNull();
   expect(
-    within(
-      screen.getByTestId("audiobook-transcript-choice-publication-selected"),
-    ).getByText("Selected"),
-  ).toBeVisible();
+    screen.getByTestId("audiobook-transcript-choice-publication-selected"),
+  ).toBeSelected();
 
   fireEvent.press(
     screen.getByTestId("audiobook-transcript-choice-publication-recent"),
@@ -60,19 +53,15 @@ it("hides the real modal, replays conflict, and recovers with a local choice", (
   ).toBeNull();
   fireEvent.press(screen.getByTestId("audiobook-transcript-picker-open"));
   expect(
-    within(
-      screen.getByTestId("audiobook-transcript-choice-publication-recent"),
-    ).getByText("Selected"),
-  ).toBeVisible();
+    screen.getByTestId("audiobook-transcript-choice-publication-recent"),
+  ).toBeSelected();
   expect(screen.getByRole("alert")).toBeVisible();
   view.unmount();
 
   render(<Preview />);
   expect(
-    within(
-      screen.getByTestId("audiobook-transcript-choice-publication-selected"),
-    ).getByText("Selected"),
-  ).toBeVisible();
+    screen.getByTestId("audiobook-transcript-choice-publication-selected"),
+  ).toBeSelected();
 });
 
 it("retains a local choice across replay of an error with no loaded page", () => {
@@ -90,10 +79,8 @@ it("retains a local choice across replay of an error with no loaded page", () =>
   expect(screen.getByRole("alert")).toBeVisible();
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(
-    within(
-      screen.getByTestId("audiobook-transcript-choice-publication-recent"),
-    ).getByText("Selected"),
-  ).toBeVisible();
+    screen.getByTestId("audiobook-transcript-choice-publication-recent"),
+  ).toBeSelected();
 });
 
 it("starts at the last boundary and traverses both local pages", () => {

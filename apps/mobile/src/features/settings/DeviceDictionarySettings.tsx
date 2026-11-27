@@ -106,6 +106,7 @@ export function DeviceDictionarySettings({
         ) {
           showNativeNotice({
             message: message("dictionary:linked.noDictionaries"),
+            showIcon: false,
           });
         }
       },

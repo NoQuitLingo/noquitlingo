@@ -26,7 +26,6 @@ export default function ReadingIndexRoute() {
 
   return (
     <UnifiedArticleListMobile
-      title={t("reading:title")}
       emptyText={t("reading:library.emptyReading")}
       metricType="words"
       showMarkRead

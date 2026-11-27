@@ -775,6 +775,11 @@ export default function PodcastDetailScreen() {
               feed={data.feed}
               isSubscribed={feedModel.data.isSubscribed}
               onSubscribed={() => void refetch().catch(() => undefined)}
+              refreshAction={{
+                onPress: () => void handleRefreshFeed(),
+                busy: refreshBusy,
+                disabled: canRetainFilterView,
+              }}
             />
           ) : null
         }
@@ -784,15 +789,10 @@ export default function PodcastDetailScreen() {
             ? () => void handleRefreshFeed(true)
             : undefined
         }
-        isRefreshing={refreshBusy}
         isUpdating={canRetainFilterView}
         updateFailed={canRetainFilterView && Boolean(feedModel.data.failure)}
         onRetryUpdate={() => {
           void retry();
-        }}
-        isRefreshDisabled={refreshBusy || canRetainFilterView}
-        onRefresh={() => {
-          void handleRefreshFeed();
         }}
         query={query}
         onQueryChange={setQuery}

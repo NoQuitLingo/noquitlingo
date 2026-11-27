@@ -11,6 +11,7 @@ type TimedTranscriptSegment = {
 };
 
 export type MobileTranscriptVisibility = "show" | "mask";
+export const MOBILE_PLAYER_HEADER_CONTROL_SIZE = 44;
 
 const transcriptListPerformanceProps = {
   initialNumToRender: 8,

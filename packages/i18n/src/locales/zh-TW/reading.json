@@ -23,6 +23,7 @@
     "shortcut": "連按兩次 Ctrl/⌘ 切換 WordWise。按住 Ctrl/⌘ 點擊可標示並顯示提示。",
     "unavailable": "此語境暫無簡短釋義",
     "failed": "提示暫時無法使用。你的標示未受影響。",
+    "hintUnavailable": "提示暫時無法使用",
     "automaticPaused": "{{reason}}已暫停自動解釋，你可以繼續閱讀。"
   },
   "title": "閱讀",

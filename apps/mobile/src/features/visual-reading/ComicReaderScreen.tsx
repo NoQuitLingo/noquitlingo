@@ -224,6 +224,18 @@ const styles = createThemedStyles(({ colors }) => ({
   readerHeader: {
     backgroundColor: colors.surface.canvas,
   },
+  readerToolsPanel: {
+    alignSelf: "flex-end",
+    width: "100%",
+    maxWidth: 240,
+    marginTop: 8,
+    gap: 6,
+    padding: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
+  },
   readerTapLayer: {
     ...StyleSheet.absoluteFill,
     zIndex: 5,
@@ -2262,8 +2274,7 @@ function VisualPageReaderScreen({
 
           {showReaderTools ? (
             <View
-              className="mt-3 gap-2 rounded-xl border border-border-default bg-surface-card p-2"
-              style={nativeWindFallbacks.borderDefault}
+              style={themedStyles.readerToolsPanel}
               testID="comic-reader-tools-panel"
             >
               <View

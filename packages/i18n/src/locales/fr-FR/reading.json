@@ -23,6 +23,7 @@
     "shortcut": "Appuyez deux fois sur Ctrl/⌘ pour activer ou désactiver WordWise. Utilisez Ctrl/⌘+clic pour surligner et afficher un indice.",
     "unavailable": "Aucune signification courte pour ce contexte",
     "failed": "Indice indisponible. Vos surlignages sont inchangés.",
+    "hintUnavailable": "Indices indisponibles",
     "automaticPaused": "{{reason}} Les explications automatiques sont en pause. Vous pouvez continuer à lire."
   },
   "title": "Lecture",

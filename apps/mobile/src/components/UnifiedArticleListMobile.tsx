@@ -478,7 +478,7 @@ export const getMobileArticleStatusLabel = (
 };
 
 interface UnifiedArticleListMobileProps {
-  title: string;
+  title?: string;
   emptyText: string;
   showSettings?: boolean;
   showMarkRead?: boolean;
@@ -1391,17 +1391,26 @@ export default function UnifiedArticleListMobile({
               </Text>
             </TouchableOpacity>
           ) : null}
-          <View className="flex-1">
-            <Text className="text-text-primary text-2xl font-bold font-sans">
-              {title}
-            </Text>
+          <View className="min-w-0 flex-1">
+            {title ? (
+              <Text className="text-text-primary text-2xl font-bold font-sans">
+                {title}
+              </Text>
+            ) : null}
             <TouchableOpacity
-              className="flex-row items-center mt-1"
+              accessibilityRole="button"
+              className={
+                title ? "mt-1 flex-row items-center" : "flex-row items-center"
+              }
               style={mobileBookDropdownStyles.trigger}
               onPress={() => setIsBookModalVisible(true)}
             >
               <Text
-                className="text-text-muted text-sm"
+                className={
+                  title
+                    ? "text-text-muted text-sm"
+                    : "text-text-primary text-base font-semibold"
+                }
                 ellipsizeMode="tail"
                 numberOfLines={1}
                 style={mobileBookDropdownStyles.title}
