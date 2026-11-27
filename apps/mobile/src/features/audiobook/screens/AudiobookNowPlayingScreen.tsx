@@ -59,6 +59,7 @@ export default function AudiobookNowPlayingScreen() {
     (chapter) => chapter.track_id === playback.currentTrackId,
   );
   const { formatter, t } = useI18n();
+  const transcriptLabel = t("podcast:transcription.action.label");
   const { colors, surfaces } = useMobileTheme();
   const styles = useThemedStyles(nowPlayingStyles);
   const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
@@ -313,7 +314,7 @@ export default function AudiobookNowPlayingScreen() {
             </TouchableOpacity>
             {currentChapter?.availability === "available" ? (
               <TouchableOpacity
-                accessibilityLabel={t("content:audiobook.intensiveListening")}
+                accessibilityLabel={transcriptLabel}
                 accessibilityRole="button"
                 accessibilityState={{ busy: selectingTrackId !== null }}
                 disabled={selectingTrackId !== null}
@@ -322,7 +323,7 @@ export default function AudiobookNowPlayingScreen() {
               >
                 <BookOpen color={colors.text.muted} size={16} />
                 <Text numberOfLines={1} style={styles.actionText}>
-                  {t("player:session.intensiveListening")}
+                  {transcriptLabel}
                 </Text>
               </TouchableOpacity>
             ) : null}

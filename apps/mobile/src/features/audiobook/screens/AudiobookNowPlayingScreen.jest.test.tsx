@@ -315,9 +315,8 @@ describe("AudiobookNowPlayingScreen", () => {
         }),
     );
     render(<AudiobookNowPlayingScreen />);
-    const open = screen.getByRole("button", {
-      name: "Enter intensive listening",
-    });
+    const open = screen.getByRole("button", { name: "Transcript" });
+    expect(open).toHaveTextContent("Transcript");
     fireEvent.press(open);
     fireEvent.press(open);
     expect(mockPause).toHaveBeenCalledTimes(1);
@@ -342,9 +341,7 @@ describe("AudiobookNowPlayingScreen", () => {
     async (status) => {
       mockBook.chapters[2].transcript_status = status;
       render(<AudiobookNowPlayingScreen />);
-      fireEvent.press(
-        screen.getByRole("button", { name: "Enter intensive listening" }),
-      );
+      fireEvent.press(screen.getByRole("button", { name: "Transcript" }));
       await waitFor(() =>
         expect(mockRouter.replace).toHaveBeenCalledWith({
           pathname: "/player/audiobook/book-1",
@@ -357,9 +354,7 @@ describe("AudiobookNowPlayingScreen", () => {
   it("does not open an unavailable chapter", () => {
     mockBook.chapters[2].availability = "removed";
     render(<AudiobookNowPlayingScreen />);
-    expect(
-      screen.queryByRole("button", { name: "Enter intensive listening" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Transcript" })).toBeNull();
   });
 
   it.each(["account", "chapter", "unmount"] as const)(
@@ -374,9 +369,7 @@ describe("AudiobookNowPlayingScreen", () => {
           }),
       );
       const view = render(<AudiobookNowPlayingScreen />);
-      fireEvent.press(
-        screen.getByRole("button", { name: "Enter intensive listening" }),
-      );
+      fireEvent.press(screen.getByRole("button", { name: "Transcript" }));
       await waitFor(() => expect(mockCheckpoint).toHaveBeenCalledTimes(1));
       if (retirement === "account") mockGetActiveBook.mockReturnValue(null);
       if (retirement === "chapter") mockPlayback.currentTrackId = "chapter-1";
