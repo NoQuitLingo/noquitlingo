@@ -3,7 +3,6 @@ import {
   Stack,
   useGlobalSearchParams,
   usePathname,
-  useRouter,
   useSegments,
 } from "expo-router";
 import "../global.css";
@@ -69,6 +68,7 @@ import {
   getMobileAuthGuardRedirectRequestKey,
   isMobileStandaloneLookupRoute,
 } from "../src/navigation/authGuard";
+import { useMobileAuthRedirect } from "../src/navigation/useMobileAuthRedirect";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { startMobileUsageAnalytics } from "../src/telemetry/admission";
@@ -242,7 +242,7 @@ function RootContent() {
   const segments = useSegments();
   const params = useGlobalSearchParams<{ mode?: string | string[] }>();
   const authMode = params.mode;
-  const router = useRouter();
+  const redirectForAuth = useMobileAuthRedirect();
   const queryCacheScopeRef = useRef<string | null>(null);
   const authRedirectRequestRef = useRef<string | null>(null);
   const offlineRoute = offlineAudiobookRoute(noticePathname);
@@ -480,10 +480,8 @@ function RootContent() {
       redirectTarget,
     });
     if (authRedirectRequestRef.current === redirectRequestKey) return;
-    authRedirectRequestRef.current = redirectRequestKey;
-
-    if (redirectTarget) {
-      router.replace(redirectTarget as never);
+    if (redirectForAuth(redirectTarget)) {
+      authRedirectRequestRef.current = redirectRequestKey;
     }
   }, [
     user,
@@ -493,7 +491,7 @@ function RootContent() {
     isAuthLoading,
     fontsLoaded,
     hasPendingExternalLookup,
-    router,
+    redirectForAuth,
     offlineRoute.eligible,
     effectiveOfflineAdmission,
   ]);
