@@ -16,6 +16,9 @@ import {
 } from "./LibraryCategoryNav";
 
 const mocks = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: () => true,
+}));
 
 vi.mock("react-native", async () => {
   const ReactModule = await import("react");

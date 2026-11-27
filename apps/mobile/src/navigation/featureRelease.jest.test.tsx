@@ -3,12 +3,17 @@ import { I18nManager, Text } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../test/renderWithProviders";
 import { useSettingsStore } from "@lumoralingo/store";
+import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
 import { FeatureRoute } from "../components/FeatureRoute";
 import LibraryTabRoute from "../../app/(tabs)/library";
 
 let mockParams: { category?: string } = {};
 const mockMount = jest.fn();
 const mockUnmount = jest.fn();
+jest.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: jest.fn(),
+  useClientPolicyReady: () => true,
+}));
 jest.mock("lucide-react-native", () => ({
   BookOpen: () => null,
   Headphones: () => null,
@@ -82,6 +87,7 @@ jest.mock("../features/visual-reading/ComicLibraryScreen", () => ({
 beforeEach(() => {
   mockParams = {};
   jest.clearAllMocks();
+  jest.mocked(useBetaOptInAvailable).mockReturnValue(false);
   jest.spyOn(useSettingsStore.persist, "hasHydrated").mockReturnValue(true);
   useSettingsStore.setState({ betaFeaturesEnabled: false });
 });
@@ -90,12 +96,14 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-it("does not mount Comics from a disabled category deep link", () => {
+it("keeps a Comics deep link unavailable when the server denies Beta despite saved opt-in", () => {
   mockParams = { category: "comics" };
+  useSettingsStore.setState({ betaFeaturesEnabled: true });
   render(<LibraryTabRoute />);
   expect(screen.getByRole("tab", { name: "Books" })).toBeSelected();
   expect(screen.queryByRole("tab", { name: /Comics/ })).toBeNull();
   expect(mockMount).not.toHaveBeenCalledWith("comics");
+  expect(useSettingsStore.getState().betaFeaturesEnabled).toBe(true);
 });
 
 it.each([false, true])(
@@ -104,6 +112,7 @@ it.each([false, true])(
     const originalRtl = I18nManager.isRTL;
     I18nManager.isRTL = rtl;
     try {
+      jest.mocked(useBetaOptInAvailable).mockReturnValue(true);
       useSettingsStore.setState({ betaFeaturesEnabled: true });
       render(<LibraryTabRoute />);
       fireEvent(screen.getByTestId("library-tab-viewport"), "layout", {
@@ -141,6 +150,7 @@ it.each([false, true])(
 );
 
 it("does not replay an old comic category command when Beta changes", async () => {
+  jest.mocked(useBetaOptInAvailable).mockReturnValue(true);
   mockParams = { category: "comics" };
   useSettingsStore.setState({ betaFeaturesEnabled: true });
   render(<LibraryTabRoute />);
@@ -156,6 +166,7 @@ it("does not replay an old comic category command when Beta changes", async () =
 });
 
 it("waits for local hydration before admitting or redirecting a Beta route", async () => {
+  jest.mocked(useBetaOptInAvailable).mockReturnValue(true);
   let ready = false;
   let finish: (() => void) | undefined;
   jest

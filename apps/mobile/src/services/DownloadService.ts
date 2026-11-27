@@ -7,7 +7,7 @@ import {
   type DownloadResumable,
   type DownloadProgressData,
 } from "expo-file-system/legacy";
-import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
+import { useDownloadStore } from "@lumoralingo/store";
 import { authService, type PodcastEpisode } from "@lumoralingo/api";
 import {
   assertSecurePodcastAudioUrl,
@@ -29,6 +29,7 @@ import {
   getScopedPodcastDownload,
 } from "../features/podcast/downloadScope";
 import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
+import { canUsePodcastAudioRelay } from "../utils/podcastAudioRelay";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
@@ -287,14 +288,19 @@ class DownloadService {
         publishProgress(progress);
       };
 
-      const downloadUri = useSettingsStore.getState()
-        .podcastProxyPlaybackEnabled
-        ? await buildPodcastBackendProxyPlaybackUri(episode.id)
-        : episode.audio_url;
+      const isRelayRequestCurrent = () =>
+        runtimeCurrent() && isDownloadStillActive();
+      const useRelay = await canUsePodcastAudioRelay(isRelayRequestCurrent);
+      const relayUri =
+        useRelay && isRelayRequestCurrent()
+          ? await buildPodcastBackendProxyPlaybackUri(episode.id)
+          : null;
       if (!isDownloadStillActive()) {
         return;
       }
 
+      const downloadUri =
+        relayUri && runtimeCurrent() ? relayUri : episode.audio_url;
       if (!downloadUri) {
         throw new Error("Episode audio URL is missing");
       }

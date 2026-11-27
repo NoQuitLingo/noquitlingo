@@ -13,6 +13,7 @@ import { Linking, Platform, StyleSheet } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { createI18nRuntime, type UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared";
+import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -47,6 +48,11 @@ import {
 import { colorTokensByTheme } from "../../styles/tokens";
 import { getDocumentAsync } from "expo-document-picker";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
+
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: vi.fn(),
+  usePodcastAudioRelayAllowed: () => false,
+}));
 
 const permissions = vi.hoisted(() => ({ clip: false }));
 vi.mock("../ai-consent/useAiPermissions", () => ({
@@ -1281,6 +1287,7 @@ describe("SettingsScreen saved accounts", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.mocked(useBetaOptInAvailable).mockReturnValue(false);
     settingsMocks.canGoBack.mockReturnValue(true);
     settingsMocks.dictionarySectionProps = null;
     settingsMocks.expoFileUris = [];
@@ -2234,6 +2241,7 @@ describe("SettingsScreen saved accounts", () => {
   });
 
   it("lets the user enable and disable Beta features in preferences", async () => {
+    vi.mocked(useBetaOptInAvailable).mockReturnValue(true);
     storeMockState.settings.betaFeaturesEnabled = false;
     renderWithProviders(<PreferencesSettingsScreen />);
     await act(async () => {});

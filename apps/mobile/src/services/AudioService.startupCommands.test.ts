@@ -6,6 +6,7 @@ import {
 } from "@lumoralingo/store";
 import { createAudioPlayer } from "expo-audio";
 import { authService, podcastApi } from "@lumoralingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { AppState, InteractionManager, Platform } from "react-native";
 import {
@@ -114,6 +115,10 @@ vi.mock("@lumoralingo/shared", () => ({
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  ensurePodcastAudioRelayAllowed: vi.fn(),
+}));
+
 vi.mock("../features/podcast/media3Audio", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/podcast/media3Audio")>()),
   ackMedia3PodcastProgressSnapshots: vi.fn(),
@@ -138,6 +143,9 @@ describe("AudioService startup and commands", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.mocked(ensurePodcastAudioRelayAllowed)
+      .mockReset()
+      .mockResolvedValue(false);
     mobileMMKV.clearAll();
     invalidateMobilePersistenceScopeCache();
     await refreshActiveNativePodcastSyncScopeId();
@@ -619,6 +627,7 @@ describe("AudioService startup and commands", () => {
       (audioService as any).player = null;
       (audioService as any).isLoaded = false;
       useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
       vi.mocked(authService.getBaseUrl).mockReturnValue(
         "https://api.example.com",
       );
@@ -1013,6 +1022,7 @@ describe("AudioService startup and commands", () => {
       vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
       vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
       useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
       (audioService as any).player = null;
       (audioService as any).isLoaded = false;
 
@@ -1170,6 +1180,7 @@ describe("AudioService startup and commands", () => {
         .mockResolvedValueOnce(failedSession as any)
         .mockResolvedValueOnce(restartedSession as any);
       useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
       (audioService as any).player = null;
       (audioService as any).isLoaded = false;
 
@@ -1940,6 +1951,7 @@ describe("AudioService startup and commands", () => {
       (audioService as any).player = null;
       (audioService as any).isLoaded = false;
       useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
 
       const episode = {
         id: 42,

@@ -40,6 +40,7 @@ import {
 import { mobileStorageAsync } from "../lib/mmkvStorage";
 import { showNativeNotice } from "../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import { canUsePodcastAudioRelay } from "../utils/podcastAudioRelay";
 import {
   observeMobileActualAudio,
   mobileUsageActivity,
@@ -883,6 +884,13 @@ class AudioService {
       return;
     }
     this.audioOwnershipLease = ownershipLease;
+    const isCurrentPlayback = () =>
+      playbackRuntimeCurrent() &&
+      ownershipLease.isCurrent() &&
+      playbackGeneration === this.playerGeneration;
+    const resolveProxyPlaybackEnabled = () =>
+      canUsePodcastAudioRelay(isCurrentPlayback);
+
     this.learningAttempt?.dispose();
     this.learningAttempt = mobileUsageActivity.beginAttempt(
       "podcast",
@@ -894,11 +902,7 @@ class AudioService {
       listeningMode,
       playbackContext,
     );
-    if (
-      !playbackRuntimeCurrent() ||
-      playbackGeneration !== this.playerGeneration
-    )
-      return;
+    if (!isCurrentPlayback()) return;
 
     // Resolve sources and queue metadata while navigation is in flight. Only
     // Expo Audio player creation needs to wait for React Native interactions;
@@ -909,31 +913,23 @@ class AudioService {
     // Determine URI (Local vs Network)
     const downloadState = useDownloadStore.getState();
     const downloadScope = await getActiveMobilePersistenceScope();
-    if (
-      !playbackRuntimeCurrent() ||
-      playbackGeneration !== this.playerGeneration
-    )
-      return;
+    if (!isCurrentPlayback()) return;
     this.currentPlaybackScopeId = downloadScope.scopeId;
     const proxyPlaybackUriMap = new Map<number, string>();
-    const proxyPlaybackEnabled =
-      useSettingsStore.getState().podcastProxyPlaybackEnabled &&
-      !options.bypassProxy;
     const playbackSource = await resolvePodcastPlaybackSource({
       downloadScopeId: downloadScope.scopeId,
       downloads: downloadState.downloads,
       episode,
-      proxyPlaybackEnabled,
+      proxyPlaybackEnabled: options.bypassProxy
+        ? false
+        : resolveProxyPlaybackEnabled,
       proxyPlaybackUriMap,
       proxyPrefetchEpisodes: [
         episode,
         ...getInitialPlaybackQueueEpisodes(initialPlaybackContext),
       ],
     }).catch((error) => {
-      if (
-        playbackRuntimeCurrent() &&
-        playbackGeneration === this.playerGeneration
-      ) {
+      if (isCurrentPlayback()) {
         reportMobileActionFailure(error, {
           operation: "podcast.audio.source.resolve",
         });
@@ -950,12 +946,7 @@ class AudioService {
       }
       return null;
     });
-    if (
-      !playbackSource ||
-      !playbackRuntimeCurrent() ||
-      playbackGeneration !== this.playerGeneration
-    )
-      return;
+    if (!playbackSource || !isCurrentPlayback()) return;
     const { kind: playbackUriKind, localAudioUri, uri } = playbackSource;
 
     // Guard against null/undefined URI
@@ -976,10 +967,6 @@ class AudioService {
       return;
     }
 
-    const isCurrentPlayback = () =>
-      playbackRuntimeCurrent() &&
-      ownershipLease.isCurrent() &&
-      playbackGeneration === this.playerGeneration;
     const fetchCurrentList = (limit: number) => {
       if (!isCurrentPlayback()) {
         return Promise.reject(new Error("playback_request_retired"));
@@ -1005,6 +992,7 @@ class AudioService {
                 queuedEpisode,
                 downloadState,
                 downloadScope.scopeId,
+                isCurrentPlayback,
                 proxyPlaybackUriMap,
               )
             : Promise.resolve(null),
@@ -1013,9 +1001,11 @@ class AudioService {
             ? resolvePodcastPlaybackSourceMap({
                 downloadScopeId: downloadScope.scopeId,
                 downloads: downloadState.downloads,
-                episodes: queuedEpisodes,
-                proxyPlaybackEnabled:
-                  useSettingsStore.getState().podcastProxyPlaybackEnabled,
+                // Keep the selected source (including a direct retry) for the current episode.
+                episodes: queuedEpisodes.filter(
+                  (item) => item.id !== episode.id,
+                ),
+                proxyPlaybackEnabled: resolveProxyPlaybackEnabled,
                 proxyPlaybackUriMap,
               })
             : Promise.resolve(new Map<number, string>()),
@@ -1049,6 +1039,7 @@ class AudioService {
                 candidateEpisode,
                 downloadState,
                 downloadScope.scopeId,
+                isCurrentPlayback,
               )
             : Promise.resolve(null),
       });
@@ -1257,6 +1248,7 @@ class AudioService {
     episode: PodcastEpisode,
     downloadState: ReturnType<typeof useDownloadStore.getState>,
     downloadScopeId: string,
+    isCurrent: () => boolean,
     proxyPlaybackUriMap: Map<number, string> = new Map(),
   ) {
     return (
@@ -1264,8 +1256,7 @@ class AudioService {
         downloadScopeId,
         downloads: downloadState.downloads,
         episode,
-        proxyPlaybackEnabled:
-          useSettingsStore.getState().podcastProxyPlaybackEnabled,
+        proxyPlaybackEnabled: () => canUsePodcastAudioRelay(isCurrent),
         proxyPlaybackUriMap,
       }).catch((error) => {
         if (isInsecurePodcastAudioError(error)) return { uri: null };
@@ -4032,6 +4023,7 @@ class AudioService {
         episode,
         downloadState,
         downloadScope.scopeId,
+        isCurrent,
       );
       if (!isCurrent() || !uri) return false;
       if (this.media3NativeQueueEpisodeIds.includes(episode.id)) return true;

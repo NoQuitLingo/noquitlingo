@@ -12,8 +12,8 @@ import { BooksLibraryScreen } from "../../src/features/sources/screens/BooksLibr
 import ComicLibraryScreen from "../../src/features/visual-reading/ComicLibraryScreen";
 import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
 import {
+  useBetaFeatureReleaseReady,
   useFeatureEnabled,
-  useFeatureSettingsReady,
 } from "../../src/hooks/useFeatureEnabled";
 
 type LibraryTabCategory = "books" | "audiobooks" | "comics";
@@ -36,12 +36,12 @@ export default function LibraryTabRoute() {
   }>();
   const { t } = useI18n();
   const comicsEnabled = useFeatureEnabled("comics");
-  const settingsReady = useFeatureSettingsReady();
+  const betaReleaseReady = useBetaFeatureReleaseReady();
   const parsedCategory = resolveLibraryTabCategory(category);
   const categoryReady =
     parsedCategory !== "comics" ||
     featureReleaseStatus.comics !== "beta" ||
-    settingsReady;
+    betaReleaseReady;
   const requestedCategory =
     parsedCategory === "comics" && !comicsEnabled ? "books" : parsedCategory;
   const [selectedCategory, setActiveCategory] =

@@ -54,6 +54,10 @@ import type {
 import { dictionaryApi } from "../api/dictionary";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import {
+  useBetaOptInAvailable,
+  usePodcastAudioRelayAllowed,
+} from "@lumoralingo/shared/client-policy";
+import {
   NANO_VOICES,
   DEFAULT_NANO_VOICE,
   isNanoVoice,
@@ -773,6 +777,8 @@ const SettingsPage = () => {
   const { formatMessage, formatter, t } = useI18n();
   const { key: historyKey } = useLocation();
   const { revalidateUserProfile } = useAuth();
+  const betaOptInAvailable = useBetaOptInAvailable();
+  const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
   const profileRevalidationStartedRef = useRef(false);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
@@ -2363,19 +2369,21 @@ const SettingsPage = () => {
                     }}
                   />
                 </SettingsRow>
-                <SettingsRow
-                  title={t("settings:betaFeatures.title")}
-                  description={t("settings:betaFeatures.description")}
-                  layout="inline"
-                >
-                  <Toggle
-                    ariaLabel={t("settings:betaFeatures.title")}
-                    value={settings.betaFeaturesEnabled}
-                    onChange={(value) =>
-                      updateSetting("betaFeaturesEnabled", value)
-                    }
-                  />
-                </SettingsRow>
+                {betaOptInAvailable ? (
+                  <SettingsRow
+                    title={t("settings:betaFeatures.title")}
+                    description={t("settings:betaFeatures.description")}
+                    layout="inline"
+                  >
+                    <Toggle
+                      ariaLabel={t("settings:betaFeatures.title")}
+                      value={settings.betaFeaturesEnabled}
+                      onChange={(value) =>
+                        updateSetting("betaFeaturesEnabled", value)
+                      }
+                    />
+                  </SettingsRow>
+                ) : null}
                 <SettingsRow
                   title={t("settings:preferences.autoPronounce")}
                   description={t(
@@ -2871,18 +2879,20 @@ const SettingsPage = () => {
                   />
                 </SettingsRow>
 
-                <SettingsRow
-                  title={t("settings:podcast.proxyAudio")}
-                  description={t("settings:web.podcast.proxyDescription")}
-                  layout="inline"
-                >
-                  <Toggle
-                    value={settings.podcastProxyPlaybackEnabled ?? false}
-                    onChange={(val) =>
-                      updateSetting("podcastProxyPlaybackEnabled", val)
-                    }
-                  />
-                </SettingsRow>
+                {podcastAudioRelayAllowed ? (
+                  <SettingsRow
+                    title={t("settings:podcast.proxyAudio")}
+                    description={t("settings:web.podcast.proxyDescription")}
+                    layout="inline"
+                  >
+                    <Toggle
+                      value={settings.podcastProxyPlaybackEnabled ?? false}
+                      onChange={(val) =>
+                        updateSetting("podcastProxyPlaybackEnabled", val)
+                      }
+                    />
+                  </SettingsRow>
+                ) : null}
 
                 <SettingsRow
                   title={t("settings:web.podcast.transcriptionTitle")}

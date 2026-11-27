@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
 import { expect, type Page, type Route } from "@playwright/test";
-import { fulfillJson, readJsonBody, type ApiRouteHandler } from "./apiMock";
+import {
+  fulfillClientPolicyRoute,
+  fulfillJson,
+  readJsonBody,
+  type ApiRouteHandler,
+} from "./apiMock";
 
 export const interactionIdleGetPaths = [
+  "/api/client-policy",
   "/api/podcast-review/local/prepare/new",
   "/api/podcast-review/local/prepare/due",
   "/api/podcast/playlists",
@@ -402,9 +408,10 @@ export function learningProtocol(subjects: SubjectFixture[]) {
   return { handler, events, receipts };
 }
 
-/** Empty unrelated preparation is explicitly enumerated, never fallback 200. */
+/** Unrelated reads are explicitly enumerated, never fallback 200. */
 export async function fulfillIdleInteractionRoute(route: Route, url: URL) {
   if (route.request().method() !== "GET") return false;
+  if (await fulfillClientPolicyRoute(route, url)) return true;
   if (
     [
       "/api/podcast-review/local/prepare/new",

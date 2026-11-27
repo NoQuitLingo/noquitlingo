@@ -36,6 +36,11 @@ vi.mock("react-native-reanimated", async () => ({
   useAnimatedScrollHandler: () => () => undefined,
 }));
 
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: () => true,
+  useClientPolicyReady: () => true,
+}));
+
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => mocks.params,
   useRouter: () => ({ setParams: mocks.setParams }),

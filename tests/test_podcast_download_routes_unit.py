@@ -7,9 +7,11 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
+from app.app_factory import register_exception_handlers
+from app.config import settings
 from app.services.content.podcast import podcast_outbound
 from app.services.content.podcast import podcast_slice_proxy
 from app.services.content.podcast import podcast_upstream
@@ -405,6 +407,44 @@ async def test_internal_authorize_restores_media_token_from_original_uri(monkeyp
     )
 
     assert user_id == "7"
+
+
+@pytest.mark.asyncio
+async def test_disabled_relay_denies_a_previously_authorized_media_token(monkeypatch):
+    async def get_active_user(_db, user_id):
+        return SimpleNamespace(id=user_id, is_active=True)
+
+    monkeypatch.setattr(router, "get_user_by_id", get_active_user)
+    monkeypatch.setattr(settings, "PODCAST_AUDIO_RELAY_ALLOWED", True)
+    _patch_internal_media_identity(monkeypatch, "https://cdn.example.com/audio.mp3")
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(router.router, prefix="/api/podcast")
+    app.include_router(router.internal_router)
+    app.dependency_overrides[router.get_db] = object
+    app.dependency_overrides[router.get_async_session_factory] = lambda: (
+        _session_factory
+    )
+    token, _ = router.create_podcast_playback_token(user_id="7", episode_id=42)
+    download = f"/api/podcast/episode/42/download?media_token={token}"
+    authorization = "/_internal/podcast/episode/42/authorize"
+    original = {"X-Original-URI": download}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        before = await client.get(authorization, headers=original)
+        assert before.status_code == 204
+
+        monkeypatch.setattr(settings, "PODCAST_AUDIO_RELAY_ALLOWED", False)
+        for method, path, headers in (
+            ("GET", authorization, original),
+            ("GET", download, {}),
+            ("HEAD", download, {}),
+        ):
+            denied = await client.request(method, path, headers=headers)
+            assert denied.status_code == 403
+            assert denied.headers["x-podcast-error-code"] == "relay_disabled"
 
 
 @pytest.mark.asyncio

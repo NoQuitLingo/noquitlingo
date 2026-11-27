@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => {
     downloadAsync: vi.fn(),
     createDownloadResumable: vi.fn(),
     getActiveMobilePersistenceScope: vi.fn(),
+    ensurePodcastAudioRelayAllowed: vi.fn(),
     buildPodcastBackendProxyPlaybackUri: vi.fn(),
     showNativeNotice: vi.fn(),
     haptic: vi.fn(),
@@ -71,6 +72,10 @@ vi.mock("../lib/mobileHaptics", () => ({ playMobileHaptic: mocks.haptic }));
 
 vi.mock("../lib/persistenceScope", () => ({
   getActiveMobilePersistenceScope: mocks.getActiveMobilePersistenceScope,
+}));
+
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  ensurePodcastAudioRelayAllowed: mocks.ensurePodcastAudioRelayAllowed,
 }));
 
 vi.mock("../utils/podcastProxyUrl", () => ({
@@ -131,6 +136,7 @@ describe("DownloadService", () => {
     "rejects HTTP before creating a transfer (proxy: %s)",
     async (proxyEnabled) => {
       mocks.settingsState.podcastProxyPlaybackEnabled = proxyEnabled;
+      mocks.ensurePodcastAudioRelayAllowed.mockResolvedValue(proxyEnabled);
       await downloadService.downloadEpisode({
         id: 42,
         title: "Insecure episode",
@@ -148,6 +154,7 @@ describe("DownloadService", () => {
 
   it("preserves a structured upstream policy failure and never saves its response as audio", async () => {
     mocks.settingsState.podcastProxyPlaybackEnabled = true;
+    mocks.ensurePodcastAudioRelayAllowed.mockResolvedValue(true);
     mocks.downloadAsync.mockResolvedValueOnce({
       uri: "file:///failed.mp3",
       status: 422,
@@ -173,6 +180,7 @@ describe("DownloadService", () => {
     mocks.storeState.downloads = {};
     mocks.storeState.activeDownloads = {};
     mocks.settingsState.podcastProxyPlaybackEnabled = false;
+    mocks.ensurePodcastAudioRelayAllowed.mockReset().mockResolvedValue(false);
     mocks.storeState.updateActiveDownload.mockImplementation(
       (
         episodeId: number,
@@ -542,9 +550,24 @@ describe("DownloadService", () => {
     );
   });
 
+  it("downloads directly without clearing the saved relay opt-in when policy denies relay", async () => {
+    mocks.settingsState.podcastProxyPlaybackEnabled = true;
+    const publisherUri = "https://example.com/audio.mp3";
+    await downloadService.downloadEpisode({
+      id: 42,
+      title: "Direct episode",
+      audio_url: publisherUri,
+    } as PodcastEpisode);
+
+    expect(mocks.buildPodcastBackendProxyPlaybackUri).not.toHaveBeenCalled();
+    expect(mocks.createDownloadResumable.mock.calls[0]?.[0]).toBe(publisherUri);
+    expect(mocks.settingsState.podcastProxyPlaybackEnabled).toBe(true);
+  });
+
   it("does not create a native download after canceling during proxy URL build", async () => {
     const proxyUri = deferred<string>();
     mocks.settingsState.podcastProxyPlaybackEnabled = true;
+    mocks.ensurePodcastAudioRelayAllowed.mockResolvedValue(true);
     mocks.buildPodcastBackendProxyPlaybackUri.mockReturnValueOnce(
       proxyUri.promise,
     );

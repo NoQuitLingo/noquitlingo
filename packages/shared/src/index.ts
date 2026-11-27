@@ -146,6 +146,7 @@ export * from "./hooks/useSyncedPreferences";
 export * from "./hooks/useSpeechSynthesisProviders";
 export * from "./hooks/useEmailVerification";
 export * from "./hooks/useFeedbackCapability";
+export * from "./client-policy";
 export * from "./hooks/useAuthRetry";
 export * from "./hooks/useReauthenticationEpisode";
 export * from "./hooks/useSourceShelfSearch";

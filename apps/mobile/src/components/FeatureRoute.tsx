@@ -6,8 +6,8 @@ import {
   type FeatureId,
 } from "@lumoralingo/shared/feature-release";
 import {
+  useBetaFeatureReleaseReady,
   useFeatureEnabled,
-  useFeatureSettingsReady,
 } from "../hooks/useFeatureEnabled";
 import { mobileRoutes } from "../navigation/routes";
 import { useMobileTheme } from "../theme/mobileThemeContext";
@@ -21,7 +21,7 @@ export function FeatureRoute({
 }) {
   const { surfaces } = useMobileTheme();
   const enabled = useFeatureEnabled(feature);
-  const ready = useFeatureSettingsReady();
+  const ready = useBetaFeatureReleaseReady();
   if (featureReleaseStatus[feature] === "beta" && !ready) {
     return (
       <View

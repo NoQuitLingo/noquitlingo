@@ -446,9 +446,7 @@ export default function UnifiedPlayerView() {
     contentId,
     audiobookTrackIndex,
     audiobookOrigin,
-    podcastProxyPlaybackEnabled: localOnlyMode
-      ? false
-      : settings.podcastProxyPlaybackEnabled,
+    podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
     desktopLocal: localOnlyMode,
   });
   const chapterId = bundle?.metadata?.track_id;

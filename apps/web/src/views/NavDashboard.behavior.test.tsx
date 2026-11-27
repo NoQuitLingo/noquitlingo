@@ -75,6 +75,9 @@ const cacheFixture = vi.hoisted(() => ({
   request: vi.fn(),
 }));
 const featureSettings = vi.hoisted(() => ({ betaFeaturesEnabled: true }));
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: () => true,
+}));
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({ state: { settings: featureSettings } }),
 }));

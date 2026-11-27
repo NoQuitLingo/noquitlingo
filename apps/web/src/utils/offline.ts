@@ -4,6 +4,7 @@
  */
 
 import { authService } from "@lumoralingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 import {
   assertSecurePodcastAudioUrl,
   InsecurePodcastAudioError,
@@ -143,7 +144,7 @@ export async function downloadEpisodeForOffline(
   onProgress?: ProgressCallback,
   signal: AbortSignal | null = null,
   knownFileSize: number | null = null,
-  useBackendAudioProxy = false,
+  preferBackendAudioProxy = false,
 ) {
   if (!audioUrl) {
     throw createPodcastDownloadFailure(
@@ -183,6 +184,10 @@ export async function downloadEpisodeForOffline(
         if (isCurrent()) onProgress(received, total);
       }
     : undefined;
+
+  const useBackendAudioProxy =
+    preferBackendAudioProxy && (await ensurePodcastAudioRelayAllowed());
+  if (!isCurrent() || signal?.aborted) throw cancelled();
 
   if (!useBackendAudioProxy) {
     // Direct requests must also pass browser CORS and mixed-content policy.
@@ -280,7 +285,7 @@ export async function downloadEpisodeForOffline(
     );
   }
 
-  // Server-routed audio: used only when the matching setting is enabled.
+  // Server-routed audio requires both the saved preference and server policy.
   const proxyPath = `/api/podcast/episode/${episodeId}/download`;
   const proxyUrl = resolveApiUrl(proxyPath);
 

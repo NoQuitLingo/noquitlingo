@@ -6,6 +6,7 @@ import {
   deferClientCacheStorage,
   bindClientCacheMutations,
 } from "@lumoralingo/shared/client-cache";
+import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
 import {
   getDesktopClientCache,
   getDesktopMediaCache,
@@ -110,6 +111,7 @@ export function getWebClientCache(): ClientReadCache {
   );
   const activeRuntime = runtime;
   const cache = runtime.cache;
+  const unbindClientPolicy = bindClientPolicyAdmission(cache);
   authService.setAccountDeletionHandler(async (scope, result, storage) => {
     const { eraseWebAccount } = await import("./accountDeletion");
     await eraseWebAccount(scope, result, storage);
@@ -199,6 +201,7 @@ export function getWebClientCache(): ClientReadCache {
   // Durable activity/catalog observers and the existing bookmark owner publish
   // progress changes; do not also run the superseded screen-cache invalidation.
   import.meta.hot?.dispose(() => {
+    unbindClientPolicy();
     unsubscribeMutations();
     unsubscribePageProgress();
     liveQueries?.dispose();

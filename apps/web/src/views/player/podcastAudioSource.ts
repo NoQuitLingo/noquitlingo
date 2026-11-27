@@ -1,5 +1,6 @@
 import { getCachedAudioUrl } from "../../utils/offline";
 import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 import {
   createDesktopLocalMediaUrl,
@@ -301,7 +302,11 @@ async function resolveAudioForRuntime(
 
   if (remoteAudioUrl) assertSecurePodcastAudioUrl(remoteAudioUrl);
 
-  if (options.proxyPlaybackEnabled) {
+  if (!isCurrent()) throw new AuthRuntimeChangedError();
+  if (
+    options.proxyPlaybackEnabled &&
+    (await ensurePodcastAudioRelayAllowed())
+  ) {
     if (!isCurrent()) throw new AuthRuntimeChangedError();
     const proxyPlaybackUrl = await buildEpisodeProxyPlaybackUrl(episodeId);
     if (proxyPlaybackUrl) {

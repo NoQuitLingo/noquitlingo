@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     USAGE_USER_MAX_ACTIVE_VOICE_SESSIONS: int = Field(default=1, ge=1, le=10)
     USAGE_USER_MAX_QUEUED_JOBS: int = Field(default=1, ge=1, le=100)
 
+    # Deployment-owned client capabilities, not per-user preferences.
+    PODCAST_AUDIO_RELAY_ALLOWED: bool = True
+    BETA_OPT_IN_AVAILABLE: bool = True
+
     # Observability. Self-host production selects JSON; local development keeps
     # a readable console adapter unless explicitly overridden.
     LOG_FORMAT: str = "console"

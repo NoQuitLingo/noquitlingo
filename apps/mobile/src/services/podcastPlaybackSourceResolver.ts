@@ -32,7 +32,8 @@ type SharedResolverOptions = {
   dependencies?: Partial<PodcastPlaybackSourceResolverDependencies>;
   downloadScopeId: string;
   downloads: PodcastDownloadMap;
-  proxyPlaybackEnabled: boolean;
+  // A lazy decision lets retained audio win without waiting on server policy.
+  proxyPlaybackEnabled: boolean | (() => Promise<boolean>);
   proxyPlaybackUriMap?: Map<number, string>;
 };
 
@@ -98,6 +99,12 @@ function mergeProxyUris(
   }
 }
 
+function resolveProxyPlaybackEnabled(
+  enabled: SharedResolverOptions["proxyPlaybackEnabled"],
+) {
+  return typeof enabled === "function" ? enabled() : enabled;
+}
+
 export async function resolvePodcastPlaybackSource({
   dependencies: dependencyOverrides,
   downloadScopeId,
@@ -120,7 +127,7 @@ export async function resolvePodcastPlaybackSource({
 
   if (episode.audio_url) assertSecurePodcastAudioUrl(episode.audio_url);
 
-  if (proxyPlaybackEnabled) {
+  if (await resolveProxyPlaybackEnabled(proxyPlaybackEnabled)) {
     let proxyUri = proxyPlaybackUriMap.get(episode.id);
     if (!proxyUri && proxyPrefetchEpisodes) {
       const fetchedProxyUris = await dependencies.buildProxyUriMap(
@@ -159,7 +166,7 @@ export async function resolvePodcastPlaybackSourceMap({
 }: ResolvePodcastPlaybackSourceMapOptions): Promise<Map<number, string>> {
   const dependencies = resolveDependencies(dependencyOverrides);
   const uris = new Map<number, string>();
-  const remoteProxyEpisodeIds: number[] = [];
+  const remoteEpisodes: PodcastEpisode[] = [];
 
   for (const episode of episodes) {
     const localAudioUri = await resolveLocalAudioUri({
@@ -180,7 +187,15 @@ export async function resolvePodcastPlaybackSourceMap({
       throw error;
     }
 
-    if (proxyPlaybackEnabled) {
+    remoteEpisodes.push(episode);
+  }
+
+  if (remoteEpisodes.length === 0) return uris;
+
+  const proxyEnabled = await resolveProxyPlaybackEnabled(proxyPlaybackEnabled);
+  const remoteProxyEpisodeIds: number[] = [];
+  for (const episode of remoteEpisodes) {
+    if (proxyEnabled) {
       const proxyUri = proxyPlaybackUriMap.get(episode.id);
       if (proxyUri) {
         uris.set(episode.id, proxyUri);

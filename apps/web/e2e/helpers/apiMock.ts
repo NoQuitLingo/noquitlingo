@@ -1,5 +1,6 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import type { ClientPolicy } from "@lumoralingo/api";
 import { getCalendarDateKey } from "@lumoralingo/i18n";
 import { retainedReadingHeaders } from "./retainedContent";
 
@@ -23,6 +24,24 @@ export type ApiRouteHandler = (
 
 export async function fulfillJson(route: Route, json: unknown, status = 200) {
   await route.fulfill({ status, json });
+}
+
+export async function fulfillClientPolicyRoute(route: Route, url: URL) {
+  if (
+    url.pathname !== "/api/client-policy" ||
+    url.search ||
+    route.request().method() !== "GET"
+  )
+    return false;
+  await route.fulfill({
+    headers: { "cache-control": "private, no-store" },
+    json: {
+      podcast_audio: { relay_allowed: true },
+      podcast_rss: { fetch_mode: "server" },
+      beta: { opt_in_available: true },
+    } satisfies ClientPolicy,
+  });
+  return true;
 }
 
 /** Serve existing Reading fixtures through the separated content/state contract. */
@@ -268,6 +287,7 @@ export async function installStrictApiMock(
     }
 
     const readPaths = new Set([
+      "/api/client-policy",
       "/api/content/local-manifest",
       "/api/content/bundle",
       "/api/content/reading/core",
@@ -340,6 +360,7 @@ export async function installStrictApiMock(
       );
 
     if (await handler(route, url)) return;
+    if (await fulfillClientPolicyRoute(route, url)) return;
     if (await fulfillPassivePreparationRoute(route, url)) return;
 
     throw new Error(

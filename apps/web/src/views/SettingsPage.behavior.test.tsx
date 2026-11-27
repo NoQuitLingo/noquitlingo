@@ -10,6 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { StrictMode, type ReactElement } from "react";
 import { authService, feedbackApi, userSettingsApi } from "@lumoralingo/api";
+import { usePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -75,6 +76,11 @@ import WhatsNewSettingsPage from "./settings/WhatsNewSettingsPage";
 import { authFetch } from "../api/auth";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
+
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: () => false,
+  usePodcastAudioRelayAllowed: vi.fn(),
+}));
 
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
@@ -400,6 +406,7 @@ describe("SettingsPage Storybook opener", () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+    vi.mocked(usePodcastAudioRelayAllowed).mockReturnValue(false);
     settingsMocks.globalSettings = {
       theme: "system",
       uiLocalePreference: "system",
@@ -636,6 +643,7 @@ describe("SettingsPage Storybook opener", () => {
   });
 
   it("places key settings under the shared groups", async () => {
+    vi.mocked(usePodcastAudioRelayAllowed).mockReturnValue(true);
     renderSettingsPage();
 
     expect(

@@ -8,6 +8,9 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const settings = vi.hoisted(() => ({ betaFeaturesEnabled: true }));
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: () => true,
+}));
 vi.mock("../../context/GlobalContext", () => ({
   useGlobalState: () => ({ state: { settings } }),
 }));

@@ -58,6 +58,10 @@
       "types": "./src/localDictionaries/index.ts",
       "default": "./src/localDictionaries/index.ts"
     },
+    "./client-policy": {
+      "types": "./src/client-policy/index.ts",
+      "default": "./src/client-policy/index.ts"
+    },
     "./feature-release": {
       "types": "./src/featureRelease.ts",
       "default": "./src/featureRelease.ts"

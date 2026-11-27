@@ -557,6 +557,35 @@ sudo lumora compose up -d --no-build --no-deps --force-recreate app
 sudo lumora status
 ```
 
+## Client Policy: Podcast Audio and Beta Features
+
+These backend settings advertise capabilities to the signed-in client; they do
+not change saved user preferences. Both default to `true` so upgrading the
+backend preserves existing behavior. The user opt-ins still default off.
+
+```env
+PODCAST_AUDIO_RELAY_ALLOWED=true
+BETA_OPT_IN_AVAILABLE=true
+```
+
+- `PODCAST_AUDIO_RELAY_ALLOWED=false` disables new relay playback and downloads,
+  including token issuance and access with previously issued relay tokens.
+  Clients use publisher audio or an existing local copy instead. RSS fetching
+  remains server-side and is unaffected.
+- `BETA_OPT_IN_AVAILABLE=false` hides **Try Beta features** and disables the
+  client Beta experience. It does not change release channels or clear the
+  saved opt-in. This UI policy is not an API authorization mechanism.
+
+Update the backend before rolling out the new clients. Those clients require an
+affirmative policy response; a missing or unavailable response does not grant
+either opt-in. Older clients do not hide their switches based on policy, but the
+server still enforces relay denial for them.
+
+Restart the backend after editing the environment. On installed Self-host, edit
+`/opt/lumoralingo/shared/.env` and [recreate App](#self-host-quoting-and-reload-semantics);
+restarting the existing container is not enough. Reload or relaunch the client
+for an immediate policy refresh.
+
 ## Podcast Discovery and Publisher Chapters
 
 Podcast discovery defaults to Apple. Podcast Index credentials are backend-only:

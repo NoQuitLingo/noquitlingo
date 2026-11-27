@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authService } from "@lumoralingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 
 import {
@@ -32,6 +33,10 @@ const localStorageMock = {
   },
 } as Storage;
 
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  ensurePodcastAudioRelayAllowed: vi.fn(),
+}));
+
 vi.mock("../../utils/offline", () => ({
   getCachedAudioUrl: vi.fn(),
 }));
@@ -58,6 +63,9 @@ describe("resolvePodcastAudioUrl", () => {
   it.each([false, true])(
     "rejects an HTTP publisher before proxy or desktop transfer (proxy: %s)",
     async (proxyPlaybackEnabled) => {
+      vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(
+        proxyPlaybackEnabled,
+      );
       vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
       await expect(
         resolvePodcastAudioSource(101, "http://media.example/audio.mp3", {
@@ -103,6 +111,9 @@ describe("resolvePodcastAudioUrl", () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(ensurePodcastAudioRelayAllowed)
+      .mockReset()
+      .mockResolvedValue(false);
     vi.mocked(getCachedAudioUrl).mockReset();
     vi.mocked(createDesktopLocalMediaUrl).mockResolvedValue(null);
     vi.mocked(createDesktopPodcastMediaUrl).mockReset().mockResolvedValue(null);
@@ -378,6 +389,8 @@ describe("resolvePodcastAudioUrl", () => {
   });
 
   it("falls back to backend proxy playback when enabled", async () => {
+    authService.setSessionScope("account-a");
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
 
     const resolved = await resolvePodcastAudioSource(
@@ -388,14 +401,16 @@ describe("resolvePodcastAudioUrl", () => {
 
     expect(resolved.source).toBe("backend-proxy");
     expect(resolved.audioUrl).toContain("/api/podcast/episode/101/download");
-    expect(getCachedAudioUrl).toHaveBeenNthCalledWith(
-      1,
-      "/api/podcast/episode/101/download",
-    );
-    expect(getCachedAudioUrl).toHaveBeenNthCalledWith(2, "https://cdn/ep1.mp3");
+    expect(vi.mocked(getCachedAudioUrl).mock.calls).toEqual([
+      [getPodcastEpisodeOfflineKey(101)],
+      ["/api/podcast/episode/101/download"],
+      ["https://cdn/ep1.mp3"],
+    ]);
   });
 
   it("uses scoped media token for backend proxy playback", async () => {
+    authService.setSessionScope("account-a");
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     globalThis.localStorage.setItem("access_token", "short-access-token");
     vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
     vi.mocked(authFetch).mockResolvedValue(

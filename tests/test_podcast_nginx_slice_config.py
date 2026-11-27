@@ -35,9 +35,10 @@ def test_podcast_download_uses_authenticated_shared_slice_cache():
     assert "proxy_cache_lock on;" in podcast_conf
     assert "proxy_ignore_client_abort on;" in podcast_conf
     assert (
-        'proxy_cache_key "$podcast_episode_id|$podcast_media_revision|$slice_range";'
+        'proxy_cache_key "identity-v1|$podcast_episode_id|$podcast_media_revision|$slice_range";'
         in podcast_conf
     )
+    assert 'proxy_set_header Accept-Encoding "identity";' in podcast_conf
     assert "$args" not in podcast_conf.split("proxy_cache_key", 1)[1].split(";", 1)[0]
     assert (
         "$http_authorization"

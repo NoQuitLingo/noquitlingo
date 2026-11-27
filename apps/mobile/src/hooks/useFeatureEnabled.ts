@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { useSettingsStore } from "@lumoralingo/store";
 import {
+  useBetaOptInAvailable,
+  useClientPolicyReady,
+} from "@lumoralingo/shared/client-policy";
+import {
   isFeatureEnabled,
   type FeatureId,
 } from "@lumoralingo/shared/feature-release";
@@ -21,10 +25,17 @@ export function useFeatureSettingsReady(): boolean {
   );
 }
 
+export function useBetaFeatureReleaseReady(): boolean {
+  const settingsReady = useFeatureSettingsReady();
+  const policyReady = useClientPolicyReady();
+  return settingsReady && policyReady;
+}
+
 export function useBetaFeaturesEnabled(): boolean {
   const ready = useFeatureSettingsReady();
+  const available = useBetaOptInAvailable();
   const enabled = useSettingsStore((state) => state.betaFeaturesEnabled);
-  return ready && enabled === true;
+  return ready && available && enabled === true;
 }
 
 export function useFeatureEnabled(feature: FeatureId): boolean {

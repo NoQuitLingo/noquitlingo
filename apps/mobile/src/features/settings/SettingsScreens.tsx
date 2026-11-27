@@ -110,6 +110,10 @@ import {
 } from "@lumoralingo/shared";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import {
+  useBetaOptInAvailable,
+  usePodcastAudioRelayAllowed,
+} from "@lumoralingo/shared/client-policy";
+import {
   NANO_VOICES,
   DEFAULT_NANO_VOICE,
   isNanoVoice,
@@ -672,6 +676,52 @@ function PermittedPodcastClipShakeSettings({
   );
 }
 
+function BetaFeaturesSetting() {
+  const { t } = useI18n();
+  const available = useBetaOptInAvailable();
+  const enabled = useSettingsStore((state) => state.betaFeaturesEnabled);
+  const setEnabled = useSettingsStore((state) => state.setBetaFeaturesEnabled);
+  if (!available) return null;
+
+  return (
+    <>
+      <Item
+        icon={FlaskConical}
+        label={t("settings:betaFeatures.title")}
+        isSwitch
+        switchValue={enabled}
+        onSwitch={setEnabled}
+        controlTestID="settings-beta-features-switch"
+      />
+      <Text className="text-text-muted text-sm pb-4">
+        {t("settings:betaFeatures.description")}
+      </Text>
+    </>
+  );
+}
+
+function PodcastProxyAudioSetting() {
+  const { t } = useI18n();
+  const allowed = usePodcastAudioRelayAllowed();
+  const enabled = useSettingsStore(
+    (state) => state.podcastProxyPlaybackEnabled,
+  );
+  const setEnabled = useSettingsStore(
+    (state) => state.setPodcastProxyPlaybackEnabled,
+  );
+  if (!allowed) return null;
+
+  return (
+    <Item
+      icon={Cloud}
+      label={t("settings:podcast.proxyAudio")}
+      isSwitch
+      switchValue={enabled}
+      onSwitch={setEnabled}
+    />
+  );
+}
+
 function SettingsScreen({
   screen = "index",
   backToPrevious = false,
@@ -692,8 +742,6 @@ function SettingsScreen({
   const logoutPending = useRef(false);
   const reauthenticationEpisode = useReauthenticationEpisode();
   const {
-    betaFeaturesEnabled,
-    setBetaFeaturesEnabled,
     theme,
     uiLocalePreference,
     iosDictationLocale = "explanation",
@@ -701,7 +749,6 @@ function SettingsScreen({
     explanationLocale,
     ttsRate,
     podcastSpeed,
-    podcastProxyPlaybackEnabled,
     notificationsEnabled,
     reminderTime,
     autoPronounce,
@@ -727,7 +774,6 @@ function SettingsScreen({
     setExplanationLocale,
     setTtsRate,
     setPodcastSpeed,
-    setPodcastProxyPlaybackEnabled,
     setNotificationsEnabled,
     setReminderTime,
     setAutoPronounce,
@@ -1904,17 +1950,7 @@ function SettingsScreen({
           syncSelectionWithTheme
           controlTestID="settings-theme-control"
         />
-        <Item
-          icon={FlaskConical}
-          label={t("settings:betaFeatures.title")}
-          isSwitch
-          switchValue={betaFeaturesEnabled}
-          onSwitch={setBetaFeaturesEnabled}
-          controlTestID="settings-beta-features-switch"
-        />
-        <Text className="text-text-muted text-sm pb-4">
-          {t("settings:betaFeatures.description")}
-        </Text>
+        <BetaFeaturesSetting />
         <Item
           icon={Volume2}
           label={t("settings:preferences.autoPronounce")}
@@ -2275,13 +2311,7 @@ function SettingsScreen({
           onPickerChange={setPodcastSpeed}
         />
         <PodcastClipShakeSetting />
-        <Item
-          icon={Cloud}
-          label={t("settings:podcast.proxyAudio")}
-          isSwitch
-          switchValue={podcastProxyPlaybackEnabled}
-          onSwitch={setPodcastProxyPlaybackEnabled}
-        />
+        <PodcastProxyAudioSetting />
         <View
           className="py-4"
           style={themedStyles.rowShell}

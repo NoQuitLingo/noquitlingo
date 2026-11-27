@@ -557,6 +557,23 @@ export interface paths {
         patch: operations["patch_ai_consent_api_settings_ai_consent_patch"];
         trace?: never;
     };
+    "/api/client-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Client Policy */
+        get: operations["get_client_policy_api_client_policy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/readyz": {
         parameters: {
             query?: never;
@@ -6306,6 +6323,11 @@ export interface components {
             /** Episode Ids */
             episode_ids: number[];
         };
+        /** BetaPolicy */
+        BetaPolicy: {
+            /** Opt In Available */
+            opt_in_available: boolean;
+        };
         /**
          * BlockType
          * @description Content block types for structured EPUB parsing.
@@ -6455,6 +6477,12 @@ export interface components {
         CheckSizeRequest: {
             /** Episode Ids */
             episode_ids: number[];
+        };
+        /** ClientPolicyResponse */
+        ClientPolicyResponse: {
+            podcast_audio: components["schemas"]["PodcastAudioPolicy"];
+            podcast_rss: components["schemas"]["PodcastRssPolicy"];
+            beta: components["schemas"]["BetaPolicy"];
         };
         /**
          * CollocationBatchFailure
@@ -10915,6 +10943,11 @@ export interface components {
             /** Version */
             version?: string | null;
         };
+        /** PodcastAudioPolicy */
+        PodcastAudioPolicy: {
+            /** Relay Allowed */
+            relay_allowed: boolean;
+        };
         /** PodcastClipBasis */
         PodcastClipBasis: {
             /** Clip Id */
@@ -11979,6 +12012,14 @@ export interface components {
             total_count: number;
             /** Items */
             items: components["schemas"]["PodcastReviewSessionItemResponse"][];
+        };
+        /** PodcastRssPolicy */
+        PodcastRssPolicy: {
+            /**
+             * Fetch Mode
+             * @constant
+             */
+            fetch_mode: "server";
         };
         /** PodcastTranscriptVersionResponse */
         PodcastTranscriptVersionResponse: {
@@ -16099,6 +16140,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiConsentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_client_policy_api_client_policy_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPolicyResponse"];
                 };
             };
             /** @description Validation Error */

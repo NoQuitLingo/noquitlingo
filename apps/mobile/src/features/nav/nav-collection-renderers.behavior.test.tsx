@@ -251,6 +251,9 @@ const sourceSummary = {
 };
 
 import { useSettingsStore } from "@lumoralingo/store";
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: () => true,
+}));
 
 describe("mobile Home Library routing", () => {
   beforeEach(() => {
