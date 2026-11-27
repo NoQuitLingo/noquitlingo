@@ -24,6 +24,7 @@ import { useSettingsStore } from "@lumoralingo/store";
 
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
+import { mobileStorage } from "../../lib/mmkvStorage";
 import { downloadService } from "../../services/DownloadService";
 import {
   confirmNativeDialog,
@@ -206,6 +207,7 @@ jest.mock("lucide-react-native", () => {
     ...Object.fromEntries(
       [
         "Headphones",
+        "Info",
         "ChevronDown",
         "SkipBack",
         "SkipForward",
@@ -640,6 +642,98 @@ describe("PodcastPlayerScreen", () => {
     expect(await screen.findByRole("button", { name: "Saved" })).toBeDisabled();
   });
 
+  it("teaches the measured wait only on a presented shake-opened Clip, once across player mounts", async () => {
+    jest.useFakeTimers();
+    const previous = AppState.currentState;
+    const key = "podcast-clip-shake-delay-notice-shown";
+    const copy =
+      "Motion data arrived in 4s\nYou can tap Clip to capture immediately next time";
+    mobileStorage.removeItem(key);
+    mockPodcastState.currentEpisode = episode;
+    const available = jest
+      .mocked(Accelerometer.isAvailableAsync)
+      .mockResolvedValue(true);
+    const add = jest
+      .mocked(Accelerometer.addListener)
+      .mockReturnValue({ remove: jest.fn() });
+    try {
+      // Hold ASR open: snapshot acceptance and sheet presentation own the hint.
+      jest
+        .mocked(podcastApi.transcribeRecent)
+        .mockImplementation(() => new Promise(() => {}));
+      for (const trigger of ["tap", "failed", "shake", "seen"] as const) {
+        AppState.currentState = "active";
+        add.mockClear();
+        jest.mocked(AppState.addEventListener).mockClear();
+        jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce({
+          pcmBase64: "fixture",
+          mediaStartSeconds: 10,
+          mediaEndSeconds: 25,
+          // A snapshot missing capture-stage metadata opens the unavailable sheet.
+          captureStage: trigger === "failed" ? undefined : "pre_speed",
+          playbackRate: 1,
+          isCurrent: () => true,
+        });
+        const view = renderPlayer();
+        await waitFor(() => expect(add).toHaveBeenCalled());
+        for (const next of ["background", "active"] as const) {
+          await act(async () => {
+            AppState.currentState = next;
+            for (const [type, notify] of [
+              ...jest.mocked(AppState.addEventListener).mock.calls,
+            ]) {
+              if (type === "change") notify(next);
+            }
+          });
+        }
+        await act(async () => jest.advanceTimersByTimeAsync(4200));
+        const listen = add.mock.calls.at(-1)![0];
+        act(() => listen({ x: 0, y: 0, z: 1, timestamp: 41 }));
+        expect(screen.queryByTestId("podcast-recent-clip")).toBeNull();
+        await act(async () => jest.advanceTimersByTimeAsync(1100));
+        if (trigger === "tap")
+          await fireEventAsync.press(
+            screen.getByTestId("podcast-recent-clip-action"),
+          );
+        else {
+          await act(async () => {
+            [0, 3, 3, -3, -3].forEach((x, i) =>
+              listen({ x, y: 0, z: 1, timestamp: 42 + i * 0.02 }),
+            );
+          });
+        }
+        const sheet = await screen.findByTestId("podcast-recent-clip");
+        expect(screen.queryByTestId("native-notice")).toBeNull();
+        await act(async () => fireEvent(sheet, "show"));
+        if (trigger === "shake") {
+          const notice = within(await screen.findByTestId("native-notice"));
+          expect(
+            notice.getByText(copy, { normalizer: (text) => text }),
+          ).toBeTruthy();
+          expect(notice.queryByTestId("native-notice-indicator")).toBeNull();
+          expect(mobileStorage.getItem(key)).toBeNull();
+          fireEvent(screen.getByTestId("native-notice-root"), "layout", {
+            nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 48 } },
+          });
+          expect(mobileStorage.getItem(key)).toBe("true");
+        } else {
+          expect(screen.queryByTestId("native-notice")).toBeNull();
+          expect(mobileStorage.getItem(key)).toBe(
+            trigger === "seen" ? "true" : null,
+          );
+        }
+        await cleanupAsync();
+        view.client.clear();
+      }
+    } finally {
+      mobileStorage.removeItem(key);
+      AppState.currentState = previous;
+      available.mockReset().mockResolvedValue(false);
+      add.mockReset();
+      jest.mocked(podcastApi.transcribeRecent).mockReset();
+    }
+  });
+
   it("stops listening for shakes when disabled and keeps the Clip button working", async () => {
     mockPodcastState.currentEpisode = episode;
     const previousAppState = AppState.currentState;
@@ -670,6 +764,7 @@ describe("PodcastPlayerScreen", () => {
   });
 
   it("explains unavailable motion once and still allows a manual Clip", async () => {
+    jest.useFakeTimers();
     mockPodcastState.currentEpisode = episode;
     const previous = AppState.currentState;
     AppState.currentState = "active";
@@ -682,10 +777,11 @@ describe("PodcastPlayerScreen", () => {
         ),
       );
       act(() => useSettingsStore.setState({ podcastClipShakeEnabled: false }));
+      jest.mocked(Accelerometer.isAvailableAsync).mockClear();
       act(() => useSettingsStore.setState({ podcastClipShakeEnabled: true }));
-      await waitFor(() =>
-        expect(Accelerometer.isAvailableAsync).toHaveBeenCalledTimes(2),
-      );
+      // Let the new activation exhaust its startup retry before counting notices.
+      await act(async () => jest.advanceTimersByTimeAsync(3000));
+      expect(Accelerometer.isAvailableAsync).toHaveBeenCalled();
       expect(
         jest
           .mocked(showNativeNotice)

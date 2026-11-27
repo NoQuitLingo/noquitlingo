@@ -614,6 +614,12 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   the Clip button and gives one haptic cue. If listening starts mid-motion,
   a strong opposing pair can qualify before the first resting reading. A bump,
   a tilt, or two phases separated by a sensor gap do not qualify.
+  On iOS and Android, if the first fresh motion reading arrives more than two
+  seconds after an actual background return, a shake that opens Clip within
+  the next ten seconds can show a one-time notice with the measured wait
+  (rounded to seconds). Only a displayed notice sets the installation-local
+  flag. Foregrounding alone, cold starts, calibration, manual taps and failed
+  captures do not show or consume it; the Clip button never waits for motion.
   An incomplete audio window shows a three-second notice and leaves playback
   running. **Settings → Podcast → Shake Strength** saves an account preference
   from 1 (Gentle) to 5 (Firm), with 3 as the default. Both platforms use peak

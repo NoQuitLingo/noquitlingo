@@ -11,6 +11,7 @@
     "notReady": "Putar setidaknya 15 detik tanpa jeda, lalu coba lagi.",
     "notReadyNotice": "Putar selama minimal 15 detik",
     "shakeNotReady": "Pemutaran kurang dari 15 detik",
+    "shakeResumeDelay": "Data gerakan diterima dalam {{seconds}} dtk\nLain kali ketuk Clip untuk langsung merekam",
     "shakeUnavailable": "Goyang untuk membuka Clip tidak tersedia. Ketuk Clip.",
     "empty": "Tidak ada ucapan yang dikenali. Coba lagi saat ada percakapan.",
     "unavailable": "Transkripsi cuplikan tidak tersedia untuk sumber audio atau layanan ini."

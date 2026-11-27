@@ -11,6 +11,7 @@
     "notReady": "Play for at least 15 seconds, then try again.",
     "notReadyNotice": "Play for at least 15 seconds",
     "shakeNotReady": "Less than 15s played",
+    "shakeResumeDelay": "Motion data arrived in {{seconds}}s\nYou can tap Clip to capture immediately next time",
     "shakeUnavailable": "Shake to Clip unavailable. Tap Clip.",
     "empty": "No speech recognized. Try again during speech.",
     "unavailable": "Recent audio transcription is unavailable for this playback source or service."

@@ -11,6 +11,7 @@
     "notReady": "Hãy phát liên tục ít nhất 15 giây rồi thử lại.",
     "notReadyNotice": "Phát liên tục ít nhất 15 giây",
     "shakeNotReady": "Thời gian phát chưa đủ 15 giây",
+    "shakeResumeDelay": "Đã nhận dữ liệu chuyển động sau {{seconds}} giây\nLần sau chạm Clip để tạo đoạn trích ngay",
     "shakeUnavailable": "Không thể lắc để mở Clip. Chạm vào Clip.",
     "empty": "Không nhận dạng được lời nói. Hãy thử lại khi có người nói.",
     "unavailable": "Tính năng chép lời đoạn âm thanh không khả dụng với nguồn âm thanh hoặc dịch vụ này."

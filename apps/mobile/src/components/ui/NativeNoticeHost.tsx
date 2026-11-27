@@ -160,6 +160,9 @@ export function NativeNoticeCard({
       style={[
         themedStyles.notice,
         isCompact ? themedStyles.compactNotice : null,
+        isCompact && notice.layout === "wide"
+          ? themedStyles.wideCompactNotice
+          : null,
       ]}
       testID="native-notice"
     >
@@ -284,15 +287,21 @@ export function NativeNoticeHost({
   }));
 
   if (!presentedNotice || appState !== "active") return null;
+  const horizontalInset =
+    presentedNotice.layout === "wide"
+      ? Math.max(8, insets.left, insets.right)
+      : 16;
   const dismiss = () => dismissNotice(presentedNotice.id);
 
   return (
     <Animated.View
       collapsable={false}
+      onLayout={active ? presentedNotice.onPresented : undefined}
       needsOffscreenAlphaCompositing
       pointerEvents={active ? "box-none" : "none"}
       style={[
         themedStyles.root,
+        { left: horizontalInset, right: horizontalInset },
         animatedStyle,
         presentedNotice.placement === "bottom"
           ? { bottom: Math.max(insets.bottom + 16, bottomOffset) }
@@ -316,9 +325,7 @@ export function NativeNoticeHost({
 const styles = createThemedStyles(({ colors, shadows }) => ({
   root: {
     alignItems: "center",
-    left: 16,
     position: "absolute",
-    right: 16,
     zIndex: 1000,
   },
   notice: {
@@ -343,6 +350,9 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     minHeight: 48,
     paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  wideCompactNotice: {
+    paddingHorizontal: 14,
   },
   actionableNotice: {
     alignItems: "center",

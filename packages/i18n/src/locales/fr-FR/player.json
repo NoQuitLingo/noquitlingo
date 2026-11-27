@@ -11,6 +11,7 @@
     "notReady": "Écoutez au moins 15 secondes sans interruption, puis réessayez.",
     "notReadyNotice": "Écoutez 15 s en continu",
     "shakeNotReady": "Moins de 15 s de lecture",
+    "shakeResumeDelay": "Données de mouvement reçues en {{seconds}} s\nCapturez aussitôt avec Clip la prochaine fois",
     "shakeUnavailable": "Le geste Clip est indisponible. Touchez Clip.",
     "empty": "Aucune parole reconnue. Réessayez pendant un passage parlé.",
     "unavailable": "La transcription d’extraits n’est pas disponible pour cette source audio ou ce service."

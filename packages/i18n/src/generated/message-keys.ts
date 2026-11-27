@@ -2527,6 +2527,7 @@ export const MESSAGE_KEYS = [
   "player:recentTranscription.saveFailed",
   "player:recentTranscription.saved",
   "player:recentTranscription.shakeNotReady",
+  "player:recentTranscription.shakeResumeDelay",
   "player:recentTranscription.shakeUnavailable",
   "player:recentTranscription.title",
   "player:recentTranscription.unavailable",

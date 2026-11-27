@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Keyboard,
   Pressable,
   ScrollView,
@@ -57,15 +58,25 @@ import {
   getActiveNativeDialog,
   showNativeAlert,
 } from "../../components/ui/nativeDialog";
-import { showNativeNotice } from "../../components/ui/nativeNotice";
+import {
+  getActiveNativeNotice,
+  showNativeNotice,
+  subscribeToNativeNotices,
+  type NativeNoticeRequest,
+} from "../../components/ui/nativeNotice";
+import { NativeNoticeHost } from "../../components/ui/NativeNoticeHost";
 import { saveRecentPodcastClip } from "./podcastClipUploadQueue";
 import { formatClockTime } from "./podcastHomeHelpers";
 import { useRecentClipReplay } from "./useRecentClipReplay";
 import { PodcastSheetFrame } from "./PodcastSheetFrame";
-import { usePodcastClipShake } from "./usePodcastClipShake";
+import {
+  usePodcastClipShake,
+  type ShakeResumeDelay,
+} from "./usePodcastClipShake";
 import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
 
 const SAVE_CLIP_USED_KEY = "podcast-recent-clip-save-used";
+const SHAKE_DELAY_SHOWN_KEY = "podcast-clip-shake-delay-notice-shown";
 
 function showPlaybackHint(signal?: AbortSignal) {
   void showNativeAlert({
@@ -173,19 +184,49 @@ function PermittedPodcastRecentClip({
       !getActiveNativeDialog()
     );
   });
-  const onShake = useEventCallback((isListening: () => boolean) => {
-    const canStart = () => isListening() && canShake();
-    void controller.transcribe({
-      canStart,
-      onAccepted: () => playMobileHaptic("gesture"),
-      onNotReady: () =>
-        showNativeNotice({
-          message: describeMessage("player:recentTranscription.shakeNotReady"),
-          dedupeKey: "podcast-recent-clip-shake-not-ready",
-          durationMs: 3000,
-        }),
+  const pendingDelay = useRef<
+    (ShakeResumeDelay & { identity: string | null }) | null
+  >(null);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") pendingDelay.current = null;
     });
+    return () => sub.remove();
+  }, []);
+  const takeResumeDelay = useEventCallback(() => {
+    const pending = pendingDelay.current;
+    pendingDelay.current = null;
+    return pending &&
+      pending.identity === identity &&
+      shakeEnabled &&
+      clipShakeEnabled &&
+      AppState.currentState === "active" &&
+      performance.now() <= pending.expiresAt &&
+      !getActiveNativeNotice() &&
+      mobileStorage.getItem(SHAKE_DELAY_SHOWN_KEY) !== "true"
+      ? pending.seconds
+      : null;
   });
+  const onShake = useEventCallback(
+    (isListening: () => boolean, delay?: ShakeResumeDelay) => {
+      const canStart = () => isListening() && canShake();
+      void controller.transcribe({
+        canStart,
+        onAccepted: () => playMobileHaptic("gesture"),
+        onCaptured: () => {
+          pendingDelay.current = delay ? { ...delay, identity } : null;
+        },
+        onNotReady: () =>
+          showNativeNotice({
+            message: describeMessage(
+              "player:recentTranscription.shakeNotReady",
+            ),
+            dedupeKey: "podcast-recent-clip-shake-not-ready",
+            durationMs: 3000,
+          }),
+      });
+    },
+  );
   const reportedMissingSensor = useRef(false);
   const onShakeUnavailable = useEventCallback(() => {
     if (reportedMissingSensor.current || !canShake()) return;
@@ -200,6 +241,7 @@ function PermittedPodcastRecentClip({
     clipShakeStrength,
     onShake,
     onShakeUnavailable,
+    identity,
   );
   useEffect(() => {
     if (state.status === "idle" || state.status === "notReady") {
@@ -247,7 +289,12 @@ function PermittedPodcastRecentClip({
           if (!canUse()) return;
           if (sourceIdentity && currentEpisodeId !== episodeId)
             showPlaybackHint();
-          else void controller.transcribe();
+          else
+            void controller.transcribe({
+              onAccepted: () => {
+                pendingDelay.current = null;
+              },
+            });
         }}
         style={[STYLE_PLAYER_SPEED_OPTION, styles.trigger]}
       >
@@ -264,6 +311,7 @@ function PermittedPodcastRecentClip({
         <RecentClipSheet
           controller={controller}
           onDismiss={dismiss}
+          takeResumeDelay={takeResumeDelay}
           title={title}
         />
       ) : null}
@@ -274,10 +322,12 @@ function PermittedPodcastRecentClip({
 function RecentClipSheet({
   controller,
   onDismiss,
+  takeResumeDelay,
   title,
 }: {
   controller: PodcastRecentTranscription;
   onDismiss: () => void;
+  takeResumeDelay: () => number | null;
   title: string;
 }) {
   const { t, formatMessage } = useI18n();
@@ -298,6 +348,26 @@ function RecentClipSheet({
   );
   const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
   const [closing, setClosing] = useState(false);
+  const [resumeNotice, setResumeNotice] = useState<NativeNoticeRequest | null>(
+    null,
+  );
+  const clearResumeNotice = useCallback(() => setResumeNotice(null), []);
+  useEffect(() => {
+    if (!resumeNotice) return;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next !== "active") clearResumeNotice();
+    });
+    // Don't replay this opening hint after a higher-priority notice or a return.
+    const onQueueChange = () => {
+      if (getActiveNativeNotice()) clearResumeNotice();
+    };
+    const unsubscribe = subscribeToNativeNotices(onQueueChange);
+    onQueueChange();
+    return () => {
+      sub.remove();
+      unsubscribe();
+    };
+  }, [clearResumeNotice, resumeNotice]);
   const motion = useModalSheetMotion(
     !closing,
     () => {
@@ -361,6 +431,8 @@ function RecentClipSheet({
     }
   };
   const { status } = state;
+  const canShowResumeNotice =
+    !closing && status !== "unavailable" && status !== "error";
   const message = state.message
     ? formatMessage(state.message)
     : status === "loading"
@@ -373,7 +445,29 @@ function RecentClipSheet({
       motion={motion}
       maxHeight="85%"
       testIDPrefix="podcast-recent-clip"
-      showNotices
+      onShow={() => {
+        const seconds = takeResumeDelay();
+        if (seconds === null || !canShowResumeNotice) return;
+        setResumeNotice({
+          id: -1,
+          tone: "info",
+          showIcon: false,
+          layout: "wide",
+          durationMs: 4500,
+          message: describeMessage(
+            "player:recentTranscription.shakeResumeDelay",
+            { seconds },
+          ),
+          onPresented: () =>
+            mobileStorage.setItem(SHAKE_DELAY_SHOWN_KEY, "true"),
+        });
+      }}
+      noticeHost={
+        <NativeNoticeHost
+          fallbackNotice={canShowResumeNotice ? resumeNotice : null}
+          onDismissFallback={clearResumeNotice}
+        />
+      }
     >
       <View style={styles.sheetContent}>
         <View style={styles.header}>

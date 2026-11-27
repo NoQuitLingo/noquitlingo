@@ -11,6 +11,7 @@
     "notReady": "15秒以上続けて再生してから、もう一度お試しください。",
     "notReadyNotice": "15秒以上続けて再生してください",
     "shakeNotReady": "再生時間が15秒未満です",
+    "shakeResumeDelay": "モーションデータは{{seconds}}秒で届きました\n次回はClipをタップしてすぐ切り取れます",
     "shakeUnavailable": "振って Clip を開けません。「Clip」をタップしてください。",
     "empty": "音声を認識できませんでした。会話中にもう一度お試しください。",
     "unavailable": "現在の音源またはサービスでは、音声の一部を文字起こしできません。"

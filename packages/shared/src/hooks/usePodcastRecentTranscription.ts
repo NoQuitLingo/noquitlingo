@@ -69,6 +69,8 @@ type CaptureTrigger = {
   /** Checked until capture is allowed to pause the player. */
   canStart?: () => boolean;
   onAccepted?: () => void;
+  /** First permitted, usable snapshot only; before a waitForCapture panel opens. */
+  onCaptured?: () => void;
   onNotReady?: () => void;
 };
 
@@ -201,11 +203,20 @@ export function usePodcastRecentTranscription(options: Options) {
             else setState({ status: "notReady" });
             return;
           }
+          if (
+            !capability.available ||
+            (captured.prepareAudio &&
+              (!window.captureStage ||
+                !window.playbackRate ||
+                (window.captureStage === "post_speed" &&
+                  Math.abs(window.playbackRate - 1) > 0.001 &&
+                  !capability.tempo)))
+          ) {
+            setState({ status: "unavailable" });
+            return;
+          }
+          trigger?.onCaptured?.();
           if (!started) {
-            if (!capability.available) {
-              setState({ status: "unavailable" });
-              return;
-            }
             await start();
             if (!current() || !window.isCurrent()) return;
           }
@@ -218,17 +229,6 @@ export function usePodcastRecentTranscription(options: Options) {
           setState({ status: "loading" });
         }
         const { window, captureId } = capture;
-        if (
-          captured.prepareAudio &&
-          (!window.captureStage ||
-            !window.playbackRate ||
-            (window.captureStage === "post_speed" &&
-              Math.abs(window.playbackRate - 1) > 0.001 &&
-              !capability.tempo))
-        ) {
-          setState({ status: "unavailable" });
-          return;
-        }
         const result = await runWithRequestDeadline(
           (signal) =>
             podcastApi.transcribeRecent(

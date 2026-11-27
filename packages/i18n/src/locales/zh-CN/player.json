@@ -11,6 +11,7 @@
     "notReady": "请连续播放至少 15 秒后再试。",
     "notReadyNotice": "请连续播放满 15 秒",
     "shakeNotReady": "播放时间不足 15 秒",
+    "shakeResumeDelay": "{{seconds}} 秒后收到动作数据\n下次轻点 Clip 可立即截取片段",
     "shakeUnavailable": "摇一摇不可用，请点按 Clip。",
     "empty": "未识别到语音，请在有人声时再试。",
     "unavailable": "当前音源或服务暂不支持片段转录。"
