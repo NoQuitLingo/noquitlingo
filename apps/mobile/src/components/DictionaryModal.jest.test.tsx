@@ -385,8 +385,44 @@ describe("DictionaryModal dictionary rendering", () => {
     jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
   });
 
-  it.each(["pending", "error", "unavailable"] as const)(
-    "keeps a %s local tab, then switches to a useful result after a final miss",
+  it("never shows a named source while its lookup is pending or after a miss", () => {
+    const modal = (status: "pending" | "not-found") => (
+      <DictionaryModal
+        {...contextualModalProps}
+        isInspecting={status === "pending"}
+        inspectorData={{
+          found: false,
+          sources: [
+            {
+              sourceId: "device:example",
+              displayName: "Example",
+              source: { origin: "device", installationId: "example" },
+              found: false,
+              status,
+              entries: [],
+            },
+          ],
+        }}
+      />
+    );
+    const { rerender } = render(modal("pending"));
+    const exampleTab = () => screen.queryByRole("tab", { name: "Example" });
+    expect(exampleTab()).toBeNull();
+    expect(screen.queryByText("Preparing lookup…")).toBeNull();
+    fireEvent.press(screen.getByRole("tab", { name: /^History/i }));
+    expect(
+      screen.getByRole("tab", { name: /^History/i, selected: true }),
+    ).toBeOnTheScreen();
+
+    rerender(modal("not-found"));
+    expect(exampleTab()).toBeNull();
+    expect(
+      screen.getByRole("tab", { name: /^History/i, selected: true }),
+    ).toBeOnTheScreen();
+  });
+
+  it.each(["error", "unavailable"] as const)(
+    "keeps an actionable %s local tab, then switches to a useful result after a final miss",
     (status) => {
       const inspectorData = (localStatus: string) => ({
         found: true,

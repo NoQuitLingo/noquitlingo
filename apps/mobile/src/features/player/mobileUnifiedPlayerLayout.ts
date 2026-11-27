@@ -107,19 +107,18 @@ export function getMobileUnifiedAudioControlsState({
   };
 }
 
-export type MobileUnifiedAudioFallbackState =
-  "loading" | "load_failed" | "missing" | null;
+export type MobileUnifiedAudioFallbackState = "load_failed" | "missing" | null;
 
 export function getMobileUnifiedAudioFallbackMessage({
   audioLoadFailed,
-  contentLoading,
+  playbackAccessPending,
   hasPlaybackUrl,
 }: {
   audioLoadFailed: boolean;
-  contentLoading: boolean;
+  playbackAccessPending: boolean;
   hasPlaybackUrl: boolean;
 }): MobileUnifiedAudioFallbackState {
-  if (contentLoading) return "loading";
+  if (playbackAccessPending) return null;
   if (hasPlaybackUrl && audioLoadFailed) return "load_failed";
   if (!hasPlaybackUrl) return "missing";
   return null;

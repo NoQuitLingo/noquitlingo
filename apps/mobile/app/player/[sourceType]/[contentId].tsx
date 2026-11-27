@@ -190,7 +190,7 @@ type TranscriptVisibleWindow = {
 };
 
 const playerRouteStyles = createThemedStyles(({ colors }) => ({
-  sessionToolsButton: {
+  squareHeaderControl: {
     alignSelf: "stretch",
     minHeight: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
     width: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
@@ -611,6 +611,7 @@ export default function UnifiedPlayerRoute() {
     adjustedSegments: manuallyAdjustedSegments,
     podcastTranscriptRevision,
     playbackUrl,
+    playbackAccessPending,
     playbackSessionKey,
     downloadedPodcastAudioPath,
     artworkUrl,
@@ -2874,24 +2875,22 @@ export default function UnifiedPlayerRoute() {
       : "player:status.audiobook",
   );
   const hasPlaybackUrl = Boolean(playbackUrl);
-  const canShowAudioControls = hasPlaybackUrl;
+  const showAudioControls = hasPlaybackUrl || playbackAccessPending;
   const audioFallbackState = getMobileUnifiedAudioFallbackMessage({
     audioLoadFailed,
-    contentLoading: loading,
+    playbackAccessPending,
     hasPlaybackUrl,
   });
   const audioFallbackMessage =
-    audioFallbackState === "loading"
-      ? t("player:status.loadingAudio")
-      : audioFallbackState === "load_failed"
-        ? t("player:status.audioLoadFailed")
-        : audioFallbackState === "missing"
-          ? t("player:status.audioMissing")
-          : null;
+    audioFallbackState === "load_failed"
+      ? t("player:status.audioLoadFailed")
+      : audioFallbackState === "missing" && !restrictionError
+        ? t("player:status.audioMissing")
+        : null;
   const audioControlsState = getMobileUnifiedAudioControlsState({
-    hasAudioPlayer: hasAudioPlayer(),
+    hasAudioPlayer: hasPlaybackUrl && hasAudioPlayer(),
     isAudioBuffering,
-    isAudioReady,
+    isAudioReady: hasPlaybackUrl && isAudioReady,
     replayTransitionActive,
   });
   const transcriptListPerformanceProps =
@@ -3106,7 +3105,7 @@ export default function UnifiedPlayerRoute() {
       style={surfaces.page}
       onTouchStart={recordActiveLearning}
     >
-      {restrictionError ? (
+      {restrictionError && !playbackAccessPending ? (
         <View className="flex-row items-center gap-3 px-3 py-2">
           <Text
             accessibilityLiveRegion="polite"
@@ -3171,8 +3170,11 @@ export default function UnifiedPlayerRoute() {
             accessibilityRole="button"
             accessibilityLabel={t("player:actions.back")}
             onPress={() => router.back()}
-            className="h-9 w-9 shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
-            style={nativeWindFallbacks.borderDefault}
+            className="shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
+            style={[
+              themedPlayerRouteStyles.squareHeaderControl,
+              nativeWindFallbacks.borderDefault,
+            ]}
           >
             <ChevronLeft size={21} color={colors.text.secondary} />
           </Pressable>
@@ -3234,7 +3236,7 @@ export default function UnifiedPlayerRoute() {
               testID="player-session-tools-toggle"
               className="shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
               style={[
-                themedPlayerRouteStyles.sessionToolsButton,
+                themedPlayerRouteStyles.squareHeaderControl,
                 showSessionTools
                   ? nativeWindFallbacks.primarySoft
                   : nativeWindFallbacks.borderDefault,
@@ -3689,7 +3691,7 @@ export default function UnifiedPlayerRoute() {
           </Text>
         </View>
 
-        {canShowAudioControls ? (
+        {showAudioControls ? (
           <>
             <View className="flex-row items-center justify-center gap-5">
               <TouchableOpacity
@@ -3714,8 +3716,11 @@ export default function UnifiedPlayerRoute() {
                 />
               </TouchableOpacity>
               <UnifiedPlayerPlayButton
-                isPlaying={isAudioPlaying}
-                isBusy={audioControlsState.showPlayBusyIndicator}
+                isPlaying={hasPlaybackUrl && isAudioPlaying}
+                isBusy={
+                  playbackAccessPending ||
+                  audioControlsState.showPlayBusyIndicator
+                }
                 onPress={() => void toggleAudioPlay()}
                 disabled={audioControlsState.playDisabled}
               />
@@ -3753,6 +3758,7 @@ export default function UnifiedPlayerRoute() {
                       ? nativeWindFallbacks.primarySoft
                       : nativeWindFallbacks.borderDefault
                   }
+                  disabled={!hasPlaybackUrl}
                   onPress={toggleSegmentLoop}
                 >
                   <Repeat
@@ -3783,6 +3789,7 @@ export default function UnifiedPlayerRoute() {
                       ? nativeWindFallbacks.primarySoft
                       : nativeWindFallbacks.borderDefault
                   }
+                  disabled={!hasPlaybackUrl}
                   onPress={setABStart}
                 >
                   <Flag
@@ -3813,6 +3820,7 @@ export default function UnifiedPlayerRoute() {
                       ? nativeWindFallbacks.primarySoft
                       : nativeWindFallbacks.borderDefault
                   }
+                  disabled={!hasPlaybackUrl}
                   onPress={setABEnd}
                 >
                   <Flag
@@ -3847,7 +3855,10 @@ export default function UnifiedPlayerRoute() {
                       : null,
                   ]}
                   disabled={
-                    loopStart == null || loopEnd == null || loopEnd <= loopStart
+                    !hasPlaybackUrl ||
+                    loopStart == null ||
+                    loopEnd == null ||
+                    loopEnd <= loopStart
                   }
                   onPress={toggleABLoop}
                 >
@@ -3901,21 +3912,17 @@ export default function UnifiedPlayerRoute() {
               </View>
             ) : null}
           </>
-        ) : (
-          <Text className="text-text-muted text-xs text-center py-2">
-            {audioFallbackMessage}
-          </Text>
-        )}
-        {canShowAudioControls && audioFallbackMessage ? (
+        ) : null}
+        {audioFallbackMessage ? (
           <View className="items-center pt-2">
             <Text
               accessibilityLiveRegion="polite"
-              accessibilityRole={audioLoadFailed ? "alert" : undefined}
+              accessibilityRole="alert"
               className="text-text-muted text-xs text-center"
             >
               {audioFallbackMessage}
             </Text>
-            {audioLoadFailed ? (
+            {audioFallbackState === "load_failed" ? (
               <TouchableOpacity
                 accessibilityRole="button"
                 className="mt-2 rounded-lg border border-border-default bg-surface-card px-3 py-2"
@@ -3936,7 +3943,7 @@ export default function UnifiedPlayerRoute() {
           accessibilityRole="button"
           accessibilityLabel={t("player:basket.openDrawer")}
           onPress={() => setShowStudyBasketDrawer(true)}
-          className="rounded-l-2xl border border-r-0 border-border-default bg-surface-card px-2 py-2 shadow-lg"
+          className="rounded-l-2xl border border-r-0 border-border-default bg-surface-card px-2 py-2"
           style={[
             nativeWindFallbacks.borderDefault,
             {

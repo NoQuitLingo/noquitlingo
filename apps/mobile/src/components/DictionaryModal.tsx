@@ -1404,12 +1404,14 @@ function DictionaryModalContent({
       (inspectorData?.dictionaryState === "unconfigured" ||
         inspectorData?.dictionaryState === "invalid"));
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
+  // A pending source may prove to be a miss. Don't publish its tab until it
+  // has a result or an actionable failure.
   const dictionaryTabs = useMemo<DictionaryDisplayTab[]>(() => {
     return (inspectorData?.sources || [])
       .filter(
         (source: any) =>
           source?.found ||
-          ["pending", "unavailable", "error"].includes(source?.status || ""),
+          ["unavailable", "error"].includes(source?.status || ""),
       )
       .map((source: any, index: number) => ({
         key: `source:${source.sourceId || source.displayName || index}`,

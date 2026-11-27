@@ -249,7 +249,7 @@ const styles = createThemedStyles(({ colors }) => ({
     gap: 8,
   },
   actions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  headerControl: { height: 36, minWidth: 36 },
+  headerControl: { height: 36, minHeight: 36, minWidth: 36 },
   icon: { height: 44, width: 44 },
   sheetHeader: {
     flexDirection: "row",

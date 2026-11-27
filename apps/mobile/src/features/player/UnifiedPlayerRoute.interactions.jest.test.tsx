@@ -78,6 +78,7 @@ const mockAudio = {
     isCurrent: () => true,
   })),
 };
+const fixturePlaybackUrl = "https://api.test/podcast/810/audio";
 const mockContent = {
   normalizedSourceType: "podcast",
   loading: false,
@@ -86,7 +87,8 @@ const mockContent = {
   segments,
   adjustedSegments: segments,
   podcastTranscriptRevision: "r1",
-  playbackUrl: "https://api.test/podcast/810/audio",
+  playbackUrl: fixturePlaybackUrl as string | null,
+  playbackAccessPending: false,
   playbackSessionKey: "podcast:810",
   transcriptChoices: { data: { available: false }, actions: {} },
 };
@@ -337,6 +339,8 @@ beforeEach(() => {
     normalizedSourceType: "podcast",
     segments,
     adjustedSegments: segments,
+    playbackUrl: fixturePlaybackUrl,
+    playbackAccessPending: false,
   });
   mockAudio.currentAudioSeconds = 3;
   mockAudio.audioPositionSecondsRef.current = 3;
@@ -387,6 +391,35 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   mockParams.contentId = "811";
   await player.tick(3);
   expect(screen.queryByText("listening")).toBeNull();
+});
+
+it("shows a busy Play control, not an unavailable message, while the media URL resolves", async () => {
+  mockContent.playbackUrl = null;
+  mockContent.playbackAccessPending = true;
+  const player = await renderPlayer();
+  const play = () => screen.getByRole("button", { name: "Play audio" });
+  expect(screen.getByTestId("intensive-transcript")).toBeVisible();
+  expect(play().props.accessibilityState).toMatchObject({
+    busy: true,
+    disabled: true,
+  });
+  expect(screen.queryByText(/Audio isn't available in this player/)).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Skip forward 15 seconds" }),
+  ).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Loop current subtitle segment" }),
+  ).toBeDisabled();
+  fireEvent.press(play());
+  expect(mockAudio.toggleAudioPlay).not.toHaveBeenCalled();
+
+  mockContent.playbackUrl = fixturePlaybackUrl;
+  mockContent.playbackAccessPending = false;
+  await player.tick(0);
+  expect(play()).toBeEnabled();
+  expect(play().props.accessibilityState.busy).toBe(false);
+  fireEvent.press(play());
+  expect(mockAudio.toggleAudioPlay).toHaveBeenCalledTimes(1);
 });
 
 it("keeps audiobook playback and transcription available without a line-selection prompt", async () => {

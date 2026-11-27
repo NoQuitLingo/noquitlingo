@@ -4,7 +4,15 @@ import { Eye, EyeOff } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useMobileTheme } from "../../theme/mobileThemeContext";
-import type { MobileTranscriptVisibility } from "./mobileUnifiedPlayerLayout";
+import {
+  MOBILE_PLAYER_HEADER_CONTROL_SIZE,
+  type MobileTranscriptVisibility,
+} from "./mobileUnifiedPlayerLayout";
+
+const headerControlStyle: ViewStyle = {
+  alignSelf: "stretch",
+  minHeight: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
+};
 
 export function PodcastTranscriptVisibilityButton({
   value,
@@ -35,8 +43,8 @@ export function PodcastTranscriptVisibilityButton({
       testID="player-transcript-visibility-toggle"
       hitSlop={4}
       onPress={() => onChange(nextValue)}
-      className="h-9 shrink-0 flex-row items-center justify-center gap-1.5 rounded-lg border border-border-default bg-surface-card px-2.5"
-      style={[nativeWindFallbacks.borderDefault, style]}
+      className="shrink-0 flex-row items-center justify-center gap-1.5 rounded-lg border border-border-default bg-surface-card px-2.5"
+      style={[nativeWindFallbacks.borderDefault, headerControlStyle, style]}
     >
       {nextValue === "show" ? (
         <Eye size={14} color={colors.text.secondary} />

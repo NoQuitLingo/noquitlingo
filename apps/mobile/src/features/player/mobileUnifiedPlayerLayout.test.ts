@@ -168,19 +168,19 @@ describe("mobile unified player layout", () => {
     });
   });
 
-  it("keeps remote audio controls visible while reporting transient load state separately", () => {
+  it("distinguishes pending media access, a missing URL, and a failed native load", () => {
     expect(
       getMobileUnifiedAudioFallbackMessage({
         audioLoadFailed: false,
-        contentLoading: true,
+        playbackAccessPending: true,
         hasPlaybackUrl: false,
       }),
-    ).toBe("loading");
+    ).toBeNull();
 
     expect(
       getMobileUnifiedAudioFallbackMessage({
         audioLoadFailed: true,
-        contentLoading: false,
+        playbackAccessPending: false,
         hasPlaybackUrl: true,
       }),
     ).toBe("load_failed");
@@ -188,7 +188,7 @@ describe("mobile unified player layout", () => {
     expect(
       getMobileUnifiedAudioFallbackMessage({
         audioLoadFailed: false,
-        contentLoading: false,
+        playbackAccessPending: false,
         hasPlaybackUrl: true,
       }),
     ).toBeNull();
@@ -196,7 +196,7 @@ describe("mobile unified player layout", () => {
     expect(
       getMobileUnifiedAudioFallbackMessage({
         audioLoadFailed: false,
-        contentLoading: false,
+        playbackAccessPending: false,
         hasPlaybackUrl: false,
       }),
     ).toBe("missing");
