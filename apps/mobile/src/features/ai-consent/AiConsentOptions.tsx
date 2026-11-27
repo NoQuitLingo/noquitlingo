@@ -107,7 +107,15 @@ export function AiConsentOptions({
   };
   const footerInset = { paddingBottom: Math.max(insets.bottom, 16) };
   const finish = "finish" in navigation ? navigation.finish : undefined;
-  const madeChoice = "madeChoice" in navigation && navigation.madeChoice;
+  // The iPhone welcome step covers server features, not the separate
+  // dictation permission that existing users can still manage in Settings.
+  const visibleOptions =
+    finish && Platform.OS === "ios"
+      ? options.filter((option) => option.id !== "dictation")
+      : options;
+  const madeChoice =
+    "madeChoice" in navigation &&
+    (navigation.madeChoice || visibleOptions.some((option) => option.enabled));
 
   return (
     <View
@@ -151,11 +159,11 @@ export function AiConsentOptions({
                 : "settings:aiConsent.title",
             )}
           </Text>
-          {options.length > 0 ? (
+          {visibleOptions.length > 0 ? (
             <>
               <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
               <View style={style.featureList}>
-                {options.map((option) => {
+                {visibleOptions.map((option) => {
                   const expanded =
                     collapsedVersions[option.id] !== option.version;
                   return (

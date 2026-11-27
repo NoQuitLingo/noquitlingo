@@ -1016,12 +1016,12 @@ describe("DictionaryTabBar layout", () => {
     },
   );
 
-  it("gives history the full tab bar when every dictionary misses and usages are empty", () => {
+  it("marks the only History tab with an underline without a fill", () => {
     const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
       <DictionaryTabBar
         selectedWord="dysmorphia"
         dictionaryTabs={[]}
-        effectiveTab="source:dictionary"
+        effectiveTab="HISTORY"
         usagesCount={0}
         historyCount={0}
         onTabChange={jest.fn()}
@@ -1030,18 +1030,16 @@ describe("DictionaryTabBar layout", () => {
 
     expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
 
-    const utilityTabs = UNSAFE_getAllByType(TouchableOpacity);
-    expect(utilityTabs).toHaveLength(1);
+    expect(UNSAFE_getAllByType(TouchableOpacity)).toHaveLength(1);
     expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
-    utilityTabs.forEach((tab) => {
-      expect(
-        StyleSheet.flatten(tab.props.style).borderEndWidth,
-      ).toBeUndefined();
-      expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
-        flex: 1,
-        minWidth: 0,
-      });
+    const history = screen.getByRole("tab", {
+      name: "History (0)",
+      selected: true,
     });
+    const style = StyleSheet.flatten(history.props.style);
+    expect(style).toMatchObject({ flex: 1, minWidth: 0, borderBottomWidth: 2 });
+    expect(style.backgroundColor).toBeUndefined();
+    expect(style.borderEndWidth).toBeUndefined();
   });
 
   it("repeats the first dictionary after the last source for circular switching", () => {

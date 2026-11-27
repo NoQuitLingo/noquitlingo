@@ -326,7 +326,7 @@ describe("MobileContentUploadProgressBubble", () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("offers Cancel during onboarding book transfer until the server starts processing", () => {
+  it("offers icon-only Cancel during onboarding book transfer until the server starts processing", () => {
     const cancel = jest.fn();
     const card = (phase: ContentUploadQueueItem["phase"]) => (
       <MobileContentUploadProgressCard
@@ -343,7 +343,10 @@ describe("MobileContentUploadProgressBubble", () => {
 
     expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
     const cancelButton = screen.getByRole("button", { name: "Cancel" });
-    expect(screen.getByText("Cancel")).toBeVisible();
+    expect(screen.queryByText("Cancel")).toBeNull();
+    expect(
+      StyleSheet.flatten(cancelButton.props.style).borderWidth,
+    ).toBeUndefined();
     fireEvent.press(cancelButton);
     expect(cancel).toHaveBeenCalledWith("book");
 

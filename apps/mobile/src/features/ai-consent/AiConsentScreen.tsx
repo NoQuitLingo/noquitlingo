@@ -41,11 +41,7 @@ export function AiConsentScreen({ consent, ...navigation }: Props) {
       onChange={(option, enabled) => void save(option, enabled)}
       navigation={
         "finish" in navigation
-          ? {
-              finish: navigation.finish,
-              madeChoice:
-                madeChoice || options.some((option) => option.enabled),
-            }
+          ? { finish: navigation.finish, madeChoice }
           : navigation
       }
       status={

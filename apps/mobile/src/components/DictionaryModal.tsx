@@ -136,6 +136,9 @@ const vocabularyContextStyles = createThemedStyles(({ colors }) => ({
 }));
 
 const dictionaryTabStyles = StyleSheet.create({
+  tabUnderline: {
+    borderBottomWidth: 2,
+  },
   tabRow: {
     alignItems: "stretch",
     flexDirection: "row",
@@ -835,12 +838,9 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
               if (tab.key === effectiveTab) alignSelectedSource();
             }
       }
-      className={`py-3 px-2 ${
-        effectiveTab === tab.key
-          ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
-          : ""
-      }`}
+      className="py-3 px-2"
       style={[
+        dictionaryTabStyles.tabUnderline,
         balanced
           ? dictionaryTabStyles.balancedTab
           : dictionaryTabStyles.sourceTab,
@@ -913,12 +913,9 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
               selected: effectiveTab === "USAGES",
             }}
             onPress={() => onTabChange("USAGES")}
-            className={`py-3 px-2 ${
-              effectiveTab === "USAGES"
-                ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
-                : ""
-            }`}
+            className="py-3 px-2"
             style={[
+              dictionaryTabStyles.tabUnderline,
               utilityTabStyle,
               effectiveTab === "USAGES"
                 ? nativeWindFallbacks.primaryBottomBorder
@@ -946,12 +943,9 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
             disabled: localOnly,
           }}
           onPress={() => onTabChange("HISTORY")}
-          className={`py-3 px-2 ${
-            effectiveTab === "HISTORY"
-              ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
-              : ""
-          }`}
+          className="py-3 px-2"
           style={[
+            dictionaryTabStyles.tabUnderline,
             utilityTabStyle,
             effectiveTab === "HISTORY"
               ? nativeWindFallbacks.primaryBottomBorder

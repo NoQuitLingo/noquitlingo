@@ -78,7 +78,6 @@ import {
   ScanLine,
   SkipBack,
   SkipForward,
-  SlidersHorizontal,
   X,
 } from "lucide-react-native";
 import { rgbaToken } from "../../../src/styles/tokens";
@@ -88,6 +87,7 @@ import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet"
 import { HeaderBackButton } from "../../../src/components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../../src/components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../../src/components/ui/RetryIconButton";
+import { ToolsToggleButton } from "../../../src/components/ui/ToolsToggleButton";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -128,8 +128,8 @@ import {
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import { PlaybackSeekBar } from "../../../src/features/player/PlaybackSeekBar";
+import { PodcastReplayControls } from "../../../src/features/player/PodcastReplayControls";
 import { PodcastTranscriptVisibilityButton } from "../../../src/features/player/PodcastTranscriptVisibilityButton";
-import { ExpoSettingsSwitch } from "../../../src/features/settings/ExpoSettingsControls";
 import {
   PodcastMarkButton,
   UnifiedPlayerPlayButton,
@@ -3228,29 +3228,13 @@ export default function UnifiedPlayerRoute() {
           ) : null}
 
           {mobileLayout.headerControlRows.includes("sessionControls") ? (
-            <Pressable
-              onPress={() => setShowSessionTools((value) => !value)}
-              accessibilityRole="button"
+            <ToolsToggleButton
               accessibilityLabel={t("player:session.tools")}
-              accessibilityState={{ expanded: showSessionTools }}
+              expanded={showSessionTools}
+              onPress={() => setShowSessionTools((value) => !value)}
+              style={themedPlayerRouteStyles.squareHeaderControl}
               testID="player-session-tools-toggle"
-              className="shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
-              style={[
-                themedPlayerRouteStyles.squareHeaderControl,
-                showSessionTools
-                  ? nativeWindFallbacks.primarySoft
-                  : nativeWindFallbacks.borderDefault,
-              ]}
-            >
-              <SlidersHorizontal
-                size={15}
-                color={
-                  showSessionTools
-                    ? colors.action.primaryBg
-                    : colors.text.secondary
-                }
-              />
-            </Pressable>
+            />
           ) : null}
         </View>
       </View>
@@ -3269,69 +3253,12 @@ export default function UnifiedPlayerRoute() {
           >
             {normalizedSourceType === "podcast" ? (
               <>
-                <View className="flex-row items-center justify-between gap-3">
-                  <Text className="flex-1 text-text-primary text-xs font-semibold">
-                    {t("player:session.replayAfterMark")}
-                  </Text>
-                  <ExpoSettingsSwitch
-                    label={t("player:session.replayAfterMark")}
-                    onValueChange={(enabled) =>
-                      setUnclearMarkAutoReplayCount(enabled ? 2 : 0)
-                    }
-                    testID="player-replay-after-mark-switch"
-                    value={unclearMarkAutoReplayCount > 0}
-                  />
-                </View>
-
-                <View className="mt-3 flex-row gap-1.5">
-                  {[1, 2, 3, 4, 5].map((count) => (
-                    <Pressable
-                      key={count}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("player:session.replayCountA11y", {
-                        count,
-                      })}
-                      accessibilityState={{
-                        selected: unclearMarkAutoReplayCount === count,
-                      }}
-                      onPress={() => setUnclearMarkAutoReplayCount(count)}
-                      className="h-8 flex-1 rounded-lg border border-border-default items-center justify-center"
-                      style={
-                        unclearMarkAutoReplayCount === count
-                          ? nativeWindFallbacks.primarySoft
-                          : nativeWindFallbacks.borderDefault
-                      }
-                    >
-                      <Text
-                        className={`text-[10px] font-bold ${
-                          unclearMarkAutoReplayCount === count
-                            ? "text-action-primary-bg"
-                            : "text-text-secondary"
-                        }`}
-                      >
-                        ×{formatter.formatNumber(count)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-
-                <View
-                  className="my-3 h-px bg-border-default"
-                  style={{ backgroundColor: colors.border.default }}
+                <PodcastReplayControls
+                  count={unclearMarkAutoReplayCount}
+                  onCountChange={setUnclearMarkAutoReplayCount}
+                  revealOnFinal={revealContextOnFinalReplay}
+                  onRevealOnFinalChange={setRevealContextOnFinalReplay}
                 />
-
-                <View className="flex-row items-center justify-between gap-3">
-                  <Text className="flex-1 text-text-primary text-xs font-semibold">
-                    {t("player:session.revealFinal")}
-                  </Text>
-                  <ExpoSettingsSwitch
-                    disabled={unclearMarkAutoReplayCount <= 0}
-                    label={t("player:session.revealFinal")}
-                    onValueChange={setRevealContextOnFinalReplay}
-                    testID="player-reveal-final-switch"
-                    value={revealContextOnFinalReplay}
-                  />
-                </View>
 
                 <View
                   className="my-3 h-px bg-border-default"

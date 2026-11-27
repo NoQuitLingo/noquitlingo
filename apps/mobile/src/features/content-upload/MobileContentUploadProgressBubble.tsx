@@ -435,15 +435,9 @@ export function MobileContentUploadProgressCard({
             accessibilityRole="button"
             hitSlop={6}
             onPress={() => cancelTransfer(displayItem.id)}
-            style={isReading ? themedStyles.action : themedStyles.control}
+            style={isReading ? themedStyles.dismiss : themedStyles.control}
           >
-            {isReading ? (
-              <Text style={themedStyles.actionText}>
-                {t("common:actions.cancel")}
-              </Text>
-            ) : (
-              <X color={colors.text.muted} size={16} />
-            )}
+            <X color={colors.text.muted} size={16} />
           </Pressable>
         ) : null}
         {failed && displayItem.retryable ? (

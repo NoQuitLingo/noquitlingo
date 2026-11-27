@@ -1,7 +1,8 @@
 import { render, screen, fireEvent } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
 import ConsentPreviewRoute from "../../../app/auth/consent-preview";
+import { AiConsentScreen } from "../../features/ai-consent/AiConsentScreen";
 import {
   AiConsentOptions,
   type ConsentOption,
@@ -148,7 +149,64 @@ it("reopens a hidden sharing disclosure instead of opting in or opening a demo",
   expect(clipSwitch()).toBeChecked();
 });
 
-it("offers Dictation as an independent fourth choice and discloses both speech routes before enabling", async () => {
+it("offers the three server features in the iPhone welcome step and keeps Dictation in Settings", async () => {
+  jest.replaceProperty(Platform, "OS", "ios");
+  await renderPreview();
+
+  expect(screen.getAllByRole("switch")).toHaveLength(3);
+  for (const name of [
+    /^Explain a phrase/,
+    /^Organize your library/,
+    /^Podcast Clips/,
+  ]) {
+    expect(screen.getByRole("switch", { name })).not.toBeChecked();
+  }
+  expect(screen.queryByRole("switch", { name: /^Dictation/ })).toBeNull();
+
+  await fireEvent.press(button("Skip for now"));
+  await fireEvent.press(button("AI permissions"));
+  expect(screen.getByRole("switch", { name: /^Dictation/ })).not.toBeChecked();
+});
+
+it("shows the unavailable state instead of offering unsupported choices on iPhone", async () => {
+  jest.replaceProperty(Platform, "OS", "ios");
+  const finish = jest.fn();
+  const save = jest.fn();
+  await render(
+    <AiConsentScreen
+      finish={finish}
+      consent={{
+        data: {
+          choices: [
+            {
+              feature: "dictation",
+              enabled: true,
+              disclosure_version: "v1",
+              recipients: ["Apple"],
+            },
+          ],
+        },
+        madeChoice: false,
+        pending: false,
+        failed: false,
+        reload: jest.fn(),
+        save,
+      }}
+    />,
+  );
+
+  expect(screen.queryAllByRole("switch")).toHaveLength(0);
+  expect(
+    screen.getByText("No optional AI features are available on this server."),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  await fireEvent.press(button("Skip for now"));
+  expect(finish).toHaveBeenCalledTimes(1);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("offers Dictation as an independent fourth choice on Android and shows its disclosure before enabling", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
   await renderPreview();
   const dictation = () => screen.getByRole("switch", { name: /^Dictation/ });
   expect(screen.getAllByRole("switch")).toHaveLength(4);

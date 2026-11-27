@@ -447,7 +447,18 @@ it("leaves the active audiobook line in the transcript instead of repeating it n
 
 it("toggles replay and final context without removing the count choices", async () => {
   await renderPlayer();
-  fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  const tools = () => screen.getByRole("button", { name: "Session tools" });
+  const collapsed = StyleSheet.flatten(tools().props.style);
+  fireEvent.press(tools());
+  expect(tools().props.accessibilityState.expanded).toBe(true);
+  const expanded = StyleSheet.flatten(tools().props.style);
+  const visibility = StyleSheet.flatten(
+    screen.getByTestId("player-transcript-visibility-toggle").props.style,
+  );
+  expect(expanded).toEqual(collapsed);
+  expect(expanded.minHeight).toBe(visibility.minHeight);
+  expect(expanded.borderColor).toBe(visibility.borderColor);
+
   const replay = () => screen.getByLabelText("Replay after Mark");
   const reveal = () => screen.getByLabelText("Reveal context on final replay");
 
@@ -460,12 +471,29 @@ it("toggles replay and final context without removing the count choices", async 
 
   fireEvent(replay(), "valueChange", true);
   expect(reveal()).toBeEnabled();
+  const selectedCount = screen.getByRole("button", {
+    name: "Replay 2 total plays",
+    selected: true,
+  });
+  const nextCount = screen.getByRole("button", {
+    name: "Replay 5 total plays",
+    selected: false,
+  });
+  expect(StyleSheet.flatten(selectedCount.props.style)).toEqual(
+    StyleSheet.flatten(nextCount.props.style),
+  );
+  const selectedInk = StyleSheet.flatten(
+    screen.getByText("×2").props.style,
+  ).color;
+  expect(screen.getByText("×5")).not.toHaveStyle({ color: selectedInk });
+  fireEvent.press(nextCount);
   expect(
     screen.getByRole("button", {
-      name: "Replay 2 total plays",
+      name: "Replay 5 total plays",
       selected: true,
     }),
   ).toBeVisible();
+  expect(screen.getByText("×5")).toHaveStyle({ color: selectedInk });
   fireEvent(reveal(), "valueChange", false);
   expect(reveal().props.value).toBe(false);
 });

@@ -1,4 +1,5 @@
 import React from "react";
+import type { SegmentedControlProps } from "@expo/ui/community/segmented-control";
 import { StyleSheet } from "react-native";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -134,6 +135,37 @@ vi.mock("expo-router", () => ({
 vi.mock("../../lib/mmkvStorage", () => ({
   mobileStorageAsync,
 }));
+
+vi.mock("@expo/ui/community/segmented-control", async () => {
+  const { Pressable, Text, View } = await import("react-native");
+
+  return {
+    default: ({
+      values,
+      selectedIndex,
+      onChange,
+      testID,
+    }: SegmentedControlProps) => (
+      <View testID={testID}>
+        {values?.map((value, selectedSegmentIndex) => (
+          <Pressable
+            accessibilityLabel={value}
+            accessibilityRole="button"
+            accessibilityState={{
+              selected: selectedIndex === selectedSegmentIndex,
+            }}
+            key={value}
+            onPress={() =>
+              onChange?.({ nativeEvent: { selectedSegmentIndex, value } })
+            }
+          >
+            <Text>{value}</Text>
+          </Pressable>
+        ))}
+      </View>
+    ),
+  };
+});
 
 vi.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -1101,6 +1133,8 @@ describe("ComicReaderScreen OCR", () => {
       screen.getByLabelText("Open reading settings").props.accessibilityState
         .expanded,
     ).toBe(true);
+    expect(screen.queryByTestId("comic-reader-mode")).not.toBeNull();
+    expect(screen.queryByTestId("comic-reader-fit")).not.toBeNull();
     expect(
       screen.getByLabelText("Paged").props.accessibilityState.selected,
     ).toBe(true);

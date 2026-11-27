@@ -1,13 +1,9 @@
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { CachedPageImage } from "../../components/CachedPageImage";
 import { prefetchMobilePageImage } from "../../lib/prefetchMobilePageImage";
+import SegmentedControl from "@expo/ui/community/segmented-control";
 import { useRouter } from "expo-router";
-import {
-  ChevronLeft,
-  ChevronRight,
-  SlidersHorizontal,
-  X,
-} from "lucide-react-native";
+import { ChevronLeft, ChevronRight, X } from "lucide-react-native";
 import {
   useCallback,
   useEffect,
@@ -80,6 +76,7 @@ import { DictionaryModal } from "../../components/DictionaryModal";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
+import { ToolsToggleButton } from "../../components/ui/ToolsToggleButton";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
@@ -236,6 +233,9 @@ const styles = createThemedStyles(({ colors }) => ({
     borderColor: colors.border.default,
     backgroundColor: colors.surface.card,
   },
+  readerSegmentedControl: {
+    width: "100%",
+  },
   readerTapLayer: {
     ...StyleSheet.absoluteFill,
     zIndex: 5,
@@ -272,9 +272,6 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   readerBadgeSurface: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
-  },
-  readerBadgeSelectedSurface: {
-    backgroundColor: colors.action.primaryBg,
   },
   ocrRegion: {
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.04),
@@ -511,37 +508,31 @@ function ComicOcrTextPanel({
   );
 }
 
-function SegmentButton({
-  label,
-  selected,
-  onPress,
+function ReaderSegmentedControl<T extends string>({
+  value,
+  options,
+  onValueChange,
+  testID,
 }: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
+  value: T;
+  options: { label: string; value: T }[];
+  onValueChange: (value: T) => void;
+  testID: string;
 }) {
+  const { colorScheme } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      className="min-h-11 flex-1 items-center justify-center rounded-full px-3 py-1.5"
-      onPress={onPress}
-      style={
-        selected
-          ? themedStyles.readerBadgeSelectedSurface
-          : themedStyles.readerBadgeSurface
-      }
-    >
-      <Text
-        className={`text-center text-xs font-semibold ${
-          selected ? "text-text-inverse" : "text-text-muted"
-        }`}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
+    <SegmentedControl
+      appearance={colorScheme}
+      onChange={({ nativeEvent }) => {
+        const option = options[nativeEvent.selectedSegmentIndex];
+        if (option) onValueChange(option.value);
+      }}
+      selectedIndex={options.findIndex((option) => option.value === value)}
+      style={themedStyles.readerSegmentedControl}
+      testID={testID}
+      values={options.map((option) => option.label)}
+    />
   );
 }
 
@@ -2244,32 +2235,15 @@ function VisualPageReaderScreen({
               ) : null}
             </View>
 
-            <Pressable
-              accessibilityRole="button"
+            <ToolsToggleButton
               accessibilityLabel={t("reading:library.actions.openSettings")}
-              accessibilityState={{ expanded: showReaderTools }}
-              className="h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-default bg-surface-card"
-              hitSlop={4}
-              style={
-                showReaderTools
-                  ? nativeWindFallbacks.primarySoft
-                  : nativeWindFallbacks.borderDefault
-              }
+              expanded={showReaderTools}
               onPress={() => {
                 setShowReaderTools((visible) => !visible);
                 recordInteraction();
               }}
               testID="comic-reader-tools-toggle"
-            >
-              <SlidersHorizontal
-                size={15}
-                color={
-                  showReaderTools
-                    ? colors.action.primaryBg
-                    : colors.text.secondary
-                }
-              />
-            </Pressable>
+            />
           </View>
 
           {showReaderTools ? (
@@ -2277,37 +2251,25 @@ function VisualPageReaderScreen({
               style={themedStyles.readerToolsPanel}
               testID="comic-reader-tools-panel"
             >
-              <View
-                className="flex-row rounded-full border border-border-subtle p-1"
-                style={nativeWindFallbacks.borderSubtle}
-              >
-                <SegmentButton
-                  label={t("content:comic.paged")}
-                  selected={readerMode === "paged"}
-                  onPress={() => changeReaderMode("paged")}
-                />
-                <SegmentButton
-                  label={t("content:comic.scroll")}
-                  selected={readerMode === "scroll"}
-                  onPress={() => changeReaderMode("scroll")}
-                />
-              </View>
+              <ReaderSegmentedControl
+                testID="comic-reader-mode"
+                value={readerMode}
+                onValueChange={changeReaderMode}
+                options={[
+                  { label: t("content:comic.paged"), value: "paged" },
+                  { label: t("content:comic.scroll"), value: "scroll" },
+                ]}
+              />
               {readerMode === "paged" ? (
-                <View
-                  className="flex-row rounded-full border border-border-subtle p-1"
-                  style={nativeWindFallbacks.borderSubtle}
-                >
-                  <SegmentButton
-                    label={t("content:comic.fitPage")}
-                    selected={fitMode === "page"}
-                    onPress={() => changeFitMode("page")}
-                  />
-                  <SegmentButton
-                    label={t("content:comic.fitWidth")}
-                    selected={fitMode === "width"}
-                    onPress={() => changeFitMode("width")}
-                  />
-                </View>
+                <ReaderSegmentedControl
+                  testID="comic-reader-fit"
+                  value={fitMode}
+                  onValueChange={changeFitMode}
+                  options={[
+                    { label: t("content:comic.fitPage"), value: "page" },
+                    { label: t("content:comic.fitWidth"), value: "width" },
+                  ]}
+                />
               ) : null}
             </View>
           ) : null}
