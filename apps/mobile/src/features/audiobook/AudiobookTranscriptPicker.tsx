@@ -201,7 +201,7 @@ const pickerStyles = createThemedStyles(({ colors }) => ({
     minHeight: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
     paddingVertical: 4,
   },
-  closeButton: { flexShrink: 0 },
+  closeButton: { borderWidth: 0, flexShrink: 0 },
   choice: {
     alignItems: "center",
     flexDirection: "row",
