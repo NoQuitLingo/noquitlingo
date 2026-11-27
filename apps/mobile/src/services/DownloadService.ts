@@ -406,6 +406,7 @@ class DownloadService {
                 : "podcast:player.download.failedNotice",
           ),
           tone: "warning",
+          showIcon: false,
           dedupeKey: `podcast-download-failed:${episode.id}`,
         });
         delete this.downloadActivityRefs[downloadKey];

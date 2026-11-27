@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { AlertTriangle, Images } from "lucide-react-native";
 import { type MessageKey } from "@lumoralingo/i18n";
@@ -59,8 +59,8 @@ const OCR_JOB_MESSAGE_KEYS: Record<ComicOcrJobLabelState["kind"], MessageKey> =
     cancelled: "content:comic.ocrCancelled",
   };
 
-/** Reset native display readiness before a recycled card changes artwork. */
-function ComicLibraryCover({
+/** Reset native display readiness only when a card's artwork actually changes. */
+const ComicLibraryCover = memo(function ComicLibraryCover({
   imageSource,
   title,
 }: {
@@ -98,7 +98,7 @@ function ComicLibraryCover({
       />
     </View>
   );
-}
+});
 
 export function ComicLibraryCard({
   item,
@@ -141,14 +141,20 @@ export function ComicLibraryCard({
   const coverUrl = resolveAssetUrl(item.thumbnail_url);
   // Durable identity stays credential-free; the scoped cover owner handles its
   // retained file first and these headers only support a live network fallback.
-  const imageSource = coverUrl
-    ? {
-        uri: coverUrl,
-        ...(imageAuthToken && isProtectedAssetUrl(coverUrl)
-          ? { headers: { Authorization: `Bearer ${imageAuthToken}` } }
-          : {}),
-      }
-    : undefined;
+  const coverToken =
+    coverUrl && isProtectedAssetUrl(coverUrl) ? imageAuthToken : null;
+  const imageSource = useMemo(
+    () =>
+      coverUrl
+        ? {
+            uri: coverUrl,
+            ...(coverToken
+              ? { headers: { Authorization: `Bearer ${coverToken}` } }
+              : {}),
+          }
+        : undefined,
+    [coverToken, coverUrl],
+  );
   const canOpen = Boolean(itemId) && state !== "unreadable";
   const canRemove =
     typeof item.id === "string" && Boolean(item.id.trim()) && Boolean(onRemove);
@@ -260,11 +266,8 @@ export function ComicLibraryCard({
 }
 
 const comicCardStyles = createThemedStyles(({ colors, shadows }) => ({
-  card: {
-    flex: 1,
-    maxWidth: "48%",
-    minWidth: 0,
-  },
+  // LegendList has already sized this card's column.
+  card: { width: "100%", minWidth: 0 },
   cover: {
     aspectRatio: 2 / 3,
     backgroundColor: colors.surface.subtle,

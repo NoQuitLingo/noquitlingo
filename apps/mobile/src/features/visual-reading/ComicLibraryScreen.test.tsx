@@ -65,6 +65,15 @@ vi.mock("../sources/screens/LibraryCollectionOrganizer", () => ({
 vi.mock("../../components/nav/MobileNavBackdrop", () => ({
   MobileNavBackdrop: () => null,
 }));
+// Scope these tests to the screen/read model; native list layout is device-owned.
+vi.mock("@legendapp/list/react-native", async () => {
+  const React = await import("react");
+  const { FlatList } = await import("react-native");
+  return {
+    LegendList: (props: React.ComponentProps<typeof FlatList>) =>
+      React.createElement(FlatList, props),
+  };
+});
 vi.mock("./ComicLibraryParts", async () => {
   const React = await import("react");
   return {
@@ -154,9 +163,8 @@ describe("ComicLibraryScreen OCR ownership", () => {
         </QueryClientProvider>,
       );
 
-      expect(screen.getAllByTestId("mobile-library-skeleton-row")).toHaveLength(
-        2,
-      );
+      expect(screen.getByTestId("comic-library-loading")).toBeTruthy();
+      expect(screen.queryByTestId("mobile-library-skeleton-row")).toBeNull();
       expect(screen.getByLabelText("Search comics")).toBeTruthy();
       expect(screen.getByLabelText("Refresh")).toBeTruthy();
       fireEvent.press(screen.getByLabelText("Add files"));

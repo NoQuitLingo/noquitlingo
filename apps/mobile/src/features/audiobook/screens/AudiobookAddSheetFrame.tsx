@@ -9,6 +9,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NativeNoticeHost } from "../../../components/ui/NativeNoticeHost";
+import { useMobileWindowBottomInset } from "../../../lib/mobileWindowInsets";
 import { rgbaToken } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
@@ -31,6 +32,7 @@ export function AudiobookAddSheetFrame({
   visible: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const bottomInset = useMobileWindowBottomInset();
   const styles = useThemedStyles(frameStyles);
 
   return (
@@ -59,7 +61,10 @@ export function AudiobookAddSheetFrame({
           style={styles.backdrop}
           testID="audiobook-add-backdrop"
         />
-        <View style={styles.sheet} testID="audiobook-add-sheet">
+        <View
+          style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 12) }]}
+          testID="audiobook-add-sheet"
+        >
           {children}
         </View>
         <NativeNoticeHost />

@@ -643,11 +643,37 @@ describe("DictionaryModal review actions", () => {
 });
 
 describe("DictionaryBodySection fallback states", () => {
+  it("does not show a redundant definition miss and selects History when it is the only tab", () => {
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+    render(<DictionaryModal {...contextualModalProps} />);
+    expect(
+      screen.getByRole("tab", { name: /history/i, selected: true }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText("Word not found")).toBeNull();
+  });
+
+  it("shows a brief iconless notice and keeps an accessible retry for a read failure", () => {
+    const retry = jest.fn();
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        inspectorData={{ found: false, dictionaryState: "unavailable" }}
+        onRetryDictionary={retry}
+      />,
+    );
+    const notice = screen.getByTestId("native-notice");
+    expect(
+      within(notice).getByText("Couldn't load definitions."),
+    ).toBeOnTheScreen();
+    expect(within(notice).queryByTestId("native-notice-indicator")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the shared unavailable message when the dictionary is not configured", () => {
     render(
       <DictionaryBodySection
-        hasInspectorData={true}
-        inspectorFound={false}
         dictionaryState="unconfigured"
         effectiveTab="source:dictionary"
         selectedWord="clarity"
@@ -667,8 +693,6 @@ describe("DictionaryBodySection fallback states", () => {
   it("does not show direct phrase misses before fallback content settles", () => {
     render(
       <DictionaryBodySection
-        hasInspectorData={true}
-        inspectorFound={false}
         effectiveTab="LDOCE"
         selectedWord="proved to be"
         dictionaryTabs={[]}
@@ -693,8 +717,6 @@ describe("Dictionary history presentation", () => {
   it("shows both the book and chapter for reading lookup history", () => {
     render(
       <DictionaryBodySection
-        hasInspectorData={true}
-        inspectorFound={false}
         effectiveTab="HISTORY"
         selectedWord="perennial"
         dictionaryTabs={[]}
@@ -725,8 +747,6 @@ describe("Dictionary history presentation", () => {
   it("renders a normalized collocation as Markdown strong emphasis", () => {
     const { UNSAFE_getByType } = render(
       <DictionaryBodySection
-        hasInspectorData={true}
-        inspectorFound={false}
         effectiveTab="HISTORY"
         selectedWord="take care"
         dictionaryTabs={[]}

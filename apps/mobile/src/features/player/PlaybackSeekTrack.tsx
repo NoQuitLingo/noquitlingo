@@ -66,7 +66,7 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.2),
   },
   subtleTrack: {
-    backgroundColor: colors.surface.subtle,
+    backgroundColor: colors.border.strong,
   },
   fill: {
     position: "absolute",

@@ -12,6 +12,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { getPlayerBarBottomOffset } from "../src/navigation/tabBarStyle";
+import { MobileWindowInsetProvider } from "../src/lib/mobileWindowInsets";
 // Package-root imports make Metro bundle every weight and style.
 import { Merriweather_400Regular } from "@expo-google-fonts/merriweather/400Regular";
 import { Merriweather_700Bold } from "@expo-google-fonts/merriweather/700Bold";
@@ -162,13 +163,17 @@ function MobileGlobalFeedbackHosts() {
       ? 76
       : 0);
   const uploadSnapshot = useMobileContentUploadSnapshot();
+  const hasAccount = useAuthStore((state) => Boolean(state.user));
+  const showUploadFeedback =
+    hasAccount && !setupVisible && !pathname.startsWith("/auth/");
   const noticeBottomOffset =
-    bottomOffset + (!setupVisible && uploadSnapshot.totalCount > 0 ? 88 : 0);
+    bottomOffset +
+    (showUploadFeedback && uploadSnapshot.totalCount > 0 ? 88 : 0);
 
   return (
     <>
       <ReauthenticationNoticeHost bottomOffset={noticeBottomOffset} />
-      {!setupVisible ? (
+      {showUploadFeedback ? (
         <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
       ) : null}
     </>
@@ -733,7 +738,9 @@ export default function RootLayout() {
                 <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
               </MobileAppThemeScope>
             ) : (
-              <LocaleSynchronizedApp />
+              <MobileWindowInsetProvider>
+                <LocaleSynchronizedApp />
+              </MobileWindowInsetProvider>
             )}
           </SafeAreaProvider>
         </QueryClientProvider>

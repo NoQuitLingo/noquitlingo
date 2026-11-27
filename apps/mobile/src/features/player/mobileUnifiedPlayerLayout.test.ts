@@ -60,7 +60,6 @@ describe("mobile unified player layout", () => {
       "sessionControls",
     ]);
     expect(layout.headerControlRows).not.toContain("modeSwitch");
-    expect(layout.footerStatusKind).toBe("playbackOnly");
     expect(layout.footerControlRows).toEqual(["loopControls"]);
   });
 
@@ -68,7 +67,6 @@ describe("mobile unified player layout", () => {
     const layout = getMobileUnifiedPlayerLayout({ sourceType: "audiobook" });
 
     expect(layout.headerControlRows).toEqual(["sessionControls"]);
-    expect(layout.footerStatusKind).toBe("statusAndPlayback");
   });
 
   it("keeps the Study Basket sheet header and body on the Web card surface", () => {

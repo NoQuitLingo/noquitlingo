@@ -4,7 +4,6 @@ import { Text, View } from "react-native";
 import {
   DictionaryActionFooter,
   DictionaryBodySection,
-  DictionaryReadFailure,
   DictionaryExplanationSection,
   DictionaryModalHeader,
   DictionaryTabBar,
@@ -196,8 +195,6 @@ export const DictionaryWordInspectorStates = {
           onTabChange={noop}
         />
         <DictionaryBodySection
-          hasInspectorData
-          inspectorFound
           effectiveTab="LDOCE"
           selectedWord="infer"
           dictionaryTabs={dictionaryTabs}
@@ -240,12 +237,10 @@ export const DictionaryLoadingEmptyAndErrorStates = {
 
       <SurfaceCard variant="subtle" className="gap-3">
         <Text className="text-text-primary text-base font-bold">
-          Failed definition
+          No match: History fallback
         </Text>
         <DictionaryBodySection
-          hasInspectorData={false}
-          inspectorFound={false}
-          effectiveTab="LDOCE"
+          effectiveTab="HISTORY"
           selectedWord="zzfixture"
           dictionaryTabs={[]}
           history={[]}
@@ -261,8 +256,6 @@ export const DictionaryLoadingEmptyAndErrorStates = {
           Usages empty
         </Text>
         <DictionaryBodySection
-          hasInspectorData
-          inspectorFound
           effectiveTab="USAGES"
           selectedWord="infer"
           dictionaryTabs={[]}
@@ -280,7 +273,12 @@ export const DictionaryLoadingEmptyAndErrorStates = {
 export const DictionaryLookupUnavailable = {
   render: () => (
     <SurfaceCard variant="default" className="px-0 pt-4">
-      <DictionaryReadFailure onRetry={noop} />
+      <DictionaryModalHeader
+        selectedWord="infer"
+        isPlaying={false}
+        onPlayAudio={noop}
+        onRetryDictionary={noop}
+      />
     </SurfaceCard>
   ),
 };

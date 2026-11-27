@@ -1211,37 +1211,37 @@ function MobilePdfReaderLifetime({
         }}
       />
       <CollapsibleReaderChrome hidden={chrome.hidden}>
-        <header className="min-w-0 shrink-0 border-b border-border-default bg-surface-card px-3 py-2">
-          {!isNativePdfSessionActive() ? (
+        {!isNativePdfSessionActive() ? (
+          <header className="min-w-0 shrink-0 border-b border-border-default bg-surface-card px-3 py-2">
             <h1 className="min-w-0 text-sm font-bold">
               <OverflowMarquee
                 text={activeBundle?.title || t("content:pdf.readerTitle")}
                 testId="mobile-pdf-title"
               />
             </h1>
-          ) : null}
-          <p
-            data-testid="mobile-pdf-page-label"
-            className="min-h-4 text-xs font-semibold tabular-nums text-text-muted"
-          >
-            {pageCount > 0 &&
-            (reader.data.resume ||
-              hasNavigationIntent ||
-              reader.data.progressError)
-              ? t("content:pdf.pageOf", {
-                  page: formatter.formatNumber(
-                    clampPageIndex(
-                      !hasNavigationIntent && appliedResumeIndex === null
-                        ? (reader.data.resume?.pageIndex ?? pageIndex)
-                        : pageIndex,
-                      pageCount,
-                    ) + 1,
-                  ),
-                  total: formatter.formatNumber(pageCount),
-                })
-              : t("content:pdf.loading")}
-          </p>
-        </header>
+            <p
+              data-testid="mobile-pdf-page-label"
+              className="min-h-4 text-xs font-semibold tabular-nums text-text-muted"
+            >
+              {pageCount > 0 &&
+              (reader.data.resume ||
+                hasNavigationIntent ||
+                reader.data.progressError)
+                ? t("content:pdf.pageOf", {
+                    page: formatter.formatNumber(
+                      clampPageIndex(
+                        !hasNavigationIntent && appliedResumeIndex === null
+                          ? (reader.data.resume?.pageIndex ?? pageIndex)
+                          : pageIndex,
+                        pageCount,
+                      ) + 1,
+                    ),
+                    total: formatter.formatNumber(pageCount),
+                  })
+                : t("content:pdf.loading")}
+            </p>
+          </header>
+        ) : null}
 
         {loadNotice ? (
           <div

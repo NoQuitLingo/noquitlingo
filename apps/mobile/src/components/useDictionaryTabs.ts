@@ -5,10 +5,16 @@ const MAX_RETAINED_TABS = 3;
 /** Lookup-local LRU. The modal's keyed content owns the lookup/account lifetime. */
 export function useDictionaryTabs(validTabs: string[]) {
   const [state, setState] = useState(() => ({
-    active: validTabs[0],
+    selected: null as string | null,
     retained: [validTabs[0]],
   }));
-  const active = validTabs.includes(state.active) ? state.active : validTabs[0];
+  const selected =
+    state.selected && validTabs.includes(state.selected)
+      ? state.selected
+      : null;
+  // Until the learner picks a tab, follow the first available result. A late
+  // Usages response can supersede empty History without overriding a tap.
+  const active = selected ?? validTabs[0];
   const retained = useMemo(
     () =>
       [
@@ -21,17 +27,17 @@ export function useDictionaryTabs(validTabs: string[]) {
   );
   // Reconcile before children commit so removed sources cannot retain old bodies.
   if (
-    active !== state.active ||
+    selected !== state.selected ||
     retained.length !== state.retained.length ||
     retained.some((tab, index) => tab !== state.retained[index])
   ) {
-    setState({ ...state, active, retained });
+    setState({ selected, retained });
   }
   const select = useCallback(
     (tab: string) => {
       if (!validTabs.includes(tab)) return;
       setState((current) => ({
-        active: tab,
+        selected: tab,
         retained: [...current.retained.filter((key) => key !== tab), tab].slice(
           -MAX_RETAINED_TABS,
         ),

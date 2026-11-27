@@ -24,7 +24,7 @@ type MockSeekGesture = {
 
 describe("PodcastSeekBar under Jest", () => {
   it.each(["light", "dark"] as const)(
-    "uses the selected subtle track with a foreground handle in %s mode",
+    "uses a distinct track and foreground handle in %s mode",
     (theme) => {
       render(
         <MobileThemeScope theme={theme}>
@@ -45,7 +45,7 @@ describe("PodcastSeekBar under Jest", () => {
       const thumb = StyleSheet.flatten(
         screen.getByTestId("podcast-seek-bar-thumb").props.style,
       );
-      expect(track.backgroundColor).toBe(colors.surface.subtle);
+      expect(track.backgroundColor).toBe(colors.border.strong);
       expect(track.backgroundColor).not.toBe(colors.text.muted);
       expect(fill.backgroundColor).toBe(colors.action.primaryBg);
       expect(thumb.backgroundColor).toBe(colors.text.primary);

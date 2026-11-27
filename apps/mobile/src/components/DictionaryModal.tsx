@@ -49,6 +49,7 @@ import Reanimated from "react-native-reanimated";
 import { useModalSheetMotion } from "./ui/useModalSheetMotion";
 import { vocabularyApi } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
+import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -69,7 +70,9 @@ import {
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { NativeNoticeHost } from "./ui/NativeNoticeHost";
+import { dismissNativeNotice, showNativeNotice } from "./ui/nativeNotice";
 import { ReadFailureRow } from "./ui/ReadFailureRow";
+import { RetryIconButton } from "./ui/RetryIconButton";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import { useDictionaryTabs } from "./useDictionaryTabs";
@@ -131,17 +134,6 @@ const vocabularyContextStyles = createThemedStyles(({ colors }) => ({
     lineHeight: 24,
   },
 }));
-
-export function DictionaryReadFailure({ onRetry }: { onRetry: () => void }) {
-  const { t } = useI18n();
-  return (
-    <ReadFailureRow
-      message={t("dictionary:cache.readFailed")}
-      retryAccessibilityLabel={t("common:actions.retry")}
-      onRetry={onRetry}
-    />
-  );
-}
 
 const dictionaryTabStyles = StyleSheet.create({
   tabRow: {
@@ -445,6 +437,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   allowPronunciation = true,
   pronunciationText = selectedWord,
   preparationStatus,
+  onRetryDictionary,
 }: {
   selectedWord: string | null;
   isPlaying: boolean;
@@ -453,6 +446,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   allowPronunciation?: boolean;
   pronunciationText?: string | null;
   preparationStatus?: NanoPreparationStatus;
+  onRetryDictionary?: () => void;
 }) {
   const { t, formatMessage } = useI18n();
   const preparing = preparationStatus
@@ -532,6 +526,12 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
           </TouchableOpacity>
         )}
       </View>
+      {onRetryDictionary ? (
+        <RetryIconButton
+          onPress={onRetryDictionary}
+          accessibilityLabel={t("common:actions.retry")}
+        />
+      ) : null}
     </View>
   );
 });
@@ -976,8 +976,6 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 });
 
 export const DictionaryBodySection = memo(function DictionaryBodySection({
-  hasInspectorData,
-  inspectorFound,
   dictionaryState,
   effectiveTab,
   selectedWord,
@@ -994,8 +992,6 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   disclosureIdentity,
   active = true,
 }: {
-  hasInspectorData: boolean;
-  inspectorFound?: boolean;
   dictionaryState?: "ready" | "unconfigured" | "invalid" | "unavailable";
   effectiveTab: ActiveTab;
   selectedWord: string | null;
@@ -1014,7 +1010,6 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const isPhraseLookup = Boolean(selectedWord?.trim().includes(" "));
   const dictionaryUnavailable = Boolean(
     dictionaryState && dictionaryState !== "ready",
   );
@@ -1062,15 +1057,10 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
                   {tab.payload?.status !== "pending" &&
                     tab.payload?.status !== "not-found" &&
                     onRetryDictionary && (
-                      <Pressable
+                      <RetryIconButton
                         onPress={onRetryDictionary}
-                        accessibilityRole="button"
-                        style={{ padding: 12 }}
-                      >
-                        <Text style={{ color: colors.action.primaryBg }}>
-                          {t("common:actions.retry")}
-                        </Text>
-                      </Pressable>
+                        accessibilityLabel={t("common:actions.retry")}
+                      />
                     )}
                   {tab.payload?.source?.origin === "device" &&
                     tab.payload?.status !== "pending" && (
@@ -1130,40 +1120,6 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
               {t("dictionary:unavailable.description")}
             </Text>
           </View>
-        )}
-
-      {inspectorFound === false &&
-        dictionaryTabs.length === 0 &&
-        !dictionaryUnavailable &&
-        !isInspecting &&
-        !isPhraseLookup &&
-        effectiveTab !== "USAGES" &&
-        effectiveTab !== "HISTORY" && (
-          <View className="mx-4 mt-4 text-text-secondary text-center py-8">
-            <Text className="text-lg font-serif mb-2">
-              {t("dictionary:notFound.title")}
-            </Text>
-            <Text className="text-sm font-mono text-text-muted">
-              {t("dictionary:notFound.description", {
-                term: selectedWord || "",
-              })}
-            </Text>
-          </View>
-        )}
-
-      {!hasInspectorData &&
-        !dictionaryUnavailable &&
-        !isInspecting &&
-        !isPhraseLookup &&
-        effectiveTab !== "USAGES" &&
-        effectiveTab !== "HISTORY" && (
-          <Text
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            className="text-action-destructive-bg text-center text-sm py-8 font-mono mx-4"
-          >
-            {t("dictionary:notFound.loadError")}
-          </Text>
         )}
     </>
   );
@@ -1427,6 +1383,26 @@ function DictionaryModalContent({
     Boolean(visible && selectedWord && !localOnly),
   );
   const showUsagesTab = !localOnly && usages.length > 0;
+  const dictionaryReadFailed =
+    !isInspecting && inspectorData?.dictionaryState === "unavailable";
+  const reportDictionaryReadFailure = Boolean(
+    visible && selectedWord && dictionaryReadFailed,
+  );
+  useEffect(() => {
+    if (!reportDictionaryReadFailure) return;
+    const id = showNativeNotice({
+      message: message("dictionary:cache.readFailed"),
+      showIcon: false,
+    });
+    return () => dismissNativeNotice(id);
+  }, [reportDictionaryReadFailure]);
+  const showDictionaryFallback =
+    isInspecting ||
+    localOnly ||
+    (!showUsagesTab &&
+      history.length === 0 &&
+      (inspectorData?.dictionaryState === "unconfigured" ||
+        inspectorData?.dictionaryState === "invalid"));
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
   const dictionaryTabs = useMemo<DictionaryDisplayTab[]>(() => {
     return (inspectorData?.sources || [])
@@ -1467,11 +1443,18 @@ function DictionaryModalContent({
                 ),
             )
             .map((tab) => tab.key)
-        : ["source:dictionary"]),
+        : showDictionaryFallback
+          ? ["source:dictionary"]
+          : []),
       ...(showUsagesTab ? ["USAGES"] : []),
       "HISTORY",
     ],
-    [dictionaryTabs, inspectorData?.preferredSourceId, showUsagesTab],
+    [
+      dictionaryTabs,
+      inspectorData?.preferredSourceId,
+      showDictionaryFallback,
+      showUsagesTab,
+    ],
   );
   const {
     activeTab: effectiveTab,
@@ -1778,7 +1761,6 @@ function DictionaryModalContent({
     [usages],
   );
 
-  const hasInspectorData = Boolean(inspectorData);
   const explanationContent = (
     <>
       {!localOnly && (
@@ -1835,6 +1817,9 @@ function DictionaryModalContent({
             isPlaying={pronunciation.isPlaying}
             preparationStatus={pronunciation.preparationStatus}
             onPlayAudio={() => pronunciation.play()}
+            onRetryDictionary={
+              dictionaryReadFailed ? onRetryDictionary : undefined
+            }
             onPronunciationRequested={() =>
               onLookupInteraction?.({ type: "pronunciation_requested" })
             }
@@ -1887,11 +1872,6 @@ function DictionaryModalContent({
               !inspectorData?.sources?.length
             }
           />
-          {!isInspecting &&
-          inspectorData?.dictionaryState === "unavailable" &&
-          onRetryDictionary ? (
-            <DictionaryReadFailure onRetry={onRetryDictionary} />
-          ) : null}
         </View>
         <View
           testID="dictionary-tabs-flow"
@@ -1935,8 +1915,6 @@ function DictionaryModalContent({
                   disclosureIdentity={disclosureIdentity}
                   onBeforeExpose={onMeaningExposure ? beforeMeaning : undefined}
                   active={tab === effectiveTab}
-                  hasInspectorData={hasInspectorData}
-                  inspectorFound={inspectorData?.found}
                   dictionaryState={inspectorData?.dictionaryState}
                   effectiveTab={tab}
                   selectedWord={selectedWord}

@@ -2208,9 +2208,9 @@ function VisualPageReaderScreen({
             themedStyles.readerHeader,
             nativeWindFallbacks.borderBottomDefault,
             { paddingTop: insets.top + 8 },
-            // The ordinary header still overlays the stable viewport. An
-            // explicitly opened tools panel doesn't cover the page content.
-            !showReaderTools && {
+            // Comic tools overlay the existing viewport rather than resizing
+            // a page (and therefore changing fit or the scroll position).
+            (config.sourceType === "comic" || !showReaderTools) && {
               position: "absolute",
               top: 0,
               left: 0,

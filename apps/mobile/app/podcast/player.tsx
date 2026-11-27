@@ -1595,6 +1595,8 @@ function PodcastPlayerScreen() {
     Platform.OS === "ios" && !Platform.isPad && !Platform.isTV
       ? handleCollapse
       : undefined;
+  const scrollBottomInset =
+    Platform.OS === "ios" && !liveCaptions.stageVisible ? insets.bottom : 0;
 
   return (
     // Native SafeAreaView reports different insets while preloaded/offscreen.
@@ -1606,7 +1608,7 @@ function PodcastPlayerScreen() {
           surfaces.page,
           {
             paddingTop: insets.top,
-            paddingBottom: insets.bottom,
+            paddingBottom: insets.bottom - scrollBottomInset,
             paddingLeft: insets.left,
             paddingRight: insets.right,
           },
@@ -1626,6 +1628,7 @@ function PodcastPlayerScreen() {
         />
         <PodcastListenBody
           bottomAligned
+          bottomInset={scrollBottomInset}
           liveCaptionsVisible={liveCaptions.stageVisible}
           stage={
             liveCaptions.stageVisible ? (

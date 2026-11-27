@@ -66,6 +66,7 @@ import {
   type CoverArtwork,
 } from "./bookModeLayout";
 import { focusBookControl } from "./bookCoverAnchor";
+import { useMobileWindowBottomInset } from "../../../lib/mobileWindowInsets";
 
 export type BookModeOverlayProps = {
   item: SourceShelfItem;
@@ -143,6 +144,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
   const styles = useThemedStyles(overlayStyles);
   const { formatter, formatMessage, t } = useI18n();
   const insets = useSafeAreaInsets();
+  const bottomInset = useMobileWindowBottomInset();
   const dimensions = useWindowDimensions();
   const { reducedMotion, reducedTransparency } = useOverlayAccessibility();
   const identity = getBookCoverIdentity(item, activeSourceType);
@@ -155,7 +157,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
     );
   const layout = getBookModeLayout({
     width: dimensions.width - insets.left - insets.right,
-    height: dimensions.height - insets.top - insets.bottom,
+    height: dimensions.height - insets.top - bottomInset,
     fontScale: dimensions.fontScale,
   });
   const [bookRowTop, setBookRowTop] = useState<number | null>(null);
@@ -315,7 +317,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
     dimensions.height,
     dimensions.fontScale,
     insets.top,
-    insets.bottom,
+    bottomInset,
     insets.left,
     insets.right,
   ].join(":");
@@ -498,6 +500,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
           >
             <ScrollView
               scrollEnabled={!bookDragging}
+              automaticallyAdjustContentInsets={false}
               pointerEvents="box-none"
               showsVerticalScrollIndicator={false}
               onScrollBeginDrag={() => {
@@ -506,7 +509,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
               }}
               contentContainerStyle={[
                 styles.content,
-                { paddingBottom: insets.bottom + spacingTokens.lg },
+                { paddingBottom: Math.max(bottomInset, spacingTokens.sm) },
               ]}
             >
               <Pressable
@@ -548,6 +551,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
                 accessible={false}
                 pointerEvents="box-none"
                 style={styles.bookRow}
+                testID="book-mode-cover-row"
                 onLayout={(event) => setBookRowTop(event.nativeEvent.layout.y)}
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"

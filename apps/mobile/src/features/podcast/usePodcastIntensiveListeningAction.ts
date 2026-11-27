@@ -259,6 +259,7 @@ export function usePodcastIntensiveListeningAction({
                   : job?.error_code === "podcast.transcription.retry.later"
                     ? { message: describeMessage("errors:service.message") }
                     : getPodcastTranscriptionFailureNotice(job)),
+                showIcon: false,
                 tone: "warning",
                 dedupeKey: `podcast-transcription-failed:${episodeId}:${job?.id || "current"}`,
               });

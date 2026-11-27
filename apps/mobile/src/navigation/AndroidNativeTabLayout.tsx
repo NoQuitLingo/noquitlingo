@@ -11,11 +11,6 @@ export default function AndroidNativeTabLayout() {
   const { colors } = useMobileTheme();
   const setupVisible = useIsHomeSetupVisible();
   const uploads = useMobileContentUploadSnapshot();
-  const libraryLabel = uploads.isActive
-    ? t("sources:uploads.mobile.tabUploading")
-    : uploads.failedCount > 0
-      ? t("sources:uploads.mobile.tabAttention")
-      : t("navigation:tabs.library");
 
   return (
     <NativeTabs
@@ -51,11 +46,7 @@ export default function AndroidNativeTabLayout() {
           {t("navigation:tabs.home")}
         </NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger
-        name="library"
-        testID="mobile-tab-library"
-        accessibilityLabel={libraryLabel}
-      >
+      <NativeTabs.Trigger name="library" testID="mobile-tab-library">
         <NativeTabs.Trigger.Icon md="menu_book" />
         {uploads.failedCount > 0 ? (
           <NativeTabs.Trigger.Badge>!</NativeTabs.Trigger.Badge>

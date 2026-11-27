@@ -201,6 +201,9 @@ function MobileUploadQueueRing({
     );
   }
 
+  // A revoked picker grant needs an action, not a progress animation.
+  if (phase === "reselect") return null;
+
   if (transferProgress === null) {
     return (
       <View style={themedStyles.queueRingShell}>
@@ -395,14 +398,13 @@ export function MobileContentUploadProgressCard({
         </View>
         {displayItem.phase === "reselect" && onReselect ? (
           <Pressable
+            accessibilityLabel={t("sources:uploads.actions.reselect")}
             accessibilityRole="button"
+            hitSlop={4}
             onPress={() => onReselect(displayItem.id)}
-            style={themedStyles.action}
+            style={themedStyles.iconAction}
           >
-            <FileUp color={colors.text.primary} size={14} />
-            <Text style={themedStyles.actionText}>
-              {t("sources:uploads.actions.reselect")}
-            </Text>
+            <FileUp color={colors.text.primary} size={18} />
           </Pressable>
         ) : null}
         {!isReading && displayItem.phase === "uploading" && onPause ? (
@@ -644,6 +646,16 @@ const styles = createThemedStyles(
       justifyContent: "center",
       minHeight: 40,
       paddingHorizontal: 11,
+    },
+    iconAction: {
+      alignItems: "center",
+      backgroundColor: colors.surface.card,
+      borderColor: colors.border.default,
+      borderRadius: 999,
+      borderWidth: 1,
+      height: 44,
+      justifyContent: "center",
+      width: 44,
     },
     replacementAction: {
       alignSelf: "flex-end",

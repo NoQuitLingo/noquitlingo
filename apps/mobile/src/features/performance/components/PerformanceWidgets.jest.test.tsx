@@ -243,6 +243,7 @@ describe("PerformanceWidgets", () => {
       height: "33.33333333333333%",
     });
     expect(screen.getByTestId("daily-trend-segment-stack")).toHaveStyle({
+      maxWidth: 32,
       justifyContent: "flex-end",
     });
   });

@@ -119,6 +119,25 @@ jest.mock("@lumoralingo/shared/current-activity", () => ({
     sentenceBookmarked: jest.fn(),
   },
 }));
+jest.mock("../settings/ExpoSettingsControls", () => {
+  const { Switch } = jest.requireActual("react-native");
+  return {
+    ExpoSettingsSwitch: ({
+      disabled,
+      label,
+      ...props
+    }: React.ComponentProps<
+      typeof import("../settings/ExpoSettingsControls").ExpoSettingsSwitch
+    >) => (
+      <Switch
+        accessibilityLabel={label}
+        accessibilityState={{ checked: props.value, disabled }}
+        disabled={disabled}
+        {...props}
+      />
+    ),
+  };
+});
 jest.mock("./useUnifiedPlayerContent", () => ({
   useUnifiedPlayerContent: () => mockContent,
 }));
@@ -384,6 +403,40 @@ it("keeps audiobook playback and transcription available without a line-selectio
   expect(screen.queryByText("Select a transcript line to focus.")).toBeNull();
 });
 
+it("leaves the active audiobook line in the transcript instead of repeating it near playback", async () => {
+  mockParams.sourceType = "audiobook";
+  Object.assign(mockContent, { normalizedSourceType: "audiobook" });
+  const player = await renderPlayer();
+  await player.tick(3);
+  expect(screen.getByTestId("intensive-transcript")).toBeVisible();
+  expect(screen.queryByText(/^now playing$/i)).toBeNull();
+});
+
+it("toggles replay and final context without removing the count choices", async () => {
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  const replay = () => screen.getByLabelText("Replay after Mark");
+  const reveal = () => screen.getByLabelText("Reveal context on final replay");
+
+  fireEvent(replay(), "valueChange", false);
+  expect(replay().props.value).toBe(false);
+  expect(reveal()).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Replay 5 total plays" }),
+  ).toBeVisible();
+
+  fireEvent(replay(), "valueChange", true);
+  expect(reveal()).toBeEnabled();
+  expect(
+    screen.getByRole("button", {
+      name: "Replay 2 total plays",
+      selected: true,
+    }),
+  ).toBeVisible();
+  fireEvent(reveal(), "valueChange", false);
+  expect(reveal().props.value).toBe(false);
+});
+
 it("aligns from the offset control and keeps large automatic offsets adjustable", async () => {
   let finish!: (value: PodcastAlignmentResponse) => void;
   const post = jest.spyOn(podcastApi, "alignTranscript").mockImplementation(
@@ -401,12 +454,6 @@ it("aligns from the offset control and keeps large automatic offsets adjustable"
   ]) {
     expect(screen.queryByText(description)).toBeNull();
   }
-  expect(
-    screen.getByRole("switch", { name: "Replay after Mark" }),
-  ).toBeVisible();
-  expect(
-    screen.getByRole("switch", { name: "Reveal context on final replay" }),
-  ).toBeVisible();
   await act(async () => {
     fireEvent.press(screen.getByRole("button", { name: "Align subtitles" }));
   });

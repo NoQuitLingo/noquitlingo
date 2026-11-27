@@ -114,6 +114,27 @@ function snapshot(
 const noop = () => undefined;
 
 describe("MobileContentUploadProgressBubble", () => {
+  it("offers an icon-only picker without a progress animation when a file must be reselected", () => {
+    const onReselect = jest.fn();
+    render(
+      <MobileContentUploadProgressCard
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onReselect={onReselect}
+        onRetry={noop}
+        snapshot={snapshot([item("book", "Book.epub", "reselect")])}
+      />,
+    );
+    expect(
+      screen.queryByTestId("mobile-content-upload-indeterminate", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
+    expect(screen.queryByText("Select files")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Select files" }));
+    expect(onReselect).toHaveBeenCalledWith("book");
+  });
+
   it("shows the current filename and preparation phase with one visible batch position", () => {
     render(
       <MobileContentUploadProgressCard

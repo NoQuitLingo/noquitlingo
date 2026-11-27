@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   BookOpen,
+  Check,
   CheckCircle,
   ChevronDown,
   Settings,
@@ -1537,20 +1538,24 @@ export default function UnifiedArticleListMobile({
               );
               return (
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    selected: isSelected,
+                    disabled: isUnavailable,
+                  }}
                   disabled={isUnavailable}
                   style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
                     padding: 16,
                     borderRadius: 12,
                     marginBottom: 8,
                     borderWidth: 1,
-                    borderColor: isSelected
-                      ? colors.action.primaryBg
-                      : colors.border.subtle,
-                    backgroundColor: isSelected
-                      ? rgbaToken(colors.action.primaryBgRgb, 0.1)
-                      : isUnavailable
-                        ? rgbaToken(colors.action.primaryBgRgb, 0.03)
-                        : "transparent",
+                    borderColor: colors.border.subtle,
+                    backgroundColor: isUnavailable
+                      ? rgbaToken(colors.action.primaryBgRgb, 0.03)
+                      : "transparent",
                     opacity: isUnavailable ? 0.65 : 1,
                   }}
                   onPress={() => {
@@ -1559,34 +1564,41 @@ export default function UnifiedArticleListMobile({
                     setIsBookModalVisible(false);
                   }}
                 >
-                  <Text
-                    style={{
-                      fontSize: 18,
-                      fontFamily: "serif",
-                      fontWeight: "bold",
-                      color: isUnavailable
-                        ? colors.text.muted
-                        : isSelected
-                          ? colors.action.primaryBg
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text
+                      style={{
+                        fontSize: 18,
+                        fontFamily: "serif",
+                        fontWeight: "bold",
+                        color: isUnavailable
+                          ? colors.text.muted
                           : colors.text.primary,
-                    }}
-                  >
-                    {item.title}
-                  </Text>
-                  <Text
-                    style={{
-                      color: colors.text.muted,
-                      fontSize: 12,
-                      marginTop: 4,
-                    }}
-                  >
-                    {getMobileBookArticleCountLabel(
-                      item,
-                      articleCountsByBookKey,
-                      metricType,
-                      localization,
-                    )}
-                  </Text>
+                      }}
+                    >
+                      {item.title}
+                    </Text>
+                    <Text
+                      style={{
+                        color: colors.text.muted,
+                        fontSize: 12,
+                        marginTop: 4,
+                      }}
+                    >
+                      {getMobileBookArticleCountLabel(
+                        item,
+                        articleCountsByBookKey,
+                        metricType,
+                        localization,
+                      )}
+                    </Text>
+                  </View>
+                  {isSelected ? (
+                    <Check
+                      size={20}
+                      color={colors.action.primaryBg}
+                      accessible={false}
+                    />
+                  ) : null}
                 </TouchableOpacity>
               );
             }}

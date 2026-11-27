@@ -20,5 +20,8 @@ export function getPodcastTranscriptionFailureNotice(
       showIcon: false,
     };
   }
-  return feedback;
+  if (feedback.title.id === "errors:transcription.notStartedTitle") {
+    return { message: feedback.title, showIcon: false };
+  }
+  return { ...feedback, showIcon: false };
 }

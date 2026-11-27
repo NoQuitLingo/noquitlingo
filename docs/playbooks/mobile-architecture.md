@@ -156,9 +156,12 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   field followed by Add (where supported) and Refresh on the same 16-point
   content rail as Podcast, optional collection chips, and aligned two-column
   cover shelves. Item counts belong only in collection chips; do not add a
-  separate total/summary row or a loading placeholder for that removed label. Cold Books, Audiobooks, and Comics loads use
-  the same cover-card skeleton geometry, and switching a retained pane must not
-  replace it with a category-specific placeholder. Books and Audiobooks use the
+  separate total/summary row or a loading placeholder for that removed label. Cold Books and Audiobooks loads use
+  the same cover-card skeleton geometry. Comics uses one neutral busy indicator
+  before the first shelf result, without implying an item count. Comic cards are
+  virtualized by item identity so inserting an upload does not remount neighboring
+  covers when they move to a different row. Switching a retained pane must not
+  replace admitted content with placeholders. Books and Audiobooks use the
   same icon-plus-`Add` action. Toolbar actions match Podcast's neutral, shadow-free
   36-point controls with 14-point icons and 4-point hit slop (44-point touch
   targets). Search uses the same 36-point height, neutral fill, pill border, and
@@ -354,13 +357,17 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   separate headphones/title tile. Key cover readiness by item/artwork identity
   so late callbacks cannot reveal a replacement cover. Temporary RSS previews
   remain direct, short-lived capabilities. Add opens a compact bottom-sheet
-  chooser with RSS, Add file (when supported), and Cancel, leaving Library
-  visible. RSS URL entry stays compact; expand the same sheet only after a feed
+  chooser with RSS, Add file (when supported), and a Cancel icon in the header,
+  leaving Library visible. RSS URL entry stays compact; expand the same sheet only after a feed
   preview is available. This input-heavy flow uses a transparent RN Modal with
   one keyboard-avoidance owner (`KeyboardAvoidingView` padding on both platforms),
   rather than hosting RN TextInput inside Expo UI's native sheet. Use an explicit
   edge-to-edge modal so keyboard screen coordinates and the avoidance root agree;
   do not rely on Android `adjustResize` alone to lift this transparent modal.
+  Full-window modals above the Library tab (the audiobook chooser and book mode
+  chooser) use the root window bottom inset. The nearest iOS native tab inset
+  can include the bar even inside an over-full-screen modal, adding an empty
+  footer below the actions. Keep the system gesture area, not the hidden bar.
   Cap the sheet against the modal's available height so the keyboard shrinks the scroll region instead of
   pushing a fixed-height form above the viewport. Back dismisses the keyboard
   and returns to the compact chooser. Keep choices scrollable on small screens or large text, the

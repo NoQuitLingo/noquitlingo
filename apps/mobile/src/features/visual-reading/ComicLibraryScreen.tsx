@@ -6,7 +6,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { authFetch, authService } from "@lumoralingo/api";
@@ -29,7 +30,6 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { BookCoverAnimationProvider } from "../../components/library/BookCoverAnimation";
 import { LibraryCategoryNav } from "../../components/library/LibraryCategoryNav";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
-import { MobileLibraryGridSkeleton } from "../../components/library/MobileLibraryGridSkeleton";
 import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
 import { StyledPressable } from "../../components/ui/StyledPressable";
@@ -391,11 +391,44 @@ function ComicLibraryContent({
         }).message
       : null;
 
+  const renderComicCard = useCallback(
+    ({ item }: { item: ComicCatalogItemWithProgress }) => {
+      const sourceId = getComicItemSourceId(item);
+      return (
+        <ComicLibraryCard
+          item={item}
+          imageAuthToken={imageAuthToken}
+          ocrJob={sourceId ? ocrJobs[sourceId] : null}
+          isStartingOcrJob={
+            sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
+          }
+          onOpen={openComic}
+          onStartOcrJob={startOcrJob}
+          onRemove={requestRemoval}
+        />
+      );
+    },
+    [
+      imageAuthToken,
+      ocrJobs,
+      openComic,
+      requestRemoval,
+      startingOcrSourceIds,
+      startOcrJob,
+    ],
+  );
+
   const content = (
     <>
-      <FlatList
+      {/* FlatList combines both item keys into a row key; an insertion can
+          unmount every following cover. LegendList retains the item keys. */}
+      <LegendList
         data={visibleItems}
         numColumns={2}
+        recycleItems={false}
+        estimatedItemSize={300}
+        extraData={renderComicCard}
+        maintainVisibleContentPosition={false}
         keyExtractor={(item, index) => getComicItemId(item) || `comic-${index}`}
         keyboardShouldPersistTaps="handled"
         refreshing={manualRefresh.refreshing}
@@ -438,27 +471,17 @@ function ComicLibraryContent({
             />
           </View>
         }
-        renderItem={({ item }) => {
-          const sourceId = getComicItemSourceId(item);
-          return (
-            <ComicLibraryCard
-              item={item}
-              imageAuthToken={imageAuthToken}
-              ocrJob={sourceId ? ocrJobs[sourceId] : null}
-              isStartingOcrJob={
-                sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
-              }
-              onOpen={openComic}
-              onStartOcrJob={startOcrJob}
-              onRemove={requestRemoval}
-            />
-          );
-        }}
+        renderItem={renderComicCard}
         ListEmptyComponent={
           initialLoading ? (
-            <MobileLibraryGridSkeleton
-              label={t("content:comic.loadingLocal")}
-            />
+            <View style={styles.loadingState}>
+              <ActivityIndicator
+                testID="comic-library-loading"
+                accessibilityRole="progressbar"
+                accessibilityLabel={t("content:comic.loadingLocal")}
+                color={colors.text.muted}
+              />
+            </View>
           ) : failureMessage ? (
             <View style={styles.stateCard}>
               <Text accessibilityRole="header" style={styles.stateTitle}>
@@ -538,8 +561,8 @@ function ComicLibraryContent({
 
 const comicLibraryStyles = createThemedStyles(({ colors }) => ({
   gridRow: {
-    gap: 13,
-    marginBottom: 18,
+    columnGap: 13,
+    rowGap: 18,
   },
   listContent: {
     flexGrow: 1,
@@ -547,6 +570,7 @@ const comicLibraryStyles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 16,
     paddingTop: 16,
   },
+  loadingState: { alignItems: "center", paddingVertical: 32 },
   page: {
     backgroundColor: colors.surface.canvas,
     flex: 1,

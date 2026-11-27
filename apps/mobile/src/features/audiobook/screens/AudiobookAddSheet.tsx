@@ -11,7 +11,6 @@ import {
   View,
 } from "react-native";
 import { CachedCoverImage as Image } from "../../../components/CachedCoverImage";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BookOpen,
   Eye,
@@ -99,8 +98,6 @@ export function AudiobookAddSheet({
   const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(addSheetStyles);
-  const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, 12);
   const [step, setStep] = useState<"methods" | "rss">("methods");
   const [feedUrl, setFeedUrl] = useState("");
   const [preview, setPreview] = useState<AudiobookFeedPreview | null>(null);
@@ -258,68 +255,51 @@ export function AudiobookAddSheet({
               {title}
             </Text>
           </View>
-          {step === "rss" ? (
-            <StyledPressable
-              accessibilityLabel={t("common:actions.close")}
-              accessibilityRole="button"
-              disabled={Boolean(operation)}
-              onPress={close}
-              style={({ pressed }) => [
-                styles.headerButton,
-                pressed ? styles.pressed : null,
-              ]}
-            >
-              <X color={colors.text.primary} size={21} />
-            </StyledPressable>
-          ) : null}
+          <StyledPressable
+            accessibilityLabel={t(
+              step === "rss" ? "common:actions.close" : "common:actions.cancel",
+            )}
+            accessibilityRole="button"
+            disabled={Boolean(operation)}
+            onPress={close}
+            style={({ pressed }) => [
+              styles.headerButton,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <X color={colors.text.primary} size={21} />
+          </StyledPressable>
         </View>
 
         {step === "methods" ? (
-          <>
-            <ScrollView style={styles.methods} testID="audiobook-add-methods">
+          <ScrollView
+            automaticallyAdjustContentInsets={false}
+            style={styles.methods}
+            testID="audiobook-add-methods"
+          >
+            <AddMethod
+              icon={Rss}
+              title={t("content:audiobook.rss.subscribe")}
+              description={t("content:audiobook.rss.description")}
+              onPress={() => setStep("rss")}
+            />
+            {onAddFile ? (
               <AddMethod
-                icon={Rss}
-                title={t("content:audiobook.rss.subscribe")}
-                description={t("content:audiobook.rss.description")}
-                onPress={() => setStep("rss")}
+                separated
+                icon={FileUp}
+                title={t("content:audiobook.addFile")}
+                description={t("sources:uploads.selection.audiobookFormats")}
+                onPress={openFilePicker}
               />
-              {onAddFile ? (
-                <AddMethod
-                  separated
-                  icon={FileUp}
-                  title={t("content:audiobook.addFile")}
-                  description={t("sources:uploads.selection.audiobookFormats")}
-                  onPress={openFilePicker}
-                />
-              ) : null}
-            </ScrollView>
-            <View
-              style={[styles.chooserFooter, { paddingBottom: bottomPadding }]}
-            >
-              <StyledPressable
-                accessibilityRole="button"
-                onPress={close}
-                style={({ pressed }) => [
-                  styles.cancelButton,
-                  pressed ? styles.cancelPressed : null,
-                ]}
-              >
-                <Text style={styles.cancelText}>
-                  {t("common:actions.cancel")}
-                </Text>
-              </StyledPressable>
-            </View>
-          </>
+            ) : null}
+          </ScrollView>
         ) : (
           <ScrollView
             style={styles.rssScroll}
             testID="audiobook-rss-scroll"
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.rssContent,
-              { paddingBottom: bottomPadding + 8 },
-            ]}
+            contentContainerStyle={styles.rssContent}
           >
             <Text style={styles.label}>
               {t("content:audiobook.rss.urlLabel")}
@@ -447,27 +427,6 @@ export function AudiobookAddSheet({
 }
 
 const addSheetStyles = createThemedStyles(({ colors }) => ({
-  cancelButton: {
-    alignItems: "center",
-    backgroundColor: colors.surface.raised,
-    borderColor: colors.border.default,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: "center",
-    minHeight: 44,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  cancelPressed: { backgroundColor: colors.surface.raisedHover },
-  cancelText: {
-    color: colors.text.primary,
-    fontSize: 14,
-    fontWeight: "500",
-  },
-  chooserFooter: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-  },
   chooserHeader: {
     borderBottomWidth: 0,
     minHeight: 56,

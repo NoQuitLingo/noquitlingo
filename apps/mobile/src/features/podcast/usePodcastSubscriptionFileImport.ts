@@ -224,6 +224,7 @@ export function usePodcastSubscriptionFileImport({
             { count, formattedCount: formatter.formatNumber(count) },
           ),
           tone: addedSubscriptions ? "success" : "info",
+          showIcon: addedSubscriptions,
         });
       }
 

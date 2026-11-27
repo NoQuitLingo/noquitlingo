@@ -13,6 +13,7 @@ import Animated, { type AnimatedProps } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { ChevronDown, SkipBack, SkipForward } from "lucide-react-native";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { spacingTokens } from "../../styles/tokens";
 import {
   useMobileTheme,
   createThemedStyles,
@@ -223,6 +224,7 @@ export function PodcastListenBody({
   liveCaptionsVisible = false,
   wideActions = false,
   bottomAligned = false,
+  bottomInset = 0,
 }: {
   stage: ReactNode;
   actions: ReactNode;
@@ -231,11 +233,15 @@ export function PodcastListenBody({
   liveCaptionsVisible?: boolean;
   wideActions?: boolean;
   bottomAligned?: boolean;
+  /** Keep controls above the safe area without clipping their shadow there. */
+  bottomInset?: number;
 }) {
   const s = useThemedStyles(styles);
+  const isBottomAligned = bottomAligned && !liveCaptionsVisible;
   const content = (
     <>
       {stage}
+      {isBottomAligned ? <View style={s.stageSpacing} /> : null}
       <View
         className={wideActions ? "self-stretch mb-6" : "w-full mb-6"}
         style={wideActions ? s.wideActions : undefined}
@@ -258,12 +264,16 @@ export function PodcastListenBody({
       <PodcastPlaybackTransport>{transport}</PodcastPlaybackTransport>
     </>
   );
-  if (bottomAligned && !liveCaptionsVisible) {
+  if (isBottomAligned) {
     return (
       <ScrollView
         testID="normal-player-body"
         style={s.bodyScroll}
-        contentContainerStyle={s.bottomAlignedBody}
+        contentContainerStyle={[
+          s.bottomAlignedBody,
+          { paddingBottom: spacingTokens.md + bottomInset },
+        ]}
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
       >
         {content}
@@ -295,8 +305,10 @@ const styles = createThemedStyles(() => ({
     alignItems: "center",
     justifyContent: "flex-end",
     paddingHorizontal: 32,
-    paddingVertical: 12,
+    paddingTop: spacingTokens.md,
   },
+  // Use only free space so the lift cannot add scrolling on a short screen.
+  stageSpacing: { flexBasis: 0, flexGrow: 1, maxHeight: spacingTokens.xxl },
   actionRow: { flexDirection: "row", gap: 6, paddingLeft: 1, paddingRight: 1 },
   actionScroller: { width: "100%", overflow: "hidden" },
   // The audiobook controls may use more width than the artwork/seek rail.

@@ -413,6 +413,7 @@ describe("usePodcastIntensiveListeningAction", () => {
       await waitFor(() =>
         expect(mocks.showNativeNotice).toHaveBeenCalledWith({
           message: { id: notice },
+          showIcon: false,
           tone: "warning",
           dedupeKey: "podcast-transcription-failed:42:publisher-42",
         }),

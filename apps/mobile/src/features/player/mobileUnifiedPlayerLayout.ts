@@ -41,7 +41,6 @@ export function getMobileUnifiedPlayerLayout({
   footerControlRows: MobileUnifiedPlayerToolSection[];
   inlineToolSections: MobileUnifiedPlayerToolSection[];
   modalToolSections: MobileUnifiedPlayerToolSection[];
-  footerStatusKind: "statusAndPlayback" | "playbackOnly";
   showsHeaderModeBadge: boolean;
 } {
   return {
@@ -53,8 +52,6 @@ export function getMobileUnifiedPlayerLayout({
     footerControlRows: sourceType === "podcast" ? ["loopControls"] : [],
     inlineToolSections: [],
     modalToolSections: [],
-    footerStatusKind:
-      sourceType === "podcast" ? "playbackOnly" : "statusAndPlayback",
     showsHeaderModeBadge: false,
   };
 }

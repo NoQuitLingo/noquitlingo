@@ -460,7 +460,9 @@ single-file destinations without first copying a potentially 2 GiB source into
 app cache. Its native destination sheet uses the shared selection policy.
 Mobile has **Add file**, but no folder selector.
 The persistent bubble shows byte progress and pause/resume/cancel/reselect
-controls above tab/player chrome. The Library tab remains stable while work is
+controls above authenticated tab/player chrome, never on authentication screens.
+When a file grant needs reselection, show an accessible file-picker icon and no
+progress animation. The Library tab keeps its navigation label while work is
 active and shows attention only for unresolved failures. Do not turn each chunk
 or poll update into a toast.
 

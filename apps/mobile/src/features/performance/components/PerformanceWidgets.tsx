@@ -527,6 +527,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
   const maxTotal = Math.max(...sortedData.map((d) => Number(d.total || 0)), 1);
   const barGap = 3;
   const minBarWidth = 8;
+  const maxBarWidth = 32;
   const chartHorizontalInset =
     DAILY_TREND_SIDE_PADDING_PX * 2 + DAILY_TREND_END_PADDING_PX;
   // Native flex fills short ranges and keeps long ranges scrollable without
@@ -648,6 +649,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
                       testID="daily-trend-segment-stack"
                       style={{
                         width: "100%",
+                        maxWidth: maxBarWidth,
                         overflow: "hidden",
                         borderTopLeftRadius: 2,
                         borderTopRightRadius: 2,
