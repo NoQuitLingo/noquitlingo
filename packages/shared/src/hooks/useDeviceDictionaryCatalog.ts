@@ -164,7 +164,9 @@ export function useDeviceDictionaryCatalog(port?: LocalDictionaryPort) {
           }
           if (current.retired) return false;
           onComplete?.(
-            result?.operation?.requestId === current.job ? result : next,
+            result && result.operation?.requestId === current.job
+              ? result
+              : next,
           );
           return true;
         } catch (error) {

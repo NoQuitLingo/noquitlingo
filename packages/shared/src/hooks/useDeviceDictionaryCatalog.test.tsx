@@ -64,6 +64,22 @@ describe("device dictionary settings view model", () => {
     });
     expect(model().data.catalog).toEqual(catalog);
   });
+  it("passes the refreshed catalog to completion when a mutation returns null", async () => {
+    const model = await mount({
+      subscribe: () => () => undefined,
+      request: async ({ operation }) => ({
+        status: "ok",
+        data: operation === "catalog" ? catalog : null,
+      }),
+    });
+    const onComplete = vi.fn();
+    await act(async () => {
+      expect(
+        await model().actions.perform({ operation: "retire" }, onComplete),
+      ).toBe(true);
+    });
+    expect(onComplete).toHaveBeenCalledWith(catalog);
+  });
   it("addresses cancellation to its owned operation and exposes controlled failure codes", async () => {
     let resolve!: (r: LocalDictionaryResponse) => void;
     const request = vi.fn(
