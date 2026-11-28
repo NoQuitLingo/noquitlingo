@@ -22,6 +22,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import {
   authFetch,
+  authService,
   feedbackApi,
   userSettingsApi,
   type DictionaryRuntimeState,
@@ -1347,6 +1348,7 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.uiLocalePreference = "system";
     storeMockState.settings.explanationLocale = "en-US";
     storeMockState.settings.backendOverrideEnabled = false;
+    storeMockState.settings.backendBaseUrl = "";
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastClipShakeEnabled = true;
@@ -2513,30 +2515,55 @@ describe("SettingsScreen saved accounts", () => {
     expect(storeMockState.settings.contextualLookupMaxTurns).toBe(4);
   });
 
-  it("shows the server address example without a redundant Server heading", async () => {
-    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
-      version: 1,
-      activeAccountId: null,
-      migratedLegacy: true,
-      accounts: [],
-      tokensByAccountId: {},
-    });
-
+  it("shows the switched account's server instead of the saved sign-in override", async () => {
+    const firstServer = "https://first.example.com";
+    const secondServer = "https://second.example.com:8443";
+    const runtimeServer = vi
+      .spyOn(authService, "getBaseUrl")
+      .mockReturnValue(firstServer);
     storeMockState.settings.backendOverrideEnabled = true;
-    renderWithProviders(<BackendSettingsScreen />);
+    storeMockState.settings.backendBaseUrl = firstServer;
+    const registry = {
+      version: 1,
+      migratedLegacy: true,
+      accounts: [
+        { id: "a", email: "a@example.com", backendBaseUrl: firstServer },
+        { id: "b", email: "b@example.com", backendBaseUrl: secondServer },
+      ],
+      tokensByAccountId: {},
+    };
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      ...registry,
+      activeAccountId: "a",
+    });
+    settingsMocks.cache!.setScope(createCacheScope(firstServer, "a"));
+    const view = renderWithProviders(<SettingsScreen />);
     await waitFor(() => {
       expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
     });
-    expect(screen.getAllByText("Server Connection")).toHaveLength(1);
-    expect(screen.queryByText("Server")).toBeNull();
+
+    await act(async () => {
+      runtimeServer.mockReturnValue(secondServer);
+      settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+        ...registry,
+        activeAccountId: "b",
+      });
+      settingsMocks.cache!.setScope(createCacheScope(secondServer, "b"));
+    });
     expect(
-      screen.getByRole("switch", { name: "Use a Custom Server" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Example: https://your-domain.com, do not add /api at the end.",
+      within(screen.getByTestId("settings-category-backend")).getByText(
+        secondServer,
       ),
     ).toBeTruthy();
+
+    await view.rerender(<BackendSettingsScreen />);
+    expect(screen.getByText("Server Connection")).toBeTruthy();
+    expect(screen.getByText("Server Address")).toBeTruthy();
+    expect(screen.getByText(secondServer)).toBeTruthy();
+    expect(screen.queryByDisplayValue(firstServer)).toBeNull();
+    expect(
+      screen.queryByRole("switch", { name: "Use a Custom Server" }),
+    ).toBeNull();
   });
 
   it("shows a current podcast speed that is outside the presets", async () => {

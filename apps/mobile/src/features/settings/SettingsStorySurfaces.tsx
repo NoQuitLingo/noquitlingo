@@ -3,9 +3,7 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { getServerHostLabel } from "@lumoralingo/shared";
@@ -31,6 +29,8 @@ import {
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
+import { AccountServerAddress } from "./AccountServerAddress";
+import { ExpoSettingsSwitch } from "./ExpoSettingsControls";
 import { PodcastPlaybackCacheSummary } from "./PodcastPlaybackCacheSummary";
 
 type IconComponent = ComponentType<{ size?: number; color?: string }>;
@@ -210,44 +210,17 @@ export function SettingsAccountsSurface({
 }
 
 export function SettingsServerConnectionSurface({
-  enabled = true,
-  backendBaseUrl = "https://api.lumoralingo.local",
+  backendBaseUrl,
 }: {
-  enabled?: boolean;
-  backendBaseUrl?: string;
+  backendBaseUrl: string;
 }) {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   return (
-    <SettingsFrame title={t("settings:story.connection")}>
-      <SettingsSection title={t("settings:server.title")}>
-        <SettingsRow
-          icon={Cloud}
-          label={t("settings:server.customToggle")}
-          switchValue={enabled}
-        />
-        {enabled ? (
-          <View className="p-4 gap-3">
-            <View>
-              <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                {t("settings:server.address")}
-              </Text>
-              <TextInput
-                editable={false}
-                value={backendBaseUrl}
-                className="rounded-xl p-3 text-text-primary"
-                style={themedStyles.textInputShell}
-                placeholder={t("settings:server.addressPlaceholder")}
-                placeholderTextColor={colors.text.muted}
-              />
-              <Text className="text-text-muted text-xs mt-2">
-                {t("settings:server.addressExample")}
-              </Text>
-            </View>
-          </View>
-        ) : null}
-      </SettingsSection>
+    <SettingsFrame title={t("settings:server.title")}>
+      <View style={themedStyles.sectionShell}>
+        <AccountServerAddress address={backendBaseUrl} />
+      </View>
     </SettingsFrame>
   );
 }
@@ -504,14 +477,11 @@ function SettingsRow({
         <Text className="text-text-primary ml-3 font-medium">{label}</Text>
       </View>
       {typeof switchValue === "boolean" ? (
-        <Switch
-          trackColor={{
-            false: colors.border.default,
-            true: colors.text.primary,
-          }}
-          thumbColor={switchValue ? colors.text.inverse : colors.surface.raised}
-          value={switchValue}
+        <ExpoSettingsSwitch
           disabled
+          label={label}
+          onValueChange={() => {}}
+          value={switchValue}
         />
       ) : (
         <View className="flex-row items-center">
@@ -612,11 +582,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.6),
     borderRadius: 12,
     marginBottom: 6,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-  },
-  textInputShell: {
-    backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.8),
     borderWidth: 1,
     borderColor: colors.border.subtle,
   },

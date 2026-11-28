@@ -83,4 +83,6 @@ appId: com.lumoralingo.practice
       id: "settings-screen-backend"
     timeout: 30000
 - assertVisible:
-    text: "Use a Custom Server"
+    text: "Server Address"
+- assertVisible:
+    text: "https?://.+"

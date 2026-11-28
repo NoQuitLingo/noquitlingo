@@ -102,6 +102,7 @@ const settingsMocks = vi.hoisted(() => ({
     unclearMarkRevealContextOnFinalReplay: false,
     focusListeningTranscriptRevealOnDemand: false,
     backendOverrideEnabled: false,
+    backendBaseUrl: "",
     transcriptionRemoteUrl: "",
     enabledDictionarySourceIds: undefined as string[] | undefined,
     contextualLookupMaxTurns: 10,
@@ -427,6 +428,7 @@ describe("SettingsPage Storybook opener", () => {
       unclearMarkRevealContextOnFinalReplay: false,
       focusListeningTranscriptRevealOnDemand: false,
       backendOverrideEnabled: false,
+      backendBaseUrl: "",
       transcriptionRemoteUrl: "",
       enabledDictionarySourceIds: undefined,
       contextualLookupMaxTurns: 10,
@@ -693,7 +695,7 @@ describe("SettingsPage Storybook opener", () => {
     ).not.toBeInTheDocument();
 
     const system = sectionNamed("System");
-    expect(system.getByText("Use a Custom Server")).toBeInTheDocument();
+    expect(system.getByText("Server Address")).toBeInTheDocument();
     expect(system.getByText("Design System")).toBeInTheDocument();
     expect(
       screen.queryByText("Realtime Caption Provider"),
@@ -1336,6 +1338,8 @@ describe("SettingsPage Storybook opener", () => {
 
   it("exports a Desktop Local-Only backup without media bodies", async () => {
     const user = userEvent.setup();
+    settingsMocks.globalSettings.backendOverrideEnabled = true;
+    settingsMocks.globalSettings.backendBaseUrl = "https://remote.example.com";
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",
       appVersion: "1.2.3",
@@ -1357,6 +1361,9 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(await screen.findByText("Local Backup")).toBeInTheDocument();
+    expect(
+      sectionNamed("System").getByText("http://127.0.0.1:8000"),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/Media files are not included in this JSON backup/i),
     ).toBeInTheDocument();
@@ -1628,6 +1635,29 @@ describe("SettingsPage Storybook opener", () => {
       screen.queryByRole("button", { name: /Preferences/i }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Active Dictionaries")).not.toBeInTheDocument();
+  });
+
+  it("shows the active server instead of the saved sign-in override on mobile web", async () => {
+    const user = userEvent.setup();
+    const activeServer = "https://active.example.com:8443";
+    setSettingsViewport(true);
+    settingsMocks.globalSettings.backendOverrideEnabled = true;
+    settingsMocks.globalSettings.backendBaseUrl =
+      "https://previous.example.com";
+    settingsMocks.getAuthBaseUrl.mockReturnValue(activeServer);
+
+    renderSettingsPage();
+    const connection = await screen.findByRole("button", {
+      name: /Server Connection/,
+    });
+    expect(connection).toHaveTextContent(activeServer);
+    await user.click(connection);
+
+    const server = sectionNamed("Server Connection");
+    expect(server.getByText("Server Address")).toBeInTheDocument();
+    expect(server.getByText(activeServer)).toBeInTheDocument();
+    expect(server.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(server.queryByText("Use a Custom Server")).not.toBeInTheDocument();
   });
 
   it("matches native mobile wordbooks and dictionaries detail grouping", async () => {

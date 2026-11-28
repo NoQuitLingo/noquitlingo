@@ -136,6 +136,7 @@ import {
 } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
+import { AccountServerAddress } from "./AccountServerAddress";
 import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
@@ -151,7 +152,6 @@ import {
   type ExpoSettingsPickerOption,
   ExpoSettingsSwitch,
   SettingsActionButton,
-  SettingsTextField,
 } from "./ExpoSettingsControls";
 import {
   detachActiveWordbookSnapshot,
@@ -739,6 +739,11 @@ function SettingsScreen({
       : 0;
   const themedStyles = useThemedStyles(styles);
   const { logout, user, sessionScope, refreshUser } = useAuthStore();
+  // The runtime binds the API URL before publishing the account scope.
+  // Do not show the device-wide sign-in override between account bindings.
+  const activeServerAddress = sessionScope
+    ? authService.getBaseUrl()
+    : undefined;
   const logoutPending = useRef(false);
   const reauthenticationEpisode = useReauthenticationEpisode();
   const {
@@ -764,8 +769,6 @@ function SettingsScreen({
     collocationDisplayLevel,
     unclearMarkAutoReplayCount,
     unclearMarkRevealContextOnFinalReplay,
-    backendOverrideEnabled,
-    backendBaseUrl,
     enabledDictionarySourceIds,
     enabledDictionarySourceSelectionExplicit,
     contextualLookupMaxTurns,
@@ -785,8 +788,6 @@ function SettingsScreen({
     setUnclearMarkRevealContextOnFinalReplay,
     setActiveWordbookWords,
     setActiveWordbookPhrases,
-    setBackendOverrideEnabled,
-    setBackendBaseUrl,
     setEnabledDictionarySourceIds,
     setContextualLookupMaxTurns,
   } = useSettingsStore();
@@ -1792,14 +1793,7 @@ function SettingsScreen({
           <CategoryRow
             icon={Cloud}
             label={t("settings:screen.categories.server")}
-            summary={
-              backendOverrideEnabled
-                ? getServerHostLabel(
-                    backendBaseUrl,
-                    t("settings:server.customEnabled"),
-                  )
-                : t("settings:server.default")
-            }
+            summary={activeServerAddress}
             onPress={() => router.push("/settings/backend" as never)}
             testID="settings-category-backend"
           />
@@ -2269,33 +2263,14 @@ function SettingsScreen({
   const renderBackend = () => (
     <>
       {renderHeader(t("settings:server.title"))}
-      <UntitledSection>
-        <Item
-          icon={Cloud}
-          label={t("settings:server.customToggle")}
-          isSwitch
-          switchValue={backendOverrideEnabled}
-          onSwitch={setBackendOverrideEnabled}
-        />
-        {backendOverrideEnabled && (
-          <View className="p-4 gap-3">
-            <View>
-              <SettingsTextField
-                label={t("settings:server.address")}
-                onChangeText={setBackendBaseUrl}
-                placeholder={t("settings:server.addressPlaceholder")}
-                value={backendBaseUrl}
-              />
-              <Text className="text-text-muted text-xs mt-2">
-                {t("settings:server.addressExample")}
-              </Text>
-            </View>
-          </View>
-        )}
-        <DesignSystemSettingsRow
-          onNavigate={(path) => router.push(path as never)}
-        />
-      </UntitledSection>
+      {activeServerAddress ? (
+        <UntitledSection>
+          <AccountServerAddress address={activeServerAddress} />
+          <DesignSystemSettingsRow
+            onNavigate={(path) => router.push(path as never)}
+          />
+        </UntitledSection>
+      ) : null}
     </>
   );
 

@@ -2221,14 +2221,7 @@ const SettingsPage = () => {
           <MobileCategoryRow
             icon={Cloud}
             title={t("settings:screen.categories.server")}
-            summary={
-              settings.backendOverrideEnabled
-                ? getServerHostLabel(
-                    settings.backendBaseUrl,
-                    t("settings:server.customEnabled"),
-                  )
-                : t("settings:server.default")
-            }
+            summary={activeApiOrigin}
             onClick={() => setMobileSettingsGroup("backend")}
           />
           <MobileCategoryRow
@@ -2929,34 +2922,16 @@ const SettingsPage = () => {
                 icon={Cloud}
               >
                 <SettingsRow
-                  title={t("settings:server.customToggle")}
-                  description={t("settings:web.server.customDescription")}
-                  layout="inline"
+                  title={t("settings:server.address")}
+                  contentMode="full"
                 >
-                  <Toggle
-                    value={settings.backendOverrideEnabled ?? false}
-                    onChange={(val) =>
-                      updateSetting("backendOverrideEnabled", val)
-                    }
-                  />
-                </SettingsRow>
-
-                {settings.backendOverrideEnabled ? (
-                  <SettingsRow
-                    title={t("settings:server.address")}
-                    description={t("settings:server.addressHelp")}
+                  <bdi
+                    dir="ltr"
+                    className="break-all font-mono text-sm text-text-primary"
                   >
-                    <input
-                      type="url"
-                      value={settings.backendBaseUrl || ""}
-                      onChange={(e) =>
-                        updateSetting("backendBaseUrl", e.target.value)
-                      }
-                      placeholder={t("settings:server.addressPlaceholder")}
-                      className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
-                    />
-                  </SettingsRow>
-                ) : null}
+                    {activeApiOrigin}
+                  </bdi>
+                </SettingsRow>
 
                 {shouldShowStorybookOpener(import.meta.env) ? (
                   <SettingsRow
