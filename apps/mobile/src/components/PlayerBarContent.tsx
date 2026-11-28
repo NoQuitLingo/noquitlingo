@@ -11,7 +11,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getPlayerBarBottomOffset } from "../navigation/tabBarStyle";
 import {
   usePodcastStore,
-  selectCurrentEpisode,
   selectIsPlaying,
   useDownloadStore,
 } from "@lumoralingo/store";
@@ -20,14 +19,18 @@ import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import { mobileStorage } from "../lib/mmkvStorage";
 import {
   isTabNavigatorPath,
+  getAudiobookPlayerCollapseFallback,
   getPodcastPlayerCollapseFallback,
   mobileRoutes,
   shouldHideGlobalPlayerBar,
 } from "../navigation/routes";
 import {
-  getPodcastPlayerStatusLabel,
-  shouldPausePodcastPlayerOnToggle,
-} from "../features/podcast/playerControls";
+  audiobookPlayerKey,
+  getNormalPlaybackKind,
+  getPlaybackStatus,
+  podcastPlayerKey,
+  useNormalPlaybackKind,
+} from "../features/player/normalPlayback";
 import { PlayerBarView } from "./PlayerBarView";
 import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
 import {
@@ -39,7 +42,7 @@ import {
   CurrentPodcastArtworkImage,
   useCurrentPodcastArtworkEdgeSource,
 } from "../features/podcast/CurrentPodcastArtwork";
-import { usePodcastCoverReturn } from "../features/podcast/PodcastCoverReturnTransition";
+import { usePlayerCoverTransition } from "../features/player/PlayerCoverTransition";
 import {
   PodcastCurrentListModal,
   playPodcastCurrentListItem,
@@ -51,7 +54,12 @@ import type {
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { authService } from "@lumoralingo/api";
-import { useAudiobookPlayback } from "../features/audiobook/useAudiobookPlayback";
+import {
+  useAudiobookPlayback,
+  useAudiobookPlayerBarPlayback,
+} from "../features/audiobook/useAudiobookPlayback";
+import { AudiobookPlaybackChaptersSheet } from "../features/audiobook/screens/AudiobookPlaybackChaptersSheet";
+import { retryAudiobookPlayback } from "../features/audiobook/audiobookPlayerActions";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
 
 const MINI_PLAYER_SWIPE_HINT_KEY = "mini-player-swipe-hint-used";
@@ -108,23 +116,37 @@ const PodcastMiniPlayerProgressRing = memo(
   },
 );
 
+const AudiobookMiniPlayerProgressRing = memo(
+  function AudiobookMiniPlayerProgressRing() {
+    const playback = useAudiobookPlayback();
+    return (
+      <MiniPlayerProgressRing
+        positionMillis={playback.audioPositionMillis}
+        durationMillis={playback.audioDurationMillis}
+      />
+    );
+  },
+);
+
 export default function PlayerBarContent() {
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useI18n();
-  const audiobookPlayback = useAudiobookPlayback();
+  const kind = useNormalPlaybackKind();
+  const audiobookPlayback = useAudiobookPlayerBarPlayback();
   const segments = useSegments();
   const miniArtworkRef = useAnimatedRef<View>();
   const { returnTo, review_workspace } = useGlobalSearchParams<{
     review_workspace?: string | string[];
     returnTo?: string | string[];
   }>();
-  const coverReturn = usePodcastCoverReturn();
+  const coverReturn = usePlayerCoverTransition();
   const registerCoverTarget = coverReturn?.registerTarget;
   const prefetchHandoffActive = coverReturn?.handoff.active;
   const prefetchIdle = useRef<number | null>(null);
   const prefetchPlayerRef = useRef<(() => void) | null>(null);
-  const [currentListOpen, setCurrentListOpen] = useState(false);
+  const [listFor, setListFor] = useState<string | null>(null);
+  const closeList = useCallback(() => setListFor(null), []);
   const [miniPlayerCollapsed, setMiniPlayerCollapsed] = useState(false);
   const [hasUsedMiniPlayerSwipe, setHasUsedMiniPlayerSwipe] = useState(
     () => mobileStorage.getItem(MINI_PLAYER_SWIPE_HINT_KEY) === "true",
@@ -146,12 +168,14 @@ export default function PlayerBarContent() {
   const closeRequestRef = useRef(0);
   const isMountedRef = useRef(true);
   const presentedPodcastEpisode = useRef<number | null>(null);
-  const currentEpisode = usePodcastStore(selectCurrentEpisode);
+  const currentEpisode = usePodcastStore((state) =>
+    kind === "podcast" ? state.currentEpisode : null,
+  );
   const edgeArtwork = useCurrentPodcastArtworkEdgeSource(currentEpisode?.id);
-  const isPlaying = usePodcastStore(selectIsPlaying);
-  const playbackDuration = usePodcastStore((state) => state.duration);
-  const isBuffering = usePodcastStore((state) => state.isBuffering);
-  const playbackError = usePodcastStore((state) => state.playbackError);
+  const podcastPlaying = usePodcastStore(selectIsPlaying);
+  const podcastDuration = usePodcastStore((state) => state.duration);
+  const podcastBuffering = usePodcastStore((state) => state.isBuffering);
+  const podcastError = usePodcastStore((state) => state.playbackError);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -165,56 +189,65 @@ export default function PlayerBarContent() {
   const isDismissed = currentEpisode?.id === dismissedEpisodeId;
   // Prepare the hidden cover at the return route offset before Back begins.
   const isFullPodcastPlayer = pathname.startsWith("/podcast/player");
+  const isFullAudiobookPlayer = pathname.startsWith("/audiobook/listen/");
   const playerBarPath = isFullPodcastPlayer
     ? getPodcastPlayerCollapseFallback(returnTo)
-    : pathname;
+    : isFullAudiobookPlayer
+      ? getAudiobookPlayerCollapseFallback(returnTo)
+      : pathname;
+  const [playerBarPathname = playerBarPath] = playerBarPath.split(/[?#]/, 1);
   const isTabScreen = isTabNavigatorPath(
-    playerBarPath,
-    isFullPodcastPlayer ? [] : segments,
+    playerBarPathname,
+    isFullPodcastPlayer || isFullAudiobookPlayer ? [] : segments,
   );
   const insets = useSafeAreaInsets();
   const bottomOffset = getPlayerBarBottomOffset(insets.bottom, isTabScreen);
   const currentEpisodeId = currentEpisode?.id;
-  const hasActiveAudiobook = Boolean(
-    audiobookPlayback.activeBookId &&
+  const audiobookId =
+    kind === "audiobook" &&
     audiobookPlayback.currentTrackId &&
-    audiobookPlayback.currentTrackTitle,
-  );
+    audiobookPlayback.currentTrackTitle
+      ? audiobookPlayback.activeBookId
+      : null;
+  const mediaKey = audiobookId
+    ? audiobookPlayerKey(audiobookId)
+    : currentEpisodeId != null
+      ? podcastPlayerKey(currentEpisodeId)
+      : null;
+
+  useEffect(() => {
+    closeList();
+  }, [closeList, isHidden, mediaKey]);
 
   // The full player already owns visible startup feedback. Do not mount the
   // heavy hidden mini-player before first audio. Once presented, keep its live
   // artwork mounted through hiding/rebuffering; an early collapse mounts it now.
   const deferHiddenPodcastMount =
     isFullPodcastPlayer &&
-    isBuffering &&
-    !isPlaying &&
-    !playbackError &&
+    currentEpisodeId != null &&
+    podcastBuffering &&
+    !podcastPlaying &&
+    !podcastError &&
     presentedPodcastEpisode.current !== currentEpisodeId;
   useEffect(() => {
-    if (!currentEpisodeId || isDismissed || hasActiveAudiobook) {
+    if (!currentEpisodeId || isDismissed) {
       presentedPodcastEpisode.current = null;
     } else if (!deferHiddenPodcastMount) {
       presentedPodcastEpisode.current = currentEpisodeId;
     }
-  }, [
-    currentEpisodeId,
-    deferHiddenPodcastMount,
-    hasActiveAudiobook,
-    isDismissed,
-  ]);
+  }, [currentEpisodeId, deferHiddenPodcastMount, isDismissed]);
 
   useEffect(() => {
     if (
       !registerCoverTarget ||
-      !currentEpisodeId ||
-      hasActiveAudiobook ||
+      !mediaKey ||
       isDismissed ||
       deferHiddenPodcastMount
     ) {
       return;
     }
     return registerCoverTarget({
-      episodeId: currentEpisodeId,
+      mediaKey,
       view: miniArtworkRef,
       visible: !isHidden,
       circular: false,
@@ -227,10 +260,9 @@ export default function PlayerBarContent() {
     });
   }, [
     bottomOffset,
-    currentEpisodeId,
     deferHiddenPodcastMount,
-    hasActiveAudiobook,
     isDismissed,
+    mediaKey,
     isHidden,
     insets.left,
     insets.right,
@@ -246,7 +278,6 @@ export default function PlayerBarContent() {
     if (
       !isPodcastStack ||
       isHidden ||
-      hasActiveAudiobook ||
       isDismissed ||
       !currentEpisodeId ||
       prefetchHandoffActive?.value
@@ -261,6 +292,7 @@ export default function PlayerBarContent() {
         prefetchIdle.current = null;
         if (
           !isRuntimeCurrent() ||
+          getNormalPlaybackKind() !== "podcast" ||
           usePodcastStore.getState().currentEpisode?.id !== currentEpisodeId ||
           prefetchHandoffActive?.value
         )
@@ -273,7 +305,6 @@ export default function PlayerBarContent() {
     );
   }, [
     currentEpisodeId,
-    hasActiveAudiobook,
     isDismissed,
     isHidden,
     isPodcastStack,
@@ -302,110 +333,90 @@ export default function PlayerBarContent() {
     [prefetchHandoffActive, resumePrefetch],
   );
 
-  // Route changes only hide the overlay; keep its image view alive so going
-  // back does not reset the already-displayed cover to its placeholder.
-  if (
-    audiobookPlayback.activeBookId &&
-    audiobookPlayback.currentTrackId &&
-    audiobookPlayback.currentTrackTitle
-  ) {
-    const shouldPause =
-      audiobookPlayback.isAudioPlaying || audiobookPlayback.isAudioBuffering;
-    return (
-      <PlayerBarView
-        title={audiobookPlayback.currentTrackTitle}
-        hidden={isHidden}
-        artworkSource={
-          audiobookPlayback.artworkUrl
-            ? { uri: audiobookPlayback.artworkUrl }
-            : undefined
-        }
-        progressRing={
-          <MiniPlayerProgressRing
-            positionMillis={audiobookPlayback.audioPositionMillis}
-            durationMillis={audiobookPlayback.audioDurationMillis}
-          />
-        }
-        durationSeconds={audiobookPlayback.audioDurationMillis / 1000}
-        isPlaying={audiobookPlayback.isAudioPlaying}
-        isLoading={audiobookPlayback.isAudioBuffering}
-        hasPlaybackError={Boolean(audiobookPlayback.errorCode)}
-        canRetryPlaybackError
-        shouldPauseOnToggle={shouldPause}
-        bottomOffset={bottomOffset}
-        collapsed={miniPlayerCollapsed}
-        onCollapsedChange={handleCollapsedChange}
-        showSwipeHint={!hasUsedMiniPlayerSwipe}
-        onPress={() =>
-          router.push(
-            mobileRoutes.audiobookNowPlaying(
-              audiobookPlayback.activeBookId!,
-            ) as never,
-          )
-        }
-        onTogglePlay={() => {
-          if (shouldPause) void audiobookPlaybackService.pause();
-          else void audiobookPlaybackService.resume();
-        }}
-        onClose={() => void audiobookPlaybackService.stop()}
-        openPlayerLabel={t("content:audiobook.openBookA11y", {
-          title:
-            audiobookPlayback.bookTitle || audiobookPlayback.currentTrackTitle,
-        })}
-        pauseLabel={t("content:audiobook.pauseAudiobook")}
-        resumeLabel={t("content:audiobook.playAudiobook")}
-        closeLabel={t("common:actions.close")}
-      />
-    );
-  }
+  // Keep the same bar and its image mounted while a full player covers it.
+  if (!mediaKey || isDismissed || deferHiddenPodcastMount) return null;
 
-  if (!currentEpisode || isDismissed || deferHiddenPodcastMount) return null;
-
-  const shouldPauseOnToggle = shouldPausePodcastPlayerOnToggle({
-    isCurrentEpisode: true,
+  const title = audiobookId
+    ? audiobookPlayback.currentTrackTitle!
+    : currentEpisode!.title;
+  const isPlaying = audiobookId
+    ? audiobookPlayback.isAudioPlaying
+    : podcastPlaying;
+  const isBuffering = audiobookId
+    ? audiobookPlayback.isAudioBuffering
+    : podcastBuffering;
+  const hasPlaybackError = audiobookId
+    ? Boolean(audiobookPlayback.errorCode)
+    : Boolean(podcastError);
+  const canRetry = audiobookId
+    ? Boolean(audiobookPlaybackService.getActiveBook())
+    : (podcastError?.recoverable ?? false);
+  const status = getPlaybackStatus({
+    hasPlaybackError,
     isBuffering,
+    hasPlaybackTiming: audiobookId
+      ? audiobookPlayback.isAudioReady
+      : podcastDuration > 1,
     isPlaying,
   });
+  const shouldPauseOnToggle = !hasPlaybackError && (isPlaying || isBuffering);
+  const isCurrent = () =>
+    audiobookId
+      ? getNormalPlaybackKind() === "audiobook" &&
+        audiobookPlaybackService.getSnapshot().activeBookId === audiobookId &&
+        audiobookPlaybackService.getSnapshot().currentTrackId ===
+          audiobookPlayback.currentTrackId
+      : getNormalPlaybackKind() === "podcast" &&
+        usePodcastStore.getState().currentEpisode?.id === currentEpisodeId;
 
-  const handlePress = () => {
+  const openPlayer = () => {
+    if (!isCurrent()) return;
     const navigate = () =>
       router.push(
-        mobileRoutes.podcastPlayer(currentEpisode.id, pathname) as never,
+        (audiobookId
+          ? mobileRoutes.audiobookNowPlaying(audiobookId, pathname)
+          : mobileRoutes.podcastPlayer(currentEpisode!.id, pathname)) as never,
       );
-    if (coverReturn) coverReturn.openFullPlayer(currentEpisode.id, navigate);
+    if (coverReturn) coverReturn.openFullPlayer(mediaKey, navigate);
     else navigate();
   };
 
   const togglePlay = () => {
-    if (playbackError && !playbackError.recoverable) {
+    if (!isCurrent()) return;
+    if (hasPlaybackError) {
+      if (!canRetry) return;
+      if (audiobookId) retryAudiobookPlayback(t("player:errors.playAudio"));
+      else void audioService.resume();
       return;
     }
-    if (shouldPauseOnToggle) {
-      void audioService.pause();
-    } else {
-      void audioService.resume();
-    }
+    const playback = audiobookId ? audiobookPlaybackService : audioService;
+    if (shouldPauseOnToggle) void playback.pause();
+    else void playback.resume();
   };
 
   const handleSelectCurrentListItem = async (
     item: PodcastCurrentListItem,
     list: PodcastCurrentListResponse,
   ) => {
-    if (item.episode.id === currentEpisode.id) return;
+    if (!isCurrent() || item.episode.id === currentEpisodeId) return;
     await playPodcastCurrentListItem(audioService, item, list);
   };
 
   const closePlayer = () => {
-    const closingEpisode = currentEpisode;
+    if (!isCurrent()) return;
+    closeList();
+    if (audiobookId) {
+      void audiobookPlaybackService.stop();
+      return;
+    }
+    const closingEpisode = currentEpisode!;
     const closeRequest = ++closeRequestRef.current;
     const imageUrl = closingEpisode.image_url?.trim();
     if (imageUrl) {
       persistCurrentDownloadedEpisodeCover(closingEpisode.id, imageUrl);
     }
 
-    // Remove the mini-player in its own lightweight commit. Resetting the
-    // shared playback store wakes every subscriber, so doing both in one
-    // event can delay the visibly closed frame behind unrelated route work.
+    // Hide the bar before resetting the store and waking unrelated subscribers.
     setDismissedEpisodeId(closingEpisode.id);
     void audioService.unload();
     requestAnimationFrame(() => {
@@ -415,67 +426,106 @@ export default function PlayerBarContent() {
         if (store.currentEpisode === closingEpisode) {
           store.reset();
         }
-        if (isMountedRef.current) {
-          setDismissedEpisodeId(null);
-        }
+        if (isMountedRef.current) setDismissedEpisodeId(null);
       });
     });
   };
 
-  const playerStatusLabel = getPodcastPlayerStatusLabel({
-    hasPlaybackError: Boolean(playbackError),
-    isEpisodeLoading: false,
-    isBuffering,
-    hasPlaybackTiming: playbackDuration > 1,
-    isPlaying,
-  });
-  const isLoading = playerStatusLabel === "loading";
-
+  const listVisible = listFor === mediaKey && !isHidden;
   return (
     <>
       <PlayerBarView
-        title={currentEpisode.title}
+        title={title}
         hidden={isHidden}
         artworkRef={miniArtworkRef}
         onArtworkLayout={coverReturn?.refreshMiniTarget}
         handoff={
-          coverReturn?.episodeId === currentEpisode.id
-            ? coverReturn.handoff
-            : undefined
+          coverReturn?.mediaKey === mediaKey ? coverReturn.handoff : undefined
         }
         artwork={
-          <CurrentPodcastArtworkImage
-            episode={currentEpisode}
-            style={{ width: 40, height: 40 }}
-            fallbackIconSize={16}
-            testID="mini-player-artwork"
-          />
+          currentEpisode ? (
+            <CurrentPodcastArtworkImage
+              episode={currentEpisode}
+              style={miniArtworkStyle}
+              fallbackIconSize={16}
+              testID="mini-player-artwork"
+            />
+          ) : undefined
         }
-        edgeDocking
+        artworkSource={
+          audiobookId && audiobookPlayback.artworkUrl
+            ? { uri: audiobookPlayback.artworkUrl }
+            : undefined
+        }
         scrollEdgeRoute={pathname}
         edgeArtwork={edgeArtwork}
-        progressRing={<PodcastMiniPlayerProgressRing />}
-        durationSeconds={currentEpisode.duration_seconds}
-        isPlaying={isPlaying}
-        isLoading={isLoading}
-        hasPlaybackError={Boolean(playbackError)}
-        canRetryPlaybackError={playbackError?.recoverable ?? false}
+        progressRing={
+          audiobookId ? (
+            <AudiobookMiniPlayerProgressRing />
+          ) : (
+            <PodcastMiniPlayerProgressRing />
+          )
+        }
+        durationSeconds={
+          audiobookId
+            ? audiobookPlayback.audioDurationMillis / 1000
+            : currentEpisode?.duration_seconds
+        }
+        isPlaying={status === "playing"}
+        isLoading={status === "loading"}
+        hasPlaybackError={hasPlaybackError}
+        canRetryPlaybackError={canRetry}
         shouldPauseOnToggle={shouldPauseOnToggle}
         bottomOffset={bottomOffset}
         collapsed={miniPlayerCollapsed}
         onCollapsedChange={handleCollapsedChange}
         showSwipeHint={!hasUsedMiniPlayerSwipe}
-        onPress={handlePress}
+        onPress={openPlayer}
         onTogglePlay={togglePlay}
-        onOpenCurrentList={() => setCurrentListOpen(true)}
+        onOpenCurrentList={() => {
+          if (isCurrent()) setListFor(mediaKey);
+        }}
         onClose={closePlayer}
+        openPlayerLabel={
+          audiobookId
+            ? t("content:audiobook.openBookA11y", {
+                title: audiobookPlayback.bookTitle || title,
+              })
+            : undefined
+        }
+        pauseLabel={
+          audiobookId ? t("content:audiobook.pauseAudiobook") : undefined
+        }
+        resumeLabel={
+          audiobookId ? t("content:audiobook.playAudiobook") : undefined
+        }
+        retryLabel={
+          audiobookId ? t("content:audiobook.tryAudioAgain") : undefined
+        }
+        errorLabel={
+          audiobookId && audiobookPlayback.errorCode === "next_chapter_offline"
+            ? t("content:audiobook.nextChapterOffline")
+            : undefined
+        }
+        listLabel={audiobookId ? t("content:audiobook.chapters") : undefined}
+        closeLabel={audiobookId ? t("common:actions.close") : undefined}
       />
-      <PodcastCurrentListModal
-        visible={currentListOpen && !isHidden}
-        currentEpisodeId={currentEpisode.id}
-        onClose={() => setCurrentListOpen(false)}
-        onSelectItem={handleSelectCurrentListItem}
-      />
+      {currentEpisode ? (
+        <PodcastCurrentListModal
+          visible={listVisible}
+          currentEpisodeId={currentEpisode.id}
+          onClose={closeList}
+          onSelectItem={handleSelectCurrentListItem}
+        />
+      ) : audiobookId && listVisible ? (
+        <AudiobookPlaybackChaptersSheet
+          bookId={audiobookId}
+          onDismiss={closeList}
+          onRemoved={closeList}
+        />
+      ) : null}
     </>
   );
 }
+
+const miniArtworkStyle = { width: 40, height: 40 };

@@ -70,6 +70,7 @@ jest.mock("lucide-react-native", () => ({
   Music: "Music",
   Pause: "Pause",
   Play: "Play",
+  RotateCcw: "RotateCcw",
   ListMusic: "ListMusic",
   X: "X",
 }));
@@ -103,7 +104,7 @@ import {
   useMiniPlayerMotion,
   type PlayerBarHandoff,
 } from "./ui/useMiniPlayerMotion";
-import * as coverTransition from "../features/podcast/PodcastCoverReturnTransition";
+import * as coverTransition from "../features/player/PlayerCoverTransition";
 import type { MiniPlayerDockPose } from "./ui/miniPlayerDockGeometry";
 import {
   useAnimatedReaction,
@@ -111,6 +112,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
+import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
 
 const mockAudioService = jest.mocked(audioService);
 const mockGetActiveMobilePersistenceScope = jest.mocked(
@@ -183,9 +185,10 @@ describe("PlayerBar podcast loading state under Jest", () => {
         progress: { value: 0 },
       } as PlayerBarHandoff;
       const transitionSpy = jest
-        .spyOn(coverTransition, "usePodcastCoverReturn")
+        .spyOn(coverTransition, "usePlayerCoverTransition")
         .mockReturnValue({
-          episodeId: 42,
+          mediaKey: "podcast:42",
+          scopeKey: null,
           handoff,
           registerTarget: () => () => {},
           registerFullTarget: () => () => {},
@@ -237,9 +240,10 @@ describe("PlayerBar podcast loading state under Jest", () => {
   it("registers the expanded cover\u0027s actual corner ratio for the shared flight", () => {
     const registerTarget = jest.fn(() => () => {});
     const transitionSpy = jest
-      .spyOn(coverTransition, "usePodcastCoverReturn")
+      .spyOn(coverTransition, "usePlayerCoverTransition")
       .mockReturnValue({
-        episodeId: 42,
+        mediaKey: "podcast:42",
+        scopeKey: null,
         handoff: {
           active: { value: false },
           destination: { value: "mini" },
@@ -257,7 +261,7 @@ describe("PlayerBar podcast loading state under Jest", () => {
       render(<PlayerBar />);
       expect(registerTarget).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          episodeId: 42,
+          mediaKey: "podcast:42",
           circular: false,
           cornerRadiusRatio: 15 / 56,
         }),
@@ -424,14 +428,28 @@ describe("PlayerBar podcast loading state under Jest", () => {
     const snapshotSpy = jest
       .spyOn(audiobookPlaybackService, "getSnapshot")
       .mockReturnValue(snapshot);
+    const ownerSpy = jest
+      .spyOn(mobileAudioOwnership, "getSnapshot")
+      .mockReturnValue({
+        kind: "audiobook-normal",
+        ownerId: "audiobook-normal",
+        generation: 1,
+      });
     try {
       render(<PlayerBar />);
+      expect(screen.getByLabelText("Chapters")).toBeOnTheScreen();
+      expect(
+        screen.getByTestId("mini-player-background", {
+          includeHiddenElements: true,
+        }),
+      ).toBeOnTheScreen();
       expect(
         screen.getByTestId("mini-player-progress-arc", {
           includeHiddenElements: true,
         }).props.strokeDashoffset,
       ).toBeCloseTo(2 * Math.PI * 20 * 0.25);
     } finally {
+      ownerSpy.mockRestore();
       snapshotSpy.mockRestore();
     }
   });
@@ -678,7 +696,7 @@ describe("mini-player edge impact", () => {
     timing.mockClear();
     // The hook is not moving. This models a reaction observing the final
     // contact pose after the spring's completion callback cleared that flag.
-    renderHook(() => useMiniPlayerMotion({ edgeDocking: true }));
+    renderHook(() => useMiniPlayerMotion({}));
     const entry = reactions.mock.calls.find(([prepare]) => {
       const value = prepare();
       return (
@@ -732,7 +750,6 @@ describe("folded progress dial", () => {
         render(
           <PlayerBarView
             title="Episode under test"
-            edgeDocking
             collapsed
             isPlaying={false}
             isLoading={false}
@@ -774,7 +791,6 @@ describe("folded progress dial", () => {
     render(
       <PlayerBarView
         title="Episode under test"
-        edgeDocking
         collapsed
         isPlaying={false}
         isLoading={false}
@@ -805,7 +821,6 @@ describe("folded progress dial", () => {
     const onTogglePlay = jest.fn();
     const props = {
       title: "Episode under test",
-      edgeDocking: true,
       isPlaying: false,
       isLoading: false,
       shouldPauseOnToggle: false,

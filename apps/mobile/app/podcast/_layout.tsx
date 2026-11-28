@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { Platform } from "react-native";
 
-import { getPodcastPlayerPresentation } from "../../src/features/podcast/podcastPlayerPresentation";
+import { getNormalPlayerPresentation } from "../../src/features/player/normalPlayerPresentation";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function PodcastLayout() {
   const { surfaces } = useMobileTheme();
@@ -16,7 +16,7 @@ export default function PodcastLayout() {
       <Stack.Screen
         name="player"
         options={{
-          presentation: getPodcastPlayerPresentation(Platform.OS).presentation,
+          presentation: getNormalPlayerPresentation(Platform.OS).presentation,
           contentStyle: { backgroundColor: "transparent" },
         }}
       />

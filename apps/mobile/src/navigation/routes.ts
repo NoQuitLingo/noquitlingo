@@ -98,8 +98,8 @@ export const mobileRoutes = Object.freeze({
   audiobookLibrary: () =>
     withQuery(tabNavigatorRoutes.library, { category: "audiobooks" }),
   audiobookDetail: (bookId: string) => `/audiobook/${toPathSegment(bookId)}`,
-  audiobookNowPlaying: (bookId: string) =>
-    `/audiobook/listen/${toPathSegment(bookId)}`,
+  audiobookNowPlaying: (bookId: string, returnTo?: string) =>
+    withQuery(`/audiobook/listen/${toPathSegment(bookId)}`, { returnTo }),
   audiobookPlayer: (bookId: string) =>
     `/player/audiobook/${toPathSegment(bookId)}`,
   visualReadingLibrary: () =>
@@ -119,6 +119,20 @@ export const getPodcastPlayerCollapseFallback = (
   const value = Array.isArray(returnTo) ? returnTo[0] : returnTo;
   if (!value || !value.startsWith("/") || value.includes("/podcast/player")) {
     return mobileRoutes.podcastRoot();
+  }
+  return value;
+};
+
+export const getAudiobookPlayerCollapseFallback = (
+  returnTo?: string | string[],
+) => {
+  const value = Array.isArray(returnTo) ? returnTo[0] : returnTo;
+  if (
+    !value?.startsWith("/") ||
+    value.startsWith("//") ||
+    value.startsWith("/audiobook/listen/")
+  ) {
+    return mobileRoutes.audiobookLibrary();
   }
   return value;
 };

@@ -3,6 +3,7 @@ import type {
   PodcastPlaybackErrorCategory,
 } from "@lumoralingo/store";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
+export { getPlaybackStatus as getPodcastPlayerStatusLabel } from "../player/normalPlayback";
 
 export const PODCAST_PLAYBACK_SPEED_OPTIONS = [
   0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
@@ -28,9 +29,6 @@ export type PodcastPlayerPrimaryAction = {
   value: number;
   enabled: boolean;
 };
-
-export type PodcastPlayerStatusLabel =
-  "loading" | "playing" | "paused" | "error";
 
 export type PodcastPlayerAdjustmentMode = "speed" | "caption-offset" | null;
 
@@ -141,30 +139,6 @@ export function getPodcastSeekMillisFromTrackLocation({
   const clampedLocationX = Math.max(0, Math.min(safeLocationX, safeTrackWidth));
 
   return Math.round((clampedLocationX / safeTrackWidth) * safeDurationMillis);
-}
-
-export function getPodcastPlayerStatusLabel({
-  hasPlaybackError = false,
-  isEpisodeLoading,
-  isBuffering,
-  hasPlaybackTiming,
-  isPlaying,
-}: {
-  hasPlaybackError?: boolean;
-  isEpisodeLoading: boolean;
-  isBuffering: boolean;
-  hasPlaybackTiming: boolean;
-  isPlaying: boolean;
-}): PodcastPlayerStatusLabel {
-  if (hasPlaybackError) {
-    return "error";
-  }
-
-  if (isEpisodeLoading || isBuffering || (!hasPlaybackTiming && !isPlaying)) {
-    return "loading";
-  }
-
-  return isPlaying ? "playing" : "paused";
 }
 
 export function getPodcastPlaybackErrorMessage(

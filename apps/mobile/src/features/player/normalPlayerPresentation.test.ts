@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { getPodcastPlayerPresentation } from "./podcastPlayerPresentation";
+import { getNormalPlayerPresentation } from "./normalPlayerPresentation";
 
 describe("podcast player presentation", () => {
   it("keeps iOS controls in the view-controller hierarchy and reveals Home before returning", () => {
-    expect(getPodcastPlayerPresentation("ios")).toEqual({
+    expect(getNormalPlayerPresentation("ios")).toEqual({
       presentation: "card",
       navigateOnReturnStart: true,
     });
   });
 
   it("keeps Android transparent but commits Back before return motion", () => {
-    expect(getPodcastPlayerPresentation("android")).toEqual({
+    expect(getNormalPlayerPresentation("android")).toEqual({
       presentation: "transparentModal",
       navigateOnReturnStart: true,
     });

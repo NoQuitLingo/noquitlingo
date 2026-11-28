@@ -12,7 +12,7 @@ import type { PodcastEpisode } from "@lumoralingo/api";
 
 import PodcastLayout from "../../app/podcast/_layout";
 import PlayerBar from "../components/PlayerBar";
-import { getPodcastPlayerPresentation } from "../features/podcast/podcastPlayerPresentation";
+import { getNormalPlayerPresentation } from "../features/player/normalPlayerPresentation";
 import { mobileRoutes } from "./routes";
 
 // Keep the actual navigator and global player's prefetch effect. Native paint
@@ -27,14 +27,11 @@ jest.mock("../features/podcast/CurrentPodcastArtwork", () => ({
   CurrentPodcastArtworkImage: () => null,
   useCurrentPodcastArtworkEdgeSource: () => undefined,
 }));
-jest.mock("../features/podcast/PodcastCoverReturnTransition", () => ({
-  usePodcastCoverReturn: () => null,
+jest.mock("../features/player/PlayerCoverTransition", () => ({
+  usePlayerCoverTransition: () => null,
 }));
 jest.mock("../features/podcast/PodcastCurrentListModal", () => ({
   PodcastCurrentListModal: () => null,
-}));
-jest.mock("../features/audiobook/useAudiobookPlayback", () => ({
-  useAudiobookPlayback: () => ({ activeBookId: null }),
 }));
 jest.mock("../services/AudioService", () => ({ audioService: {} }));
 jest.mock("../services/AudiobookPlaybackService", () => {
@@ -55,8 +52,7 @@ function RootLayout() {
         <Stack.Screen
           name="podcast"
           options={{
-            presentation: getPodcastPlayerPresentation(Platform.OS)
-              .presentation,
+            presentation: getNormalPlayerPresentation(Platform.OS).presentation,
             contentStyle: { backgroundColor: "transparent" },
           }}
         />

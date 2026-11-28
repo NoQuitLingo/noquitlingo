@@ -6,10 +6,10 @@ import * as Worklets from "react-native-worklets";
 import { authService, type PodcastEpisode } from "@lumoralingo/api";
 import { usePodcastStore } from "@lumoralingo/store";
 import {
-  PodcastCoverReturnProvider,
-  PodcastPlayerSurfaceHost,
-  usePodcastCoverReturn,
-} from "./PodcastCoverReturnTransition";
+  PlayerCoverTransitionProvider,
+  PlayerSurfaceHost,
+  usePlayerCoverTransition,
+} from "./PlayerCoverTransition";
 
 const pendingRN: Array<() => void> = [];
 const mockTimings: Array<(finished: boolean) => void> = [];
@@ -20,7 +20,7 @@ jest.mock("expo-router", () => ({ useIsFocused: () => true }));
 jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => "scope-a",
 }));
-jest.mock("./CurrentPodcastArtwork", () => ({
+jest.mock("../podcast/CurrentPodcastArtwork", () => ({
   CurrentPodcastArtworkImage: ({ onDisplay }: { onDisplay(): void }) => {
     require("react").useEffect(onDisplay, [onDisplay]);
     return null;
@@ -82,10 +82,10 @@ function targetRef(bounds: Bounds): AnimatedRef<View> {
 
 function wrapper({ children }: PropsWithChildren) {
   return (
-    <PodcastCoverReturnProvider>
+    <PlayerCoverTransitionProvider>
       {children}
-      <PodcastPlayerSurfaceHost />
-    </PodcastCoverReturnProvider>
+      <PlayerSurfaceHost />
+    </PlayerCoverTransitionProvider>
   );
 }
 
@@ -109,9 +109,9 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 async function prepareReturn() {
-  const hook = renderHook(() => usePodcastCoverReturn()!, { wrapper });
+  const hook = renderHook(() => usePlayerCoverTransition()!, { wrapper });
   const mini = {
-    episodeId: 42,
+    mediaKey: "podcast:42",
     view: targetRef({ x: 16, y: 700, width: 50, height: 50 }),
     visible: false,
     circular: false,
@@ -119,7 +119,7 @@ async function prepareReturn() {
     layoutKey: "mini",
   };
   const full = {
-    episodeId: 42,
+    mediaKey: "podcast:42",
     // A 320pt full frame contains a 318pt face inset by its 1pt border.
     view: targetRef({ x: 36, y: 201, width: 318, height: 318 }),
     visible: true,
@@ -136,8 +136,9 @@ async function prepareReturn() {
 
 function floatingStyle() {
   return StyleSheet.flatten(
-    screen.getByTestId("podcast-cover-flight", { includeHiddenElements: true })
-      .props.style,
+    screen.getByTestId("normal-player-cover-flight", {
+      includeHiddenElements: true,
+    }).props.style,
   );
 }
 
@@ -152,7 +153,7 @@ it.each(["android", "ios"] as const)(
     const { result, mini, rerender } = await prepareReturn();
     const owner = {};
     act(() => result.current.updateSurface(owner, null, true));
-    act(() => result.current.returnToMiniPlayer(42, jest.fn()));
+    act(() => result.current.returnToMiniPlayer("podcast:42", jest.fn()));
     act(() => pendingRN.shift()!());
     await act(async () => {
       result.current.removeSurface(owner);
@@ -167,7 +168,7 @@ it.each(["android", "ios"] as const)(
     // Assert the update grouping: a separate static prop cannot keep opacity
     // out of Reanimated's synchronous path. Native pixels require device checks.
     const fadeUpdate = screen
-      .getByTestId("podcast-player-surface", {
+      .getByTestId("normal-player-surface", {
         includeHiddenElements: true,
       })
       .props.style.flat(Infinity)
@@ -191,7 +192,7 @@ it("lands the opening cover on the full image face with matching corners", async
     result.current.registerFullTarget({ ...full, visible: false });
   });
   const navigate = jest.fn();
-  act(() => result.current.openFullPlayer(42, navigate));
+  act(() => result.current.openFullPlayer("podcast:42", navigate));
   rerender(undefined);
   expect(result.current.handoff.active.value).toBe(true);
   expect(navigate).not.toHaveBeenCalled();
@@ -229,12 +230,12 @@ it("lands the opening cover on the full image face with matching corners", async
 });
 
 it("starts opening at destination layout without waiting for its image decode", async () => {
-  const { result, rerender } = renderHook(() => usePodcastCoverReturn()!, {
+  const { result, rerender } = renderHook(() => usePlayerCoverTransition()!, {
     wrapper,
   });
   await act(async () => {
     result.current.registerTarget({
-      episodeId: 42,
+      mediaKey: "podcast:42",
       view: targetRef({ x: 13, y: 700, width: 56, height: 56 }),
       visible: true,
       circular: false,
@@ -243,7 +244,7 @@ it("starts opening at destination layout without waiting for its image decode", 
     });
   });
   const navigate = jest.fn();
-  act(() => result.current.openFullPlayer(42, navigate));
+  act(() => result.current.openFullPlayer("podcast:42", navigate));
   rerender(undefined);
   expect(result.current.handoff.active.value).toBe(true);
   expect(result.current.handoff.preparing?.value).toBe(true);
@@ -254,7 +255,7 @@ it("starts opening at destination layout without waiting for its image decode", 
   expect(mockTimings).toHaveLength(0);
 
   const full = {
-    episodeId: 42,
+    mediaKey: "podcast:42",
     view: targetRef({ x: 36, y: 201, width: 318, height: 318 }),
     visible: true,
     circular: false,
@@ -294,7 +295,7 @@ it("retires a pending open when its episode changes before the destination mount
     result.current.registerTarget({ ...mini, visible: true });
   });
   const navigate = jest.fn();
-  act(() => result.current.openFullPlayer(42, navigate));
+  act(() => result.current.openFullPlayer("podcast:42", navigate));
   act(() => {
     usePodcastStore.getState().setEpisode({
       id: 43,
@@ -315,7 +316,7 @@ it("retires a pending open when its episode changes before the destination mount
 it("unlocks on UI arrival while keeping the landed cover through RN cleanup", async () => {
   const { result, mini, rerender } = await prepareReturn();
   const navigate = jest.fn();
-  act(() => result.current.returnToMiniPlayer(42, navigate));
+  act(() => result.current.returnToMiniPlayer("podcast:42", navigate));
   expect(result.current.handoff.active.value).toBe(true);
   expect(mockTimings).toHaveLength(0);
   // A deliberately delayed RN callback models navigation taking time. Keep
@@ -348,7 +349,7 @@ it.each([false, true])(
   "honors the first reopen and retires landing paint (RN cleanup done: %s)",
   async (cleanupDone) => {
     const { result, mini, rerender } = await prepareReturn();
-    act(() => result.current.returnToMiniPlayer(42, jest.fn()));
+    act(() => result.current.returnToMiniPlayer("podcast:42", jest.fn()));
     act(() => pendingRN.shift()!());
     await act(async () => {
       result.current.registerTarget({ ...mini, visible: true });
@@ -359,7 +360,7 @@ it.each([false, true])(
     });
     if (cleanupDone) act(() => pendingRN.shift()!());
     const reopen = jest.fn();
-    act(() => result.current.openFullPlayer(42, reopen));
+    act(() => result.current.openFullPlayer("podcast:42", reopen));
     rerender(undefined);
     // The native mini remains visible during preparation; don't leave the old
     // floating copy behind or drop the first intent before RN cleanup.

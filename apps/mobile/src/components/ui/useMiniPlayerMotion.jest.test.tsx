@@ -63,7 +63,6 @@ function controlledPlayer() {
   return renderHook(() => {
     const [collapsed, onCollapsedChange] = useState(false);
     return useMiniPlayerMotion({
-      edgeDocking: true,
       collapsed,
       onCollapsedChange,
     });
@@ -136,7 +135,7 @@ it("ignores a completed spring's queued acknowledgement after a newer drag start
 it("does not acknowledge a fold when the swipe is canceled", () => {
   const onCollapsedChange = jest.fn();
   const { result } = renderHook(() =>
-    useMiniPlayerMotion({ edgeDocking: true, onCollapsedChange }),
+    useMiniPlayerMotion({ onCollapsedChange }),
   );
   const pan = handlers(result.current);
   act(() => {
@@ -184,7 +183,7 @@ it.each([
   "uses leftward rebound only for an inward flick ($velocity pt/s)",
   ({ velocity, clamped }) => {
     const { result } = renderHook(() =>
-      useMiniPlayerMotion({ collapsed: true, edgeDocking: true }),
+      useMiniPlayerMotion({ collapsed: true }),
     );
     const pan = handlers(result.current);
     act(() => {
@@ -204,7 +203,6 @@ it("shows the expanded controls on arrival before the rebound finishes", () => {
   const { result } = renderHook(() => {
     const [collapsed, onCollapsedChange] = useState(true);
     return useMiniPlayerMotion({
-      edgeDocking: true,
       collapsed,
       onCollapsedChange,
     });
@@ -237,7 +235,7 @@ it("reveals the returning plate and chrome without a late material handoff", () 
       };
       return {
         handoff,
-        motion: useMiniPlayerMotion({ edgeDocking: true, visible, handoff }),
+        motion: useMiniPlayerMotion({ visible, handoff }),
       };
     },
     { initialProps: { visible: false } },
@@ -283,9 +281,7 @@ it("reveals the returning plate and chrome without a late material handoff", () 
 });
 
 it("keeps an ordinarily hidden player suppressed", () => {
-  const { result } = renderHook(() =>
-    useMiniPlayerMotion({ edgeDocking: true, visible: false }),
-  );
+  const { result } = renderHook(() => useMiniPlayerMotion({ visible: false }));
   expect(result.current.detailsStyle).toHaveProperty("opacity", 0);
   expect(result.current.visibilityStyle).toHaveProperty("opacity", 0);
 });
@@ -300,7 +296,6 @@ it("keeps the complete mini through route preparation and fades it only with fli
     };
     // Navigation has already hidden the mini by route; preparation owns paint.
     const motion = useMiniPlayerMotion({
-      edgeDocking: true,
       visible: false,
       handoff,
     });
@@ -344,7 +339,6 @@ it("keeps the glass as cover and shadow ownership changes during handoff", () =>
       progress: useSharedValue(0),
     };
     const motion = useMiniPlayerMotion({
-      edgeDocking: true,
       collapsed: true,
       handoff,
     });
@@ -377,9 +371,7 @@ it.each(["android", "ios"] as const)(
   "keeps only Android chrome fades on the ordered Fabric path (%s)",
   (platform) => {
     jest.replaceProperty(Platform, "OS", platform);
-    const { result } = renderHook(() =>
-      useMiniPlayerMotion({ edgeDocking: true }),
-    );
+    const { result } = renderHook(() => useMiniPlayerMotion({}));
     // The non-fast-path prop must share each opacity update, rather than being
     // moved to a static layout style. This is a routing contract, not a native
     // flicker test; the before/after recording verifies actual presentation.

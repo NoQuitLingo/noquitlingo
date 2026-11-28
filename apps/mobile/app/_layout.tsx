@@ -42,11 +42,11 @@ import {
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
 import { CurrentPodcastArtworkProvider } from "../src/features/podcast/CurrentPodcastArtwork";
-import { getPodcastPlayerPresentation } from "../src/features/podcast/podcastPlayerPresentation";
+import { getNormalPlayerPresentation } from "../src/features/player/normalPlayerPresentation";
 import {
-  PodcastCoverReturnProvider,
-  PodcastPlayerSurfaceHost,
-} from "../src/features/podcast/PodcastCoverReturnTransition";
+  PlayerCoverTransitionProvider,
+  PlayerSurfaceHost,
+} from "../src/features/player/PlayerCoverTransition";
 import { BookFinaleProvider } from "../src/features/reading/native/BookFinaleProvider";
 import { isLocalDictionaryAvailable } from "../modules/local-dictionaries";
 import {
@@ -59,7 +59,8 @@ import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlayba
 import { audioService } from "../src/services/AudioService";
 import { NanoPreparationHost } from "../src/services/NanoPreparationHost";
 import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
-import { useAudiobookPlayback } from "../src/features/audiobook/useAudiobookPlayback";
+import { useAudiobookPlaybackValue } from "../src/features/audiobook/useAudiobookPlayback";
+import { useNormalPlaybackKind } from "../src/features/player/normalPlayback";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { audiobookDownloadService } from "../src/services/AudiobookDownloadService";
@@ -147,12 +148,18 @@ function MobileGlobalFeedbackHosts() {
     review_workspace?: string | string[];
   }>();
   const segments = useSegments();
-  const hasPlayerEpisode = usePodcastStore((state) =>
-    Boolean(state.currentEpisode),
+  const kind = useNormalPlaybackKind();
+  const hasPlayerEpisode = usePodcastStore(
+    (state) => kind === "podcast" && Boolean(state.currentEpisode),
   );
-  const audiobookPlayback = useAudiobookPlayback();
-  const hasGlobalPlayer =
-    hasPlayerEpisode || Boolean(audiobookPlayback.activeBookId);
+  const hasPlayerChapter = useAudiobookPlaybackValue(
+    (state) =>
+      kind === "audiobook" &&
+      Boolean(
+        state.activeBookId && state.currentTrackId && state.currentTrackTitle,
+      ),
+  );
+  const hasGlobalPlayer = hasPlayerEpisode || hasPlayerChapter;
   const insets = useSafeAreaInsets();
   const setupVisible = useIsHomeSetupVisible();
   const isTabScreen = !setupVisible && isTabNavigatorPath(pathname, segments);
@@ -549,11 +556,16 @@ const ReadyAppShell = memo(function ReadyAppShell({
       state.user.is_verified !== true,
     ),
   );
+  const playerStackOptions = {
+    animation: "none" as const,
+    presentation: getNormalPlayerPresentation(Platform.OS).presentation,
+    contentStyle: { backgroundColor: "transparent" },
+  };
   return (
     <MobileContentUploadProvider>
       <BookFinaleProvider>
         <CurrentPodcastArtworkProvider>
-          <PodcastCoverReturnProvider>
+          <PlayerCoverTransitionProvider>
             <View style={surfaces.appRoot} onLayout={onLayout}>
               <Stack
                 screenOptions={{
@@ -577,18 +589,9 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   <Stack.Screen name="nav" />
                   <Stack.Screen name="(tabs)" dangerouslySingular />
                   <Stack.Screen name="reading" />
-                  <Stack.Screen
-                    name="podcast"
-                    // Match the nested podcast stack. A second native animation
-                    // would move the prepared cover destination during the handoff.
-                    options={{
-                      animation: "none",
-                      presentation: getPodcastPlayerPresentation(Platform.OS)
-                        .presentation,
-                      contentStyle: { backgroundColor: "transparent" },
-                    }}
-                  />
-                  <Stack.Screen name="audiobook" />
+                  {/* Keep the cover destination still while the full player lands. */}
+                  <Stack.Screen name="podcast" options={playerStackOptions} />
+                  <Stack.Screen name="audiobook" options={playerStackOptions} />
                   <Stack.Screen name="performance" />
                   <Stack.Screen name="voice" />
                   <Stack.Screen name="voice-lab" />
@@ -605,7 +608,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
               {!requiresVerification ? (
                 <>
                   <NanoPreparationHost />
-                  <PodcastPlayerSurfaceHost />
+                  <PlayerSurfaceHost />
                   <MobileRouteActivityBridge />
                   <MobilePodcastActivityBridge />
                   <MobileAudiobookActivityBridge />
@@ -617,7 +620,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
                 </>
               ) : null}
             </View>
-          </PodcastCoverReturnProvider>
+          </PlayerCoverTransitionProvider>
         </CurrentPodcastArtworkProvider>
       </BookFinaleProvider>
     </MobileContentUploadProvider>

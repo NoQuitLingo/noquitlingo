@@ -3,14 +3,16 @@
  * Enhanced with playback speed control and improved styling.
  */
 
-import CachedImage from "../CachedImage";
 import type { PodcastRecentTranscription } from "@lumoralingo/shared";
 import {
   useSeekTapSequence,
   type SeekTapDirection,
 } from "@lumoralingo/shared/seek-tap-sequence";
 import { PodcastRecentClipPanel } from "./PodcastRecentClipPanel";
-import { MiniPlayerBloomSurface } from "./MiniPlayerBloomSurface";
+import {
+  NarrowAudioPlayer,
+  type NarrowAudioPlayerView,
+} from "../audio/NarrowAudioPlayer";
 import {
   usePodcast,
   usePodcastPlaybackProgress,
@@ -19,19 +21,7 @@ import {
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePlayerNoticeClearance } from "../../hooks/usePlayerNoticeClearance";
 import { useLocation } from "react-router-dom";
-import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  X,
-  Loader2,
-  Gauge,
-  Captions,
-  AudioLines,
-  MessageCircle,
-  ListMusic,
-} from "lucide-react";
+import { X, Loader2, Captions, AudioLines } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -39,12 +29,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { MouseEvent } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { BackChevronIcon, ForwardChevronIcon } from "../ui/DirectionalIcons";
 import {
-  isAuthRoutePath,
   shouldRenderPlayerBar,
   shouldReservePlayerNoticeClearance,
 } from "./playerBarVisibility";
@@ -61,6 +48,7 @@ import type { PodcastPlaybackRecoveryPhase } from "../../context/podcast/playbac
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { webAudioOwnership } from "../../services/WebAudioOwnership";
 import {
+  AudioPlayerListButton,
   DesktopAudioPlayerBar,
   DesktopAudioPlayerIdentity,
   DesktopAudioPlaybackControls,
@@ -111,8 +99,6 @@ function getSteppedPlaybackRate(
   return normalizePlaybackRate(nextStep);
 }
 
-type MobileHubView = "menu" | "player";
-const HUB_ANIMATION_MS = 180;
 const DESKTOP_SPEED_HOTKEY_FEEDBACK_MS = 2000;
 const PODCAST_BASE_SEEK_SECONDS = 5;
 
@@ -202,7 +188,7 @@ export interface PlayerBarSurfaceProps {
   startLiveCaptions: () => void | Promise<void>;
   stopLiveCaptions: () => void | Promise<void>;
   initialMobileHubOpen?: boolean;
-  initialMobileHubView?: MobileHubView;
+  initialMobileHubView?: NarrowAudioPlayerView;
 }
 
 function LiveCaptionPanel({
@@ -633,17 +619,14 @@ export function PlayerBarSurface({
 }: PlayerBarSurfaceProps) {
   const { formatter, t } = useI18n();
   const [isDesktopSpeedExpanded, setIsDesktopSpeedExpanded] = useState(false);
-  const [showMobileSpeedMenu, setShowMobileSpeedMenu] = useState(false);
-  const [isCurrentListOpen, setIsCurrentListOpen] = useState(false);
+  const [currentListPanel, setCurrentListPanel] = useState<
+    "desktop" | "narrow" | null
+  >(null);
   const [currentList, setCurrentList] =
     useState<PodcastCurrentListResponse | null>(null);
   const [isCurrentListLoading, setIsCurrentListLoading] = useState(false);
   const [currentListError, setCurrentListError] = useState<string | null>(null);
-  const [isMobileHubOpen, setIsMobileHubOpen] = useState(initialMobileHubOpen);
-  const [isMobileHubVisible, setIsMobileHubVisible] =
-    useState(initialMobileHubOpen);
-  const [mobileHubView, setMobileHubView] =
-    useState<MobileHubView>(initialMobileHubView);
+  const currentListSurface = useRef<typeof currentListPanel>(null);
   const currentListLoadSeqRef = useRef(0);
   const desktopSpeedHotkeyCollapseTimerRef = useRef<number | null>(null);
 
@@ -675,7 +658,6 @@ export function PlayerBarSurface({
   const hasEpisode = Boolean(episode);
   const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");
-  const isAuthRoute = isAuthRoutePath(pathname);
   const shouldShowPlayerBar = shouldRenderPlayerBar({
     pathname,
     hasEpisode,
@@ -800,7 +782,7 @@ export function PlayerBarSurface({
       if (currentListLoadSeqRef.current !== requestSeq) return;
       setCurrentList(list);
       if (openAfterLoad) {
-        setIsCurrentListOpen(true);
+        setCurrentListPanel(currentListSurface.current);
       }
     } catch (error: unknown) {
       if (currentListLoadSeqRef.current !== requestSeq) return;
@@ -820,7 +802,7 @@ export function PlayerBarSurface({
         setCurrentListError(feedback.message);
       }
       if (openAfterLoad) {
-        setIsCurrentListOpen(true);
+        setCurrentListPanel(currentListSurface.current);
       }
     } finally {
       if (currentListLoadSeqRef.current === requestSeq) {
@@ -829,15 +811,26 @@ export function PlayerBarSurface({
     }
   };
 
-  const handleOpenCurrentList = () => {
-    if (isCurrentListOpen) {
-      setIsCurrentListOpen(false);
+  const closeCurrentList = useCallback(() => {
+    currentListLoadSeqRef.current += 1;
+    currentListSurface.current = null;
+    setIsCurrentListLoading(false);
+    setCurrentListPanel(null);
+  }, []);
+
+  const closeNarrowCurrentList = useCallback(() => {
+    if (currentListSurface.current === "narrow") closeCurrentList();
+  }, [closeCurrentList]);
+
+  const handleOpenCurrentList = (surface: "desktop" | "narrow") => {
+    if (currentListPanel === surface) {
+      closeCurrentList();
       return;
     }
+    currentListSurface.current = surface;
     setDesktopSpeedExpandedManually(false);
-    setShowMobileSpeedMenu(false);
     if (currentList) {
-      setIsCurrentListOpen(true);
+      setCurrentListPanel(surface);
       void loadCurrentListForPanel({
         openAfterLoad: false,
         showLoading: false,
@@ -853,7 +846,7 @@ export function PlayerBarSurface({
   const handleSelectCurrentListItem = async (item: PodcastCurrentListItem) => {
     if (!currentList || !playEpisode) return;
     if (item.episode.id === currentEpisode?.id) {
-      setIsCurrentListOpen(false);
+      closeCurrentList();
       return;
     }
     await playEpisode(
@@ -863,7 +856,7 @@ export function PlayerBarSurface({
       null,
       buildPlaybackContextFromCurrentList(currentList),
     );
-    setIsCurrentListOpen(false);
+    closeCurrentList();
   };
 
   useEffect(
@@ -873,50 +866,12 @@ export function PlayerBarSurface({
 
   useEffect(() => {
     setDesktopSpeedExpandedManually(false);
-    setShowMobileSpeedMenu(false);
-  }, [pathname, setDesktopSpeedExpandedManually]);
+    closeNarrowCurrentList();
+  }, [pathname, setDesktopSpeedExpandedManually, closeNarrowCurrentList]);
 
   useEffect(() => {
-    if (!isAuthRoute) {
-      return;
-    }
-    setIsMobileHubOpen(false);
-    setIsMobileHubVisible(false);
-    setIsCurrentListOpen(false);
-  }, [isAuthRoute]);
-
-  useEffect(() => {
-    if (!hasEpisode && mobileHubView === "player") {
-      setMobileHubView("menu");
-    }
-  }, [hasEpisode, mobileHubView]);
-
-  useEffect(() => {
-    if (!isMobileHubOpen) {
-      setShowMobileSpeedMenu(false);
-      setIsCurrentListOpen(false);
-    }
-  }, [isMobileHubOpen]);
-
-  useEffect(() => {
-    if (mobileHubView !== "player") {
-      setShowMobileSpeedMenu(false);
-    }
-  }, [mobileHubView]);
-
-  useEffect(() => {
-    if (isMobileHubOpen) {
-      setIsMobileHubVisible(true);
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setIsMobileHubVisible(false);
-    }, HUB_ANIMATION_MS);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [isMobileHubOpen]);
+    if (!hasEpisode || !shouldShowPlayerBar) closeCurrentList();
+  }, [hasEpisode, shouldShowPlayerBar, closeCurrentList]);
 
   useEffect(() => {
     if (!hasEpisode || !shouldShowPlayerBar) return;
@@ -1009,18 +964,38 @@ export function PlayerBarSurface({
     hasValidDuration && Number.isFinite(currentTime)
       ? Math.max(0, Math.min(currentTime, duration))
       : 0;
-  const progress = hasValidDuration ? (safeCurrentTime / duration) * 100 : 0;
-  const safeProgress = Math.max(0, Math.min(progress, 100));
-  const bubbleCircumference = 2 * Math.PI * 22;
-  const bubbleDash = (safeProgress / 100) * bubbleCircumference;
-  const mobileBottomOffset =
-    "calc(env(safe-area-inset-bottom,0px) + var(--app-mobile-bottom-nav-height, 0px) + 0.6rem)";
+  const progress = {
+    currentTime: safeCurrentTime,
+    duration,
+    formatTime,
+    label: t("podcast:player.position"),
+    valueText: t("podcast:player.positionValue", {
+      current: formatTime(safeCurrentTime),
+      total: formatTime(duration),
+    }),
+    onSeek: seek,
+  };
+  const transport = {
+    isPlaying,
+    isLoading,
+    disabled: insecureAudio,
+    retry: hasPlaybackFailed && !insecureAudio,
+    keyboardShortcuts: true,
+    toggleLabel: playbackToggleLabel,
+    backLabel: skipBackLabel,
+    forwardLabel: skipForwardLabel,
+    onToggle: togglePlayPause,
+    onBack: () => triggerPodcastSeek(-1),
+    onForward: () => triggerPodcastSeek(1),
+  };
+  const listLabel = t("podcast:player.openList");
+  const listTitle = t("podcast:currentList.title");
   const currentListItems = getCurrentPodcastListItems(currentList);
   const currentListSourceLabel = currentList?.source_name
     ? currentList.source_name
     : currentList?.source_type === "single"
       ? t("podcast:currentList.singleEpisode")
-      : t("podcast:currentList.title");
+      : listTitle;
 
   return (
     <>
@@ -1045,15 +1020,12 @@ export function PlayerBarSurface({
           className="hidden lg:block"
           artworkKey={coverImage}
           playing={isPlaying && !isLoading && !playbackStatusText}
-          currentTime={safeCurrentTime}
-          duration={duration}
-          formatTime={formatTime}
-          progressLabel={t("podcast:player.position")}
-          progressValueText={t("podcast:player.positionValue", {
-            current: formatTime(safeCurrentTime),
-            total: formatTime(duration),
-          })}
-          onSeek={seek}
+          currentTime={progress.currentTime}
+          duration={progress.duration}
+          formatTime={progress.formatTime}
+          progressLabel={progress.label}
+          progressValueText={progress.valueText}
+          onSeek={progress.onSeek}
           leading={
             <DesktopAudioPlayerIdentity
               coverUrl={coverImage}
@@ -1067,14 +1039,7 @@ export function PlayerBarSurface({
           }
           playback={
             <DesktopAudioPlaybackControls
-              isPlaying={isPlaying}
-              isLoading={isLoading}
-              toggleLabel={playbackToggleLabel}
-              disabled={insecureAudio}
-              backLabel={skipBackLabel}
-              forwardLabel={skipForwardLabel}
-              onBack={() => triggerPodcastSeek(-1)}
-              onForward={() => triggerPodcastSeek(1)}
+              {...transport}
               onToggle={() => {
                 setDesktopSpeedExpandedManually(false);
                 togglePlayPause();
@@ -1083,19 +1048,12 @@ export function PlayerBarSurface({
           }
           trailing={
             <>
-              <button
-                type="button"
-                onClick={handleOpenCurrentList}
-                className={`shrink-0 rounded-full p-2 transition-colors ${
-                  isCurrentListOpen
-                    ? "bg-action-primary-bg/10 text-action-primary-bg"
-                    : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-                }`}
-                title={t("podcast:currentList.title")}
-                aria-label={t("podcast:player.openList")}
-              >
-                <ListMusic className="w-5 h-5" />
-              </button>
+              <AudioPlayerListButton
+                label={listLabel}
+                title={listTitle}
+                open={currentListPanel === "desktop"}
+                onOpen={() => handleOpenCurrentList("desktop")}
+              />
 
               <DesktopAudioSpeedControl
                 expanded={isDesktopSpeedExpanded}
@@ -1160,7 +1118,7 @@ export function PlayerBarSurface({
         />
       ) : null}
 
-      {isCurrentListOpen && episode ? (
+      {currentListPanel === "desktop" && episode ? (
         <CurrentPodcastListPanel
           className="fixed bottom-[5.5rem] end-4 z-[60] hidden w-96 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block"
           sourceLabel={currentListSourceLabel}
@@ -1168,7 +1126,7 @@ export function PlayerBarSurface({
           error={currentListError}
           items={currentListItems}
           currentEpisodeId={episode.id}
-          onClose={() => setIsCurrentListOpen(false)}
+          onClose={closeCurrentList}
           onRetry={() =>
             void loadCurrentListForPanel({
               openAfterLoad: true,
@@ -1180,416 +1138,121 @@ export function PlayerBarSurface({
       ) : null}
 
       {showMobileHub ? (
-        <div
-          className="fixed inset-x-3 z-[75] lg:hidden"
-          style={{ bottom: mobileBottomOffset }}
-        >
-          {isMobileHubOpen ? (
-            <button
-              type="button"
-              aria-label={t("podcast:player.closeHub")}
-              onClick={() => setIsMobileHubOpen(false)}
-              className="fixed inset-0 z-0"
-            />
-          ) : null}
-
-          {isMobileHubVisible ? (
-            <div
-              className={`absolute inset-x-0 bottom-0 z-10 origin-bottom transition-all duration-200 ease-out ${
-                isMobileHubOpen
-                  ? "translate-y-0 scale-100 opacity-100"
-                  : "pointer-events-none translate-y-2 scale-95 opacity-0"
-              }`}
-            >
-              {mobileHubView === "player" && episode ? (
-                <div
-                  key="mobile-player-view"
-                  className="relative animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-visible rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl"
-                >
-                  <div className="flex items-center justify-between rounded-t-2xl border-b border-border-default/70 bg-surface-raised/70 px-3 py-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setMobileHubView("menu")}
-                      className="inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-surface-cardHover hover:text-text-primary"
-                    >
-                      <BackChevronIcon className="h-3.5 w-3.5" />
-                      {t("podcast:player.hub")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsMobileHubOpen(false)}
-                      className="rounded-full p-1 text-text-muted transition hover:bg-surface-cardHover hover:text-text-primary"
-                      aria-label={t("podcast:player.closeHub")}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <div
-                    className="relative h-1 cursor-pointer bg-surface-raised"
-                    onClick={(e: MouseEvent<HTMLDivElement>) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const percent = (e.clientX - rect.left) / rect.width;
-                      seek(percent * duration);
-                    }}
-                  >
-                    <div
-                      className="h-full bg-action-primary-bg transition-all duration-100 ease-linear"
-                      style={{ width: `${progress}%` }}
-                    />
-                  </div>
-
-                  <MiniPlayerBloomSurface
-                    artworkKey={coverImage}
-                    playing={isPlaying && !isLoading && isMobileHubOpen}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-b-2xl"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                      {coverImage ? (
-                        <CachedImage
-                          src={coverImage}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          canvasReadable
-                          data-mini-player-artwork
-                          className="h-9 w-9 rounded-md border border-border-default object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-9 w-9 items-center justify-center rounded-md border border-border-default bg-surface-raised">
-                          <Play className="h-4 w-4 text-action-primary-bg" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-text-primary">
-                          {episode.title}
-                        </p>
-                        <p className="truncate text-[11px] text-text-muted">
-                          {formatTime(currentTime)} / {formatTime(duration)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => triggerPodcastSeek(-1)}
-                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
-                        title={skipBackLabel}
-                        aria-label={skipBackLabel}
-                        aria-keyshortcuts="ArrowLeft"
-                      >
-                        <SkipBack className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={togglePlayPause}
-                        disabled={isLoading || insecureAudio}
-                        aria-label={playbackToggleLabel}
-                        className="rounded-full bg-action-primary-bg p-2 text-text-inverse transition disabled:opacity-50"
-                      >
-                        {isLoading ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : isPlaying ? (
-                          <Pause className="h-4 w-4 fill-current" />
-                        ) : (
-                          <Play className="h-4 w-4 fill-current" />
-                        )}
-                      </button>
-
-                      <button
-                        onClick={() => triggerPodcastSeek(1)}
-                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
-                        title={skipForwardLabel}
-                        aria-label={skipForwardLabel}
-                        aria-keyshortcuts="ArrowRight"
-                      >
-                        <SkipForward className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleOpenCurrentList}
-                      className={`rounded-full p-1.5 transition-colors ${
-                        isCurrentListOpen
-                          ? "bg-action-primary-bg/10 text-action-primary-bg"
-                          : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-                      }`}
-                      title={t("podcast:currentList.title")}
-                      aria-label={t("podcast:player.openList")}
-                    >
-                      <ListMusic className="h-4 w-4" />
-                    </button>
-
-                    <div className="relative">
-                      <button
-                        onClick={() => setShowMobileSpeedMenu((open) => !open)}
-                        className="inline-flex items-center gap-1 rounded-md border border-border-default bg-surface-raised px-1.5 py-1 text-[10px] font-mono text-text-primary"
-                      >
-                        <Gauge className="h-3 w-3 text-action-primary-bg" />
-                        <span>{playbackRate}x</span>
-                      </button>
-
-                      {showMobileSpeedMenu ? (
-                        <>
-                          <div
-                            className="fixed inset-0 z-40"
-                            onClick={() => setShowMobileSpeedMenu(false)}
-                          />
-                          <div className="absolute bottom-full end-0 z-50 mb-2 min-w-[84px] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-xl">
-                            {SPEED_OPTIONS.map((speed) => (
-                              <button
-                                key={`mobile-${speed}`}
-                                onClick={() => {
-                                  setPlaybackRate(speed);
-                                  setShowMobileSpeedMenu(false);
-                                }}
-                                className={`w-full px-3 py-1.5 text-start text-xs font-mono ${
-                                  playbackRate === speed
-                                    ? "bg-action-primary-bg/20 text-action-primary-bg"
-                                    : "text-text-primary hover:bg-surface-raisedHover"
-                                }`}
-                              >
-                                {speed}x
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      ) : null}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={toggleLiveCaptions}
-                      className={`rounded-md border px-1.5 py-1 text-[10px] font-mono transition-colors ${
-                        liveCaptionsActive
-                          ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-                          : "border-border-default bg-surface-raised text-text-primary"
-                      }`}
-                      title={liveCaptionButtonTitle}
-                      aria-label={liveCaptionButtonLabel}
-                      aria-pressed={liveCaptionsActive}
-                    >
-                      {liveCaptionsActive
-                        ? t("podcast:player.liveCaptions.off")
-                        : t("podcast:player.liveCaptions.label")}
-                    </button>
-                    {recentTranscription ? (
-                      <button
-                        type="button"
-                        onClick={() => void recentTranscription.transcribe()}
-                        aria-label={t("player:recentTranscription.action")}
-                        title={t("player:actions.clip")}
-                        className="rounded-full p-1.5 text-text-primary"
-                      >
-                        <AudioLines className="h-4 w-4" />
-                      </button>
-                    ) : null}
-
-                    <button
-                      onClick={stop}
-                      className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-status-error-fg"
-                      title={t("podcast:player.close")}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </MiniPlayerBloomSurface>
-
-                  {showMobileLiveCaptions ? (
-                    <div className="border-t border-border-default/70 px-3 py-2">
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-action-primary-bg">
-                          {t("podcast:player.liveCaptions.status", {
-                            status: liveCaptionStatusLabel,
-                          })}
-                        </span>
-                      </div>
-                      {liveCaptions.error ? (
-                        <p
-                          role="alert"
-                          className="text-xs text-status-error-fg"
-                        >
-                          {liveCaptions.error}
-                        </p>
-                      ) : null}
-                      <div className="space-y-0.5">
-                        {latestMobileCaption && liveCaptions.partialText ? (
-                          <p className="line-clamp-1 whitespace-pre-wrap text-[11px] leading-4 text-text-muted">
-                            {latestMobileCaption}
-                          </p>
-                        ) : null}
-                        <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 text-text-primary">
-                          {liveCaptions.partialText ||
-                            latestMobileCaption ||
-                            (!liveCaptions.error
-                              ? t("podcast:player.liveCaptions.listening")
-                              : "")}
-                        </p>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <div
-                  key="mobile-menu-view"
-                  className="animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl"
-                >
-                  <div className="flex items-center justify-between border-b border-border-default/70 bg-surface-raised/70 px-3 py-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                      {t("podcast:player.quickActions")}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsMobileHubOpen(false)}
-                      className="rounded-full p-1 text-text-muted transition hover:bg-surface-cardHover hover:text-text-primary"
-                      aria-label={t("podcast:player.closeHub")}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 px-3 py-3">
-                    {episode ? (
-                      <button
-                        type="button"
-                        onClick={() => setMobileHubView("player")}
-                        className="flex items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 text-start transition hover:bg-surface-cardHover"
-                      >
-                        <span className="inline-flex min-w-0 items-center gap-2">
-                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-canvas text-action-primary-bg">
-                            {isPlaying ? (
-                              <Pause className="h-4 w-4 fill-current" />
-                            ) : (
-                              <Play className="h-4 w-4 fill-current" />
-                            )}
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block text-xs font-semibold text-text-primary">
-                              {t("podcast:player.status.playing")}
-                            </span>
-                            <span className="block truncate text-[10px] text-text-muted">
-                              {episode.title}
-                            </span>
-                          </span>
-                        </span>
-                        <ForwardChevronIcon className="h-4 w-4 text-text-muted" />
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {isCurrentListOpen && episode ? (
-            <CurrentPodcastListPanel
-              className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl"
-              sourceLabel={currentListSourceLabel}
-              isLoading={isCurrentListLoading}
-              error={currentListError}
-              items={currentListItems}
-              currentEpisodeId={episode.id}
-              onClose={() => setIsCurrentListOpen(false)}
-              onRetry={() =>
-                void loadCurrentListForPanel({
-                  openAfterLoad: true,
-                  showLoading: true,
-                })
-              }
-              onSelect={(item) => void handleSelectCurrentListItem(item)}
-            />
-          ) : null}
-
-          <div
-            className={`absolute bottom-0 end-0 z-20 transition-all duration-200 ease-out ${
-              isMobileHubOpen
-                ? "pointer-events-none translate-y-1 scale-90 opacity-0"
-                : "translate-y-0 scale-100 opacity-100"
-            }`}
-          >
-            {playbackStatusText ? (
-              <span
-                role="status"
-                aria-live="polite"
-                className="absolute end-14 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-border-default bg-surface-card/95 px-2.5 py-1 text-[11px] font-medium text-text-muted shadow-lg backdrop-blur-xl"
+        <NarrowAudioPlayer
+          key={pathname}
+          initialOpen={initialMobileHubOpen}
+          initialView={initialMobileHubView}
+          onDismiss={closeNarrowCurrentList}
+          track={
+            episode
+              ? {
+                  title: episode.title,
+                  coverUrl: coverImage,
+                  statusText: playbackStatusText,
+                  progress,
+                  transport,
+                  list: {
+                    label: listLabel,
+                    title: listTitle,
+                    open: currentListPanel === "narrow",
+                    onOpen: () => handleOpenCurrentList("narrow"),
+                  },
+                  speed: {
+                    label: t("podcast:player.playbackSpeed", {
+                      rate: playbackRate,
+                    }),
+                    rate: playbackRate,
+                    options: SPEED_OPTIONS,
+                    onChange: setPlaybackRate,
+                  },
+                  onStop: stop,
+                }
+              : null
+          }
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={toggleLiveCaptions}
+                className={`rounded-md border px-1.5 py-1 font-mono text-[10px] transition-colors ${
+                  liveCaptionsActive
+                    ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
+                    : "border-border-default bg-surface-raised text-text-primary"
+                }`}
+                title={liveCaptionButtonTitle}
+                aria-label={liveCaptionButtonLabel}
+                aria-pressed={liveCaptionsActive}
               >
-                {playbackStatusText}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => {
-                setIsMobileHubOpen(true);
-                setMobileHubView("menu");
-              }}
-              className={`relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-border-default bg-surface-card/95 shadow-xl backdrop-blur-xl transition duration-200 hover:scale-[1.04] active:scale-95 ${
-                hasEpisode ? "ring-1 ring-action-primary-bg/25" : ""
-              }`}
-              aria-label={t("podcast:player.openQuickActions")}
-            >
-              {episode ? (
-                <svg
-                  className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
-                  viewBox="0 0 48 48"
-                  aria-hidden="true"
+                {liveCaptionsActive
+                  ? t("podcast:player.liveCaptions.off")
+                  : t("podcast:player.liveCaptions.label")}
+              </button>
+              {recentTranscription ? (
+                <button
+                  type="button"
+                  onClick={() => void recentTranscription.transcribe()}
+                  aria-label={t("player:recentTranscription.action")}
+                  title={t("player:actions.clip")}
+                  className="rounded-full p-1.5 text-text-primary"
                 >
-                  <circle
-                    cx="24"
-                    cy="24"
-                    r="22"
-                    fill="none"
-                    strokeWidth="2"
-                    stroke="var(--color-border-default)"
-                    opacity="0.5"
-                  />
-                  <circle
-                    cx="24"
-                    cy="24"
-                    r="22"
-                    fill="none"
-                    strokeWidth="2.5"
-                    stroke="rgb(var(--color-action-primary-bg-rgb))"
-                    strokeLinecap="round"
-                    strokeDasharray={`${bubbleDash} ${bubbleCircumference}`}
-                    className="transition-[stroke-dasharray] duration-150"
-                  />
-                </svg>
+                  <AudioLines className="h-4 w-4" />
+                </button>
               ) : null}
-
-              {coverImage ? (
-                <CachedImage
-                  src={coverImage}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="relative z-10 h-10 w-10 rounded-full border border-border-default object-cover"
-                />
-              ) : (
-                <span className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg">
-                  {hasEpisode ? (
-                    isPlaying ? (
-                      <Pause className="h-4 w-4 fill-current" />
-                    ) : (
-                      <Play className="h-4 w-4 fill-current" />
-                    )
-                  ) : (
-                    <MessageCircle className="h-4 w-4" />
-                  )}
-                </span>
-              )}
-
-              {isLoading ? (
-                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse shadow-lg">
-                  <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                </span>
-              ) : episode ? (
-                <span
-                  className={`absolute bottom-0.5 end-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-bg-surface ${
-                    isPlaying
-                      ? "bg-action-primary-bg animate-pulse"
-                      : "bg-text-muted/80"
-                  }`}
-                />
-              ) : null}
-            </button>
-          </div>
-        </div>
+            </>
+          }
+          footer={
+            showMobileLiveCaptions ? (
+              <div className="border-t border-border-default/70 px-3 py-2">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-action-primary-bg">
+                    {t("podcast:player.liveCaptions.status", {
+                      status: liveCaptionStatusLabel,
+                    })}
+                  </span>
+                </div>
+                {liveCaptions.error ? (
+                  <p role="alert" className="text-xs text-status-error-fg">
+                    {liveCaptions.error}
+                  </p>
+                ) : null}
+                <div className="space-y-0.5">
+                  {latestMobileCaption && liveCaptions.partialText ? (
+                    <p className="line-clamp-1 whitespace-pre-wrap text-[11px] leading-4 text-text-muted">
+                      {latestMobileCaption}
+                    </p>
+                  ) : null}
+                  <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 text-text-primary">
+                    {liveCaptions.partialText ||
+                      latestMobileCaption ||
+                      (!liveCaptions.error
+                        ? t("podcast:player.liveCaptions.listening")
+                        : "")}
+                  </p>
+                </div>
+              </div>
+            ) : null
+          }
+          overlay={
+            currentListPanel === "narrow" && episode ? (
+              <CurrentPodcastListPanel
+                className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl"
+                sourceLabel={currentListSourceLabel}
+                isLoading={isCurrentListLoading}
+                error={currentListError}
+                items={currentListItems}
+                currentEpisodeId={episode.id}
+                onClose={closeCurrentList}
+                onRetry={() =>
+                  void loadCurrentListForPanel({
+                    openAfterLoad: true,
+                    showLoading: true,
+                  })
+                }
+                onSelect={(item) => void handleSelectCurrentListItem(item)}
+              />
+            ) : null
+          }
+        />
       ) : null}
     </>
   );

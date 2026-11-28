@@ -4,7 +4,7 @@
  * Pop native routes before return motion, then measure the visible mini target.
  * Keep that navigation commit out of the flight and its landing/input handoff.
  */
-export function getPodcastPlayerPresentation(platform: string) {
+export function getNormalPlayerPresentation(platform: string) {
   const usesCard = platform === "ios";
   return {
     presentation: usesCard ? ("card" as const) : ("transparentModal" as const),

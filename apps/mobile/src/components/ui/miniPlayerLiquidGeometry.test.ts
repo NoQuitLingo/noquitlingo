@@ -5,7 +5,7 @@ import {
   type MiniPlayerLiquidPose,
 } from "./miniPlayerLiquidGeometry";
 
-const docked = getMiniPlayerDockPose(390, 58, 1, true);
+const docked = getMiniPlayerDockPose(390, 58, 1);
 const pose: MiniPlayerLiquidPose = {
   ...docked,
   halfWidth: docked.size / 2,

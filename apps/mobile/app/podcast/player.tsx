@@ -6,14 +6,11 @@ import {
   ActivityIndicator,
   BackHandler,
   Platform,
-  type LayoutChangeEvent,
 } from "react-native";
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useAnimatedRef, useAnimatedStyle } from "react-native-reanimated";
-import type { PlayerBarHandoff } from "../../src/components/ui/useMiniPlayerMotion";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { useAiFeaturePermission } from "../../src/features/ai-consent/useAiPermissions";
@@ -118,10 +115,11 @@ import {
 import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
 import { CurrentPodcastArtworkImage } from "../../src/features/podcast/CurrentPodcastArtwork";
 import {
-  PodcastFullPlayerSurface,
-  usePodcastFullPlayerFocus,
-  usePodcastCoverReturn,
-} from "../../src/features/podcast/PodcastCoverReturnTransition";
+  FullPlayerSurface,
+  useFullPlayerCover,
+  usePlayerCoverTransition,
+} from "../../src/features/player/PlayerCoverTransition";
+import { podcastPlayerKey } from "../../src/features/player/normalPlayback";
 import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/playerRouteSync";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
@@ -202,57 +200,27 @@ const formatCaptionLookaheadLabel = (
 
 function ArtworkTitleStage({
   episode,
-  handoff,
   previewToken,
   onSwipeToCollapse,
   artworkHeightBudget,
 }: {
   episode: PodcastEpisode;
-  handoff?: PlayerBarHandoff;
   previewToken?: string;
   onSwipeToCollapse?: () => void;
   artworkHeightBudget: number;
 }) {
-  // This presentation survives route replacement. Its native ref must share
-  // the rendered view's lifetime, not the route that supplied its ReactNode.
-  const artworkRef = useAnimatedRef<View>();
-  const registerFullTarget = usePodcastCoverReturn()?.registerFullTarget;
-  const isFocused = usePodcastFullPlayerFocus();
-  const artworkVisibilityStyle = useAnimatedStyle(() => ({
-    opacity: handoff?.active.value ? 0 : 1,
-  }));
-  const [displayedEpisodeId, setDisplayedEpisodeId] = useState<number | null>(
-    null,
-  );
-  const [layoutKey, setLayoutKey] = useState("");
-  const rememberLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
-    const { x, y, width, height } = nativeEvent.layout;
-    setLayoutKey(JSON.stringify([x, y, width, height]));
-  }, []);
-  useEffect(() => {
-    if (!registerFullTarget || !layoutKey) return;
-    return registerFullTarget({
-      episodeId: episode.id,
-      view: artworkRef,
-      visible: isFocused,
-      circular: false,
-      layoutKey,
-      ready: displayedEpisodeId === episode.id,
-    });
-  }, [
+  const {
     artworkRef,
-    displayedEpisodeId,
-    episode.id,
-    isFocused,
-    layoutKey,
-    registerFullTarget,
-  ]);
+    onArtworkLayout,
+    artworkVisibilityStyle,
+    onArtworkDisplay,
+  } = useFullPlayerCover(podcastPlayerKey(episode.id), episode.image_url);
 
   return (
     <PodcastArtworkTitleStage
       onSwipeToCollapse={onSwipeToCollapse}
       artworkRef={artworkRef}
-      onArtworkLayout={rememberLayout}
+      onArtworkLayout={onArtworkLayout}
       artworkVisibilityStyle={artworkVisibilityStyle}
       artworkHeightBudget={artworkHeightBudget}
       title={episode.title}
@@ -262,7 +230,7 @@ function ArtworkTitleStage({
           previewToken={previewToken}
           className="w-full h-full"
           fallbackIconSize={44}
-          onDisplay={() => setDisplayedEpisodeId(episode.id)}
+          onDisplay={onArtworkDisplay}
         />
       }
     />
@@ -353,8 +321,7 @@ function PodcastPlayerScreen() {
     artworkPreview?: string;
   }>();
   const router = useRouter();
-  const coverReturn = usePodcastCoverReturn();
-  const returnToMiniPlayer = coverReturn?.returnToMiniPlayer;
+  const returnToMiniPlayer = usePlayerCoverTransition()?.returnToMiniPlayer;
   const parsedEpisodeId = Number.parseInt(
     typeof episodeId === "string" ? episodeId : "",
     10,
@@ -1550,7 +1517,7 @@ function PodcastPlayerScreen() {
       navigate();
       return;
     }
-    returnToMiniPlayer(id, navigate);
+    returnToMiniPlayer(podcastPlayerKey(id), navigate);
   }, [
     collapseAdjustmentControl,
     collapseTarget,
@@ -1663,7 +1630,7 @@ function PodcastPlayerScreen() {
   return (
     // Native SafeAreaView reports different insets while preloaded/offscreen.
     // Root-provided insets keep the prepared artwork pose identical on focus.
-    <PodcastFullPlayerSurface>
+    <FullPlayerSurface>
       <View
         className="flex-1 bg-surface-canvas"
         style={[
@@ -1705,11 +1672,6 @@ function PodcastPlayerScreen() {
                 previewToken={
                   typeof artworkPreview === "string"
                     ? artworkPreview
-                    : undefined
-                }
-                handoff={
-                  coverReturn?.episodeId === id
-                    ? coverReturn.handoff
                     : undefined
                 }
               />
@@ -1981,7 +1943,7 @@ function PodcastPlayerScreen() {
           />
         ) : null}
       </View>
-    </PodcastFullPlayerSurface>
+    </FullPlayerSurface>
   );
 }
 

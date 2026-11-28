@@ -102,6 +102,8 @@ jest.mock(
 
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
+  useFocusEffect: jest.fn(),
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({ bookId: "book-1" }),
   useRouter: () => mockRouter,
 }));
@@ -121,6 +123,9 @@ jest.mock("../useAudiobookChapterDownloads", () => ({
 
 jest.mock("../useAudiobookPlayback", () => ({
   useAudiobookPlayback: () => mockPlayback,
+  useAudiobookPlaybackValue: (
+    select: (state: typeof mockPlayback) => unknown,
+  ) => select(mockPlayback),
 }));
 
 jest.mock("../../../services/AudiobookPlaybackService", () => ({

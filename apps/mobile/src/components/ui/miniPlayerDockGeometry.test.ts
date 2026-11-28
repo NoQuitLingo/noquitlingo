@@ -10,14 +10,14 @@ import {
 
 describe("mini-player edge docking", () => {
   it("aligns the expanded cover with the plate while retaining the docked cover", () => {
-    const expanded = getMiniPlayerDockPose(390, 58, 0, true);
+    const expanded = getMiniPlayerDockPose(390, 58, 0);
     expect(expanded.size).toBe(56);
     expect(expanded.radius).toBe(15);
     expect(expanded.x - expanded.size / 2).toBe(13);
     expect(expanded.y - expanded.size / 2).toBe(1);
     expect(expanded.surfaceLeft).toBe(12);
     expect(expanded.surfaceWidth).toBe(366);
-    const docked = getMiniPlayerDockPose(390, 58, 1, true);
+    const docked = getMiniPlayerDockPose(390, 58, 1);
     expect(docked.x).toBeCloseTo(370.4);
     expect(docked.size).toBe(56);
     expect(docked.radius).toBeCloseTo(14.32);
@@ -26,13 +26,13 @@ describe("mini-player edge docking", () => {
     expect((390 - (docked.x - docked.size / 2)) / docked.size).toBeCloseTo(
       0.85,
     );
-    expect(getMiniPlayerDockPose(430, 58, 1, true).x).toBeCloseTo(410.4);
+    expect(getMiniPlayerDockPose(430, 58, 1).x).toBeCloseTo(410.4);
   });
 
   it("rebounds the joined bar and cover together without resizing or crossing the right wall", () => {
-    const expanded = getMiniPlayerDockPose(390, 58, 0, true);
-    const rebound = getMiniPlayerDockPose(390, 58, -0.04, true);
-    const hardFlick = getMiniPlayerDockPose(390, 58, -1, true);
+    const expanded = getMiniPlayerDockPose(390, 58, 0);
+    const rebound = getMiniPlayerDockPose(390, 58, -0.04);
+    const hardFlick = getMiniPlayerDockPose(390, 58, -1);
     expect(rebound.x).toBeLessThan(expanded.x);
     expect(hardFlick.x).toBeLessThan(rebound.x);
     expect(expanded.x - hardFlick.x).toBeLessThan(4);
@@ -42,16 +42,14 @@ describe("mini-player edge docking", () => {
     expect(rebound.x - rebound.size / 2 - rebound.surfaceLeft).toBeCloseTo(1);
     expect(rebound.surfaceOffsetX).toBeCloseTo(rebound.x - expanded.x);
     expect(rebound.surfaceWidth).toBe(expanded.surfaceWidth);
-    expect(getMiniPlayerDockPose(390, 58, 1.2, true).x).toBe(370.4);
+    expect(getMiniPlayerDockPose(390, 58, 1.2).x).toBe(370.4);
   });
 
   it.each([0, 0.04, 0.5, 1, -0.04])(
     "keeps edge chrome opaque for spatial clipping at progress %s",
     (progress) => {
       expect(
-        getMiniPlayerChromeOpacity(
-          getMiniPlayerDockPose(390, 58, progress, true),
-        ),
+        getMiniPlayerChromeOpacity(getMiniPlayerDockPose(390, 58, progress)),
       ).toEqual({ backing: 1, details: 1 });
     },
   );
@@ -59,7 +57,7 @@ describe("mini-player edge docking", () => {
   it.each([0, 0.25, 0.5, 1, -0.04])(
     "keeps the reveal's right boundary fixed and the cover flush to the plate at %s",
     (progress) => {
-      const pose = getMiniPlayerDockPose(390, 58, progress, true);
+      const pose = getMiniPlayerDockPose(390, 58, progress);
       const chrome = getMiniPlayerChromeMotion(pose);
       const viewportLeft = pose.surfaceLeft + 1 + chrome.viewportOffsetX;
       expect(viewportLeft).toBeCloseTo(13 + pose.surfaceOffsetX);
@@ -74,7 +72,7 @@ describe("mini-player edge docking", () => {
     // Leading edges in a 390pt bar, in the expanded row's local coordinates.
     const elements = [68, 252, 292, 332];
     const visibleAt = (progress: number) => {
-      const pose = getMiniPlayerDockPose(390, 58, progress, true);
+      const pose = getMiniPlayerDockPose(390, 58, progress);
       const { contentOffsetX } = getMiniPlayerChromeMotion(pose);
       return elements.map((left) => left + contentOffsetX < 364);
     };
@@ -90,7 +88,7 @@ describe("mini-player edge docking", () => {
     (width) => {
       const opacity = (progress: number) =>
         getMiniPlayerOverlayShadowOpacity(
-          getMiniPlayerDockPose(width, 58, progress, true),
+          getMiniPlayerDockPose(width, 58, progress),
         );
       expect(opacity(0)).toBe(1);
       expect(opacity(-0.04)).toBe(1);
@@ -104,14 +102,12 @@ describe("mini-player edge docking", () => {
 
   it("retains the position-driven reveal beside a landscape cutout", () => {
     expect(
-      getMiniPlayerChromeOpacity(
-        getMiniPlayerDockPose(844, 58, 0.04, true, 44, 44),
-      ),
+      getMiniPlayerChromeOpacity(getMiniPlayerDockPose(844, 58, 0.04, 44, 44)),
     ).toEqual({ backing: 1, details: 0.5 });
   });
 
   it("retains a fully visible floating tile beside a landscape cutout", () => {
-    const pose = getMiniPlayerDockPose(844, 58, 1, true, 44, 44);
+    const pose = getMiniPlayerDockPose(844, 58, 1, 44, 44);
     expect(pose.atScreenEdge).toBe(false);
     expect(pose.marginRight).toBe(56);
     expect(pose.x).toBe(757);

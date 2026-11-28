@@ -18,6 +18,7 @@ import {
   useWindowDimensions,
   type ViewStyle,
   type ViewProps,
+  type LayoutChangeEvent,
 } from "react-native";
 import { useIsFocused } from "expo-router";
 import Animated, {
@@ -42,18 +43,28 @@ import { usePodcastStore } from "@lumoralingo/store";
 
 import type { PlayerBarHandoff } from "../../components/ui/useMiniPlayerMotion";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
-import { CurrentPodcastArtworkImage } from "./CurrentPodcastArtwork";
+import { CachedCoverImage } from "../../components/CachedCoverImage";
+import { useAudiobookPlaybackValue } from "../audiobook/useAudiobookPlayback";
+import { audiobookPlaybackService } from "../../services/AudiobookPlaybackService";
+import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
+import { CurrentPodcastArtworkImage } from "../podcast/CurrentPodcastArtwork";
 import {
   getPodcastCoverCornerRadius,
   getPodcastPlayerArtworkSize,
-} from "./playerLayout";
-import { getPodcastPlayerPresentation } from "./podcastPlayerPresentation";
+} from "../podcast/playerLayout";
+import { getNormalPlayerPresentation } from "./normalPlayerPresentation";
+import {
+  audiobookPlayerKey,
+  getNormalPlaybackKind,
+  podcastPlayerKey,
+  useNormalPlaybackKind,
+} from "./normalPlayback";
 
 type Bounds = { x: number; y: number; width: number; height: number };
 type Pose = Bounds & { radius: number };
 type PlayerSize = "mini" | "full";
 type CoverTarget = {
-  episodeId: number;
+  mediaKey: string;
   view: AnimatedRef<View>;
   visible: boolean;
   circular: boolean;
@@ -62,14 +73,14 @@ type CoverTarget = {
   ready?: boolean;
 };
 type KnownTarget = {
-  episodeId: number;
+  mediaKey: string;
   viewportKey: string;
   layoutKey: string;
   pose: Pose;
 };
 type Flight = {
   id: number;
-  episodeId: number;
+  mediaKey: string;
   destination: PlayerSize;
   motionDone: boolean;
   navigate(): void;
@@ -77,29 +88,26 @@ type Flight = {
   startMeasuredMotion?: (pose: Pose) => void;
 };
 type CoverTransitionContext = {
-  episodeId: number | undefined;
+  mediaKey: string | null;
+  scopeKey: string | null;
   handoff: PlayerBarHandoff;
   updateSurface(owner: object, children: ReactNode, focused: boolean): void;
   removeSurface(owner: object): void;
   registerTarget(target: CoverTarget): () => void;
   registerFullTarget(target: CoverTarget): () => void;
   refreshMiniTarget(): void;
-  returnToMiniPlayer(episodeId: number, navigate: () => void): void;
-  openFullPlayer(episodeId: number, navigate: () => void): void;
+  returnToMiniPlayer(mediaKey: string, navigate: () => void): void;
+  openFullPlayer(mediaKey: string, navigate: () => void): void;
 };
 
 const Context = createContext<CoverTransitionContext | null>(null);
 const SurfaceFocusContext = createContext(false);
 const SurfaceHostContext = createContext<ReactNode>(null);
-export const PodcastPlayerSurfaceHost = () => useContext(SurfaceHostContext);
+export const PlayerSurfaceHost = () => useContext(SurfaceHostContext);
 
 /** Presentation lives above the native stack, already laid out while preloaded.
  * Route ownership and all playback effects remain in the actual route. */
-export function PodcastFullPlayerSurface({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export function FullPlayerSurface({ children }: { children: ReactNode }) {
   const transition = useContext(Context);
   const focused = useIsFocused();
   const owner = useRef({}).current;
@@ -112,7 +120,58 @@ export function PodcastFullPlayerSurface({
   return transition ? null : children;
 }
 
-export const usePodcastFullPlayerFocus = () => useContext(SurfaceFocusContext);
+export const usePlayerCoverTransition = () => useContext(Context);
+
+export function useFullPlayerCover(
+  mediaKey: string | null,
+  artworkUrl?: string | null,
+) {
+  const transition = usePlayerCoverTransition();
+  const focused = useContext(SurfaceFocusContext);
+  const artworkRef = useAnimatedRef<View>();
+  const [layoutKey, setLayoutKey] = useState("");
+  const [displayedIdentity, setDisplayedIdentity] = useState<string | null>(
+    null,
+  );
+  const activeCover = transition?.mediaKey === mediaKey ? transition : null;
+  const handoff = activeCover?.handoff;
+  const artworkVisibilityStyle = useAnimatedStyle(() => ({
+    opacity: handoff?.active.value ? 0 : 1,
+  }));
+  const register = activeCover?.registerFullTarget;
+  const displayIdentity = JSON.stringify([
+    transition?.scopeKey,
+    mediaKey,
+    artworkUrl,
+  ]);
+  const onArtworkLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
+    const { x, y, width, height } = nativeEvent.layout;
+    setLayoutKey(JSON.stringify([x, y, width, height]));
+  }, []);
+  const onArtworkDisplay = useCallback(() => {
+    setDisplayedIdentity(displayIdentity);
+  }, [displayIdentity]);
+  const ready = displayedIdentity === displayIdentity;
+  useEffect(() => {
+    if (!register || !layoutKey || !mediaKey) return;
+    return register({
+      mediaKey,
+      view: artworkRef,
+      visible: focused,
+      circular: false,
+      layoutKey,
+      ready,
+    });
+  }, [artworkRef, focused, layoutKey, mediaKey, ready, register]);
+
+  return {
+    artworkRef,
+    artworkVisibilityStyle,
+    onArtworkLayout,
+    onArtworkDisplay,
+  };
+}
+
 const MOTION = {
   duration: 300,
   easing: Easing.inOut(Easing.cubic),
@@ -140,7 +199,7 @@ function measureView(ref: RefObject<View | null>): Promise<Bounds | null> {
 
 /** Keep one admitted, full-resolution image warm; move it without a React mount
  * or a bitmap capture on the interaction path. Geometry is prepared while idle. */
-export function PodcastCoverReturnProvider({
+export function PlayerCoverTransitionProvider({
   children,
 }: {
   children: ReactNode;
@@ -149,13 +208,30 @@ export function PodcastCoverReturnProvider({
   const viewport = useWindowDimensions();
   const viewportKey = `${viewport.width}:${viewport.height}:${viewport.fontScale}`;
   const imageSize = Math.max(1, getPodcastPlayerArtworkSize(viewport));
-  const episode = usePodcastStore((state) => state.currentEpisode);
+  const kind = useNormalPlaybackKind();
+  const episode = usePodcastStore((state) =>
+    kind === "podcast" ? state.currentEpisode : null,
+  );
+  const audiobookId = useAudiobookPlaybackValue((state) =>
+    kind === "audiobook" && state.currentTrackId ? state.activeBookId : null,
+  );
+  const audiobookArtwork = useAudiobookPlaybackValue((state) =>
+    audiobookId ? state.artworkUrl : null,
+  );
+  const mediaKey = audiobookId
+    ? audiobookPlayerKey(audiobookId)
+    : episode
+      ? podcastPlayerKey(episode.id)
+      : null;
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const imageIdentity = JSON.stringify([
     scopeKey,
-    episode?.id,
-    episode?.image_url,
+    mediaKey,
+    audiobookArtwork ?? episode?.image_url,
   ]);
+  const artworkDisplayed = useCallback(() => {
+    imageReady.current = imageIdentity;
+  }, [imageIdentity]);
   const imageReady = useRef<string | null>(null);
   const targets = useRef<Record<PlayerSize, CoverTarget | null>>({
     mini: null,
@@ -240,7 +316,7 @@ export function PodcastCoverReturnProvider({
     if (
       !isCurrent ||
       (target?.visible &&
-        target.episodeId === current.episodeId &&
+        target.mediaKey === current.mediaKey &&
         target.ready !== false)
     ) {
       // Opening also needs a paint handoff: the newly mounted native image can
@@ -283,7 +359,7 @@ export function PodcastCoverReturnProvider({
           radius: getPodcastCoverCornerRadius(bounds, target, size),
         };
         known.current[size] = {
-          episodeId: target.episodeId,
+          mediaKey: target.mediaKey,
           viewportKey,
           layoutKey: target.layoutKey,
           pose,
@@ -292,7 +368,7 @@ export function PodcastCoverReturnProvider({
         if (
           size === pending?.destination &&
           target.visible &&
-          pending.episodeId === target.episodeId &&
+          pending.mediaKey === target.mediaKey &&
           pending.startMeasuredMotion
         ) {
           const startMotion = pending.startMeasuredMotion;
@@ -334,11 +410,15 @@ export function PodcastCoverReturnProvider({
 
   const start = useCallback(
     (
-      episodeId: number,
+      requestedMediaKey: string,
       from: PlayerSize,
       source: AnimatedRef<View>,
       navigate: () => void,
     ) => {
+      if (requestedMediaKey !== mediaKey) {
+        navigate();
+        return;
+      }
       // UI arrival releases input before its RN cleanup is delivered. A first
       // tap in that interval must retire the landed return, not be discarded.
       if (flight.current?.id === arrivedFlightId.value) {
@@ -355,7 +435,7 @@ export function PodcastCoverReturnProvider({
       const landing = known.current[to];
       const hasLanding = Boolean(
         landing &&
-        landing.episodeId === episodeId &&
+        landing.mediaKey === requestedMediaKey &&
         landing.viewportKey === viewportKey &&
         landing.layoutKey === targets.current[to]?.layoutKey,
       );
@@ -375,9 +455,27 @@ export function PodcastCoverReturnProvider({
       }
       const id = ++sequence.current;
       const runtimeIsCurrent = authService.captureRuntimeGuard();
-      const isCurrent = () =>
-        runtimeIsCurrent() &&
-        usePodcastStore.getState().currentEpisode?.id === episodeId;
+      const generation = mobileAudioOwnership.getSnapshot()?.generation;
+      const isCurrent = () => {
+        if (
+          !runtimeIsCurrent() ||
+          kind !== getNormalPlaybackKind() ||
+          generation !== mobileAudioOwnership.getSnapshot()?.generation
+        )
+          return false;
+        if (kind === "audiobook") {
+          const playback = audiobookPlaybackService.getSnapshot();
+          return (
+            playback.activeBookId === audiobookId &&
+            playback.artworkUrl === audiobookArtwork
+          );
+        }
+        const current = usePodcastStore.getState().currentEpisode;
+        return (
+          current?.id === episode?.id &&
+          current?.image_url === episode?.image_url
+        );
+      };
       let navigated = false;
       const navigateOnce = () => {
         if (navigated || !isCurrent()) return;
@@ -392,7 +490,7 @@ export function PodcastCoverReturnProvider({
       const navigateOnStart =
         from === "mini"
           ? !hasLanding || !surfaceOwner.current
-          : getPodcastPlayerPresentation(Platform.OS).navigateOnReturnStart;
+          : getNormalPlayerPresentation(Platform.OS).navigateOnReturnStart;
       const startMeasuredMotion = (end: Pose) => {
         if (flight.current?.id !== id || !isCurrent()) {
           finish(id);
@@ -427,7 +525,7 @@ export function PodcastCoverReturnProvider({
       };
       flight.current = {
         id,
-        episodeId,
+        mediaKey: requestedMediaKey,
         destination: to,
         motionDone: false,
         navigate: navigateOnce,
@@ -496,6 +594,12 @@ export function PodcastCoverReturnProvider({
       floatingCoverOpacity,
       fromPose,
       imageIdentity,
+      mediaKey,
+      kind,
+      audiobookId,
+      audiobookArtwork,
+      episode?.id,
+      episode?.image_url,
       motionFinished,
       preparing,
       progress,
@@ -507,24 +611,24 @@ export function PodcastCoverReturnProvider({
   );
 
   const returnToMiniPlayer = useCallback(
-    (episodeId: number, navigate: () => void) => {
+    (mediaKey: string, navigate: () => void) => {
       const full = targets.current.full;
-      if (!full || full.episodeId !== episodeId || !full.visible) {
+      if (!full || full.mediaKey !== mediaKey || !full.visible) {
         navigate();
         return;
       }
-      start(episodeId, "full", full.view, navigate);
+      start(mediaKey, "full", full.view, navigate);
     },
     [start],
   );
   const openFullPlayer = useCallback(
-    (episodeId: number, navigate: () => void) => {
+    (mediaKey: string, navigate: () => void) => {
       const mini = targets.current.mini;
-      if (!mini || mini.episodeId !== episodeId || !mini.visible) {
+      if (!mini || mini.mediaKey !== mediaKey || !mini.visible) {
         navigate();
         return;
       }
-      start(episodeId, "mini", mini.view, navigate);
+      start(mediaKey, "mini", mini.view, navigate);
     },
     [start],
   );
@@ -534,7 +638,7 @@ export function PodcastCoverReturnProvider({
       finish(sequence.current);
       known.current = { mini: null, full: null };
     },
-    [episode?.id, finish, scopeKey, viewportKey],
+    [finish, imageIdentity, viewportKey],
   );
 
   useEffect(() => {
@@ -550,7 +654,8 @@ export function PodcastCoverReturnProvider({
   );
   const value = useMemo(
     () => ({
-      episodeId: episode?.id,
+      mediaKey,
+      scopeKey,
       handoff,
       updateSurface,
       removeSurface,
@@ -561,7 +666,8 @@ export function PodcastCoverReturnProvider({
       openFullPlayer,
     }),
     [
-      episode?.id,
+      mediaKey,
+      scopeKey,
       handoff,
       updateSurface,
       removeSurface,
@@ -604,24 +710,32 @@ export function PodcastCoverReturnProvider({
     const b = toPose.value;
     const width = a.width + (b.width - a.width) * p;
     const height = a.height + (b.height - a.height) * p;
+    const x = a.x + (b.x - a.x) * p;
+    const y = a.y + (b.y - a.y) * p;
+    const radius = a.radius + (b.radius - a.radius) * p;
+    if (audiobookId) {
+      // Resize the isolated clip so a portrait cover is cropped throughout
+      // the flight and keeps its aspect ratio at the square mini landing.
+      return {
+        opacity: floatingCoverOpacity.value,
+        width,
+        height,
+        borderRadius: radius,
+        transform: [{ translateX: x }, { translateY: y }],
+      };
+    }
     const scaleX = width / imageSize;
     const scaleY = height / imageSize;
     return {
       opacity: floatingCoverOpacity.value,
-      borderRadius:
-        (a.radius + (b.radius - a.radius) * p) / Math.min(scaleX, scaleY),
-      transform: [
-        { translateX: a.x + (b.x - a.x) * p },
-        { translateY: a.y + (b.y - a.y) * p },
-        { scaleX },
-        { scaleY },
-      ],
+      borderRadius: radius / Math.min(scaleX, scaleY),
+      transform: [{ translateX: x }, { translateY: y }, { scaleX }, { scaleY }],
     };
   });
 
   const surfaceElement = surface ? (
     <Animated.View
-      testID="podcast-player-surface"
+      testID="normal-player-surface"
       style={[StyleSheet.absoluteFill, { zIndex: 60 }, surfaceStyle]}
       animatedProps={surfaceProps}
     >
@@ -636,9 +750,10 @@ export function PodcastCoverReturnProvider({
       <SurfaceHostContext.Provider value={surfaceElement}>
         <Animated.View ref={root} collapsable={false} style={styles.root}>
           {children}
-          {episode ? (
+          {episode || audiobookArtwork ? (
             <Animated.View
-              testID="podcast-cover-flight"
+              key={imageIdentity}
+              testID="normal-player-cover-flight"
               pointerEvents="none"
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
@@ -648,13 +763,21 @@ export function PodcastCoverReturnProvider({
                 coverStyle,
               ]}
             >
-              <CurrentPodcastArtworkImage
-                episode={episode}
-                style={StyleSheet.absoluteFill}
-                onDisplay={() => {
-                  imageReady.current = imageIdentity;
-                }}
-              />
+              {episode ? (
+                <CurrentPodcastArtworkImage
+                  episode={episode}
+                  style={StyleSheet.absoluteFill}
+                  onDisplay={artworkDisplayed}
+                />
+              ) : audiobookArtwork ? (
+                <CachedCoverImage
+                  source={{ uri: audiobookArtwork }}
+                  contentFit="cover"
+                  style={StyleSheet.absoluteFill}
+                  transition={0}
+                  onDisplay={artworkDisplayed}
+                />
+              ) : null}
             </Animated.View>
           ) : null}
         </Animated.View>
@@ -662,8 +785,6 @@ export function PodcastCoverReturnProvider({
     </Context.Provider>
   );
 }
-
-export const usePodcastCoverReturn = () => useContext(Context);
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
