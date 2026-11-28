@@ -613,13 +613,13 @@ function ReadyStudyScreen({
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
       const current = captureSessionGuard();
-      if (!current()) return;
+      if (!current()) return false;
       try {
         const mastery = await lexicalMasteryApi.set({
           text: word,
           mastered: true,
         });
-        if (!current()) return;
+        if (!current()) return false;
         playMobileHaptic("confirm", current);
         const canonicalText = mastery.canonical_text;
         explainer.recordLookupInteraction({
@@ -634,21 +634,21 @@ function ReadyStudyScreen({
         setSessionKnownWords((previous) =>
           new Set(previous).add(canonicalText),
         );
-        handleCloseModal();
+        return true;
       } catch (error) {
-        if (!current()) return;
+        if (!current()) return false;
         void showSentenceStudyFailure(
           error,
           "learning:sentenceStudy.errors.wordNotUpdatedTitle",
           "learning:sentenceStudy.errors.wordNotUpdatedMessage",
           "vocabulary.mastery.mark_known",
         );
+        return false;
       }
     },
     [
       captureSessionGuard,
       explainer.recordLookupInteraction,
-      handleCloseModal,
       showSentenceStudyFailure,
     ],
   );
@@ -656,42 +656,28 @@ function ReadyStudyScreen({
   const handleAddToReview = useCallback(
     async (word: string) => {
       const current = captureSessionGuard();
-      if (!current()) return;
-      try {
-        const mastery = await lexicalMasteryApi.set({
-          text: word,
-          mastered: false,
-        });
-        if (!current()) return;
-        playMobileHaptic("confirm", current);
-        const canonicalText = mastery.canonical_text;
-        explainer.recordLookupInteraction({
-          type: "vocabulary_review_enrolled",
-        });
-        setSessionKnownWords((previous) => {
-          const next = new Set(previous);
-          next.delete(canonicalText);
-          return next;
-        });
-        setSessionLearningWords((previous) =>
-          new Set(previous).add(canonicalText),
-        );
-        handleCloseModal();
-      } catch (error) {
-        if (!current()) return;
-        void showSentenceStudyFailure(
-          error,
-          "learning:sentenceStudy.errors.wordNotAddedTitle",
-          "learning:sentenceStudy.errors.wordNotAddedMessage",
-          "vocabulary.review.add",
-        );
-      }
+      if (!current()) return false;
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: false,
+      });
+      if (!current()) return false;
+      playMobileHaptic("confirm", current);
+      const canonicalText = mastery.canonical_text;
+      explainer.recordLookupInteraction({
+        type: "vocabulary_review_enrolled",
+      });
+      setSessionKnownWords((previous) => {
+        const next = new Set(previous);
+        next.delete(canonicalText);
+        return next;
+      });
+      setSessionLearningWords((previous) =>
+        new Set(previous).add(canonicalText),
+      );
+      return true;
     },
-    [
-      captureSessionGuard,
-      explainer.recordLookupInteraction,
-      showSentenceStudyFailure,
-    ],
+    [captureSessionGuard, explainer.recordLookupInteraction],
   );
 
   const handleUnclear = () => {

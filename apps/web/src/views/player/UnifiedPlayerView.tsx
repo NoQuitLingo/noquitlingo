@@ -2110,13 +2110,15 @@ export default function UnifiedPlayerView() {
     async (word: string) => {
       markPodcastInteraction();
       const normalizedWord = word.trim().toLowerCase();
-      if (!normalizedWord) return;
+      if (!normalizedWord) return false;
+      const current = authService.captureLocalAdmissionGuard();
 
       try {
         await setLexicalMastery({
           text: word,
           mastered: true,
         });
+        if (!current()) return false;
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
           mastered: true,
@@ -2140,8 +2142,9 @@ export default function UnifiedPlayerView() {
         });
         removeLookupItem(`word:${normalizedWord}`);
         addToast(t("player:notices.markedKnown", { word }), "success");
-        closeInspector();
+        return true;
       } catch (error) {
+        if (!current()) return false;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -2153,11 +2156,11 @@ export default function UnifiedPlayerView() {
           { operation: "unified_player.word.mark_known" },
         );
         addToast(feedback.message, "error");
+        return false;
       }
     },
     [
       addToast,
-      closeInspector,
       markPodcastInteraction,
       recordLookupInteraction,
       removeLookupItem,
@@ -2165,6 +2168,21 @@ export default function UnifiedPlayerView() {
       setGlobalStudyWordSet,
       t,
     ],
+  );
+
+  const addLookupTermToReview = useCallback(
+    async (word: string) => {
+      const current = authService.captureLocalAdmissionGuard();
+      await addToReview(word);
+      if (!current()) return false;
+      setSessionKnownWords((prev) => {
+        const next = new Set(prev);
+        next.delete(word.trim().toLowerCase());
+        return next;
+      });
+      return true;
+    },
+    [addToReview],
   );
 
   const seekPrevSentence = useCallback(
@@ -3595,7 +3613,7 @@ export default function UnifiedPlayerView() {
             onPronunciationStarted={markPodcastInteraction}
             onLookupInteraction={recordLookupInteraction}
             onMarkAsKnown={handleMarkWordAsKnown}
-            onAddToReview={addToReview}
+            onAddToReview={addLookupTermToReview}
             onLookupTerm={(term, origin) =>
               handleWordClick(
                 term,

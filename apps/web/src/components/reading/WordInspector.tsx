@@ -1,12 +1,13 @@
 import { memo, useState, useMemo, useEffect, useRef, useCallback } from "react";
 import type { ReactElement, ReactNode } from "react";
+import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Volume2,
   Download,
   RefreshCw,
   X,
-  Bookmark,
+  Plus,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -26,9 +27,11 @@ import type {
   DictionarySourceRef,
 } from "@lumoralingo/shared/local-dictionaries";
 import {
+  useLookupReviewToggle,
   type ContextualLookupConversationViewModel,
   type LookupObservationDetail,
   type LookupOrigin,
+  type LookupReviewAction,
   type useSentenceHelp,
 } from "@lumoralingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
@@ -44,9 +47,14 @@ import {
 } from "./ContextualLookupConversation";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useProtectedGeneratedImageUrl } from "../../hooks/useProtectedGeneratedImageUrl";
-import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
+import { useOptionalToast } from "../ui/Toast";
 import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
 import {
   isNanoPreparing,
@@ -152,8 +160,8 @@ interface WordInspectorProps {
   ) => Promise<boolean>;
   autoPronounce?: boolean;
   onPronunciationStarted?: (text: string, trigger: "explicit" | "auto") => void;
-  onMarkAsKnown: (word: string) => void | Promise<void>;
-  onAddToReview?: (word: string) => void | Promise<void>;
+  onMarkAsKnown: LookupReviewAction;
+  onAddToReview?: LookupReviewAction;
   onLookupInteraction?: (
     detail: Extract<
       LookupObservationDetail,
@@ -171,7 +179,6 @@ interface WordInspectorProps {
   isGeneratingImage?: boolean;
   canGenerateImage?: boolean;
   onGenerateImage?: () => void;
-  isWordKnown?: boolean;
   onUserActivity?: () => void;
   lookupSourceMeta?: {
     sourceType?: string;
@@ -275,7 +282,7 @@ function WordInspectorFrame({
               }
             : undefined
         }
-        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
+        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:pb-0 md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
         onPointerDown={onUserActivity}
         onClick={onUserActivity}
         onKeyDown={onUserActivity}
@@ -285,12 +292,13 @@ function WordInspectorFrame({
         <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
 
         {/* Header */}
-        <div className="relative z-10 flex shrink-0 items-center justify-between border-b border-border-default bg-surface-raised/60 p-5">
+        <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-raised/60 p-5">
           {header}
           <button
+            type="button"
             aria-label={closeLabel}
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
           >
             <X className="w-5 h-5" />
           </button>
@@ -299,6 +307,74 @@ function WordInspectorFrame({
         {children}
       </div>
     </div>
+  );
+}
+
+function WordInspectorReviewToggle({
+  term,
+  onAddToReview,
+  onMarkAsKnown,
+}: {
+  term: string;
+  onAddToReview: LookupReviewAction;
+  onMarkAsKnown: LookupReviewAction;
+}) {
+  const { t, formatMessage } = useI18n();
+  const toast = useOptionalToast();
+  const highlights = useHighlightState();
+  const { action, pending, press } = useLookupReviewToggle({
+    term,
+    highlights,
+    onAddToReview,
+    onMarkAsKnown,
+    onError: (error, attemptedAction) => {
+      const adding = attemptedAction === "add";
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          messageDescriptor: message(
+            adding
+              ? "learning:sentenceStudy.errors.wordNotAddedMessage"
+              : "reading:feedback.wordNotKnownMessage",
+          ),
+        },
+        {
+          operation: adding ? "lookup.review.add" : "lookup.review.mark_known",
+        },
+      );
+      toast?.addToast(formatMessage(feedback.messageDescriptor), "error");
+    },
+  });
+  const markKnown = action === "mark-known";
+  const label = t(
+    markKnown
+      ? "dictionary:actions.markKnown"
+      : "dictionary:actions.addToReview",
+  );
+  const Icon = pending ? Loader2 : markKnown ? Check : Plus;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-busy={pending}
+      aria-disabled={pending}
+      onClick={() => {
+        if (!pending) void press();
+      }}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-raisedHover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary-bg aria-disabled:cursor-wait aria-disabled:opacity-60 ${markKnown ? "text-action-primary-bg" : "text-text-secondary"}`}
+    >
+      <Icon
+        aria-hidden="true"
+        className={
+          pending
+            ? "size-5 animate-spin motion-reduce:animate-none"
+            : markKnown
+              ? "size-[18px]"
+              : "size-5"
+        }
+      />
+    </button>
   );
 }
 
@@ -398,7 +474,6 @@ const LexicalWordInspector = ({
   isGeneratingImage = false,
   canGenerateImage = false,
   onGenerateImage = () => {},
-  isWordKnown = false,
   onUserActivity,
   lookupSourceMeta,
   reserveReviewSidebarSpace = false,
@@ -836,45 +911,55 @@ const LexicalWordInspector = ({
       reserveReviewSidebarSpace={reserveReviewSidebarSpace}
       htmlActive={htmlActive}
       header={
-        <div className="flex items-center gap-4">
-          <span className="text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
-            {typedInspectorData?.word || selectedWord}
-          </span>
-          {!localOnly && (
-            <button
-              onClick={() => {
-                if (!needsNanoPreparation)
-                  onLookupInteraction?.({ type: "pronunciation_requested" });
-                pronunciation.play();
-              }}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
-              aria-busy={pronunciation.isPlaying || preparingNano}
-              disabled={preparingNano}
-              aria-label={
-                needsNanoPreparation
-                  ? preparationLabel
-                  : t("dictionary:actions.playPronunciationFor", {
-                      term: selectedWord,
-                    })
-              }
-              title={
-                needsNanoPreparation
-                  ? preparationLabel
-                  : t("dictionary:actions.playPronunciation")
-              }
-            >
-              {preparingNano ? (
-                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-              ) : pronunciation.preparationStatus === "error" ? (
-                <RefreshCw className="h-4 w-4" />
-              ) : needsNanoPreparation ? (
-                <Download className="h-4 w-4" />
-              ) : (
-                <Volume2 className="w-4 h-4 fill-current" />
-              )}
-            </button>
-          )}
-        </div>
+        <>
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+            <span className="line-clamp-2 min-w-0 break-words text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
+              {typedInspectorData?.word || selectedWord}
+            </span>
+            {!localOnly && (
+              <button
+                onClick={() => {
+                  if (!needsNanoPreparation)
+                    onLookupInteraction?.({ type: "pronunciation_requested" });
+                  pronunciation.play();
+                }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
+                aria-busy={pronunciation.isPlaying || preparingNano}
+                disabled={preparingNano}
+                aria-label={
+                  needsNanoPreparation
+                    ? preparationLabel
+                    : t("dictionary:actions.playPronunciationFor", {
+                        term: selectedWord,
+                      })
+                }
+                title={
+                  needsNanoPreparation
+                    ? preparationLabel
+                    : t("dictionary:actions.playPronunciation")
+                }
+              >
+                {preparingNano ? (
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                ) : pronunciation.preparationStatus === "error" ? (
+                  <RefreshCw className="h-4 w-4" />
+                ) : needsNanoPreparation ? (
+                  <Download className="h-4 w-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4 fill-current" />
+                )}
+              </button>
+            )}
+          </div>
+          {showVocabularyActions && onAddToReview ? (
+            <WordInspectorReviewToggle
+              key={JSON.stringify([disclosureIdentity, lookupSourceKey])}
+              term={selectedWord}
+              onAddToReview={onAddToReview}
+              onMarkAsKnown={onMarkAsKnown}
+            />
+          ) : null}
+        </>
       }
     >
       {pronunciation.failed && (
@@ -1427,29 +1512,6 @@ const LexicalWordInspector = ({
           conversation={conversation}
           sessionKey={contextualLookupSessionKey}
         />
-      ) : null}
-
-      {showVocabularyActions ? (
-        <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-canvas/95 p-4 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
-          <button
-            onClick={() => onMarkAsKnown(selectedWord)}
-            className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary active:scale-95"
-          >
-            <Check className="w-4 h-4 text-action-primary-bg opacity-50 group-hover:opacity-100" />
-            {isWordKnown
-              ? t("dictionary:actions.unmarkKnown")
-              : t("dictionary:actions.markKnown")}
-          </button>
-          <button
-            type="button"
-            onClick={() => onAddToReview?.(selectedWord)}
-            disabled={!onAddToReview}
-            className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-action-primary-bg py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-action-primary-bg/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Bookmark className="w-4 h-4 fill-current" />
-            {t("dictionary:actions.addToReview")}
-          </button>
-        </div>
       ) : null}
     </WordInspectorFrame>
   );

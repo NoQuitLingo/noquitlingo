@@ -30,7 +30,8 @@ import {
   Volume2,
   Download,
   RefreshCw,
-  Bookmark,
+  Check,
+  Plus,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -53,9 +54,11 @@ import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  useLookupReviewToggle,
   type ContextualLookupConversationViewModel,
   type LookupObservationDetail,
   type LookupOrigin,
+  type LookupReviewAction,
   type useSentenceHelp,
 } from "@lumoralingo/shared";
 import DictionaryResults from "./DictionaryResults";
@@ -76,6 +79,7 @@ import { RetryIconButton } from "./ui/RetryIconButton";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import { useDictionaryTabs } from "./useDictionaryTabs";
+import { useEffectiveHighlightSets } from "../lib/activeWordbookSnapshot";
 import { getMobileClientCache } from "../lib/mobileClientCache";
 import {
   emphasizeVocabularyTermInMarkdown,
@@ -86,7 +90,10 @@ import {
 } from "./dictionaryContextItems";
 import type { MobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { rgbaToken } from "../styles/tokens";
-import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../utils/mobileActionFailure";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
 import { useLookupPronunciation } from "../hooks/useLookupPronunciation";
@@ -210,8 +217,8 @@ interface DictionaryModalProps {
   imagePrompt: string | null;
   onExplainStyle: (style: string) => void;
   onGenerateImage: () => void;
-  onMarkAsKnown: (word: string) => void;
-  onAddToReview?: (word: string) => void;
+  onMarkAsKnown: LookupReviewAction;
+  onAddToReview?: LookupReviewAction;
   showVocabularyActions?: boolean;
   autoPronounce?: boolean;
   onPronunciationStarted?: (text: string, trigger: "explicit" | "auto") => void;
@@ -441,6 +448,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   pronunciationText = selectedWord,
   preparationStatus,
   onRetryDictionary,
+  reviewAction,
 }: {
   selectedWord: string | null;
   isPlaying: boolean;
@@ -450,6 +458,7 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   pronunciationText?: string | null;
   preparationStatus?: NanoPreparationStatus;
   onRetryDictionary?: () => void;
+  reviewAction?: React.ReactNode;
 }) {
   const { t, formatMessage } = useI18n();
   const preparing = preparationStatus
@@ -468,10 +477,10 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
-      className="flex-row items-center px-4 pb-3 border-b border-border"
+      className="flex-row items-center gap-2 px-4 pb-3 border-b border-border"
       style={nativeWindFallbacks.borderBottomDefault}
     >
-      <View className="flex-row items-center flex-1">
+      <View className="flex-row items-center flex-1 min-w-0">
         {/* Shrink a wrapper rather than the native Text itself. Some Android
             densities round a phrase onto a second line only after Yoga has
             measured the shrinkable Text as one line, clipping the last word. */}
@@ -535,9 +544,75 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
           accessibilityLabel={t("common:actions.retry")}
         />
       ) : null}
+      {reviewAction}
     </View>
   );
 });
+
+export function DictionaryReviewToggle({
+  term,
+  onAddToReview,
+  onMarkAsKnown,
+}: {
+  term: string;
+  onAddToReview: LookupReviewAction;
+  onMarkAsKnown: LookupReviewAction;
+}) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const highlights = useEffectiveHighlightSets();
+  const { action, pending, press } = useLookupReviewToggle({
+    term,
+    highlights,
+    onAddToReview,
+    onMarkAsKnown,
+    onError: (error, attemptedAction) => {
+      const adding = attemptedAction === "add";
+      const feedback = getMobileActionFailureFeedback(
+        error,
+        {
+          messageDescriptor: message(
+            adding
+              ? "learning:sentenceStudy.errors.wordNotAddedMessage"
+              : "reading:feedback.wordNotKnownMessage",
+          ),
+        },
+        {
+          operation: adding ? "lookup.review.add" : "lookup.review.mark_known",
+        },
+      );
+      showNativeNotice({
+        message: feedback.messageDescriptor,
+        tone: "warning",
+      });
+    },
+  });
+  const markKnown = action === "mark-known";
+  const Icon = markKnown ? Check : Plus;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={t(
+        markKnown
+          ? "dictionary:actions.markKnown"
+          : "dictionary:actions.addToReview",
+      )}
+      accessibilityState={{ disabled: pending, busy: pending }}
+      disabled={pending}
+      onPress={() => void press()}
+      style={dictionaryHeaderStyles.fixedAction}
+    >
+      {pending ? (
+        <ActivityIndicator size="small" color={colors.text.muted} />
+      ) : (
+        <Icon
+          size={markKnown ? 18 : 20}
+          color={markKnown ? colors.action.primaryBg : colors.text.secondary}
+        />
+      )}
+    </TouchableOpacity>
+  );
+}
 
 export const DictionaryExplanationSection = memo(
   function DictionaryExplanationSection({
@@ -1119,51 +1194,6 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   );
 });
 
-export const DictionaryActionFooter = memo(function DictionaryActionFooter({
-  selectedWord,
-  onMarkAsKnown,
-  onAddToReview,
-  bottomInset = 0,
-}: {
-  selectedWord: string | null;
-  onMarkAsKnown: (word: string) => void;
-  onAddToReview?: (word: string) => void;
-  bottomInset?: number;
-}) {
-  const { t } = useI18n();
-  const { nativeWindFallbacks, colors } = useMobileTheme();
-  return (
-    <View
-      className="flex-row gap-2 p-4 border-t border-border bg-surface-raised"
-      style={[
-        nativeWindFallbacks.borderTopDefault,
-        { paddingBottom: Math.max(16, bottomInset) },
-      ]}
-    >
-      <TouchableOpacity
-        onPress={() => selectedWord && onMarkAsKnown(selectedWord)}
-        className="flex-1 bg-surface-card border border-border py-3 rounded-xl"
-        style={nativeWindFallbacks.borderDefault}
-      >
-        <Text className="text-text-secondary text-center text-xs font-bold uppercase tracking-wider">
-          {t("dictionary:actions.markKnown")}
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={() => selectedWord && onAddToReview?.(selectedWord)}
-        disabled={!selectedWord || !onAddToReview}
-        className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2"
-        style={!onAddToReview ? { opacity: 0.4 } : undefined}
-      >
-        <Bookmark size={16} color={colors.text.inverse} />
-        <Text className="text-text-inverse text-center text-xs font-bold uppercase tracking-wider">
-          {t("dictionary:actions.addToReview")}
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-});
-
 export function DictionaryLookupSheet({
   style,
   ...props
@@ -1329,7 +1359,6 @@ function DictionaryModalContent({
 }) {
   const { t, formatter, locale, formatMessage } = useI18n();
   const { colors } = useMobileTheme();
-  const insets = useSafeAreaInsets();
   const localOnly = inspectorData?.lookupPolicy === "local-only";
   const disclosureIdentity = JSON.stringify([
     meaningExposureKey,
@@ -1819,6 +1848,18 @@ function DictionaryModalContent({
             onPronunciationRequested={() =>
               onLookupInteraction?.({ type: "pronunciation_requested" })
             }
+            reviewAction={
+              visible &&
+              showVocabularyActions &&
+              selectedWord &&
+              onAddToReview ? (
+                <DictionaryReviewToggle
+                  term={selectedWord}
+                  onAddToReview={onAddToReview}
+                  onMarkAsKnown={onMarkAsKnown}
+                />
+              ) : null
+            }
           />
           {pronunciation.failed && (
             <Text
@@ -1958,17 +1999,6 @@ function DictionaryModalContent({
           sessionKey={contextualLookupSessionKey}
         />
       ) : null}
-
-      {showVocabularyActions ? (
-        <DictionaryActionFooter
-          selectedWord={selectedWord}
-          onMarkAsKnown={onMarkAsKnown}
-          onAddToReview={onAddToReview}
-          bottomInset={insets.bottom}
-        />
-      ) : (
-        <View style={{ height: Math.max(insets.bottom, 12) }} />
-      )}
     </DictionaryModalFrame>
   );
 }
@@ -1989,6 +2019,7 @@ function DictionaryModalFrame({
   children: React.ReactNode;
 }) {
   const { colors } = useMobileTheme();
+  const insets = useSafeAreaInsets();
   const [isAndroidKeyboardVisible, setIsAndroidKeyboardVisible] =
     useState(false);
   useEffect(() => {
@@ -2063,6 +2094,7 @@ function DictionaryModalFrame({
           </View>
         </GestureDetector>
         {children}
+        <View style={{ height: Math.max(insets.bottom, 12) }} />
       </DictionaryLookupSheet>
       {/* App-root notices are behind this native Modal's presentation layer. */}
       <NativeNoticeHost />
@@ -2081,7 +2113,6 @@ function SentenceDictionaryModalContent({
 }) {
   const { t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
-  const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
   return (
     <DictionaryModalFrame
@@ -2188,7 +2219,6 @@ function SentenceDictionaryModalContent({
           placeholder={t("dictionary:conversation.askLabel")}
         />
       ) : null}
-      <View style={{ height: Math.max(insets.bottom, 12) }} />
     </DictionaryModalFrame>
   );
 }

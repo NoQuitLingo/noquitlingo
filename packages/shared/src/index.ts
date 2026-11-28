@@ -4,6 +4,7 @@ export * from "./hooks/useReviewChapterSession";
 export * from "./hooks/useSentenceHelp";
 export * from "./hooks/useSentenceStudyHelp";
 export * from "./hooks/useReadingTargetReview";
+export * from "./hooks/useLookupReviewToggle";
 export * from "./hooks/useHelpDisclosure";
 export * from "./hooks/usePodcastEpisodeReview";
 

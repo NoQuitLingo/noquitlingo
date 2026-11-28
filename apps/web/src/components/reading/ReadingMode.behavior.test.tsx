@@ -400,19 +400,16 @@ vi.mock("./ReadingVirtualizedRenderer", () => ({
 
 vi.mock("./WordInspector", () => ({
   default: (props: {
-    onMarkAsKnown: (word: string) => void | Promise<void>;
+    onMarkAsKnown: (word: string) => unknown;
+    onAddToReview: (word: string) => unknown;
     onUserActivity?: () => void;
     autoPronounce?: boolean;
     showVocabularyActions?: boolean;
     selectedWord?: string | null;
-    isWordKnown?: boolean;
   }) => (
     <div>
       <span data-testid="lookup-auto-pronunciation">
         {props.autoPronounce ? "enabled" : "disabled"}
-      </span>
-      <span data-testid="word-inspector-mastery">
-        {props.isWordKnown ? "known" : "learning"}
       </span>
       <span data-testid="word-inspector-vocabulary-actions">
         {props.showVocabularyActions === false ? "hidden" : "shown"}
@@ -422,6 +419,12 @@ vi.mock("./WordInspector", () => ({
         onClick={() => void props.onMarkAsKnown(props.selectedWord || "opaque")}
       >
         Mark selected known
+      </button>
+      <button
+        type="button"
+        onClick={() => void props.onAddToReview(props.selectedWord || "opaque")}
+      >
+        Add selected to review
       </button>
       <button type="button" onClick={props.onUserActivity}>
         Inspector activity
@@ -625,6 +628,7 @@ describe("ReadingMode behavior", () => {
       isGeneratingImage: false,
       imagePrompt: null,
       generateImage: vi.fn(),
+      recordLookupInteraction: vi.fn(),
       prefetchContextExplanation: vi.fn(),
     });
   });
@@ -1099,7 +1103,7 @@ describe("ReadingMode behavior", () => {
   });
 
   it.each(["opaque", "takes off"])(
-    "uses retained mastery for the inspector and reverse action (%s)",
+    "clears retained mastery after adding the term back to review (%s)",
     async (term) => {
       const user = userEvent.setup();
       const field = term.includes(" ")
@@ -1127,20 +1131,14 @@ describe("ReadingMode behavior", () => {
 
       await screen.findByText("Chapter One");
       expect(screen.getByTestId("known-words")).toHaveTextContent(term);
-      expect(screen.getByTestId("word-inspector-mastery")).toHaveTextContent(
-        "known",
-      );
       await user.click(
-        screen.getByRole("button", { name: /mark selected known/i }),
+        screen.getByRole("button", { name: /add selected to review/i }),
       );
       await waitFor(() => {
         expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
           text: term,
           mastered: false,
         });
-        expect(screen.getByTestId("word-inspector-mastery")).toHaveTextContent(
-          "learning",
-        );
         expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();
       });
     },

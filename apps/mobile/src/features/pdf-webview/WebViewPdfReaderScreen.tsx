@@ -710,33 +710,17 @@ function NativePdfReaderLifetime({
 
   const markDictionaryTermKnown = useCallback(
     async (word: string) => {
-      if (!isCurrent()) return;
-      try {
-        await lexicalMasteryApi.set({ text: word, mastered: true });
-        if (!isCurrent()) return;
-        playMobileHaptic("confirm", isCurrent);
-        recordLookupInteraction({
-          type: "vocabulary_mastery_changed",
-          mastered: true,
-        });
-        closeInspector();
-      } catch (masteryError) {
-        if (!isCurrent()) return;
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            masteryError,
-            {
-              titleDescriptor: describeMessage("content:pdf.wordKnownFailed"),
-              messageDescriptor: describeMessage(
-                "content:pdf.saveChangeFailed",
-              ),
-            },
-            { operation: "pdf.lexical_mastery.mark_known" },
-          ),
-        );
-      }
+      if (!isCurrent()) return false;
+      await lexicalMasteryApi.set({ text: word, mastered: true });
+      if (!isCurrent()) return false;
+      playMobileHaptic("confirm", isCurrent);
+      recordLookupInteraction({
+        type: "vocabulary_mastery_changed",
+        mastered: true,
+      });
+      return true;
     },
-    [closeInspector, isCurrent, recordLookupInteraction],
+    [isCurrent, recordLookupInteraction],
   );
 
   const openPdfLookup = useCallback(

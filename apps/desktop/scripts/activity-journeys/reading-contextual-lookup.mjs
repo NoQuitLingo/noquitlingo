@@ -304,8 +304,12 @@ export default createFixtureActivityScenario({
           .getByRole("button", { name: "Add to Review", exact: true })
           .click();
       },
-      async waitUntil({ readActivity }) {
+      async waitUntil({ page, readActivity }) {
         await waitForFact(readActivity, "vocabulary.review_enrolled.v1");
+        await page
+          .getByRole("dialog", { name: "Lookup nuanced" })
+          .getByRole("button", { name: "Mark Known", exact: true })
+          .waitFor();
       },
     });
 
@@ -332,7 +336,8 @@ export default createFixtureActivityScenario({
         await waitForFact(readActivity, "vocabulary.mastery_changed.v1");
         await page
           .getByRole("dialog", { name: "Lookup nuanced" })
-          .waitFor({ state: "hidden" });
+          .getByRole("button", { name: "Add to Review", exact: true })
+          .waitFor();
       },
     });
   },

@@ -413,21 +413,22 @@ function RecentClipSheet({
     );
   };
   const markKnown = async (word: string) => {
-    const current = authService.captureRuntimeGuard();
+    const current = authService.captureLocalAdmissionGuard();
     try {
       await lexicalMasteryApi.set({ text: word, mastered: true });
-      if (!current()) return;
+      if (!current()) return false;
       dictionary.recordLookupInteraction({
         type: "vocabulary_mastery_changed",
         mastered: true,
       });
-      dictionary.closeInspector();
+      return true;
     } catch (error) {
       if (current())
         showNativeNotice({
           message: getActionFailureFeedback(error).messageDescriptor,
           tone: "warning",
         });
+      return false;
     }
   };
   const { status } = state;

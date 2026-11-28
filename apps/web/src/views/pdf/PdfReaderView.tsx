@@ -7,6 +7,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
+import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -798,36 +799,33 @@ export default function PdfReaderView() {
   const markWordAsKnown = useCallback(
     async (word: string) => {
       const normalized = normalizeLookupText(word);
-      if (!normalized) return;
+      if (!normalized) return false;
+      const current = authService.captureLocalAdmissionGuard();
+      await setLexicalMastery({ text: word, mastered: true });
+      if (!current()) return false;
       setSessionKnownWords((previous) => new Set(previous).add(normalized));
-      closeInspector();
-      try {
-        await setLexicalMastery({
-          text: word,
-          mastered: true,
-        });
-        recordLookupInteraction({
-          type: "vocabulary_mastery_changed",
-          mastered: true,
-        });
-      } catch (markError) {
-        setSessionKnownWords((previous) => {
-          const next = new Set(previous);
-          next.delete(normalized);
-          return next;
-        });
-        const feedback = resolveWebActionFailure(
-          markError,
-          {
-            titleDescriptor: describeMessage("content:pdf.statusNotSaved"),
-            messageDescriptor: describeMessage("content:pdf.knownSaveFailed"),
-          },
-          { operation: "pdf.word.mark_known" },
-        );
-        setReaderNotice(feedback.message);
-      }
+      recordLookupInteraction({
+        type: "vocabulary_mastery_changed",
+        mastered: true,
+      });
+      return true;
     },
-    [closeInspector, recordLookupInteraction],
+    [recordLookupInteraction],
+  );
+
+  const addLookupTermToReview = useCallback(
+    async (word: string) => {
+      const current = authService.captureLocalAdmissionGuard();
+      await addToReview(word);
+      if (!current()) return false;
+      setSessionKnownWords((previous) => {
+        const next = new Set(previous);
+        next.delete(normalizeLookupText(word));
+        return next;
+      });
+      return true;
+    },
+    [addToReview],
   );
 
   const scanCurrentPage = useCallback(async () => {
@@ -1830,7 +1828,7 @@ export default function PdfReaderView() {
         canGenerateImage={!!imagePrompt}
         onGenerateImage={generateImage}
         onMarkAsKnown={markWordAsKnown}
-        onAddToReview={addToReview}
+        onAddToReview={addLookupTermToReview}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}
         contextualLookupSessionKey={contextualLookupSession?.key}
         conversation={contextualLookupSession ? conversation : undefined}

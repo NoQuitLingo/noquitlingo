@@ -78,7 +78,6 @@ import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { ToolsToggleButton } from "../../components/ui/ToolsToggleButton";
-import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
@@ -1433,44 +1432,45 @@ function VisualPageReaderScreen({
 
   const markDictionaryTermKnown = useCallback(
     async (word: string) => {
-      const current = authService.captureRuntimeGuard();
-      try {
-        const mastery = await lexicalMasteryApi.set({
-          text: word,
-          mastered: true,
+      const current = authService.captureLocalAdmissionGuard();
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: true,
+      });
+      if (!current()) return false;
+      playMobileHaptic("confirm", current);
+      const normalized = normalizeOcrStudyToken(mastery.canonical_text);
+      if (normalized) {
+        setSessionKnownWords((previous) => new Set(previous).add(normalized));
+        setSessionStudyWordSet((previous) => {
+          if (!previous.has(normalized)) return previous;
+          const next = new Set(previous);
+          next.delete(normalized);
+          return next;
         });
-        playMobileHaptic("confirm", current);
-        const normalized = normalizeOcrStudyToken(mastery.canonical_text);
-        if (normalized) {
-          setSessionKnownWords((previous) => new Set(previous).add(normalized));
-          setSessionStudyWordSet((previous) => {
-            if (!previous.has(normalized)) return previous;
-            const next = new Set(previous);
-            next.delete(normalized);
-            return next;
-          });
-        }
-        recordLookupInteraction({
-          type: "vocabulary_mastery_changed",
-          mastered: true,
-        });
-        closeInspector();
-      } catch (error) {
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            error,
-            {
-              titleDescriptor: describeMessage("content:comic.wordNotUpdated"),
-              messageDescriptor: describeMessage(
-                "content:comic.wordKnownFailed",
-              ),
-            },
-            { operation: "comic.lookup.mark_known" },
-          ),
-        );
       }
+      recordLookupInteraction({
+        type: "vocabulary_mastery_changed",
+        mastered: true,
+      });
+      return true;
     },
-    [closeInspector, recordLookupInteraction],
+    [recordLookupInteraction],
+  );
+
+  const addLookupTermToReview = useCallback(
+    async (word: string) => {
+      const current = authService.captureLocalAdmissionGuard();
+      await addToReview(word);
+      if (!current()) return false;
+      setSessionKnownWords((previous) => {
+        const next = new Set(previous);
+        next.delete(normalizeOcrStudyToken(word));
+        return next;
+      });
+      return true;
+    },
+    [addToReview],
   );
 
   const renderComicOcrOverlay = useCallback(
@@ -2526,7 +2526,7 @@ function VisualPageReaderScreen({
         onExplainStyle={changeExplainStyle}
         onGenerateImage={generateImage}
         onMarkAsKnown={markDictionaryTermKnown}
-        onAddToReview={addToReview}
+        onAddToReview={addLookupTermToReview}
         onLookupInteraction={recordLookupInteraction}
         onLookupTerm={(term, origin) =>
           openVisualLookup(

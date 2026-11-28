@@ -2771,94 +2771,66 @@ export default function UnifiedPlayerRoute() {
 
   const onMarkAsKnown = useCallback(
     async (word: string) => {
-      const current = authService.captureRuntimeGuard();
-      try {
-        const mastery = await lexicalMasteryApi.set({
-          text: word,
-          mastered: true,
+      const current = authService.captureLocalAdmissionGuard();
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: true,
+      });
+      if (!current()) return false;
+      playMobileHaptic("confirm", current);
+      const canonicalText = mastery.canonical_text;
+      recordLookupInteraction({
+        type: "vocabulary_mastery_changed",
+        mastered: true,
+      });
+      setSessionKnownWords((prev) => new Set(prev).add(canonicalText));
+      setGlobalStudyWordSet((prev) => {
+        if (!prev.has(canonicalText)) return prev;
+        const next = new Set(prev);
+        next.delete(canonicalText);
+        return next;
+      });
+      setGlobalStudyPhraseSet((prev) => {
+        if (!prev.has(canonicalText)) return prev;
+        const next = new Set(prev);
+        next.delete(canonicalText);
+        return next;
+      });
+      void refreshActiveWordbookSnapshot().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "player.active_wordbook.refresh_after_mastery",
+          severity: "warning",
         });
-        playMobileHaptic("confirm", current);
-        const canonicalText = mastery.canonical_text;
-        recordLookupInteraction({
-          type: "vocabulary_mastery_changed",
-          mastered: true,
-        });
-        setSessionKnownWords((prev) => new Set(prev).add(canonicalText));
-        setGlobalStudyWordSet((prev) => {
-          if (!prev.has(canonicalText)) return prev;
-          const next = new Set(prev);
-          next.delete(canonicalText);
-          return next;
-        });
-        setGlobalStudyPhraseSet((prev) => {
-          if (!prev.has(canonicalText)) return prev;
-          const next = new Set(prev);
-          next.delete(canonicalText);
-          return next;
-        });
-        void refreshActiveWordbookSnapshot().catch((error) => {
-          reportMobileActionFailure(error, {
-            operation: "player.active_wordbook.refresh_after_mastery",
-            severity: "warning",
-          });
-        });
-        closeInspector();
-      } catch (error) {
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            error,
-            {
-              titleDescriptor: describeMessage("player:errors.wordKnownTitle"),
-              messageDescriptor: describeMessage(
-                "player:errors.wordKnownMessage",
-              ),
-            },
-            { operation: "player.lexical_mastery.mark_known" },
-          ),
-        );
-      }
+      });
+      return true;
     },
-    [closeInspector, recordLookupInteraction],
+    [recordLookupInteraction],
   );
 
   const onAddWordToReview = useCallback(
     async (word: string) => {
-      const current = authService.captureRuntimeGuard();
-      try {
-        const mastery = await lexicalMasteryApi.set({
-          text: word,
-          mastered: false,
+      const current = authService.captureLocalAdmissionGuard();
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: false,
+      });
+      if (!current()) return false;
+      playMobileHaptic("confirm", current);
+      recordLookupInteraction({ type: "vocabulary_review_enrolled" });
+      setSessionKnownWords((prev) => {
+        const next = new Set(prev);
+        next.delete(mastery.canonical_text);
+        return next;
+      });
+      void refreshActiveWordbookSnapshot().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "player.active_wordbook.refresh_after_review_add",
+          severity: "warning",
         });
-        playMobileHaptic("confirm", current);
-        recordLookupInteraction({ type: "vocabulary_review_enrolled" });
-        setSessionKnownWords((prev) => {
-          const next = new Set(prev);
-          next.delete(mastery.canonical_text);
-          return next;
-        });
-        void refreshActiveWordbookSnapshot().catch((error) => {
-          reportMobileActionFailure(error, {
-            operation: "player.active_wordbook.refresh_after_review_add",
-            severity: "warning",
-          });
-        });
-        closeInspector();
-      } catch (error) {
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            error,
-            {
-              titleDescriptor: describeMessage("player:errors.wordReviewTitle"),
-              messageDescriptor: describeMessage(
-                "player:errors.wordReviewMessage",
-              ),
-            },
-            { operation: "player.lexical_mastery.add_to_review" },
-          ),
-        );
-      }
+      });
+      return true;
     },
-    [closeInspector, recordLookupInteraction],
+    [recordLookupInteraction],
   );
 
   const bookmarkedSegmentIds = useMemo(

@@ -18,6 +18,9 @@ import { ContextualLookupConversation } from "./ContextualLookupConversation";
 import WordInspector from "./WordInspector";
 
 const toastMocks = vi.hoisted(() => ({ addToast: vi.fn() }));
+const highlightMocks = vi.hoisted(() => ({ useHighlightState: vi.fn() }));
+
+vi.mock("../../hooks/useHighlightState", () => highlightMocks);
 
 vi.mock("../../services/NanoSpeechService", () => ({
   webNanoPreparation: {
@@ -39,7 +42,21 @@ vi.mock("../../api/client", () => ({
 
 vi.mock("../ui/Toast", () => ({
   useToast: () => ({ addToast: toastMocks.addToast }),
+  useOptionalToast: () => ({ addToast: toastMocks.addToast }),
 }));
+
+const emptyHighlights = {
+  studyWordSet: new Set<string>(),
+  studyPhraseSet: new Set<string>(),
+  wordbookWordSet: new Set<string>(),
+  wordbookPhraseSet: new Set<string>(),
+  masteredWordSet: new Set<string>(),
+  masteredPhraseSet: new Set<string>(),
+};
+
+beforeEach(() => {
+  highlightMocks.useHighlightState.mockReturnValue(emptyHighlights);
+});
 
 const baseProps = {
   selectedWord: "tenacious",
@@ -275,12 +292,16 @@ describe("WordInspector activity and focus", () => {
     await user.tab();
     expect(document.activeElement).toBe(playButton);
 
-    addToReviewButton.focus();
     await user.tab();
-    expect(document.activeElement).toBe(playButton);
-
-    await user.tab({ shift: true });
     expect(document.activeElement).toBe(addToReviewButton);
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Close dictionary" }),
+    );
+
+    playButton.focus();
+    await user.tab({ shift: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
     expect(document.activeElement).not.toBe(
       screen.getByRole("button", { name: /background control/i }),
     );
@@ -288,9 +309,21 @@ describe("WordInspector activity and focus", () => {
 });
 
 describe("WordInspector behavior", () => {
-  it("offers unmarking for a known word", () => {
-    render(<WordInspector {...baseProps} isWordKnown />);
-    expect(screen.getByRole("button", { name: "Unmark Known" })).toBeEnabled();
+  it("uses committed learning state for a phrase and lets a mastered term return to learning", () => {
+    highlightMocks.useHighlightState.mockReturnValue({
+      ...emptyHighlights,
+      studyPhraseSet: new Set(["take care"]),
+      masteredWordSet: new Set(["tenacious"]),
+    });
+    const { rerender } = render(
+      <WordInspector {...baseProps} selectedWord="Take  care" />,
+    );
+    expect(screen.getByRole("button", { name: "Mark Known" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Add to Review" })).toBeNull();
+
+    rerender(<WordInspector {...baseProps} />);
+    expect(screen.getByRole("button", { name: "Add to Review" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
   });
 
   it("loads history when dictionary data arrives without a loading-flag change", async () => {
@@ -634,25 +667,97 @@ describe("WordInspector behavior", () => {
     });
   });
 
-  it("adds the selected word through the visible footer action", async () => {
+  it("toggles the same header button in both directions after successful writes", async () => {
     const user = userEvent.setup();
-    const onAddToReview = vi.fn();
-    render(<WordInspector {...baseProps} onAddToReview={onAddToReview} />);
+    let accept!: () => void;
+    const onAddToReview = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          accept = resolve;
+        }),
+    );
+    const onMarkAsKnown = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+    const onClose = vi.fn();
+    render(
+      <WordInspector
+        {...baseProps}
+        onAddToReview={onAddToReview}
+        onMarkAsKnown={onMarkAsKnown}
+        onClose={onClose}
+      />,
+    );
 
-    await user.click(screen.getByRole("button", { name: /add to review/i }));
+    const addButton = screen.getByRole("button", { name: "Add to Review" });
+    expect(
+      screen.getByRole("button", { name: "Close dictionary" }).parentElement,
+    ).toContainElement(addButton);
+    await user.click(addButton);
+    expect(addButton).toHaveAttribute("aria-busy", "true");
+    expect(addButton).toHaveFocus();
+    await user.click(addButton);
+    expect(onAddToReview).toHaveBeenCalledExactlyOnceWith("tenacious");
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
 
-    expect(onAddToReview).toHaveBeenCalledWith("tenacious");
+    await act(async () => accept());
+    const markKnown = screen.getByRole("button", { name: "Mark Known" });
+    expect(markKnown).toBe(addButton);
+    await user.click(markKnown);
+    expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
+    expect(screen.getByRole("button", { name: "Mark Known" })).toBe(addButton);
+
+    await user.click(markKnown);
+    expect(screen.getByRole("button", { name: "Add to Review" })).toBe(
+      addButton,
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Lookup tenacious" }),
+    ).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("marks the selected word through the visible footer action", async () => {
+  it("leaves Add to Review available after a rejected write", async () => {
+    const failure = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const user = userEvent.setup();
+      const onAddToReview = vi
+        .fn()
+        .mockRejectedValue(new Error("write failed"));
+      render(<WordInspector {...baseProps} onAddToReview={onAddToReview} />);
+
+      const addButton = screen.getByRole("button", { name: "Add to Review" });
+      await user.click(addButton);
+      expect(addButton).toHaveAttribute("aria-disabled", "false");
+      expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
+      expect(toastMocks.addToast).toHaveBeenLastCalledWith(
+        "The word wasn't added to review. Try again.",
+        "error",
+      );
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
+  it("does not carry a pending addition into a different lookup", async () => {
     const user = userEvent.setup();
-    const onMarkAsKnown = vi.fn();
+    let accept!: () => void;
+    const onAddToReview = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          accept = resolve;
+        }),
+    );
+    const { rerender } = render(
+      <WordInspector {...baseProps} onAddToReview={onAddToReview} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Add to Review" }));
+    rerender(<WordInspector {...baseProps} selectedWord="resilient" />);
+    await act(async () => accept());
 
-    render(<WordInspector {...baseProps} onMarkAsKnown={onMarkAsKnown} />);
-
-    await user.click(screen.getByRole("button", { name: /mark known/i }));
-
-    expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
+    expect(screen.getByRole("button", { name: "Add to Review" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
   });
 
   it("hides vocabulary mutation actions during a review lookup", () => {
@@ -1043,7 +1148,7 @@ describe("WordInspector behavior", () => {
     expect(input).toHaveValue("");
   });
 
-  it("keeps the follow-up composer and footer on cohesive neutral surfaces", () => {
+  it("keeps the follow-up composer on a neutral surface", () => {
     render(
       <WordInspector
         {...baseProps}
@@ -1055,16 +1160,6 @@ describe("WordInspector behavior", () => {
     const input = screen.getByLabelText("Ask a follow-up question");
     expect(input.parentElement).toHaveClass("bg-surface-card");
     expect(input.parentElement).not.toHaveClass("bg-surface-raised");
-
-    const markKnown = screen.getByRole("button", { name: /mark known/i });
-    const addToReview = screen.getByRole("button", { name: /add to review/i });
-    const footer = markKnown.parentElement;
-    expect(addToReview.parentElement).toBe(footer);
-    expect(footer).toHaveClass("bg-surface-canvas/95", "md:bg-surface-canvas");
-    expect(footer).not.toHaveClass(
-      "bg-surface-raised/60",
-      "md:bg-surface-raised",
-    );
   });
 
   it("toasts once when the configured limit is reached", () => {
@@ -1191,9 +1286,9 @@ describe("WordInspector behavior", () => {
     expect(conversation.actions.submit).not.toHaveBeenCalled();
   });
 
-  it("keeps dictionary footer actions usable when follow-up AI is unavailable", async () => {
+  it("keeps the header review action usable when follow-up AI is unavailable", async () => {
     const user = userEvent.setup();
-    const onMarkAsKnown = vi.fn();
+    const onAddToReview = vi.fn();
     const conversation = makeConversation({
       status: "error",
       canSubmit: false,
@@ -1205,7 +1300,7 @@ describe("WordInspector behavior", () => {
     render(
       <WordInspector
         {...baseProps}
-        onMarkAsKnown={onMarkAsKnown}
+        onAddToReview={onAddToReview}
         contextualLookupSessionKey="session-1"
         conversation={conversation}
       />,
@@ -1215,8 +1310,8 @@ describe("WordInspector behavior", () => {
       screen.getByText("We couldn't start this conversation. Try again."),
     ).toBeVisible();
     expect(screen.getByLabelText("Send follow-up question")).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: /mark known/i }));
-    expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
+    await user.click(screen.getByRole("button", { name: "Add to Review" }));
+    expect(onAddToReview).toHaveBeenCalledWith("tenacious");
   });
 
   it("shows the contextual explanation without an AI label or sparkle header", () => {

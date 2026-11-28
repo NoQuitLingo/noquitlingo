@@ -34,7 +34,6 @@ import { vocabularyApi, speechSynthesisApi } from "@lumoralingo/api";
 
 import {
   DictionaryModal,
-  DictionaryActionFooter,
   DictionaryBodySection,
   DictionaryExplanationSection,
   DictionaryModalHeader,
@@ -108,6 +107,7 @@ jest.mock("lucide-react-native", () => ({
   Languages: () => null,
   Loader2: () => null,
   Mic: () => null,
+  Plus: () => null,
   Puzzle: () => null,
   RefreshCw: () => null,
   Send: () => null,
@@ -740,53 +740,49 @@ describe("DictionaryModal semantic interactions", () => {
 });
 
 describe("DictionaryModal review actions", () => {
-  it("never falls back from Add to Review to Mark Known", () => {
-    const onMarkAsKnown = jest.fn();
+  it("adds and marks the selected phrase from a single header control", async () => {
+    const onMarkAsKnown = jest.fn().mockResolvedValue(true);
+    const onAddToReview = jest.fn().mockResolvedValue(true);
+    const onClose = jest.fn();
     render(
-      <DictionaryActionFooter
-        selectedWord="tenacious"
-        onMarkAsKnown={onMarkAsKnown}
-      />,
-    );
-
-    fireEvent.press(screen.getByText("Add to Review"));
-
-    expect(onMarkAsKnown).not.toHaveBeenCalled();
-  });
-
-  it("uses the explicit Add to Review mutation when available", () => {
-    const onMarkAsKnown = jest.fn();
-    const onAddToReview = jest.fn();
-    render(
-      <DictionaryActionFooter
-        selectedWord="tenacious"
+      <DictionaryModal
+        {...contextualModalProps}
+        onClose={onClose}
+        selectedWord="take care"
+        inspectorData={{ word: "care", found: false }}
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddToReview}
       />,
     );
 
-    fireEvent.press(screen.getByText("Add to Review"));
-
-    expect(onAddToReview).toHaveBeenCalledWith("tenacious");
+    const header = within(screen.getByTestId("dictionary-modal-drag-area"));
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
+    fireEvent.press(header.getByRole("button", { name: "Add to Review" }));
+    expect(onAddToReview).toHaveBeenCalledWith("take care");
     expect(onMarkAsKnown).not.toHaveBeenCalled();
+
+    fireEvent.press(await header.findByRole("button", { name: "Mark Known" }));
+    expect(onMarkAsKnown).toHaveBeenCalledWith("take care");
+    expect(
+      await header.findByRole("button", { name: "Add to Review" }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("hides vocabulary mutation actions during a review lookup", () => {
-    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
-    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
-    const view = render(
+  it("hides the review control when mutation actions are unavailable", () => {
+    const view = render(<DictionaryModal {...contextualModalProps} />);
+    expect(screen.queryByRole("button", { name: "Add to Review" })).toBeNull();
+
+    view.rerender(
       <DictionaryModal
         {...contextualModalProps}
+        onAddToReview={jest.fn()}
         showVocabularyActions={false}
       />,
     );
-
-    try {
-      expect(screen.queryByText("Mark Known")).toBeNull();
-      expect(screen.queryByText("Add to Review")).toBeNull();
-    } finally {
-      view.unmount();
-    }
+    expect(screen.queryByRole("button", { name: "Add to Review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
   });
 });
 

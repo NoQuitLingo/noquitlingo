@@ -79,21 +79,22 @@ export function PodcastRecentClipPanel({
     );
   };
   const markKnown = async (word: string) => {
-    const current = authService.captureRuntimeGuard();
+    const current = authService.captureLocalAdmissionGuard();
     try {
       await lexicalMasteryApi.set({ text: word, mastered: true });
-      if (!current()) return;
+      if (!current()) return false;
       dictionary.recordLookupInteraction({
         type: "vocabulary_mastery_changed",
         mastered: true,
       });
-      dictionary.closeInspector();
+      return true;
     } catch (error) {
       if (current())
         toast?.addToast(
           formatMessage(getActionFailureFeedback(error).messageDescriptor),
           "warning",
         );
+      return false;
     }
   };
   const status = controller.state.status;

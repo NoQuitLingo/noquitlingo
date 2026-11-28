@@ -2,10 +2,10 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import {
-  DictionaryActionFooter,
   DictionaryBodySection,
   DictionaryExplanationSection,
   DictionaryModalHeader,
+  DictionaryReviewToggle,
   DictionaryTabBar,
 } from "../../components/DictionaryModal";
 import { DictionaryGeneratedImageView } from "../../components/DictionaryGeneratedImageView";
@@ -173,6 +173,13 @@ export const DictionaryWordInspectorStates = {
           selectedWord="infer"
           isPlaying={false}
           onPlayAudio={noop}
+          reviewAction={
+            <DictionaryReviewToggle
+              term="infer"
+              onAddToReview={noop}
+              onMarkAsKnown={noop}
+            />
+          }
         />
         <DictionaryExplanationSection
           contextExplanation="In this sentence, **infer** means working out an idea from clues instead of seeing it stated directly."
@@ -203,11 +210,6 @@ export const DictionaryWordInspectorStates = {
           isHistoryLoading={false}
           isUsagesLoading={false}
           isInspecting={false}
-        />
-        <DictionaryActionFooter
-          selectedWord="infer"
-          onMarkAsKnown={noop}
-          onAddToReview={noop}
         />
       </SurfaceCard>
     </View>

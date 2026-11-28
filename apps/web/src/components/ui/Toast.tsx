@@ -97,7 +97,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       <div
         role="region"
         aria-label={t("common:a11y.notifications")}
-        className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top,0px)+4.5rem)] z-50 flex flex-col items-center gap-2 lg:contents"
+        className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top,0px)+4.5rem)] z-[100] flex flex-col items-center gap-2 lg:contents"
       >
         {(["top", "bottom"] as const).map((placement) => {
           const placedToasts = toasts.filter(
@@ -109,7 +109,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
             <div
               key={placement}
               data-toast-placement={placement}
-              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-50 lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+var(--app-player-notice-clearance,0px))]"}`}
+              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-[100] lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+var(--app-player-notice-clearance,0px))]"}`}
             >
               {placedToasts.map((toast) => (
                 <ToastItem key={toast.id} {...toast} onDismiss={dismissToast} />

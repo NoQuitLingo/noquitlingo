@@ -2039,8 +2039,8 @@ const ScopedSentenceStudy = () => {
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
       const owner = studyOwnerRef.current;
-      if (!owner?.binding.isCurrent()) return;
-      // 1. Optimistic UI update: Remove highlight & close modal immediately
+      if (!owner?.binding.isCurrent()) return false;
+      // Update the sentence highlight while the lookup remains open.
       const lowerWord = word.toLowerCase();
 
       setSessionDifficultItems((prev) => {
@@ -2057,13 +2057,10 @@ const ScopedSentenceStudy = () => {
         return next;
       });
 
-      closeInspector();
-
-      // 2. Perform API call in background
       try {
         await sentenceStudyApi.markWordAsMastered(word);
         if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
-          return;
+          return false;
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
           mastered: true,
@@ -2072,9 +2069,10 @@ const ScopedSentenceStudy = () => {
           t("learning:sentenceStudy.success.markedKnown", { word }),
           "success",
         );
+        return true;
       } catch (e) {
         if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
-          return;
+          return false;
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
           next.delete(lowerWord);
@@ -2097,9 +2095,28 @@ const ScopedSentenceStudy = () => {
           { operation: "sentence_study.word.mark_known" },
         );
         addToast(formatMessage(feedback.messageDescriptor), "error");
+        return false;
       }
     },
-    [addToast, closeInspector, formatMessage, recordLookupInteraction, t],
+    [addToast, formatMessage, recordLookupInteraction, t],
+  );
+
+  const addLookupTermToReview = useCallback(
+    async (word: string) => {
+      const owner = studyOwnerRef.current;
+      if (!owner?.binding.isCurrent()) return false;
+      await addToReview(word);
+      if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
+        return false;
+      setSessionKnownWords((prev) => {
+        const next = new Set(prev);
+        next.delete(word);
+        next.delete(word.toLowerCase());
+        return next;
+      });
+      return true;
+    },
+    [addToReview],
   );
 
   const retryLoad = () => {
@@ -2365,7 +2382,7 @@ const ScopedSentenceStudy = () => {
           autoPronounce={settings.autoPronounce}
           onLookupInteraction={recordLookupInteraction}
           onMarkAsKnown={handleMarkAsKnown}
-          onAddToReview={addToReview}
+          onAddToReview={addLookupTermToReview}
           onLookupTerm={(term, origin) =>
             handleWordClick(
               term,

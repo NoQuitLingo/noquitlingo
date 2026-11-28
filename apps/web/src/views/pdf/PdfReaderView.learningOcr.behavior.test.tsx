@@ -482,6 +482,7 @@ describe("PdfReaderView learning highlights and OCR", () => {
         '[data-pdf-highlight-text="opaque"][data-study-highlight="true"]',
       );
     await waitFor(() => expect(highlightedWord()).not.toBeNull());
+    sharedMocks.closeInspector.mockClear();
     await user.click(screen.getByRole("button", { name: "Mark known" }));
 
     await waitFor(() =>
@@ -490,8 +491,8 @@ describe("PdfReaderView learning highlights and OCR", () => {
         mastered: true,
       }),
     );
-    expect(sharedMocks.closeInspector).toHaveBeenCalled();
     await waitFor(() => expect(highlightedWord()).toBeNull());
+    expect(sharedMocks.closeInspector).not.toHaveBeenCalled();
   });
 
   it("displays cached OCR before status HTTP settles, then replaces it with no_text", async () => {
