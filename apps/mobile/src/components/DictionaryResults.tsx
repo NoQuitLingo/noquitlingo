@@ -1157,7 +1157,7 @@ const SenseItem = memo(function SenseItem({
             </View>
           )}
           {sense.synonyms && sense.synonyms.length > 0 && (
-            <View className="flex-row flex-wrap gap-1.5 mt-2">
+            <View className="flex-row flex-wrap gap-1.5 mt-1">
               {sense.synonyms.map((synonym: string) => (
                 <View
                   key={synonym}
