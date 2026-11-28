@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "Palavra não adicionada",
       "wordNotAddedMessage": "A palavra não foi adicionada à revisão. Tente novamente.",
       "responseNotSavedTitle": "Resposta não salva",
-      "responseNotSavedMessage": "Sua resposta não foi salva. Permaneça aqui e tente novamente.",
+      "responseNotSavedMessage": "Não foi salvo. Tente de novo.",
       "helpUnavailable": "Ajuda da frase indisponível",
       "refreshFailed": "Não foi possível atualizar seus dados de estudo. Você pode continuar estudando. Tente novamente."
     }

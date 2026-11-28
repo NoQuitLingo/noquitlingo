@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "Word not added",
       "wordNotAddedMessage": "The word wasn't added to review. Try again.",
       "responseNotSavedTitle": "Response not saved",
-      "responseNotSavedMessage": "Your response wasn't saved. Stay here and try again.",
+      "responseNotSavedMessage": "Couldn't save. Try again.",
       "helpUnavailable": "Sentence help unavailable",
       "refreshFailed": "We couldn't update your study details. You can keep studying. Try again."
     }

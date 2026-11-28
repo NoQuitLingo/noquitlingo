@@ -222,8 +222,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     signInOptions?.providerRegistrationAllowed === false;
   const providerMayCreateAccount =
     !isReauthenticationMode && !providerSignInOnly && providers.length > 0;
-  const registrationClosed =
-    signInOptions?.emailRegistrationAllowed === false && providerSignInOnly;
 
   const refreshSavedAccounts = async () => {
     const registry = await readMobileAccountRegistry();
@@ -495,7 +493,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     <LoginSurface
       providerOnly={Boolean(requiredProvider)}
       providerPending={pendingProvider !== null}
-      registrationClosed={registrationClosed}
       showCreateAccount={signInOptions?.emailRegistrationAllowed === true}
       signupNotice={providerMayCreateAccount ? <SignupLegalNotice /> : null}
       providerButtons={

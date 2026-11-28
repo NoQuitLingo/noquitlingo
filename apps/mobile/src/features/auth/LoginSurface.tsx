@@ -79,7 +79,6 @@ export type LoginSurfaceProps = {
   providerButtons?: ReactNode;
   providerOnly?: boolean;
   providerPending?: boolean;
-  registrationClosed?: boolean;
   showCreateAccount?: boolean;
   signupNotice?: ReactNode;
 };
@@ -516,7 +515,6 @@ export function LoginSurface({
   providerButtons,
   providerOnly,
   providerPending,
-  registrationClosed,
   showCreateAccount = true,
   signupNotice,
 }: LoginSurfaceProps) {
@@ -656,21 +654,7 @@ export function LoginSurface({
               ) : null}
             </View>
 
-            {registrationClosed ? (
-              <View style={themedStyles.existingAccountProviders}>
-                <Text
-                  style={[
-                    themedStyles.subtitleText,
-                    themedStyles.existingAccountsNote,
-                  ]}
-                >
-                  {t("auth:social.existingAccountsOnly")}
-                </Text>
-                {providerButtons}
-              </View>
-            ) : (
-              providerButtons
-            )}
+            {providerButtons}
             {!providerOnly && (
               <View style={themedStyles.formStack}>
                 <View style={themedStyles.formFields}>
@@ -930,12 +914,6 @@ const styles = createThemedStyles(({ colors }) => ({
     lineHeight: 20,
     maxWidth: 320,
     textAlign: "center",
-  },
-  existingAccountProviders: {
-    gap: 10,
-  },
-  existingAccountsNote: {
-    alignSelf: "center",
   },
   formStack: {
     gap: 20,

@@ -475,6 +475,7 @@ export function usePodcastIntensiveListeningAction({
               message: describeMessage(
                 "podcast:transcription.downloadingMessage",
               ),
+              showIcon: false,
               tone: "info",
             });
             await downloadService.downloadEpisode(episode);

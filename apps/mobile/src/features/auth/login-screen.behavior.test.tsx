@@ -237,9 +237,10 @@ describe("LoginScreen behavior", () => {
         provider_registration_allowed: false,
       }),
     );
+    expect(await screen.findByRole("button", { name: "apple" })).toBeTruthy();
     expect(
-      await screen.findByText("Existing LumoraLingo accounts only."),
-    ).toBeTruthy();
+      screen.queryByText("Existing LumoraLingo accounts only."),
+    ).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
     expect(screen.getByTestId("login-submit-button")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
@@ -251,9 +252,6 @@ describe("LoginScreen behavior", () => {
       });
     });
     expect(await screen.findByText("Create account")).toBeTruthy();
-    expect(
-      screen.queryByText("Existing LumoraLingo accounts only."),
-    ).toBeNull();
     expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
       "https://app.lumoralingo.com/api/auth/social/providers?channel=ios",
       "https://self-hosted.example.com/api/auth/social/providers?channel=ios",

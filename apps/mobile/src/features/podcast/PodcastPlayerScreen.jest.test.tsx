@@ -935,7 +935,11 @@ describe("PodcastPlayerScreen", () => {
     await user.press(control);
     expect(mockCaptionStart).not.toHaveBeenCalled();
     expect(showNativeNotice).toHaveBeenCalledWith(
-      expect.objectContaining({ dedupeKey: "live-cc-permission" }),
+      expect.objectContaining({
+        message: { id: "settings:aiConsent.permissionRequired" },
+        showIcon: false,
+        dedupeKey: "live-cc-permission",
+      }),
     );
 
     jest.mocked(aiConsentApi.read).mockResolvedValue(clipChoice(true));

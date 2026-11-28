@@ -2339,6 +2339,42 @@ const subscriptionFile = {
   lastModified: 0,
 };
 
+it("shows a compact system alert for partial imports from Listen", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  jest.mocked(getDocumentAsync).mockResolvedValueOnce({
+    canceled: false,
+    assets: [subscriptionFile],
+  });
+  jest.mocked(podcastApi.importOPMLFromFile).mockResolvedValueOnce({
+    total: 3,
+    imported: 1,
+    skipped: 1,
+    failed: 1,
+    errors: [
+      {
+        title: "Unavailable show",
+        rss_url: "https://example.test/feed.xml",
+        error: "HTTP 404 for https://example.test/feed.xml",
+      },
+    ],
+  });
+  renderHome();
+
+  const importButton = await screen.findByRole("button", {
+    name: "Import podcast subscriptions",
+  });
+  await act(async () => fireEvent.press(importButton));
+
+  expect(getActiveNativeDialog()).toMatchObject({
+    kind: "alert",
+    title: { id: "podcast:transfer.importTitle" },
+    message: "1 imported, 1 failed.\n\nUnavailable show · Feed not found",
+  });
+  expect(screen.queryByTestId("opml-import-report-sheet")).toBeNull();
+  expect(mockRefetchSubscriptions).toHaveBeenCalledTimes(1);
+});
+
 it("lets the user finish onboarding after a successful OPML import without closing a report", async () => {
   jest
     .mocked(getDocumentAsync)

@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "Wort nicht hinzugefügt",
       "wordNotAddedMessage": "Das Wort wurde nicht zur Wiederholung hinzugefügt. Versuchen Sie es erneut.",
       "responseNotSavedTitle": "Antwort nicht gespeichert",
-      "responseNotSavedMessage": "Ihre Antwort wurde nicht gespeichert. Bleiben Sie hier und versuchen Sie es erneut.",
+      "responseNotSavedMessage": "Nicht gespeichert. Erneut versuchen.",
       "helpUnavailable": "Satzhilfe nicht verfügbar",
       "refreshFailed": "Deine Lerninformationen konnten nicht aktualisiert werden. Du kannst weiterlernen. Versuche es erneut."
     }

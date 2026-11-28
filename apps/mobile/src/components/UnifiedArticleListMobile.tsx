@@ -76,7 +76,6 @@ interface ArticleItem {
   } | null;
   capabilities?: { supports_sentence_study?: boolean };
   status?: ArticleStatus;
-  difficulty?: number;
 }
 
 type MetricType = "words" | "sentences";
@@ -378,13 +377,6 @@ const mobileArticleRowStyles = StyleSheet.create({
     flexShrink: 1,
     gap: 8,
     minWidth: 0,
-  },
-  content: {
-    flex: 1,
-    minWidth: 0,
-  },
-  difficultyStripeSpacing: {
-    marginEnd: 12,
   },
   markReadAction: {
     alignItems: "center",
@@ -1142,7 +1134,6 @@ export default function UnifiedArticleListMobile({
       }
 
       const { item, sourceId } = row;
-      const showDifficultyStripe = metricType === "sentences";
       const statusLabel = getMobileArticleStatusLabel(
         item.status,
         localization,
@@ -1174,120 +1165,94 @@ export default function UnifiedArticleListMobile({
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onArticlePress(sourceId, currentBook?.title || null)}
         >
-          <View className="flex-row justify-between items-start">
+          <View
+            style={mobileArticleRowStyles.cardHeader}
+            testID={`article-card-header-${sourceId}`}
+          >
             <View
-              style={[
-                mobileArticleRowStyles.content,
-                showDifficultyStripe &&
-                  mobileArticleRowStyles.difficultyStripeSpacing,
-              ]}
+              style={mobileArticleRowStyles.chapterStatus}
+              testID={`article-chapter-status-${sourceId}`}
             >
-              <View
-                style={mobileArticleRowStyles.cardHeader}
-                testID={`article-card-header-${sourceId}`}
-              >
-                <View
-                  style={mobileArticleRowStyles.chapterStatus}
-                  testID={`article-chapter-status-${sourceId}`}
-                >
-                  <Text
-                    className="text-text-secondary text-xs font-mono"
-                    numberOfLines={1}
-                    style={mobileArticleRowStyles.chapterLabel}
-                  >
-                    {item.chapter || fallbackChapterLabel}
-                  </Text>
-                  {isCompleted && shouldGroupArticlesByToc && statusLabel && (
-                    <View style={mobileArticleRowStyles.status}>
-                      <CheckCircle size={12} color={colors.text.primary} />
-                      <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
-                        {statusLabel}
-                      </Text>
-                    </View>
-                  )}
-                  {item.status === "in_progress" && statusLabel && (
-                    <View style={mobileArticleRowStyles.status}>
-                      <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
-                      <Text
-                        className="text-status-warning-fg text-[10px] ml-1 font-mono"
-                        numberOfLines={1}
-                      >
-                        {statusLabel}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                {showMarkRead && !isCompleted && (
-                  <Pressable
-                    testID={`article-mark-read-${sourceId}`}
-                    accessibilityLabel={t("reading:library.a11y.markAsRead", {
-                      title: item.title,
-                    })}
-                    accessibilityRole="button"
-                    style={[
-                      mobileArticleRowStyles.markReadAction,
-                      { opacity: !canMarkRead ? 0.6 : 1 },
-                    ]}
-                    disabled={isMarkingRead || !canMarkRead}
-                    hitSlop={4}
-                    onPress={() => {
-                      void handleMarkArticleRead(item, sourceId);
-                    }}
-                  >
-                    {isMarkingRead ? (
-                      <ActivityIndicator
-                        color={colors.action.primaryBg}
-                        size="small"
-                      />
-                    ) : (
-                      <CheckCircle size={13} color={colors.action.primaryBg} />
-                    )}
-                    <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
-                      {t(
-                        isMarkingRead
-                          ? "reading:library.actions.saving"
-                          : "reading:library.actions.markRead",
-                      )}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
               <Text
-                className="text-text-primary text-lg font-serif mb-2"
-                numberOfLines={2}
+                className="text-text-secondary text-xs font-mono"
+                numberOfLines={1}
+                style={mobileArticleRowStyles.chapterLabel}
               >
-                {item.title}
+                {item.chapter || fallbackChapterLabel}
               </Text>
-              <View
-                style={mobileArticleRowStyles.metricRow}
-                testID={`article-metric-${sourceId}`}
-              >
-                <View
-                  className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-muted text-[10px] font-mono">
-                    {getMobileArticleMetricLabel(
-                      item,
-                      metricType,
-                      localization,
-                    )}
+              {isCompleted && shouldGroupArticlesByToc && statusLabel && (
+                <View style={mobileArticleRowStyles.status}>
+                  <CheckCircle size={12} color={colors.text.primary} />
+                  <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
+                    {statusLabel}
                   </Text>
                 </View>
-              </View>
+              )}
+              {item.status === "in_progress" && statusLabel && (
+                <View style={mobileArticleRowStyles.status}>
+                  <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
+                  <Text
+                    className="text-status-warning-fg text-[10px] ml-1 font-mono"
+                    numberOfLines={1}
+                  >
+                    {statusLabel}
+                  </Text>
+                </View>
+              )}
             </View>
-            {showDifficultyStripe && (
-              <View
-                className="w-2 h-full rounded-full"
-                style={{
-                  backgroundColor:
-                    (item.difficulty || 0) > 3
-                      ? colors.status.error
-                      : colors.action.primaryBg,
-                  opacity: 0.2,
+            {showMarkRead && !isCompleted && (
+              <Pressable
+                testID={`article-mark-read-${sourceId}`}
+                accessibilityLabel={t("reading:library.a11y.markAsRead", {
+                  title: item.title,
+                })}
+                accessibilityRole="button"
+                style={[
+                  mobileArticleRowStyles.markReadAction,
+                  { opacity: !canMarkRead ? 0.6 : 1 },
+                ]}
+                disabled={isMarkingRead || !canMarkRead}
+                hitSlop={4}
+                onPress={() => {
+                  void handleMarkArticleRead(item, sourceId);
                 }}
-              />
+              >
+                {isMarkingRead ? (
+                  <ActivityIndicator
+                    color={colors.action.primaryBg}
+                    size="small"
+                  />
+                ) : (
+                  <CheckCircle size={13} color={colors.action.primaryBg} />
+                )}
+                <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
+                  {t(
+                    isMarkingRead
+                      ? "reading:library.actions.saving"
+                      : "reading:library.actions.markRead",
+                  )}
+                </Text>
+              </Pressable>
             )}
+          </View>
+          <Text
+            className="text-text-primary text-lg font-serif mb-2"
+            numberOfLines={2}
+          >
+            {item.title}
+          </Text>
+          <View
+            style={mobileArticleRowStyles.metricRow}
+            testID={`article-metric-${sourceId}`}
+          >
+            <View
+              className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-text-muted text-[10px] font-mono">
+                {getMobileArticleMetricLabel(item, metricType, localization)}
+              </Text>
+            </View>
           </View>
         </TouchableOpacity>
       );

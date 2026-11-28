@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "Chưa thêm từ",
       "wordNotAddedMessage": "Từ chưa được thêm vào ôn tập. Hãy thử lại.",
       "responseNotSavedTitle": "Chưa lưu câu trả lời",
-      "responseNotSavedMessage": "Câu trả lời của bạn chưa được lưu. Hãy ở lại đây và thử lại.",
+      "responseNotSavedMessage": "Không lưu được. Thử lại.",
       "helpUnavailable": "Trợ giúp câu chưa khả dụng",
       "refreshFailed": "Không thể cập nhật thông tin học. Bạn vẫn có thể tiếp tục học. Vui lòng thử lại."
     }

@@ -1325,12 +1325,8 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
                     ? "player:actions.removeSavedSentence"
                     : "player:basket.saveSentence",
                 )}
-                className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
-                style={
-                  isBookmarked
-                    ? nativeWindFallbacks.primarySoft
-                    : nativeWindFallbacks.borderDefault
-                }
+                className="h-7 w-7 rounded-md border border-border-default items-center justify-center"
+                style={nativeWindFallbacks.borderDefault}
                 onPress={(event) => {
                   event.stopPropagation();
                   onToggleBookmark(segment);

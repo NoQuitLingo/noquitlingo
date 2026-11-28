@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "Kata tidak ditambahkan",
       "wordNotAddedMessage": "Kata tidak ditambahkan ke ulasan. Coba lagi.",
       "responseNotSavedTitle": "Jawaban tidak disimpan",
-      "responseNotSavedMessage": "Jawaban Anda tidak disimpan. Tetap di sini dan coba lagi.",
+      "responseNotSavedMessage": "Gagal menyimpan. Coba lagi.",
       "helpUnavailable": "Bantuan kalimat tidak tersedia",
       "refreshFailed": "Informasi belajar tidak dapat diperbarui. Anda dapat terus belajar. Coba lagi."
     }

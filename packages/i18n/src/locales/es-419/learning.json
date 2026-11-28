@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "La palabra no se agregó",
       "wordNotAddedMessage": "La palabra no se agregó al repaso. Inténtalo de nuevo.",
       "responseNotSavedTitle": "La respuesta no se guardó",
-      "responseNotSavedMessage": "Tu respuesta no se guardó. Quédate aquí e inténtalo de nuevo.",
+      "responseNotSavedMessage": "No se guardó. Inténtalo de nuevo.",
       "helpUnavailable": "Ayuda de la oración no disponible",
       "refreshFailed": "No pudimos actualizar tus datos de estudio. Puedes seguir estudiando. Inténtalo de nuevo."
     }

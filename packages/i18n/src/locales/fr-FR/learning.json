@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "Mot non ajouté",
       "wordNotAddedMessage": "Le mot n’a pas été ajouté à la révision. Réessayez.",
       "responseNotSavedTitle": "Réponse non enregistrée",
-      "responseNotSavedMessage": "Votre réponse n’a pas été enregistrée. Restez ici et réessayez.",
+      "responseNotSavedMessage": "Non enregistré. Réessayez.",
       "helpUnavailable": "Aide sur la phrase indisponible",
       "refreshFailed": "Impossible de mettre à jour vos informations d’étude. Vous pouvez continuer à étudier. Réessayez."
     }

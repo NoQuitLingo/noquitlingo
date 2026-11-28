@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "ไม่ได้เพิ่มคำ",
       "wordNotAddedMessage": "ไม่ได้เพิ่มคำไปยังการทบทวน โปรดลองอีกครั้ง",
       "responseNotSavedTitle": "ไม่ได้บันทึกคำตอบ",
-      "responseNotSavedMessage": "ไม่ได้บันทึกคำตอบของคุณ อยู่ที่นี่แล้วลองอีกครั้ง",
+      "responseNotSavedMessage": "บันทึกไม่สำเร็จ ลองอีกครั้ง",
       "helpUnavailable": "ตัวช่วยประโยคไม่พร้อมใช้งาน",
       "refreshFailed": "อัปเดตข้อมูลการเรียนไม่ได้ คุณยังเรียนต่อได้ โปรดลองอีกครั้ง"
     }

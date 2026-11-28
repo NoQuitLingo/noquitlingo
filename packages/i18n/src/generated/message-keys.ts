@@ -544,7 +544,6 @@ export const MESSAGE_KEYS = [
   "auth:social.appleSignIn",
   "auth:social.confirmDeletion",
   "auth:social.existingAccount",
-  "auth:social.existingAccountsOnly",
   "auth:social.failed",
   "auth:social.google",
   "auth:social.or",

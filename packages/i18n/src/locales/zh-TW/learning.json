@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "未能新增單字",
       "wordNotAddedMessage": "未能將這個詞加入複習，請重試。",
       "responseNotSavedTitle": "未能儲存回答",
-      "responseNotSavedMessage": "你的回答尚未儲存，請留在此頁重試。",
+      "responseNotSavedMessage": "未能儲存，請重試。",
       "helpUnavailable": "句子輔助暫不可用",
       "refreshFailed": "無法更新學習資訊。你仍可繼續學習，請重試。"
     }

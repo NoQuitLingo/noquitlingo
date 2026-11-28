@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "لم تُضف الكلمة",
       "wordNotAddedMessage": "لم تُضف الكلمة إلى المراجعة. حاول مرة أخرى.",
       "responseNotSavedTitle": "لم تُحفظ الإجابة",
-      "responseNotSavedMessage": "لم تُحفظ إجابتك. ابقَ هنا وحاول مرة أخرى.",
+      "responseNotSavedMessage": "تعذّر الحفظ. حاول مجددًا.",
       "helpUnavailable": "مساعدة الجملة غير متاحة",
       "refreshFailed": "تعذّر تحديث معلومات الدراسة. يمكنك متابعة الدراسة. حاول مرة أخرى."
     }

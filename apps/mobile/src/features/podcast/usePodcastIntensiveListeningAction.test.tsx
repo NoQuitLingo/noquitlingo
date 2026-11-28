@@ -210,6 +210,27 @@ describe("usePodcastIntensiveListeningAction", () => {
     );
   });
 
+  it("shows an icon-free notice when audio needs to be downloaded first", async () => {
+    const downloads = mocks.storeState.downloads;
+    mocks.storeState.downloads = {};
+    mocks.downloadEpisode.mockImplementationOnce(async () => {
+      mocks.storeState.downloads = downloads;
+    });
+    mocks.startMobileTranscriptionJob.mockResolvedValueOnce({
+      status: "completed",
+    });
+
+    await openEpisode(renderAction());
+
+    expect(mocks.showNativeNotice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: { id: "podcast:transcription.downloadingTitle" },
+        showIcon: false,
+      }),
+    );
+    expect(mocks.push).toHaveBeenCalledWith("/player/podcast/42");
+  });
+
   it.each([
     ["pending", "podcast:transcription.queuedTitle"],
     ["processing", "podcast:transcription.processingNotice"],

@@ -1217,6 +1217,7 @@ function PodcastPlayerScreen() {
     if (!permitted || !canUseLiveCC()) {
       showNativeNotice({
         message: describeMessage("settings:aiConsent.permissionRequired"),
+        showIcon: false,
         dedupeKey: "live-cc-permission",
       });
       return;

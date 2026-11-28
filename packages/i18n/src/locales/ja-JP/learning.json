@@ -119,7 +119,7 @@
       "wordNotAddedTitle": "単語を追加できませんでした",
       "wordNotAddedMessage": "単語を復習に追加できませんでした。もう一度お試しください。",
       "responseNotSavedTitle": "回答を保存できませんでした",
-      "responseNotSavedMessage": "回答を保存できませんでした。この画面で、もう一度お試しください。",
+      "responseNotSavedMessage": "保存できません。もう一度お試しください。",
       "helpUnavailable": "文のヘルプを利用できません",
       "refreshFailed": "学習情報を更新できませんでした。引き続き学習できます。もう一度お試しください。"
     }
