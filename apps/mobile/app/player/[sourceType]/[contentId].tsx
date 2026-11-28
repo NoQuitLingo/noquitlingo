@@ -84,6 +84,10 @@ import { rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
 import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
+import {
+  COMPACT_HEADER_BUTTON_HEIGHT,
+  CompactHeaderButton,
+} from "../../../src/components/ui/CompactHeaderButton";
 import { HeaderBackButton } from "../../../src/components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../../src/components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../../src/components/ui/RetryIconButton";
@@ -153,7 +157,6 @@ import {
   shouldAutoScrollMobileUnifiedTranscript,
   shouldSelectMobileUnifiedSegmentForLookup,
   shouldEnableMobileUnifiedTranscriptLookup,
-  MOBILE_PLAYER_HEADER_CONTROL_SIZE,
   type MobileTranscriptVisibility,
 } from "../../../src/features/player/mobileUnifiedPlayerLayout";
 import { buildNativeSentenceTokenSpans } from "../../../src/features/reading/native/renderSentenceTokens";
@@ -191,10 +194,11 @@ type TranscriptVisibleWindow = {
 };
 
 const playerRouteStyles = createThemedStyles(({ colors }) => ({
-  squareHeaderControl: {
-    alignSelf: "stretch",
-    minHeight: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
-    width: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
+  headerCover: {
+    width: COMPACT_HEADER_BUTTON_HEIGHT,
+    height: COMPACT_HEADER_BUTTON_HEIGHT,
+    borderRadius: 8,
+    backgroundColor: colors.surface.raised,
   },
   transcriptViewport: { flex: 1, minHeight: 0 },
   sessionToolsPanel: {
@@ -3170,36 +3174,29 @@ export default function UnifiedPlayerRoute() {
         className="border-b border-border-default bg-surface-canvas"
         style={nativeWindFallbacks.borderBottomDefault}
       >
-        <View className="flex-row items-center gap-2 px-3 py-2">
-          <Pressable
-            accessibilityRole="button"
+        <View className="flex-row items-center gap-2 px-3 py-0.5">
+          <CompactHeaderButton
             accessibilityLabel={t("player:actions.back")}
             onPress={() => router.back()}
-            className="shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
-            style={[
-              themedPlayerRouteStyles.squareHeaderControl,
-              nativeWindFallbacks.borderDefault,
-            ]}
+            variant="icon"
           >
             <ChevronLeft size={21} color={colors.text.secondary} />
-          </Pressable>
+          </CompactHeaderButton>
 
           {normalizedSourceType === "podcast" ? (
             artworkUrl ? (
               <Image
                 source={{ uri: artworkUrl }}
                 contentFit="cover"
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 8,
-                  backgroundColor: colors.surface.raised,
-                }}
+                style={themedPlayerRouteStyles.headerCover}
               />
             ) : (
               <View
-                className="h-8 w-8 rounded-lg border border-border-default bg-surface-raised items-center justify-center"
-                style={nativeWindFallbacks.borderDefault}
+                className="border border-border-default items-center justify-center"
+                style={[
+                  themedPlayerRouteStyles.headerCover,
+                  nativeWindFallbacks.borderDefault,
+                ]}
               >
                 <Text className="text-text-muted text-[9px] font-bold">P</Text>
               </View>
@@ -3237,7 +3234,6 @@ export default function UnifiedPlayerRoute() {
               accessibilityLabel={t("player:session.tools")}
               expanded={showSessionTools}
               onPress={() => setShowSessionTools((value) => !value)}
-              style={themedPlayerRouteStyles.squareHeaderControl}
               testID="player-session-tools-toggle"
             />
           ) : null}

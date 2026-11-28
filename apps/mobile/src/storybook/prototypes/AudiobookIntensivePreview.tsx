@@ -8,6 +8,7 @@ import {
   MobileTopHeader,
   NativeBottomSheet,
 } from "../../components/ui";
+import { CompactHeaderButton } from "../../components/ui/CompactHeaderButton";
 import { PodcastTranscriptVisibilityButton } from "../../features/player/PodcastTranscriptVisibilityButton";
 import {
   PodcastMarkButton,
@@ -86,14 +87,14 @@ export function AudiobookIntensivePreview({
         onBack={onBack}
         rightSlot={
           <View style={s.actions}>
-            <IconButton
+            <CompactHeaderButton
               accessibilityLabel="Chapters"
-              icon={<ListMusic size={20} color={colors.text.primary} />}
               onPress={onOpenChapters}
-              style={s.headerControl}
-            />
+              variant="icon"
+            >
+              <ListMusic size={20} color={colors.text.primary} />
+            </CompactHeaderButton>
             <PodcastTranscriptVisibilityButton
-              style={s.headerControl}
               value={visibility}
               onChange={(value) => {
                 setVisibility(value);
@@ -249,7 +250,6 @@ const styles = createThemedStyles(({ colors }) => ({
     gap: 8,
   },
   actions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  headerControl: { height: 36, minHeight: 36, minWidth: 36 },
   icon: { height: 44, width: 44 },
   sheetHeader: {
     flexDirection: "row",

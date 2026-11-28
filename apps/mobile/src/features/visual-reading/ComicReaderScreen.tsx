@@ -73,6 +73,7 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
+import { CompactHeaderButton } from "../../components/ui/CompactHeaderButton";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
@@ -220,6 +221,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   readerHeader: {
     backgroundColor: colors.surface.canvas,
+    paddingBottom: 2,
   },
   readerToolsPanel: {
     alignSelf: "flex-end",
@@ -2194,11 +2196,11 @@ function VisualPageReaderScreen({
         </View>
       ) : controlsVisible ? (
         <View
-          className="z-50 border-b border-border-default px-3 pb-2"
+          className="z-50 border-b border-border-default px-3"
           style={[
             themedStyles.readerHeader,
             nativeWindFallbacks.borderBottomDefault,
-            { paddingTop: insets.top + 8 },
+            { paddingTop: insets.top + 2 },
             // Comic tools overlay the existing viewport rather than resizing
             // a page (and therefore changing fit or the scroll position).
             (config.sourceType === "comic" || !showReaderTools) && {
@@ -2210,16 +2212,19 @@ function VisualPageReaderScreen({
           ]}
         >
           <View className="flex-row items-center justify-between gap-3">
-            <TouchableOpacity
-              className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
-              style={nativeWindFallbacks.borderDefault}
+            <CompactHeaderButton
+              accessibilityLabel={t("common:actions.back")}
               onPress={leaveReader}
+              variant="pill"
             >
               <BackChevronIcon size={16} color={colors.text.secondary} />
-              <Text className="text-text-secondary ms-1 text-xs font-bold uppercase">
+              <Text
+                className="shrink text-text-secondary text-xs font-bold uppercase"
+                numberOfLines={1}
+              >
                 {t("common:actions.back")}
               </Text>
-            </TouchableOpacity>
+            </CompactHeaderButton>
 
             <View className="min-w-0 flex-1 items-center">
               <Text

@@ -3,11 +3,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { AudiobookTranscriptChoicesModel } from "@lumoralingo/shared";
 import { Check, X } from "lucide-react-native";
+import { CompactHeaderButton } from "../../components/ui/CompactHeaderButton";
 import { IconButton } from "../../components/ui/IconButton";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
-import { MOBILE_PLAYER_HEADER_CONTROL_SIZE } from "../player/mobileUnifiedPlayerLayout";
 
 export function AudiobookTranscriptPicker({
   model,
@@ -22,18 +22,18 @@ export function AudiobookTranscriptPicker({
   const busy = data.loading || data.saving;
   const showPagination = data.canBack || data.canNext;
   const { text, button } = styles;
+  const title = t("content:transcriptChoices.title");
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
+      <CompactHeaderButton
+        accessibilityLabel={title}
         testID="audiobook-transcript-picker-open"
         onPress={actions.open}
-        style={[button, styles.headerButton]}
       >
-        <Text numberOfLines={1} style={text}>
-          {t("content:transcriptChoices.title")}
+        <Text numberOfLines={1} style={[text, styles.openerLabel]}>
+          {title}
         </Text>
-      </Pressable>
+      </CompactHeaderButton>
       <Modal
         visible={data.open}
         transparent
@@ -50,7 +50,7 @@ export function AudiobookTranscriptPicker({
           <View style={styles.sheet}>
             <View style={styles.header}>
               <Text accessibilityRole="header" style={[styles.title, text]}>
-                {t("content:transcriptChoices.title")}
+                {title}
               </Text>
               <IconButton
                 accessibilityLabel={t("common:actions.close")}
@@ -195,12 +195,7 @@ const pickerStyles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     gap: 4,
   },
-  headerButton: {
-    alignSelf: "stretch",
-    flexShrink: 1,
-    minHeight: MOBILE_PLAYER_HEADER_CONTROL_SIZE,
-    paddingVertical: 4,
-  },
+  openerLabel: { flexShrink: 1 },
   closeButton: { borderWidth: 0, flexShrink: 0 },
   choice: {
     alignItems: "center",

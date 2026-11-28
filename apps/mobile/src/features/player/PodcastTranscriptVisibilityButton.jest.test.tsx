@@ -1,5 +1,4 @@
 import React from "react";
-import { StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { PodcastTranscriptVisibilityButton } from "./PodcastTranscriptVisibilityButton";
@@ -19,12 +18,9 @@ describe("PodcastTranscriptVisibilityButton", () => {
     const showButton = screen.getByRole("button", {
       name: "Show transcript",
     });
-    expect(screen.getByText("Show")).toBeTruthy();
+    expect(screen.getByText("Show")).toBeVisible();
     expect(screen.queryByText("Show transcript")).toBeNull();
-    expect(StyleSheet.flatten(showButton.props.style)).toMatchObject({
-      minHeight: 44,
-      alignSelf: "stretch",
-    });
+    expect(showButton).toHaveStyle({ minHeight: 44, minWidth: 44 });
 
     fireEvent.press(showButton);
     expect(onChange).toHaveBeenLastCalledWith("show");

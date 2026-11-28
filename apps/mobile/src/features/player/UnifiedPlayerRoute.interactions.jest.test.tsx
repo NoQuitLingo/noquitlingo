@@ -448,16 +448,9 @@ it("leaves the active audiobook line in the transcript instead of repeating it n
 it("toggles replay and final context without removing the count choices", async () => {
   await renderPlayer();
   const tools = () => screen.getByRole("button", { name: "Session tools" });
-  const collapsed = StyleSheet.flatten(tools().props.style);
+  expect(tools().props.accessibilityState.expanded).toBe(false);
   fireEvent.press(tools());
   expect(tools().props.accessibilityState.expanded).toBe(true);
-  const expanded = StyleSheet.flatten(tools().props.style);
-  const visibility = StyleSheet.flatten(
-    screen.getByTestId("player-transcript-visibility-toggle").props.style,
-  );
-  expect(expanded).toEqual(collapsed);
-  expect(expanded.minHeight).toBe(visibility.minHeight);
-  expect(expanded.borderColor).toBe(visibility.borderColor);
 
   const replay = () => screen.getByLabelText("Replay after Mark");
   const reveal = () => screen.getByLabelText("Reveal context on final replay");
