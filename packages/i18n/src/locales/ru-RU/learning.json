@@ -563,6 +563,8 @@
       "pendingSync_few": "{{formattedCount}} ожидающие синхронизации",
       "pendingSync_many": "{{formattedCount}} ожидающих синхронизаций",
       "pendingSync_other": "{{formattedCount}} ожидающей синхронизации",
+      "uploadPending": "Clip ожидает загрузки",
+      "uploading": "Загрузка аудио Clip…",
       "needSync_one": "{{formattedCount}} требует синхронизации",
       "needSync_few": "{{formattedCount}} требуют синхронизации",
       "needSync_many": "{{formattedCount}} требуют синхронизации",

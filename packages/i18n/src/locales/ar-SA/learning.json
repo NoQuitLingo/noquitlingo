@@ -579,6 +579,8 @@
       "pendingSync_few": "{{formattedCount}} مزامنات معلقة",
       "pendingSync_many": "{{formattedCount}} مزامنة معلقة",
       "pendingSync_other": "{{formattedCount}} مزامنة معلقة",
+      "uploadPending": "رفع المقطع معلّق",
+      "uploading": "جارٍ رفع صوت المقطع…",
       "needSync_zero": "{{formattedCount}} يحتاج إلى المزامنة",
       "needSync_one": "{{formattedCount}} يحتاج إلى المزامنة",
       "needSync_two": "{{formattedCount}} يحتاجان إلى المزامنة",

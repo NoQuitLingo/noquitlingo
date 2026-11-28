@@ -547,6 +547,8 @@
       "retrySync": "Clip-Synchronisierung erneut versuchen",
       "pendingSync_one": "{{formattedCount}} ausstehende Synchronisierung",
       "pendingSync_other": "{{formattedCount}} ausstehende Synchronisierungen",
+      "uploadPending": "Clip-Upload ausstehend",
+      "uploading": "Clip-Audio wird hochgeladen…",
       "needSync_one": "{{formattedCount}} benötigt Synchronisierung",
       "needSync_other": "{{formattedCount}} benötigen Synchronisierung"
     }

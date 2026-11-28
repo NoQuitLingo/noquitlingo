@@ -63,6 +63,7 @@ import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
 import {
   ReviewPodcastUploadStatus,
   usePodcastClipUploadStatus,
+  type PodcastClipUploadStatus,
 } from "../ReviewPodcastUploadStatus";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
@@ -541,6 +542,9 @@ function ScopedReviewHubScreen() {
   const routeKey = JSON.stringify([location, restore]);
   const lastRoute = useRef(routeKey);
   const [activeTab, setActiveTab] = useState(location.category);
+  const uploadStatus = usePodcastClipUploadStatus(
+    focused && activeTab === "podcast",
+  );
   const selectedTab = useRef(location.category);
   const visitedTabs = useRef(new Set([location.category]));
   const [density, setDensity] = useState(location.density);
@@ -664,6 +668,7 @@ function ScopedReviewHubScreen() {
           density={density}
           setDensity={setDensity}
           focused={pageFocused}
+          uploadStatus={category === "podcast" ? uploadStatus : null}
           searching={pageFocused && searching}
           setSearching={setSearching}
           dismissSearch={dismissSearch}
@@ -683,6 +688,7 @@ function ScopedReviewHubScreen() {
       readingRail,
       searching,
       swipeBlocked,
+      uploadStatus,
     ],
   );
   const renderLayout = useCallback(
@@ -717,6 +723,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   density,
   setDensity,
   focused,
+  uploadStatus,
   searching,
   setSearching,
   dismissSearch,
@@ -729,6 +736,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   density: ReviewBrowseLocation["density"];
   setDensity: (density: ReviewBrowseLocation["density"]) => void;
   focused: boolean;
+  uploadStatus: PodcastClipUploadStatus | null;
   searching: boolean;
   setSearching: (searching: boolean) => void;
   dismissSearch: () => void;
@@ -1117,8 +1125,8 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       .catch(() => undefined);
   }, [focused, searchRowsPending, checkpoint.identity, checkpoint.save]);
   const hasUploadHeader = value.category === "podcast";
-  const uploadStatus = usePodcastClipUploadStatus(hasUploadHeader);
   const clipUploadPending = Boolean(uploadStatus?.pending);
+  const canRetryUpload = clipUploadPending && !uploadStatus?.activeSync;
   const initialError = Boolean(error && units.data.value === undefined);
   const emptyWithFailure =
     rows.length === 0 &&
@@ -1743,17 +1751,26 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                   : undefined
               }
               onEndReachedThreshold={0.6}
-              contentContainerStyle={{ paddingBottom: 110 }}
+              contentContainerStyle={{
+                paddingBottom: 110,
+                flexGrow: canRetryUpload && rows.length === 0 ? 1 : undefined,
+              }}
               ListHeaderComponent={
                 hasUploadHeader ? (
-                  <ReviewPodcastUploadStatus status={uploadStatus} />
+                  <ReviewPodcastUploadStatus
+                    status={rows.length > 0 ? uploadStatus : null}
+                  />
                 ) : null
               }
               ListEmptyComponent={
-                clipUploadPending ||
-                (!initial &&
-                  isLoading &&
-                  hasPresentedUnits.current) ? null : browse.data
+                canRetryUpload ? (
+                  <View style={{ flex: 1, justifyContent: "center" }}>
+                    <ReviewPodcastUploadStatus status={uploadStatus} />
+                  </View>
+                ) : clipUploadPending ||
+                  (!initial &&
+                    isLoading &&
+                    hasPresentedUnits.current) ? null : browse.data
                     .isRefreshingClip ||
                   isLoading ||
                   (!focused && availability === "missing") ||

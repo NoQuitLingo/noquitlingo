@@ -539,6 +539,8 @@
       "learnNew": "Học Clip mới",
       "retrySync": "Thử đồng bộ Clip lại",
       "pendingSync_other": "{{formattedCount}} lượt đồng bộ đang chờ",
+      "uploadPending": "Clip đang chờ tải lên",
+      "uploading": "Đang tải âm thanh Clip lên…",
       "needSync_other": "{{formattedCount}} mục cần đồng bộ"
     }
   },

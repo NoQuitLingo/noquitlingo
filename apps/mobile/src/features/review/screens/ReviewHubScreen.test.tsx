@@ -30,6 +30,7 @@ import {
   reviewWorkspaceReply,
 } from "../../../test/reviewWorkspaceFixture";
 import {
+  dismissNativeNotice,
   getActiveNativeNotice,
   resetNativeNoticesForTests,
 } from "../../../components/ui/nativeNotice";
@@ -39,8 +40,9 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   push: vi.fn(),
   params: {} as Record<string, string>,
-  uploading: false,
+  uploadStatus: { pending: 0, activeSync: null as object | null },
   uploadListeners: new Set<() => void>(),
+  retryUploads: vi.fn(),
 }));
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
@@ -66,20 +68,24 @@ vi.mock("react-native-reanimated", async (importOriginal) => ({
 vi.mock("../../../components/CachedCoverImage", () => ({
   CachedCoverImage: () => null,
 }));
-vi.mock("../ReviewPodcastUploadStatus", () => ({
-  ReviewPodcastUploadStatus: () => null,
-  usePodcastClipUploadStatus: (enabled: boolean) => {
-    const uploading = React.useSyncExternalStore(
-      (listener) => {
-        mocks.uploadListeners.add(listener);
-        return () => {
-          mocks.uploadListeners.delete(listener);
-        };
-      },
-      () => mocks.uploading,
-    );
-    return enabled && uploading ? { pending: 1, syncing: true } : null;
+vi.mock("../../../lib/useActiveMobilePersistenceScopeKey", () => ({
+  useActiveMobilePersistenceScopeKey: () => "review-test-scope",
+}));
+vi.mock("../../podcast/podcastClipUploadQueue", () => ({
+  getPodcastClipUploadStatus: (scopeKey: string) => ({
+    ...mocks.uploadStatus,
+    scopeKey,
+  }),
+  subscribePodcastClipUploadStatus: (
+    _scopeKey: string,
+    listener: () => void,
+  ) => {
+    mocks.uploadListeners.add(listener);
+    return () => {
+      mocks.uploadListeners.delete(listener);
+    };
   },
+  flushPendingPodcastClipUploads: mocks.retryUploads,
 }));
 vi.mock("../../../utils/analyticsTracker", () => ({
   trackScreenView: vi.fn(),
@@ -123,7 +129,8 @@ beforeEach(async () => {
     .mockImplementation(async (path: string) => reviewWorkspaceReply(path));
   mocks.push.mockReset();
   mocks.params = {};
-  mocks.uploading = false;
+  mocks.uploadStatus = { pending: 0, activeSync: null };
+  mocks.retryUploads.mockReset().mockResolvedValue(undefined);
   resetNativeNoticesForTests();
 });
 afterEach(async () => {
@@ -152,6 +159,10 @@ function tabs() {
     .UNSAFE_getAllByType(Pressable)
     .filter((node) => node.props.accessibilityRole === "tab");
 }
+function setUploadStatus(pending: number, activeSync: object | null) {
+  mocks.uploadStatus = { pending, activeSync };
+  for (const listener of mocks.uploadListeners) listener();
+}
 function lastRoute() {
   const route = new URL(mocks.push.mock.calls.at(-1)![0], "https://hub.test");
   return {
@@ -173,7 +184,48 @@ const railTouch = (letter: string, pageX = 12) => ({
 });
 
 describe("native Review workspace", () => {
-  it("replaces the first-Clip empty state during upload and refreshes the focused list on acknowledgement", async () => {
+  it("shows one text-only upload notice per sync across tab changes and remounts", async () => {
+    const activeSync = {};
+    setUploadStatus(1, activeSync);
+    const visit = mount();
+    await screen.findByText("Book one");
+    expect(getActiveNativeNotice()).toBeNull();
+
+    // Leave before the notice is laid out, then return and see it once.
+    fireEvent.press(tabs()[1]);
+    fireEvent.press(tabs()[0]);
+    expect(getActiveNativeNotice()).toBeNull();
+    fireEvent.press(tabs()[1]);
+    const first = getActiveNativeNotice();
+    expect(first).toMatchObject({
+      message: { id: "learning:reviewHub.podcast.uploading" },
+      showIcon: false,
+      placement: "top",
+      durationMs: 3000,
+    });
+    first!.onPresented?.();
+    act(() => dismissNativeNotice(first!.id));
+    fireEvent.press(tabs()[1]);
+    await act(async () => setUploadStatus(2, activeSync));
+    expect(getActiveNativeNotice()).toBeNull();
+
+    fireEvent.press(tabs()[0]);
+    fireEvent.press(tabs()[1]);
+    expect(getActiveNativeNotice()).toBeNull();
+    await act(async () => visit.unmount());
+    mocks.params = { tab: "podcast" };
+    mount();
+    expect(getActiveNativeNotice()).toBeNull();
+
+    fireEvent.press(tabs()[0]);
+    setUploadStatus(1, {});
+    fireEvent.press(tabs()[1]);
+    expect(getActiveNativeNotice()?.id).toBeGreaterThan(first!.id);
+    await act(async () => setUploadStatus(0, null));
+    expect(getActiveNativeNotice()).toBeNull();
+  });
+
+  it("keeps first-Clip upload recovery available and refreshes the focused list on acknowledgement", async () => {
     let ready = false;
     let release!: () => void;
     const refreshing = new Promise<void>((resolve) => {
@@ -200,16 +252,20 @@ describe("native Review workspace", () => {
     mount();
     try {
       await screen.findByTestId("review-empty-state");
-      await act(async () => {
-        mocks.uploading = true;
-        for (const listener of mocks.uploadListeners) listener();
-      });
+      await act(async () => setUploadStatus(1, {}));
       expect(screen.queryByTestId("review-empty-state")).toBeNull();
+      expect(getActiveNativeNotice()).toBeNull();
+
+      await act(async () => setUploadStatus(1, null));
+      fireEvent.press(
+        screen.getByRole("button", { name: "Retry saved Clip uploads" }),
+      );
+      expect(mocks.retryUploads).toHaveBeenCalledOnce();
+      await act(async () => setUploadStatus(1, {}));
 
       await act(async () => {
         ready = true;
-        mocks.uploading = false;
-        for (const listener of mocks.uploadListeners) listener();
+        setUploadStatus(0, null);
         publishApiMutation(
           cache.getScope(),
           "PUT",

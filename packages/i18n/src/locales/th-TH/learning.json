@@ -539,6 +539,8 @@
       "learnNew": "เรียน Clip ใหม่",
       "retrySync": "ลองซิงค์ Clip อีกครั้ง",
       "pendingSync_other": "รอซิงค์ {{formattedCount}} รายการ",
+      "uploadPending": "รออัปโหลด Clip",
+      "uploading": "กำลังอัปโหลดเสียง Clip…",
       "needSync_other": "ต้องซิงค์ {{formattedCount}} รายการ"
     }
   },

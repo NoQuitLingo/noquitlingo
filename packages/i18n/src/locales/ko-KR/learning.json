@@ -546,6 +546,8 @@
       "retrySync": "Clip 동기화 다시 시도",
       "pendingSync_one": "동기화 대기 {{formattedCount}}개",
       "pendingSync_other": "동기화 대기 {{formattedCount}}개",
+      "uploadPending": "Clip 업로드 대기 중",
+      "uploading": "Clip 오디오 업로드 중…",
       "needSync_one": "동기화 필요 {{formattedCount}}개",
       "needSync_other": "동기화 필요 {{formattedCount}}개"
     }

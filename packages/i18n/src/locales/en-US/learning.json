@@ -547,6 +547,8 @@
       "retrySync": "Retry Clip sync",
       "pendingSync_one": "{{formattedCount}} pending sync",
       "pendingSync_other": "{{formattedCount}} pending sync",
+      "uploadPending": "Clip upload pending",
+      "uploading": "Uploading Clip audio…",
       "needSync_one": "{{formattedCount}} needs sync",
       "needSync_other": "{{formattedCount}} need sync"
     }

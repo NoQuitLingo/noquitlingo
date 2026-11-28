@@ -306,7 +306,7 @@ export function getPodcastClipUploadStatus(scopeKey: string) {
   return {
     scopeKey,
     pending: getPendingPodcastClipUploadCount(scopeKey),
-    syncing: flushes.has(scopeKey),
+    activeSync: flushes.get(scopeKey) ?? null,
   };
 }
 

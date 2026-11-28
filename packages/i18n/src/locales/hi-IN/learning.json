@@ -547,6 +547,8 @@
       "retrySync": "Clip सिंक फिर आज़माएँ",
       "pendingSync_one": "{{formattedCount}} सिंक लंबित",
       "pendingSync_other": "{{formattedCount}} सिंक लंबित",
+      "uploadPending": "Clip अपलोड बाकी है",
+      "uploading": "Clip का ऑडियो अपलोड हो रहा है…",
       "needSync_one": "{{formattedCount}} को सिंक चाहिए",
       "needSync_other": "{{formattedCount}} को सिंक चाहिए"
     }

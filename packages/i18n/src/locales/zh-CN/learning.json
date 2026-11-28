@@ -546,6 +546,8 @@
       "retrySync": "重试 Clip 同步",
       "pendingSync_one": "{{formattedCount}} 个等待同步",
       "pendingSync_other": "{{formattedCount}} 个等待同步",
+      "uploadPending": "片段待上传",
+      "uploading": "正在上传片段…",
       "needSync_one": "{{formattedCount}} 个需要同步",
       "needSync_other": "{{formattedCount}} 个需要同步"
     }

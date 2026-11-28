@@ -16,11 +16,11 @@ export interface NativeNoticeOptions {
   layout?: "wide";
   /** Actionable feedback defaults to indefinite; a positive durationMs opts into a timeout. */
   action?: { label: NativeNoticeText; onPress: () => void };
+  /** Optional for local hints that should count only once their card is laid out. */
+  onPresented?: () => void;
 }
 
 export interface NativeNoticeRequest extends NativeNoticeOptions {
-  /** Optional for local hints that should count only once their card is laid out. */
-  onPresented?: () => void;
   id: number;
   tone: NativeNoticeTone;
   durationMs: number;

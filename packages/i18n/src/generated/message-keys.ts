@@ -1878,6 +1878,8 @@ export const MESSAGE_KEYS = [
   "learning:reviewHub.podcast.reviewDue",
   "learning:reviewHub.podcast.syncFailed",
   "learning:reviewHub.podcast.syncNeeded",
+  "learning:reviewHub.podcast.uploadPending",
+  "learning:reviewHub.podcast.uploading",
   "learning:reviewHub.podcast.waiting",
   "learning:reviewHub.podcast.waitingToSync",
   "learning:reviewHub.reloadList",

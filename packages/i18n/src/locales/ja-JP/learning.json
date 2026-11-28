@@ -546,6 +546,8 @@
       "retrySync": "Clip の同期を再試行",
       "pendingSync_one": "同期待ち {{formattedCount}}件",
       "pendingSync_other": "同期待ち {{formattedCount}}件",
+      "uploadPending": "Clipのアップロード待ち",
+      "uploading": "Clipの音声をアップロード中…",
       "needSync_one": "同期が必要 {{formattedCount}}件",
       "needSync_other": "同期が必要 {{formattedCount}}件"
     }

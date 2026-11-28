@@ -539,6 +539,8 @@
       "learnNew": "Pelajari Clip baru",
       "retrySync": "Coba sinkronisasi Clip lagi",
       "pendingSync_other": "{{formattedCount}} sinkronisasi tertunda",
+      "uploadPending": "Unggahan Clip tertunda",
+      "uploading": "Mengunggah audio Clip…",
       "needSync_other": "{{formattedCount}} perlu disinkronkan"
     }
   },

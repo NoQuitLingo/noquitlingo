@@ -555,6 +555,8 @@
       "pendingSync_one": "{{formattedCount}} sincronização pendente",
       "pendingSync_many": "{{formattedCount}} sincronizações pendentes",
       "pendingSync_other": "{{formattedCount}} sincronizações pendentes",
+      "uploadPending": "Envio do Clip pendente",
+      "uploading": "Enviando o áudio do Clip…",
       "needSync_one": "{{formattedCount}} precisa de sincronização",
       "needSync_many": "{{formattedCount}} precisam de sincronização",
       "needSync_other": "{{formattedCount}} precisam de sincronização"
