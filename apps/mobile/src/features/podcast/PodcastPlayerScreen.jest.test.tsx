@@ -2080,6 +2080,19 @@ describe("PodcastPlayerScreen", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith("/nav");
   });
 
+  it("keeps the episode title separate from the pinned playback controls", async () => {
+    mockPodcastState.currentEpisode = episode;
+    renderPlayer();
+
+    expect(await screen.findByText("Resume episode")).toBeTruthy();
+    expect(screen.queryByText("Podcast Episode")).toBeNull();
+    expect(
+      within(screen.getByTestId("normal-player-footer")).getByRole("button", {
+        name: "Pause podcast",
+      }),
+    ).toBeTruthy();
+  });
+
   it("keeps a matching active episode visible when metadata fails", async () => {
     mockPodcastState.currentEpisode = episode;
     jest

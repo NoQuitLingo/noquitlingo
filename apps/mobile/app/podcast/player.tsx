@@ -205,13 +205,14 @@ function ArtworkTitleStage({
   handoff,
   previewToken,
   onSwipeToCollapse,
+  artworkHeightBudget,
 }: {
   episode: PodcastEpisode;
   handoff?: PlayerBarHandoff;
   previewToken?: string;
   onSwipeToCollapse?: () => void;
+  artworkHeightBudget: number;
 }) {
-  const { t } = useI18n();
   // This presentation survives route replacement. Its native ref must share
   // the rendered view's lifetime, not the route that supplied its ReactNode.
   const artworkRef = useAnimatedRef<View>();
@@ -253,8 +254,8 @@ function ArtworkTitleStage({
       artworkRef={artworkRef}
       onArtworkLayout={rememberLayout}
       artworkVisibilityStyle={artworkVisibilityStyle}
+      artworkHeightBudget={artworkHeightBudget}
       title={episode.title}
-      subtitle={t("podcast:player.episode")}
       artwork={
         <CurrentPodcastArtworkImage
           episode={episode}
@@ -285,7 +286,7 @@ function LiveCaptionStage({
 
   return (
     <View
-      className="mb-4 w-full flex-1 min-h-[320px] rounded-3xl border px-5 pt-2 pb-4"
+      className="mb-4 w-full flex-1 rounded-3xl border px-5 pt-2 pb-4"
       style={[STYLE_BORDER_DEFAULT, themedStyles.liveCaptionStage]}
     >
       <Text
@@ -1657,8 +1658,6 @@ function PodcastPlayerScreen() {
     Platform.OS === "ios" && !Platform.isPad && !Platform.isTV
       ? handleCollapse
       : undefined;
-  const scrollBottomInset =
-    Platform.OS === "ios" && !liveCaptions.stageVisible ? insets.bottom : 0;
 
   return (
     // Native SafeAreaView reports different insets while preloaded/offscreen.
@@ -1670,7 +1669,7 @@ function PodcastPlayerScreen() {
           surfaces.page,
           {
             paddingTop: insets.top,
-            paddingBottom: insets.bottom - scrollBottomInset,
+            paddingBottom: insets.bottom,
             paddingLeft: insets.left,
             paddingRight: insets.right,
           },
@@ -1689,10 +1688,9 @@ function PodcastPlayerScreen() {
           }
         />
         <PodcastListenBody
-          bottomAligned
-          bottomInset={scrollBottomInset}
+          pinPlayback
           liveCaptionsVisible={liveCaptions.stageVisible}
-          stage={
+          stage={(artworkHeightBudget) =>
             liveCaptions.stageVisible ? (
               <LiveCaptionStage
                 episodeTitle={displayEpisode.title}
@@ -1701,6 +1699,7 @@ function PodcastPlayerScreen() {
             ) : (
               <ArtworkTitleStage
                 onSwipeToCollapse={onSwipeToCollapse}
+                artworkHeightBudget={artworkHeightBudget}
                 episode={displayEpisode}
                 previewToken={
                   typeof artworkPreview === "string"
@@ -2051,6 +2050,8 @@ const styles = createThemedStyles(({ colors }) => ({
     overflow: "hidden",
   },
   liveCaptionStage: {
+    minHeight: 0,
+    overflow: "hidden",
     backgroundColor: colors.text.primary,
   },
   liveCaptionStatusText: {

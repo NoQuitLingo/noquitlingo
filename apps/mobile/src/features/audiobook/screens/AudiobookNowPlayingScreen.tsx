@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AudiobookChapter } from "@lumoralingo/api";
-import { Platform, Text, TouchableOpacity, View } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { BookOpen, Headphones, ListMusic } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -47,7 +44,6 @@ export default function AudiobookNowPlayingScreen() {
   const bookId = Array.isArray(rawBookId) ? rawBookId[0] : rawBookId;
   const router = useRouter();
   const playback = useAudiobookPlayback();
-  const insets = useSafeAreaInsets();
   const activeBook = audiobookPlaybackService.getActiveBook();
   const [chaptersOpen, setChaptersOpen] = useState(false);
   const [selectingTrackId, setSelectingTrackId] = useState<string | null>(null);
@@ -250,14 +246,8 @@ export default function AudiobookNowPlayingScreen() {
       ? t("podcast:player.status.loading")
       : null;
 
-  // As in Podcast Listen, place the iOS bottom inset inside the scroll body
-  // so it does not clip the transport shadow.
-  const scrollsToBottomEdge = Platform.OS === "ios";
   return (
-    <SafeAreaView
-      style={[surfaces.page, styles.page]}
-      edges={scrollsToBottomEdge ? ["top", "left", "right"] : undefined}
-    >
+    <SafeAreaView style={[surfaces.page, styles.page]}>
       <Stack.Screen options={{ headerShown: false }} />
       <PodcastListenHeader
         collapseLabel={t("common:actions.back")}
@@ -276,11 +266,11 @@ export default function AudiobookNowPlayingScreen() {
       />
       <PodcastListenBody
         wideActions
-        bottomAligned
-        bottomInset={scrollsToBottomEdge ? insets.bottom : 0}
-        stage={
+        pinPlayback
+        stage={(artworkHeightBudget) => (
           <PodcastArtworkTitleStage
             artworkAspectRatio={2 / 3}
+            artworkHeightBudget={artworkHeightBudget}
             title={playback.currentTrackTitle}
             subtitle={playback.bookTitle || t("content:audiobook.singular")}
             artwork={
@@ -299,7 +289,7 @@ export default function AudiobookNowPlayingScreen() {
               )
             }
           />
-        }
+        )}
         actions={
           <>
             <PodcastPlaybackSpeedControl
