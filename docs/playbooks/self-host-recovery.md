@@ -79,34 +79,37 @@ failed-update recovery below rather than treating it as a successful deferred ga
 
 ## Failed Update
 
-After a same-revision update failure, expected state is target `current` and old
-Release `previous`. The operation does not proactively enter maintenance, but a
-failed final ingress check enables it as a fail-closed response. Inspect logs
-and rollback directly when appropriate. A migration failure leaves maintenance
-enabled and prints its safety backup.
+On Runtime 2.5.10+, `Automatically restored LumoraLingo …`
+indicates that the old Release passed its health checks and is serving again.
+The failed update still returns a nonzero exit status. Use `lumora status` to
+confirm the selected Release and observed database revision before retrying.
 
-If the database reached the target revision and the failure was only App or
-Gateway health, inspect logs, correct user-owned configuration or TLS, and start
-the selected Release again:
+If automatic recovery is unavailable or fails, capture the selected Release,
+observed revision, and maintenance status. Use the manual recovery path after
+a successful schema change, an interrupted command, an update begun in
+maintenance, or an explicit `--keep-maintenance` update.
+
+If the database matches `current`, inspect the service logs and correct the
+failure. Once the selected Release is ready to serve, use `lumora resume` to
+start it and verify readiness and ingress:
 
 ```bash
-sudo lumora compose config --quiet
-sudo lumora compose up -d --no-build --no-deps \
-  dictionary-service app gateway
+sudo lumora resume
 sudo lumora status
 ```
 
-If the migration failed, prefer restoring the printed pre-update backup.
-`lumora rollback` is also valid when its dry-run recognizes
-the observed revision as current or previous:
+If the database still matches `previous` and that Release is the intended
+recovery target, `lumora rollback` can start it with the existing database.
+Check the observed revision and run the dry run before applying:
 
 ```bash
 sudo lumora rollback --dry-run
 sudo lumora rollback --yes
 ```
 
-Do not manually point `current` at the old Release while the database remains at
-the target revision.
+For a failed migration with an intermediate revision or incompatible schema,
+keep maintenance enabled and use the verified pre-update backup and its required
+recovery mode. Select the old Release through the recovery command.
 
 ## Failed Rollback
 

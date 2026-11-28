@@ -26,6 +26,9 @@ RESOLVED_MANIFEST=
 RESOLVED_BOOTSTRAP=
 LAST_BACKUP=
 LAST_BACKUP_RESTORABLE=true
+UPDATE_RECOVERY_SOURCE=
+UPDATE_RECOVERY_PREVIOUS=
+UPDATE_MIGRATING=false
 
 cleanup_temporary_files() {
   if [[ -n "$STAGE_PARENT" && -d "$STAGE_PARENT" ]]; then
@@ -34,8 +37,18 @@ cleanup_temporary_files() {
 }
 
 finish() {
-  local status=$?
+  local status=$? recovery_status
   trap - EXIT
+  if (( status > 0 && status < 128 )) && \
+     [[ -n "$UPDATE_RECOVERY_SOURCE" && -f "$MAINTENANCE_ROOT/enabled" ]]; then
+    # Capture recovery failure without disabling errexit inside its commands.
+    set +e
+    ( set -e; recover_failed_update "$UPDATE_RECOVERY_SOURCE" "$UPDATE_RECOVERY_PREVIOUS" )
+    recovery_status=$?
+    if (( recovery_status != 0 )); then
+      warn "Automatic update recovery did not restore the source Release (exit $recovery_status)."
+    fi
+  fi
   cleanup_temporary_files
   if (( status != 0 )) && [[ -f "$MAINTENANCE_ROOT/enabled" ]]; then
     echo "LumoraLingo remains in maintenance." >&2
@@ -534,7 +547,7 @@ observed_revision() {
   # Variables expand inside the PostgreSQL container.
   # shellcheck disable=SC2016
   compose_for "$release" exec -T postgres sh -c \
-    'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT version_num FROM alembic_version LIMIT 1"'
+    'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT version_num FROM alembic_version"'
 }
 
 observed_postgres_version() {
@@ -647,7 +660,9 @@ complete_health() {
 
 verify_writers_stopped() {
   local release=$1 containers container running
-  containers=$(compose_for "$release" ps --all --quiet app dictionary-service backup-cron content-export content-restore) \
+  shift
+  local -a writer_services=(app dictionary-service backup-cron content-export content-restore "$@")
+  containers=$(compose_for "$release" ps --all --quiet "${writer_services[@]}") \
     || fail "Unable to inspect writer containers."
   for container in $containers; do
     running=$(docker inspect --format '{{.State.Running}}' "$container") \
@@ -1068,6 +1083,40 @@ cmd_install() {
   echo "Installed LumoraLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
 }
 
+recover_failed_update() {
+  local release=$1 previous=$2 selected expected actual version
+  selected=$(current_release) || fail "Unable to determine the selected Release for automatic recovery."
+  [[ "$selected" == "$release" || "$selected" == "$(readlink -f -- "$INSTALLED_RELEASE")" ]] \
+    || fail "The selected Release changed during the update."
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete."
+
+  if [[ "$UPDATE_MIGRATING" == true ]]; then
+    verify_writers_stopped "$release" migrator db-admin
+    verify_database_quiescent "$release"
+  fi
+  expected=$(bootstrap_value "$release" ALEMBIC_REVISION) || fail "The source Release has no Alembic revision."
+  actual=$(observed_revision "$release") || fail "Unable to read the Alembic revision for automatic recovery."
+  [[ -n "$expected" && "$actual" == "$expected" ]] || fail \
+    "Automatic recovery requires Alembic revision $expected. Observed ${actual:-none}."
+  verify_release_images_present "$release"
+  version=$(bootstrap_value "$release" RELEASE_VERSION)
+
+  echo "Recovering LumoraLingo $version after failed update." >&2
+  if [[ "$selected" != "$release" ]]; then
+    set_release_link "$CURRENT_LINK" "$release"
+  fi
+  if [[ "$(previous_release || true)" != "$previous" ]]; then
+    if [[ -n "$previous" ]]; then
+      set_release_link "$PREVIOUS_LINK" "$previous"
+    else
+      rm -f -- "$PREVIOUS_LINK"
+    fi
+  fi
+  start_application_services "$release"
+  complete_health "$release"
+  echo "Automatically restored LumoraLingo $version after the failed update." >&2
+}
+
 cmd_update() {
   local manifest='' image_archive='' auto_yes=false keep_maintenance=false defer_start=false
   local blue_green=auto drain_timeout=300 min_available_mb=''
@@ -1165,6 +1214,10 @@ cmd_update() {
 
   # Protocol adoption, Gateway/Web replacement and migrations use maintenance.
   # Backend-only normal deployments returned through the blue/green path above.
+  if [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" ]]; then
+    UPDATE_RECOVERY_PREVIOUS=$(previous_release || true)
+    UPDATE_RECOVERY_SOURCE=$source
+  fi
   enable_maintenance
   if [[ "$source_revision" == "$target_revision" ]]; then
     if [[ "$defer_start" == true ]]; then
@@ -1177,8 +1230,10 @@ cmd_update() {
     create_backup "$source" "pre-update-$target_version" "$source" "$target"
     echo "Safety backup: $LAST_BACKUP"
     select_target_release "$target"
+    UPDATE_MIGRATING=true
     run_migrations "$target" upgrade "$target_revision" \
       || fail "Alembic upgrade failed. Safety backup: $LAST_BACKUP"
+    UPDATE_RECOVERY_SOURCE=
   fi
   if [[ "$defer_start" == true ]]; then
     echo "Staged LumoraLingo $target_version; application startup is deferred."
@@ -1193,6 +1248,7 @@ cmd_update() {
   else
     complete_health "$target"
   fi
+  UPDATE_RECOVERY_SOURCE=
   cleanup_releases
   if [[ "$keep_maintenance" == true ]]; then
     echo "Updated LumoraLingo to $target_version; maintenance remains enabled."

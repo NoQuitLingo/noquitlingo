@@ -30,7 +30,13 @@ joined=" $* "
 if [[ "${1:-}" == "compose" ]]; then
   case "$joined" in
     *" compose version "*) echo "2.39.4" ;;
-    *" ps --all --quiet "*) echo "app-container"; echo "dictionary-container" ;;
+    *" ps --all --quiet "*)
+      echo "app-container"
+      echo "dictionary-container"
+      if [[ "$joined" == *" migrator "* && -f "${FAKE_DOCKER_STATE:?}/migrator-running" ]]; then
+        echo "migrator-container"
+      fi
+      ;;
     *" ps --status running --services "*)
       printf '%s\n' "${FAKE_RUNNING_SERVICES-app dictionary-service}" | tr ' ' '\n'
       ;;
@@ -39,7 +45,10 @@ if [[ "${1:-}" == "compose" ]]; then
     *" ps -q dictionary-service "*) echo "dictionary-container" ;;
     *" ps -q gateway "*) echo "gateway-container" ;;
     *"version_num FROM alembic_version"*)
-      if [[ "${FAKE_REVISION_MISSING:-}" == 1 && ! -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then exit 42; fi
+      if [[ -f "${FAKE_DOCKER_STATE:?}/revision-unreadable" ||
+            ( "${FAKE_REVISION_MISSING:-}" == 1 && ! -f "${FAKE_DOCKER_STATE:?}/downgraded" ) ]]; then
+        exit 42
+      fi
       if [[ -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then
         echo "r1"
       elif [[ -f "${FAKE_DOCKER_STATE:?}/upgraded" ]]; then
@@ -50,7 +59,8 @@ if [[ "${1:-}" == "compose" ]]; then
       ;;
     *" postgres --version "*) echo "17.11" ;;
     *" exec -T app curl "*)
-      if [[ "${FAKE_APP_HEALTH_FAIL:-}" == "1" ]]; then
+      if [[ "${FAKE_APP_HEALTH_FAIL:-}" == 1 ||
+            "${FAKE_UNREADY_RELEASE:-}" == "$(basename "$(readlink "${LUMORA_ROOT:?}/current")")" ]]; then
         echo '{"db_connected":false}'
       else
         echo '{"db_connected":true}'
@@ -89,7 +99,12 @@ if [[ "${1:-}" == "compose" ]]; then
     *" psql -v ON_ERROR_STOP=1 "*) touch "${FAKE_DOCKER_STATE:?}/downgraded" ;;
     *" alembic downgrade "*) touch "${FAKE_DOCKER_STATE:?}/downgraded" ;;
     *" alembic upgrade "*)
-      if [[ "${FAKE_MIGRATION_FAIL:-}" == "1" ]]; then exit 88; fi
+      case "${FAKE_MIGRATION_FAIL:-}" in
+        1) exit 88 ;;
+        advanced) touch "${FAKE_DOCKER_STATE:?}/upgraded"; exit 88 ;;
+        unreadable) touch "${FAKE_DOCKER_STATE:?}/revision-unreadable"; exit 88 ;;
+        running) touch "${FAKE_DOCKER_STATE:?}/migrator-running"; exit 88 ;;
+      esac
       touch "${FAKE_DOCKER_STATE:?}/upgraded"
       ;;
     *" backup-cron -c exec pg_dump "*) echo 'SELECT 1; -- partial schema forensic fixture' ;;
@@ -150,7 +165,11 @@ if [[ "${1:-}" == "inspect" ]]; then
   format=${3:-}
   container=${*: -1}
   if [[ "$format" == *".State.Running"* ]]; then
-    if [[ "${FAKE_WRITER_STILL_RUNNING:-}" == 1 ]]; then echo true; else echo false; fi
+    if [[ "${FAKE_WRITER_STILL_RUNNING:-}" == 1 || "$container" == migrator-container ]]; then
+      echo true
+    else
+      echo false
+    fi
   elif [[ "$format" == *".State.Health"* ]]; then
     echo healthy
   elif [[ "$format" == *".Image"* ]]; then
@@ -862,9 +881,7 @@ def test_manifest_update_with_migration_backs_up_and_upgrades(tmp_path: Path) ->
     )
 
 
-def test_manifest_migration_failure_keeps_maintenance_and_backup(
-    tmp_path: Path,
-) -> None:
+def test_manifest_migration_failure_recovers_old_release(tmp_path: Path) -> None:
     root, state, environment = _write_runtime(tmp_path)
     manifest = _write_manifest_release(tmp_path, revision="r3")
     environment["FAKE_MIGRATION_FAIL"] = "1"
@@ -878,17 +895,134 @@ def test_manifest_migration_failure_keeps_maintenance_and_backup(
     )
 
     assert result.returncode != 0
-    assert not (state / "upgraded").exists()
+    assert "Alembic upgrade failed" in result.stderr
+    assert "Safety backup:" in result.stderr
+    assert "Automatically restored LumoraLingo v2.0.0" in result.stderr
+    assert (root / "current").resolve().name == "v2.0.0"
+    assert (root / "previous").resolve().name == "v1.0.0"
+    assert not (root / "shared/maintenance/enabled").exists()
+    assert list((root / "shared/backups").glob("*.sql.gz"))
+    assert (root / "releases/v3.0.0/release-manifest.json").is_file()
+    events = (state / "lifecycle.log").read_text(encoding="utf-8").splitlines()
+    startup = " up -d --no-build --no-deps dictionary-service app gateway"
+    startup_events = [event for event in events if startup in event]
+    assert len(startup_events) == 1
+    assert startup_events[0].startswith("on\treleases/v2.0.0\t")
+    restored_ingress = [event for event in events if " exec -T gateway wget " in event]
+    assert restored_ingress and all(
+        event.startswith("off\treleases/v2.0.0\t") for event in restored_ingress
+    )
+    docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert docker_log.index("alembic upgrade r3") < docker_log.index(startup)
+    assert "alembic downgrade" not in docker_log
+    assert "dropdb" not in docker_log
+
+
+@pytest.mark.parametrize(
+    ("step", "failure", "error"),
+    [
+        ("backup", "FAKE_CONTENT_PREFLIGHT_FAIL", "Content backup preflight failed"),
+        ("health", "FAKE_UNREADY_RELEASE", "App is not database-ready"),
+    ],
+)
+def test_failed_maintenance_update_recovers_on_source_revision(
+    tmp_path: Path, step: str, failure: str, error: str
+) -> None:
+    root, _, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(
+        tmp_path, revision="r3" if step == "backup" else "r2"
+    )
+    environment[failure] = "1" if step == "backup" else "v3.0.0"
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert error in result.stderr
+    assert "Automatically restored LumoraLingo v2.0.0" in result.stderr
+    assert (root / "current").resolve().name == "v2.0.0"
+    assert (root / "previous").resolve().name == "v1.0.0"
+    assert not (root / "shared/maintenance/enabled").exists()
+
+
+@pytest.mark.parametrize(
+    ("failure", "error"),
+    [
+        ("advanced", "Automatic recovery requires Alembic revision r2. Observed r3."),
+        ("unreadable", "Unable to read the Alembic revision for automatic recovery"),
+        ("running", "A writer is still running: migrator-container"),
+    ],
+)
+def test_failed_migration_keeps_maintenance_if_recovery_is_unsafe(
+    tmp_path: Path, failure: str, error: str
+) -> None:
+    root, _, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(tmp_path, revision="r3")
+    environment["FAKE_MIGRATION_FAIL"] = failure
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert error in result.stderr
+    assert "LumoraLingo remains in maintenance" in result.stderr
     assert (root / "current").resolve().name == "v3.0.0"
     assert (root / "previous").resolve().name == "v2.0.0"
     assert (root / "shared/maintenance/enabled").exists()
     assert list((root / "shared/backups").glob("*.sql.gz"))
-    assert "LumoraLingo remains in maintenance" in result.stderr
-    assert "Safety backup:" in result.stderr
     docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
-    assert "backup-cron /usr/local/bin/lumoralingo-backup" in docker_log
-    assert "alembic upgrade r3" in docker_log
     assert "up -d --no-build --no-deps dictionary-service app gateway" not in docker_log
+    assert "alembic downgrade" not in docker_log
+    assert "dropdb" not in docker_log
+
+
+@pytest.mark.parametrize(
+    ("failure", "selected_release", "error"),
+    [
+        ("already-held", "v3.0.0", "Alembic upgrade failed"),
+        ("source-health", "v2.0.0", "App is not database-ready"),
+        ("target-health", "v3.0.0", "App is not database-ready"),
+    ],
+)
+def test_failed_update_keeps_ingress_closed_without_healthy_source(
+    tmp_path: Path, failure: str, selected_release: str, error: str
+) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(tmp_path, revision="r3")
+    maintenance = root / "shared/maintenance/enabled"
+    if failure == "already-held":
+        maintenance.touch()
+    else:
+        environment["FAKE_UNREADY_RELEASE"] = selected_release
+    if failure != "target-health":
+        environment["FAKE_MIGRATION_FAIL"] = "1"
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert error in result.stderr
+    assert "Automatically restored" not in result.stderr
+    assert maintenance.exists()
+    assert (root / "current").resolve().name == selected_release
+    assert (state / "upgraded").exists() == (failure == "target-health")
+    docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "exec -T gateway wget" not in docker_log
 
 
 def _write_restore_input(root):

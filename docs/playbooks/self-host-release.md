@@ -481,6 +481,16 @@ The backup keeps the source Release and Alembic identity, while its manifest is
 validated by the target App image so a newly installed Runtime can introduce a
 backward-compatible backup-manifest schema during the same update.
 
+With Runtime 2.5.10+, an ordinary maintenance update that started with ingress
+open attempts to recover the source Release if the update fails before a
+schema-changing upgrade succeeds. Recovery verifies the source Alembic revision
+and, after a failed migration, checks that writer containers and database clients
+have stopped. It restores the Release links, starts the source services, and
+checks readiness, image identities, and ingress. The failed update still exits
+with an error. The candidate descriptor and any completed safety backup remain
+available. Follow [Failed Update](self-host-recovery.md#failed-update) if
+maintenance remains enabled.
+
 `install` is only for an empty host. It writes `shared/.env` once, records the
 PostgreSQL ref and image ID in `shared/runtime.env`, initializes PostgreSQL and
 required extensions, migrates to the exact Release revision, and selects the
