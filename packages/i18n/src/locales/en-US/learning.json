@@ -626,7 +626,7 @@
     },
     "actions": {
       "close": "Close dictionary",
-      "simpler": "Simpler",
+      "simpler": "Simplify",
       "goDeeper": "Deep dive",
       "playPronunciation": "Play pronunciation",
       "markKnown": "Mark as known",

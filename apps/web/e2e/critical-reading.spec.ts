@@ -1573,7 +1573,7 @@ for (const summaryFailsOnce of [false, true]) {
         "The surrounding information makes this sentence easier to understand.",
       ),
     ).toBeVisible();
-    await popup.getByRole("button", { name: "Simpler" }).click();
+    await popup.getByRole("button", { name: "Simplify" }).click();
     await expect(
       popup.getByText("Context helps you understand."),
     ).toBeVisible();

@@ -615,7 +615,7 @@
     },
     "actions": {
       "close": "ปิดพจนานุกรม",
-      "simpler": "ง่ายขึ้น",
+      "simpler": "ทำให้ง่ายขึ้น",
       "goDeeper": "เจาะลึก",
       "playPronunciation": "เล่นเสียงออกคำ",
       "markKnown": "ทำเครื่องหมายว่ารู้แล้ว",

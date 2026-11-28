@@ -179,7 +179,7 @@ export default createFixtureActivityScenario({
       label: "Select a simpler explanation",
       intent:
         "Record the style that was actually applied to the explanation request.",
-      control: { role: "button", name: "Simpler" },
+      control: { role: "button", name: "Simplify" },
       expect: {
         capture: "required",
         primary: readingPrimary,
@@ -190,7 +190,7 @@ export default createFixtureActivityScenario({
       },
       async action({ page }) {
         await page
-          .getByRole("button", { name: "Simpler", exact: true })
+          .getByRole("button", { name: "Simplify", exact: true })
           .click();
       },
       async waitUntil({ page, readActivity }) {

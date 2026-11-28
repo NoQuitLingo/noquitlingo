@@ -162,7 +162,7 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
     const popup = screen.getByRole("dialog", { name: "Sentence help" });
     expect(screen.getByText(target.text)).toBeVisible();
     expect(await screen.findByText(contextualAnswer)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Simpler" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Simplify" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Deep dive" }));
     expect(await screen.findByText(deepAnswer)).toBeVisible();
     expect(screen.queryByText(contextualAnswer)).not.toBeInTheDocument();
@@ -1271,11 +1271,11 @@ describe("WordInspector behavior", () => {
       />,
     );
 
-    const simpler = screen.getByRole("button", { name: /simpler/i });
+    const simplify = screen.getByRole("button", { name: "Simplify" });
     const deepDive = screen.getByRole("button", { name: /deep dive/i });
-    expect(simpler).toBeEnabled();
+    expect(simplify).toBeEnabled();
     expect(deepDive).toBeEnabled();
-    await user.click(simpler);
+    await user.click(simplify);
     await user.click(deepDive);
 
     expect(

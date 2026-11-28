@@ -625,7 +625,7 @@
     },
     "actions": {
       "close": "關閉字典",
-      "simpler": "更簡單",
+      "simpler": "簡化",
       "goDeeper": "深入講解",
       "playPronunciation": "播放發音",
       "markKnown": "標記為已掌握",

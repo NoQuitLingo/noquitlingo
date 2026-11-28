@@ -637,7 +637,7 @@
     },
     "actions": {
       "close": "Cerrar diccionario",
-      "simpler": "Más sencillo",
+      "simpler": "Simplificar",
       "goDeeper": "Profundizar",
       "playPronunciation": "Reproducir pronunciación",
       "markKnown": "Marcar como conocida",

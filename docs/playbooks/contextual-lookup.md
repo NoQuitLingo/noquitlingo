@@ -59,9 +59,9 @@ Text is sanitized and budgeted in the shared session builder. Do not add arbitra
 
 `target.kind` defaults to `lexical`, preserving the 200-character word/phrase contract. For follow-ups, the `sentence` branch carries the exact sentence (up to 1,200 characters), source revision and index, and has no keyword or lexical origin. The scene contains at most three snippets of up to 600 characters each; the target sentence provides a snippet even without neighbors.
 
-Review's `?` and Sentence Study's **Don’t get it** use Word Inspector (Web) or Dictionary Modal (Mobile) in sentence mode. No lexical query, pronunciation, dictionary source, usage/history tab, or vocabulary action is mounted. The regular contextual explanation opens automatically. **Simpler** and **Deep dive** switch the explanation in place; only questions from the composer create conversation turns.
+Review's `?` and Sentence Study's **Don’t get it** use Word Inspector (Web) or Dictionary Modal (Mobile) in sentence mode. No lexical query, pronunciation, dictionary source, usage/history tab, or vocabulary action is mounted. The regular contextual explanation opens automatically. **Simplify** and **Deep dive** switch the explanation in place; only questions from the composer create conversation turns.
 
-`useSentenceHelp` uses the existing whole-sentence transport and cache (`/api/sentence-study/simplify`, `workflow=review`). The three prompt IDs are not learner stages: contextual regular (1) and Simpler (3) use the learning language; Deep dive (4) uses the configured Explanation Language. The follow-up scene remains `sentence_study` in Study and `review` in Review. The separate Reading Sentence Inspector retains its own workflow.
+`useSentenceHelp` uses the existing whole-sentence transport and cache (`/api/sentence-study/simplify`, `workflow=review`). The three prompt IDs are not learner stages: contextual regular (1) and Simplify (3) use the learning language; Deep dive (4) uses the configured Explanation Language. The follow-up scene remains `sentence_study` in Study and `review` in Review. The separate Reading Sentence Inspector retains its own workflow.
 
 In Sentence Study, **Don’t get it** enrolls the canonical sentence with `sentence_unclear`. Enrollment admits the help request; reopening the popup or switching modes cannot duplicate a successful write for the current item. Closing, changing modes, and failed requests do not move the cursor. Only **Got it** records the answer and advances the bookmark. It retains the initial confusion and requested modes without emitting a legacy stage response or a Review attempt disclosure.
 
@@ -89,7 +89,7 @@ The shared hook enforces:
 - assistant output is capped defensively at 12,000 characters;
 - non-retryable runtime errors disable AI follow-up for that session without disabling dictionary, Known, or Review actions.
 
-The initial contextual explanation remains separate and visible. Follow-ups never replace it. The Simpler and Deep dive controls replace the initial explanation without creating a follow-up turn.
+The initial contextual explanation remains separate and visible. Follow-ups never replace it. The Simplify and Deep dive controls replace the initial explanation without creating a follow-up turn.
 
 The compact composer starts at one text line while retaining multiline input and uses the explicit placeholder `Ask about this word or phrase…`. Input and placeholder text use a readable 16px size and stay vertically centered at the initial one-line height. It does not show a persistent remaining-question counter. When a response completes and the session transitions to `limit_reached`, Web shows one warning toast and Mobile shows one native alert; remounting an already-limited session must not repeat the reminder. Mobile announces normal completion non-visually through `AccessibilityInfo` instead of rendering a footer status. Mobile assistant bubbles keep an explicit readable width so nested `SimpleMarkdown` flex rows cannot collapse into one-character lines.
 

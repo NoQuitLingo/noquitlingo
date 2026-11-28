@@ -244,7 +244,7 @@ it("uses the lookup sheet for contextual sentence help without dictionary contro
     expect(screen.getByText(target.text)).toBeVisible();
     expect(await screen.findByText(regular)).toBeVisible();
     expect(screen.getByText("Deep dive")).toBeVisible();
-    await user.press(screen.getByText("Simpler"));
+    await user.press(screen.getByText("Simplify"));
     expect(await screen.findByText(simple)).toBeVisible();
     expect(screen.queryByText(regular)).toBeNull();
     expect(
@@ -1044,7 +1044,7 @@ describe("DictionaryExplanationSection layout", () => {
       />,
     );
 
-    expect(screen.getByText("Simpler")).toBeTruthy();
+    expect(screen.getByText("Simplify")).toBeTruthy();
     expect(screen.getByText("Deep dive")).toBeTruthy();
     expect(screen.queryByText("Chinese Deep")).toBeNull();
   });
@@ -1534,11 +1534,11 @@ describe("DictionaryModal contextual conversation", () => {
       />,
     );
 
-    const simpler = screen.getByText("Simpler");
+    const simplify = screen.getByText("Simplify");
     const deepDive = screen.getByText("Deep dive");
-    expect(simpler.parent?.props.disabled).toBeFalsy();
+    expect(simplify.parent?.props.disabled).toBeFalsy();
     expect(deepDive.parent?.props.disabled).toBeFalsy();
-    fireEvent.press(simpler);
+    fireEvent.press(simplify);
     fireEvent.press(deepDive);
 
     expect(
