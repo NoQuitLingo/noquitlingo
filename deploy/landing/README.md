@@ -1,15 +1,26 @@
 # Public website
 
 The source, native screenshots and browser tests for `lumoralingo.com` live in
-the standalone **`lumoralingo-website`** repository. Build it there with
-`python build.py`.
+the standalone **`lumoralingo-website`** repository. It also owns the approved
+`docs/legal/terms-of-use.md` and `docs/legal/privacy-policy.md`. Build it there
+with `python build.py`.
 
 ## Set up the target gateway once
 
-Skip this section if the website is already live on the target. Before the
-first publish to a new target, configure HTTPS for both `app.lumoralingo.com`
-and `lumoralingo.com` in the same gateway. Keep the app host first/default and
-TLS valid for both names. Set `USE_HTTPS=true` and
+### Existing site
+
+Keep its existing mount and vhost. If the mounted
+`/opt/lumoralingo/shared/site-https.conf.template` doesn't have
+both exact `/terms` and `/privacy` locations, back it up and merge those two
+locations from the website repository's `deploy/servers.conf.template` into the
+apex HTTPS vhost. Apply the Gateway-only change below before publishing the
+first release with legal pages. Later copy-only updates don't need this step.
+
+### New site
+
+Before the first publish, configure HTTPS for both `app.lumoralingo.com` and
+`lumoralingo.com` in the same gateway. Keep the app host first/default and TLS
+valid for both names. Set `USE_HTTPS=true` and
 `HTTPS_SERVER_NAME=app.lumoralingo.com`.
 
 Create `/opt/lumoralingo/shared/landing` if it is missing. Find the deployed
@@ -32,6 +43,8 @@ services:
       - /opt/lumoralingo/shared/landing:/usr/share/nginx/landing:ro
       - /opt/lumoralingo/shared/site-https.conf.template:/etc/nginx/templates/servers-https.conf.template:ro
 ```
+
+### Apply the gateway configuration
 
 Back up operator configuration before applying it. On the target, during an
 operator-approved gateway change, validate Compose and recreate only the
@@ -77,15 +90,19 @@ no host Python, Docker access for the publisher, or S3 is needed. The release
 ID is the **website commit**, not the app commit. Rollback needs its full SHA
 but no website checkout. Publish to production only after explicit approval.
 
-Publish and rollback verify the selected homepage and the Arabic locale page
-(if present) over loopback HTTPS. They also require `/api` to return 404. A
-failed check restores the previous `current` link (or removes the link on first
-publish) and retains the uploaded release for retry. Use
+Publish and rollback verify the selected homepage, the Arabic locale page
+(if present), and both legal pages when the release contains them, over
+loopback HTTPS. Both legal pages must be present and match the selected files.
+An older release may predate both pages; rolling back to it won't serve them.
+The check also requires `/api` to return 404. A failed check restores the previous
+`current` link (or removes it on first publish) and retains the uploaded release
+for retry. Use
 `--origin-port PORT` if the host publishes HTTPS on a port other than 443.
 
 Origin verification does not check public TLS, Cloudflare, or browser caches.
 After publishing to the public origin, separately check
-`https://lumoralingo.com/` and `https://app.lumoralingo.com/`.
+`https://lumoralingo.com/`, signed-out `/terms` and `/privacy` with the approved
+text and dates, and `https://app.lumoralingo.com/`.
 
 The application at `app.lumoralingo.com` still uses this repository’s normal
 self-host release process. App releases do not build, deploy or roll back the

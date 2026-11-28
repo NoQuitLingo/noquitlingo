@@ -117,7 +117,11 @@ def test_publish_builds_and_uploads_before_activation(
     (site / "build.py").touch()
     monkeypatch.setenv("WEBSITE_REPO", str(site))
     monkeypatch.setenv("GIT_INDEX_FILE", "other-checkout-index")
-    files = {"index.html": b"<p>Fixture</p>\n"}
+    files = {
+        "index.html": b"<p>Landing</p>\n",
+        "terms/index.html": b"<p>Terms of Use</p>\n",
+        "privacy/index.html": b"<p>Privacy Policy</p>\n",
+    }
     steps = []
     prompts = []
     password = "synthetic-password"
@@ -139,9 +143,10 @@ def test_publish_builds_and_uploads_before_activation(
             return subprocess.CompletedProcess(argv, 0, stdout=stdout)
         if argv == [sys.executable, "build.py"]:
             steps.append("build")
-            (site / "dist").mkdir()
             for name, body in files.items():
-                (site / "dist" / name).write_bytes(body)
+                output = site / "dist" / name
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(body)
         elif argv == [sys.executable, "build.py", "--check"]:
             steps.append("check")
         else:

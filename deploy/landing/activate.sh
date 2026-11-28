@@ -70,4 +70,12 @@ verify_file / "$release/index.html"
 if [ -f "$release/ar-SA/index.html" ]; then
     verify_file /ar-SA/index.html "$release/ar-SA/index.html"
 fi
+terms="$release/terms/index.html"
+privacy="$release/privacy/index.html"
+# Old retained releases can predate the legal pages; a partial pair cannot publish.
+if [ -e "$terms" ] || [ -e "$privacy" ]; then
+    [ -s "$terms" ] && [ -s "$privacy" ] || fail 'Website release has an incomplete legal page pair.'
+    verify_file /terms "$terms"
+    verify_file /privacy "$privacy"
+fi
 fetch /api && [ "$http_status" = 404 ] || fail 'Expected HTTP 404 at /api on the website origin.'
