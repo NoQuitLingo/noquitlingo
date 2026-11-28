@@ -589,31 +589,86 @@ describe("useSentenceStudy content progress", () => {
     );
   });
 
-  it("reopens final sentence anchors as completed", async () => {
-    setContentProgress({
-      source_type: "epub",
-      source_id: "epub:book:1",
-      anchor: { kind: "sentence", index: 2 },
-      updated_at: "2026-01-01T00:00:00Z",
-    });
+  it("reopens the final sentence until its answer is saved", async () => {
     let study!: ReturnType<typeof useSentenceStudy>;
-
+    let screen!: ReturnType<typeof create>;
     function Harness() {
       study = useTestStudy();
       return null;
     }
+    async function mount() {
+      await act(async () => {
+        screen = create(<Harness />);
+        await flushPromises();
+      });
+    }
+    async function reopen() {
+      const bookmark = await readReadingBookmark(bookmarkOwner());
+      expect(bookmark?.value.anchor).toEqual({ kind: "sentence", index: 2 });
+      setContentProgress({ anchor: bookmark?.value.anchor });
+      initialContent.progress = await sentenceStudyApi.getProgress(
+        initialContent.core.id,
+      );
+      await act(async () => screen.unmount());
+      await mount();
+    }
+    const actual =
+      await vi.importActual<typeof import("@lumoralingo/api")>(
+        "@lumoralingo/api",
+      );
+    sentenceStudyApi.getProgress.mockImplementation(
+      actual.sentenceStudyApi.getProgress,
+    );
 
+    await mount();
+    await act(async () => {
+      expect(await study.handleClear()).toBe(true);
+    });
+    await reopen();
+    expect(study.view).toBe("STUDYING");
+    expect(study.currentSentence?.text).toBe("Three.");
+    expect(sentenceStudyApi.getStudyHighlights).not.toHaveBeenCalled();
+
+    sentenceStudyApi.getStudyHighlights.mockResolvedValue({
+      source_id: initialContent.core.id,
+      word_clicks: [],
+      phrase_clicks: [],
+      unclear_sentences: [],
+      studied_count: 2,
+      clear_count: 1,
+      is_complete: false,
+    });
+    await act(async () => {
+      expect(await study.handleClear({ initial_response: "unclear" })).toBe(
+        true,
+      );
+      await flushPromises();
+    });
+    expect(study.view).toBe("COMPLETED");
+    await reopen();
+    expect(study.view).toBe("COMPLETED");
+    expect(sentenceStudyApi.getStudyHighlights).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not treat an out-of-range historical answer as the final answer", async () => {
+    setContentProgress({ anchor: { kind: "sentence", index: 2 } });
+    setProgress({
+      current_index: 4,
+      studied_count: 3,
+      clear_count: 3,
+      unclear_count: 0,
+    });
+    let study!: ReturnType<typeof useSentenceStudy>;
+    function Harness() {
+      study = useTestStudy();
+      return null;
+    }
     await act(async () => {
       create(<Harness />);
       await flushPromises();
     });
-
-    expect(study.view).toBe("COMPLETED");
-    expect(sentenceStudyApi.getStudyHighlights).toHaveBeenCalledWith(
-      "epub:book:1",
-      3,
-      { signal: expect.any(AbortSignal) },
-    );
+    expect(study.view).toBe("STUDYING");
+    expect(study.currentIndex).toBe(2);
   });
 
   it("uses the structured sentence array when a confirmed core has no paragraph blocks", async () => {
@@ -670,7 +725,7 @@ describe("useSentenceStudy content progress", () => {
     expect(study.view).toBe("STUDYING");
   });
 
-  it.each([0, -1, 1.5, Infinity, NaN, 3])(
+  it.each([0, -1, 1.5, Infinity, NaN])(
     "does not seed an absent canonical bookmark from invalid/default Study current_index %s",
     async (index) => {
       storageRows.clear();

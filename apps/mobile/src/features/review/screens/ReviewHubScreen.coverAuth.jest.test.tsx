@@ -75,6 +75,7 @@ jest.mock("../../../utils/analyticsTracker", () => ({
 }));
 jest.mock("../ReviewPodcastUploadStatus", () => ({
   ReviewPodcastUploadStatus: () => null,
+  usePodcastClipUploadStatus: () => null,
 }));
 // CachedCoverImage's byte authorization has dedicated isolation tests. This
 // integration verifies the workspace supplies the current deployment URL.

@@ -226,7 +226,6 @@ export function useSentenceStudy(
           total,
         );
         let resumeIndex = contentResumeIndex ?? 0;
-        let hasResumeAnchor = contentResumeIndex !== null;
         if (!isSentenceStudyCapableBundle(seed.core)) {
           setArticle(art);
           setProgress({ ...prog, current_index: resumeIndex });
@@ -281,7 +280,6 @@ export function useSentenceStudy(
             );
             if (!current() || signal.aborted) return;
             resumeIndex = restored.value.anchor.index;
-            hasResumeAnchor = true;
           }
           if (!current() || signal.aborted) return;
           // The loader's bookmark is a disposed entry bridge. Own a fresh writer
@@ -354,8 +352,14 @@ export function useSentenceStudy(
         currentIndexRef.current = resumeIndex;
         flatSentenceCountRef.current = total;
 
-        // Check if completed from the selected entry bookmark, never counters.
-        if (hasResumeAnchor && total > 0 && resumeIndex >= total - 1) {
+        // The bookmark can point to an unanswered final sentence. The prepared
+        // Study projection advances one past the highest saved answer index.
+        if (
+          total > 0 &&
+          prog.source_id === seed.core.id &&
+          prog.studied_count > 0 &&
+          prog.current_index === total
+        ) {
           updateView("COMPLETED");
           void loadCompletion({
             sourceId,

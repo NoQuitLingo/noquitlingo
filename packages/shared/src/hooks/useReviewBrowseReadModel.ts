@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   getLocalPodcastClipAccess,
   reviewWorkspacePath,
+  subscribeApiMutations,
   type ReviewWorkspaceTask,
   type ReviewWorkspaceScope,
   type ReviewWorkspaceView,
@@ -160,6 +161,58 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
     // get a different resource ID; account/epoch fences remain in the hook.
     continuityKey: resource.id,
   });
+  const [clipRefresh, setClipRefresh] = useState<string | null>(null);
+  const { revalidate } = model.actions;
+  useEffect(() => {
+    if (!enabled || !active || scope.category !== "podcast" || !admission.scope)
+      return;
+    const runtime = getLocalDataRuntime(cache);
+    if (!runtime) return;
+    let disposed = false;
+    let latestUpload = 0;
+    const unsubscribe = subscribeApiMutations((event) => {
+      if (
+        event.scope !== admission.scope ||
+        cache.getAdmission() !== admission ||
+        event.method !== "PUT" ||
+        !/^\/api\/podcast-review\/clips\/\d+\/asset$/.test(event.path)
+      )
+        return;
+      const upload = ++latestUpload;
+      setClipRefresh(identity);
+      // The asset acknowledgement follows durable capture and Clip creation.
+      // Refresh the visible scope after the other mutation subscribers mark it due.
+      void Promise.resolve()
+        .then(async () => {
+          if (
+            disposed ||
+            cache.getAdmission() !== admission ||
+            upload !== latestUpload
+          )
+            return;
+          runtime.requestResourceRefresh(resource);
+          await revalidate();
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!disposed && upload === latestUpload) setClipRefresh(null);
+        });
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+      setClipRefresh(null);
+    };
+  }, [
+    active,
+    admission,
+    cache,
+    enabled,
+    identity,
+    resource,
+    revalidate,
+    scope.category,
+  ]);
   const page = model.data.value;
   const pagePending = Boolean(page?.hasMore && page.items.length < windowSize);
   useEffect(() => {
@@ -194,6 +247,7 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
     data: {
       ...model.data,
       items: page?.items ?? [],
+      isRefreshingClip: active && clipRefresh === identity,
       totalCount: page?.total_count,
       entryCount: page?.entry_count,
       eligibleTaskCount:

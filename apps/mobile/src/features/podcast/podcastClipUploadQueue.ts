@@ -12,7 +12,7 @@ import type {
 import { Directory, File, Paths } from "expo-file-system";
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 
-import { mobileStorage } from "../../lib/mmkvStorage";
+import { mobileMMKV, mobileStorage } from "../../lib/mmkvStorage";
 import { getActiveMobilePersistenceScope } from "../../lib/persistenceScope";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import { exportDownloadedPodcastClip } from "./media3Audio";
@@ -38,6 +38,7 @@ export type PodcastClipUploadSyncResult = {
 };
 const KEY_PREFIX = "podcast-clip-upload-outbox:v1:";
 const flushes = new Map<string, Promise<PodcastClipUploadSyncResult>>();
+const flushListeners = new Set<(scopeKey: string) => void>();
 const erasedScopes = new Set<string>();
 const saves = new Map<string, Promise<RecentPodcastClipSaveResult>>();
 
@@ -187,9 +188,13 @@ export function flushPendingPodcastClipUploads(
   const existing = flushes.get(scopeKey);
   if (existing) return existing;
   const promise = flushNow(scopeKey).finally(() => {
-    if (flushes.get(scopeKey) === promise) flushes.delete(scopeKey);
+    if (flushes.get(scopeKey) === promise) {
+      flushes.delete(scopeKey);
+      for (const listener of flushListeners) listener(scopeKey);
+    }
   });
   flushes.set(scopeKey, promise);
+  for (const listener of flushListeners) listener(scopeKey);
   return promise;
 }
 
@@ -295,4 +300,30 @@ export function saveRecentPodcastClip(
 }
 export function getPendingPodcastClipUploadCount(scopeKey: string) {
   return readQueue(scopeKey).length;
+}
+
+export function getPodcastClipUploadStatus(scopeKey: string) {
+  return {
+    scopeKey,
+    pending: getPendingPodcastClipUploadCount(scopeKey),
+    syncing: flushes.has(scopeKey),
+  };
+}
+
+export function subscribePodcastClipUploadStatus(
+  scopeKey: string,
+  onChange: () => void,
+) {
+  const key = storageKey(scopeKey);
+  const stored = mobileMMKV.addOnValueChangedListener((changedKey) => {
+    if (changedKey === key) onChange();
+  });
+  const flush = (changedScope: string) => {
+    if (changedScope === scopeKey) onChange();
+  };
+  flushListeners.add(flush);
+  return () => {
+    stored.remove();
+    flushListeners.delete(flush);
+  };
 }

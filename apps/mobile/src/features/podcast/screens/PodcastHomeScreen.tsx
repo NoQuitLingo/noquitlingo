@@ -624,10 +624,13 @@ function PodcastHomeContent() {
     revalidate: revalidateRecentlyPlayed,
     refetch: refetchRecentlyPlayed,
   } = useMobilePodcastRecentlyPlayed(downloadScopeKey);
-  const recentlyPlayed = useMemo(
-    () => filterRecentlyPlayedItems(recentlyPlayedData ?? []),
-    [recentlyPlayedData],
-  );
+  const recentlyPlayed = useMemo(() => {
+    const items = filterRecentlyPlayedItems(recentlyPlayedData ?? []);
+    if (!subscriptionsLoaded) return items;
+    // Membership can change before the recent-history snapshot is reconciled.
+    const subscribedIds = new Set(subscriptions.map((feed) => feed.id));
+    return items.filter(({ feed }) => subscribedIds.has(feed.id));
+  }, [recentlyPlayedData, subscriptions, subscriptionsLoaded]);
   const continueItems = useMemo<PodcastHomeContinueItem[]>(
     () =>
       recentlyPlayed.map(({ episode, feed }) => {

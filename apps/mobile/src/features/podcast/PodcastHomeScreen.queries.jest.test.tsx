@@ -1792,6 +1792,7 @@ it("keeps active tasks and finished downloads together without a completion text
 it("bounds the initial Continue rail while retaining access to its final episode", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [{ id: 7, title: "Test Feed" }];
   mockRecentlyPlayed = Array.from({ length: 10 }, (_, id) => ({
     episode: {
       id,
@@ -1841,6 +1842,7 @@ it("bounds the initial Continue rail while retaining access to its final episode
 it("keeps Continue Listening gesture ownership and episode routing", () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [{ id: 7, title: "Test Feed" }];
   mockRecentlyPlayed = [
     {
       episode: {
@@ -1914,6 +1916,7 @@ it("reuses matching feed artwork in Continue without replacing distinct episode 
     },
   ];
   mockRecentlyPlayed = recent;
+  mockSubscriptionFeeds = [feed];
   renderHome();
   await screen.findByText("Distinct artwork episode");
   expect(mockArtworkRender).toHaveBeenCalledWith(
@@ -1940,6 +1943,7 @@ it("reuses matching feed artwork in Continue without replacing distinct episode 
 it("keeps the saved Continue Listening rail mounted while paging through Search", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [{ id: 7, title: "Test Feed" }];
   const saved = [
     {
       episode: {
@@ -1993,6 +1997,10 @@ it("keeps the saved Continue Listening rail mounted while paging through Search"
 it("revalidates on focus and retains Continue Listening until a held manual refresh publishes", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [
+    { id: 7, title: "Existing Feed" },
+    { id: 8, title: "Refresh Feed" },
+  ];
   mockRecentlyPlayed = [
     {
       episode: {
@@ -2035,6 +2043,31 @@ it("revalidates on focus and retains Continue Listening until a held manual refr
   });
   expect(screen.queryByText("Previously loaded episode")).toBeNull();
   expect(screen.getByText("Manually refreshed episode")).toBeTruthy();
+});
+
+it("withdraws Continue Listening entries as subscription membership changes", () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [
+    { id: 7, title: "First show" },
+    { id: 8, title: "Second show" },
+  ];
+  mockRecentlyPlayed = mockSubscriptionFeeds.map((feed) => ({
+    episode: {
+      id: feed.id + 10,
+      title: `${feed.title} episode`,
+      duration_seconds: 600,
+      position_seconds: 30,
+    },
+    feed,
+  }));
+  const view = renderHome();
+  expect(screen.getByText("First show episode")).toBeTruthy();
+  expect(screen.getByText("Second show episode")).toBeTruthy();
+  mockSubscriptionFeeds = mockSubscriptionFeeds.slice(1);
+  rerenderHome(view);
+  expect(screen.queryByText("First show episode")).toBeNull();
+  expect(screen.getByText("Second show episode")).toBeTruthy();
 });
 
 it("keeps library toolbar touch targets at least 44 points", () => {

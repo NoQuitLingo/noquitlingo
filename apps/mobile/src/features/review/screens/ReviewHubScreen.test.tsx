@@ -11,6 +11,7 @@ import { createClientReadQueryClient } from "@lumoralingo/shared";
 import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
 import {
   authService,
+  publishApiMutation,
   type ReviewWorkspaceBook,
   type ReviewWorkspaceSource,
   type ReviewWorkspaceUnit,
@@ -40,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   push: vi.fn(),
   params: {} as Record<string, string>,
+  uploading: false,
+  uploadListeners: new Set<() => void>(),
 }));
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
@@ -67,6 +70,18 @@ vi.mock("../../../components/CachedCoverImage", () => ({
 }));
 vi.mock("../ReviewPodcastUploadStatus", () => ({
   ReviewPodcastUploadStatus: () => null,
+  usePodcastClipUploadStatus: (enabled: boolean) => {
+    const uploading = React.useSyncExternalStore(
+      (listener) => {
+        mocks.uploadListeners.add(listener);
+        return () => {
+          mocks.uploadListeners.delete(listener);
+        };
+      },
+      () => mocks.uploading,
+    );
+    return enabled && uploading ? { pending: 1, syncing: true } : null;
+  },
 }));
 vi.mock("../../../utils/analyticsTracker", () => ({
   trackScreenView: vi.fn(),
@@ -110,6 +125,7 @@ beforeEach(async () => {
     .mockImplementation(async (path: string) => reviewWorkspaceReply(path));
   mocks.push.mockReset();
   mocks.params = {};
+  mocks.uploading = false;
   resetNativeNoticesForTests();
 });
 afterEach(async () => {
@@ -163,6 +179,59 @@ const emptyLetterPreview = () =>
   });
 
 describe("native Review workspace", () => {
+  it("replaces the first-Clip empty state during upload and refreshes the focused list on acknowledgement", async () => {
+    let ready = false;
+    let release!: () => void;
+    const refreshing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.request.mockImplementation(async (path: string) => {
+      const page = reviewWorkspaceFixture(path);
+      if (!path.includes("category=podcast")) return Response.json(page);
+      if (ready) {
+        await refreshing;
+        return Response.json(page);
+      }
+      return Response.json({
+        ...page,
+        version: "podcast-empty",
+        items: [],
+        total_count: 0,
+        entry_count: 0,
+        eligible_task_count: 0,
+        initials: {},
+      });
+    });
+    mocks.params = { tab: "podcast" };
+    mount();
+    try {
+      await screen.findByTestId("review-empty-state");
+      await act(async () => {
+        mocks.uploading = true;
+        for (const listener of mocks.uploadListeners) listener();
+      });
+      expect(screen.queryByTestId("review-empty-state")).toBeNull();
+
+      await act(async () => {
+        ready = true;
+        mocks.uploading = false;
+        for (const listener of mocks.uploadListeners) listener();
+        publishApiMutation(
+          cache.getScope(),
+          "PUT",
+          "/api/podcast-review/clips/12/asset",
+        );
+      });
+      expect(screen.queryByTestId("review-empty-state")).toBeNull();
+      release();
+      expect(
+        await screen.findByRole("button", { name: "Book podcast" }),
+      ).toBeTruthy();
+    } finally {
+      release();
+    }
+  });
+
   it("shows all letters for a new user and previews empty slots without filtering", async () => {
     mocks.request.mockImplementation(async (path: string) =>
       Response.json({

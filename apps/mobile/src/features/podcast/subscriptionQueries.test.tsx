@@ -8,12 +8,15 @@ import {
   podcastRecentResource,
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
-import { authFetch } from "@lumoralingo/api";
+import { authFetch, publishApiMutation } from "@lumoralingo/api";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
 } from "../../test/localDataFixture";
-import { podcastSubscriptionsLocalResource } from "../../../../../packages/shared/src/localData/features/podcast";
+import {
+  podcastSubscriptionsLocalResource,
+  registerPodcastPreparation,
+} from "../../../../../packages/shared/src/localData/features/podcast";
 import { snapshotLocalResource } from "../../../../../packages/shared/src/localData/snapshot";
 
 let business: MobileLocalFixture;
@@ -219,6 +222,74 @@ describe("mobile podcast domain cache consumers", () => {
     resolve(Response.json(feed("fresh")));
     await flush();
     expect(subscriptions.feeds[0].title).toBe("fresh");
+  });
+
+  it("withdraws acknowledged subscriptions before reconciliation and fences the older response", async () => {
+    await prepareSubscriptions();
+    await mountSubscriptions(false);
+    const resource = podcastSubscriptionsLocalResource(authFetch);
+    const unregister = registerPodcastPreparation(business.runtime, authFetch);
+    let releaseOlder!: (response: Response) => void;
+    let releaseRefresh!: (response: Response) => void;
+    const older = new Promise<Response>((resolve) => {
+      releaseOlder = resolve;
+    });
+    const refresh = new Promise<Response>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    const fetchFeeds = vi
+      .fn()
+      .mockReturnValueOnce(older)
+      .mockReturnValueOnce(refresh)
+      .mockImplementation(async () => Response.json(feed("subscribed again")));
+    mocks.request.mockImplementation(async (path: string) =>
+      path === "/api/podcast/feeds" ? fetchFeeds() : Response.json([]),
+    );
+    const inFlight = business.runtime.synchronize(resource, true);
+    try {
+      await flush();
+      expect(fetchFeeds).toHaveBeenCalledTimes(1);
+      await act(async () =>
+        publishApiMutation(
+          createCacheScope("https://backend.test", "account-b"),
+          "DELETE",
+          "/api/podcast/feed/7",
+        ),
+      );
+      await flush();
+      expect(subscriptions.feeds[0]?.title).toBe("saved");
+
+      await act(async () =>
+        publishApiMutation(
+          mocks.cache.getScope(),
+          "DELETE",
+          "/api/podcast/feed/7",
+        ),
+      );
+      await flush();
+      expect(subscriptions.hasLoaded).toBe(true);
+      expect(subscriptions.feeds).toEqual([]);
+
+      await act(async () => {
+        releaseOlder(Response.json(feed("pre-DELETE snapshot")));
+        await inFlight;
+      });
+      await flush();
+      expect(fetchFeeds).toHaveBeenCalledTimes(2);
+      expect(subscriptions.feeds).toEqual([]);
+
+      releaseRefresh(Response.json([]));
+      await flush();
+      await act(async () => {
+        await subscriptions.refetch();
+      });
+      await flush();
+      expect(subscriptions.feeds[0]?.title).toBe("subscribed again");
+    } finally {
+      releaseOlder(Response.json([]));
+      releaseRefresh(Response.json([]));
+      unregister();
+    }
   });
 
   it("observes saved subscriptions without syncing until explicitly refreshed", async () => {

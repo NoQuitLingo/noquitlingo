@@ -63,7 +63,10 @@ import {
   X,
 } from "lucide-react-native";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
-import { ReviewPodcastUploadStatus } from "../ReviewPodcastUploadStatus";
+import {
+  ReviewPodcastUploadStatus,
+  usePodcastClipUploadStatus,
+} from "../ReviewPodcastUploadStatus";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { mobileRoutes } from "../../../navigation/routes";
@@ -1180,11 +1183,17 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     checkpoint.identity,
     checkpoint.save,
   ]);
+  const hasUploadHeader = value.category === "podcast";
+  const uploadStatus = usePodcastClipUploadStatus(hasUploadHeader);
+  const clipUploadPending = Boolean(uploadStatus?.pending);
   const initialError = Boolean(error && units.data.value === undefined);
   const emptyWithFailure =
     rows.length === 0 &&
     (restricted ||
-      (!searchRowsPending && (initialError || Boolean(paginationError))));
+      (!searchRowsPending &&
+        (initialError ||
+          Boolean(paginationError) ||
+          (hasUploadHeader && Boolean(error)))));
   const retryList = () => {
     void units.actions.refresh().catch(() => undefined);
     if (initialError && sources.data.error) {
@@ -1202,15 +1211,13 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     !emptyWithFailure &&
     !hasMore;
   const hasFilters = Boolean(query.trim() || value.source || value.initial);
-  const listHeader =
-    value.category === "podcast" ? ReviewPodcastUploadStatus : null;
   // FlatList counts the upload status header before all source rows.
   const stickySourceHeaders = useMemo(
     () =>
       rows.flatMap((row, index) =>
-        row.kind === "source" ? [index + (listHeader ? 1 : 0)] : [],
+        row.kind === "source" ? [index + (hasUploadHeader ? 1 : 0)] : [],
       ),
-    [rows, listHeader],
+    [rows, hasUploadHeader],
   );
   useEffect(() => {
     if (
@@ -1814,12 +1821,19 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               }
               onEndReachedThreshold={0.6}
               contentContainerStyle={{ paddingBottom: 110 }}
-              ListHeaderComponent={listHeader}
+              ListHeaderComponent={
+                hasUploadHeader ? (
+                  <ReviewPodcastUploadStatus status={uploadStatus} />
+                ) : null
+              }
               ListEmptyComponent={
                 preview ||
+                clipUploadPending ||
                 (!initial &&
                   isLoading &&
-                  hasPresentedUnits.current) ? null : isLoading ||
+                  hasPresentedUnits.current) ? null : browse.data
+                    .isRefreshingClip ||
+                  isLoading ||
                   (!focused && availability === "missing") ||
                   (seekingLetterPage && isRefreshing && !emptyWithFailure) ? (
                   <ReviewHubLoadingState />
