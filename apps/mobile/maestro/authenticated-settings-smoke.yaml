@@ -14,8 +14,6 @@ appId: com.lumoralingo.practice
     id: "settings-category-account"
 - assertVisible:
     id: "settings-category-preferences"
-- assertVisible:
-    id: "settings-category-backend"
 
 - openLink: "lumoralingo://settings/account"
 - extendedWaitUntil:

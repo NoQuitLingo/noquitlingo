@@ -1791,18 +1791,16 @@ function SettingsScreen({
         </CategoryGroup>
         <CategoryGroup title={t("settings:screen.groups.system")}>
           <CategoryRow
-            icon={Cloud}
-            label={t("settings:screen.categories.server")}
-            summary={activeServerAddress}
-            onPress={() => router.push("/settings/backend" as never)}
-            testID="settings-category-backend"
-          />
-          <CategoryRow
             icon={Info}
             label={t("settings:screen.categories.about")}
             onPress={() => router.push(mobileRoutes.settingsAbout() as never)}
             testID="settings-category-about"
           />
+          {activeServerAddress ? (
+            <DesignSystemSettingsRow
+              onNavigate={(path) => router.push(path as never)}
+            />
+          ) : null}
         </CategoryGroup>
       </View>
     </>
@@ -2266,9 +2264,6 @@ function SettingsScreen({
       {activeServerAddress ? (
         <UntitledSection>
           <AccountServerAddress address={activeServerAddress} />
-          <DesignSystemSettingsRow
-            onNavigate={(path) => router.push(path as never)}
-          />
         </UntitledSection>
       ) : null}
     </>

@@ -1970,7 +1970,6 @@ describe("SettingsScreen saved accounts", () => {
       "wordbooks",
       "dictionaries",
       "podcast",
-      "backend",
       "about",
     ]) {
       expect(screen.getByTestId(`settings-category-${category}`)).toBeTruthy();
@@ -2517,7 +2516,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(storeMockState.settings.contextualLookupMaxTurns).toBe(4);
   });
 
-  it("shows the switched account's server instead of the saved sign-in override", async () => {
+  it("shows the switched account's server without a Server Connection category", async () => {
     const firstServer = "https://first.example.com";
     const secondServer = "https://second.example.com:8443";
     const runtimeServer = vi
@@ -2540,9 +2539,8 @@ describe("SettingsScreen saved accounts", () => {
     });
     settingsMocks.cache!.setScope(createCacheScope(firstServer, "a"));
     const view = renderWithProviders(<SettingsScreen />);
-    await waitFor(() => {
-      expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
-    });
+    expect(await screen.findByText("first.example.com")).toBeTruthy();
+    expect(screen.queryByText("Server Connection")).toBeNull();
 
     await act(async () => {
       runtimeServer.mockReturnValue(secondServer);
@@ -2552,10 +2550,9 @@ describe("SettingsScreen saved accounts", () => {
       });
       settingsMocks.cache!.setScope(createCacheScope(secondServer, "b"));
     });
+    const accountCard = screen.getByTestId("settings-category-account");
     expect(
-      within(screen.getByTestId("settings-category-backend")).getByText(
-        secondServer,
-      ),
+      await within(accountCard).findByText("second.example.com"),
     ).toBeTruthy();
 
     await view.rerender(<BackendSettingsScreen />);
