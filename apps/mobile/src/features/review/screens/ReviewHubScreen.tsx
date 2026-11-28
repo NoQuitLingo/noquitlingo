@@ -23,12 +23,9 @@ import {
   GestureDetector,
   type PanGesture,
 } from "react-native-gesture-handler";
-import Animated, {
+import {
   measure,
-  ReduceMotion,
-  useAnimatedStyle,
   useSharedValue,
-  withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import {
@@ -756,39 +753,16 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     title: string;
     material_status?: ReviewWorkspaceSource["material_status"];
   } | null>(null);
-  const [preview, setPreview] = useState(false);
-  const [previewSource, setPreviewSource] = useState<string | null>(null);
-  const [preparedSource, setPreparedSource] = useState<string | null>(null);
   const hasPresentedUnits = useRef(false);
-  const renderedRows = useRef<ReviewWorkspaceUnit[]>([]);
-  const previewRows = useRef<ReviewWorkspaceUnit[]>([]);
   const unfilteredUnits = useRef<{
     category: ReviewBrowseLocation["category"];
     query: string;
     items: ReviewWorkspaceUnit[];
   } | null>(null);
-  const contentOpacity = useSharedValue(1);
-  const contentStyle = useAnimatedStyle(() => ({
-    opacity: contentOpacity.value,
-  }));
-  useEffect(() => {
-    contentOpacity.value = withTiming(preview ? 0.35 : 1, {
-      duration: 120,
-      reduceMotion: ReduceMotion.System,
-    });
-  }, [preview, contentOpacity]);
-  useEffect(() => {
-    setPreparedSource(null);
-    if (!preview || !previewSource) return;
-    // Prepare the highlighted source after a short dwell so a fast scrub
-    // leaves the list and its reads undisturbed.
-    const timer = setTimeout(() => setPreparedSource(previewSource), 120);
-    return () => clearTimeout(timer);
-  }, [preview, previewSource]);
   const [busy, setBusy] = useState(false);
   useLayoutEffect(() => {
-    if (focused) swipeBlocked.set(preview || chooser || busy);
-  }, [busy, chooser, focused, preview, swipeBlocked]);
+    if (focused) swipeBlocked.set(chooser || busy);
+  }, [busy, chooser, focused, swipeBlocked]);
   const focusGeneration = useRef(0);
   useLayoutEffect(
     () => () => {
@@ -824,20 +798,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const restored = useRef<string | null>(null);
   const [paginationScope, setPaginationScope] = useState<string | null>(null);
   useEffect(() => setPaginationScope(null), [checkpoint.identity]);
-  const setSourcePreview = useCallback(
-    (active: boolean) => {
-      if (active) {
-        previewRows.current = renderedRows.current;
-        restoreIdentity.current = null;
-        restored.current = checkpoint.identity;
-        setPaginationScope(null);
-      } else {
-        setPreviewSource(null);
-      }
-      setPreview(active);
-    },
-    [checkpoint.identity],
-  );
   const offset = useRef(0);
   const anchor = useRef<string | undefined>(undefined);
   const visibleCards = useRef(new Map<string, View>());
@@ -937,26 +897,15 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     cache,
     view: "sources",
     scope: { category: value.category },
-    // A bounded directory makes complete letter buckets immediately usable;
-    // larger directories still use the chooser's normal paginated queries.
+    // The directory supplies alphabet counts and covers for the source rows.
     pageSize: 32,
     active: focused,
   });
-  const unitScope = useMemo(
-    () => ({
-      ...scope,
-      source_id: preview && previewSource ? previewSource : scope.source_id,
-    }),
-    [scope, preview, previewSource],
-  );
-  const prepareUnits =
-    !preview || (previewSource !== null && preparedSource === previewSource);
   const browse = useReviewBrowseReadModel({
     cache,
     view: "books",
-    scope: unitScope,
-    enabled: prepareUnits,
-    active: focused && prepareUnits,
+    scope,
+    active: focused,
     pageSize: SOURCE_PAGE_SIZE,
   });
   const initial = value.source ? undefined : value.initial;
@@ -1042,7 +991,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   useEffect(() => {
     if (
       focused &&
-      !preview &&
       !editingQuery &&
       (seekingLetterPage || prefetchNextPage) &&
       !isLoading &&
@@ -1053,7 +1001,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       loadMore();
   }, [
     focused,
-    preview,
     editingQuery,
     seekingLetterPage,
     prefetchNextPage,
@@ -1066,8 +1013,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
 
   const onlySource =
     value.source ??
-    (!preview &&
-    !searchRowsPending &&
+    (!searchRowsPending &&
     initial &&
     !hasMore &&
     !error &&
@@ -1089,7 +1035,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     data: { ...browse.data, items: unitItems, hasMore },
   };
   const eligibleSource =
-    initial && !preview && browse.data.eligibleTaskCount !== undefined
+    initial && browse.data.eligibleTaskCount !== undefined
       ? matchingRows.find((row) => row.eligible_task_count > 0)?.id
       : undefined;
   const eligible = initial
@@ -1099,19 +1045,19 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     browse.data.eligibleTaskCount === undefined &&
     !error &&
     availability !== "restricted";
-  // Keep the last confirmed appearance through previews and pending counts.
+  // Keep the last confirmed appearance through pending counts.
   // This visual snapshot never authorizes a Review action or starts its spinner.
   const reviewAvailable = useRef(true);
-  if (!preview && !searchRowsPending && !reviewCountPending)
+  if (!searchRowsPending && !reviewCountPending)
     reviewAvailable.current = eligible;
-  const reviewDisabled = busy || preview || searchRowsPending || !eligible;
+  const reviewDisabled = busy || searchRowsPending || !eligible;
   if (units.data.value !== undefined) hasPresentedUnits.current = true;
-  if (!unitScope.source_id && units.data.value !== undefined) {
+  if (!scope.source_id && units.data.value !== undefined) {
     // Seed source selection from admitted groups in the same category and
     // query. Bound the groups before flattening to retain their whole lists.
     unfilteredUnits.current = {
-      category: unitScope.category,
-      query: unitScope.query,
+      category: scope.category,
+      query: scope.query,
       items: browse.data.items.slice(0, 24).flatMap((row) => row.units),
     };
   }
@@ -1120,32 +1066,27 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     units.data.value === undefined &&
     !units.data.error &&
     units.data.availability !== "restricted" &&
-    unitScope.source_id &&
-    seed?.category === unitScope.category &&
-    seed.query === unitScope.query
-      ? seed.items.filter((item) => item.source_id === unitScope.source_id)
+    scope.source_id &&
+    seed?.category === scope.category &&
+    seed.query === scope.query
+      ? seed.items.filter((item) => item.source_id === scope.source_id)
       : units.data.items;
-  // Scrubbing owns its dimmed background independently of text search.
   const visibleUnits = restricted
     ? EMPTY_UNITS
-    : preview
-      ? previewRows.current
-      : searchRowsPending
-        ? (retainedBrowse?.items ?? EMPTY_UNITS)
-        : nextUnits;
+    : searchRowsPending
+      ? (retainedBrowse?.items ?? EMPTY_UNITS)
+      : nextUnits;
   const visibleScope = retainedBrowse?.scope ?? scope;
   const visibleHasMore = searchRowsPending ? retainedBrowse?.hasMore : hasMore;
   const footerLoading = !searchRowsPending && isLoadingMore;
   useLayoutEffect(() => {
-    if (restricted) lastBrowse.current = null;
-    else if (!preview)
-      lastBrowse.current =
-        !searchRowsPending && browse.data.value !== undefined
-          ? { scope, initial, items: unitItems, hasMore }
-          : retainedBrowse;
+    lastBrowse.current = restricted
+      ? null
+      : !searchRowsPending && browse.data.value !== undefined
+        ? { scope, initial, items: unitItems, hasMore }
+        : retainedBrowse;
   }, [
     restricted,
-    preview,
     searchRowsPending,
     browse.data.value,
     scope,
@@ -1154,7 +1095,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     hasMore,
     retainedBrowse,
   ]);
-  renderedRows.current = visibleUnits;
   const rows = useMemo(
     () => reviewBrowseRows(visibleUnits, expanded),
     [visibleUnits, expanded],
@@ -1163,7 +1103,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const saveBrowse = useCallback(() => {
     if (
       !focused ||
-      preview ||
       searchRowsPending ||
       restored.current !== checkpoint.identity
     )
@@ -1176,13 +1115,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
         anchor: anchor.current,
       })
       .catch(() => undefined);
-  }, [
-    focused,
-    preview,
-    searchRowsPending,
-    checkpoint.identity,
-    checkpoint.save,
-  ]);
+  }, [focused, searchRowsPending, checkpoint.identity, checkpoint.save]);
   const hasUploadHeader = value.category === "podcast";
   const uploadStatus = usePodcastClipUploadStatus(hasUploadHeader);
   const clipUploadPending = Boolean(uploadStatus?.pending);
@@ -1706,19 +1639,10 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
         </View>
       </View>
       <View style={{ flex: 1 }} onTouchStart={dismissSearch}>
-        <Animated.View
+        <View
           ref={viewport}
           collapsable={false}
-          pointerEvents={preview ? "none" : "auto"}
-          importantForAccessibility={preview ? "no-hide-descendants" : "auto"}
-          style={[
-            {
-              flex: 1,
-              paddingLeft: 40,
-              paddingRight: 16,
-            },
-            contentStyle,
-          ]}
+          style={{ flex: 1, paddingLeft: 40, paddingRight: 16 }}
         >
           <GestureDetector gesture={listGesture}>
             <FlatList
@@ -1810,7 +1734,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                 dismissSearch();
               }}
               onEndReached={
-                !preview &&
                 !searchRowsPending &&
                 units.data.hasMore &&
                 !isLoadingMore &&
@@ -1827,7 +1750,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                 ) : null
               }
               ListEmptyComponent={
-                preview ||
                 clipUploadPending ||
                 (!initial &&
                   isLoading &&
@@ -1886,7 +1808,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                 ) : null
               }
               ListFooterComponent={
-                preview ||
                 (isLoading && !retainedBrowse) ||
                 emptyWithFailure ||
                 restricted ? null : paginationError && !searchRowsPending ? (
@@ -1933,7 +1854,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               }
             />
           </GestureDetector>
-        </Animated.View>
+        </View>
         <ReviewSourceIndex
           category={category}
           active={focused}
@@ -1941,7 +1862,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           initials={sources.data.initials}
           matchingInitials={visibleSearchInitials}
           searchPending={searchRailPending || searchRowsPending}
-          directory={sources.data.items}
           selected={value.source}
           selectedInitial={initial}
           chooser={focused && chooser}
@@ -1949,8 +1869,6 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           onCloseChooser={closeChooser}
           onChoose={choose}
           onChooseInitial={chooseInitial}
-          onPreview={setSourcePreview}
-          onHighlight={setPreviewSource}
         />
       </View>
     </>

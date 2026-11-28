@@ -12,8 +12,6 @@ import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
 import {
   authService,
   publishApiMutation,
-  type ReviewWorkspaceBook,
-  type ReviewWorkspaceSource,
   type ReviewWorkspaceUnit,
 } from "@lumoralingo/api";
 import {
@@ -173,10 +171,6 @@ const railTouch = (letter: string, pageX = 12) => ({
     pageY: (letters.indexOf(letter) + 0.5) / letters.length,
   },
 });
-const emptyLetterPreview = () =>
-  screen.queryByTestId("review-source-letter-preview", {
-    includeHiddenElements: true,
-  });
 
 describe("native Review workspace", () => {
   it("replaces the first-Clip empty state during upload and refreshes the focused list on acknowledgement", async () => {
@@ -232,7 +226,7 @@ describe("native Review workspace", () => {
     }
   });
 
-  it("shows all letters for a new user and previews empty slots without filtering", async () => {
+  it("shows the disabled alphabet for a new user and ignores an empty scrub", async () => {
     mocks.request.mockImplementation(async (path: string) =>
       Response.json({
         ...reviewWorkspaceFixture(path),
@@ -261,23 +255,12 @@ describe("native Review workspace", () => {
       ).toBe(true);
     }
     fireEvent(rail, "responderGrant", railTouch("C"), { dx: 0, dy: 0 });
-    expect(
-      within(emptyLetterPreview()!).getByText("C", {
-        includeHiddenElements: true,
-      }),
-    ).toBeTruthy();
     fireEvent(rail, "responderMove", railTouch("M", 24));
-    expect(
-      within(emptyLetterPreview()!).getByText("M", {
-        includeHiddenElements: true,
-      }),
-    ).toBeTruthy();
-    expect(screen.getByText(message)).toBeTruthy();
-
+    expect(within(rail).getByText("M").props.accessibilityState.selected).toBe(
+      false,
+    );
     fireEvent(rail, "responderRelease", railTouch("M", 24));
-    expect(emptyLetterPreview()).toBeNull();
     expect(screen.getByText(message)).toBeTruthy();
-    expect(mocks.push).not.toHaveBeenCalled();
   });
   it("keeps a no-results search visible after keyboard dismissal and clears only the query", async () => {
     mocks.params = { initial: "B" };
@@ -324,7 +307,7 @@ describe("native Review workspace", () => {
     ).toBeTruthy();
   });
 
-  it("greys out letters without search matches and ignores swipes to them", async () => {
+  it("keeps the last populated search letter highlighted and filters only on release", async () => {
     mocks.params = { initial: "B" };
     const chapter = reviewWorkspaceFixture("/api/review-workspace/units")
       .items[0] as ReviewWorkspaceUnit;
@@ -390,25 +373,25 @@ describe("native Review workspace", () => {
     fireEvent.press(screen.getByText("All sources"));
     await screen.findByText("Catalog book 1");
 
-    const unavailable = screen.getByText("B");
-    const available = screen.getByText("S");
-    expect(unavailable.props.accessibilityState.disabled).toBe(true);
-    expect(available.props.accessibilityState.disabled).toBe(false);
-    expect(unavailable.props.style.opacity).toBeLessThan(
-      available.props.style.opacity,
-    );
+    const rail = screen.getByTestId("review-source-alphabet");
+    const letter = (initial: string) => within(rail).getByText(initial);
+    expect(letter("B").props.accessibilityState.disabled).toBe(true);
+    expect(letter("S").props.accessibilityState.disabled).toBe(false);
     expect(screen.queryByText("Second book")).toBeNull();
-    fireEvent(unavailable, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
-    fireEvent(unavailable, "responderRelease", railTouch("B"));
-    fireEvent(available, "responderGrant", railTouch("S"), { dx: 0, dy: 0 });
-    fireEvent(available, "responderMove", railTouch("B", 24));
-    fireEvent(available, "responderRelease", railTouch("B", 24));
+    fireEvent(rail, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
+    fireEvent(rail, "responderRelease", railTouch("B"));
     expect(chooseSource(false)).toBeTruthy();
 
-    fireEvent(available, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
-    fireEvent(available, "responderMove", railTouch("S", 24));
-    fireEvent(available, "responderRelease", railTouch("S", 24));
+    fireEvent(rail, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
+    fireEvent(rail, "responderMove", railTouch("S", 24));
+    fireEvent(rail, "responderMove", railTouch("B", 24));
+    expect(letter("S").props.accessibilityState.selected).toBe(true);
+    expect(chooseSource(false)).toBeTruthy();
+    expect(screen.getByText("Catalog book 1")).toBeTruthy();
+
+    fireEvent(rail, "responderRelease", railTouch("B", 24));
     await screen.findByText("Second chapter");
+    expect(screen.queryByText("Catalog book 1")).toBeNull();
     expect(chooseSource(true)).toBeTruthy();
 
     fireEvent.press(screen.getByRole("button", { name: "Clear search" }));
@@ -500,9 +483,10 @@ describe("native Review workspace", () => {
       expect(screen.queryByText("No matching items")).toBeNull();
 
       const touch = railTouch("S");
-      fireEvent(letter("S"), "responderGrant", touch, { dx: 0, dy: 0 });
-      expect(emptyLetterPreview()).toBeNull();
-      fireEvent(letter("S"), "responderRelease", touch);
+      const rail = screen.getByTestId("review-source-alphabet");
+      fireEvent(rail, "responderGrant", touch, { dx: 0, dy: 0 });
+      expect(letter("S").props.accessibilityState.selected).toBe(false);
+      fireEvent(rail, "responderRelease", touch);
       expect(
         screen.getByRole("button", {
           name: "Choose a source",
@@ -562,9 +546,11 @@ describe("native Review workspace", () => {
       false,
     );
     fireEvent(rail, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
-    // Crossing into an adjacent empty slot can happen before the move threshold.
+    // The last populated letter is retained even without a move event.
     fireEvent(rail, "responderRelease", railTouch("A"));
-    expect(availableChooser()).toBeTruthy();
+    expect(within(rail).getByText("B").props.accessibilityState.selected).toBe(
+      true,
+    );
   });
 
   it("maps legacy Sentence links to Reading and opens the complete chapter with its search scope", async () => {
@@ -630,137 +616,42 @@ describe("native Review workspace", () => {
     });
   });
 
-  it("keeps Review steady through source previews and resolves only the committed task scope", async () => {
+  it("starts Reading review in the committed letter and returns to that letter", async () => {
     mocks.params = { density: "context" };
-    let finishPreview!: () => void;
-    const previewResponse = new Promise<void>((resolve) => {
-      finishPreview = resolve;
-    });
-    const isPreviewRequest = (path: string) => {
-      const url = new URL(path, "https://hub.test");
-      return (
-        url.pathname.endsWith("/books") &&
-        url.searchParams.get("source_id") === "book:1"
-      );
-    };
-    mocks.request.mockImplementation(async (path: string) => {
-      const response = reviewWorkspaceReply(path);
-      if (path.startsWith("/api/review-workspace/sources?")) {
-        const body = await response.json();
-        return Response.json(
-          {
-            ...body,
-            initials: { B: 1, S: 1 },
-            items: body.items.map((item: ReviewWorkspaceSource) =>
-              item.id === "book:2"
-                ? {
-                    ...item,
-                    title: "Second book",
-                    index_initial: "S",
-                    sort_key: "second book",
-                  }
-                : item,
-            ),
-          },
-          { headers: response.headers },
-        );
-      }
-      if (!isPreviewRequest(path)) return response;
-      await previewResponse;
-      const body = await response.json();
-      return Response.json(
-        {
-          ...body,
-          eligible_task_count: 0,
-          items: body.items.map((item: ReviewWorkspaceBook) => ({
-            ...item,
-            eligible_task_count: 0,
-            units: item.units.map((unit) => ({
-              ...unit,
-              eligible_task_count: 0,
-            })),
-          })),
-        },
-        { headers: response.headers },
-      );
-    });
     mount();
-    await expandBook();
-    expect(
-      screen.getByLabelText("Context").props.accessibilityState.selected,
-    ).toBe(true);
-    expect(screen.getByText("A curious fox jumped.")).toBeTruthy();
-    const reviewButton = () => screen.getByRole("button", { name: "Review" });
-    expect(reviewButton().props.disabled).toBe(false);
-    expect(reviewButton().props.style.opacity).toBe(1);
-    const letter = screen.getByText("B");
-    try {
-      fireEvent(letter, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
-      await waitFor(() =>
-        expect(
-          mocks.request.mock.calls.some(([path]) =>
-            isPreviewRequest(String(path)),
-          ),
-        ).toBe(true),
-      );
-      expect(reviewButton().props.style.opacity).toBe(1);
-      expect(reviewButton().props.accessibilityState).toMatchObject({
-        disabled: true,
-        busy: false,
-      });
-      fireEvent.press(reviewButton());
-      expect(mocks.push).not.toHaveBeenCalled();
+    const rail = screen.getByTestId("review-source-alphabet");
+    await waitFor(() =>
       expect(
-        mocks.request.mock.calls.some(([path]) =>
-          String(path).includes("/tasks?"),
-        ),
-      ).toBe(false);
-      fireEvent(letter, "responderRelease");
-      expect(reviewButton().props.style.opacity).toBe(1);
-      expect(reviewButton().props.accessibilityState).toMatchObject({
-        disabled: true,
-        busy: false,
-      });
-      expect(screen.getByText("Review").props.style.opacity).toBe(1);
-      fireEvent.press(reviewButton());
-      expect(
-        mocks.request.mock.calls.some(([path]) =>
-          String(path).includes("/tasks?"),
-        ),
-      ).toBe(false);
-    } finally {
-      await act(async () => finishPreview());
-    }
-    await waitFor(() => expect(reviewButton().props.style.opacity).toBe(0.4));
-    expect(reviewButton().props.accessibilityState).toMatchObject({
-      disabled: true,
-      busy: false,
-    });
-    fireEvent.press(reviewButton());
-    expect(mocks.push).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByRole("button", { name: "Choose a source" }));
-    fireEvent.press(screen.getByText("All sources"));
-    await waitFor(() => expect(reviewButton().props.disabled).toBe(false));
-    expect(reviewButton().props.style.opacity).toBe(1);
-    fireEvent.press(reviewButton());
-    expect(reviewButton().props.accessibilityState.busy).toBe(true);
+        within(rail).getByText("B").props.accessibilityState.disabled,
+      ).toBe(false),
+    );
+    const touch = railTouch("B");
+    fireEvent(rail, "responderGrant", touch, { dx: 0, dy: 0 });
+    fireEvent(rail, "responderRelease", touch);
+    await screen.findByText("Chapter one");
+
+    fireEvent.press(screen.getByRole("button", { name: "Review" }));
     await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1));
     expect(
-      mocks.request.mock.calls.some(([path]) =>
-        String(path).includes("/tasks?"),
-      ),
+      mocks.request.mock.calls.some(([path]) => {
+        const url = new URL(path, "https://hub.test");
+        return (
+          url.pathname === "/api/review-workspace/tasks" &&
+          url.searchParams.get("source_id") === "book:1"
+        );
+      }),
     ).toBe(true);
-    expect(lastRoute().params).toMatchObject({
+    const { params } = lastRoute();
+    expect(params).toMatchObject({
       review_task: "reading_target:00000000-0000-4000-8000-000000000012",
       source_id: "epub:book:0",
     });
-    expect(lastRoute().params.review_unit).toBeUndefined();
-    expect(
-      new URL(
-        lastRoute().params.review_return,
-        "https://hub.test",
-      ).searchParams.get("density"),
-    ).toBe("context");
+    expect(params.review_unit).toBeUndefined();
+    const returnTo = new URL(params.review_return, "https://hub.test");
+    expect(Object.fromEntries(returnTo.searchParams)).toMatchObject({
+      initial: "B",
+      density: "context",
+    });
   });
 
   it("keeps every Podcast channel under the selected letter and resumes that filter on return", async () => {
