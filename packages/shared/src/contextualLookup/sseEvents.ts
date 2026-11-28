@@ -5,6 +5,7 @@ import type {
 } from "./contracts";
 
 const KNOWN_ERROR_CODES = new Set<ContextualLookupErrorCode>([
+  "ai.consent.required",
   "provider_unavailable",
   "provider_timeout",
   "upstream_error",
@@ -55,7 +56,10 @@ export function parseContextualLookupSseEvent(
       type: "error",
       code: value.code as ContextualLookupErrorCode,
       message: value.message,
-      retryable: isUsageErrorCode(value.code) ? false : value.retryable,
+      retryable:
+        value.code !== "ai.consent.required" &&
+        !isUsageErrorCode(value.code) &&
+        value.retryable,
       ...(isUsageErrorCode(value.code)
         ? { params: safeUsageParams(value.params) }
         : {}),

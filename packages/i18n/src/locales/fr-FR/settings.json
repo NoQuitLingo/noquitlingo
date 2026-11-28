@@ -26,6 +26,7 @@
     "permissionRequired": "Pour utiliser cette fonctionnalité, activez-la dans Paramètres → Autorisations IA.",
     "phrase": {
       "title": "Expliquer une expression",
+      "enableNotice": "Activez les explications IA dans les paramètres.",
       "summary": "Comprenez une expression que vous ne connaissez pas.",
       "disclosure": "Nous envoyons le texte sélectionné, son contexte et votre conversation à {{recipients}} pour expliquer les expressions et répondre à vos questions. Une question sur un extrait partage aussi sa transcription, sa plage temporelle et le titre de l’épisode. Nous envoyons aussi du texte pour simplifier des phrases et détecter automatiquement des expressions."
     },

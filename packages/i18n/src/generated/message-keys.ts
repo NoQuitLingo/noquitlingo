@@ -3690,6 +3690,7 @@ export const MESSAGE_KEYS = [
   "settings:aiConsent.open",
   "settings:aiConsent.permissionRequired",
   "settings:aiConsent.phrase.disclosure",
+  "settings:aiConsent.phrase.enableNotice",
   "settings:aiConsent.phrase.summary",
   "settings:aiConsent.phrase.title",
   "settings:aiConsent.saveFailed",

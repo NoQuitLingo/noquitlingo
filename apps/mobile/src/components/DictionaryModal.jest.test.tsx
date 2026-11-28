@@ -15,7 +15,11 @@ import type {
   ContextualLookupConversationViewModel,
   ContextualLookupStreamHandlers,
 } from "@lumoralingo/shared";
-import { MobileSentenceHelpPanel } from "../features/reading/SentenceHelpPanel";
+import {
+  MobileSentenceHelpPanel,
+  MobileSentenceStudyHelpPanel,
+  useMobileSentenceHelp,
+} from "../features/reading/SentenceHelpPanel";
 import { setupUser } from "../test/renderWithProviders";
 import { Puzzle } from "lucide-react-native";
 import {
@@ -45,6 +49,7 @@ import {
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import { NativeNoticeHost } from "./ui/NativeNoticeHost";
 import {
   resetNativeNoticesForTests,
   showNativeNotice,
@@ -273,6 +278,113 @@ it("uses the lookup sheet for contextual sentence help without dictionary contro
   } finally {
     mockPhrasePermission = true;
   }
+});
+
+describe("Sentence Study help feedback", () => {
+  const studyTarget = {
+    key: "study:one",
+    text: "We made a plan to get the ball rolling before noon.",
+    sourceId: "epub:study:0",
+  };
+
+  function StudyHelpRequest() {
+    const [target, setTarget] = React.useState<typeof studyTarget | null>(
+      studyTarget,
+    );
+    const close = React.useCallback(() => setTarget(null), []);
+    const isCurrent = React.useCallback(() => Boolean(target), [target]);
+    const help = useMobileSentenceHelp({
+      target,
+      sceneKind: "sentence_study",
+      beforeReveal: async () => true,
+      isCurrent,
+      onClose: close,
+    });
+    return (
+      <>
+        {target ? (
+          <MobileSentenceStudyHelpPanel
+            sentence={target.text}
+            help={help}
+            isCurrent={isCurrent}
+            onClose={close}
+          />
+        ) : null}
+        <NativeNoticeHost />
+      </>
+    );
+  }
+
+  let previousAppState: typeof AppState.currentState;
+  beforeEach(() => {
+    previousAppState = AppState.currentState;
+    AppState.currentState = "active";
+    mockPhrasePermission = false;
+    mockReviewExplanation.mockReset().mockReturnValue(jest.fn());
+  });
+
+  afterEach(() => {
+    AppState.currentState = previousAppState;
+    mockPhrasePermission = true;
+    act(() => resetNativeNoticesForTests());
+  });
+
+  it("shows only an iconless notice for an uncached explanation without permission", async () => {
+    render(<StudyHelpRequest />);
+    await waitFor(() =>
+      expect(mockReviewExplanation).toHaveBeenCalledWith(
+        expect.objectContaining({ cache_only: true }),
+        expect.any(Object),
+      ),
+    );
+    expect(screen.queryByText("Sentence help")).toBeNull();
+
+    await act(async () => {
+      mockReviewExplanation.mock.calls[0][1].onEvent({
+        type: "error",
+        code: "ai.consent.required",
+        message: "AI permission is required.",
+        retryable: false,
+      });
+    });
+
+    const notice = await screen.findByTestId("native-notice");
+    expect(
+      within(notice).getByText("Please turn on AI explanations in Settings."),
+    ).toBeOnTheScreen();
+    expect(within(notice).queryByTestId("native-notice-indicator")).toBeNull();
+    expect(screen.queryByText("Sentence help")).toBeNull();
+    expect(screen.queryByText("Explanation unavailable")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("shows a saved explanation without a notice when permission is off", async () => {
+    const answer = "We planned to start before noon.";
+    mockReviewExplanation.mockImplementation((_, handlers) => {
+      handlers.onEvent({ type: "chunk", content: answer });
+      handlers.onEvent({ type: "done" });
+      return jest.fn();
+    });
+    render(<StudyHelpRequest />);
+
+    expect(await screen.findByText(answer)).toBeVisible();
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+  });
+
+  it("keeps the sheet open and retries a genuine connection failure", async () => {
+    mockReviewExplanation.mockImplementationOnce((_, handlers) => {
+      handlers.onTransportError({ code: "network_error", retryable: true });
+      return jest.fn();
+    });
+    render(<StudyHelpRequest />);
+
+    await setupUser().press(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+    await waitFor(() => expect(mockReviewExplanation).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Sentence help")).toBeVisible();
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+  });
 });
 
 describe("DictionaryModal feedback layer", () => {

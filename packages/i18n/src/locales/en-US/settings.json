@@ -26,6 +26,7 @@
     "permissionRequired": "Enable in Settings → AI permissions.",
     "phrase": {
       "title": "Explain a phrase",
+      "enableNotice": "Please turn on AI explanations in Settings.",
       "summary": "Make sense of an unfamiliar expression.",
       "disclosure": "We send your selected text, its context, and your conversation to {{recipients}} to explain phrases and answer questions. Clip questions also share the transcript, time range, and episode title. We also send text to simplify sentences and find phrases automatically."
     },

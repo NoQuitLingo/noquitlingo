@@ -26,6 +26,7 @@
     "permissionRequired": "Para usar este recurso, ative-o em Ajustes → Permissões de IA.",
     "phrase": {
       "title": "Explicar uma expressão",
+      "enableNotice": "Ative explicações por IA nas configurações.",
       "summary": "Entenda uma expressão desconhecida.",
       "disclosure": "Enviamos o texto selecionado, seu contexto e sua conversa a {{recipients}} para explicar expressões e responder a perguntas. Perguntas sobre um clipe também compartilham a transcrição, o intervalo e o título do episódio. Também enviamos texto para simplificar frases e detectar expressões automaticamente."
     },

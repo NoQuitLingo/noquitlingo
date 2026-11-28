@@ -26,6 +26,7 @@
     "permissionRequired": "Để sử dụng tính năng này, hãy bật trong Cài đặt → Quyền sử dụng AI.",
     "phrase": {
       "title": "Giải thích cụm từ",
+      "enableNotice": "Bật giải thích bằng AI trong Cài đặt.",
       "summary": "Hiểu một cách diễn đạt chưa quen thuộc.",
       "disclosure": "Chúng tôi gửi văn bản bạn chọn, ngữ cảnh và cuộc trò chuyện của bạn đến {{recipients}} để giải thích cụm từ và trả lời câu hỏi. Khi hỏi về một đoạn trích, bản chép lời, khoảng thời gian và tên tập cũng được gửi. Chúng tôi cũng gửi văn bản để đơn giản hóa câu và tự động phát hiện cụm từ."
     },

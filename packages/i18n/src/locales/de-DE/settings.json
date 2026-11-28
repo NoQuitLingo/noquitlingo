@@ -26,6 +26,7 @@
     "permissionRequired": "Aktiviere diese Funktion unter Einstellungen → KI-Berechtigungen.",
     "phrase": {
       "title": "Ausdruck erklären",
+      "enableNotice": "KI-Erklärungen in den Einstellungen aktivieren.",
       "summary": "Verstehe einen unbekannten Ausdruck.",
       "disclosure": "Wir senden den ausgewählten Text, seinen Kontext und deinen Dialog an {{recipients}}, um Ausdrücke zu erklären und Fragen zu beantworten. Bei Fragen zu einem Clip senden wir auch das Transkript, den Zeitbereich und den Episodentitel. Wir senden auch Text, um Sätze zu vereinfachen und Wendungen automatisch zu erkennen."
     },

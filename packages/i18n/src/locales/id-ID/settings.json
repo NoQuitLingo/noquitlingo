@@ -26,6 +26,7 @@
     "permissionRequired": "Untuk menggunakan fitur ini, aktifkan di Pengaturan → Izin AI.",
     "phrase": {
       "title": "Jelaskan frasa",
+      "enableNotice": "Aktifkan penjelasan AI di Pengaturan.",
       "summary": "Pahami ungkapan yang belum kamu kenal.",
       "disclosure": "Kami mengirim teks yang kamu pilih, konteksnya, dan percakapanmu ke {{recipients}} untuk menjelaskan frasa dan menjawab pertanyaan. Jika bertanya tentang klip, transkrip, rentang waktu, dan judul episode juga dikirim. Kami juga mengirim teks untuk menyederhanakan kalimat dan mendeteksi frasa secara otomatis."
     },

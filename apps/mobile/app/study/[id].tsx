@@ -56,7 +56,10 @@ import {
   type ComponentProps,
 } from "react";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
-import { useMobileSentenceHelp } from "../../src/features/reading/SentenceHelpPanel";
+import {
+  MobileSentenceStudyHelpPanel,
+  useMobileSentenceHelp,
+} from "../../src/features/reading/SentenceHelpPanel";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
 import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
@@ -868,10 +871,11 @@ function ReadyStudyScreen({
       </View>
 
       {studyHelp.popup && (
-        <DictionaryModal
-          visible
+        <MobileSentenceStudyHelpPanel
+          key={help.sessionKey}
           sentence={studyHelp.popup.target.text}
-          sentenceHelp={help}
+          help={help}
+          isCurrent={studyHelp.popup.isCurrent}
           onClose={studyHelp.close}
         />
       )}
