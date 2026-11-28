@@ -8,6 +8,7 @@ import { HomeCollectionRail } from "./components/HomeCollectionRail";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
+  showNativeNotice: vi.fn(),
   refetch: vi.fn(),
   refetchQueries: vi.fn(),
   startAudiobookListening: vi.fn(),
@@ -94,7 +95,7 @@ vi.mock("../../services/AudiobookPlaybackService", () => ({
   },
 }));
 vi.mock("../../components/ui/nativeNotice", () => ({
-  showNativeNotice: vi.fn(),
+  showNativeNotice: mocks.showNativeNotice,
 }));
 vi.mock("../../lib/mobileHaptics", () => ({
   playMobileHaptic: mocks.playMobileHaptic,
@@ -113,6 +114,7 @@ vi.mock("../../utils/analyticsTracker", () => ({
   trackScreenView: vi.fn(),
 }));
 vi.mock("../../utils/mobileActionFailure", () => ({
+  reportMobileActionFailure: vi.fn(),
   getMobileActionFailureFeedback: () => ({
     messageDescriptor: { id: "navigation:dashboard.errors.sourcesMessage" },
   }),
@@ -259,6 +261,7 @@ describe("mobile Home Library routing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.focused = true;
+    mocks.startAudiobookListening.mockReset().mockResolvedValue(true);
     mocks.homeDataMissing = false;
     mocks.admission = { scope: "account-a", epoch: 1 };
     vi.spyOn(useSettingsStore.persist, "hasHydrated").mockReturnValue(true);
@@ -326,7 +329,7 @@ describe("mobile Home Library routing", () => {
   );
 
   it.each([
-    ["epub:book-one", "/(tabs)/library"],
+    ["epub:book-one", "/reading?book_id=book-one"],
     ["pdf:reference:0", "/pdf/reference"],
     ["podcast:feed:7", "/podcast/7"],
     ["comic:panels", "/comic/panels"],
@@ -347,14 +350,46 @@ describe("mobile Home Library routing", () => {
     expect(mocks.push).toHaveBeenLastCalledWith("/pdf/reference");
   });
 
-  it("starts an audiobook preview and opens Now Playing", async () => {
-    await renderHome();
-    await act(async () => {
-      fireEvent.press(screen.getByTestId("home-preview-audiobook:alice"));
-    });
-    expect(mocks.startAudiobookListening).toHaveBeenCalledWith(
-      expect.objectContaining({ bookId: "alice" }),
+  it("starts playback directly from the audiobook cover and opens Now Playing once", async () => {
+    let finishStarting!: (started: boolean) => void;
+    mocks.startAudiobookListening.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        finishStarting = resolve;
+      }),
     );
-    expect(mocks.push).toHaveBeenLastCalledWith("/audiobook/listen/alice");
+    await renderHome();
+
+    const cover = screen.getByTestId("home-preview-audiobook:alice");
+    fireEvent.press(cover);
+    fireEvent.press(cover);
+
+    expect(mocks.startAudiobookListening).toHaveBeenCalledExactlyOnceWith({
+      bookId: "alice",
+      playbackRate: 1,
+      isCurrent: expect.any(Function),
+    });
+    expect(mocks.push).not.toHaveBeenCalled();
+
+    await act(async () => finishStarting(true));
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(
+      "/audiobook/listen/alice",
+    );
+  });
+
+  it("lets the user tap the audiobook cover again after a playback error", async () => {
+    mocks.startAudiobookListening.mockRejectedValueOnce(new Error("offline"));
+    await renderHome();
+    const cover = screen.getByTestId("home-preview-audiobook:alice");
+
+    await act(async () => fireEvent.press(cover));
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.showNativeNotice).toHaveBeenCalledWith(
+      expect.objectContaining({ tone: "warning" }),
+    );
+
+    await act(async () => fireEvent.press(cover));
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith(
+      "/audiobook/listen/alice",
+    );
   });
 });

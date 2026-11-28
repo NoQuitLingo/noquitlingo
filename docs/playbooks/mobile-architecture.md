@@ -138,9 +138,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Books is fixed to `builtin:reading:local` and owns search, pagination, indexing,
   Reading/Sentence Study entry, upload, and book collection organization. It does
   not expose the former Audio/Comics source selector.
-- Home may use source-summary counts/previews, but category headers route to the
-  canonical hubs and preview cards deep-link only when a stable domain item route
-  exists. Home has no `?collection=` or source-detail state.
+- Home uses source-summary counts and previews. Category headers route to the
+  canonical hubs. An EPUB cover opens the selected book's chapter list for
+  ordinary Reading. An audiobook cover starts normal playback.
 - Audiobook and Comic hubs use the shared client read cache. Their domain-specific
   projections retain audiobook author/track/subtitle metadata and comic page
   counts/availability. Both hubs may project metadata-only account-scoped local
@@ -298,8 +298,11 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 ## Mobile Audiobook Playback and Offline Contract
 
 - Normal audiobook listening is app-lived in `AudiobookPlaybackService`.
-  Home, Library, and legacy book links select a stable chapter and enter Now
-  Playing; leaving the route must not stop the owner.
+  A Home cover opens Now Playing and resumes the saved chapter and position.
+  Books without progress start at the first playable chapter in display order.
+  Use the stable chapter ID for saved progress and the legacy track index for
+  older local-library cursors that only store an index. Chapter selection belongs
+  to the player sheet. Playback remains active when Now Playing closes.
 - `MobileAudioOwnership` arbitrates Podcast normal, audiobook normal, and
   Intensive playback with monotonic generations. Publish the replacement before
   stopping the displaced owner. A stale release cannot clear the replacement,

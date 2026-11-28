@@ -34,17 +34,26 @@ export async function startAudiobookListening({
     audiobookProgressService.load({ bookId }),
   ]);
   if (!isCurrent()) return false;
-  const chapters = [...book.chapters].sort(
-    (left, right) => left.display_order - right.display_order,
-  );
+  const chapters = book.chapters
+    .filter((chapter) => chapter.availability === "available")
+    .sort((left, right) => left.display_order - right.display_order);
+  // Older local-library cursors can have a saved index without a stable ID.
+  // The server's empty cursor has no updatedAt and must start at the first chapter.
+  const savedChapter = progress
+    ? chapters.find((candidate) =>
+        progress.trackId
+          ? candidate.track_id === progress.trackId
+          : progress.updatedAt &&
+            book.source_kind !== "rss" &&
+            !bookId.startsWith("rss-") &&
+            candidate.track_index === progress.trackIndex,
+      )
+    : undefined;
   const chapter =
-    chapters.find(
-      (candidate) =>
-        candidate.availability === "available" &&
-        (trackIndex !== undefined
-          ? candidate.track_index === trackIndex
-          : candidate.track_id === progress?.trackId),
-    ) ?? chapters.find((candidate) => candidate.availability === "available");
+    (trackIndex === undefined
+      ? savedChapter
+      : chapters.find((candidate) => candidate.track_index === trackIndex)) ??
+    chapters[0];
   if (!chapter) throw new Error("No playable audiobook chapter");
   await audiobookPlaybackService.playBook({
     book,
@@ -53,7 +62,7 @@ export async function startAudiobookListening({
     startPositionSeconds:
       startAt !== undefined
         ? Math.max(0, startAt)
-        : progress?.trackId === chapter.track_id && !progress.conflict
+        : progress && savedChapter === chapter && !progress.conflict
           ? progress.positionSeconds
           : 0,
   });

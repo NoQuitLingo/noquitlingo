@@ -295,7 +295,12 @@ const NavDashboard = memo(function NavDashboard({
     useCallback(() => {
       markStartupPhase("home-focus", false);
       setIsNavScreenFocused(true);
-      return () => setIsNavScreenFocused(false);
+      return () => {
+        playIntent.current += 1;
+        resumeInFlight.current = null;
+        setResolvingAudiobookId(null);
+        setIsNavScreenFocused(false);
+      };
     }, []),
   );
 
@@ -439,7 +444,8 @@ const NavDashboard = memo(function NavDashboard({
 
   const openPath = useCallback(
     (path: string, origin = "nav") => {
-      let mobilePath = mapBackendRouteToMobile(path);
+      let mobilePath =
+        origin === "continue_card" ? mapBackendRouteToMobile(path) : path;
       if (origin === "continue_card" && mobilePath.startsWith("/reading/")) {
         const separator = mobilePath.includes("?") ? "&" : "?";
         mobilePath = `${mobilePath}${separator}resume=1&resume_nonce=${Date.now()}`;
@@ -533,22 +539,30 @@ const NavDashboard = memo(function NavDashboard({
 
   const openSource = useCallback(
     (source: SourceCard) => {
-      if (source.isProblem || source.sourceType === "epub") {
+      if (source.isProblem) {
         openCollection(source.collectionId);
         return;
       }
-      if (source.sourceType === "audiobook") {
-        void resumeAudiobook(source.itemId);
-        return;
-      }
 
-      const path =
-        source.sourceType === "podcast"
-          ? mobileRoutes.podcastFeed(source.itemId)
-          : source.sourceType === "comic"
-            ? mobileRoutes.comicReader(source.itemId)
-            : mobileRoutes.pdfReader(source.itemId);
-      openPath(path, "source_card");
+      let path: string | undefined;
+      switch (source.sourceType) {
+        case "epub":
+          path = mobileRoutes.readingIndex({ book_id: source.itemId });
+          break;
+        case "audiobook":
+          void resumeAudiobook(source.itemId);
+          break;
+        case "podcast":
+          path = mobileRoutes.podcastFeed(source.itemId);
+          break;
+        case "comic":
+          path = mobileRoutes.comicReader(source.itemId);
+          break;
+        case "pdf":
+          path = mobileRoutes.pdfReader(source.itemId);
+          break;
+      }
+      if (path) openPath(path, "source_card");
       deferNavSideEffect(() => {
         trackEvent({
           event_name: "nav_open_source",
