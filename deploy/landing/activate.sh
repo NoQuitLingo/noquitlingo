@@ -2,7 +2,9 @@
 landing=$1
 revision=$2
 port=$3
+domain=$4
 release=releases/$revision
+homepage=$release/index.html
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -10,13 +12,8 @@ fetch() {
     # The origin may use a private certificate. This probe only uses loopback,
     # not a proxy, redirects, or the public TLS connection.
     http_status=$(curl -q -ksS --noproxy '*' --max-time 10 \
-        --resolve "lumoralingo.com:$port:127.0.0.1" --output "$work/body" \
-        --write-out '%{http_code}' "https://lumoralingo.com:$port$1")
-}
-
-verify_file() {
-    fetch "$1" && [ "$http_status" = 200 ] && cmp -s -- "$2" "$work/body" \
-        || fail "Origin did not serve the selected release at $1. Check the gateway setup in deploy/landing/README.md."
+        --resolve "$domain:$port:127.0.0.1" --output "$work/body" \
+        --write-out '%{http_code}' "https://$domain:$port$1")
 }
 
 finish() {
@@ -39,14 +36,14 @@ finish() {
 }
 
 command -v curl >/dev/null || fail 'curl is required on the website host.'
-[ ! -L "$landing" ] || fail 'Landing directory may not be a symlink.'
-cd -- "$landing"
+[ ! -L "$landing" ] && cd -- "$landing" \
+    || fail 'Set up the landing directory on the selected host. See deploy/landing/README.md.'
 # Serialize the switch, verification and any restoration without needing a
 # lock file writable by both the App operator and the site-only login.
 exec 8<.
 flock -n 8 || fail 'Could not lock the landing directory for activation (is another activation running?).'
-[ ! -L releases ] && [ ! -L "$release" ] && [ -s "$release/index.html" ] \
-    || fail 'The requested website release is missing or incomplete.'
+[ ! -L releases ] && [ ! -L "$release" ] || fail 'Website release directories may not be symlinks.'
+[ -s "$homepage" ] || fail 'The requested website release is missing index.html.'
 previous=
 if [ -L current ]; then
     previous=$(readlink -- current)
@@ -66,16 +63,6 @@ if [ "$previous" != "$release" ]; then
     switched=yes
     mv -Tf -- "$work/current" current
 fi
-verify_file / "$release/index.html"
-if [ -f "$release/ar-SA/index.html" ]; then
-    verify_file /ar-SA/index.html "$release/ar-SA/index.html"
-fi
-terms="$release/terms/index.html"
-privacy="$release/privacy/index.html"
-# Old retained releases can predate the legal pages; a partial pair cannot publish.
-if [ -e "$terms" ] || [ -e "$privacy" ]; then
-    [ -s "$terms" ] && [ -s "$privacy" ] || fail 'Website release has an incomplete legal page pair.'
-    verify_file /terms "$terms"
-    verify_file /privacy "$privacy"
-fi
+fetch / && [ "$http_status" = 200 ] && cmp -s -- "$homepage" "$work/body" \
+    || fail 'Origin did not serve the selected homepage. Check the gateway setup in deploy/landing/README.md.'
 fetch /api && [ "$http_status" = 404 ] || fail 'Expected HTTP 404 at /api on the website origin.'

@@ -85,6 +85,8 @@ def test_configuration_selects_default_alias_or_explicit_target(
     [
         {"host": "-oProxyCommand=unexpected"},
         {"website_host": "-Funexpected"},
+        {"website_domain": "https://example.test"},
+        {"website_domain": "example.test:443"},
         {"remote_dir": "relative/staging"},
         {"remote_dir": "/srv/../staging"},
         {"use_sudo": "false"},

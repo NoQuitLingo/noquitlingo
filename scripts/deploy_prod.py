@@ -117,6 +117,7 @@ class DeploymentTarget:
     use_sudo: bool = False
     sudo_password: str | None = field(default=None, repr=False, compare=False)
     website_host: str | None = field(default=None, kw_only=True)
+    website_domain: str | None = field(default=None, kw_only=True)
 
     def stage_path(self, version: str) -> str:
         if SEMVER_RE.fullmatch(version) is None:
@@ -138,6 +139,24 @@ def _target_ssh_host(value: Any, field_name: str) -> str:
             f"Target {field_name} must be an SSH alias or hostname, optionally with a login user."
         )
     return value
+
+
+def _target_website_domain(value: Any) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) > 253
+        or re.fullmatch(
+            r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
+            r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?",
+            value,
+            flags=re.IGNORECASE | re.ASCII,
+        )
+        is None
+    ):
+        raise DeployError(
+            "Target website_domain must be a DNS hostname without a scheme, port, or path."
+        )
+    return value.lower()
 
 
 def load_deployment_target(
@@ -172,15 +191,21 @@ def load_deployment_target(
         if (
             not name
             or not isinstance(definition, dict)
-            or set(definition) - {"host", "remote_dir", "use_sudo", "website_host"}
+            or set(definition)
+            - {"host", "remote_dir", "use_sudo", "website_host", "website_domain"}
         ):
             raise DeployError(
-                "Target definitions accept only host, remote_dir, use_sudo and website_host."
+                "Target definitions accept only host, remote_dir, use_sudo, website_host and website_domain."
             )
         host = _target_ssh_host(definition.get("host"), "host")
         website_host = (
             _target_ssh_host(definition["website_host"], "website_host")
             if "website_host" in definition
+            else None
+        )
+        website_domain = (
+            _target_website_domain(definition["website_domain"])
+            if "website_domain" in definition
             else None
         )
         remote_dir = definition.get("remote_dir")
@@ -196,7 +221,12 @@ def load_deployment_target(
                 "Target requires an absolute staging directory and a boolean use_sudo."
             )
         targets[name] = DeploymentTarget(
-            name, host, remote_dir.rstrip("/"), use_sudo, website_host=website_host
+            name,
+            host,
+            remote_dir.rstrip("/"),
+            use_sudo,
+            website_host=website_host,
+            website_domain=website_domain,
         )
     for alias, destination in aliases.items():
         if (

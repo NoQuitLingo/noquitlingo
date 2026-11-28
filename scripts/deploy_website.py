@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""Preview the local website, or publish it with --target NAME."""
+"""Preview, publish, or prepare the Gateway for the public website."""
 
 import argparse
 import os
@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 import webbrowser
 from dataclasses import replace
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import BinaryIO
 from uuid import uuid4
 
@@ -55,6 +55,18 @@ def preview() -> int:
     if not webbrowser.open(page.as_uri()):
         raise DeployError(f"No browser opened. Open {page} to preview the built site.")
     return 0
+
+
+def _render_gateway(domain: str, destination: Path) -> None:
+    path = _website_checkout() / "deploy/servers.conf.template"
+    template = path.read_text(encoding="utf-8")
+    placeholder = "__WEBSITE_DOMAIN__"
+    if placeholder not in template:
+        raise DeployError(f"Expected {placeholder} in {path}.")
+    destination.write_text(
+        template.replace(placeholder, domain), encoding="utf-8", newline="\n"
+    )
+    print(f"Wrote Gateway configuration for {domain} to {destination}.")
 
 
 def _ssh(
@@ -154,7 +166,6 @@ def _stage_release(target: DeploymentTarget) -> str:
 
 def _stage_on_host(target: DeploymentTarget, revision: str, archive: BinaryIO) -> None:
     landing = shlex.quote(REMOTE_ROOT)
-    initialize = ""
     source = None
     extract = "tar --no-same-owner --no-same-permissions --no-overwrite-dir -xzf - -C"
     copy_files = f'{extract} "$staging"'
@@ -174,22 +185,17 @@ trap - EXIT
 """,
             archive=archive,
         )
-        parent = shlex.quote(str(PurePosixPath(REMOTE_ROOT).parent))
-        initialize = f"""
-if ! test -d {parent}; then
-  echo 'App shared directory not found on the selected host.' >&2
-  exit 1
-fi
-mkdir -p -- {landing}
-"""
         copy_files = f'cp -R --no-dereference -- {source}/. "$staging/"'
     try:
         _ssh(
             target,
             f"""
 umask 022
-test ! -L {landing}
-{initialize}cd {landing}
+if ! test -d {landing} || test -L {landing}; then
+  echo 'Set up the landing directory on the selected host. See deploy/landing/README.md.' >&2
+  exit 1
+fi
+cd -- {landing}
 test ! -L releases
 mkdir -p -- releases
 staging=$(mktemp -d releases/.upload.XXXXXXXX)
@@ -216,9 +222,9 @@ fi
 
 
 def _activate_release(
-    target: DeploymentTarget, revision: str, *, origin_port: int
+    target: DeploymentTarget, revision: str, *, domain: str, origin_port: int
 ) -> None:
-    args = [REMOTE_ROOT, revision, str(origin_port)]
+    args = [REMOTE_ROOT, revision, str(origin_port), domain]
     # Keep the program in the command, leaving stdin free for sudo authentication.
     script = ACTIVATE_SCRIPT.read_text(encoding="utf-8")
     _ssh(target, f"set -- {shlex.join(args)}\n{script}", privileged=True)
@@ -227,12 +233,19 @@ def _activate_release(
 def main(argv: list[str] | None = None, *, default_config: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
-        "--target", metavar="NAME", help="publish to this deployment target or alias"
+        "--target", metavar="NAME", help="select an explicit deployment target or alias"
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--rollback",
         metavar="SHA",
         help="restore a retained website commit on --target instead of publishing",
+    )
+    mode.add_argument(
+        "--render-gateway",
+        metavar="FILE",
+        type=Path,
+        help="write the selected target's website virtual hosts to a local file",
     )
     parser.add_argument(
         "--config",
@@ -250,10 +263,13 @@ def main(argv: list[str] | None = None, *, default_config: Path | None = None) -
 
     if args.target is None and (
         args.rollback is not None
+        or args.render_gateway is not None
         or args.config is not None
         or args.origin_port is not None
     ):
-        parser.error("remote options require an explicit --target")
+        parser.error("these options require an explicit --target")
+    if args.render_gateway is not None and args.origin_port is not None:
+        parser.error("--origin-port is for publishing and rollback")
     if args.rollback is not None and COMMIT_SHA.fullmatch(args.rollback) is None:
         parser.error(
             "--rollback requires a full 40-character lowercase website commit SHA"
@@ -266,11 +282,20 @@ def main(argv: list[str] | None = None, *, default_config: Path | None = None) -
             return preview()
         config = args.config or default_config
         if config is None:
-            parser.error("provide --config FILE for remote operations")
-        target = _authorize_website_target(load_deployment_target(config, args.target))
-        print(f"Target: {target.name} ({target.host})", flush=True)
+            parser.error("provide --config FILE when selecting a target")
+        target = load_deployment_target(config, args.target)
+        domain = target.website_domain
+        if domain is None:
+            raise DeployError(f"Set website_domain for target {target.name}.")
+        if args.render_gateway is not None:
+            _render_gateway(domain, args.render_gateway)
+            return 0
+        target = _authorize_website_target(target)
+        print(f"Target: {target.name} ({target.host}), website: {domain}", flush=True)
         revision = args.rollback or _stage_release(target)
-        _activate_release(target, revision, origin_port=args.origin_port or 443)
+        _activate_release(
+            target, revision, domain=domain, origin_port=args.origin_port or 443
+        )
     except subprocess.CalledProcessError as exc:
         if exc.stderr:
             print(
@@ -281,7 +306,7 @@ def main(argv: list[str] | None = None, *, default_config: Path | None = None) -
         print(exc, file=sys.stderr)
         return 1
 
-    print(f"Verified website {revision} at the HTTPS origin on {target.host}.")
+    print(f"Verified website {revision} at the HTTPS origin for {domain}.")
     return 0
 
 

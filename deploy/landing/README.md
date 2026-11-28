@@ -1,36 +1,33 @@
 # Public website
 
-The source, native screenshots and browser tests for `lumoralingo.com` live in
-the standalone **`lumoralingo-website`** repository. It also owns the approved
+The public site's source, native screenshots and browser tests live in the
+standalone **`lumoralingo-website`** repository. It also owns the approved
 `docs/legal/terms-of-use.md` and `docs/legal/privacy-policy.md`. Build it there
 with `python build.py`.
 
 ## Set up the target gateway once
 
-### Existing site
+Set `website_domain` in the target configuration and enable `USE_HTTPS=true`
+on the Gateway. Verify that public DNS points to the intended origin and that
+clients can reach it. Generate the website virtual hosts locally from the
+selected target's configuration and the website checkout.
 
-Keep its existing mount and vhost. If the mounted
-`/opt/lumoralingo/shared/site-https.conf.template` doesn't have
-both exact `/terms` and `/privacy` locations, back it up and merge those two
-locations from the website repository's `deploy/servers.conf.template` into the
-apex HTTPS vhost. Apply the Gateway-only change below before publishing the
-first release with legal pages. Later copy-only updates don't need this step.
+```powershell
+uv run scripts/deploy_website.py --config deployment.local.json --target staging --render-gateway landing.conf
+```
 
-### New site
+Place the website's certificate and key under `live/<website_domain>/` in the
+Gateway's mounted TLS tree, using the filenames `fullchain.pem` and
+`privkey.pem`. Certbot uses this layout when the certificate name is the
+website domain. The HTTP virtual host serves the existing ACME webroot for
+HTTP-01 renewals.
 
-Before the first publish, configure HTTPS for both `app.lumoralingo.com` and
-`lumoralingo.com` in the same gateway. Keep the app host first/default and TLS
-valid for both names. Set `USE_HTTPS=true` and
-`HTTPS_SERVER_NAME=app.lumoralingo.com`.
-
-Create `/opt/lumoralingo/shared/landing` if it is missing. Find the deployed
-Gateway image with `sudo lumora compose images gateway`. Copy its stock
-`/etc/nginx/templates/servers-https.conf.template` from the **image**, not from
-an already customized container. Append the current website checkout's
-`deploy/servers.conf.template` to the stock template once, preserving any other
-operator-owned hosts. Save the combined template as
-`/opt/lumoralingo/shared/site-https.conf.template`. The apex
-server must have `root /usr/share/nginx/landing/current;`.
+On the target, create `/opt/lumoralingo/shared/landing`. Find the running Gateway
+image with `sudo lumora compose images gateway` and copy its stock
+`/etc/nginx/templates/servers-https.conf.template` from the image. Keep the App
+virtual host first with its configured `HTTPS_SERVER_NAME`. Append the
+generated `landing.conf` to that template and save the combined file as
+`/opt/lumoralingo/shared/site-https.conf.template`.
 
 Merge these volumes into the operator's `shared/compose.override.yml`, keeping
 other services and settings intact. Mount the parent, **not** `current` or an
@@ -74,9 +71,11 @@ uv run .\.agents\skills\deploy-to-prd\scripts\deploy-website.py --target staging
 ```
 
 `--target` uses the app deployer's names, aliases, SSH `host`, and `use_sudo`.
-When `use_sudo` is enabled, the launcher prompts for the sudo password if needed
-and installs the website under `/opt/lumoralingo/shared/landing` without changing
-app-directory permissions. A target with `website_host` instead uses that login
+Each website target requires `website_domain` as a hostname such as
+`example.com`. Both publish and rollback use it to verify that Gateway serves
+the selected website release. When `use_sudo` is enabled, the launcher prompts
+for the sudo password if needed and writes to the prepared directory under
+`/opt/lumoralingo/shared/landing`. A target with `website_host` instead uses that login
 without sudo; grant it access to the landing directory before publishing.
 
 There is no default remote target. Without the skill, run
@@ -90,20 +89,19 @@ no host Python, Docker access for the publisher, or S3 is needed. The release
 ID is the **website commit**, not the app commit. Rollback needs its full SHA
 but no website checkout. Publish to production only after explicit approval.
 
-Publish and rollback verify the selected homepage, the Arabic locale page
-(if present), and both legal pages when the release contains them, over
-loopback HTTPS. Both legal pages must be present and match the selected files.
-An older release may predate both pages; rolling back to it won't serve them.
-The check also requires `/api` to return 404. A failed check restores the previous
-`current` link (or removes it on first publish) and retains the uploaded release
-for retry. Use
-`--origin-port PORT` if the host publishes HTTPS on a port other than 443.
+The website build checks the generated pages. After switching `current`,
+the publisher compares the homepage served over loopback HTTPS with the
+release's `index.html` and requires `/api` to return 404. A failed check restores
+the previous `current` link (or removes it on first publish) and retains the
+uploaded release for retry. Use `--origin-port PORT` if the host publishes HTTPS
+on a port other than 443.
 
 Origin verification does not check public TLS, Cloudflare, or browser caches.
 After publishing to the public origin, separately check
-`https://lumoralingo.com/`, signed-out `/terms` and `/privacy` with the approved
-text and dates, and `https://app.lumoralingo.com/`.
+the homepage and signed-out `/terms` and `/privacy` at `website_domain`, then
+check the App origin as well. Match the legal text and dates to the published
+release.
 
-The application at `app.lumoralingo.com` still uses this repository’s normal
+The application still uses this repository’s normal
 self-host release process. App releases do not build, deploy or roll back the
 public website. No website checkout is needed to build the application.

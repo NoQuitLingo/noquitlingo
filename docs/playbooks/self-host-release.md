@@ -96,9 +96,9 @@ To add a target:
    `user@hostname`), `remote_dir` (absolute upload staging path writable by the SSH
    user), and optional boolean `use_sudo` (default `false`). The
    [public website](../../deploy/landing/README.md) uses the same `host` and
-   `use_sudo` unless `website_host` selects an unprivileged website login. Set up
-   its gateway mount and vhost once; the publisher verifies the origin but
-   does not change gateway configuration.
+   `use_sudo` unless `website_host` selects an unprivileged website login. Set
+   `website_domain` for each website target and set up its gateway mount and
+   virtual host once. The publisher verifies the configured origin.
    Put custom ports and keys in OpenSSH configuration. Staging
    paths allow letters, digits, `_`, `.`, `/` and `-`, without `.` or `..` path
    components; staging does not change the Runtime root `/opt/lumoralingo`.
