@@ -176,7 +176,7 @@ create_backup "/releases/source" "pre-update-v2.0.0" \
 
     lumora_source = LUMORA.read_text(encoding="utf-8")
     assert (
-        'create_backup "$source" "pre-update-$target_version" "$source" "$target"'
+        'create_backup "$source" "pre-update-$target_version" "$backup_identity" "$target"'
         in lumora_source
     )
 

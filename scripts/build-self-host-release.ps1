@@ -18,7 +18,10 @@ param(
     # Keep the exact previous Gateway/Web image for a backend-only Release.
     [switch]$ReuseGateway,
 
-    [switch]$Force
+    [switch]$Force,
+
+    # Observed schema when the selected App was rolled back after online expansion.
+    [string]$FromRevision
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,6 +37,9 @@ if (-not $InitialBaseline -and -not $PreviousManifest) {
 }
 if ($ReuseGateway -and -not $PreviousManifest) {
     throw "-ReuseGateway requires -PreviousManifest."
+}
+if ($FromRevision -and (-not $PreviousManifest -or $FromRevision -cnotmatch '^[0-9A-Za-z_]+$')) {
+    throw "-FromRevision requires an exact revision and -PreviousManifest."
 }
 
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
@@ -99,7 +105,7 @@ if ($PreviousManifest) {
     if ($previousPostgresMajor -ne 17) {
         throw "Normal Releases require a PostgreSQL 17 previous manifest; PostgreSQL major upgrades are not supported."
     }
-    $previousRevision = [string]$previous.database.alembic_revision
+    $previousRevision = if ($FromRevision) { $FromRevision } else { [string]$previous.database.alembic_revision }
     $postgresRef = [string]$previous.images.postgres.ref
     $postgresImageId = [string]$previous.images.postgres.image_id
     $postgresMajor = $previousPostgresMajor

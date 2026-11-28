@@ -159,3 +159,43 @@ def test_pending_transaction_blocks_another_release_before_contacting_docker(tmp
     controller.run = lambda *args, **kwargs: pytest.fail("must not contact Docker")
     with pytest.raises(MODULE.DeploymentError, match="unfinished deployment"):
         controller.begin("source", "target", min_available_mb=1024)
+
+
+def test_online_expansion_requires_all_revisions_after_the_actual_source(
+    tmp_path, monkeypatch
+):
+    versions = tmp_path / "alembic" / "versions"
+    versions.mkdir(parents=True)
+    (tmp_path / "alembic.ini").write_text("[alembic]\nscript_location = alembic\n")
+    for revision, parent, marker in (
+        ("r1", None, ""),
+        ("r2", "r1", "online_expand = True"),
+        ("r3", "r2", "online_expand = 1"),
+        ("r4", "r3", "online_expand = True"),
+        ("side", "r1", ""),
+        ("merged", ("r4", "side"), "online_expand = True"),
+    ):
+        (versions / f"{revision}.py").write_text(
+            f"revision = {revision!r}\ndown_revision = {parent!r}\n{marker}\n"
+        )
+    monkeypatch.chdir(tmp_path)
+    assert MODULE.unmarked_revisions("r1", "r2") == []
+    assert MODULE.unmarked_revisions("r1", "r4") == ["r3"]
+    assert MODULE.unmarked_revisions("r3", "r4") == []
+    assert MODULE.unmarked_revisions("r3", "merged") == ["side"]
+
+
+def test_online_migration_resume_rejects_unexpected_database_revision(tmp_path):
+    controller, state = pending(tmp_path, "migrating")
+    state["expansion"] = {"from_revision": "r1", "to_revision": "r3"}
+    controller.save(state)
+    controller.observed_revision = lambda release: "r2"
+
+    def compose(release, command, *args, **kwargs):
+        assert command == "ps"
+        return ""
+
+    controller.compose = compose
+    with pytest.raises(MODULE.DeploymentError, match="Unexpected Alembic revision.*r2"):
+        controller.continue_deployment()
+    assert json.loads(controller.pending.read_text()) == state

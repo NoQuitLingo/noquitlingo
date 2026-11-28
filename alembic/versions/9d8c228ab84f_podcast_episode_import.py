@@ -11,6 +11,7 @@ revision = "9d8c228ab84f"
 down_revision = "5ea1e614d9c3"
 branch_labels = None
 depends_on = None
+online_expand = True
 
 
 def upgrade() -> None:

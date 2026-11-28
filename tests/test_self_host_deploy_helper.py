@@ -590,6 +590,7 @@ def test_verified_archive_reuse_with_selected_targets_postgres(
     )
     status = {
         "current_release": "v0.6.71",
+        "observed_alembic_revision": "previous",
         "postgres_major": "17",
         "postgres_image": target_postgres["ref"],
         "expected_postgres_image_id": target_postgres["image_id"],
@@ -758,7 +759,7 @@ def test_manifest_retry_validates_and_stages_its_own_source(
             "--app-image",
             "sha256:" + "b" * 64,
             "--from-revision",
-            "previous",
+            "expanded",
             "--to-revision",
             "candidate",
             "--image-archive",
@@ -789,6 +790,9 @@ def test_manifest_retry_validates_and_stages_its_own_source(
         "_remote_status",
         lambda *args, **kw: {
             "current_release": "v0.3.0",
+            "expected_alembic_revision": "previous",
+            "observed_alembic_revision": "expanded",
+            "alembic_compatible": True,
             "postgres_major": "17",
             "postgres_image": "postgres:17-test",
             "expected_postgres_image_id": postgres_id,
@@ -910,6 +914,101 @@ def test_bluegreen_forwards_strategy_and_retains_staging_on_drain_timeout(monkey
     assert "--blue-green" in commands[1] and "--drain-timeout 10" in commands[1]
     assert "--min-available-mb 512" in commands[1]
     assert all("rm -rf" not in command for command in commands)
+
+
+@pytest.mark.parametrize(
+    "reply", ["y", "n", "closed stdin", "non-interactive", "legacy rejected"]
+)
+def test_only_confirmed_maintenance_update_is_retried(monkeypatch, tmp_path, reply):
+    status = {
+        "current_release": "v0.3.0",
+        "observed_alembic_revision": "r1",
+        "lumora_version": "2.5.10",
+    }
+    runtime = tmp_path / _MODULE.RUNTIME_SOURCE
+    runtime.mkdir(parents=True)
+    (runtime / "runtime-version").write_text(
+        "2.5.10" if reply == "legacy rejected" else "2.5.11"
+    )
+    descriptor = SimpleNamespace(
+        version="v0.3.1", source_commit="a" * 40, platform="linux/amd64"
+    )
+    events = []
+    monkeypatch.setattr(_MODULE, "_remote_status", lambda *args, **kw: status)
+    monkeypatch.setattr(
+        _MODULE,
+        "_stage_release",
+        lambda *args, **kw: ("/manifest", "/images", "/runtime"),
+    )
+    monkeypatch.setattr(
+        _MODULE, "verify_public_ingress", lambda _: events.append("healthy")
+    )
+
+    def ssh(runner, command, **kw):
+        if " update " in command:
+            if "--yes" not in command:
+                assert "--image-archive /images" in command
+                events.append("confirmation required")
+                raise subprocess.CalledProcessError(4, ["ssh"])
+            assert events == ["confirmation required", "prompt"]
+            assert "--image-archive" not in command
+            events.append("maintenance")
+
+    def confirm(prompt):
+        assert reply != "non-interactive"
+        assert "v0.3.1" in prompt and "maintenance" in prompt
+        events.append("prompt")
+        if reply == "closed stdin":
+            raise EOFError
+        return reply
+
+    monkeypatch.setattr(_MODULE, "_ssh", ssh)
+    monkeypatch.setattr("builtins.input", confirm)
+
+    def deploy():
+        _MODULE.deploy_release(
+            None,
+            descriptor,
+            status,
+            target=TARGET,
+            origin="https://test.invalid",
+            source_root=tmp_path,
+            non_interactive=reply == "non-interactive",
+        )
+
+    if reply == "y":
+        deploy()
+        assert events == ["confirmation required", "prompt", "maintenance", "healthy"]
+    else:
+        with pytest.raises(
+            _MODULE.DeployError, match="cancelled|interactive confirmation"
+        ):
+            deploy()
+        assert events[0] == (
+            "prompt" if reply == "legacy rejected" else "confirmation required"
+        )
+        assert "maintenance" not in events
+
+
+def test_status_accepts_expanded_schema_only_when_the_host_verified_compatibility():
+    status = {
+        "current_release": "v1.0.0",
+        "platform": "linux/amd64",
+        "maintenance": False,
+        "expected_alembic_revision": "original",
+        "observed_alembic_revision": "expanded",
+    }
+    with pytest.raises(_MODULE.DeployError, match="Alembic revision"):
+        _MODULE.validate_status(status, expected_version=None, require_healthy=False)
+    status["alembic_compatible"] = True
+    _MODULE.validate_status(status, expected_version=None, require_healthy=False)
+    manifest = {
+        "manifest_version": 2,
+        "runtime_contract": "single-host-v1",
+        "release": {"version": "v1.0.0", "platform": "linux/amd64"},
+        "database": {"alembic_revision": "original"},
+    }
+    _MODULE.validate_previous_manifest(manifest, status)
 
 
 def test_drain_cleans_retained_artifacts_only_after_health_verification(

@@ -127,16 +127,17 @@ The helper discovers the website from the selected host's ingress settings;
 ## Backend blue/green updates
 
 Runtime 2.5.0 adds `lumora update --blue-green` and
-`lumora drain [--timeout SECONDS]`. This path requires both images to implement deployment
-protocol 1, identical Gateway image IDs, unchanged Alembic revision, and
-operator-verified compatible persisted content formats. The first protocol-aware
+`lumora drain [--timeout SECONDS]`. This path requires deployment protocol 1
+in both App images, identical Gateway image IDs, and compatible persisted content
+formats. Runtime 2.5.11 supports both unchanged schemas and reviewed online
+Alembic expansions. The first protocol-aware
 Release must be installed through the existing maintenance path. Subsequent
 backend-only Releases use the tracked local helper with
 [operator-owned target configuration](#deployment-targets):
 
 ```bash
 uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --blue-green
-# Drain timed out (new App remains selected); continue on the same target:
+# Resume the same deployment after a migration failure, startup failure, or drain timeout.
 uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
 ```
 
@@ -144,9 +145,21 @@ uv run python scripts/deploy_prod.py --config /private/deployment.json --target 
 reference. The image archive carries only the new App; the verified Gateway
 image already exists on the host. The shared builder exposes this as
 `-ReuseGateway -PreviousManifest <manifest>`. Web/Gateway source changes are not
-part of such a Release. Ordinary `lumora update` automatically selects
-blue/green when its source supports protocol 1 and its schema/Gateway IDs are unchanged;
-`--blue-green` requires that strategy and never falls back to maintenance.
+part of such a Release. Ordinary `lumora update` automatically selects blue/green
+for an eligible candidate. `--blue-green` makes eligibility mandatory.
+
+Declare `online_expand = True` at module level in each Alembic revision that has
+passed development and review for online expansion. Check that the serving App
+can keep reading and writing during the migration and after the new App has
+written data. Review DDL lock duration on representative data and keep failed
+upgrades safe to retry from the starting revision. The host reads
+the exact observed-to-target revision interval from the candidate image and
+requires the Boolean marker on every revision for blue/green.
+
+The host records the starting and target revisions before upgrading the schema
+while the old App serves. The candidate starts after PostgreSQL reports the
+target revision, then follows the normal readiness, cutover, and drain steps.
+Backups run independently of this deployment.
 
 Runtime 2.5.3 also selects Gateway's Compose dependency from the active backend
 slot. Starting Gateway after a blue/green cutover waits for that slot's health,
@@ -180,10 +193,10 @@ Blue/green requires Python 3.10 or newer (`python3`) on the host and additional 
 preflight requires 1024 MiB available; `BLUE_GREEN_MIN_AVAILABLE_MB` can set an
 operator-measured startup budget. Runtime 2.5.1 also accepts
 `--blue-green --min-available-mb <MiB>` on `lumora update` and the local helper
-as a per-deployment override, without modifying host configuration. This is an admission policy, not a peak-memory
-guarantee. Migrations, Gateway/Web changes and content-format migrations retain
-the maintenance flow. Rollback, restore, backup and ordinary lifecycle changes
-are blocked while a blue/green transaction is unfinished.
+as a per-deployment override, without modifying host configuration. The memory
+check gates candidate startup. Gateway/Web changes and ineligible schema or
+content changes use the maintenance flow. Rollback, restore, backup and ordinary
+lifecycle changes are blocked while a blue/green transaction is unfinished.
 
 The opt-in regression uses an existing local App image as the dependency base
 and creates disposable PostgreSQL/App/Gateway containers and volumes:
@@ -194,8 +207,9 @@ LUMORA_BLUEGREEN_TEST_APP_IMAGE=lumoralingo/app:<local-release>-amd64 \
 ```
 
 It checks uninterrupted HTTP probes, held SSE/download/WebSocket connections,
-physical background work, retained timeout/resume, repeated slot reuse and a
-solo restart. Its synthetic routes exist only in the disposable test image.
+physical background work, retained timeout/resume, repeated slot reuse, online
+schema expansion, App-only rollback and a solo restart. Synthetic routes and
+migration fixtures are scoped to the disposable test image.
 PRD acceptance can use an authenticated product WebSocket such as Voice Lab
 `/api/voice-lab/live/echo`, continuous readiness/authenticated HTTP probes, and
 `--drain-timeout 5` to prove retention before closing the connection and running
@@ -336,9 +350,9 @@ against disposable local PostgreSQL before saving or uploading the bundle.
 Reuse repeats the check for the selected target when its revision differs;
 if the exact image isn't local, the gate loads it from the retained archive.
 
-The gate proves migration mechanics, not continuity of real user data. Before
-the first production deployment of any revision in the observed-to-target
-interval, follow the [Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate).
+Validate old and new App compatibility during development and review before
+adding the `online_expand` marker. For destructive migrations or changes that
+reinterpret existing data, follow the [Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate).
 Restore a recent verified production backup into a disposable database, upgrade
 to the exact candidate revision, compare affected user-visible state before and
 after, and exercise affected cross-client flows. Intentional data loss requires
@@ -467,16 +481,22 @@ When exact images already exist or manifest refs are pullable, omit
 `--image-archive`. `lumora` verifies image ID and platform, pulling a missing ref
 when possible.
 
-Updates accept only greater SemVer. Compatible unchanged-schema/Gateway updates
-use the [blue/green path](#backend-bluegreen-updates). Other updates enter
-maintenance. With unchanged Alembic revision, update switches the descriptor and
-recreates dictionary-service, App and Gateway, retires the old container
-scheduler, and refreshes host cron. It does not create a deployment backup or
-restart PostgreSQL; Gateway replacement can interrupt connections.
+Updates accept only greater SemVer. Eligible updates use the
+[blue/green path](#backend-bluegreen-updates). Before a maintenance update
+interrupts traffic, the CLI asks for confirmation. The local deployment helper
+may build and stage the Release first, then prompts when the host reports that
+maintenance is required. Declining or closing stdin cancels the update.
+`--non-interactive` rejects maintenance updates in the helper. When both the
+active and supplied Runtimes predate 2.5.11, the helper confirms ordinary updates
+before invoking them, since the older CLI asks for confirmation before choosing
+a strategy. Direct `lumora update --yes` records operator approval for scripts
+running on the host.
 
-When Alembic revision changes, update enters maintenance, stops writers, creates
-a verified safety backup, upgrades to the exact target revision, starts the
-application services, and exits maintenance only after health passes.
+A same-schema maintenance update switches the descriptor and recreates
+application services, retires the old container scheduler, and refreshes host
+cron. PostgreSQL keeps running. A maintenance update that changes the schema
+stops writers, creates a verified safety backup, upgrades to the exact target
+revision, starts application services, and exits maintenance after health passes.
 The backup keeps the source Release and Alembic identity, while its manifest is
 validated by the target App image so a newly installed Runtime can introduce a
 backward-compatible backup-manifest schema during the same update.
@@ -551,14 +571,17 @@ sudo lumora backup
 sudo lumora restore <backup.sql.gz>
 ```
 
-Rollback uses only local `previous`. If revisions differ, it creates a safety
-backup and runs Alembic downgrade before swapping Releases. PostgreSQL is never
-downgraded.
+Rollback uses only local `previous` and keeps the current PostgreSQL version.
+If the previous App matches the active schema or has a recorded online expansion
+that proves compatibility, rollback keeps the schema and all its data. With an
+online expansion, healthy ingress and the same Gateway, it uses blue/green
+cutover and drain. Status shows the App's declared Alembic revision and the actual
+compatible revision separately.
 
-When current and previous Releases use the same Alembic revision, rollback
-switches App images directly without a database backup or PostgreSQL restart.
-Cross-revision downgrade may remove data introduced by the newer Release; its
-verified pre-rollback backup preserves the newer state for explicit recovery.
+For other cross-revision rollbacks, the CLI creates a safety backup and runs
+Alembic downgrade before swapping Releases. The downgrade may remove data
+introduced by the newer Release. The verified backup preserves the newer state
+for explicit recovery.
 
 If restore needs a cleaned Release, provide its descriptor and optional image
 archive:

@@ -18,6 +18,29 @@ class DeploymentError(RuntimeError):
     pass
 
 
+class UnmarkedExpansion(DeploymentError):
+    pass
+
+
+def unmarked_revisions(source, target):
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+    for name in (source, target):
+        revision = scripts.get_revision(name)
+        if revision is None or revision.revision != name:
+            raise DeploymentError(f"Expected an exact Alembic revision: {name}")
+    # Assert ancestry first. Alembic upgrade also visits pending side branches.
+    if next(scripts.iterate_revisions(target, source), None) is None:
+        raise DeploymentError(f"No upgrade path from {source} to {target}")
+    return [
+        revision.revision
+        for revision in scripts.iterate_revisions(target, source, implicit_base=True)
+        if getattr(revision.module, "online_expand", None) is not True
+    ]
+
+
 def read_env(path):
     values = {}
     if path.is_file():
@@ -53,6 +76,7 @@ class BlueGreen:
         self.shared = self.root / "shared"
         self.routing = self.shared / "deployment"
         self.pending = self.routing / "pending.json"
+        self.expansion = self.routing / "expansion.json"
         self.timeout, self.ready_timeout = timeout, ready_timeout
         self.environment = os.environ | {
             "LUMORA_SERVICE_ENV_ROOT": str(self.shared / "service-envs"),
@@ -76,7 +100,7 @@ class BlueGreen:
             )
         return result.stdout.strip()
 
-    def compose(self, release, *arguments):
+    def compose(self, release, *arguments, timeout=120):
         command = ["docker", "compose", "--project-directory", str(self.runtime)]
         for path in [
             self.shared / ".env",
@@ -101,7 +125,49 @@ class BlueGreen:
             files += [self.shared / "compose.override.yml"]
         for path in files:
             command += ["-f", str(path)]
-        return self.run(command + list(arguments))
+        return self.run(command + list(arguments), timeout=timeout)
+
+    def observed_revision(self, release):
+        return self.compose(
+            release,
+            "exec",
+            "-T",
+            "postgres",
+            "sh",
+            "-c",
+            'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" '
+            '-Atqc "SELECT version_num FROM alembic_version"',
+        )
+
+    def compatible_revision(self, release, revision):
+        release = Path(release).resolve()
+        identity = read_env(release / "release-bootstrap.env")
+        evidence = []
+        if self.expansion.is_file():
+            evidence.append(json.loads(self.expansion.read_text()))
+        if self.pending.is_file():
+            pending = json.loads(self.pending.read_text())
+            # The live revision can reach the recorded target before the phase advances.
+            if expansion := pending.get("expansion"):
+                evidence.append(expansion)
+        return any(
+            record["source"] == str(release)
+            and record["source_image"] == identity["APP_IMAGE_ID"]
+            and record["to_revision"] == revision
+            for record in evidence
+        )
+
+    def schema_release(self, revision):
+        if self.expansion.is_file():
+            expansion = json.loads(self.expansion.read_text())
+            if expansion["to_revision"] == revision and expansion.get("target"):
+                target = Path(expansion["target"]).resolve()
+                if target.parent == (self.root / "releases").resolve() and (
+                    read_env(target / "release-bootstrap.env").get("ALEMBIC_REVISION")
+                    == revision
+                ):
+                    return target
+        return None
 
     def container(self, release, slot):
         identity = self.compose(release, "ps", "--all", "--quiet", slot)
@@ -245,11 +311,56 @@ done"""
         old, new = (
             read_env(path / "release-bootstrap.env") for path in (source, target)
         )
-        for key in ("ALEMBIC_REVISION", "POSTGRES_MAJOR", "GATEWAY_IMAGE_ID"):
+        for key in ("POSTGRES_MAJOR", "GATEWAY_IMAGE_ID"):
             if old[key] != new[key]:
                 raise DeploymentError(
                     f"Blue/green requires unchanged {key}; use the maintenance path."
                 )
+        actual_revision = self.observed_revision(source)
+        if actual_revision != old["ALEMBIC_REVISION"] and not self.compatible_revision(
+            source, actual_revision
+        ):
+            raise DeploymentError(
+                f"Source Release is unverified at Alembic revision {actual_revision}"
+            )
+        target_revision = new["ALEMBIC_REVISION"]
+        expansion = None
+        if actual_revision != target_revision and not self.compatible_revision(
+            target, actual_revision
+        ):
+            missing = json.loads(
+                self.run(
+                    [
+                        "docker",
+                        "run",
+                        "--rm",
+                        "--pull=never",
+                        "--network",
+                        "none",
+                        "-v",
+                        f"{self.runtime / 'scripts/bluegreen.py'}:/runtime/bluegreen.py:ro",
+                        "--entrypoint",
+                        "python",
+                        new["APP_IMAGE_ID"],
+                        "/runtime/bluegreen.py",
+                        "--check-expansion",
+                        actual_revision,
+                        target_revision,
+                    ]
+                )
+            )
+            if missing:
+                raise UnmarkedExpansion(
+                    "Blue/green requires online_expand = True on every migration. "
+                    f"Unmarked revisions: {', '.join(missing)}."
+                )
+            expansion = {
+                "source": str(source),
+                "source_image": old["APP_IMAGE_ID"],
+                "target": str(target),
+                "from_revision": actual_revision,
+                "to_revision": target_revision,
+            }
         active = self.routing / "active"
         old_slot = active.read_text().strip() if active.exists() else "app"
         if old_slot not in {"app", "blue", "green"}:
@@ -274,7 +385,7 @@ done"""
                 "none",
                 "--entrypoint",
                 "python",
-                new["APP_IMAGE_REF"],
+                new["APP_IMAGE_ID"],
                 "-m",
                 "app.services.core.deployment_control",
                 "protocol",
@@ -310,8 +421,69 @@ done"""
             "new_release": new["RELEASE_VERSION"],
             "new_image": new["APP_IMAGE_ID"],
         }
+        if expansion:
+            state.update(phase="migrating", expansion=expansion)
         self.save(state)
         return self.continue_deployment()
+
+    def continue_expansion(self, state):
+        source, target = state["source"], state["target"]
+        expansion = state["expansion"]
+        if self.compose(
+            source,
+            "ps",
+            "--all",
+            "--status",
+            "running",
+            "--quiet",
+            "migrator",
+            "db-admin",
+        ):
+            raise DeploymentError(
+                "A migration or database administration container is still running"
+            )
+        actual = self.observed_revision(source)
+        if actual == expansion["from_revision"]:
+            if (self.shared / "maintenance/enabled").exists():
+                raise DeploymentError(
+                    "Online migration requires ingress outside maintenance"
+                )
+            old = self.control(state["old_container"])
+            if old["instance_id"] != state["old_instance"] or old["phase"] != "serving":
+                raise DeploymentError(
+                    "Source boot changed; automatic migration is blocked"
+                )
+            app_ref = self.compose(target, "config", "--images", "migrator")
+            if not app_ref or (
+                self.run(["docker", "image", "inspect", "--format", "{{.Id}}", app_ref])
+                != state["new_image"]
+            ):
+                raise DeploymentError(
+                    "Migrator image differs from the reviewed candidate image"
+                )
+            print(
+                f"Expanding Alembic schema {actual} -> {expansion['to_revision']} with the source App serving.",
+                flush=True,
+            )
+            self.compose(
+                target,
+                "run",
+                "--rm",
+                "--no-deps",
+                "migrator",
+                "alembic",
+                "upgrade",
+                expansion["to_revision"],
+                timeout=1800,
+            )
+            actual = self.observed_revision(source)
+        if actual != expansion["to_revision"]:
+            raise DeploymentError(
+                f"Unexpected Alembic revision during online migration: {actual}"
+            )
+        atomic(self.expansion, json.dumps(expansion) + "\n")
+        state["phase"] = "preparing"
+        self.save(state)
 
     def select(self, state):
         for name, target in (
@@ -335,6 +507,14 @@ done"""
             print("No backend deployment is pending.")
             return True
         state = json.loads(self.pending.read_text())
+        if state["phase"] == "migrating":
+            self.continue_expansion(state)
+        elif state.get("expansion") and state["phase"] in {"preparing", "switching"}:
+            actual = self.observed_revision(state["source"])
+            if actual != state["expansion"]["to_revision"]:
+                raise DeploymentError(
+                    f"Alembic revision changed after online migration: {actual}"
+                )
         if state["phase"] == "preparing":
             self.control(
                 state["old_container"], "prepare-overlap", state["old_instance"]
@@ -584,20 +764,47 @@ done"""
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", required=True)
-    parser.add_argument("--runtime", required=True)
+    parser.add_argument("--root")
+    parser.add_argument("--runtime")
+    parser.add_argument("--check-expansion", nargs=2, metavar=("SOURCE", "TARGET"))
+    parser.add_argument(
+        "--compatible-revision", nargs=2, metavar=("RELEASE", "REVISION")
+    )
+    parser.add_argument("--schema-release", metavar="REVISION")
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--ready-timeout", type=int, default=180)
     parser.add_argument("--min-available-mb", type=int, default=1024)
     parser.add_argument("--source")
     parser.add_argument("--target")
     args = parser.parse_args()
+    if args.check_expansion:
+        from alembic.util.exc import CommandError
+
+        try:
+            missing = unmarked_revisions(*args.check_expansion)
+        except (CommandError, DeploymentError) as exc:
+            print(
+                f"Unable to verify the Alembic upgrade interval: {exc}", file=sys.stderr
+            )
+            return 1
+        print(json.dumps(missing))
+        return 0
+    if not args.root or not args.runtime:
+        parser.error("--root and --runtime are required")
     if min(args.timeout, args.ready_timeout, args.min_available_mb) < 1:
         parser.error("timeouts and memory budget must be positive")
     deployment = BlueGreen(
         args.root, args.runtime, timeout=args.timeout, ready_timeout=args.ready_timeout
     )
     try:
+        if args.compatible_revision:
+            return 0 if deployment.compatible_revision(*args.compatible_revision) else 1
+        if args.schema_release:
+            release = deployment.schema_release(args.schema_release)
+            if release is None:
+                return 1
+            print(release)
+            return 0
         complete = (
             deployment.begin(
                 args.source, args.target, min_available_mb=args.min_available_mb
@@ -606,6 +813,9 @@ def main():
             else deployment.continue_deployment()
         )
         return 0 if complete else 3
+    except UnmarkedExpansion as exc:
+        print(exc, file=sys.stderr)
+        return 5
     except (
         DeploymentError,
         subprocess.TimeoutExpired,
@@ -614,10 +824,11 @@ def main():
         KeyError,
     ) as exc:
         print(f"Blue/green deployment paused: {exc}", file=sys.stderr)
-        print(
-            "Both instances are retained. Inspect lumora status and logs; continue with lumora drain.",
-            file=sys.stderr,
-        )
+        if deployment.pending.exists():
+            print(
+                "Inspect lumora status and logs; continue with lumora drain.",
+                file=sys.stderr,
+            )
         return 1
 
 

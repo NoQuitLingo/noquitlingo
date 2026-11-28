@@ -1,4 +1,4 @@
-"""Install signup Terms records for fresh server databases only.
+"""Add signup Terms acceptance fields.
 
 Revision ID: 31e5cbd770e2
 Revises: 9d8c228ab84f
@@ -11,23 +11,10 @@ revision = "31e5cbd770e2"
 down_revision = "9d8c228ab84f"
 branch_labels = None
 depends_on = None
+online_expand = True
 
 
 def upgrade() -> None:
-    connection = op.get_bind()
-    # Fail closed before DDL on an installation with accounts. There is no
-    # adoption, backfill or existing-account upgrade in the pre-beta scope.
-    connection.execute(
-        sa.text("LOCK TABLE users, social_login_attempts IN ACCESS EXCLUSIVE MODE")
-    )
-    if connection.scalar(
-        sa.text(
-            "SELECT EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM social_login_attempts)"
-        )
-    ):
-        raise RuntimeError(
-            "Signup Terms schema is only supported for fresh installations"
-        )
     op.add_column("users", sa.Column("terms_version", sa.String(32)))
     op.add_column("users", sa.Column("terms_accepted_at", sa.DateTime(timezone=True)))
     op.create_check_constraint(

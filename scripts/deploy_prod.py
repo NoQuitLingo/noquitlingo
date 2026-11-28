@@ -82,6 +82,9 @@ METADATA_SCRIPT = REPO_ROOT / "scripts" / "self_host_metadata.py"
 MIGRATION_GATE_SCRIPT = REPO_ROOT / "scripts" / "self_host_migration_gate.py"
 LOCAL_CLEANUP_SCRIPT = REPO_ROOT / "scripts" / "cleanup_local_self_host_artifacts.py"
 LOCAL_BUILD_CACHE_MAX = "20GB"
+MAINTENANCE_CONFIRMATION_REQUIRED = 4
+MAINTENANCE_CONFIRMATION_RUNTIME = (2, 5, 11)
+ONLINE_UPDATE_TIMEOUT = 3000
 SEMVER_RE = re.compile(
     r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
@@ -389,19 +392,17 @@ def validate_status(
     if status.get("maintenance") is not False:
         raise DeployError("Production remains in maintenance mode.")
 
-    # A recovery deployment may repair missing or unhealthy App/Gateway
-    # containers, but it must not run against an ambiguous database state.
-    for label, expected_key, observed_key in (
-        (
-            "Alembic revision",
-            "expected_alembic_revision",
-            "observed_alembic_revision",
-        ),
+    expected_revision = status.get("expected_alembic_revision")
+    observed_revision = status.get("observed_alembic_revision")
+    if (
+        not expected_revision
+        or not observed_revision
+        or (
+            expected_revision != observed_revision
+            and status.get("alembic_compatible") is not True
+        )
     ):
-        expected = status.get(expected_key)
-        observed = status.get(observed_key)
-        if not expected or expected != observed:
-            raise DeployError(f"{label} does not match the selected Release.")
+        raise DeployError("Alembic revision does not match the selected Release.")
 
     expected_postgres = status.get("expected_postgres_image_id")
     observed_postgres = status.get("observed_postgres_image_id")
@@ -442,9 +443,9 @@ def validate_previous_manifest(
         raise DeployError("Current production manifest does not match lumora status.")
     if release.get("platform") != PRODUCTION_PLATFORM:
         raise DeployError("Current production manifest reports an unexpected platform.")
-    if database.get("alembic_revision") != status.get("observed_alembic_revision"):
+    if database.get("alembic_revision") != status["expected_alembic_revision"]:
         raise DeployError(
-            "Current production manifest does not match the active Alembic revision."
+            "Current production manifest does not match the Release's Alembic revision in status."
         )
 
 
@@ -1027,7 +1028,7 @@ def _prepare_reused_release(
             "Release PostgreSQL identity does not match the selected target's running image; "
             "omit --manifest to allow automatic App/Gateway reuse."
         )
-    source_revision = previous["database"]["alembic_revision"]
+    source_revision = status["observed_alembic_revision"]
     target_revision = candidate["database"]["alembic_revision"]
     if source_revision != target_revision:
         command = [
@@ -1129,6 +1130,10 @@ def build_release_descriptor(
             "-PreviousManifest",
             str(previous_manifest_path),
         ]
+        if status.get("alembic_compatible") and (
+            status["observed_alembic_revision"] != status["expected_alembic_revision"]
+        ):
+            build_command.extend(["-FromRevision", status["observed_alembic_revision"]])
         if reuse_gateway:
             build_command.append("-ReuseGateway")
         if force_rebuild:
@@ -1377,30 +1382,41 @@ def deploy_release(
     drain_timeout: int = 300,
     min_available_mb: int | None = None,
     s3_archive: S3ArchiveDownload | None = None,
+    non_interactive: bool = False,
 ) -> None:
     print(
         f"Deploying {descriptor.version} from {descriptor.source_commit[:12]} "
         f"for {descriptor.platform}."
     )
-    current_status = _remote_status(
-        runner,
-        expected_version=initial_status["current_release"],
-        require_healthy=False,
-        target=target,
-    )
-    if (
-        current_status["observed_alembic_revision"]
-        != initial_status["observed_alembic_revision"]
-    ):
-        raise DeployError("Production Alembic revision changed during the build.")
-    if any(
-        current_status.get(key) != initial_status.get(key)
-        for key in ("observed_postgres_image_id", "postgres_image")
-    ):
-        raise DeployError(
-            "The target's PostgreSQL image changed while preparing the Release."
-        )
 
+    def verify_source() -> dict[str, Any]:
+        current_status = _remote_status(
+            runner,
+            expected_version=initial_status["current_release"],
+            require_healthy=False,
+            target=target,
+        )
+        if current_status.get("deployment"):
+            raise DeployError(
+                "A backend deployment is unfinished; run deploy-prod.py --drain."
+            )
+        if (
+            current_status["observed_alembic_revision"]
+            != initial_status["observed_alembic_revision"]
+        ):
+            raise DeployError(
+                "Production Alembic revision changed while preparing the Release."
+            )
+        if any(
+            current_status.get(key) != initial_status.get(key)
+            for key in ("observed_postgres_image_id", "postgres_image")
+        ):
+            raise DeployError(
+                "The target's PostgreSQL image changed while preparing the Release."
+            )
+        return current_status
+
+    current_status = verify_source()
     remote_manifest, remote_archive, remote_runtime = _stage_release(
         runner,
         descriptor,
@@ -1428,23 +1444,65 @@ def deploy_release(
             "content conflict, bump deploy/self-host/runtime-version."
         ) from exc
     update_command = [LUMORA_BIN, "update", remote_manifest]
-    if remote_archive is not None:
-        update_command.extend(["--image-archive", remote_archive])
     if blue_green:
-        update_command.append("--blue-green")
+        # Older runtimes ask for confirmation even for a required blue/green update.
+        update_command.extend(["--blue-green", "--yes"])
     if drain_timeout != 300:
         update_command.extend(["--drain-timeout", str(drain_timeout)])
     if min_available_mb is not None:
         update_command.extend(["--min-available-mb", str(min_available_mb)])
-    update_command.append("--yes")
-    try:
+    archive_option = ["--image-archive", remote_archive] if remote_archive else []
+
+    def run_update(options: list[str]) -> None:
         _ssh(
             runner,
-            _remote_command(update_command),
-            timeout=max(1800, drain_timeout + 600),
+            _remote_command([*update_command, *options]),
+            timeout=ONLINE_UPDATE_TIMEOUT + drain_timeout,
             target=target,
             privileged=True,
         )
+
+    def confirm_maintenance(prompt: str) -> None:
+        if non_interactive:
+            raise DeployError(
+                "Maintenance requires interactive confirmation. Run without --non-interactive."
+            )
+        try:
+            reply = input(prompt + " [y/N] ")
+        except (EOFError, KeyboardInterrupt):
+            reply = ""
+        if reply.strip().lower() != "y":
+            raise DeployError("Maintenance update cancelled.")
+        verify_source()
+
+    # The installer keeps a newer active Runtime when retrying an old manifest.
+    active_version = current_status.get("lumora_version", "")
+    source_version = (
+        (source_root / RUNTIME_SOURCE / "runtime-version")
+        .read_text(encoding="utf-8")
+        .strip()
+    )
+    legacy_runtime = all(
+        RUNTIME_VERSION_RE.fullmatch(version)
+        and tuple(map(int, version.split("."))) < MAINTENANCE_CONFIRMATION_RUNTIME
+        for version in (active_version, source_version)
+    )
+    try:
+        if legacy_runtime and not blue_green:
+            confirm_maintenance(
+                f"Update {target.name} to {descriptor.version}? This Runtime may enter maintenance and interrupt traffic."
+            )
+            run_update([*archive_option, "--yes"])
+        else:
+            try:
+                run_update(archive_option)
+            except subprocess.CalledProcessError as exc:
+                if blue_green or exc.returncode != MAINTENANCE_CONFIRMATION_REQUIRED:
+                    raise
+                confirm_maintenance(
+                    f"Update {target.name} to {descriptor.version} in maintenance mode and interrupt traffic?"
+                )
+                run_update(["--yes"])
     except subprocess.CalledProcessError as exc:
         if exc.returncode == 3:
             raise DeployError(
@@ -1521,7 +1579,7 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
     parser.add_argument(
         "--non-interactive",
         action="store_true",
-        help="Never prompt for a sudo password; fail early if authentication is required",
+        help="Disable prompts for sudo authentication and maintenance updates",
     )
     parser.add_argument(
         "version",
@@ -1559,7 +1617,7 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
     parser.add_argument(
         "--blue-green",
         action="store_true",
-        help="Require backend blue/green with unchanged schema/Gateway and compatible content formats",
+        help="Require backend blue/green with unchanged Gateway, compatible content formats, and marked schema expansions",
     )
     parser.add_argument(
         "--min-available-mb",
@@ -1659,7 +1717,12 @@ def main(
                 _remote_command(
                     [LUMORA_BIN, "drain", "--timeout", str(args.drain_timeout)]
                 ),
-                timeout=max(600, args.drain_timeout + 120),
+                timeout=(
+                    ONLINE_UPDATE_TIMEOUT
+                    if pending and pending.get("phase") == "migrating"
+                    else 600
+                )
+                + args.drain_timeout,
                 target=target,
                 privileged=True,
             )
@@ -1779,6 +1842,7 @@ def main(
                     drain_timeout=args.drain_timeout,
                     min_available_mb=args.min_available_mb,
                     s3_archive=s3_archive,
+                    non_interactive=args.non_interactive,
                 )
         if built_full_release:
             _remember_verified_release(descriptor)

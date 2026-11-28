@@ -37,9 +37,9 @@ public issue.
 
 ## Preferred Recovery
 
-Every database-changing lifecycle command creates and verifies a safety backup.
-The failure output prints its path. Restore that backup to return the database
-and selected App Release to the state recorded by the backup:
+A database-changing maintenance update, rollback, or restore creates a verified
+safety backup and reports its path. A complete backup restores the database and
+selects the App Release recorded by the backup.
 
 ```bash
 sudo lumora restore <printed-safety-backup.sql.gz> --yes
@@ -76,6 +76,19 @@ rotating Releases or pruning retained descriptors/tags. Older artifacts remain
 available, including Releases outside `current`/`previous`; a later ordinary update
 or `lumora cleanup` can still remove them. If schema migration failed, use the
 failed-update recovery below rather than treating it as a successful deferred gate.
+
+## Paused Blue/Green Update
+
+Check `lumora status` for the deployment phase and observed Alembic revision.
+Migration errors and candidate startup errors leave ingress with the source App.
+Use `lumora drain` or the local helper's `--drain` to continue the recorded update.
+The host retries the upgrade from the recorded starting revision, proceeds to
+candidate startup at the recorded target revision, and stops for inspection if
+PostgreSQL reports another revision. A drain timeout after cutover keeps new
+traffic on the candidate while old requests and work finish.
+
+After a completed blue/green cutover, `lumora rollback` can switch back to the
+recorded compatible App while preserving the expanded schema and data.
 
 ## Failed Update
 

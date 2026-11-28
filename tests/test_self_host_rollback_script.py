@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -58,6 +59,9 @@ if [[ "${1:-}" == "compose" ]]; then
       fi
       ;;
     *" postgres --version "*) echo "17.11" ;;
+    *" exec -T app python -m app.services.core.deployment_control protocol "*)
+      echo "${FAKE_DEPLOYMENT_PROTOCOL:-0}"
+      ;;
     *" exec -T app curl "*)
       if [[ "${FAKE_APP_HEALTH_FAIL:-}" == 1 ||
             "${FAKE_UNREADY_RELEASE:-}" == "$(basename "$(readlink "${LUMORA_ROOT:?}/current")")" ]]; then
@@ -186,6 +190,7 @@ fi
 if [[ "${1:-}" == "load" ]]; then exit 0; fi
 if [[ "${1:-}" == "run" ]]; then
   case "$joined" in
+    *" --check-expansion r2 r3 "*) echo '["r3"]' ;;
     *" field "*" --field release_version "*) echo "v1.0.0" ;;
     *" field "*" --field alembic_revision "*) echo "r1" ;;
     *" field "*" --field postgres_major "*) echo "17" ;;
@@ -538,6 +543,60 @@ def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) ->
     )
 
 
+def test_maintenance_update_requires_confirmation_before_interruption(
+    tmp_path: Path,
+) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(root, revision="r3")
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest)],
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        capture_output=True,
+    )
+
+    assert result.returncode == 4, result.stderr
+    assert "requires confirmation" in result.stderr
+    assert (root / "current").resolve().name == "v2.0.0"
+    assert not (root / "shared/maintenance/enabled").exists()
+    assert not (root / "releases/v3.0.0").exists()
+    commands = (state / "lifecycle.log").read_text()
+    assert " stop " not in commands and " alembic upgrade " not in commands
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_unmarked_bluegreen_interval_precedes_maintenance_confirmation(
+    tmp_path, required
+):
+    root, state, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(root, revision="r3")
+    for path in (manifest, manifest.with_name("release-bootstrap.env")):
+        path.write_text(
+            path.read_text()
+            .replace("gateway:v3.0.0", "gateway:v2.0.0")
+            .replace("sha256:" + "7" * 64, "sha256:" + "4" * 64)
+        )
+    environment["FAKE_DEPLOYMENT_PROTOCOL"] = "1"
+    arguments = ["--blue-green", "--yes"] if required else []
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), *arguments],
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        capture_output=True,
+    )
+
+    assert result.returncode == (5 if required else 4), result.stderr
+    assert "Unmarked revisions: r3" in result.stderr
+    assert (root / "current").resolve().name == "v2.0.0"
+    assert not (root / "shared/maintenance/enabled").exists()
+    assert not (root / "shared/deployment/pending.json").exists()
+    commands = (state / "lifecycle.log").read_text()
+    assert " stop " not in commands and " alembic upgrade " not in commands
+
+
 def test_manifest_update_without_migration_skips_backup(tmp_path: Path) -> None:
     root, state, environment = _write_runtime(tmp_path)
     manifest = _write_manifest_release(tmp_path)
@@ -818,15 +877,33 @@ def test_update_refuses_postgres_identity_drift_before_mutation(
     assert "alembic upgrade" not in docker_log
 
 
-def test_same_revision_rollback_skips_backup_and_downgrade(tmp_path: Path) -> None:
+@pytest.mark.parametrize("expanded_schema", [False, True])
+def test_compatible_rollback_skips_backup_and_downgrade(
+    tmp_path: Path, expanded_schema: bool
+) -> None:
     root, _, environment = _write_runtime(tmp_path)
-    previous_bootstrap = root / "previous" / "release-bootstrap.env"
-    previous_bootstrap.write_text(
-        previous_bootstrap.read_text(encoding="utf-8").replace(
-            "ALEMBIC_REVISION=r1", "ALEMBIC_REVISION=r2"
-        ),
-        encoding="utf-8",
-    )
+    previous = (root / "previous").resolve()
+    if expanded_schema:
+        routing = root / "shared/deployment"
+        routing.mkdir()
+        (routing / "expansion.json").write_text(
+            json.dumps(
+                {
+                    "source": str(previous),
+                    "source_image": "sha256:" + "1" * 64,
+                    "from_revision": "r1",
+                    "to_revision": "r2",
+                }
+            )
+        )
+    else:
+        bootstrap = previous / "release-bootstrap.env"
+        bootstrap.write_text(
+            bootstrap.read_text(encoding="utf-8").replace(
+                "ALEMBIC_REVISION=r1", "ALEMBIC_REVISION=r2"
+            ),
+            encoding="utf-8",
+        )
 
     result = subprocess.run(
         ["bash", str(CLI), "rollback", "--yes"],
@@ -846,6 +923,18 @@ def test_same_revision_rollback_skips_backup_and_downgrade(tmp_path: Path) -> No
     docker_log = docker_log_path.read_text(encoding="utf-8")
     assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
     assert "alembic downgrade" not in docker_log
+    if expanded_schema:
+        status = subprocess.run(
+            ["bash", str(CLI), "status", "--json"],
+            env=environment,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        report = json.loads(status.stdout)
+        assert report["alembic_compatible"] is True
+        assert report["expected_alembic_revision"] == "r1"
+        assert report["observed_alembic_revision"] == "r2"
 
 
 def test_manifest_update_with_migration_backs_up_and_upgrades(tmp_path: Path) -> None:
