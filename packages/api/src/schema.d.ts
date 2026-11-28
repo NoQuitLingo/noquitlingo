@@ -13526,6 +13526,8 @@ export interface components {
             channel: "web" | "ios" | "android";
             /** Challenge */
             challenge: string;
+            /** Terms Version */
+            terms_version?: string | null;
         };
         /** SocialLoginStarted */
         SocialLoginStarted: {
@@ -14603,6 +14605,8 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+            /** Terms Version */
+            terms_version: string;
             /** Username */
             username?: string | null;
             /** Turnstile Token */

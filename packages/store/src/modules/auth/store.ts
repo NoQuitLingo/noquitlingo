@@ -289,16 +289,11 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         true,
       );
     },
-    register: (email, password, username, turnstileToken) =>
+    register: (payload) =>
       authenticate(async (check) => {
-        await authService.register(
-          email,
-          password,
-          username || null,
-          turnstileToken,
-        );
+        await authService.register(payload);
         check();
-        await authService.login(email, password);
+        await authService.login(payload.email, payload.password);
       }, "Registration failed"),
     logout: async () => {
       // Do not let slow remote logout retain protected UI or clear a new account.

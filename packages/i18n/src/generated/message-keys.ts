@@ -434,6 +434,8 @@ export const MESSAGE_KEYS = [
   "auth:extension.signInTitle",
   "auth:extension.switchAccount",
   "auth:extension.title",
+  "auth:legal.createAccountNotice",
+  "auth:legal.openFailed",
   "auth:login.actions.backToAccounts",
   "auth:login.actions.createAccount",
   "auth:login.actions.openOptions",

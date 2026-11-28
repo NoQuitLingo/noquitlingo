@@ -83,7 +83,11 @@ describe("mobile session display admission", () => {
       }),
     );
     const login = vi.spyOn(authService, "login");
-    const registering = state().register("reader@example.com", "unused");
+    const registering = state().register({
+      email: "reader@example.com",
+      password: "unused",
+      terms_version: "1.0",
+    });
     const rejected = expect(registering).rejects.toMatchObject({
       name: "AuthRuntimeChangedError",
     });

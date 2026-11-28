@@ -73,7 +73,7 @@ export function DeleteOnlineAccount({
           server,
           provider,
           controller.signal,
-          user.id,
+          { expectedUserId: user.id },
         );
         if (!session || controller.signal.aborted || !confirmation.current())
           return;

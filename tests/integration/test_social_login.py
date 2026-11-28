@@ -1,5 +1,6 @@
 """Credential-free provider journeys with real HTTP endpoints, JWT checks and database."""
 
+from datetime import UTC, datetime
 import hashlib
 import json
 import re
@@ -35,7 +36,7 @@ def provider_edge(monkeypatch):
     return fake
 
 
-async def start(client, provider, channel="web"):
+async def start(client, provider, channel="web", *, terms_version="1.0"):
     verifier = secrets.token_hex(32)
     response = await client.post(
         "/api/auth/social/start",
@@ -43,6 +44,7 @@ async def start(client, provider, channel="web"):
             "provider": provider,
             "channel": channel,
             "challenge": hashlib.sha256(verifier.encode()).hexdigest(),
+            **({"terms_version": terms_version} if terms_version is not None else {}),
         },
     )
     assert response.status_code == 200, response.text
@@ -128,7 +130,7 @@ def bearer(tokens):
 
 @pytest.mark.asyncio
 async def test_google_login_handoff_is_single_use_and_keeps_the_subject(
-    db_only_client, provider_edge, monkeypatch
+    db_only_client, db_session, provider_edge, monkeypatch
 ):
     client = db_only_client
     started, proof = await start(client, "google")
@@ -136,8 +138,15 @@ async def test_google_login_handoff_is_single_use_and_keeps_the_subject(
     proof["callback_receipt"] = receipt
     assert (await finish(client, proof, verifier="0" * 64)).status_code == 400
     assert (await finish(client, proof, callback_receipt="a" * 43)).status_code == 400
+    before = datetime.now(UTC)
     first = await finish(client, proof)
     assert first.status_code == 200, first.text
+    acceptance = select(User.terms_version, User.terms_accepted_at).where(
+        User.id == first.json()["user_id"]
+    )
+    version, accepted = (await db_session.execute(acceptance)).one()
+    assert version == "1.0"
+    assert accepted.tzinfo == UTC and before <= accepted <= datetime.now(UTC)
     assert "set-cookie" not in first.headers
     assert (await finish(client, proof)).status_code == 400
     profile = await client.get("/api/auth/me", headers=bearer(first.json()))
@@ -146,7 +155,7 @@ async def test_google_login_handoff_is_single_use_and_keeps_the_subject(
     assert profile.json()["id"] == first.json()["user_id"]
 
     monkeypatch.setattr(settings, "AUTH_SOCIAL_ALLOW_REGISTRATION", False)
-    started, proof = await start(client, "google", "ios")
+    started, proof = await start(client, "google", "ios", terms_version=None)
     receipt = await return_from_browser(
         client,
         "google",
@@ -158,6 +167,7 @@ async def test_google_login_handoff_is_single_use_and_keeps_the_subject(
     assert returning.status_code == 200
     assert returning.json()["user_id"] == first.json()["user_id"]
     assert returning.json()["email"] == first.json()["email"]
+    assert (await db_session.execute(acceptance)).one() == (version, accepted)
 
     started, proof = await start(client, "google")
     receipt = await return_from_browser(
@@ -166,6 +176,36 @@ async def test_google_login_handoff_is_single_use_and_keeps_the_subject(
     assert (await finish(client, proof, callback_receipt=receipt)).json()[
         "error"
     ] == "auth.social.registration.closed"
+
+
+@pytest.mark.parametrize(
+    ("provider", "version", "expected"),
+    [("google", None, 409), ("apple", "0.9", 409), ("apple", "1.0", 200)],
+)
+@pytest.mark.asyncio
+async def test_provider_signup_uses_version_bound_to_browser_attempt(
+    db_only_client, db_session, provider_edge, provider, version, expected
+):
+    client = db_only_client
+    started, proof = await start(client, provider, terms_version=version)
+    assert await db_session.scalar(select(User.id).limit(1)) is None
+    receipt = await return_from_browser(client, provider, started)
+    # The callback receipt is bound to the original attempt. A finish payload
+    # cannot claim to have displayed a newer version.
+    invalid = await finish(client, proof, callback_receipt=receipt, terms_version="1.0")
+    assert invalid.status_code == 422
+    before = datetime.now(UTC)
+    result = await finish(client, proof, callback_receipt=receipt)
+    assert result.status_code == expected
+    if expected == 409:
+        assert result.json()["error"] == "auth.terms.version.required"
+        assert await db_session.scalar(select(User.id).limit(1)) is None
+        assert await db_session.scalar(select(SocialIdentity.user_id).limit(1)) is None
+    else:
+        user = await db_session.get(User, result.json()["user_id"])
+        assert user.terms_version == "1.0"
+        assert user.terms_accepted_at.tzinfo == UTC
+        assert before <= user.terms_accepted_at <= datetime.now(UTC)
 
 
 @pytest.mark.parametrize(
@@ -230,8 +270,13 @@ async def test_apple_native_and_browser_share_subject_but_not_audience(
     assert (await finish(client, proof, native_code=wrong_client)).status_code == 400
     started, proof = await start(client, "apple", "ios")
     native_code = encode(json.dumps({"nonce": started["nonce"]}).encode())
+    before = datetime.now(UTC)
     first = await finish(client, proof, native_code=native_code)
     assert first.status_code == 200, first.text
+    user = await db_session.get(User, first.json()["user_id"])
+    assert user.terms_version == "1.0"
+    assert user.terms_accepted_at.tzinfo == UTC
+    assert before <= user.terms_accepted_at <= datetime.now(UTC)
     profile = await client.get("/api/auth/me", headers=bearer(first.json()))
     assert profile.json()["passwordless_provider"] == "apple"
     assert profile.json()["email"].endswith("@privaterelay.appleid.com")
@@ -289,7 +334,7 @@ async def test_discovery_advertises_email_and_provider_signup_separately(
 
 @pytest.mark.asyncio
 async def test_cancel_and_unconfigured_providers_do_not_exchange_or_sign_in(
-    db_only_client, provider_edge, monkeypatch
+    db_only_client, db_session, provider_edge, monkeypatch
 ):
     client = db_only_client
     assert (await client.get("/api/auth/social/providers?channel=web")).json()[
@@ -301,6 +346,7 @@ async def test_cancel_and_unconfigured_providers_do_not_exchange_or_sign_in(
         "error"
     ] == "auth.social.cancelled"
     assert provider_edge.exchanged == []
+    assert await db_session.scalar(select(User.id).limit(1)) is None
     monkeypatch.setattr(settings, "AUTH_SOCIAL_PUBLIC_ORIGIN", "")
     discovery = (await client.get("/api/auth/social/providers?channel=ios")).json()
     assert discovery["providers"] == []

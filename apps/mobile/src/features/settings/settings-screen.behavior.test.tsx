@@ -1927,10 +1927,16 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.queryByText("Coming soon")).toBeNull();
     expect(screen.queryByText("Updates & support")).toBeNull();
     expect(screen.queryByText("Legal & credits")).toBeNull();
-    for (const label of ["Terms of Use", "Privacy Policy"]) {
-      expect(screen.getByText(label)).toBeTruthy();
-      expect(screen.queryByRole("button", { name: label })).toBeNull();
-      expect(screen.queryByRole("link", { name: label })).toBeNull();
+    const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    try {
+      fireEvent.press(screen.getByRole("link", { name: "Terms of Use" }));
+      fireEvent.press(screen.getByRole("link", { name: "Privacy Policy" }));
+      expect(openURL.mock.calls).toEqual([
+        ["https://lumoralingo.com/terms"],
+        ["https://lumoralingo.com/privacy"],
+      ]);
+    } finally {
+      openURL.mockRestore();
     }
     fireEvent.press(screen.getByLabelText("What's New"));
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/whats-new");

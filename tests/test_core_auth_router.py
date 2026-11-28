@@ -68,7 +68,10 @@ async def test_registration_status_and_register_paths(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await router.register(
             router.UserRegister(
-                email="u@test.com", password="abc12345", username="user1"
+                email="u@test.com",
+                password="abc12345",
+                username="user1",
+                terms_version="1.0",
             ),
             request=request,
             db=_FakeDB(),
@@ -85,7 +88,12 @@ async def test_registration_status_and_register_paths(monkeypatch):
 
     monkeypatch.setattr(router, "create_user", fake_create_user)
     created = await router.register(
-        router.UserRegister(email="u@test.com", password="abc12345", username="user1"),
+        router.UserRegister(
+            email="u@test.com",
+            password="abc12345",
+            username="user1",
+            terms_version="1.0",
+        ),
         request=request,
         db=_FakeDB(),
         retries=retries,
@@ -99,7 +107,10 @@ async def test_registration_status_and_register_paths(monkeypatch):
     with pytest.raises(HTTPException) as exc2:
         await router.register(
             router.UserRegister(
-                email="dup@test.com", password="abc12345", username="user2"
+                email="dup@test.com",
+                password="abc12345",
+                username="user2",
+                terms_version="1.0",
             ),
             request=request,
             db=_FakeDB(),

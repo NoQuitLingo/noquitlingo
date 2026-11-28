@@ -10,7 +10,12 @@ const KEY = "lumora-provider-sign-in-v1";
 const CALLBACK_PREFIX = "#provider-return=";
 const MAX_AGE = 10 * 60 * 1000;
 
-type LoginIntent = { kind: "login"; returnTo: string; addAccount: boolean };
+type LoginIntent = {
+  kind: "login";
+  returnTo: string;
+  addAccount: boolean;
+  termsVersion?: string;
+};
 type ReauthenticateIntent = {
   kind: "reauthenticate";
   subject: string;
@@ -53,7 +58,12 @@ export async function startBrowserProviderSignIn(
   if (!current() || signal?.aborted) throw new AuthRuntimeChangedError();
   const started = await startSocialLogin(
     getRuntimeOrigin(),
-    { channel: "web", challenge, provider },
+    {
+      channel: "web",
+      challenge,
+      provider,
+      terms_version: intent.kind === "login" ? intent.termsVersion : undefined,
+    },
     signal,
   );
   if (!current() || signal?.aborted) throw new AuthRuntimeChangedError();

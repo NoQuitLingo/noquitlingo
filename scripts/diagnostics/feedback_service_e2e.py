@@ -451,6 +451,7 @@ def start_local(directory, state):
                     "email": state["email"],
                     "password": state["password"],
                     "username": "feedback-e2e",
+                    "terms_version": "1.0",
                 },
             )
             check(

@@ -858,9 +858,15 @@ describe("SettingsPage Storybook opener", () => {
     );
 
     expect(about.getByText("Coming soon")).toBeInTheDocument();
-    for (const label of ["Help Center", "Terms of Use", "Privacy Policy"]) {
-      expect(about.getByText(label).closest("a, button")).toBeNull();
-    }
+    expect(about.getByText("Help Center").closest("a, button")).toBeNull();
+    expect(about.getByRole("link", { name: "Terms of Use" })).toHaveAttribute(
+      "href",
+      "https://lumoralingo.com/terms",
+    );
+    expect(about.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute(
+      "href",
+      "https://lumoralingo.com/privacy",
+    );
   });
 
   it("opens only third-party license disclosures from Legal & credits without feedback", async () => {

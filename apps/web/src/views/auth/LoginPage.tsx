@@ -4,7 +4,8 @@ import type { MessageKey } from "@lumoralingo/i18n";
 import {
   authService,
   AuthRuntimeChangedError,
-  getSocialProviders,
+  getSocialSignInOptions,
+  SIGNUP_TERMS_VERSION,
   finishSocialLogin,
   isSocialCancellation,
   type ProviderSession,
@@ -50,6 +51,7 @@ import {
 } from "./extensionAuthorization";
 import { LoginSurface, type LoginServerSettings } from "./LoginSurface";
 import { ProviderSignInButtons } from "./ProviderSignInButtons";
+import { SignupLegalNotice } from "./SignupLegalNotice";
 import {
   forgetBrowserProviderSignIn,
   providerReturnReceipt,
@@ -78,7 +80,10 @@ export default function LoginPage() {
   const { login, loginWithProvider, setUser, restoreRetainedLocalAccess } =
     useAuth() as AuthContextValue;
   const toast = useOptionalToast();
-  const [providers, setProviders] = useState<SocialProvider[]>([]);
+  const [providerOptions, setProviderOptions] = useState<Awaited<
+    ReturnType<typeof getSocialSignInOptions>
+  > | null>(null);
+  const providers = providerOptions?.providers ?? [];
   const [providerPending, setProviderPending] = useState(false);
   const routeActive = useRef(false);
   const providerFinish = useRef<AbortController | null>(null);
@@ -169,12 +174,18 @@ export default function LoginPage() {
           account.backendBaseUrl === getRuntimeOrigin(),
       )),
   );
+  const providerMayCreateAccount =
+    providerEnabled &&
+    !isReauthenticationMode &&
+    providers.length > 0 &&
+    providerOptions?.providerRegistrationAllowed !== false;
   useEffect(() => {
+    setProviderOptions(null);
     if (!providerEnabled) return;
     const controller = new AbortController();
-    void getSocialProviders(getRuntimeOrigin(), "web", controller.signal)
+    void getSocialSignInOptions(getRuntimeOrigin(), "web", controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setProviders(result);
+        if (!controller.signal.aborted) setProviderOptions(result);
       })
       .catch(() => {
         /* An older/offline backend keeps password sign-in. */
@@ -251,6 +262,9 @@ export default function LoginPage() {
               returnTo: afterSignIn,
               addAccount: isAddAccountMode,
               previousAccount,
+              termsVersion: providerMayCreateAccount
+                ? SIGNUP_TERMS_VERSION
+                : undefined,
             },
         () =>
           current() &&
@@ -550,12 +564,15 @@ export default function LoginPage() {
           providerPending={providerPending}
           providerButtons={
             providerEnabled && providers.length ? (
-              <ProviderSignInButtons
-                providers={providers}
-                disabled={loading || Boolean(switchingAccountId)}
-                pending={providerPending}
-                onPress={(provider) => void handleProviderLogin(provider)}
-              />
+              <>
+                {providerMayCreateAccount ? <SignupLegalNotice /> : null}
+                <ProviderSignInButtons
+                  providers={providers}
+                  disabled={loading || Boolean(switchingAccountId)}
+                  pending={providerPending}
+                  onPress={(provider) => void handleProviderLogin(provider)}
+                />
+              </>
             ) : null
           }
           state={{

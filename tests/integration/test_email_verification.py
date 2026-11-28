@@ -510,6 +510,7 @@ async def test_signup_sends_once_and_pending_sessions_cannot_learn(verification)
         json={
             "email": "new-learner@example.com",
             "password": "Password123",
+            "terms_version": "1.0",
         },
     )
     assert created.status_code == 201
@@ -567,6 +568,7 @@ async def test_signup_uncertain_delivery_still_reports_created_account(verificat
         json={
             "email": "uncertain-learner@example.com",
             "password": "Password123",
+            "terms_version": "1.0",
         },
     )
     assert created.status_code == 201
@@ -604,6 +606,7 @@ async def test_resends_need_fresh_security_proof_and_keep_failure_backoff(
         json={
             "email": "protected-learner@example.com",
             "password": "Password123",
+            "terms_version": "1.0",
             "turnstile_token": "signup-proof",
         },
     )

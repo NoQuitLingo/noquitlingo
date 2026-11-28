@@ -2,7 +2,11 @@
  * Auth Store Types
  */
 
-import type { ProviderSession, SocialProvider } from "@lumoralingo/api";
+import type {
+  ProviderSession,
+  SocialProvider,
+  UserRegistration,
+} from "@lumoralingo/api";
 
 export interface User {
   id: string;
@@ -38,12 +42,7 @@ export interface AuthState {
   ) => Promise<void>;
   reauthenticate: (password: string, expectedScope: string) => Promise<void>;
   logout: () => Promise<void>;
-  register: (
-    email: string,
-    password: string,
-    username?: string,
-    turnstileToken?: string | null,
-  ) => Promise<void>;
+  register: (payload: UserRegistration) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
   refreshUser: () => Promise<void>;
 

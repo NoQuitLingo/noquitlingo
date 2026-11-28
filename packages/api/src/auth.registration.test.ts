@@ -66,10 +66,13 @@ describe("registration transport", () => {
     ).resolves.toEqual(settings);
     await service.reportSecurityFailure(undefined, target);
     await service.register(
-      "reader@example.com",
-      "password123",
-      null,
-      "one-time-proof",
+      {
+        email: "reader@example.com",
+        password: "password123",
+        terms_version: "1.0",
+        username: null,
+        turnstile_token: "one-time-proof",
+      },
       target,
     );
 
@@ -85,19 +88,20 @@ describe("registration transport", () => {
     expect(service.getBaseUrl()).toBe("https://saved-account.example");
   });
 
-  it("forwards the one-time proof to the existing endpoint", async () => {
+  it("forwards the Terms shown at signup and the one-time proof", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValue(Response.json({ id: 1 }, { status: 201 }));
     vi.stubGlobal("fetch", fetch);
     const service = new AuthService(storage);
     service.setBaseUrl("https://api.example");
-    await service.register(
-      "reader@example.com",
-      "password123",
-      null,
-      "one-time-proof",
-    );
+    await service.register({
+      email: "reader@example.com",
+      password: "password123",
+      username: null,
+      turnstile_token: "one-time-proof",
+      terms_version: "1.0",
+    });
     expect(fetch).toHaveBeenCalledWith(
       "https://api.example/api/auth/register",
       expect.objectContaining({
@@ -107,6 +111,7 @@ describe("registration transport", () => {
           password: "password123",
           username: null,
           turnstile_token: "one-time-proof",
+          terms_version: "1.0",
         }),
       }),
     );

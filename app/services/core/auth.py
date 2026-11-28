@@ -331,6 +331,8 @@ async def create_user(
     password: str,
     username: Optional[str] = None,
     role: str = "user",
+    *,
+    terms_version: str | None = None,
 ) -> User:
     """
     Create a new user.
@@ -350,6 +352,8 @@ async def create_user(
         hashed_password=hashed_password,
         username=username,
         role=role,
+        terms_version=terms_version,
+        terms_accepted_at=utc_now() if terms_version is not None else None,
     )
     db.add(user)
     await db.commit()

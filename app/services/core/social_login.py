@@ -23,6 +23,7 @@ from app.models.auth.user_orm import User
 from app.services.core import social_providers as upstream
 from app.services.core.auth import AuthenticatedUser
 from app.services.core.email_verification import email_verification_available
+from app.services.core.signup_terms import require_signup_terms
 
 EMAIL = TypeAdapter(EmailStr)
 ATTEMPT_TTL = timedelta(minutes=10)
@@ -50,6 +51,7 @@ async def start(sessions, request: SocialLoginStart) -> SocialLoginStarted:
                 provider=request.provider,
                 channel=request.channel,
                 challenge=request.challenge,
+                terms_version=request.terms_version,
                 expires_at=now + ATTEMPT_TTL,
             )
         )
@@ -115,6 +117,7 @@ async def finish(
                     SocialLoginAttempt.channel,
                     SocialLoginAttempt.nonce,
                     SocialLoginAttempt.callback_code,
+                    SocialLoginAttempt.terms_version,
                 )
             )
         ).one_or_none()
@@ -135,7 +138,9 @@ async def finish(
         attempt.nonce,
         request.native_code or upstream.unseal(attempt.callback_code),
     )
-    return await _resolve_account(sessions, config, identity, request.expected_user_id)
+    return await _resolve_account(
+        sessions, config, identity, request.expected_user_id, attempt.terms_version
+    )
 
 
 def _normalized_email(email: str | None) -> str | None:
@@ -153,13 +158,15 @@ def provider_registration_allowed() -> bool:
     return settings.ALLOW_REGISTRATION and settings.AUTH_SOCIAL_ALLOW_REGISTRATION
 
 
-async def _resolve_account(sessions, config, claims, expected_user_id):
+async def _resolve_account(sessions, config, claims, expected_user_id, terms_version):
     # A concurrent first sign-in can win either the email or issuer/subject
     # constraint. Roll back the entire losing write, then read the winner.
     for attempt in range(2):
         async with open_async_session(sessions) as db:
             try:
-                result = await _admit_account(db, config, claims, expected_user_id)
+                result = await _admit_account(
+                    db, config, claims, expected_user_id, terms_version
+                )
                 await db.commit()
                 return result
             except IntegrityError:
@@ -169,7 +176,7 @@ async def _resolve_account(sessions, config, claims, expected_user_id):
     raise AssertionError("unreachable")
 
 
-async def _admit_account(db, config, claims, expected_user_id):
+async def _admit_account(db, config, claims, expected_user_id, terms_version):
     now = utc_now()
     identity_key = (config.name, claims.subject)
     owner = await db.scalar(
@@ -213,11 +220,14 @@ async def _admit_account(db, config, claims, expected_user_id):
         )
         if needs_verification and not email_verification_available():
             raise upstream.unavailable()
+        accepted_version = require_signup_terms(terms_version)
         user = User(
             email=email,
             hashed_password=f"!social:{config.name}",
             is_verified=claims.email_authoritative,
             last_login_at=now,
+            terms_version=accepted_version,
+            terms_accepted_at=now,
         )
         db.add(user)
         await db.flush()

@@ -65,7 +65,8 @@ async def account(client):
     email = f"consent-{uuid.uuid4().hex}@example.com"
     password = "fixture-only-12"
     registered = await client.post(
-        "/api/auth/register", json={"email": email, "password": password}
+        "/api/auth/register",
+        json={"email": email, "password": password, "terms_version": "1.0"},
     )
     assert registered.status_code == 201, registered.text
     logged_in = await client.post(

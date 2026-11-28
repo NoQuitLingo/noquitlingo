@@ -54,7 +54,10 @@ export async function signInWithMobileProvider(
   origin: string,
   provider: SocialProvider,
   signal: AbortSignal,
-  expectedUserId?: string,
+  {
+    expectedUserId,
+    termsVersion,
+  }: { expectedUserId?: string; termsVersion?: string } = {},
 ) {
   const channel = mobileSocialChannel();
   if (!channel || !(await supportsMobileProvider(provider)))
@@ -71,7 +74,7 @@ export async function signInWithMobileProvider(
   try {
     const started = await startSocialLogin(
       origin,
-      { provider, channel, challenge },
+      { provider, channel, challenge, terms_version: termsVersion },
       signal,
     );
     if (signal.aborted) return null;

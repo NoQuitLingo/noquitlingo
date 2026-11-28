@@ -12,6 +12,7 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useFeedbackCapability } from "@lumoralingo/shared";
 import { useAuthStore } from "@lumoralingo/store";
+import { LegalDocumentLink } from "../../components/auth/LegalDocumentLink";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
@@ -168,15 +169,11 @@ export default function AboutSettingsScreen() {
           <ForwardChevronIcon size={16} color={colors.text.muted} />
         </StyledPressable>
         <View className="mt-auto flex-row flex-wrap items-baseline justify-center gap-x-2 pt-10">
-          <Text className="text-center text-sm text-text-muted">
-            {t("settings:about.termsOfUse")}
-          </Text>
+          <LegalDocumentLink document="terms" />
           <Text aria-hidden className="text-sm text-text-muted">
             ·
           </Text>
-          <Text className="text-center text-sm text-text-muted">
-            {t("settings:about.privacyPolicy")}
-          </Text>
+          <LegalDocumentLink document="privacy" />
         </View>
       </ScrollView>
     </MobileTabScreen>

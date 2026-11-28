@@ -64,6 +64,7 @@ from app.config import settings
 from app.services.core.email_verification import EmailVerification
 from app.services.core.auth_retry import AuthRetry, retry_error
 from app.services.core.observability import ApplicationError
+from app.services.core.signup_terms import require_signup_terms
 from app.services.core.operations_health import bind_login_identity
 from app.services.core.registration_challenge import (
     registration_status,
@@ -197,6 +198,7 @@ async def register(
             detail="Registration is currently closed. Please contact the administrator.",
         )
 
+    terms_version = require_signup_terms(user_data.terms_version)
     await retries.check("signup", _peer(request))
     await verify_protected_challenge(user_data.turnstile_token, _peer(request), retries)
 
@@ -206,6 +208,7 @@ async def register(
             email=user_data.email,
             password=user_data.password,
             username=user_data.username,
+            terms_version=terms_version,
         )
     except ValueError:
         await db.rollback()

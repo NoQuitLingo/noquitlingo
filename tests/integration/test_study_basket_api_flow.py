@@ -15,7 +15,12 @@ async def _auth_headers(db_only_client) -> dict[str, str]:
     password = "abc12345"
     register_response = await db_only_client.post(
         "/api/auth/register",
-        json={"email": email, "password": password, "username": "basket_user"},
+        json={
+            "email": email,
+            "password": password,
+            "username": "basket_user",
+            "terms_version": "1.0",
+        },
     )
     assert register_response.status_code == 201
 

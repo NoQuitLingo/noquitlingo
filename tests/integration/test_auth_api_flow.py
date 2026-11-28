@@ -1,6 +1,7 @@
 # ruff: noqa: F811 -- real storage/SQL avatar fixture
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from io import BytesIO
 import uuid
 
@@ -8,7 +9,8 @@ import pytest
 from PIL import Image
 
 from app.api.routers.core import auth as auth_router
-from app.models.auth.user_orm import AuthRetryLimit
+from app.models.auth.user_orm import AuthRetryLimit, User
+from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
 from tests.helpers.library_runtime import library_database  # noqa: F401
 from tests.integration.test_managed_user_avatars import avatar_runtime  # noqa: F401
@@ -20,7 +22,12 @@ pytestmark = pytest.mark.integration
 async def _register_and_login(db_only_client, email: str, password: str, username: str):
     register_response = await db_only_client.post(
         "/api/auth/register",
-        json={"email": email, "password": password, "username": username},
+        json={
+            "email": email,
+            "password": password,
+            "username": username,
+            "terms_version": "1.0",
+        },
     )
     assert register_response.status_code == 201
 
@@ -33,7 +40,7 @@ async def _register_and_login(db_only_client, email: str, password: str, usernam
 
 
 @pytest.mark.asyncio
-async def test_register_login_and_me_flow(db_only_client, monkeypatch):
+async def test_register_login_and_me_flow(db_only_client, db_session, monkeypatch):
     monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
     email = f"integration-{uuid.uuid4().hex}@example.com"
     password = "abc12345"
@@ -42,12 +49,31 @@ async def test_register_login_and_me_flow(db_only_client, monkeypatch):
     assert status_response.status_code == 200
     assert status_response.json()["registration_allowed"] is True
 
+    body = {"email": email, "password": password, "username": "itest_user"}
+    assert (
+        await db_only_client.post("/api/auth/register", json=body)
+    ).status_code == 422
+    rejected = await db_only_client.post(
+        "/api/auth/register", json={**body, "terms_version": "0.9"}
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["error"] == "auth.terms.version.required"
+    assert await db_session.scalar(select(User.id).where(User.email == email)) is None
+
+    before = datetime.now(UTC)
     register_response = await db_only_client.post(
         "/api/auth/register",
-        json={"email": email, "password": password, "username": "itest_user"},
+        json={**body, "terms_version": "1.0"},
     )
-    assert register_response.status_code in {200, 201}
+    after = datetime.now(UTC)
+    assert register_response.status_code == 201
     assert register_response.json()["email"] == email
+    acceptance = select(User.terms_version, User.terms_accepted_at).where(
+        User.email == email
+    )
+    version, accepted = (await db_session.execute(acceptance)).one()
+    assert version == "1.0"
+    assert accepted.tzinfo == UTC and before <= accepted <= after
 
     login_response = await db_only_client.post(
         "/api/auth/login",
@@ -62,6 +88,12 @@ async def test_register_login_and_me_flow(db_only_client, monkeypatch):
     )
     assert me_response.status_code == 200
     assert me_response.json()["email"] == email
+    assert (await db_session.execute(acceptance)).one() == (version, accepted)
+    permissions = await db_only_client.get(
+        "/api/settings/ai-consent", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert permissions.status_code == 200
+    assert all(not choice["enabled"] for choice in permissions.json()["choices"])
 
 
 @pytest.mark.asyncio
@@ -75,7 +107,12 @@ async def test_registration_closed_blocks_new_users(db_only_client, monkeypatch)
 
     register_response = await db_only_client.post(
         "/api/auth/register",
-        json={"email": email, "password": "abc12345", "username": "closed_user"},
+        json={
+            "email": email,
+            "password": "abc12345",
+            "username": "closed_user",
+            "terms_version": "1.0",
+        },
     )
 
     assert register_response.status_code == 403
@@ -94,13 +131,23 @@ async def test_duplicate_registration_and_bad_login_fail(db_only_client, monkeyp
 
     register_response = await db_only_client.post(
         "/api/auth/register",
-        json={"email": email, "password": password, "username": "dupe_user"},
+        json={
+            "email": email,
+            "password": password,
+            "username": "dupe_user",
+            "terms_version": "1.0",
+        },
     )
     assert register_response.status_code == 201
 
     duplicate_response = await db_only_client.post(
         "/api/auth/register",
-        json={"email": email, "password": password, "username": "dupe_user_2"},
+        json={
+            "email": email,
+            "password": password,
+            "username": "dupe_user_2",
+            "terms_version": "1.0",
+        },
     )
     assert duplicate_response.status_code == 429
     duplicate_error = duplicate_response.json()

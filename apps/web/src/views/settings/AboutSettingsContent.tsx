@@ -2,6 +2,7 @@ import { useState, type MouseEventHandler } from "react";
 import { CircleHelp, NotebookText, ScrollText, Tag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { LegalDocumentLink } from "../auth/SignupLegalNotice";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { version as webVersion } from "../../../package.json";
 import { writeDesktopClipboardText } from "../../utils/desktopBridge";
@@ -123,14 +124,13 @@ export function AboutSettingsContent({
 }
 
 export function AboutLegalFooter({ className = "" }: { className?: string }) {
-  const { t } = useI18n();
   return (
     <footer
       className={`flex flex-wrap items-baseline justify-center gap-x-2 text-center text-sm text-text-muted ${className}`}
     >
-      <span>{t("settings:about.termsOfUse")}</span>
+      <LegalDocumentLink document="terms" />
       <span aria-hidden="true">·</span>
-      <span>{t("settings:about.privacyPolicy")}</span>
+      <LegalDocumentLink document="privacy" />
     </footer>
   );
 }

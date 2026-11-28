@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { Linking, Text } from "react-native";
 import { Link, router, Stack, useSegments } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
 import {
@@ -423,13 +423,28 @@ it("keeps an invalid username local and submits the corrected draft", async () =
   expect(authService.register).not.toHaveBeenCalled();
 
   await fireEvent.changeText(username, "  qa_reader  ");
+  const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  try {
+    await fireEvent.press(screen.getByRole("link", { name: "Terms of Use" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Privacy Policy" }));
+    expect(opened.mock.calls).toEqual([
+      ["https://lumoralingo.com/terms"],
+      ["https://lumoralingo.com/privacy"],
+    ]);
+    expect(authService.register).not.toHaveBeenCalled();
+  } finally {
+    opened.mockRestore();
+  }
   await user.press(screen.getByRole("button", { name: "Create account" }));
   expect(await screen.findByText("Home")).toBeVisible();
   expect(authService.register).toHaveBeenCalledWith(
-    newEmail,
-    password,
-    "qa_reader",
-    null,
+    {
+      email: newEmail,
+      password,
+      username: "qa_reader",
+      turnstile_token: null,
+      terms_version: "1.0",
+    },
     server,
   );
 });

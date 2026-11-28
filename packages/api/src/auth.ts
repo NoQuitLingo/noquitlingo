@@ -2,6 +2,7 @@ import { TokenStorage, localStorageAdapter } from "./storage";
 import { createUsageIdempotencyKey } from "./usageErrors";
 import type { components } from "./schema";
 import type { ProviderSession, SocialProvider } from "./socialLogin";
+export type UserRegistration = components["schemas"]["UserRegister"];
 export type RegistrationStatus =
   components["schemas"]["RegistrationStatusResponse"];
 export type EmailVerificationStatus =
@@ -1049,32 +1050,15 @@ export class AuthService {
   /**
    * Register a new user
    */
-  async register(
-    email: string,
-    password: string,
-    username: string | null = null,
-    turnstileToken: string | null = null,
-    origin?: string,
-  ) {
+  async register(payload: UserRegistration, origin?: string) {
     return runWithRequestDeadline(
-      (signal) =>
-        this.registerInternal(
-          email,
-          password,
-          username,
-          turnstileToken,
-          signal,
-          origin,
-        ),
+      (signal) => this.registerInternal(payload, signal, origin),
       30_000,
     );
   }
 
   private async registerInternal(
-    email: string,
-    password: string,
-    username: string | null,
-    turnstileToken: string | null,
+    payload: UserRegistration,
     signal: AbortSignal,
     origin?: string,
   ) {
@@ -1084,12 +1068,7 @@ export class AuthService {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          password,
-          username,
-          turnstile_token: turnstileToken,
-        }),
+        body: JSON.stringify(payload),
         signal,
       },
       origin,

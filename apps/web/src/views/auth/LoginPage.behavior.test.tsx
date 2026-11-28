@@ -14,6 +14,10 @@ import {
 
 const authMocks = vi.hoisted(() => ({
   login: vi.fn(),
+  loginWithProvider: undefined as
+    ((session: unknown) => Promise<void>) | undefined,
+  getSocialSignInOptions: vi.fn(),
+  startBrowserProviderSignIn: vi.fn(),
   register: vi.fn(),
   navigate: vi.fn(),
   updateSetting: vi.fn(),
@@ -40,6 +44,7 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({
     login: authMocks.login,
+    loginWithProvider: authMocks.loginWithProvider,
     restoreRetainedLocalAccess: authMocks.restoreRetainedLocalAccess,
     setUser: authMocks.setUser,
   }),
@@ -51,6 +56,16 @@ vi.mock("../../context/GlobalContext", () => ({
       updateSetting: authMocks.updateSetting,
     },
   }),
+}));
+
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+  getSocialSignInOptions: authMocks.getSocialSignInOptions,
+}));
+
+vi.mock("./browserProviderSignIn", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./browserProviderSignIn")>()),
+  startBrowserProviderSignIn: authMocks.startBrowserProviderSignIn,
 }));
 
 vi.mock("../../api/auth", async (importOriginal) => ({
@@ -86,6 +101,9 @@ describe("LoginPage behavior", () => {
     localStorage.clear();
     delete window.lumoraDesktop;
     authMocks.login.mockReset();
+    authMocks.loginWithProvider = undefined;
+    authMocks.getSocialSignInOptions.mockReset();
+    authMocks.startBrowserProviderSignIn.mockReset();
     authMocks.navigate.mockReset();
     authMocks.updateSetting.mockReset();
     authMocks.beginLoginAccountAttempt.mockReset();
@@ -292,6 +310,17 @@ describe("LoginPage behavior", () => {
         "href",
         `/login?mode=add-account&extension=${handle}`,
       );
+      expect(
+        screen.getByRole("link", { name: "Terms of Use" }),
+      ).toHaveAttribute("href", "https://lumoralingo.com/terms");
+      expect(
+        screen.getByRole("link", { name: "Privacy Policy" }),
+      ).toHaveAttribute("href", "https://lumoralingo.com/privacy");
+      expect(
+        screen.getByText(/By creating an account, you agree/),
+      ).toHaveTextContent(
+        "By creating an account, you agree to our Terms of Use. See our Privacy Policy.",
+      );
       await userEvent.click(
         screen.getByRole("button", { name: /create account/i }),
       );
@@ -300,12 +329,13 @@ describe("LoginPage behavior", () => {
           extensionAuthorizationPath(handle),
         ),
       );
-      expect(authMocks.register).toHaveBeenCalledWith(
-        "new@test.com",
-        "Password123",
-        null,
-        null,
-      );
+      expect(authMocks.register).toHaveBeenCalledWith({
+        email: "new@test.com",
+        password: "Password123",
+        username: null,
+        turnstile_token: null,
+        terms_version: "1.0",
+      });
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "new@test.com",
         backendBaseUrl: new URL(globalThis.location.href).origin,
@@ -316,6 +346,44 @@ describe("LoginPage behavior", () => {
       sessionStorage.clear();
     }
   });
+
+  it.each(["google", "apple"] as const)(
+    "shows the notice before %s signup and binds the displayed version to the attempt",
+    async (provider) => {
+      authMocks.loginWithProvider = vi.fn();
+      authMocks.getSocialSignInOptions.mockResolvedValue({
+        providers: ["google", "apple"],
+        emailRegistrationAllowed: true,
+        providerRegistrationAllowed: true,
+      });
+      render(
+        <MemoryRouter initialEntries={["/login"]}>
+          <ToastProvider>
+            <LoginPage />
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+      const providerButton = await screen.findByRole("button", {
+        name: new RegExp(provider, "i"),
+      });
+      const terms = screen.getByRole("link", { name: "Terms of Use" });
+      expect(terms).toHaveAttribute("href", "https://lumoralingo.com/terms");
+      expect(
+        screen.getByRole("link", { name: "Privacy Policy" }),
+      ).toHaveAttribute("href", "https://lumoralingo.com/privacy");
+      expect(
+        terms.compareDocumentPosition(providerButton) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await userEvent.click(providerButton);
+      expect(authMocks.startBrowserProviderSignIn).toHaveBeenCalledWith(
+        provider,
+        expect.objectContaining({ kind: "login", termsVersion: "1.0" }),
+        expect.any(Function),
+        expect.any(AbortSignal),
+      );
+    },
+  );
 
   it("shows only the longer countdown when signup and security waits overlap", async () => {
     vi.useFakeTimers();

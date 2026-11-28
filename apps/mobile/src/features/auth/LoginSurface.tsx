@@ -81,6 +81,7 @@ export type LoginSurfaceProps = {
   providerPending?: boolean;
   registrationClosed?: boolean;
   showCreateAccount?: boolean;
+  signupNotice?: ReactNode;
 };
 
 type ServerOptionProps = {
@@ -517,6 +518,7 @@ export function LoginSurface({
   providerPending,
   registrationClosed,
   showCreateAccount = true,
+  signupNotice,
 }: LoginSurfaceProps) {
   const { t } = useI18n();
   const { surfaces, colors, colorScheme } = useMobileTheme();
@@ -813,6 +815,7 @@ export function LoginSurface({
                     </Text>
                   )}
                 </Pressable>
+                {signupNotice}
               </View>
             )}
 

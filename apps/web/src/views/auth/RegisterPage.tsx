@@ -6,7 +6,11 @@ import {
   type FormEvent,
 } from "react";
 import { Loader2 } from "lucide-react";
-import { authService, type RegistrationStatus } from "@lumoralingo/api";
+import {
+  authService,
+  SIGNUP_TERMS_VERSION,
+  type RegistrationStatus,
+} from "@lumoralingo/api";
 import { useRetryCountdown } from "@lumoralingo/shared";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { message, type MessageKey } from "@lumoralingo/i18n";
@@ -39,6 +43,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
 import { RegistrationChallenge } from "./RegistrationChallenge";
+import { SignupLegalNotice } from "./SignupLegalNotice";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import {
   extensionContinuation,
@@ -231,12 +236,13 @@ export default function RegisterPage() {
           transaction?.webOrigin ?? (getAuthBaseUrl() || getRuntimeOrigin()),
       });
       activateAccountById(loginAttempt.accountId);
-      await register(
-        formData.email,
-        formData.password,
-        formData.username || null,
-        turnstileToken,
-      );
+      await register({
+        email: formData.email,
+        password: formData.password,
+        username: formData.username || null,
+        turnstile_token: turnstileToken,
+        terms_version: SIGNUP_TERMS_VERSION,
+      });
       // Auto login after registration
       await login(formData.email, formData.password);
       navigate(continuation?.path ?? "/nav");
@@ -409,6 +415,7 @@ export default function RegisterPage() {
               {t("auth:verification.wait", { seconds: retry.retrySeconds })}
             </p>
           ) : null}
+          <SignupLegalNotice />
           <button
             type="submit"
             aria-busy={loading}

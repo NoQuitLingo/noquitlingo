@@ -17,6 +17,7 @@ class SocialLoginAttempt(Base):
     channel: Mapped[str] = mapped_column(String(7))
     nonce: Mapped[str] = mapped_column(String(43))
     challenge: Mapped[str] = mapped_column(String(64))
+    terms_version: Mapped[str | None] = mapped_column(String(32))
     expires_at: Mapped[datetime] = mapped_column(AppDateTime, index=True)
     # With a recorded receipt, an empty envelope means cancel; null means an upstream error.
     callback_code: Mapped[str | None] = mapped_column(Text)

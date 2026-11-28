@@ -12,6 +12,7 @@ import { useState, useEffect, useRef } from "react";
 import {
   AuthSessionExpiredError,
   authService,
+  SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
 } from "@lumoralingo/api";
 import { useNavigation, useRouter } from "expo-router";
@@ -40,6 +41,7 @@ import {
 } from "../../utils/mobileActionFailure";
 import { startHomeSetup } from "../nav/useHomeSetup";
 import { resolveSignInServer } from "./signInServer";
+import { SignupLegalNotice } from "./SignupLegalNotice";
 
 const INITIAL_STATUS_RETRY_DELAY = 4_000;
 const MAX_STATUS_RETRY_DELAY = 30_000;
@@ -194,10 +196,13 @@ export function RegisterScreen({
       // Register with the checked server before switching the saved account.
       // Automatic sign-in needs its own saved scope to admit protected tabs.
       await authService.register(
-        accountEmail,
-        password,
-        accountUsername || null,
-        turnstileToken,
+        {
+          email: accountEmail,
+          password,
+          username: accountUsername || null,
+          turnstile_token: turnstileToken,
+          terms_version: SIGNUP_TERMS_VERSION,
+        },
         origin,
       );
       if (!isStatusCurrent() || !navigation.isFocused()) return;
@@ -450,7 +455,7 @@ export function RegisterScreen({
                 </Text>
               ) : null}
               <TouchableOpacity
-                className="p-4 rounded-lg mt-6 items-center"
+                className="p-4 rounded-lg mt-4 items-center"
                 style={{
                   backgroundColor:
                     createDisabled && !loading
@@ -482,6 +487,9 @@ export function RegisterScreen({
                   </Text>
                 )}
               </TouchableOpacity>
+              <View className="mt-3">
+                <SignupLegalNotice />
+              </View>
             </View>
           ) : null}
 

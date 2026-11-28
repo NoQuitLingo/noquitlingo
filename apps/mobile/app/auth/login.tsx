@@ -6,6 +6,7 @@ import {
   AuthSessionExpiredError,
   authService,
   getSocialSignInOptions,
+  SIGNUP_TERMS_VERSION,
   type SocialProvider,
   type SocialSignInOptions,
 } from "@lumoralingo/api";
@@ -25,6 +26,7 @@ import {
 } from "../../src/components/ui/nativeNotice";
 import { LoginSurface } from "../../src/features/auth/LoginSurface";
 import { ProviderSignInButtons } from "../../src/features/auth/ProviderSignInButtons";
+import { SignupLegalNotice } from "../../src/features/auth/SignupLegalNotice";
 import {
   mobileSocialChannel,
   signInWithMobileProvider,
@@ -218,6 +220,8 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     : (signInOptions?.providers ?? []);
   const providerSignInOnly =
     signInOptions?.providerRegistrationAllowed === false;
+  const providerMayCreateAccount =
+    !isReauthenticationMode && !providerSignInOnly && providers.length > 0;
   const registrationClosed =
     signInOptions?.emailRegistrationAllowed === false && providerSignInOnly;
 
@@ -307,7 +311,12 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         discoveryOrigin,
         provider,
         controller.signal,
-        reauthenticationUser?.id,
+        {
+          expectedUserId: reauthenticationUser?.id,
+          termsVersion: providerMayCreateAccount
+            ? SIGNUP_TERMS_VERSION
+            : undefined,
+        },
       );
       if (
         !session ||
@@ -488,6 +497,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       providerPending={pendingProvider !== null}
       registrationClosed={registrationClosed}
       showCreateAccount={signInOptions?.emailRegistrationAllowed === true}
+      signupNotice={providerMayCreateAccount ? <SignupLegalNotice /> : null}
       providerButtons={
         providers.length ? (
           <ProviderSignInButtons

@@ -18,6 +18,7 @@ class UserRegister(BaseModel):
 
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
+    terms_version: str = Field(min_length=1, max_length=32)
     username: Optional[str] = Field(None, min_length=3, max_length=50)
     turnstile_token: str | None = Field(default=None, max_length=2048, repr=False)
 
@@ -174,6 +175,7 @@ class SocialLoginStart(BaseModel):
     provider: SocialProvider
     channel: SocialChannel
     challenge: str = Field(pattern=r"^[a-f0-9]{64}$", repr=False)
+    terms_version: str | None = Field(default=None, min_length=1, max_length=32)
     model_config = {"extra": "forbid"}
 
 

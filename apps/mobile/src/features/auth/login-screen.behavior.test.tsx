@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "@lumoralingo/api";
+import { ApiError, type SocialProvider } from "@lumoralingo/api";
+import { Pressable, Text } from "react-native";
 import { useSettingsStore } from "@lumoralingo/store";
 
 import {
@@ -25,6 +26,7 @@ const loginMocks = vi.hoisted(() => ({
   replace: vi.fn(),
   searchParams: {} as Record<string, string>,
   socialChannel: null as "ios" | null,
+  signInWithMobileProvider: vi.fn(),
   fetch: vi.fn(),
   refreshUser: vi.fn(),
   activateMobileAccountById: vi.fn(),
@@ -88,12 +90,29 @@ vi.mock("expo-status-bar", () => ({
 }));
 
 vi.mock("./ProviderSignInButtons", () => ({
-  ProviderSignInButtons: () => null,
+  ProviderSignInButtons: ({
+    providers,
+    onPress,
+  }: {
+    providers: SocialProvider[];
+    onPress: (provider: SocialProvider) => void;
+  }) =>
+    providers.map((provider) => (
+      <Pressable
+        key={provider}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={provider}
+        onPress={() => onPress(provider)}
+      >
+        <Text>{provider}</Text>
+      </Pressable>
+    )),
 }));
 
 vi.mock("./mobileProviderSignIn", () => ({
   mobileSocialChannel: () => loginMocks.socialChannel,
-  signInWithMobileProvider: vi.fn(),
+  signInWithMobileProvider: loginMocks.signInWithMobileProvider,
   supportsMobileProvider: async () => true,
 }));
 
@@ -179,6 +198,7 @@ describe("LoginScreen behavior", () => {
     loginMocks.syncMobilePreferencesOnce.mockReset();
     loginMocks.searchParams = {};
     loginMocks.socialChannel = null;
+    loginMocks.signInWithMobileProvider.mockReset().mockResolvedValue(null);
     loginMocks.fetch.mockReset().mockRejectedValue(new Error("offline"));
     vi.stubGlobal("fetch", loginMocks.fetch);
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
@@ -222,6 +242,7 @@ describe("LoginScreen behavior", () => {
     ).toBeTruthy();
     expect(screen.queryByText("Create account")).toBeNull();
     expect(screen.getByTestId("login-submit-button")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
 
     await act(() => {
       useSettingsStore.setState({
@@ -239,6 +260,41 @@ describe("LoginScreen behavior", () => {
       "https://self-hosted.example.com/api/auth/registration-status",
     ]);
   });
+
+  it.each(["google", "apple"] as const)(
+    "shows the legal notice before allowing %s signup",
+    async (provider) => {
+      loginMocks.socialChannel = "ios";
+      useSettingsStore.setState({
+        backendBaseUrl: "https://self-hosted.example.com",
+        backendOverrideEnabled: true,
+      });
+      loginMocks.fetch.mockResolvedValueOnce(
+        Response.json({
+          providers: [provider],
+          email_registration_allowed: true,
+          provider_registration_allowed: true,
+        }),
+      );
+      renderWithProviders(<LoginScreen />);
+      const providerButton = await screen.findByRole("button", {
+        name: provider,
+      });
+      expect(
+        screen.getByText(/By creating an account, you agree/),
+      ).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Terms of Use" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeTruthy();
+      await act(async () => fireEvent.press(providerButton));
+      expect(loginMocks.signInWithMobileProvider).toHaveBeenCalledWith(
+        "https://self-hosted.example.com",
+        provider,
+        expect.any(AbortSignal),
+        expect.objectContaining({ termsVersion: "1.0" }),
+      );
+      expect(loginMocks.beginMobileLoginAccountAttempt).not.toHaveBeenCalled();
+    },
+  );
 
   it("renders the compact login shell and copy", () => {
     renderWithProviders(<LoginScreen />);
