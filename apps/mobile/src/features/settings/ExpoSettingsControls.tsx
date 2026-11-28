@@ -6,6 +6,7 @@ import {
   ExposedDropdownMenuBox,
   Host as ComposeHost,
   Switch as ComposeSwitch,
+  type SwitchColors as ComposeSwitchColors,
   Text as ComposeText,
   TextField as ComposeTextField,
   useNativeState,
@@ -187,12 +188,21 @@ const nativeControlValuesByTheme = createThemedValues(({ colors }) => {
       disabledTextColor: colors.text.disabled,
     },
     settingsTintModifiers: [tint(settingsActiveColor)],
+    // Unspecified Compose colors fall back to the device's Material palette.
     settingsSwitchColors: {
       checkedThumbColor: settingsActiveForegroundColor,
       checkedTrackColor: settingsActiveColor,
-      uncheckedThumbColor: colors.surface.raised,
-      uncheckedTrackColor: colors.border.subtle,
-    },
+      checkedBorderColor: colors.action.primaryBorder,
+      uncheckedThumbColor: colors.text.muted,
+      uncheckedTrackColor: colors.surface.subtle,
+      uncheckedBorderColor: colors.border.strong,
+      disabledCheckedThumbColor: colors.surface.raised,
+      disabledCheckedTrackColor: colors.text.disabled,
+      disabledCheckedBorderColor: colors.text.disabled,
+      disabledUncheckedThumbColor: colors.text.disabled,
+      disabledUncheckedTrackColor: colors.surface.subtle,
+      disabledUncheckedBorderColor: colors.border.subtle,
+    } satisfies ComposeSwitchColors,
     settingsCheckboxColors: {
       checkedColor: settingsActiveColor,
       checkmarkColor: settingsActiveForegroundColor,
@@ -427,7 +437,7 @@ export function ExpoSettingsSwitch({
   );
   if (Platform.OS === "android") {
     return (
-      <Host matchContents style={switchHostStyle}>
+      <Host colorScheme={colorScheme} matchContents style={switchHostStyle}>
         <ComposeSwitch
           colors={settingsSwitchColors}
           enabled={!disabled}

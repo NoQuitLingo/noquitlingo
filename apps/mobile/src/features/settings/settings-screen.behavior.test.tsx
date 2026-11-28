@@ -47,6 +47,8 @@ import {
   ExpoSettingsSwitch,
 } from "./ExpoSettingsControls";
 import { colorTokensByTheme } from "../../styles/tokens";
+import { getMobileTheme } from "../../theme/mobileTheme";
+import { MobileThemeContext } from "../../theme/mobileThemeContext";
 import { getDocumentAsync } from "expo-document-picker";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 
@@ -3339,50 +3341,63 @@ describe("SettingsScreen saved accounts", () => {
     );
   });
 
-  it("preserves labels and neutral active colors for android settings native controls", () => {
-    const originalPlatform = Platform.OS;
-    Object.defineProperty(Platform, "OS", {
-      configurable: true,
-      value: "android",
-    });
-
-    try {
-      render(
-        <>
-          <ExpoSettingsSwitch
-            label="Share usage analytics"
-            value={true}
-            onValueChange={vi.fn()}
-          />
-          <ExpoSettingsCheckbox value={true} onValueChange={vi.fn()} />
-        </>,
-      );
-
-      expect(
-        expoUiMockState.composeSwitchProps.at(-1)?.modifiers,
-      ).toContainEqual({
-        type: "semantics",
-        value: { contentDescription: "Share usage analytics" },
-      });
-      expect(expoUiMockState.composeSwitchProps.at(-1)?.colors).toEqual(
-        expect.objectContaining({
-          checkedTrackColor: colorTokensByTheme.light.action.primaryBg,
-          checkedThumbColor: colorTokensByTheme.light.action.primaryFg,
-        }),
-      );
-      expect(expoUiMockState.composeCheckboxProps.at(-1)?.colors).toEqual(
-        expect.objectContaining({
-          checkedColor: colorTokensByTheme.light.action.primaryBg,
-          checkmarkColor: colorTokensByTheme.light.action.primaryFg,
-        }),
-      );
-    } finally {
+  it.each(["light", "dark"] as const)(
+    "preserves labels and uses the %s palette for Android settings native controls",
+    (theme) => {
+      const originalPlatform = Platform.OS;
+      const colors = colorTokensByTheme[theme];
       Object.defineProperty(Platform, "OS", {
         configurable: true,
-        value: originalPlatform,
+        value: "android",
       });
-    }
-  });
+
+      try {
+        render(
+          <MobileThemeContext.Provider value={getMobileTheme(theme)}>
+            <ExpoSettingsSwitch
+              label="Share usage analytics"
+              value={true}
+              onValueChange={vi.fn()}
+            />
+            <ExpoSettingsCheckbox value={true} onValueChange={vi.fn()} />
+          </MobileThemeContext.Provider>,
+        );
+
+        const switchProps = expoUiMockState.composeSwitchProps.at(-1);
+        expect(switchProps?.modifiers).toContainEqual({
+          type: "semantics",
+          value: { contentDescription: "Share usage analytics" },
+        });
+        expect(switchProps?.colors).toEqual(
+          expect.objectContaining({
+            checkedTrackColor: colors.action.primaryBg,
+            checkedThumbColor: colors.action.primaryFg,
+            checkedBorderColor: colors.action.primaryBorder,
+            uncheckedTrackColor: colors.surface.subtle,
+            uncheckedThumbColor: colors.text.muted,
+            uncheckedBorderColor: colors.border.strong,
+            disabledCheckedTrackColor: colors.text.disabled,
+            disabledCheckedThumbColor: colors.surface.raised,
+            disabledCheckedBorderColor: colors.text.disabled,
+            disabledUncheckedTrackColor: colors.surface.subtle,
+            disabledUncheckedThumbColor: colors.text.disabled,
+            disabledUncheckedBorderColor: colors.border.subtle,
+          }),
+        );
+        expect(expoUiMockState.composeCheckboxProps.at(-1)?.colors).toEqual(
+          expect.objectContaining({
+            checkedColor: colors.action.primaryBg,
+            checkmarkColor: colors.action.primaryFg,
+          }),
+        );
+      } finally {
+        Object.defineProperty(Platform, "OS", {
+          configurable: true,
+          value: originalPlatform,
+        });
+      }
+    },
+  );
 
   it("does not remount picker rows when toggling a switch", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({

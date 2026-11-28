@@ -10,7 +10,10 @@ import {
   SurfaceCard,
 } from "../../components/ui";
 import { useMobileTheme } from "../../theme";
-import { SettingsActionButton } from "../../features/settings/ExpoSettingsControls";
+import {
+  ExpoSettingsSwitch,
+  SettingsActionButton,
+} from "../../features/settings/ExpoSettingsControls";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 
 const meta = {
@@ -126,6 +129,57 @@ function ControlsGallery() {
     </View>
   );
 }
+
+function SwitchGallery() {
+  const { themeId } = useMobileTheme();
+  const [on, setOn] = useState(true);
+  const [off, setOff] = useState(false);
+  const switches = [
+    { label: "Enabled on", value: on, onValueChange: setOn },
+    { label: "Enabled off", value: off, onValueChange: setOff },
+    { label: "Disabled on", value: true, onValueChange: noop, disabled: true },
+    {
+      label: "Disabled off",
+      value: false,
+      onValueChange: noop,
+      disabled: true,
+    },
+  ];
+
+  return (
+    <SurfaceCard className="gap-3">
+      <Text className="text-text-primary text-base font-semibold">
+        {themeId === "dark" ? "Dark" : "Light"} theme · Native switches
+      </Text>
+      {switches.map(({ label, ...props }) => (
+        <View
+          key={label}
+          className="flex-row items-center justify-between gap-3"
+        >
+          <Text className="text-text-primary">{label}</Text>
+          <ExpoSettingsSwitch label={label} {...props} />
+        </View>
+      ))}
+      <SettingsActionButton
+        label="Reset switches"
+        onPress={() => {
+          setOn(true);
+          setOff(false);
+        }}
+      />
+    </SurfaceCard>
+  );
+}
+
+export const SwitchesLight = {
+  parameters: { theme: "light" },
+  render: () => <SwitchGallery />,
+};
+
+export const SwitchesDark = {
+  parameters: { theme: "dark" },
+  render: () => <SwitchGallery />,
+};
 
 export const ControlsLight = {
   parameters: { theme: "light" },
