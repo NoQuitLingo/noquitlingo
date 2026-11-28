@@ -5,6 +5,14 @@ import { I18nProvider } from "@lumoralingo/i18n/react";
 
 const mockFetchExplanation = jest.fn();
 
+jest.mock("../features/ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: true,
+    canUse: () => true,
+    confirm: async () => true,
+  }),
+}));
+
 jest.mock("@lumoralingo/shared", () => ({
   useSentenceExplainer: () => ({
     currentStage: 1,

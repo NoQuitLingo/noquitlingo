@@ -27,7 +27,7 @@
     "phrase": {
       "title": "Expliquer une expression",
       "summary": "Comprenez une expression que vous ne connaissez pas.",
-      "disclosure": "Nous envoyons le texte sélectionné, son contexte et votre conversation à {{recipients}} pour expliquer les expressions et répondre à vos questions. Une question sur un extrait partage aussi sa transcription, sa plage temporelle et le titre de l’épisode."
+      "disclosure": "Nous envoyons le texte sélectionné, son contexte et votre conversation à {{recipients}} pour expliquer les expressions et répondre à vos questions. Une question sur un extrait partage aussi sa transcription, sa plage temporelle et le titre de l’épisode. Nous envoyons aussi du texte pour simplifier des phrases et détecter automatiquement des expressions."
     },
     "library": {
       "title": "Organiser votre bibliothèque",
@@ -42,7 +42,12 @@
     "dictation": {
       "title": "Dictée",
       "summary": "Posez une question au dictionnaire à voix haute plutôt que de l’écrire.",
-      "disclosure": "Nous utilisons le son du micro pour convertir votre voix en texte. Sur iPhone, Apple peut traiter ce son en ligne. Sur Android, LumoraLingo l’envoie à Alibaba Cloud."
+      "disclosure": "La dictée utilise ton microphone. Selon ton appareil, {{recipients}} peut traiter ton audio pour le convertir en texte."
+    },
+    "live_cc": {
+      "title": "Sous-titres en direct",
+      "summary": "Lis les sous-titres pendant l’écoute d’un podcast.",
+      "disclosure": "Lorsque les sous-titres en direct sont activés, nous envoyons l’audio du podcast en cours de lecture à {{recipients}} pour créer les sous-titres. Nous n’utilisons pas ton microphone."
     }
   },
   "about": {

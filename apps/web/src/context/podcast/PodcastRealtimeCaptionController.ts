@@ -27,6 +27,7 @@ interface RealtimeAudioGraph {
 
 interface PodcastRealtimeCaptionControllerOptions {
   audio: HTMLAudioElement;
+  canUse?: () => boolean;
   createCaptionClient?: CreateCaptionClient;
   createAudioGraph?: (audio: HTMLAudioElement) => Promise<RealtimeAudioGraph>;
   onStatus: (status: LiveCaptionStatus) => void;
@@ -261,7 +262,8 @@ export class PodcastRealtimeCaptionController {
       ...options,
       createCaptionClient:
         options.createCaptionClient ??
-        ((callbacks) => new RealtimeCaptionClient(callbacks)),
+        ((callbacks) =>
+          new RealtimeCaptionClient(callbacks, { canUse: options.canUse })),
       createAudioGraph: options.createAudioGraph ?? createDefaultAudioGraph,
     };
   }
@@ -280,7 +282,7 @@ export class PodcastRealtimeCaptionController {
   }
 
   resume(): void {
-    if (!this.audioGraph) return;
+    if (!this.audioGraph || this.options.canUse?.() === false) return;
     this.paused = false;
     this.options.onStatus("listening");
   }
@@ -289,7 +291,10 @@ export class PodcastRealtimeCaptionController {
     this.options.onStatus("stopping");
     this.audioGraph?.setAudioChunkHandler(null);
     const client = this.captionClient;
-    if (client?.connectionState === "ready") {
+    if (
+      client?.connectionState === "ready" &&
+      this.options.canUse?.() !== false
+    ) {
       try {
         await client.finishInput();
       } catch {
@@ -303,18 +308,17 @@ export class PodcastRealtimeCaptionController {
     this.disposed = true;
     this.audioGraph?.setAudioChunkHandler(null);
 
-    const audioGraph = this.audioGraph;
-    this.audioGraph = null;
-    if (audioGraph) {
-      await audioGraph.cleanup();
-    }
-
     const client = this.captionClient;
     this.captionClient = null;
     client?.disconnect();
+
+    const audioGraph = this.audioGraph;
+    this.audioGraph = null;
+    await audioGraph?.cleanup();
   }
 
   private async startInternal(): Promise<void> {
+    if (this.options.canUse?.() === false) return;
     this.disposed = false;
     this.paused = false;
     this.transcript.reset();
@@ -377,12 +381,21 @@ export class PodcastRealtimeCaptionController {
 
     try {
       await client.connect("continuous");
-      if (this.disposed || this.captionClient !== client) return;
+      if (
+        this.disposed ||
+        this.captionClient !== client ||
+        this.options.canUse?.() === false
+      )
+        return;
 
       const audioGraph = await this.options.createAudioGraph(
         this.options.audio,
       );
-      if (this.disposed || this.captionClient !== client) {
+      if (
+        this.disposed ||
+        this.captionClient !== client ||
+        this.options.canUse?.() === false
+      ) {
         await audioGraph.cleanup();
         return;
       }
@@ -400,7 +413,11 @@ export class PodcastRealtimeCaptionController {
 
   private handleAudioChunk(chunk: Float32Array, sampleRate: number): void {
     const client = this.captionClient;
-    if (this.paused || client?.connectionState !== "ready") {
+    if (
+      this.paused ||
+      this.options.canUse?.() === false ||
+      client?.connectionState !== "ready"
+    ) {
       return;
     }
 

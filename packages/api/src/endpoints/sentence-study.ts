@@ -168,17 +168,18 @@ export const sentenceStudyApi = {
   // Detect collocations for multiple sentences at once (batch)
   async detectCollocationsBatch(
     sentences: string[],
-    options?: CollocationRequestOptions,
+    options?: CollocationRequestOptions & { cacheOnly?: boolean },
   ): Promise<CollocationBatchResponse> {
     const data = {
       sentences,
       allow_partial_results: true,
+      ...(options?.cacheOnly && { cache_only: true }),
     };
     if (options) {
       return await apiPost(
         "/api/sentence-study/detect-collocations-batch",
         data,
-        options,
+        { signal: options.signal },
       );
     }
     return await apiPost("/api/sentence-study/detect-collocations-batch", data);

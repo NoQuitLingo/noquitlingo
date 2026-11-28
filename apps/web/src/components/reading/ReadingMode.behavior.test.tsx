@@ -27,6 +27,14 @@ const cacheFixture = vi.hoisted(() => ({
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
 }));
+vi.mock("../../hooks/useAiPermissions", () => {
+  const disabled = {
+    allowed: false,
+    canUse: () => false,
+    confirm: async () => false,
+  };
+  return { useAiFeaturePermission: () => disabled };
+});
 
 function createDeferred<T>() {
   let resolve: (value: T) => void = () => undefined;

@@ -1,3 +1,4 @@
+import type { AiFeaturePermission } from "./useAiPermissions";
 import {
   useCallback,
   useEffect,
@@ -169,6 +170,7 @@ type SentenceHelpOptions = SentenceHelpSelection & {
   learningLanguage: string;
   explanationLocale: ExplanationLocale;
   explanationClient: SentenceHelpExplanationClient;
+  generationPermission?: AiFeaturePermission;
   followUpClient?: ContextualLookupStreamClient;
 };
 
@@ -179,6 +181,7 @@ export function useSentenceHelp({
   learningLanguage,
   explanationLocale,
   explanationClient,
+  generationPermission,
   followUpClient,
   beforeReveal,
   isCurrent,
@@ -229,12 +232,15 @@ export function useSentenceHelp({
   const [unclearError, setUnclearError] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const stream = useRef<(() => void) | null>(null);
+  const generating = useRef(false);
+  const canGenerate = generationPermission?.canUse;
   const generation = useRef(0);
   const gateBusy = useRef(false);
   const cancelExplanation = useCallback(() => {
     generation.current++;
     stream.current?.();
     stream.current = null;
+    generating.current = false;
     gateBusy.current = false;
     setGating(false);
     setLoading(false);
@@ -250,6 +256,10 @@ export function useSentenceHelp({
     setError(null);
     return cancelExplanation;
   }, [identity, cancelExplanation]);
+  useLayoutEffect(() => {
+    if (generationPermission?.allowed === false && generating.current)
+      cancelExplanation();
+  }, [generationPermission?.allowed, cancelExplanation]);
   const admit = useCallback(async () => {
     if (!target || gateBusy.current || !selectionIsCurrent()) return false;
     if (sceneKind === "review" && target.text.length > 1200) {
@@ -333,6 +343,7 @@ export function useSentenceHelp({
     async (requested: SentenceHelpMode) => {
       if (!target || gateBusy.current || !selectionIsCurrent()) return false;
       cancelExplanation();
+      const allowedAtStart = canGenerate?.() ?? true;
       const epoch = generation.current;
       const guard = authService.captureLocalAdmissionGuard();
       const selectionCurrent = () =>
@@ -403,17 +414,24 @@ export function useSentenceHelp({
           return false;
         }
       }
+      const cacheOnly = !allowedAtStart || canGenerate?.() === false;
+      generating.current = !cacheOnly;
       let text = "",
         failed = false;
       const fail = (failure: unknown) => {
         if (!current()) return;
         failed = true;
+        generating.current = false;
         setError(failure);
         setLoading(false);
       };
       try {
         stream.current = releaseAfterExposure(
-          (handlers) => explanationClient.streamTurn(payload, handlers),
+          (handlers) =>
+            explanationClient.streamTurn(
+              { ...payload, ...(cacheOnly && { cache_only: true }) },
+              handlers,
+            ),
           {
             onEvent(event) {
               if (!current()) return;
@@ -426,6 +444,7 @@ export function useSentenceHelp({
                   fail(new Error("review_help_empty"));
                   return;
                 }
+                generating.current = false;
                 setLoading(false);
                 void saved?.save(text, responseId).catch(() => undefined);
               }
@@ -444,6 +463,7 @@ export function useSentenceHelp({
     [
       admit,
       cancelExplanation,
+      canGenerate,
       target,
       identity,
       selectionIsCurrent,

@@ -53,6 +53,7 @@ import {
   type LookupSelectionActivityState,
 } from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import {
   COLLOCATION_SEGMENT_VISIBILITY_RADIUS,
@@ -392,9 +393,10 @@ export default function UnifiedPlayerView() {
   const [audiobookProgressRecord, setAudiobookProgressRecord] =
     useState<LocalAudiobookProgressRecord | null>(null);
 
-  // Collocation loader for phrase highlighting
+  const phrasePermission = useAiFeaturePermission("phrase");
   const { getCollocations, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
+      generationPermission: phrasePermission,
       prefetchAhead: 5,
       publishLoading: false,
     });

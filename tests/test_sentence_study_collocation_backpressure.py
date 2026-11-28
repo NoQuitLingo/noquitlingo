@@ -350,7 +350,8 @@ async def test_provider_failure_is_not_persisted_as_empty_result() -> None:
 async def test_batch_overload_returns_whole_batch_429_with_retry_after(
     monkeypatch,
 ) -> None:
-    async def detect(sentence: str, _session_factory=None):
+    async def detect(sentence: str, _session_factory=None, *, cache_only=False):
+        assert not cache_only
         if sentence == "busy":
             raise CollocationOverloadedError(
                 reason="queue_full",

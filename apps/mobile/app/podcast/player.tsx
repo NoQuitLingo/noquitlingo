@@ -16,6 +16,7 @@ import { useAnimatedRef, useAnimatedStyle } from "react-native-reanimated";
 import type { PlayerBarHandoff } from "../../src/components/ui/useMiniPlayerMotion";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import { useAiFeaturePermission } from "../../src/features/ai-consent/useAiPermissions";
 import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 import {
   useFocusEffect,
@@ -23,7 +24,7 @@ import {
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   authService,
   podcastApi,
@@ -43,6 +44,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -358,6 +360,12 @@ function PodcastPlayerScreen() {
   );
   const isInvalidEpisodeId = !Number.isFinite(parsedEpisodeId);
   const id = isInvalidEpisodeId ? 0 : parsedEpisodeId;
+  const {
+    allowed: liveCCAllowed,
+    canUse: canUseLiveCC,
+    confirm: confirmLiveCC,
+  } = useAiFeaturePermission("live_cc", !isInvalidEpisodeId);
+  const queryClient = useQueryClient();
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isFocused = useIsFocused();
   const observeEpisode = isFocused || currentEpisode?.id === id;
@@ -964,6 +972,37 @@ function PodcastPlayerScreen() {
     [id],
   );
 
+  useLayoutEffect(() => {
+    const retireCaptions = () => {
+      // A timing restart can be awaiting disposal with no current controller.
+      cancelPendingLiveCaptionReanchor();
+      const controller = liveCaptionControllerRef.current;
+      if (!controller && !liveCaptionsOpen) return;
+      liveCaptionControllerRef.current = null;
+      liveCaptionControllerGenerationRef.current += 1;
+      collapseAdjustmentControl();
+      liveCaptionDispatch({ type: "clear" });
+      void controller?.dispose();
+    };
+
+    let granted = canUseLiveCC();
+    if (!granted) retireCaptions();
+    // Cancel on the cache transition itself: React can batch off → on into one render.
+    return queryClient.getQueryCache().subscribe(() => {
+      const next = canUseLiveCC();
+      const withdrew = granted && !next;
+      granted = next;
+      if (withdrew) retireCaptions();
+    });
+  }, [
+    cancelPendingLiveCaptionReanchor,
+    canUseLiveCC,
+    collapseAdjustmentControl,
+    liveCaptionsOpen,
+    liveCCAllowed,
+    queryClient,
+  ]);
+
   const stopMobileLiveCaptions = useCallback(async () => {
     const controller = liveCaptionControllerRef.current;
     liveCaptionControllerGenerationRef.current += 1;
@@ -976,6 +1015,7 @@ function PodcastPlayerScreen() {
 
   const startMobileLiveCaptions = useCallback(
     async (lookaheadSeconds?: number) => {
+      if (!canUseLiveCC() || !isActivePlayerRequest(id)) return;
       const effectiveLookaheadSeconds = normalizeCaptionLookahead(
         lookaheadSeconds ?? captionLookaheadSeconds,
       );
@@ -990,6 +1030,7 @@ function PodcastPlayerScreen() {
 
       controller = new MobileLiveCaptionController({
         canStartLiveCaptions,
+        canUse: canUseLiveCC,
         isPlaybackActive: () => {
           const state = usePodcastStore.getState();
           return state.isPlaying && selectCurrentEpisode(state)?.id === id;
@@ -1088,6 +1129,7 @@ function PodcastPlayerScreen() {
       id,
       isActivePlayerRequest,
       canStartLiveCaptions,
+      canUseLiveCC,
       liveCaptionUnavailableMessage,
       liveCaptionAudioUri,
       captionLookaheadSeconds,
@@ -1162,6 +1204,22 @@ function PodcastPlayerScreen() {
       return;
     }
 
+    const current = authService.captureRuntimeGuard();
+    const generation = ++liveCaptionControllerGenerationRef.current;
+    const permitted = canUseLiveCC() && (await confirmLiveCC());
+    if (
+      !current() ||
+      !isActivePlayerRequest(id) ||
+      generation !== liveCaptionControllerGenerationRef.current
+    )
+      return;
+    if (!permitted || !canUseLiveCC()) {
+      showNativeNotice({
+        message: describeMessage("settings:aiConsent.permissionRequired"),
+        dedupeKey: "live-cc-permission",
+      });
+      return;
+    }
     cancelPendingLiveCaptionReanchor();
     expandAdjustmentControl("caption-offset");
     await startMobileLiveCaptions();
@@ -1171,6 +1229,10 @@ function PodcastPlayerScreen() {
     collapseAdjustmentControl,
     expandAdjustmentControl,
     canStartLiveCaptions,
+    canUseLiveCC,
+    confirmLiveCC,
+    id,
+    isActivePlayerRequest,
     liveCaptionUnavailableMessage,
     liveCaptionsOpen,
     startMobileLiveCaptions,

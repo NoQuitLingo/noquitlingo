@@ -107,12 +107,13 @@ export function AiConsentOptions({
   };
   const footerInset = { paddingBottom: Math.max(insets.bottom, 16) };
   const finish = "finish" in navigation ? navigation.finish : undefined;
-  // The iPhone welcome step covers server features, not the separate
-  // dictation permission that existing users can still manage in Settings.
-  const visibleOptions =
-    finish && Platform.OS === "ios"
-      ? options.filter((option) => option.id !== "dictation")
-      : options;
+  // Live CC is a Settings choice, not another item in the welcome flow.
+  const visibleOptions = finish
+    ? options.filter(
+        ({ id }) =>
+          id !== "live_cc" && (Platform.OS !== "ios" || id !== "dictation"),
+      )
+    : options;
   const madeChoice =
     "madeChoice" in navigation &&
     (navigation.madeChoice || visibleOptions.some((option) => option.enabled));
@@ -295,15 +296,24 @@ function FeatureRow({
   return (
     <View style={style.feature} testID={`ai-consent-${id}`}>
       <View style={style.featureLine}>
-        <StyledPressable
-          accessibilityRole="button"
-          accessibilityLabel={t("settings:aiConsent.open", { title })}
-          accessibilityHint={summary}
-          onPress={onPreview}
-          style={({ pressed }) => [style.openPreview, pressed && style.pressed]}
-        >
-          <Text style={style.featureTitle}>{title}</Text>
-        </StyledPressable>
+        {id === "live_cc" ? (
+          <View style={style.openPreview}>
+            <Text style={style.featureTitle}>{title}</Text>
+          </View>
+        ) : (
+          <StyledPressable
+            accessibilityRole="button"
+            accessibilityLabel={t("settings:aiConsent.open", { title })}
+            accessibilityHint={summary}
+            onPress={onPreview}
+            style={({ pressed }) => [
+              style.openPreview,
+              pressed && style.pressed,
+            ]}
+          >
+            <Text style={style.featureTitle}>{title}</Text>
+          </StyledPressable>
+        )}
         <StyledPressable
           accessibilityLabel={t("settings:aiConsent.sharingFor", { title })}
           accessibilityRole="button"

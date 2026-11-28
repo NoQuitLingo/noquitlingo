@@ -4,9 +4,8 @@ import asyncio
 import json
 import uuid
 from contextlib import suppress
+from collections.abc import Awaitable, Callable
 from typing import Any
-
-from websockets.asyncio.client import connect as connect_websocket
 
 from app.realtime_asr_config import FUN_ASR_REALTIME_WS_URL as FUN_ASR_REALTIME_WS_URL
 from app.services.voice.shared.errors import (
@@ -23,6 +22,7 @@ from ..models import (
     CaptionTranscriptSnapshot,
     FunAsrCaptionSettings,
 )
+from ._connection import FixedEndpointConnect
 from ._events import CaptionEventStream
 from .fun_asr_words import project_final_words
 
@@ -65,19 +65,13 @@ def build_finish_task_message(task_id: str) -> str:
     )
 
 
-class _FixedEndpointConnect(connect_websocket):
-    def process_redirect(self, exc: Exception) -> Exception:
-        # Do not follow a redirect outside the admitted Fun-ASR route.
-        return exc
-
-
 class FunAsrRealtimeCaptionAdapter:
     provider_id = "fun_asr"
 
     def __init__(
         self, *, connect=None, include_word_timing=False, consent_bound=False
     ) -> None:
-        self._connect = connect or _FixedEndpointConnect
+        self._connect = connect or FixedEndpointConnect
         self._include_word_timing = include_word_timing
         self._consent_bound = consent_bound
 
@@ -86,7 +80,6 @@ class FunAsrRealtimeCaptionAdapter:
         settings: FunAsrCaptionSettings,
         metadata: ProviderSessionMetadata,
     ) -> "FunAsrRealtimeCaptionSession":
-        del metadata
         if not isinstance(settings, FunAsrCaptionSettings):
             raise ProviderProtocolError("Fun-ASR caption settings were invalid")
         try:
@@ -106,8 +99,11 @@ class FunAsrRealtimeCaptionAdapter:
             settings=settings,
             task_id=task_id,
             include_word_timing=self._include_word_timing,
+            before_buffered_audio_send=metadata.before_buffered_audio_send,
         )
         try:
+            if metadata.before_buffered_audio_send is not None:
+                await metadata.before_buffered_audio_send()
             await session.start()
             if self._consent_bound:
                 # Expose the session only when the caller can recheck consent
@@ -127,7 +123,9 @@ class FunAsrRealtimeCaptionSession:
         settings: FunAsrCaptionSettings,
         task_id: str,
         include_word_timing: bool = False,
+        before_buffered_audio_send: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
+        self._before_buffered_audio_send = before_buffered_audio_send
         self._include_word_timing = include_word_timing
         self._upstream = upstream
         self._settings = settings
@@ -148,14 +146,20 @@ class FunAsrRealtimeCaptionSession:
     async def send_audio(self, pcm16_16khz_mono: bytes) -> None:
         if self._finished:
             return
-        await self.wait_until_started()
+        if not self._task_started.is_set():
+            await self.wait_until_started()
+            if self._before_buffered_audio_send is not None:
+                await self._before_buffered_audio_send()
         await self._upstream.send(pcm16_16khz_mono)
 
     async def finish_input(self) -> None:
         if self._finished:
             return
         self._finished = True
-        await self.wait_until_started()
+        if not self._task_started.is_set():
+            await self.wait_until_started()
+            if self._before_buffered_audio_send is not None:
+                await self._before_buffered_audio_send()
         await self._upstream.send(build_finish_task_message(self._task_id))
 
     def events(self):

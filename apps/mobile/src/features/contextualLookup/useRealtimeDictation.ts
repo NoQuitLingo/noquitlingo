@@ -242,69 +242,72 @@ export function useRealtimeDictation({
   );
   const createClient = useCallback(
     (callbacks: RealtimeCaptionClientCallbacks) =>
-      createLookupDictationClient({
-        ...callbacks,
-        onCompleted: (event) => {
-          outcomeRef.current = "completed";
-          recordDiagnostic("transcript.completed", {
-            dimensions: { completion_reason: event.reason },
-            measurements: {
-              partial_events: partialCountRef.current,
-              final_events: finalCountRef.current,
-            },
-          });
-          callbacks.onCompleted?.(event);
-        },
-        onDisconnect: () => {
-          if (outcomeRef.current === "idle") {
-            outcomeRef.current = "disconnected";
-          }
-          recordDiagnostic("socket.disconnected");
-          callbacks.onDisconnect?.();
-        },
-        onError: (event) => {
-          outcomeRef.current = "error";
-          recordDiagnostic("socket.error", {
-            dimensions: { error_kind: event.code },
-            measurements: { retryable: event.retryable },
-          });
-          callbacks.onError?.(event);
-        },
-        onFinal: (event) => {
-          finalCountRef.current += 1;
-          if (finalCountRef.current === 1) {
-            recordDiagnostic("transcript.first_final", {
-              measurements: { segment_id: event.segment_id },
-            });
-          }
-          callbacks.onFinal?.(event);
-        },
-        onInputEnded: (reason) => {
-          recordDiagnostic("input.ended", {
-            dimensions: { completion_reason: reason },
-          });
-          callbacks.onInputEnded?.(reason);
-        },
-        onPartial: (event) => {
-          partialCountRef.current += 1;
-          if (partialCountRef.current === 1) {
-            recordDiagnostic("transcript.first_partial", {
+      createLookupDictationClient(
+        {
+          ...callbacks,
+          onCompleted: (event) => {
+            outcomeRef.current = "completed";
+            recordDiagnostic("transcript.completed", {
+              dimensions: { completion_reason: event.reason },
               measurements: {
-                revision: event.revision,
-                segment_id: event.segment_id,
+                partial_events: partialCountRef.current,
+                final_events: finalCountRef.current,
               },
             });
-          }
-          callbacks.onPartial?.(event);
+            callbacks.onCompleted?.(event);
+          },
+          onDisconnect: () => {
+            if (outcomeRef.current === "idle") {
+              outcomeRef.current = "disconnected";
+            }
+            recordDiagnostic("socket.disconnected");
+            callbacks.onDisconnect?.();
+          },
+          onError: (event) => {
+            outcomeRef.current = "error";
+            recordDiagnostic("socket.error", {
+              dimensions: { error_kind: event.code },
+              measurements: { retryable: event.retryable },
+            });
+            callbacks.onError?.(event);
+          },
+          onFinal: (event) => {
+            finalCountRef.current += 1;
+            if (finalCountRef.current === 1) {
+              recordDiagnostic("transcript.first_final", {
+                measurements: { segment_id: event.segment_id },
+              });
+            }
+            callbacks.onFinal?.(event);
+          },
+          onInputEnded: (reason) => {
+            recordDiagnostic("input.ended", {
+              dimensions: { completion_reason: reason },
+            });
+            callbacks.onInputEnded?.(reason);
+          },
+          onPartial: (event) => {
+            partialCountRef.current += 1;
+            if (partialCountRef.current === 1) {
+              recordDiagnostic("transcript.first_partial", {
+                measurements: {
+                  revision: event.revision,
+                  segment_id: event.segment_id,
+                },
+              });
+            }
+            callbacks.onPartial?.(event);
+          },
+          onStateChange: (state) => {
+            recordDiagnostic("socket.state", {
+              dimensions: { socket_state: state },
+            });
+            callbacks.onStateChange?.(state);
+          },
         },
-        onStateChange: (state) => {
-          recordDiagnostic("socket.state", {
-            dimensions: { socket_state: state },
-          });
-          callbacks.onStateChange?.(state);
-        },
-      }),
-    [recordDiagnostic],
+        canUse,
+      ),
+    [canUse, recordDiagnostic],
   );
   const viewModel = useRealtimeDictationViewModel({
     capture,
@@ -319,8 +322,8 @@ export function useRealtimeDictation({
   const cancel = viewModel.actions.cancel;
 
   useLayoutEffect(() => {
-    if (disabled) cancel();
-  }, [cancel, disabled]);
+    if (disabled || !allowed) cancel();
+  }, [allowed, cancel, disabled]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener(

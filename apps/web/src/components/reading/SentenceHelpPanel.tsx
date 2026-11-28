@@ -11,6 +11,7 @@ import {
 import { authFetch } from "../../api/auth";
 import WordInspector from "./WordInspector";
 import { useGlobalState } from "../../context/GlobalContext";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 
 const followUpClient = createWebContextualLookupStreamClient();
 const explanationClient = createWebFollowUpStreamClient<
@@ -30,10 +31,15 @@ export function useWebSentenceHelp({ onClose, ...selection }: PanelOptions) {
   const {
     state: { settings },
   } = useGlobalState();
+  const permission = useAiFeaturePermission(
+    "phrase",
+    Boolean(selection.target),
+  );
   const help = useSentenceHelp({
     ...selection,
+    generationPermission: permission,
     explanationClient,
-    followUpClient,
+    followUpClient: permission.allowed ? followUpClient : undefined,
     learningLanguage: settings.learningLanguage,
     explanationLocale: settings.explanationLocale,
   });

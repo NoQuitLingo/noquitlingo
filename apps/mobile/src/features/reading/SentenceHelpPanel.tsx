@@ -26,7 +26,11 @@ export function useMobileSentenceHelp({ onClose, ...selection }: PanelOptions) {
   const explanationLocale = useSettingsStore(
     (s) => s.explanationLocale ?? DEFAULT_EXPLANATION_LOCALE,
   );
-  const { allowed, canUse } = useAiFeaturePermission("phrase");
+  const generationPermission = useAiFeaturePermission(
+    "phrase",
+    Boolean(selection.target),
+  );
+  const { allowed, canUse } = generationPermission;
   const followUpClient = useMemo(
     () =>
       allowed
@@ -36,6 +40,7 @@ export function useMobileSentenceHelp({ onClose, ...selection }: PanelOptions) {
   );
   const help = useSentenceHelp({
     ...selection,
+    generationPermission,
     explanationClient,
     followUpClient,
     learningLanguage,

@@ -18,14 +18,9 @@ class FakeCaptionModule:
     def __init__(self) -> None:
         self.user_ids: list[str] = []
 
-    async def run(self, connection, *, user_id):
+    async def run(self, connection, *, user_id, authorize):
         self.user_ids.append(user_id)
         await connection.send_json({"type": "fake.ready"})
-
-
-class FakeResolver:
-    def resolve(self, user_id, mode):
-        return SimpleNamespace(uses_named_profile=False)
 
 
 @pytest.fixture
@@ -38,7 +33,17 @@ def client(monkeypatch):
     monkeypatch.setattr(
         realtime_caption,
         "realtime_caption_profile_resolver",
-        FakeResolver(),
+        ConfiguredRealtimeCaptionProfileResolver(
+            Settings(
+                _env_file=None,
+                REALTIME_ASR={},
+                REALTIME_CAPTION_PROVIDER="voxtral",
+                REALTIME_CAPTION_ENABLED_PROVIDERS=["voxtral"],
+                REALTIME_CAPTION_DEFAULT_WS_URL="ws://127.0.0.1:8001/v1/realtime",
+                REALTIME_CAPTION_VOXTRAL_MODEL="fixture",
+                REALTIME_CAPTION_USE_PROXY=False,
+            )
+        ),
     )
     monkeypatch.setattr(realtime_caption.settings, "REALTIME_CAPTION_MAX_SECONDS", 60)
 
@@ -74,6 +79,7 @@ def test_shared_capability_offers_a_usable_mode_only_after_exact_hosted_match(
     monkeypatch.setenv("ASR_CAPABILITY_API_KEY", "fixture-only")
     config = Settings(
         _env_file=None,
+        REALTIME_CAPTION_ENABLED_PROVIDERS=[],
         REALTIME_ASR={
             "default_profile": "caption",
             "profiles": {

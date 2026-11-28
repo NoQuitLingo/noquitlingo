@@ -78,6 +78,7 @@ import {
   snapshotLocalResource,
 } from "@lumoralingo/shared/local-data";
 import { useToast } from "../../components/ui/Toast";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
 import {
@@ -298,6 +299,9 @@ const ScopedSentenceStudy = () => {
 
   // Collocations
   const [collocations, setCollocations] = useState<Collocation[]>([]);
+  const collocationSentence = useRef<string | null>(null);
+  const { allowed: phraseAllowed, canUse: canGeneratePhrases } =
+    useAiFeaturePermission("phrase", view === VIEW_STATES.STUDYING);
 
   const {
     state: { settings },
@@ -1127,54 +1131,63 @@ const ScopedSentenceStudy = () => {
   useEffect(() => {
     const currentSentenceText = flatSentences[currentIndex]?.text;
     if (!currentSentenceText || view !== VIEW_STATES.STUDYING) {
+      collocationSentence.current = null;
       setCollocations([]);
       return;
     }
 
     const collocationEpoch = ++collocationEpochRef.current;
+    const controller = new AbortController();
+    if (collocationSentence.current !== currentSentenceText) {
+      collocationSentence.current = currentSentenceText;
+      setCollocations([]);
+    }
 
-    setCollocations([]);
-
-    const fetchCollocations = async () => {
+    const cacheOnly = !phraseAllowed || !canGeneratePhrases();
+    void (async () => {
       try {
         const data = (await sentenceStudyApi.detectCollocations(
           currentSentenceText,
+          { cacheOnly, signal: controller.signal },
         )) as CollocationResponse;
         if (
+          !controller.signal.aborted &&
           !isUnmountedRef.current &&
           collocationEpoch === collocationEpochRef.current
         ) {
           setCollocations(data.collocations || []);
         }
-      } catch (e) {
-        reportWebActionFailure(e, {
-          operation: "sentence_study.collocations.detect",
-          severity: "warning",
-        });
+      } catch (error) {
         if (
-          !isUnmountedRef.current &&
-          collocationEpoch === collocationEpochRef.current
+          !controller.signal.aborted &&
+          !cacheOnly &&
+          (error as { code?: string })?.code !== "ai.consent.required"
         ) {
-          setCollocations([]);
+          reportWebActionFailure(error, {
+            operation: "sentence_study.collocations.detect",
+            severity: "warning",
+          });
         }
       }
-    };
+    })();
 
-    fetchCollocations();
-
-    // Prefetch upcoming
-    const upcoming = flatSentences
-      .slice(currentIndex + 1, currentIndex + 4)
-      .map((s) => s?.text)
-      .filter((text): text is string => Boolean(text));
-    if (upcoming.length > 0) sentenceStudyApi.prefetchCollocations(upcoming);
+    if (!cacheOnly && canGeneratePhrases()) {
+      const upcoming = flatSentences
+        .slice(currentIndex + 1, currentIndex + 4)
+        .map((s) => s?.text)
+        .filter((text): text is string => Boolean(text));
+      if (upcoming.length > 0) {
+        sentenceStudyApi.prefetchCollocations(upcoming, controller.signal);
+      }
+    }
 
     return () => {
+      controller.abort();
       if (collocationEpoch === collocationEpochRef.current) {
         collocationEpochRef.current += 1;
       }
     };
-  }, [currentIndex, view, flatSentences]);
+  }, [currentIndex, view, flatSentences, canGeneratePhrases, phraseAllowed]);
 
   async function startStudying(
     sourceId: string,

@@ -127,6 +127,7 @@ import {
 import type { EpubTocItem } from "@lumoralingo/shared";
 import { selectLatestReadingLookupHistory } from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
@@ -1070,9 +1071,12 @@ const ScopedReadingMode = () => {
     [selectedArticle, selectedSentenceInfo?.sentence_index],
   );
 
-  // Collocation loader for phrase highlighting
+  const phrasePermission = useAiFeaturePermission("phrase");
   const { getCollocations, loadCollocations, prefetchCollocations } =
-    useCollocationLoader({ prefetchAhead: 5 });
+    useCollocationLoader({
+      prefetchAhead: 5,
+      generationPermission: phrasePermission,
+    });
 
   // Dialog & Toast
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(

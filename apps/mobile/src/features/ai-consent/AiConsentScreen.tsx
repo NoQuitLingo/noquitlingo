@@ -26,12 +26,9 @@ export function AiConsentScreen({ consent, ...navigation }: Props) {
       enabled: choice.enabled,
       title: t(`${prefix}.title`),
       summary: t(`${prefix}.summary`),
-      disclosure:
-        choice.feature === "dictation"
-          ? t("settings:aiConsent.dictation.disclosure")
-          : t(`${prefix}.disclosure`, {
-              recipients: formatter.formatList(choice.recipients),
-            }),
+      disclosure: t(`${prefix}.disclosure`, {
+        recipients: formatter.formatList(choice.recipients),
+      }),
     };
   });
   return (

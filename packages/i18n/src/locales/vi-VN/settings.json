@@ -27,7 +27,7 @@
     "phrase": {
       "title": "Giải thích cụm từ",
       "summary": "Hiểu một cách diễn đạt chưa quen thuộc.",
-      "disclosure": "Chúng tôi gửi văn bản bạn chọn, ngữ cảnh và cuộc trò chuyện của bạn đến {{recipients}} để giải thích cụm từ và trả lời câu hỏi. Khi hỏi về một đoạn trích, bản chép lời, khoảng thời gian và tên tập cũng được gửi."
+      "disclosure": "Chúng tôi gửi văn bản bạn chọn, ngữ cảnh và cuộc trò chuyện của bạn đến {{recipients}} để giải thích cụm từ và trả lời câu hỏi. Khi hỏi về một đoạn trích, bản chép lời, khoảng thời gian và tên tập cũng được gửi. Chúng tôi cũng gửi văn bản để đơn giản hóa câu và tự động phát hiện cụm từ."
     },
     "library": {
       "title": "Sắp xếp thư viện",
@@ -42,7 +42,12 @@
     "dictation": {
       "title": "Nhập bằng giọng nói",
       "summary": "Hỏi từ điển bằng giọng nói thay vì gõ.",
-      "disclosure": "Chúng tôi dùng âm thanh từ micrô để chuyển lời nói thành văn bản. Trên iPhone, Apple có thể xử lý âm thanh trực tuyến. Trên Android, LumoraLingo gửi âm thanh đến Alibaba Cloud."
+      "disclosure": "Tính năng nhập bằng giọng nói dùng micrô của bạn. Tùy thiết bị, {{recipients}} có thể xử lý âm thanh để chuyển giọng nói thành văn bản."
+    },
+    "live_cc": {
+      "title": "Phụ đề trực tiếp",
+      "summary": "Đọc phụ đề khi podcast đang phát.",
+      "disclosure": "Khi bật phụ đề trực tiếp, chúng tôi gửi âm thanh podcast đang phát đến {{recipients}} để tạo phụ đề. Chúng tôi không dùng micrô của bạn."
     }
   },
   "about": {

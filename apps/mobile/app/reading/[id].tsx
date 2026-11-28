@@ -65,6 +65,7 @@ import {
   recordMobileReadingLookupActivity,
 } from "../../src/currentActivity/mobileReadingActivity";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
+import { useAiFeaturePermission } from "../../src/features/ai-consent/useAiPermissions";
 import { vocabularyApi } from "@lumoralingo/api";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
@@ -659,6 +660,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   );
   const highlightState = useEffectiveHighlightSets();
   const activeWordbookPhraseSet = highlightState.wordbookPhraseSet;
+  const phrasePermission = useAiFeaturePermission("phrase", !!article);
   const {
     collocationStore,
     loadCollocations,
@@ -666,6 +668,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     diagnostics: collocationLoaderDiagnostics,
   } = useCollocationLoader({
     enabled: !!article,
+    generationPermission: phrasePermission,
     prefetchAhead: 24,
     foregroundDemandPolicy: "serialize",
     publishBatchSize: 5,

@@ -33,7 +33,7 @@ from app.models.orm import (
     SentenceCollocationCache,
 )
 
-from app.services.core.ai_consent import has_bound_consent
+from app.services.core.ai_consent import consent_required, has_bound_consent
 from app.services.core.llm import llm_service
 from app.services.core.observability import (
     ApplicationError,
@@ -1377,6 +1377,8 @@ class SentenceStudyService:
         explanation_locale: ExplanationLocale,
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
+        *,
+        cache_only: bool = False,
     ):
         """Stream workflow-specific sentence assistance with language-safe caching."""
         if workflow not in {"sentence_study", "reading", "review"}:
@@ -1406,6 +1408,9 @@ class SentenceStudyService:
                     "cached": True,
                 }
             )
+            return
+        if cache_only:
+            yield json.dumps(usage_error_event(consent_required()))
             return
 
         # Build context

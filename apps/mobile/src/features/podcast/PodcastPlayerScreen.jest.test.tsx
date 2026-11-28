@@ -429,12 +429,18 @@ function renderPlayer(client = createClient()) {
   return { ...view, client };
 }
 
-const clipChoice = (enabled: boolean) => ({
+const clipChoice = (enabled: boolean, liveCC = true) => ({
   choices: [
     {
       feature: "clip" as const,
       enabled,
       disclosure_version: "clip-v1",
+      recipients: ["Fixture ASR"],
+    },
+    {
+      feature: "live_cc" as const,
+      enabled: liveCC,
+      disclosure_version: "live-cc-v1",
       recipients: ["Fixture ASR"],
     },
   ],
@@ -917,6 +923,45 @@ describe("PodcastPlayerScreen", () => {
     });
   });
 
+  it("requires its own Live CC permission and stops only captioning when it is withdrawn", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    jest.mocked(aiConsentApi.read).mockResolvedValue(clipChoice(true, false));
+    mockPodcastState.currentEpisode = episode;
+    const user = setupUser();
+    const { client } = renderPlayer();
+    const control = await screen.findByRole("button", { name: "Live CC" });
+    await user.press(control);
+    expect(mockCaptionStart).not.toHaveBeenCalled();
+    expect(showNativeNotice).toHaveBeenCalledWith(
+      expect.objectContaining({ dedupeKey: "live-cc-permission" }),
+    );
+
+    jest.mocked(aiConsentApi.read).mockResolvedValue(clipChoice(true));
+    const [permissionQuery] = client.getQueriesData({
+      queryKey: ["ai-permissions"],
+    });
+    await act(async () =>
+      client.setQueryData(permissionQuery[0], clipChoice(true)),
+    );
+    await user.press(screen.getByRole("button", { name: "Live CC" }));
+    expect(
+      await screen.findByRole("button", { name: "Turn off Live CC" }),
+    ).toBeTruthy();
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+
+    await act(async () =>
+      client.setQueryData(permissionQuery[0], clipChoice(true, false)),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Live CC" }),
+    ).not.toBeSelected();
+    expect(mockCaptionStart.mock.calls[0][0].canUse?.()).toBe(false);
+    expect(audioService.pause).not.toHaveBeenCalled();
+    expect(screen.getByTestId("podcast-recent-clip-action")).toBeTruthy();
+  });
+
   it("enables and expands Live CC with a stop icon and no background fill", async () => {
     jest
       .mocked(audioService.isLiveCaptionSamplingAvailable)
@@ -1284,6 +1329,42 @@ describe("PodcastPlayerScreen", () => {
     });
     expect(mockCaptionStart).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Live CC" })).toBeTruthy();
+  });
+
+  it("does not revive a pending timing restart after withdrawing and granting Live CC again", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    const user = setupUser();
+    const { client } = renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    const controller = jest.mocked(MobileLiveCaptionController).mock.results[0]
+      .value;
+    let disposed!: () => void;
+    controller.dispose.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          disposed = resolve;
+        }),
+    );
+    jest.useFakeTimers();
+    await user.press(
+      screen.getByRole("button", { name: "Move captions earlier" }),
+    );
+    await act(async () => jest.advanceTimersByTime(220));
+    expect(controller.dispose).toHaveBeenCalledTimes(1);
+    const [permissionQuery] = client.getQueriesData({
+      queryKey: ["ai-permissions"],
+    });
+    await act(async () => {
+      client.setQueryData(permissionQuery[0], clipChoice(true, false));
+      client.setQueryData(permissionQuery[0], clipChoice(true));
+      disposed();
+    });
+
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Live CC" })).not.toBeSelected();
+    expect(audioService.pause).not.toHaveBeenCalled();
   });
 
   it("returns to the collapsed enable action after a stream failure", async () => {

@@ -25,6 +25,7 @@ def config(**overrides):
         "REALTIME_CAPTION_DEFAULT_WS_URL": "ws://localhost:8001/v1/realtime",
         "REALTIME_CAPTION_VOXTRAL_MODEL": "voxtral-test",
         "DASHSCOPE_API_KEY": "",
+        "REALTIME_ASR": {},
         **overrides,
     }
     return Settings(_env_file=None, **values)

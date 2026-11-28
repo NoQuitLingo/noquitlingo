@@ -133,6 +133,7 @@ import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
+import { AiPermissionsPanel } from "./settings/AiPermissionsPanel";
 import {
   AboutLegalFooter,
   AboutSettingsContent,
@@ -166,6 +167,7 @@ type MobileSettingsGroup =
 const DESKTOP_SETTINGS_SECTIONS = [
   { id: "account", labelKey: "settings:web.accountSettings" },
   { id: "preferences", labelKey: "settings:screen.groups.appUi" },
+  { id: "ai-permissions", labelKey: "settings:aiConsent.title" },
   { id: "cache", labelKey: "settings:clientCache.title" },
   { id: "learning", labelKey: "settings:screen.groups.learning" },
   { id: "wordbooks", labelKey: "settings:screen.categories.wordbooks" },
@@ -2399,6 +2401,7 @@ const SettingsPage = () => {
               </SettingsSection>
             ) : null}
 
+            {showSettingsGroup("preferences") ? <AiPermissionsPanel /> : null}
             {showSettingsGroup("preferences") ? <UsageAnalyticsPanel /> : null}
 
             {showSettingsGroup("preferences") ? (

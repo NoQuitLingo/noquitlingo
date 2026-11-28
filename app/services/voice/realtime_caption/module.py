@@ -197,6 +197,7 @@ class _CaptionSession:
                 user_id=self.user_id,
                 profile_id=self.profile.id,
                 secret_ref=self.profile.secret_ref,
+                before_buffered_audio_send=self.check_authority,
             )
             try:
                 async with asyncio.timeout(self.limits.provider_open_timeout_seconds):
@@ -220,6 +221,8 @@ class _CaptionSession:
             except TimeoutError as exc:
                 raise ProviderTimeoutError("Caption provider open timed out") from exc
 
+            if self.check_authority is not None:
+                await self.check_authority()
             if isinstance(self.provider_session, MeteredLiveSession):
                 self.max_seconds = self.provider_session.duration
             self.max_audio_bytes = (
@@ -365,7 +368,7 @@ class _CaptionSession:
         accepted = audio[: remaining - (remaining % 2)]
         if accepted:
             is_first_audio = self.input_audio_bytes == 0
-            if is_first_audio and self.check_authority is not None:
+            if self.check_authority is not None:
                 await self.check_authority()
             try:
                 async with asyncio.timeout(
@@ -393,6 +396,8 @@ class _CaptionSession:
                 return
             self.input_ended = True
             self.input_end_reason = reason
+            if self.check_authority is not None:
+                await self.check_authority()
             try:
                 async with asyncio.timeout(
                     self.limits.provider_operation_timeout_seconds

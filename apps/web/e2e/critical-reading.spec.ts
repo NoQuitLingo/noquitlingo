@@ -1610,6 +1610,7 @@ for (const summaryFailsOnce of [false, true]) {
         learning_language: "en",
         explanation_locale: "en-US",
         next_sentence: sentenceStudySentences[1],
+        cache_only: true,
       })),
     );
 

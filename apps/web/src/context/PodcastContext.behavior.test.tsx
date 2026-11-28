@@ -11,6 +11,17 @@ import type { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
+const liveCcPermission = vi.hoisted(() => {
+  const permission = {
+    allowed: false,
+    canUse: () => permission.allowed,
+    confirm: async () => permission.allowed,
+  };
+  return permission;
+});
+vi.mock("../hooks/useAiPermissions", () => ({
+  useAiFeaturePermission: () => liveCcPermission,
+}));
 
 const mocks = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -394,6 +405,7 @@ describe("PodcastProvider playlist completion", () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     activityProbe.clear();
+    liveCcPermission.allowed = false;
     mocks.trackerInstances.length = 0;
     mocks.notifyContentProgressChanged.mockClear();
     mocks.savePositionLocal.mockResolvedValue(undefined);
@@ -734,52 +746,62 @@ describe("PodcastProvider playlist completion", () => {
     expect(audio.crossOriginWhenSrcSet).toBe("anonymous");
   });
 
-  it("falls back to realtime captions when prepared captions end before the playhead", async () => {
-    const transcribedEpisode = {
-      ...firstEpisode,
-      transcript_status: "completed",
-    };
-    mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
-    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
-      source: "desktop-file",
-    });
-    mocks.getContentPlayerBundle.mockResolvedValueOnce({
-      id: "podcast:1",
-      source_type: "podcast",
-      title: "Episode 1",
-      blocks: [
-        {
-          type: "audio_segment",
-          text: "Truncated prepared caption",
-          start_time: 0,
-          end_time: 5,
-        },
-      ],
-    });
+  it.each([false, true])(
+    "falls back from incomplete prepared captions only with a Live CC grant (allowed: %s)",
+    async (allowed) => {
+      liveCcPermission.allowed = allowed;
+      const transcribedEpisode = {
+        ...firstEpisode,
+        transcript_status: "completed",
+      };
+      mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
+      mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+        audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+        source: "desktop-file",
+      });
+      mocks.getContentPlayerBundle.mockResolvedValueOnce({
+        id: "podcast:1",
+        source_type: "podcast",
+        title: "Episode 1",
+        blocks: [
+          {
+            type: "audio_segment",
+            text: "Truncated prepared caption",
+            start_time: 0,
+            end_time: 5,
+          },
+        ],
+      });
 
-    render(
-      <PodcastProvider>
-        <Harness />
-      </PodcastProvider>,
-    );
+      render(
+        <PodcastProvider>
+          <Harness />
+        </PodcastProvider>,
+      );
 
-    await act(async () => {
-      await latestPodcast?.playEpisode(transcribedEpisode, feed, 0);
-    });
-    await finishMetadataLoad();
-    audio.currentTime = 30;
+      await act(async () => {
+        await latestPodcast?.playEpisode(transcribedEpisode, feed, 0);
+      });
+      await finishMetadataLoad();
+      audio.currentTime = 30;
 
-    await act(async () => {
-      await latestPodcast?.startLiveCaptions();
-      await flushPromises();
-    });
+      await act(async () => {
+        await latestPodcast?.startLiveCaptions();
+        await flushPromises();
+      });
 
-    expect(mocks.getContentPlayerBundle).toHaveBeenCalledTimes(1);
-    expect(mocks.realtimeCaptionControllerConstructed).toHaveBeenCalledTimes(1);
-    expect(mocks.realtimeCaptionControllerStart).toHaveBeenCalledTimes(1);
-    expect(latestPodcast?.liveCaptions.source).toBe("realtime");
-  });
+      expect(mocks.getContentPlayerBundle).toHaveBeenCalledTimes(1);
+      expect(mocks.realtimeCaptionControllerConstructed).toHaveBeenCalledTimes(
+        allowed ? 1 : 0,
+      );
+      expect(mocks.realtimeCaptionControllerStart).toHaveBeenCalledTimes(
+        allowed ? 1 : 0,
+      );
+      expect(latestPodcast?.liveCaptions.source).toBe(
+        allowed ? "realtime" : null,
+      );
+    },
+  );
 
   it("keeps Live CC as one action while rewinding and toggling playback", async () => {
     const transcribedEpisode = {
@@ -924,7 +946,8 @@ describe("PodcastProvider playlist completion", () => {
     });
   });
 
-  it("falls back to realtime ASR when a completed transcript cannot be loaded", async () => {
+  it("falls back to realtime ASR when a completed transcript cannot be loaded and Live CC is allowed", async () => {
+    liveCcPermission.allowed = true;
     const transcribedEpisode = {
       ...firstEpisode,
       transcript_status: "completed",

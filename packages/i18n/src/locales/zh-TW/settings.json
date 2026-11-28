@@ -27,7 +27,7 @@
     "phrase": {
       "title": "解釋片語",
       "summary": "理解不熟悉的表達方式。",
-      "disclosure": "為了講解片語和回答問題，我們會將你選取的文字、相關上下文和對話傳送給 {{recipients}}。針對 Podcast 片段提問時，也會傳送該片段的逐字稿、時間範圍和單集標題。"
+      "disclosure": "為了講解片語和回答問題，我們會將你選取的文字、相關上下文和對話傳送給 {{recipients}}。針對 Podcast 片段提問時，也會傳送該片段的逐字稿、時間範圍和單集標題。我們也會傳送文字，用來簡化句子和自動辨識片語。"
     },
     "library": {
       "title": "整理書庫",
@@ -42,7 +42,12 @@
     "dictation": {
       "title": "語音輸入",
       "summary": "用說話取代打字，向字典提問。",
-      "disclosure": "我們使用麥克風擷取的音訊將語音轉成文字。在 iPhone 上，Apple 可能會在線上處理音訊。在 Android 上，LumoraLingo 會將音訊傳送給阿里雲。"
+      "disclosure": "聽寫會使用你的麥克風。依裝置而定，{{recipients}} 可能會處理你的音訊，將語音轉成文字。"
+    },
+    "live_cc": {
+      "title": "即時字幕",
+      "summary": "在 Podcast 播放時閱讀字幕。",
+      "disclosure": "開啟即時字幕時，我們會將正在播放的 Podcast 音訊傳給 {{recipients}} 來產生字幕，不會使用你的麥克風。"
     }
   },
   "about": {

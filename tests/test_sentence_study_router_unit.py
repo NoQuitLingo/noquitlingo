@@ -124,7 +124,8 @@ async def test_streaming_explanation_requires_a_target():
 
 @pytest.mark.asyncio
 async def test_collocation_prefetch_and_batch(monkeypatch):
-    async def _detect(sentence, _session_factory=None):
+    async def _detect(sentence, _session_factory=None, *, cache_only=False):
+        assert not cache_only
         if "bad" in sentence:
             raise router.CollocationGenerationError(
                 "failed",
@@ -190,7 +191,8 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_collocation_batch_requires_partial_success_capability(monkeypatch):
-    async def _detect(sentence, _session_factory=None):
+    async def _detect(sentence, _session_factory=None, *, cache_only=False):
+        assert not cache_only
         if sentence == "bad one":
             raise router.CollocationGenerationError(
                 "failed",
@@ -444,7 +446,8 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
         yield '{"type":"explain","text":"detail"}'
         yield '{"type":"done"}'
 
-    async def _detect(sentence, _session_factory=None):
+    async def _detect(sentence, _session_factory=None, *, cache_only=False):
+        assert not cache_only
         return [
             {
                 "text": "take off",

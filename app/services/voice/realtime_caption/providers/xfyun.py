@@ -7,11 +7,10 @@ import hashlib
 import hmac
 import json
 import uuid
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import Any
 from urllib.parse import quote, urlparse
-
-from websockets.asyncio.client import connect as connect_websocket
 
 from app.services.voice.shared.errors import (
     ProviderProtocolError,
@@ -25,6 +24,7 @@ from ..models import (
     CaptionTranscriptSnapshot,
     XfyunCaptionSettings,
 )
+from ._connection import FixedEndpointConnect
 from ._events import CaptionEventStream
 
 FRAME_SIZE = 1280
@@ -171,7 +171,9 @@ class XfyunPcmFrameSender:
         frame_size: int = FRAME_SIZE,
         frame_interval_seconds: float = FRAME_INTERVAL_SECONDS,
         sleep=asyncio.sleep,
+        before_send: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
+        self.before_send = before_send
         self.upstream = upstream
         self.frame_size = frame_size
         self.frame_interval_seconds = frame_interval_seconds
@@ -198,6 +200,8 @@ class XfyunPcmFrameSender:
             now = asyncio.get_running_loop().time()
             if now < self.next_send_at:
                 await self.sleep(self.next_send_at - now)
+        if self.before_send is not None:
+            await self.before_send()
         await self.upstream.send(frame)
         if self.frame_interval_seconds > 0:
             self.next_send_at = (
@@ -208,7 +212,7 @@ class XfyunPcmFrameSender:
 class XfyunRealtimeCaptionAdapter:
     provider_id = "xfyun_rtasr"
 
-    def __init__(self, *, connect=connect_websocket) -> None:
+    def __init__(self, *, connect=FixedEndpointConnect) -> None:
         self._connect = connect
 
     async def open(
@@ -216,7 +220,6 @@ class XfyunRealtimeCaptionAdapter:
         settings: XfyunCaptionSettings,
         metadata: ProviderSessionMetadata,
     ) -> "XfyunRealtimeCaptionSession":
-        del metadata
         if not isinstance(settings, XfyunCaptionSettings):
             raise ProviderProtocolError("Xfyun caption settings were invalid")
         try:
@@ -231,15 +234,22 @@ class XfyunRealtimeCaptionAdapter:
             raise ProviderUnavailableError(
                 "Xfyun realtime caption connection failed"
             ) from exc
-        session = XfyunRealtimeCaptionSession(upstream=upstream)
+        session = XfyunRealtimeCaptionSession(
+            upstream=upstream, before_send=metadata.before_buffered_audio_send
+        )
         session.start()
         return session
 
 
 class XfyunRealtimeCaptionSession:
-    def __init__(self, *, upstream: Any) -> None:
+    def __init__(
+        self,
+        *,
+        upstream: Any,
+        before_send: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
         self._upstream = upstream
-        self._sender = XfyunPcmFrameSender(upstream)
+        self._sender = XfyunPcmFrameSender(upstream, before_send=before_send)
         self._events = CaptionEventStream()
         self._reader_task: asyncio.Task[None] | None = None
         self._session_id: str | None = None

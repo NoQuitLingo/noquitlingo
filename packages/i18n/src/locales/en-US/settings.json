@@ -27,7 +27,7 @@
     "phrase": {
       "title": "Explain a phrase",
       "summary": "Make sense of an unfamiliar expression.",
-      "disclosure": "We send your selected text, its context, and your conversation to {{recipients}} to explain phrases and answer questions. Clip questions also share the transcript, time range, and episode title."
+      "disclosure": "We send your selected text, its context, and your conversation to {{recipients}} to explain phrases and answer questions. Clip questions also share the transcript, time range, and episode title. We also send text to simplify sentences and find phrases automatically."
     },
     "library": {
       "title": "Organize your library",
@@ -42,7 +42,12 @@
     "dictation": {
       "title": "Dictation",
       "summary": "Speak instead of typing a dictionary question.",
-      "disclosure": "We use your mic audio to turn speech into text. On iPhone, Apple may process it online. On Android, LumoraLingo sends it to Alibaba Cloud."
+      "disclosure": "Dictation uses your microphone. Depending on your device, {{recipients}} may process your audio to turn speech into text."
+    },
+    "live_cc": {
+      "title": "Live CC",
+      "summary": "Read captions while a podcast plays.",
+      "disclosure": "While Live CC is on, we send podcast playback audio to {{recipients}} for captions. We don’t use your microphone."
     }
   },
   "about": {

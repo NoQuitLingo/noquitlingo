@@ -10,9 +10,11 @@ from app.models.voice.realtime_caption_schemas import (
     RealtimeCaptionCapabilitySchema,
 )
 from app.services.core.ai_consent import (
-    bind_consent,
+    ConsentRequest,
+    caption_recipient,
     capture_consent,
-    require_live_consent,
+    consent_unavailable,
+    recheck_consent,
 )
 from app.services.core.observability import ApplicationError
 from app.services.usage.live import UsageVoiceError
@@ -48,15 +50,19 @@ def get_realtime_caption_profile_resolver() -> ConfiguredRealtimeCaptionProfileR
 
 @router.get("/capability", response_model=RealtimeCaptionCapabilitySchema)
 async def get_realtime_caption_capability(
+    mode: CaptionMode | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> RealtimeCaptionCapabilitySchema:
     resolver = get_realtime_caption_profile_resolver()
     runtime = get_usage_runtime()
     # This shared capability is mode-neutral. The socket resolves its requested
     # mode independently and can reject it even if the other mode is available.
-    for mode in ("dictation", "continuous"):
+    modes: tuple[CaptionMode, ...] = (mode,) if mode else ("dictation", "continuous")
+    for requested_mode in modes:
         try:
-            profile = resolver.resolve(user_id, mode)
+            profile = resolver.resolve(user_id, requested_mode)
+            if caption_recipient(profile) is None:
+                continue
             if runtime.hosted:
                 if profile.uses_named_profile:
                     _match_hosted_fun_asr(runtime, profile)
@@ -102,6 +108,8 @@ async def get_lookup_dictation_capability(
     try:
         profile = get_realtime_caption_profile_resolver().resolve(user_id, "dictation")
         _dictation_destination(profile)
+        if caption_recipient(profile) is None:
+            return _capability(False)
         runtime = get_usage_runtime()
         if runtime.hosted:
             _match_hosted_fun_asr(runtime, profile)
@@ -115,38 +123,53 @@ async def lookup_dictation_websocket(
     websocket: WebSocket,
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> None:
-    user_id = await require_websocket_auth(websocket)
-    if not user_id:
-        return
-    await websocket.accept()
-    try:
-        consent = await capture_consent("dictation", user_id, session_factory)
-    except ApplicationError as error:
-        await websocket.send_json(UsageVoiceError(error).as_protocol_dict())
-        await websocket.close(code=1008)
-        return
-
-    async def authorize(mode: CaptionMode, profile: ResolvedCaptionProfile) -> None:
-        if mode != "dictation":
-            raise VoiceError("invalid_state", scope="session")
-        destination = _dictation_destination(profile)
-        try:
-            await require_live_consent(("dictation",), destination=destination)
-        except ApplicationError as error:
-            raise UsageVoiceError(error) from error
-
-    # Existing Web dictation and Podcast Live CC keep their established caption
-    # route. Mobile lookup uses only this versioned, Alibaba-only route.
-    with bind_consent(consent):
-        await lookup_dictation_caption_module.run(
-            websocket, user_id=user_id, authorize=authorize
-        )
+    await _run_caption_socket(
+        websocket, session_factory, lookup_dictation_caption_module, dictation_only=True
+    )
 
 
 @router.websocket("/ws")
-async def realtime_caption_websocket(websocket: WebSocket) -> None:
+async def realtime_caption_websocket(
+    websocket: WebSocket,
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> None:
+    await _run_caption_socket(websocket, session_factory, get_realtime_caption_module())
+
+
+async def _run_caption_socket(
+    websocket: WebSocket,
+    session_factory: AsyncSessionFactory,
+    module: RealtimeCaptionModule,
+    *,
+    dictation_only: bool = False,
+) -> None:
     user_id = await require_websocket_auth(websocket)
     if not user_id:
         return
     await websocket.accept()
-    await get_realtime_caption_module().run(websocket, user_id=user_id)
+    grant: ConsentRequest | None = None
+    destination: tuple[str, str] | None = None
+
+    async def authorize(mode: CaptionMode, profile: ResolvedCaptionProfile) -> None:
+        nonlocal grant, destination
+        try:
+            if grant is None:
+                if dictation_only and mode != "dictation":
+                    raise VoiceError("invalid_state", scope="session")
+                if dictation_only:
+                    _dictation_destination(profile)
+                recipient = caption_recipient(profile)
+                if recipient is None:
+                    raise consent_unavailable()
+                _, destination = recipient
+                grant = await capture_consent(
+                    "dictation" if mode == "dictation" else "live_cc",
+                    user_id,
+                    session_factory,
+                )
+            # Never acquire a replacement grant for an already-started socket.
+            await recheck_consent(grant, destination=destination)
+        except ApplicationError as error:
+            raise UsageVoiceError(error) from error
+
+    await module.run(websocket, user_id=user_id, authorize=authorize)

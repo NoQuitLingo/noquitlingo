@@ -201,6 +201,7 @@ vi.mock("../api/auth", async (importOriginal) => ({
 
 vi.mock("../lib/webClientCache", () => ({
   getWebClientCache: () => cache,
+  getWebClientReadQueryClient: () => business.client,
 }));
 
 vi.mock("../api/userSettings", () => ({
@@ -287,7 +288,7 @@ function setSettingsViewport(isMobile: boolean) {
 
 function mockDesktopSettingsScroll(container: HTMLElement) {
   const scroll = container.querySelector<HTMLElement>(".overscroll-y-contain")!;
-  const positions = [0, 140, 300, 450, 770, 960, 1400, 1700, 1950];
+  const positions = [0, 140, 220, 300, 450, 770, 960, 1400, 1700, 1950];
   const sections = container.querySelectorAll<HTMLElement>(
     "[data-settings-section]",
   );

@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from dataclasses import replace
 import json
 
 import pytest
@@ -16,9 +17,11 @@ from app.services.voice.realtime_caption.models import (
     VoxtralCaptionSettings,
     XfyunCaptionSettings,
 )
+from app.services.voice.realtime_caption.providers._connection import (
+    FixedEndpointConnect,
+)
 from app.services.voice.realtime_caption.providers.fun_asr import (
     FunAsrRealtimeCaptionAdapter,
-    _FixedEndpointConnect,
 )
 from app.services.voice.realtime_caption.providers.voxtral import (
     VoxtralRealtimeCaptionAdapter,
@@ -161,8 +164,39 @@ async def test_consent_bound_fun_asr_waits_for_task_ready_before_returning():
             await asyncio.gather(opening, return_exceptions=True)
 
 
-def test_fun_asr_does_not_follow_websocket_redirect():
-    connect = _FixedEndpointConnect("wss://initial.invalid/ws", proxy=None)
+@pytest.mark.asyncio
+async def test_fun_asr_rechecks_queued_pcm_after_provider_becomes_ready():
+    upstream = FakeUpstream()
+    revoked = False
+    checked = asyncio.Event()
+
+    async def authorize():
+        if revoked:
+            checked.set()
+            raise PermissionError("retired")
+
+    async def connect(*_args, **_kwargs):
+        return upstream
+
+    session = await FunAsrRealtimeCaptionAdapter(connect=connect).open(
+        FunAsrCaptionSettings("fixture-key", "fun-asr-realtime", "pcm", 16_000, None),
+        replace(metadata(), before_buffered_audio_send=authorize),
+    )
+    try:
+        frame = asyncio.create_task(session.send_audio(b"\x01\x00"))
+        await asyncio.sleep(0)  # The frame is waiting for task-started.
+        revoked = True
+        await upstream.emit({"header": {"event": "task-started"}})
+        with pytest.raises(PermissionError, match="retired"):
+            await asyncio.wait_for(frame, timeout=1)
+        assert checked.is_set()
+        assert all(isinstance(message, str) for message in upstream.sent)
+    finally:
+        await session.close()
+
+
+def test_caption_transport_does_not_follow_websocket_redirect():
+    connect = FixedEndpointConnect("wss://initial.invalid/ws", proxy=None)
     redirect = InvalidStatus(
         Response(
             307, "Temporary Redirect", Headers({"Location": "wss://other.invalid/ws"})

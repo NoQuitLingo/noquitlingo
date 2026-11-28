@@ -4,7 +4,8 @@ import {
   type RealtimeDictationCaptureAdapter,
   type RealtimeDictationPhase,
 } from "@lumoralingo/shared";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useAiFeaturePermission } from "../hooks/useAiPermissions";
 
 import {
   copyInt16Buffer,
@@ -50,6 +51,7 @@ export interface RealtimeDictationViewModel {
 
 const TARGET_SAMPLE_RATE_HZ = 16_000;
 const FLUSH_TIMEOUT_MS = 1_000;
+const loadDictationCapability = () => getRealtimeCaptionCapability("dictation");
 
 export function useRealtimeDictation({
   disabled = false,
@@ -58,6 +60,10 @@ export function useRealtimeDictation({
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
+  const { allowed, canUse, confirm } = useAiFeaturePermission(
+    "dictation",
+    !disabled,
+  );
   const captureRef = useRef<WebMicrophoneCapture | null>(null);
   const flushSequenceRef = useRef(0);
 
@@ -110,7 +116,11 @@ export function useRealtimeDictation({
       let context: AudioContext | null = null;
       let source: MediaStreamAudioSourceNode | null = null;
       let worklet: AudioWorkletNode | null = null;
+      const assertPermission = () => {
+        if (!canUse()) throw new Error("Dictation permission was withdrawn");
+      };
       try {
+        assertPermission();
         stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             autoGainControl: true,
@@ -119,6 +129,7 @@ export function useRealtimeDictation({
             noiseSuppression: true,
           },
         });
+        assertPermission();
         const AudioContextCtor = getAudioContextConstructor();
         try {
           context = new AudioContextCtor({ sampleRate: TARGET_SAMPLE_RATE_HZ });
@@ -130,6 +141,7 @@ export function useRealtimeDictation({
           throw new Error("AudioWorklet is unavailable in this browser.");
         }
         await context.audioWorklet.addModule("/audio-worklet.js");
+        assertPermission();
         source = context.createMediaStreamSource(stream);
         worklet = new AudioWorkletNode(context, "audio-recorder-processor", {
           channelCount: 1,
@@ -146,7 +158,7 @@ export function useRealtimeDictation({
         worklet.port.onmessage = (event: MessageEvent<unknown>) => {
           const message = event.data;
           if (message instanceof Float32Array) {
-            if (!message.length) return;
+            if (!message.length || !canUse()) return;
             const normalized = resampleLinear(
               message,
               context?.sampleRate ?? TARGET_SAMPLE_RATE_HZ,
@@ -176,7 +188,7 @@ export function useRealtimeDictation({
         throw error;
       }
     },
-    [],
+    [canUse],
   );
 
   const stopCapture = useCallback(
@@ -192,26 +204,36 @@ export function useRealtimeDictation({
   const capture = useMemo<RealtimeDictationCaptureAdapter>(
     () => ({
       available: supportsWebMicrophoneStreaming(),
+      prepare: async (current) => {
+        if (!(await confirm()) || (current() && !canUse())) {
+          throw new Error("Dictation permission changed");
+        }
+      },
       start: startCapture,
       stop: stopCapture,
     }),
-    [startCapture, stopCapture],
+    [canUse, confirm, startCapture, stopCapture],
   );
   const createClient = useCallback(
     (callbacks: RealtimeCaptionClientCallbacks) =>
-      new RealtimeCaptionClient(callbacks),
-    [],
+      new RealtimeCaptionClient(callbacks, { canUse }),
+    [canUse],
   );
   const viewModel = useRealtimeDictationViewModel({
     capture,
     createClient,
-    disabled,
-    loadCapability: getRealtimeCaptionCapability,
+    disabled: disabled || !allowed,
+    loadCapability: loadDictationCapability,
     maxChars,
     onChange,
     sessionKey,
     value,
   });
+
+  const cancel = viewModel.actions.cancel;
+  useLayoutEffect(() => {
+    if (disabled || !allowed) cancel();
+  }, [allowed, cancel, disabled]);
 
   return {
     ...viewModel.data,

@@ -94,6 +94,7 @@ import {
 } from "../../../src/utils/mobileActionFailure";
 import { audioService } from "../../../src/services/AudioService";
 import { useWordExplainer } from "../../../src/hooks/useWordExplainer";
+import { useAiFeaturePermission } from "../../../src/features/ai-consent/useAiPermissions";
 import { useEventCallback } from "../../../src/hooks/useEventCallback";
 import { DictionaryModal } from "../../../src/components/DictionaryModal";
 import {
@@ -568,9 +569,13 @@ export default function UnifiedPlayerRoute() {
     new Set(),
   );
 
+  const phrasePermission = useAiFeaturePermission("phrase");
   const collocationLoaderOptions = getMobileUnifiedCollocationLoaderOptions();
   const { collocationStore, loadCollocations, prefetchCollocations } =
-    useCollocationLoader(collocationLoaderOptions);
+    useCollocationLoader({
+      ...collocationLoaderOptions,
+      generationPermission: phrasePermission,
+    });
 
   const {
     selectedWord,

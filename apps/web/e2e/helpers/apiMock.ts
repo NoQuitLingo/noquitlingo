@@ -455,6 +455,7 @@ export async function fulfillCommonAuthenticatedRoute(
   const allowedMethods: Record<string, string[]> = {
     "/api/auth/me": ["GET"],
     "/api/settings/preferences": ["GET", "PATCH"],
+    "/api/settings/ai-consent": ["GET"],
     "/api/logs": ["POST"],
     "/api/settings/wordbooks": ["GET"],
     "/api/settings/wordbooks/active-entries": ["GET"],
@@ -564,6 +565,11 @@ export async function fulfillCommonAuthenticatedRoute(
 
   if (url.pathname === "/api/logs") {
     await route.fulfill({ status: 204 });
+    return true;
+  }
+
+  if (url.pathname === "/api/settings/ai-consent") {
+    await fulfillJson(route, { choices: [] });
     return true;
   }
 

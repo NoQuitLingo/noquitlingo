@@ -14,7 +14,6 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.core.datetime_utils import utc_now
 from app.core.db import AsyncSessionFactory, open_async_session
 from app.models.core.ai_consent_schemas import (
@@ -24,17 +23,24 @@ from app.models.core.ai_consent_schemas import (
     AiConsentUpdate,
 )
 from app.models.core.preferences_orm import UserPreference
-from app.realtime_asr_config import FUN_ASR_REALTIME_WS_URL
+from app.realtime_asr_config import canonical_fun_asr_endpoint
 from app.services.core.observability import ApplicationError
 from app.services.core.preferences_service import preferences_service
+from app.services.voice.realtime_caption.models import (
+    FunAsrCaptionSettings,
+    ResolvedCaptionProfile,
+    VoxtralCaptionSettings,
+    XfyunCaptionSettings,
+)
 
 _NAMESPACE = "ai_consent"
 # Versions protect the initial opt-in; they never expire a saved choice.
 _NOTICE_REVISIONS: dict[AiConsentFeature, int] = {
-    "phrase": 1,
+    "phrase": 2,
     "library": 1,
     "clip": 1,
-    "dictation": 1,
+    "dictation": 2,
+    "live_cc": 1,
 }
 
 
@@ -82,13 +88,43 @@ def _chat_recipient(url: str) -> str | None:
     }.get(host)
 
 
+def caption_recipient(
+    profile: ResolvedCaptionProfile,
+) -> tuple[str, tuple[str, str]] | None:
+    """Decline undisclosed destinations rather than inferring a host from a model name."""
+    config = profile.settings
+    if isinstance(config, FunAsrCaptionSettings):
+        if canonical_fun_asr_endpoint(config.upstream_url):
+            return "Alibaba Cloud", config.destination
+    elif isinstance(config, XfyunCaptionSettings):
+        if (
+            config.upstream_url
+            == "wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1"
+        ):
+            return "iFLYTEK", (config.upstream_url, "rtasr")
+    elif isinstance(config, VoxtralCaptionSettings):
+        try:
+            url = urlsplit(config.upstream_url)
+            if (
+                url.scheme in {"ws", "wss"}
+                and url.hostname in {"localhost", "127.0.0.1", "::1"}
+                and url.username is None
+                and not url.query
+                and not url.fragment
+                and not config.proxy
+            ):
+                return "LumoraLingo", (config.upstream_url, config.model)
+        except ValueError:
+            pass
+    return None
+
+
 def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
     from app.services.content.podcast.alignment_service import podcast_alignment_service
     from app.services.core.llm import llm_service
     from app.services.voice.realtime_caption.configured import (
         realtime_caption_profile_resolver,
     )
-    from app.services.voice.realtime_caption.models import FunAsrCaptionSettings
     from app.services.voice.shared.errors import VoiceError
 
     result: dict[AiConsentFeature, Disclosure] = {}
@@ -105,25 +141,27 @@ def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
                 result[feature] = _disclosure(feature, recipients, routes)
     if (clip := podcast_alignment_service.clip_destination()) is not None:
         result["clip"] = _disclosure("clip", ("Alibaba Cloud Model Studio",), (clip,))
-    # Keep the legacy disclosure byte-for-byte for unselected dictation,
-    # including when the Android backend is unavailable. Apple transport is
-    # independent but shares this account choice.
-    alibaba = (FUN_ASR_REALTIME_WS_URL, settings.FUN_ASR_REALTIME_MODEL.strip())
-    if "dictation" in settings.REALTIME_ASR.use_profiles_for:
-        alibaba = None
+
+    def resolved_recipient(mode):
         try:
-            profile = realtime_caption_profile_resolver.resolve(
-                "disclosure", "dictation"
-            )
-            if isinstance(profile.settings, FunAsrCaptionSettings):
-                alibaba = profile.settings.destination
+            profile = realtime_caption_profile_resolver.resolve("disclosure", mode)
+            return caption_recipient(profile)
         except VoiceError:
-            pass
-    names = ("Apple", "Alibaba Cloud") if alibaba else ("Apple",)
-    routes = (("apple:speech", "native"),)
+            return None
+
+    # Native iPhone speech remains available independently of the server route.
+    dictation = resolved_recipient("dictation")
     result["dictation"] = _disclosure(
-        "dictation", names, (*routes, alibaba) if alibaba else routes
+        "dictation",
+        ("Apple", dictation[0]) if dictation else ("Apple",),
+        (("apple:speech", "native"), dictation[1])
+        if dictation
+        else (("apple:speech", "native"),),
     )
+    continuous = resolved_recipient("continuous")
+    if continuous:
+        name, destination = continuous
+        result["live_cc"] = _disclosure("live_cc", (name,), (destination,))
     return result
 
 
@@ -276,6 +314,12 @@ async def require_live_consent(
     request = _request.get()
     if request is None or request.feature not in features:
         raise consent_unavailable()
+    await recheck_consent(request, destination=destination)
+
+
+async def recheck_consent(
+    request: ConsentRequest, *, destination: tuple[str, str] | None = None
+) -> None:
     disclosure = current_disclosures().get(request.feature)
     if not disclosure or (
         destination is not None and destination not in disclosure.routes

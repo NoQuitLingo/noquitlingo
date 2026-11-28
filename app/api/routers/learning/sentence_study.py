@@ -94,10 +94,13 @@ def _resolve_session_factory(
 async def _get_or_detect_collocations_bounded(
     sentence: str,
     session_factory: AsyncSessionFactory | object | None = None,
+    *,
+    cache_only: bool = False,
 ) -> List[Dict[str, Any]]:
     return await collocation_detection_coordinator.get_or_detect(
         sentence,
         _resolve_session_factory(session_factory),
+        cache_only=cache_only,
     )
 
 
@@ -118,6 +121,10 @@ async def _prefetch_collocation_batch(
                     session_factory,
                 )
             except Exception as exc:
+                if isinstance(exc, ApplicationError) and exc.code.startswith(
+                    "ai.consent."
+                ):
+                    return
                 report_exception(
                     logger,
                     "collocation.prefetch.failed",
@@ -308,10 +315,9 @@ async def record_learning(
 @router.post("/simplify")
 async def simplify_sentence(
     req: SimplifyRequest,
-    user_id: str = Depends(get_current_user_id),
+    allowed: bool = ai_consent_scope("phrase", allow_cached=True),
 ):
-    """Generate simplified version of a sentence using streaming LLM."""
-    _ = user_id
+    """Return cached sentence assistance or generate it with a live grant."""
 
     async def generate():
         async for chunk_json in sentence_study_service.stream_simplification(
@@ -323,6 +329,7 @@ async def simplify_sentence(
             explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
+            cache_only=req.cache_only or not allowed,
         ):
             yield f"data: {chunk_json}\n\n"
 
@@ -421,15 +428,15 @@ async def explain_word_in_context(
 @router.post("/detect-collocations", response_model=DetectCollocationsResponse)
 async def detect_collocations(
     req: DetectCollocationsRequest,
-    user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    allowed: bool = ai_consent_scope("phrase", allow_cached=True),
 ):
-    """Detect common collocations/phrases in a sentence using LLM."""
-    _ = user_id
+    """Read cached collocations, or detect them with a live grant."""
     try:
         collocations = await _get_or_detect_collocations_bounded(
             req.sentence,
             session_factory,
+            cache_only=req.cache_only or not allowed,
         )
     except (CollocationOverloadedError, CollocationGenerationError) as exc:
         raise _collocation_application_error(exc, batch_size=1) from exc
@@ -439,7 +446,7 @@ async def detect_collocations(
     )
 
 
-@router.post("/prefetch-collocations")
+@router.post("/prefetch-collocations", dependencies=[ai_consent_scope("phrase")])
 async def prefetch_collocations(
     req: PrefetchCollocationsRequest,
     user_id: str = Depends(get_current_user_id),
@@ -489,16 +496,14 @@ async def prefetch_collocations(
 )
 async def detect_collocations_batch(
     req: DetectCollocationsBatchRequest,
-    user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    allowed: bool = ai_consent_scope("phrase", allow_cached=True),
 ):
     """
     Detect collocations for multiple sentences at once (max 10).
     Useful for batch loading when scrolling through content.
-    Backend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.
+    Memory and database hits do not need permission. Misses need a live grant.
     """
-    _ = user_id
-
     if len(req.sentences) > 10:
         raise HTTPException(
             status_code=400,
@@ -514,8 +519,19 @@ async def detect_collocations_batch(
             collocations = await _get_or_detect_collocations_bounded(
                 sentence,
                 resolved_session_factory,
+                cache_only=req.cache_only or not allowed,
             )
             return sentence, [CollocationItem(**c) for c in collocations], None
+        except ApplicationError as exc:
+            if not req.allow_partial_results or not exc.code.startswith("ai.consent."):
+                raise
+            return (
+                sentence,
+                None,
+                CollocationBatchFailure(
+                    code=exc.code, retryable=False, retry_after_seconds=0
+                ),
+            )
         except CollocationGenerationError as exc:
             failure = _collocation_batch_failure(exc)
             report_exception(

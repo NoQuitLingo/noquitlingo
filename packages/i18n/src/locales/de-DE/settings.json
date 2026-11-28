@@ -27,7 +27,7 @@
     "phrase": {
       "title": "Ausdruck erklären",
       "summary": "Verstehe einen unbekannten Ausdruck.",
-      "disclosure": "Wir senden den ausgewählten Text, seinen Kontext und deinen Dialog an {{recipients}}, um Ausdrücke zu erklären und Fragen zu beantworten. Bei Fragen zu einem Clip senden wir auch das Transkript, den Zeitbereich und den Episodentitel."
+      "disclosure": "Wir senden den ausgewählten Text, seinen Kontext und deinen Dialog an {{recipients}}, um Ausdrücke zu erklären und Fragen zu beantworten. Bei Fragen zu einem Clip senden wir auch das Transkript, den Zeitbereich und den Episodentitel. Wir senden auch Text, um Sätze zu vereinfachen und Wendungen automatisch zu erkennen."
     },
     "library": {
       "title": "Bibliothek organisieren",
@@ -42,7 +42,12 @@
     "dictation": {
       "title": "Diktieren",
       "summary": "Stelle eine Frage im Wörterbuch, ohne sie einzutippen.",
-      "disclosure": "Wir wandeln die Aufnahme deines Mikrofons in Text um. Auf dem iPhone kann Apple die Aufnahme online verarbeiten. Unter Android sendet LumoraLingo sie an Alibaba Cloud."
+      "disclosure": "Beim Diktieren wird dein Mikrofon verwendet. Je nach Gerät kann deine Aufnahme von {{recipients}} verarbeitet und in Text umgewandelt werden."
+    },
+    "live_cc": {
+      "title": "Live-Untertitel",
+      "summary": "Lies beim Abspielen eines Podcasts mit.",
+      "disclosure": "Wenn Live-Untertitel aktiv sind, senden wir den abgespielten Podcast-Ton an {{recipients}}, um Untertitel zu erstellen. Dein Mikrofon nutzen wir dafür nicht."
     }
   },
   "about": {

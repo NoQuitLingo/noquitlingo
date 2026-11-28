@@ -166,6 +166,9 @@ it("offers the three server features in the iPhone welcome step and keeps Dictat
   await fireEvent.press(button("Skip for now"));
   await fireEvent.press(button("AI permissions"));
   expect(screen.getByRole("switch", { name: /^Dictation/ })).not.toBeChecked();
+  expect(screen.getByTestId("ai-consent-sharing-dictation")).toHaveTextContent(
+    /Apple may process your audio/,
+  );
 });
 
 it("shows the unavailable state instead of offering unsupported choices on iPhone", async () => {
@@ -212,10 +215,8 @@ it("offers Dictation as an independent fourth choice on Android and shows its di
   expect(screen.getAllByRole("switch")).toHaveLength(4);
   expect(dictation()).not.toBeChecked();
   const disclosure = screen.getByTestId("ai-consent-sharing-dictation");
-  expect(disclosure).toHaveTextContent(/Apple may process it online/);
-  expect(disclosure).toHaveTextContent(
-    /Android, LumoraLingo sends it to Alibaba Cloud/,
-  );
+  expect(disclosure).toHaveTextContent(/uses your microphone/);
+  expect(disclosure).toHaveTextContent(/Alibaba Cloud may process your audio/);
   expect(dictation()).not.toBeChecked();
 
   await fireEvent.press(dictation());

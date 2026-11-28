@@ -109,6 +109,7 @@ class SimplifyRequest(BaseModel):
 
     sentence: str
     simplify_type: str  # vocabulary (words), grammar (structure), meaning (context), both (everything)
+    cache_only: bool = False
     workflow: Literal["sentence_study", "reading", "review"]
     stage: int = Field(default=1, ge=1, le=4)
     learning_language: LearningLanguage
@@ -168,6 +169,7 @@ class DetectCollocationsRequest(BaseModel):
     """Request to detect collocations/phrases in a sentence."""
 
     sentence: str
+    cache_only: bool = False
 
 
 class CollocationItem(BaseModel):
@@ -200,12 +202,13 @@ class DetectCollocationsBatchRequest(BaseModel):
     """Request to detect collocations for multiple sentences at once."""
 
     sentences: List[str]  # Up to 10 sentences
+    cache_only: bool = False
     # Capability flag: legacy clients expect any sentence failure to return 503.
     allow_partial_results: bool = False
 
 
 class CollocationBatchFailure(BaseModel):
-    """Retryable failure for one sentence in a batch response."""
+    """Failure for one sentence in a batch response."""
 
     code: str
     retryable: bool = True

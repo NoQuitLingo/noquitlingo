@@ -12,6 +12,7 @@ import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared"
 import { getWordContexts, getWordUsages } from "../../api/client";
 import * as auth from "../../api/auth";
 import * as globalContext from "../../context/GlobalContext";
+import * as aiPermissions from "../../hooks/useAiPermissions";
 import { SentenceHelpPanel } from "./SentenceHelpPanel";
 import { ContextualLookupConversation } from "./ContextualLookupConversation";
 import WordInspector from "./WordInspector";
@@ -106,6 +107,13 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
   const settings = vi.spyOn(globalContext, "useGlobalState").mockReturnValue({
     state: { settings: { learningLanguage: "en", explanationLocale: "zh-CN" } },
   } as ReturnType<typeof globalContext.useGlobalState>);
+  const permission = vi
+    .spyOn(aiPermissions, "useAiFeaturePermission")
+    .mockReturnValue({
+      allowed: true,
+      canUse: () => true,
+      confirm: async () => true,
+    });
   const contextualAnswer = "He had already decided before she was ready.";
   const deepAnswer = "他在她作好准备之前就已经作出了决定。";
   const fetchExplanation = vi
@@ -180,6 +188,7 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
     ]);
   } finally {
     fetchExplanation.mockRestore();
+    permission.mockRestore();
     settings.mockRestore();
   }
 });

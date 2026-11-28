@@ -4322,7 +4322,7 @@ export interface paths {
         put?: never;
         /**
          * Simplify Sentence
-         * @description Generate simplified version of a sentence using streaming LLM.
+         * @description Return cached sentence assistance or generate it with a live grant.
          */
         post: operations["simplify_sentence_api_sentence_study_simplify_post"];
         delete?: never;
@@ -4362,7 +4362,7 @@ export interface paths {
         put?: never;
         /**
          * Detect Collocations
-         * @description Detect common collocations/phrases in a sentence using LLM.
+         * @description Read cached collocations, or detect them with a live grant.
          */
         post: operations["detect_collocations_api_sentence_study_detect_collocations_post"];
         delete?: never;
@@ -4404,7 +4404,7 @@ export interface paths {
          * Detect Collocations Batch
          * @description Detect collocations for multiple sentences at once (max 10).
          *     Useful for batch loading when scrolling through content.
-         *     Backend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.
+         *     Memory and database hits do not need permission. Misses need a live grant.
          */
         post: operations["detect_collocations_batch_api_sentence_study_detect_collocations_batch_post"];
         delete?: never;
@@ -5664,7 +5664,7 @@ export interface components {
              * Feature
              * @enum {string}
              */
-            feature: "phrase" | "library" | "clip" | "dictation";
+            feature: "phrase" | "library" | "clip" | "dictation" | "live_cc";
             /** Enabled */
             enabled: boolean;
             /** Disclosure Version */
@@ -5683,7 +5683,7 @@ export interface components {
              * Feature
              * @enum {string}
              */
-            feature: "phrase" | "library" | "clip" | "dictation";
+            feature: "phrase" | "library" | "clip" | "dictation" | "live_cc";
             /** Enabled */
             enabled: boolean;
             /** Disclosure Version */
@@ -6486,7 +6486,7 @@ export interface components {
         };
         /**
          * CollocationBatchFailure
-         * @description Retryable failure for one sentence in a batch response.
+         * @description Failure for one sentence in a batch response.
          */
         CollocationBatchFailure: {
             /** Code */
@@ -8383,6 +8383,11 @@ export interface components {
             /** Sentences */
             sentences: string[];
             /**
+             * Cache Only
+             * @default false
+             */
+            cache_only: boolean;
+            /**
              * Allow Partial Results
              * @default false
              */
@@ -8409,6 +8414,11 @@ export interface components {
         DetectCollocationsRequest: {
             /** Sentence */
             sentence: string;
+            /**
+             * Cache Only
+             * @default false
+             */
+            cache_only: boolean;
         };
         /**
          * DetectCollocationsResponse
@@ -13432,6 +13442,11 @@ export interface components {
             sentence: string;
             /** Simplify Type */
             simplify_type: string;
+            /**
+             * Cache Only
+             * @default false
+             */
+            cache_only: boolean;
             /**
              * Workflow
              * @enum {string}
@@ -25902,7 +25917,9 @@ export interface operations {
     };
     get_realtime_caption_capability_api_voice_captions_capability_get: {
         parameters: {
-            query?: never;
+            query?: {
+                mode?: ("dictation" | "continuous") | null;
+            };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };

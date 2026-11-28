@@ -50,6 +50,14 @@ const highlightStateMocks = vi.hoisted(() => ({
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
 }));
+vi.mock("../../hooks/useAiPermissions", () => {
+  const disabled = {
+    allowed: false,
+    canUse: () => false,
+    confirm: async () => false,
+  };
+  return { useAiFeaturePermission: () => disabled };
+});
 vi.mock("../../api/auth", async (original) => ({
   ...(await original<typeof import("../../api/auth")>()),
   ...apiAuthMocks,

@@ -27,7 +27,7 @@
     "phrase": {
       "title": "Jelaskan frasa",
       "summary": "Pahami ungkapan yang belum kamu kenal.",
-      "disclosure": "Kami mengirim teks yang kamu pilih, konteksnya, dan percakapanmu ke {{recipients}} untuk menjelaskan frasa dan menjawab pertanyaan. Jika bertanya tentang klip, transkrip, rentang waktu, dan judul episode juga dikirim."
+      "disclosure": "Kami mengirim teks yang kamu pilih, konteksnya, dan percakapanmu ke {{recipients}} untuk menjelaskan frasa dan menjawab pertanyaan. Jika bertanya tentang klip, transkrip, rentang waktu, dan judul episode juga dikirim. Kami juga mengirim teks untuk menyederhanakan kalimat dan mendeteksi frasa secara otomatis."
     },
     "library": {
       "title": "Atur perpustakaanmu",
@@ -42,7 +42,12 @@
     "dictation": {
       "title": "Dikte",
       "summary": "Ucapkan pertanyaan untuk kamus tanpa perlu mengetik.",
-      "disclosure": "Kami menggunakan audio dari mikrofon untuk mengubah ucapan menjadi teks. Di iPhone, Apple dapat memproses audio secara daring. Di Android, LumoraLingo mengirimkan audio ke Alibaba Cloud."
+      "disclosure": "Dikte menggunakan mikrofon. Bergantung pada perangkat Anda, {{recipients}} dapat memproses audio untuk mengubah ucapan menjadi teks."
+    },
+    "live_cc": {
+      "title": "Takarir langsung",
+      "summary": "Baca takarir saat podcast diputar.",
+      "disclosure": "Saat takarir langsung aktif, kami mengirim audio podcast yang sedang diputar ke {{recipients}} untuk membuat takarir. Kami tidak menggunakan mikrofon Anda."
     }
   },
   "about": {

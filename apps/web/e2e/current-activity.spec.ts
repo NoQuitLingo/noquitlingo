@@ -79,6 +79,7 @@ const currentActivityApiMethods = {
     ...interactionIdleGetPaths,
     "/api/auth/me",
     "/api/settings/preferences",
+    "/api/settings/ai-consent",
     "/api/settings/wordbooks",
     "/api/settings/wordbooks/active-entries",
     "/api/voice/captions/capability",
@@ -354,6 +355,21 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
       preferences: {},
       field_updated_at: {},
       updated_at: null,
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/settings/ai-consent") {
+    // These scenarios generate and send contextual follow-up questions.
+    await fulfillJson(route, {
+      choices: [
+        {
+          feature: "phrase",
+          enabled: true,
+          disclosure_version: "v1",
+          recipients: ["Fixture text service"],
+        },
+      ],
     });
     return true;
   }

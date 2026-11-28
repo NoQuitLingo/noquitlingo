@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api.routers.learning import sentence_study
 from app.api.routers.voice_interfaces import realtime_caption
 from app.config import Settings, settings
 from app.core.db import Base, get_async_session_factory, get_db
@@ -110,6 +111,7 @@ def providers(monkeypatch):
         ),
         "PODCAST_CLIP_ASR_API_KEY": SecretStr("fixture-flash-key"),
         "REALTIME_ASR": RealtimeAsrConfig(),
+        "REALTIME_CAPTION_PROVIDER": "fun_asr",
         "REALTIME_CAPTION_ENABLED_PROVIDERS": ["fun_asr"],
         "DASHSCOPE_API_KEY": "fixture-only",
         "FUN_ASR_REALTIME_MODEL": "fun-asr-realtime",
@@ -166,6 +168,7 @@ async def test_phrase_stays_enabled_after_model_change_until_turned_off(
         "library": False,
         "clip": False,
         "dictation": False,
+        "live_cc": False,
     }
     version = choices["phrase"]["disclosure_version"]
     assert choices["phrase"]["recipients"] == ["Alibaba Cloud Model Studio", "DeepSeek"]
@@ -238,6 +241,206 @@ async def test_phrase_stays_enabled_after_model_change_until_turned_off(
     assert (await client.post(WORD, json=payload, headers=first)).status_code == 403
     assert primary.await_count == 2
     fallback.assert_not_awaited()
+
+
+async def test_sentence_help_and_collocations_reuse_cache_without_permission(
+    db_only_client, providers
+):
+    client = db_only_client
+    primary, fallback, _ = providers
+    headers = await account(client)
+    path = "/api/sentence-study"
+    cached = f"We should call it a day. {uuid.uuid4().hex}"
+    missed = f"We can look into it later. {uuid.uuid4().hex}"
+    help_request = {
+        "sentence": cached,
+        "simplify_type": "vocabulary",
+        "workflow": "reading",
+        "learning_language": "en",
+        "explanation_locale": "en-US",
+    }
+    batch = {"sentences": [cached, missed], "allow_partial_results": True}
+    first = await client.post(f"{path}/simplify", json=help_request, headers=headers)
+    assert '"code": "ai.consent.required"' in first.text
+    prefetch = await client.post(
+        f"{path}/prefetch-collocations", headers=headers, json={"sentences": [missed]}
+    )
+    assert prefetch.status_code == 403
+    primary.assert_not_awaited()
+
+    version = (await snapshot(client, headers))["phrase"]["disclosure_version"]
+    assert (await change(client, headers, "phrase", True, version)).status_code == 200
+    generated = await client.post(
+        f"{path}/simplify", json=help_request, headers=headers
+    )
+    assert "fixture explanation" in generated.text
+    primary.return_value = NS(choices=[NS(message=NS(content="-"))])
+    primary.side_effect = None
+    generated = await client.post(
+        f"{path}/detect-collocations", headers=headers, json={"sentence": cached}
+    )
+    assert generated.json() == {"collocations": []}
+    cache_only = await client.post(
+        f"{path}/detect-collocations-batch",
+        headers=headers,
+        json={**batch, "cache_only": True},
+    )
+    assert cache_only.json()["results"] == {cached: []}
+    assert cache_only.json()["failures"][missed]["code"] == "ai.consent.required"
+
+    assert (await change(client, headers, "phrase", False)).status_code == 200
+    reused = await client.post(f"{path}/simplify", json=help_request, headers=headers)
+    assert '"cached": true' in reused.text and "fixture explanation" in reused.text
+    partial = await client.post(
+        f"{path}/detect-collocations-batch", headers=headers, json=batch
+    )
+    assert partial.json() == {
+        "results": {cached: []},
+        "failures": {
+            missed: {
+                "code": "ai.consent.required",
+                "retryable": False,
+                "retry_after_seconds": 0,
+            }
+        },
+    }
+    assert primary.await_count == 2
+    fallback.assert_not_awaited()
+
+
+@pytest.mark.parametrize("prefetch", [False, True], ids=["repair", "prefetch"])
+async def test_collocation_work_cannot_use_replacement_grant(
+    db_only_client, monkeypatch, providers, prefetch
+):
+    client = db_only_client
+    primary, fallback, _ = providers
+    headers = await account(client)
+    version = (await snapshot(client, headers))["phrase"]["disclosure_version"]
+    assert (await change(client, headers, "phrase", True, version)).status_code == 200
+    text = f"We can work it out. {uuid.uuid4().hex}"
+    path = "/api/sentence-study"
+
+    async def replace_grant():
+        assert (await change(client, headers, "phrase", False)).status_code == 200
+        assert (
+            await change(client, headers, "phrase", True, version)
+        ).status_code == 200
+
+    if prefetch:
+        monkeypatch.setattr(settings, "COLLOCATION_PREFETCH_MAX_CONCURRENT", 1)
+        release = asyncio.Event()
+        original = sentence_study._prefetch_collocation_batch
+
+        async def gated(*args, **kwargs):
+            await release.wait()
+            await original(*args, **kwargs)
+
+        monkeypatch.setattr(sentence_study, "_prefetch_collocation_batch", gated)
+        reply = await client.post(
+            f"{path}/prefetch-collocations", headers=headers, json={"sentences": [text]}
+        )
+        assert reply.json()["count"] == 1
+        task = sentence_study._collocation_prefetch_running[-1]
+        try:
+            await replace_grant()
+        finally:
+            release.set()
+            await asyncio.wait_for(task, timeout=3)
+        primary.assert_not_awaited()
+    else:
+
+        async def invalid_output(**_kwargs):
+            await replace_grant()
+            return NS(choices=[NS(message=NS(content="invalid output"))])
+
+        primary.side_effect = invalid_output
+        reply = await client.post(
+            f"{path}/detect-collocations", headers=headers, json={"sentence": text}
+        )
+        assert reply.status_code == 403
+        assert reply.json()["error"] == "ai.consent.required"
+        primary.assert_awaited_once()
+    fallback.assert_not_awaited()
+
+
+@pytest.mark.parametrize("mode", ["continuous", "dictation"])
+async def test_shared_caption_checks_the_initiating_mode_and_grant(
+    db_only_client, monkeypatch, providers, mode
+):
+    client = db_only_client
+    headers = await account(client)
+    choices = await snapshot(client, headers)
+    feature, other = (
+        ("live_cc", "dictation") if mode == "continuous" else ("dictation", "live_cc")
+    )
+    assert choices["live_cc"]["recipients"] == ["Alibaba Cloud"]
+    monkeypatch.setattr(settings, "REALTIME_CAPTION_PROVIDER", "fun_asr")
+    user = verify_token(headers["Authorization"].removeprefix("Bearer "))
+    monkeypatch.setattr(
+        realtime_caption,
+        "require_websocket_auth",
+        AsyncMock(return_value=str(user.user_id)),
+    )
+
+    async def wait_for_close():
+        await asyncio.Event().wait()
+        yield CaptionProviderTerminal()
+
+    audio = AsyncMock()
+    upstream = NS(send_audio=audio, events=wait_for_close, close=AsyncMock())
+    opened = AsyncMock(return_value=upstream)
+    module = RealtimeCaptionModule(
+        adapters={"fun_asr": NS(provider_id="fun_asr", open=opened)},
+        profile_resolver=realtime_caption.realtime_caption_profile_resolver,
+    )
+    monkeypatch.setattr(realtime_caption, "realtime_caption_module", module)
+    sessions = app.dependency_overrides[get_async_session_factory]()
+    version = choices[feature]["disclosure_version"]
+
+    async def send_audio_then_resume():
+        events = []
+        frames = iter(
+            [
+                {
+                    "text": json.dumps(
+                        {"type": "session.start", "protocol_version": 1, "mode": mode}
+                    )
+                },
+                {"bytes": b"\x01\x00"},
+                {"bytes": b"\x02\x00"},
+            ]
+        )
+        socket = NS(
+            accept=AsyncMock(),
+            receive=AsyncMock(side_effect=frames),
+            send_json=AsyncMock(side_effect=events.append),
+            close=AsyncMock(),
+        )
+        async with asyncio.timeout(3):
+            await realtime_caption.realtime_caption_websocket(socket, sessions)
+        return events
+
+    assert (
+        await change(client, headers, other, True, choices[other]["disclosure_version"])
+    ).status_code == 200
+    denied = await send_audio_then_resume()
+    assert denied[0]["code"] == "ai.consent.required"
+    opened.assert_not_awaited()
+    assert (await change(client, headers, feature, True, version)).status_code == 200
+
+    async def withdraw_after_first_frame(_frame):
+        assert (await change(client, headers, feature, False)).status_code == 200
+        assert (
+            await change(client, headers, feature, True, version)
+        ).status_code == 200
+
+    audio.side_effect = withdraw_after_first_frame
+    retired = await send_audio_then_resume()
+    assert retired[0]["type"] == "session.ready"
+    assert retired[-1]["code"] == "ai.consent.required"
+    opened.assert_awaited_once()
+    audio.assert_awaited_once_with(b"\x01\x00")
+    upstream.close.assert_awaited_once()
 
 
 async def test_mobile_dictation_checks_its_own_grant_before_provider_and_audio(

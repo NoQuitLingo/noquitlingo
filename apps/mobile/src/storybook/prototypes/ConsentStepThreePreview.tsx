@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ScrollView, Text } from "react-native";
+import { Platform, ScrollView, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ExplanationLocale } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -56,7 +56,9 @@ export default function ConsentStepThreePreview({
       id: "dictation",
       title: t("settings:aiConsent.dictation.title"),
       summary: t("settings:aiConsent.dictation.summary"),
-      disclosure: t("settings:aiConsent.dictation.disclosure"),
+      disclosure: t("settings:aiConsent.dictation.disclosure", {
+        recipients: Platform.OS === "ios" ? "Apple" : "Alibaba Cloud",
+      }),
     },
   ];
   const finish = () => setScreen("finished");
