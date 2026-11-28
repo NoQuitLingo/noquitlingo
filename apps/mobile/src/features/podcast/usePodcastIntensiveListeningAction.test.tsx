@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   transcriptionStage: vi.fn(),
   transcriptionCompleted: vi.fn(),
   transcriptionFailed: vi.fn(),
-  fileUris: [] as string[],
   fileExists: true,
   runtime: 0,
   storeState: {
@@ -51,19 +50,8 @@ vi.mock("expo-router", () => ({
 vi.mock("expo-file-system", () => ({
   File: class ExpoFileMock {
     readonly exists = mocks.fileExists;
-    readonly name: string;
-    readonly type = "audio/mpeg";
-    readonly uri: string;
 
-    constructor(uri: string) {
-      this.uri = uri;
-      this.name = uri.split("/").pop() || "podcast.mp3";
-      mocks.fileUris.push(uri);
-    }
-
-    async bytes() {
-      return new Uint8Array([73, 68, 51]);
-    }
+    constructor(readonly uri: string) {}
   },
 }));
 
@@ -116,6 +104,7 @@ vi.mock("../../components/ui/nativeNotice", () => ({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import { usePodcastIntensiveListeningAction } from "./usePodcastIntensiveListeningAction";
 
 const episode = {
@@ -174,7 +163,6 @@ describe("usePodcastIntensiveListeningAction", () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.fileUris.length = 0;
     mocks.fileExists = true;
     mocks.storeState.downloads = {
       episode: {
@@ -210,26 +198,16 @@ describe("usePodcastIntensiveListeningAction", () => {
     mocks.runtime += 1;
   });
 
-  it("uploads an Expo file-backed FormData part instead of a React Native URI object", async () => {
+  it("streams the downloaded audio through the native multipart transport", async () => {
     const hook = renderAction();
 
     await openEpisode(hook);
 
-    expect(mocks.fileUris).toEqual(["file:///downloads/42.mp3"]);
     expect(mocks.startMobileTranscriptionJob).toHaveBeenCalledWith(
       42,
-      expect.objectContaining({
-        file: expect.objectContaining({
-          exists: true,
-          uri: "file:///downloads/42.mp3",
-        }),
-        fileName: "42.mp3",
-        force: false,
-      }),
+      { fileUri: "file:///downloads/42.mp3", force: false },
+      nativeMultipartFetch,
     );
-    const uploadOptions = mocks.startMobileTranscriptionJob.mock.calls[0]?.[1];
-    expect(uploadOptions).not.toHaveProperty("fileUri");
-    expect(typeof uploadOptions.file.bytes).toBe("function");
   });
 
   it.each([

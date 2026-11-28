@@ -1,5 +1,10 @@
 import React from "react";
-import { FlatList, StyleSheet } from "react-native";
+import {
+  FlatList,
+  StyleSheet,
+  type FlatListProps,
+  type ListRenderItemInfo,
+} from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
@@ -12,9 +17,10 @@ import { useSettingsStore } from "@lumoralingo/store";
 import { podcastApi, type PodcastAlignmentResponse } from "@lumoralingo/api";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
+import type { LookupItem, SegmentItem } from "./unifiedPlayerTypes";
 
-// Keep the real route, transcript tokens/rows and native seek control. Only
-// playback, transport, persistence and unrelated sheets are fixture boundaries.
+// Keep the real route, transcript tokens/rows and seek control. The transcript
+// viewport is mocked here; native destination geometry is verified on device.
 void jest.requireActual<typeof import("react-native")>("react-native")
   .TouchableOpacity;
 
@@ -34,6 +40,13 @@ const segments = [
   endTime: (segmentIndex + 1) * 10,
 }));
 const mockOpenLookup = jest.fn();
+const mockScrollToTranscriptIndex = jest.fn(async () => undefined);
+const mockTranscriptLayout = {
+  scrollLength: 400,
+  startBuffered: 0,
+  endBuffered: 6,
+};
+let mockSeededLookups: LookupItem[] = [];
 const mockSeek = jest.fn(async () => true);
 const mockResume = jest.fn(async () => true);
 const mockParams = { sourceType: "podcast", contentId: "810" };
@@ -93,6 +106,58 @@ const mockContent = {
   transcriptChoices: { data: { available: false }, actions: {} },
 };
 
+jest.mock("@legendapp/list/react-native", () => {
+  const { forwardRef, memo, useImperativeHandle } = jest.requireActual(
+    "react",
+  ) as typeof React;
+  const { FlatList } = jest.requireActual(
+    "react-native",
+  ) as typeof import("react-native");
+  // Mirror the native list's mounted-cell invalidation, not its geometry.
+  const MountedRow = memo(
+    function MountedRow({
+      row,
+      renderItem,
+    }: {
+      row: ListRenderItemInfo<SegmentItem>;
+      renderItem: FlatListProps<SegmentItem>["renderItem"];
+      extraData: unknown;
+    }) {
+      return renderItem?.(row) ?? null;
+    },
+    (left, right) =>
+      left.row.item === right.row.item && left.extraData === right.extraData,
+  );
+  return {
+    LegendList: forwardRef(function MockTranscriptList(
+      props: FlatListProps<SegmentItem>,
+      ref,
+    ) {
+      const { data, extraData, renderItem } = props;
+      useImperativeHandle(
+        ref,
+        () => ({
+          getState: () => ({ ...mockTranscriptLayout, data }),
+          scrollToIndex: mockScrollToTranscriptIndex,
+        }),
+        [data],
+      );
+      return (
+        <FlatList
+          {...props}
+          renderItem={(row) => (
+            <MountedRow
+              row={row}
+              renderItem={renderItem}
+              extraData={extraData}
+            />
+          )}
+        />
+      );
+    }),
+  };
+});
+
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useRouter: () => mockRouter,
@@ -146,7 +211,7 @@ jest.mock("./useUnifiedPlayerContent", () => ({
 jest.mock("./useUnifiedPlayerLocalState", () => ({
   useUnifiedPlayerLocalState: () => {
     const { useState } = require("react") as typeof React;
-    const [lookupItems, setLookupItems] = useState([]);
+    const [lookupItems, setLookupItems] = useState(mockSeededLookups);
     const [unclearMarks, setUnclearMarks] = useState([]);
     const [studyBasket, setStudyBasket] = useState([]);
     const [bookmarkedSentences, setBookmarkedSentences] = useState([]);
@@ -310,6 +375,13 @@ const renderPlayer = async () => {
   };
 };
 
+const layoutTranscript = () => {
+  mockTranscriptLayout.scrollLength = 400;
+  fireEvent(screen.getByTestId("intensive-transcript"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 400 } },
+  });
+};
+
 const browseTranscript = () => {
   const scrollEvent = {
     nativeEvent: {
@@ -344,6 +416,7 @@ beforeEach(() => {
   });
   mockAudio.currentAudioSeconds = 3;
   mockAudio.audioPositionSecondsRef.current = 3;
+  mockAudio.totalAudioSeconds = 120;
   mockAudio.isAudioReady = true;
   mockAudio.isAudioPlaying = false;
   mockAudio.isAudioPlayingRef.current = false;
@@ -352,12 +425,8 @@ beforeEach(() => {
     unclearMarkRevealContextOnFinalReplay: true,
     collocationDisplayLevel: "full",
   });
-  jest
-    .spyOn(FlatList.prototype, "scrollToIndex")
-    .mockImplementation(() => undefined);
-  jest
-    .spyOn(FlatList.prototype, "scrollToOffset")
-    .mockImplementation(() => undefined);
+  mockTranscriptLayout.scrollLength = 400;
+  mockSeededLookups = [];
 });
 afterEach(() => {
   clients.splice(0).forEach((client) => client.clear());
@@ -383,7 +452,9 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   expect(screen.getByText("listening")).toBeVisible();
 
   fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+  expect(screen.getByText("third")).toBeVisible();
   fireEvent.press(screen.getByRole("button", { name: "Mask transcript" }));
+  expect(screen.queryByText("third")).toBeNull();
   expect(screen.queryByText("listening")).toBeNull();
   fireEvent.press(
     screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
@@ -621,15 +692,14 @@ it("joins collocation underline edges across words and spaces in the real transc
 it("allows word/collocation lookup in inactive revealed rows, including outside the preview window, without seeking or resuming follow", async () => {
   const player = await renderPlayer();
   browseTranscript();
-  const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+  const scroll = mockScrollToTranscriptIndex;
   scroll.mockClear();
-  const farWord = screen.getByText("Far", { includeHiddenElements: true });
+  expect(screen.queryByText("Far")).toBeNull();
   const hidden = screen.getAllByRole("button", {
     name: "Masked transcript sentence",
   });
   fireEvent.press(hidden[0]);
   fireEvent.press(hidden[6]);
-  expect(screen.getByText("Far")).toBe(farWord);
   fireEvent.press(screen.getByText("listening"), {
     stopPropagation: jest.fn(),
   });
@@ -658,7 +728,7 @@ it("allows word/collocation lookup in inactive revealed rows, including outside 
 it("reveals replay text and timestamps together and resumes follow when Mark starts the final play after browsing", async () => {
   const player = await renderPlayer();
   browseTranscript();
-  const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+  const scroll = mockScrollToTranscriptIndex;
   scroll.mockClear();
   expect(screen.queryByText("0s")).toBeNull();
   await act(async () => {
@@ -691,7 +761,7 @@ it.each([0, 1])(
     const player = await renderPlayer();
     fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
     browseTranscript();
-    const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+    const scroll = mockScrollToTranscriptIndex;
     scroll.mockClear();
     fireEvent.press(
       screen.getAllByTestId("transcript-start-time")[targetIndex],
@@ -738,7 +808,7 @@ it.each(["lookup", "saved sentence"])(
       );
     }
     browseTranscript();
-    const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
+    const scroll = mockScrollToTranscriptIndex;
     scroll.mockClear();
     fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
     await act(async () => {
@@ -864,50 +934,70 @@ it("keeps the basket list unchanged on playback ticks while actions use the late
   }
 });
 
-it("pauses auto-follow and failed-index retries after browsing and resumes with Back to playing", async () => {
+it("dispatches only the latest distant basket jump when the transcript lays out", async () => {
+  const longTranscript = Array.from({ length: 180 }, (_, segmentIndex) => ({
+    id: `late-${segmentIndex}`,
+    text: `Sentence ${segmentIndex}`,
+    startTime: segmentIndex * 10,
+    endTime: (segmentIndex + 1) * 10,
+    segmentIndex,
+  }));
+  mockContent.segments = longTranscript;
+  mockContent.adjustedSegments = longTranscript;
+  mockAudio.totalAudioSeconds = 1800;
+  mockSeededLookups = [156, 172].map((sentenceIndex) => ({
+    key: `lookup-${sentenceIndex}`,
+    kind: "word",
+    text: `lookup ${sentenceIndex}`,
+    sentence: longTranscript[sentenceIndex].text,
+    sentenceIndex,
+    sourceId: "podcast:810",
+    count: 1,
+  }));
+  mockTranscriptLayout.scrollLength = 0;
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  await act(async () => {
+    fireEvent.press(
+      screen.getByRole("button", { name: "Open lookup lookup 156" }),
+    );
+    fireEvent.press(
+      screen.getByRole("button", { name: "Open lookup lookup 172" }),
+    );
+  });
+  expect(mockScrollToTranscriptIndex).not.toHaveBeenCalled();
+  expect(mockSeek.mock.calls).toEqual([[1560], [1720]]);
+
+  layoutTranscript();
+  expect(mockScrollToTranscriptIndex).toHaveBeenCalledTimes(1);
+  expect(mockScrollToTranscriptIndex).toHaveBeenCalledWith({
+    index: 172,
+    animated: false,
+    viewPosition: 0.35,
+  });
+});
+
+it("cancels a pending transcript jump on browse and resumes follow with Back to playing without seeking", async () => {
+  mockTranscriptLayout.scrollLength = 0;
   const player = await renderPlayer();
   const list = screen.getByTestId("intensive-transcript");
-  const scroll = jest.mocked(FlatList.prototype.scrollToIndex);
-  scroll.mockClear();
+  const scroll = mockScrollToTranscriptIndex;
   const scrollEvent = browseTranscript();
-  await act(async () => {
-    jest.advanceTimersByTime(10_000);
-  });
+  layoutTranscript();
+  await act(async () => jest.advanceTimersByTime(10_000));
   await player.tick(15);
-  fireEvent(list, "scrollToIndexFailed", {
-    index: 1,
-    highestMeasuredFrameIndex: 0,
-  });
-  await act(async () => {
-    jest.advanceTimersByTime(1000);
-  });
   expect(scroll).not.toHaveBeenCalled();
+
   fireEvent.press(
     screen.getByRole("button", { name: "Back to playing sentence" }),
   );
-  expect(scroll).toHaveBeenLastCalledWith({
+  expect(scroll).toHaveBeenCalledTimes(1);
+  expect(scroll).toHaveBeenCalledWith({
     index: 1,
     animated: true,
     viewPosition: 0.35,
   });
   expect(mockSeek).not.toHaveBeenCalled();
-  fireEvent(list, "scrollToIndexFailed", {
-    index: 1,
-    highestMeasuredFrameIndex: 0,
-    averageItemLength: 72,
-  });
-  expect(FlatList.prototype.scrollToOffset).toHaveBeenLastCalledWith({
-    offset: 72,
-    animated: false,
-  });
-  await act(async () => {
-    jest.advanceTimersByTime(250);
-  });
-  expect(scroll).toHaveBeenLastCalledWith({
-    index: 1,
-    animated: true,
-    viewPosition: 0.35,
-  });
   scroll.mockClear();
   // Returning via animated scroll emits native momentum events too. They are
   // not a new user browse and must not immediately disable follow again.
@@ -925,25 +1015,24 @@ it("wires native drag/tap seeking in milliseconds to one playback seek in second
   const player = await renderPlayer();
   const target = screen.getByTestId("intensive-seek-bar-touch-target");
   fireEvent(target, "layout", { nativeEvent: { layout: { width: 200 } } });
-  const gesture = target.props.gesture as {
+  const [pan, tap] = target.props.gesture.__gestures as Array<{
     __handlers: Record<string, (...args: any[]) => void>;
-  };
+  }>;
   act(() => {
-    gesture.__handlers.onStart({ x: 20 });
-    gesture.__handlers.onUpdate({ x: 150 });
+    pan.__handlers.onStart({ x: 20 });
+    pan.__handlers.onUpdate({ x: 150 });
   });
   expect(mockSeek).not.toHaveBeenCalled();
   await act(async () => {
-    gesture.__handlers.onEnd({ x: 150 });
-    gesture.__handlers.onFinalize({}, true);
+    pan.__handlers.onEnd({ x: 150 }, true);
+    pan.__handlers.onFinalize({}, true);
   });
   expect(mockSeek).toHaveBeenCalledTimes(1);
   expect(mockSeek).toHaveBeenLastCalledWith(90);
   mockSeek.mockClear();
   await act(async () => {
-    gesture.__handlers.onStart({ x: 50 });
-    gesture.__handlers.onEnd({ x: 50 });
-    gesture.__handlers.onFinalize({}, true);
+    tap.__handlers.onEnd({ x: 50 }, true);
+    pan.__handlers.onFinalize({}, false);
   });
   expect(mockSeek).toHaveBeenCalledTimes(1);
   expect(mockSeek).toHaveBeenLastCalledWith(30);

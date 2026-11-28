@@ -668,17 +668,14 @@ describe("podcastApi", () => {
     });
   });
 
-  it("uploads downloaded mobile audio to start exact-audio transcription", async () => {
-    const appended: Array<[string, unknown, string?]> = [];
+  it("starts exact-audio transcription with a native multipart file reference", async () => {
+    const appended: Array<[string, unknown]> = [];
     class FakeFormData {
-      append(name: string, value: unknown, fileName?: string) {
-        appended.push([name, value, fileName]);
+      append(name: string, value: unknown) {
+        appended.push([name, value]);
       }
     }
-    const file = {
-      bytes: async () => new Uint8Array([73, 68, 51]),
-      type: "audio/mpeg",
-    } as unknown as Blob;
+    const fetchImplementation = vi.fn();
     vi.stubGlobal("FormData", FakeFormData as unknown as typeof FormData);
     authFetchMock.mockResolvedValue({
       ok: true,
@@ -688,11 +685,11 @@ describe("podcastApi", () => {
       }),
     });
 
-    const response = await podcastApi.startMobileTranscriptionJob(42, {
-      file,
-      fileName: "42.mp3",
-      force: true,
-    });
+    const response = await podcastApi.startMobileTranscriptionJob(
+      42,
+      { fileUri: "file:///downloads/42.mp3", force: true },
+      fetchImplementation,
+    );
 
     expect(authFetchMock).toHaveBeenCalledWith(
       "/api/podcast/episode/42/mobile-transcription-job",
@@ -700,10 +697,14 @@ describe("podcastApi", () => {
         method: "POST",
         body: expect.any(FakeFormData),
       }),
+      fetchImplementation,
     );
     expect(appended).toEqual([
-      ["file", file, "42.mp3"],
-      ["force", "true", undefined],
+      [
+        "file",
+        { uri: "file:///downloads/42.mp3", name: "42.mp3", type: "audio/mpeg" },
+      ],
+      ["force", "true"],
     ]);
     expect(response).toEqual({
       status: "pending",
@@ -720,9 +721,11 @@ describe("podcastApi", () => {
     });
 
     await expect(
-      podcastApi.startMobileTranscriptionJob(42, {
-        file: {} as Blob,
-      }),
+      podcastApi.startMobileTranscriptionJob(
+        42,
+        { fileUri: "file:///downloads/42.mp3" },
+        vi.fn(),
+      ),
     ).rejects.toMatchObject({
       name: "ApiError",
       status: 503,

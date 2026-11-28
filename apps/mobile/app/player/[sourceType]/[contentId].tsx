@@ -13,16 +13,19 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  type ViewToken,
   View,
 } from "react-native";
+import {
+  LegendList,
+  type LegendListRef,
+  type OnViewableItemsChangedInfo,
+} from "@legendapp/list/react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CachedCoverImage as Image } from "../../../src/components/CachedCoverImage";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -149,8 +152,6 @@ import {
   getMobileUnifiedInitialTranscriptVisibility,
   getMobileUnifiedPlayerLayout,
   getMobileUnifiedReplayTransitionCompletion,
-  getMobileUnifiedTranscriptListPerformanceProps,
-  getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
   getMobileUnifiedTranscriptVisualActiveIndex,
   isMobileUnifiedTranscriptCollocationPreviewRow,
@@ -187,6 +188,7 @@ import { createThemedStyles } from "../../../src/theme/mobileTheme";
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
 const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
+const TRANSCRIPT_INITIAL_PREVIEW_ROWS = 8;
 
 type TranscriptVisibleWindow = {
   visibleStartIndex: number;
@@ -201,6 +203,7 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.raised,
   },
   transcriptViewport: { flex: 1, minHeight: 0 },
+  transcriptList: { flex: 1 },
   sessionToolsPanel: {
     position: "absolute",
     top: 4,
@@ -315,19 +318,20 @@ function InteractiveSegmentText({
   ) => void;
 }) {
   const { themeId } = useMobileTheme();
+  const showCollocations = collocationPreviewActive && !transcriptTextHidden;
   const subscribeCollocations = useCallback(
     (listener: () => void) =>
-      collocationPreviewActive
+      showCollocations
         ? collocationStore.subscribeSentences([segment.text], listener)
         : () => undefined,
-    [collocationPreviewActive, collocationStore, segment.text],
+    [showCollocations, collocationStore, segment.text],
   );
   const getCollocationSnapshot = useCallback(
     () =>
-      collocationPreviewActive
+      showCollocations
         ? collocationStore.getSentencesSnapshot([segment.text])
         : 0,
-    [collocationPreviewActive, collocationStore, segment.text],
+    [showCollocations, collocationStore, segment.text],
   );
   useSyncExternalStore(
     subscribeCollocations,
@@ -335,7 +339,22 @@ function InteractiveSegmentText({
     getCollocationSnapshot,
   );
 
-  const rawCollocations = collocationPreviewActive
+  if (transcriptTextHidden) {
+    // Keep real wrapping text under the veil, but don't mount a control per
+    // word (or subscribe to its decorations) until the user can see it.
+    return (
+      <Text
+        accessible={false}
+        className={`w-full text-base leading-6 ${
+          selected ? "text-text-primary" : "text-text-secondary"
+        }`}
+      >
+        {segment.text}
+      </Text>
+    );
+  }
+
+  const rawCollocations = showCollocations
     ? collocationStore.getCollocations(segment.text) || []
     : [];
   const collocations = filterCollocationsByLevel(
@@ -483,16 +502,12 @@ export default function UnifiedPlayerRoute() {
   const wasAudioPlayingBeforeInspectRef = useRef(false);
   const inspectorOpenRef = useRef(false);
   const transcriptBrowsingActiveRef = useRef(false);
-  const transcriptListRef = useRef<FlatList<SegmentItem>>(null);
-  const lastTranscriptAutoScrolledSegmentIdRef = useRef<string | null>(null);
-  const pendingTranscriptAutoScrollRef = useRef<{
+  const transcriptListRef = useRef<LegendListRef>(null);
+  const lastTranscriptScrollTargetIdRef = useRef<string | null>(null);
+  const pendingTranscriptJumpRef = useRef<{
     segmentId: string;
     index: number;
-    retriedAfterFailure: boolean;
   } | null>(null);
-  const transcriptAutoScrollRetryTimeoutRef = useRef<ReturnType<
-    typeof setTimeout
-  > | null>(null);
   const transcriptCollocationWindowTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
@@ -840,10 +855,6 @@ export default function UnifiedPlayerRoute() {
 
   useEffect(
     () => () => {
-      if (transcriptAutoScrollRetryTimeoutRef.current) {
-        clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
-        transcriptAutoScrollRetryTimeoutRef.current = null;
-      }
       if (transcriptCollocationWindowTimeoutRef.current) {
         clearTimeout(transcriptCollocationWindowTimeoutRef.current);
         transcriptCollocationWindowTimeoutRef.current = null;
@@ -885,12 +896,8 @@ export default function UnifiedPlayerRoute() {
     setLoopStart(null);
     setLoopEnd(null);
     setLoopSegmentId(null);
-    lastTranscriptAutoScrolledSegmentIdRef.current = null;
-    pendingTranscriptAutoScrollRef.current = null;
-    if (transcriptAutoScrollRetryTimeoutRef.current) {
-      clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
-      transcriptAutoScrollRetryTimeoutRef.current = null;
-    }
+    lastTranscriptScrollTargetIdRef.current = null;
+    pendingTranscriptJumpRef.current = null;
     if (transcriptCollocationWindowTimeoutRef.current) {
       clearTimeout(transcriptCollocationWindowTimeoutRef.current);
       transcriptCollocationWindowTimeoutRef.current = null;
@@ -1227,6 +1234,7 @@ export default function UnifiedPlayerRoute() {
     previousActiveSegmentIndexRef.current = activeSegmentIndex;
   }, [activeSegmentIndex, adjustedSegments]);
   const stickyTranscriptContentKey = `${normalizedSourceType || ""}:${contentId || ""}`;
+  const transcriptListKey = `${stickyTranscriptContentKey}:${audiobookStudyIdentity?.chapterId ?? ""}`;
   if (stickyTranscriptContentKeyRef.current !== stickyTranscriptContentKey) {
     stickyTranscriptContentKeyRef.current = stickyTranscriptContentKey;
     stickyTranscriptActiveSegmentIndexRef.current = null;
@@ -1538,13 +1546,38 @@ export default function UnifiedPlayerRoute() {
     }
   }, [activeSegment?.id, selectedSegment, selectedSegmentId]);
 
+  const flushPendingTranscriptJump = useCallback(() => {
+    const list = transcriptListRef.current;
+    const jump = pendingTranscriptJumpRef.current;
+    if (!list || !jump) return;
+    const { scrollLength, data, startBuffered, endBuffered } = list.getState();
+    if (!(scrollLength > 0) || data[jump.index]?.id !== jump.segmentId) return;
+
+    pendingTranscriptJumpRef.current = null;
+    // LegendList estimates the full extent and measures the destination window.
+    // Jump directly to distant rows rather than animating through the transcript.
+    void list.scrollToIndex({
+      index: jump.index,
+      animated: jump.index >= startBuffered && jump.index <= endBuffered,
+      viewPosition: 0.35,
+    });
+  }, []);
+
+  const requestTranscriptJump = useCallback(
+    (segmentId: string, index: number) => {
+      lastTranscriptScrollTargetIdRef.current = segmentId;
+      pendingTranscriptJumpRef.current = { segmentId, index };
+      flushPendingTranscriptJump();
+    },
+    [flushPendingTranscriptJump],
+  );
+
   useEffect(() => {
     if (
       !shouldAutoScrollMobileUnifiedTranscript({
         targetIndex: transcriptAutoScrollIndex,
         activeSegmentId: activeSegment?.id ?? null,
-        lastAutoScrolledSegmentId:
-          lastTranscriptAutoScrolledSegmentIdRef.current,
+        lastAutoScrolledSegmentId: lastTranscriptScrollTargetIdRef.current,
         userScrollSuppressed:
           !transcriptFollowingPlaybackRef.current ||
           Date.now() < transcriptUserScrollSuppressUntilRef.current,
@@ -1553,26 +1586,13 @@ export default function UnifiedPlayerRoute() {
       return;
     }
     if (transcriptAutoScrollIndex === null || !activeSegment?.id) return;
-    pendingTranscriptAutoScrollRef.current = {
-      segmentId: activeSegment.id,
-      index: transcriptAutoScrollIndex,
-      retriedAfterFailure: false,
-    };
-    lastTranscriptAutoScrolledSegmentIdRef.current = activeSegment.id;
-    transcriptListRef.current?.scrollToIndex({
-      index: transcriptAutoScrollIndex,
-      animated: true,
-      viewPosition: 0.35,
-    });
-  }, [activeSegment?.id, transcriptAutoScrollIndex]);
-
-  const clearPendingTranscriptAutoScroll = useCallback(() => {
-    pendingTranscriptAutoScrollRef.current = null;
-    if (transcriptAutoScrollRetryTimeoutRef.current) {
-      clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
-      transcriptAutoScrollRetryTimeoutRef.current = null;
-    }
-  }, []);
+    requestTranscriptJump(activeSegment.id, transcriptAutoScrollIndex);
+  }, [
+    activeSegment?.id,
+    requestTranscriptJump,
+    transcriptAutoScrollIndex,
+    transcriptListKey,
+  ]);
 
   const cancelTranscriptCollocationTimers = useCallback(() => {
     if (transcriptCollocationWindowTimeoutRef.current) {
@@ -1591,8 +1611,8 @@ export default function UnifiedPlayerRoute() {
     }
     transcriptUserScrollSuppressUntilRef.current =
       Date.now() + TRANSCRIPT_USER_SCROLL_SUPPRESS_MS;
-    clearPendingTranscriptAutoScroll();
-  }, [clearPendingTranscriptAutoScroll, normalizedSourceType]);
+    pendingTranscriptJumpRef.current = null;
+  }, [normalizedSourceType]);
 
   const beginTranscriptBrowse = useCallback(() => {
     suppressTranscriptAutoScrollForUserBrowse();
@@ -1723,25 +1743,14 @@ export default function UnifiedPlayerRoute() {
   const followTranscriptSegment = useEventCallback((segmentId: string) => {
     const index = adjustedSegmentIds.indexOf(segmentId);
     if (index < 0) return;
-    clearPendingTranscriptAutoScroll();
     cancelTranscriptCollocationTimers();
     pendingTranscriptCollocationWindowRef.current = null;
-    // Explicit sentence playback takes ownership back from manual browsing,
-    // even when replaying the active sentence would not change its ID.
+    // Explicit sentence navigation takes ownership back from manual browsing,
+    // even when the active sentence has not changed.
     transcriptBrowsingActiveRef.current = false;
     transcriptFollowingPlaybackRef.current = true;
     transcriptUserScrollSuppressUntilRef.current = 0;
-    pendingTranscriptAutoScrollRef.current = {
-      segmentId,
-      index,
-      retriedAfterFailure: false,
-    };
-    lastTranscriptAutoScrolledSegmentIdRef.current = segmentId;
-    transcriptListRef.current?.scrollToIndex({
-      index,
-      animated: true,
-      viewPosition: 0.35,
-    });
+    requestTranscriptJump(segmentId, index);
   });
 
   const returnToPlayingTranscript = useEventCallback(() => {
@@ -1905,8 +1914,6 @@ export default function UnifiedPlayerRoute() {
         transcriptRevealed: boolean;
       },
     ) => {
-      // Keep word tokens mounted even outside the rich-preview window so
-      // revealing a row changes paint/interaction, not its wrapping tree.
       return (
         <InteractiveSegmentText
           segment={segment}
@@ -2897,20 +2904,18 @@ export default function UnifiedPlayerRoute() {
         ? t("player:status.audioMissing")
         : null;
   const audioControlsState = getMobileUnifiedAudioControlsState({
-    hasAudioPlayer: hasPlaybackUrl && hasAudioPlayer(),
+    hasAudioPlayer: hasPlaybackUrl && !audioLoadFailed && hasAudioPlayer(),
     isAudioBuffering,
     isAudioReady: hasPlaybackUrl && isAudioReady,
     replayTransitionActive,
   });
-  const transcriptListPerformanceProps =
-    getMobileUnifiedTranscriptListPerformanceProps();
   // Show the initial rows' collocations even before native viewability or the
   // audio clock supplies a position. After that, only the settled viewport
   // adds previews beyond the playback neighborhood and individual reveals.
   const previewStartIndex = visibleTranscriptWindow?.visibleStartIndex ?? 0;
   const previewEndIndex =
     visibleTranscriptWindow?.visibleEndIndex ??
-    transcriptListPerformanceProps.initialNumToRender - 1;
+    TRANSCRIPT_INITIAL_PREVIEW_ROWS - 1;
   const handleTranscriptSegmentPress = useCallback(
     (segment: SegmentItem) => {
       if (transcriptVisibility === "mask") {
@@ -2949,7 +2954,7 @@ export default function UnifiedPlayerRoute() {
     ],
   );
   const handleTranscriptViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: ViewToken<SegmentItem>[] }) => {
+    ({ viewableItems }: OnViewableItemsChangedInfo<SegmentItem>) => {
       const visibleIndices = viewableItems
         .map((item) => item.index)
         .filter((index): index is number => typeof index === "number")
@@ -2969,6 +2974,8 @@ export default function UnifiedPlayerRoute() {
     },
     [scheduleTranscriptCollocationWindowLoad],
   );
+  // LegendList caches mounted cells by item data and extraData, so also use
+  // this memoized callback to invalidate the cells when presentation changes.
   const renderTranscriptSegment = useCallback(
     ({ item: segment, index }: { item: SegmentItem; index: number }) => (
       <UnifiedPlayerSegmentRow
@@ -3352,80 +3359,22 @@ export default function UnifiedPlayerRoute() {
           </ScrollView>
         ) : null}
 
-        <FlatList
+        <LegendList
+          key={transcriptListKey}
           testID="intensive-transcript"
           ref={transcriptListRef}
           data={adjustedSegments}
           keyExtractor={(segment) => segment.id}
-          className="flex-1"
+          style={themedPlayerRouteStyles.transcriptList}
+          estimatedItemSize={88}
+          recycleItems={false}
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 12,
             paddingBottom: 24,
           }}
-          onScrollToIndexFailed={({
-            index,
-            highestMeasuredFrameIndex,
-            averageItemLength,
-          }) => {
-            if (
-              !transcriptFollowingPlaybackRef.current ||
-              Date.now() < transcriptUserScrollSuppressUntilRef.current
-            ) {
-              pendingTranscriptAutoScrollRef.current = null;
-              return;
-            }
-            const fallbackIndex = getMobileUnifiedTranscriptFallbackIndex({
-              highestMeasuredFrameIndex,
-              targetIndex: index,
-            });
-            if (
-              index > highestMeasuredFrameIndex &&
-              Number.isFinite(averageItemLength) &&
-              averageItemLength > 0
-            ) {
-              // Mount the distant playing row before retrying exact alignment.
-              transcriptListRef.current?.scrollToOffset({
-                offset: averageItemLength * index,
-                animated: false,
-              });
-            } else if (fallbackIndex === null) {
-              pendingTranscriptAutoScrollRef.current = null;
-            } else {
-              transcriptListRef.current?.scrollToIndex({
-                index: fallbackIndex,
-                animated: true,
-                viewPosition: 0.35,
-              });
-            }
-            const pending = pendingTranscriptAutoScrollRef.current;
-            if (!pending || pending.retriedAfterFailure) return;
-            pendingTranscriptAutoScrollRef.current = {
-              ...pending,
-              retriedAfterFailure: true,
-            };
-            if (transcriptAutoScrollRetryTimeoutRef.current) {
-              clearTimeout(transcriptAutoScrollRetryTimeoutRef.current);
-            }
-            transcriptAutoScrollRetryTimeoutRef.current = setTimeout(() => {
-              transcriptAutoScrollRetryTimeoutRef.current = null;
-              const currentPending = pendingTranscriptAutoScrollRef.current;
-              if (!transcriptFollowingPlaybackRef.current) return;
-              if (
-                currentPending?.segmentId !== pending.segmentId ||
-                currentPending.index !== pending.index
-              ) {
-                return;
-              }
-              transcriptListRef.current?.scrollToIndex({
-                index: pending.index,
-                animated: true,
-                viewPosition: 0.35,
-              });
-              lastTranscriptAutoScrolledSegmentIdRef.current =
-                pending.segmentId;
-            }, 250);
-          }}
+          onLayout={flushPendingTranscriptJump}
+          onLoad={flushPendingTranscriptJump}
           ListEmptyComponent={
             <View
               className="rounded-2xl border border-border-default bg-surface-card px-5 py-8 items-center"
@@ -3479,13 +3428,13 @@ export default function UnifiedPlayerRoute() {
             </View>
           }
           renderItem={renderTranscriptSegment}
+          extraData={renderTranscriptSegment}
           onScrollBeginDrag={beginTranscriptBrowse}
           onScrollEndDrag={endTranscriptBrowse}
           onMomentumScrollBegin={beginTranscriptMomentum}
           onMomentumScrollEnd={endTranscriptMomentum}
           onViewableItemsChanged={handleTranscriptViewableItemsChanged}
           viewabilityConfig={transcriptViewabilityConfigRef.current}
-          {...transcriptListPerformanceProps}
         />
       </View>
 

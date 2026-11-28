@@ -13,9 +13,7 @@ import {
   getMobileUnifiedInitialTranscriptVisibility,
   getMobileUnifiedPlayerLayout,
   getMobileUnifiedReplayTransitionCompletion,
-  getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptVisualActiveIndex,
-  getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
   isMobileUnifiedTranscriptCollocationPreviewRow,
   shouldSelectMobileUnifiedSegmentForLookup,
@@ -281,21 +279,6 @@ describe("mobile unified player layout", () => {
     ).toBe(false);
   });
 
-  it("falls back to the highest measured transcript row when the target is not measured", () => {
-    expect(
-      getMobileUnifiedTranscriptFallbackIndex({
-        highestMeasuredFrameIndex: 4,
-        targetIndex: 12,
-      }),
-    ).toBe(4);
-    expect(
-      getMobileUnifiedTranscriptFallbackIndex({
-        highestMeasuredFrameIndex: -1,
-        targetIndex: 12,
-      }),
-    ).toBeNull();
-  });
-
   it("loads collocations around the currently visible transcript window", () => {
     const segments = Array.from({ length: 80 }, (_, index) => ({
       id: `segment-${index}`,
@@ -479,15 +462,5 @@ describe("mobile unified player layout", () => {
         segmentSelected: false,
       }),
     ).toBe(true);
-  });
-
-  it("uses bounded transcript list rendering batches on mobile", () => {
-    expect(getMobileUnifiedTranscriptListPerformanceProps()).toEqual({
-      initialNumToRender: 8,
-      maxToRenderPerBatch: 6,
-      updateCellsBatchingPeriod: 80,
-      windowSize: 7,
-      removeClippedSubviews: true,
-    });
   });
 });

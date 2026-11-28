@@ -12,14 +12,6 @@ type TimedTranscriptSegment = {
 
 export type MobileTranscriptVisibility = "show" | "mask";
 
-const transcriptListPerformanceProps = {
-  initialNumToRender: 8,
-  maxToRenderPerBatch: 6,
-  updateCellsBatchingPeriod: 80,
-  windowSize: 7,
-  removeClippedSubviews: true,
-};
-
 const collocationLoaderOptions = {
   prefetchAhead: 5,
   publishCacheVersion: false,
@@ -195,21 +187,6 @@ export function shouldAutoScrollMobileUnifiedTranscript({
   if (targetIndex === null || !activeSegmentId) return false;
   if (userScrollSuppressed) return false;
   return lastAutoScrolledSegmentId !== activeSegmentId;
-}
-
-export function getMobileUnifiedTranscriptFallbackIndex({
-  highestMeasuredFrameIndex,
-  targetIndex,
-}: {
-  highestMeasuredFrameIndex: number;
-  targetIndex: number;
-}) {
-  if (highestMeasuredFrameIndex < 0) return null;
-  return Math.max(0, Math.min(targetIndex, highestMeasuredFrameIndex));
-}
-
-export function getMobileUnifiedTranscriptListPerformanceProps() {
-  return transcriptListPerformanceProps;
 }
 
 export function getMobileUnifiedCollocationLoaderOptions() {

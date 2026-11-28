@@ -17,7 +17,7 @@ type MockSeekGesture = {
   __handlers: {
     onStart: (event: { x: number }) => void;
     onUpdate: (event: { x: number }) => void;
-    onEnd: (event: { x: number }) => void;
+    onEnd: (event: { x: number }, success: boolean) => void;
     onFinalize?: (event: unknown, success: boolean) => void;
   };
 };
@@ -77,18 +77,18 @@ describe("PodcastSeekBar under Jest", () => {
       target.props.onLayout(layoutEvent(200));
     });
 
-    const gesture = target.props.gesture as MockSeekGesture;
+    const pan = target.props.gesture.__gestures[0] as MockSeekGesture;
 
     act(() => {
-      gesture.__handlers.onStart({ x: 40 });
-      gesture.__handlers.onUpdate({ x: 100 });
-      gesture.__handlers.onUpdate({ x: 150 });
+      pan.__handlers.onStart({ x: 40 });
+      pan.__handlers.onUpdate({ x: 100 });
+      pan.__handlers.onUpdate({ x: 150 });
     });
     expect(onSeek).not.toHaveBeenCalled();
 
     act(() => {
-      gesture.__handlers.onEnd({ x: 150 });
-      gesture.__handlers.onFinalize?.({}, true);
+      pan.__handlers.onEnd({ x: 150 }, true);
+      pan.__handlers.onFinalize?.({}, true);
     });
 
     expect(onSeek).toHaveBeenCalledTimes(1);

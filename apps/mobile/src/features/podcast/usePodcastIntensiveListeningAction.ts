@@ -11,6 +11,7 @@ import {
 import { useDownloadStore } from "@lumoralingo/store";
 
 import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
+import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import { mobileRoutes } from "../../navigation/routes";
 import { downloadService } from "../../services/DownloadService";
 import {
@@ -497,11 +498,11 @@ export function usePodcastIntensiveListeningAction({
             throw new Error("Downloaded podcast audio is unavailable");
           }
 
-          return podcastApi.startMobileTranscriptionJob(actionEpisodeId, {
-            file: transcriptionFile as unknown as Blob,
-            fileName: `${actionEpisodeId}.mp3`,
-            force: action.force,
-          });
+          return podcastApi.startMobileTranscriptionJob(
+            actionEpisodeId,
+            { fileUri: transcriptionFile.uri, force: action.force },
+            nativeMultipartFetch,
+          );
         };
 
         starting = true;

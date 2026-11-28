@@ -290,7 +290,7 @@ export interface PodcastPlaybackTokenBatchResponse {
 }
 
 export interface StartMobileTranscriptionJobOptions {
-  file: Blob;
+  fileUri: string;
   fileName?: string;
   force?: boolean;
   sourceHash?: string;
@@ -1052,13 +1052,15 @@ export const podcastApi = {
   async startMobileTranscriptionJob(
     episodeId: number,
     options: StartMobileTranscriptionJobOptions,
+    fetchImplementation: FetchImplementation,
   ) {
     const formData = new FormData();
-    formData.append(
-      "file",
-      options.file,
-      options.fileName || `${episodeId}.mp3`,
-    );
+    // This part is a React Native file reference, not an in-memory Blob.
+    formData.append("file", {
+      uri: options.fileUri,
+      name: options.fileName || `${episodeId}.mp3`,
+      type: "audio/mpeg",
+    } as unknown as Blob);
     formData.append("force", String(options.force ?? false));
     if (options.sourceHash) {
       formData.append("source_hash", options.sourceHash);
@@ -1073,6 +1075,7 @@ export const podcastApi = {
         },
         body: formData,
       },
+      fetchImplementation,
     );
 
     if (!response.ok) {

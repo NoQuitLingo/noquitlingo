@@ -137,65 +137,67 @@ export function PlaybackSeekBar({
     },
   );
 
-  const seekGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(canSeek)
-        .minDistance(0)
-        .shouldCancelWhenOutside(false)
-        .onStart((event) => {
-          if (
-            !canSeek ||
-            isSeekPending.value ||
-            trackWidth.value <= 0 ||
-            durationMillis <= 1
-          ) {
-            return;
-          }
-          cancelAnimation(progress);
-          hasCommittedSeekPreview.value = false;
-          isDragging.value = true;
-          progress.value = clampUnit(event.x / trackWidth.value);
-        })
-        .onUpdate((event) => {
-          if (!isDragging.value || trackWidth.value <= 0) return;
-          progress.value = clampUnit(event.x / trackWidth.value);
-        })
-        .onEnd((event) => {
-          if (!isDragging.value || trackWidth.value <= 0) return;
-          const nextProgress = clampUnit(event.x / trackWidth.value);
-          progress.value = nextProgress;
-          hasCommittedSeekPreview.value = true;
-          isSeekPending.value = true;
-          scheduleOnRN(
-            commitSeek,
-            Math.round(nextProgress * Math.max(0, durationMillis)),
-          );
-        })
-        .onFinalize((_event, success) => {
-          isDragging.value = false;
-          if (success) return;
-          hasCommittedSeekPreview.value = false;
-          const nextPosition =
-            livePositionMillis?.value ?? syncedPositionMillis.value;
-          progress.value = withTiming(
-            durationMillis > 0 ? clampUnit(nextPosition / durationMillis) : 0,
-            { duration: POSITION_SYNC_DURATION_MS },
-          );
-        }),
-    [
-      canSeek,
-      commitSeek,
-      durationMillis,
-      hasCommittedSeekPreview,
-      isDragging,
-      isSeekPending,
-      livePositionMillis,
-      progress,
-      syncedPositionMillis,
-      trackWidth,
-    ],
-  );
+  const seekGesture = useMemo(() => {
+    const seekAt = (x: number) => {
+      "worklet";
+      if (!canSeek || isSeekPending.value || trackWidth.value <= 0) return;
+      cancelAnimation(progress);
+      const nextProgress = clampUnit(x / trackWidth.value);
+      progress.value = nextProgress;
+      hasCommittedSeekPreview.value = true;
+      isSeekPending.value = true;
+      scheduleOnRN(commitSeek, Math.round(nextProgress * durationMillis));
+    };
+
+    const pan = Gesture.Pan()
+      .enabled(canSeek)
+      .minDistance(0)
+      .shouldCancelWhenOutside(false)
+      .onStart((event) => {
+        if (!canSeek || isSeekPending.value || trackWidth.value <= 0) return;
+        cancelAnimation(progress);
+        hasCommittedSeekPreview.value = false;
+        isDragging.value = true;
+        progress.value = clampUnit(event.x / trackWidth.value);
+      })
+      .onUpdate((event) => {
+        if (!isDragging.value || trackWidth.value <= 0) return;
+        progress.value = clampUnit(event.x / trackWidth.value);
+      })
+      .onEnd((event, success) => {
+        if (success && isDragging.value) seekAt(event.x);
+      })
+      .onFinalize((_event, success) => {
+        if (!isDragging.value) return;
+        isDragging.value = false;
+        if (success) return;
+        const nextPosition =
+          livePositionMillis?.value ?? syncedPositionMillis.value;
+        progress.value = withTiming(clampUnit(nextPosition / durationMillis), {
+          duration: POSITION_SYNC_DURATION_MS,
+        });
+      });
+
+    // A stationary tap never activates the pan on Android. Only the winning
+    // recognizer commits a seek; a canceled pan only restores its own preview.
+    const tap = Gesture.Tap()
+      .enabled(canSeek)
+      .onEnd((event, success) => {
+        if (success) seekAt(event.x);
+      });
+    return Gesture.Race(pan, tap);
+  }, [
+    canSeek,
+    commitSeek,
+    durationMillis,
+    hasCommittedSeekPreview,
+    isDragging,
+    isSeekPending,
+    livePositionMillis,
+    progress,
+    syncedPositionMillis,
+    trackWidth,
+  ]);
 
   const fillStyle = useAnimatedStyle(() => {
     const width = Math.max(trackWidth.value, 0);
