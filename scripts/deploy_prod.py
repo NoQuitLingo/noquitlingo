@@ -40,6 +40,12 @@ if __name__ == "__main__" and not __package__:
         MetadataError,
         validate_bootstrap,
     )
+    from self_host_runtime import (
+        INSTALLED_RUNTIME_FILES,
+        RUNTIME_SOURCE,
+        RUNTIME_VERSION_RE,
+        canonical_runtime_bytes,
+    )
 else:
     from scripts.deploy_s3_archive import (
         S3_PART_BYTES,
@@ -54,6 +60,12 @@ else:
         MetadataError,
         validate_bootstrap,
     )
+    from scripts.self_host_runtime import (
+        INSTALLED_RUNTIME_FILES,
+        RUNTIME_SOURCE,
+        RUNTIME_VERSION_RE,
+        canonical_runtime_bytes,
+    )
 
 
 LUMORA_BIN = "/usr/local/bin/lumora"
@@ -66,7 +78,6 @@ S3_DOWNLOAD_NAME = "deploy_s3_download.py"
 OUTPUT_ROOT = REPO_ROOT / "dist" / "self-host"
 VERIFIED_RELEASE_RECEIPT = "last-verified-release"
 BUILD_SCRIPT = Path("scripts/build-self-host-release.ps1")
-RUNTIME_SOURCE = Path("deploy/self-host")
 METADATA_SCRIPT = REPO_ROOT / "scripts" / "self_host_metadata.py"
 MIGRATION_GATE_SCRIPT = REPO_ROOT / "scripts" / "self_host_migration_gate.py"
 LOCAL_CLEANUP_SCRIPT = REPO_ROOT / "scripts" / "cleanup_local_self_host_artifacts.py"
@@ -85,25 +96,6 @@ SSH_OPTIONS = [
     "-o",
     "ServerAliveCountMax=3",
 ]
-INSTALLED_RUNTIME_FILES = (
-    "runtime-version",
-    "lumora",
-    "compose.rolling.yml",
-    "compose.gateway-blue.yml",
-    "compose.gateway-green.yml",
-    "scripts/bluegreen.py",
-    "compose.yml",
-    "compose.https.yml",
-    "compose.config.yml",
-    "compose.override.yml.example",
-    ".env.example",
-    "scripts/backup.sh",
-    "scripts/database.py",
-    "scripts/recovery.py",
-    "compose.pgbackrest.yml",
-    "scripts/pgbackrest.sh",
-    "scripts/pgbackrest.py",
-)
 
 
 try:
@@ -1129,12 +1121,7 @@ def _check_target_runtime(
     """Detect a same-version content conflict without staging or installing anything."""
     source = source_root / RUNTIME_SOURCE
     version = (source / "runtime-version").read_text(encoding="utf-8").strip()
-    if (
-        re.fullmatch(
-            r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version
-        )
-        is None
-    ):
+    if RUNTIME_VERSION_RE.fullmatch(version) is None:
         raise DeployError("Invalid deploy/self-host/runtime-version in Release source.")
 
     # Match the installer's version selection and CRLF normalization. The
@@ -1190,9 +1177,7 @@ done
             "Unable to read the target's installed Runtime file checksums."
         )
     for relative, actual in zip(INSTALLED_RUNTIME_FILES, installed, strict=True):
-        canonical = re.sub(
-            rb"\r$", b"", (source / relative).read_bytes(), flags=re.MULTILINE
-        )
+        canonical = canonical_runtime_bytes((source / relative).read_bytes())
         if actual != hashlib.sha256(canonical).hexdigest():
             raise DeployError(
                 f"Runtime {version} already exists on the target with different or missing "

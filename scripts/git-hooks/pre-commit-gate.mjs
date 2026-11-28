@@ -26,6 +26,8 @@ const PYTHON_CONFIG_FILES = new Set([
 ]);
 
 const PRE_COMMIT_LOG_GIT_PATH = "lumoralingo-hook-logs/pre-commit.log";
+const RUNTIME_SOURCE_DIR = "deploy/self-host/";
+const PREFLIGHT_COMMANDS = new Set(["format:staged", "runtime:version"]);
 
 const CODE_FILE_RE = /\.(?:[cm]?[jt]sx?)$/i;
 const TEST_FILE_RE = /\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/i;
@@ -331,7 +333,10 @@ function command(id, command, scopes) {
   return { id, command, scopes };
 }
 
-export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
+export function planPreCommitCommands(
+  files,
+  { deletedFiles = [], runtimeSourceChanged = false } = {},
+) {
   const stagedFiles = normalizeFiles(files);
   const deletedFileSet = new Set(normalizeFiles(deletedFiles));
   const activeFiles = stagedFiles.filter((file) => !deletedFileSet.has(file));
@@ -345,6 +350,19 @@ export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
       commands.push(nextCommand);
     }
   };
+
+  if (
+    runtimeSourceChanged ||
+    stagedFiles.some((file) => file.startsWith(RUNTIME_SOURCE_DIR))
+  ) {
+    add(
+      command(
+        "runtime:version",
+        ["uv", "run", "--no-project", "python", "scripts/self_host_runtime.py"],
+        [],
+      ),
+    );
+  }
 
   if (activeFiles.some(isPrettierFile)) {
     add(command("format:staged", ["pnpm", "format:staged:check"], []));
@@ -1031,13 +1049,13 @@ async function runCommandSequence(commands, runCommand) {
 }
 
 export async function runPlannedCommands(plannedCommands, runCommand) {
-  const preflight = plannedCommands.filter(
-    (plannedCommand) => plannedCommand.id === "format:staged",
+  const preflight = plannedCommands.filter((plannedCommand) =>
+    PREFLIGHT_COMMANDS.has(plannedCommand.id),
   );
   const exclusive = plannedCommands.filter(isExclusivePreCommitCommand);
   const regular = plannedCommands.filter(
     (plannedCommand) =>
-      plannedCommand.id !== "format:staged" &&
+      !PREFLIGHT_COMMANDS.has(plannedCommand.id) &&
       !isExclusivePreCommitCommand(plannedCommand),
   );
   const testLane = regular.filter(isTestLaneCommand);
@@ -1083,7 +1101,22 @@ export async function runPreCommitGate({ cwd = process.cwd() } = {}) {
     ["diff", "--cached", "--name-only", "--diff-filter=D"],
     repoRoot,
   );
-  const plannedCommands = planPreCommitCommands(stagedFiles, { deletedFiles });
+  // A rename out of this directory must still trigger the Runtime check.
+  const runtimeChanges = getChangedFiles(
+    [
+      "diff",
+      "--cached",
+      "--name-only",
+      "--no-renames",
+      "--",
+      RUNTIME_SOURCE_DIR,
+    ],
+    repoRoot,
+  );
+  const plannedCommands = planPreCommitCommands(stagedFiles, {
+    deletedFiles,
+    runtimeSourceChanged: runtimeChanges.length > 0,
+  });
 
   if (plannedCommands.length === 0) {
     console.log("pre-commit: no staged files require local gates; skipping.");

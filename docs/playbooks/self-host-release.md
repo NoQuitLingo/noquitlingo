@@ -59,13 +59,16 @@ replace the Runtime. A Release manifest declares its minimum compatible Runtime
 version. Bump `deploy/self-host/runtime-version` whenever installed Runtime
 files or lifecycle behavior change; an existing Runtime version is immutable.
 Runtime text files are compared and installed with canonical LF line endings so
-a Windows CRLF checkout does not create false content drift. Substantive
-content changes under an existing version are still refused. The deploy helper
-compares the committed Runtime with the target's installed copy before building
-or uploading and reports the differing file. The installer still checks again
-before activation. Commit the version bump along with the changed Runtime files.
-Runtime versions are stable numeric `MAJOR.MINOR.PATCH` values, and the
-installer never activates an older Runtime over a newer one.
+a Windows CRLF checkout does not create false content drift. The pre-commit
+hook compares installed Runtime files in the Git index with `HEAD` and requires
+an increased `runtime-version` for content changes. Stage the version bump with
+the changed Runtime files.
+
+The deploy helper compares the committed Runtime with the target's installed
+copy before building or uploading and reports the differing file. The installer
+checks again before activation. Runtime versions are stable numeric
+`MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
+over a newer one.
 
 ## Deployment information privacy
 

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -48,6 +49,65 @@ def test_runtime_source_contains_host_management_files_only() -> None:
     assert "gateway/" not in installer
     assert "postgres/" not in installer
     assert "cutover" not in installer
+
+
+def test_template_change_requires_staged_runtime_bump(tmp_path, monkeypatch):
+    git_local_vars = subprocess.check_output(
+        ["git", "rev-parse", "--local-env-vars"], text=True
+    )
+    for name in git_local_vars.splitlines():
+        monkeypatch.delenv(name, raising=False)
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "core.autocrlf=false", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "--quiet", "--template=")
+    git("config", "core.hooksPath", ".git/hooks")
+    git("config", "user.name", "Runtime Test")
+    git("config", "user.email", "runtime-test@example.invalid")
+    runtime = tmp_path / "deploy" / "self-host"
+    runtime.mkdir(parents=True)
+    version = runtime / "runtime-version"
+    template = runtime / ".env.example"
+    version.write_bytes(b"2.5.9\n")
+    template.write_bytes(b"EXAMPLE=before\n")
+    git("add", "--", "deploy/self-host")
+    git("commit", "--quiet", "--no-gpg-sign", "-m", "Initial Runtime")
+
+    script = RUNTIME_SOURCE.parents[1] / "scripts" / "self_host_runtime.py"
+
+    def check():
+        return subprocess.run(
+            [sys.executable, str(script)],
+            cwd=tmp_path,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    template.write_bytes(b"EXAMPLE=before\r\n")
+    git("add", "--", "deploy/self-host/.env.example")
+    assert check().returncode == 0
+
+    template.write_bytes(b"EXAMPLE=after\n")
+    git("add", "--", "deploy/self-host/.env.example")
+    version.write_bytes(b"2.5.10\n")
+    rejected = check()
+    assert rejected.returncode == 1
+    assert (
+        "Staged Runtime version 2.5.9 must be higher than 2.5.9 in HEAD"
+        in rejected.stderr
+    )
+    assert "deploy/self-host/.env.example" in rejected.stderr
+
+    git("add", "--", "deploy/self-host/runtime-version")
+    version.write_bytes(b"2.5.9\n")
+    assert check().returncode == 0
 
 
 @pytest.mark.skipif(
