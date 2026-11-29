@@ -33,6 +33,7 @@ _SNAPSHOT_SCHEMA_VERSION = 1
 _MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 _DEFAULT_SNAPSHOT_NAME = "podcast-trending-v1.json"
+_BACKGROUND_REFRESH_COUNTRY = "US"
 _GLOBAL_ARTWORK_PREWARM_LIMIT = 50
 
 ArtworkPrewarmScheduler = Callable[[Iterable[str | None]], int]
@@ -456,15 +457,22 @@ class AppleChartCache:
         entry = self._trending_cache.get(cache_key)
         if entry is not None:
             data = entry.get("data")
-            if not isinstance(data, list) or any(
-                not item.get("rss_url") for item in data
+            if (
+                not isinstance(data, list)
+                or not data
+                or any(not item.get("rss_url") for item in data)
             ):
                 self._trending_cache.pop(cache_key, None)
                 entry = None
             elif not force_refresh:
-                age = (now - entry["timestamp"]).total_seconds()
-                if (
-                    age < self.cache_ttl
+                # Don't make Trending wait for Apple when the scheduled job
+                # already refreshes this chart separately.
+                refreshed_in_background = (
+                    normalized_country == _BACKGROUND_REFRESH_COUNTRY
+                    and (category_id is None or category_id in self.category_ids)
+                )
+                if refreshed_in_background or (
+                    (now - entry["timestamp"]).total_seconds() < self.cache_ttl
                     and entry.get("requested_limit", 0) >= normalized_limit
                 ):
                     return [dict(item) for item in data[:normalized_limit]]
@@ -563,7 +571,7 @@ class AppleChartCache:
             scheduled,
         )
 
-    async def refresh(self, *, country: str = "US") -> None:
+    async def refresh(self, *, country: str = _BACKGROUND_REFRESH_COUNTRY) -> None:
         normalized_country = self._country(country)
         global_results = await self.fetch(
             country=normalized_country,

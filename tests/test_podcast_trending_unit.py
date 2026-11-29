@@ -1,5 +1,6 @@
 import json
 from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -223,21 +224,16 @@ async def test_trending_snapshot_survives_restart_and_failed_refresh(
         for result in snapshot_payload["entries"]["global"]["data"]
     )
 
-    FailingClient = _build_fake_client(
-        chart_items,
-        lookup_items,
-        chart_failure=True,
-    )
-    monkeypatch.setattr(podcast_trending.httpx, "AsyncClient", FailingClient)
     restarted_service = PodcastTrendingService(snapshot_path=snapshot_path)
     restarted_service.cache_ttl = 0
+    fetch_uncached = AsyncMock(side_effect=RuntimeError("chart unavailable"))
+    monkeypatch.setattr(restarted_service, "_fetch_uncached", fetch_uncached)
 
-    fallback = await restarted_service._fetch_trending_upstream(
-        category_id=None,
-        limit=20,
-    )
+    assert await restarted_service.fetch(limit=20) == expected
+    fetch_uncached.assert_not_awaited()
 
-    assert fallback == expected
+    assert await restarted_service.fetch(limit=20, force_refresh=True) == expected
+    fetch_uncached.assert_awaited_once()
     assert snapshot_path.read_bytes() == snapshot_before_failure
 
 
