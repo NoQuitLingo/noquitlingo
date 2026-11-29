@@ -225,7 +225,10 @@ export function createPdfAnnotationsHost(options: {
   session: PdfReaderSession;
   isCurrent(): boolean;
   port: PdfAnnotationsPort;
-  getManifest(): Promise<{
+  getManifest(
+    revision: string,
+    signal: AbortSignal,
+  ): Promise<{
     sourceId: string;
     revision: string;
     pageCount: number;
@@ -367,16 +370,20 @@ export function createPdfAnnotationsHost(options: {
             if (!isPdfAnnotationClientId(row.clientId)) fail();
             const value = parsePdfAnnotationBridgeInput(row.value);
             document(value.source_id, value.document_revision);
-            const manifest = await options.getManifest();
+            const manifest = await options.getManifest(
+              value.document_revision,
+              signal,
+            );
             check();
+            if (!manifest) return fail("storage-unavailable");
             if (
-              !manifest ||
-              manifest.sourceId !== options.session.sourceId ||
-              manifest.revision !== value.document_revision ||
+              manifest.sourceId !== value.source_id ||
               !Number.isSafeInteger(manifest.pageCount) ||
-              manifest.pageCount <= value.page_index
+              manifest.pageCount < 1
             )
-              fail("conflict");
+              fail();
+            if (manifest.revision !== value.document_revision) fail("conflict");
+            if (manifest.pageCount <= value.page_index) fail();
             subscribe(value.document_revision);
             check();
             const result = await options.port.create(row.clientId, value);

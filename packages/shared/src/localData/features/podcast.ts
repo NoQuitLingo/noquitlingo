@@ -1,4 +1,5 @@
 import {
+  authService,
   bindPodcastRecordIngestion,
   podcastApi,
   subscribeApiMutations,
@@ -33,10 +34,11 @@ import {
   newestFirst,
 } from "../records";
 import { defineFeatureData } from "../registry";
-import type { LocalDataRuntime } from "../runtime";
+import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import { snapshotLocalResource } from "../snapshot";
 import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
+import { reportSharedActionFailure } from "../../utils/actionFailureFeedback";
 import {
   BACKGROUND_PREPARATION_REFRESH_MS,
   preparationRevision,
@@ -205,6 +207,97 @@ async function removeSubscription(context: LocalReadContext, feedId: string) {
         throw error;
     }
   }
+}
+
+export async function unsubscribePodcastFeed<T>(
+  feedId: number,
+  removeRemote: (feedId: number) => Promise<T>,
+  request: NavigationRequest,
+): Promise<T> {
+  const scope = authService.getSessionScope();
+  if (!scope) return removeRemote(feedId);
+  const originalRuntime = getLocalDataRuntime();
+  const originalAdmission = originalRuntime?.getAdmission();
+  const sameAccount = authService.captureLocalAdmissionGuard();
+  const path = `/api/podcast/feed/${feedId}`;
+  let accepted = false;
+  const unsubscribe = subscribeApiMutations((event) => {
+    if (
+      event.scope === scope &&
+      event.method === "DELETE" &&
+      event.path === path &&
+      sameAccount()
+    )
+      accepted = true;
+  });
+  try {
+    const result = await removeRemote(feedId);
+    accepted = true;
+    return result;
+  } finally {
+    unsubscribe();
+    const runtime = getLocalDataRuntime();
+    // The authenticated transport publishes the acknowledgment before decoding
+    // the DELETE body. Local activation may still be settling at that point.
+    if (
+      accepted &&
+      sameAccount() &&
+      runtime &&
+      (!originalRuntime || originalRuntime === runtime)
+    ) {
+      await commitSubscriptionRemoval(
+        runtime,
+        scope,
+        feedId,
+        request,
+        (epoch) =>
+          sameAccount() &&
+          getLocalDataRuntime() === runtime &&
+          runtime.getAdmission()?.epoch === epoch &&
+          (originalAdmission?.scope !== scope ||
+            originalAdmission.epoch === epoch),
+      );
+    }
+  }
+}
+
+async function commitSubscriptionRemoval(
+  runtime: LocalDataRuntime,
+  scope: string,
+  feedId: number,
+  request: NavigationRequest,
+  isCurrent: (epoch: number) => boolean,
+) {
+  let epoch: number | undefined;
+  try {
+    const context = await runtime.context();
+    const admission = runtime.getAdmission();
+    if (
+      context.signal.aborted ||
+      context.scope !== scope ||
+      admission?.scope !== scope ||
+      !isCurrent(admission.epoch)
+    )
+      return;
+    epoch = admission.epoch;
+    await removeSubscription(context, String(feedId));
+  } catch (error) {
+    reportSharedActionFailure(error, {
+      operation: "podcast.subscriptions.removeLocal",
+      severity: "warning",
+    });
+  }
+  if (epoch === undefined || !isCurrent(epoch)) return;
+  const admittedEpoch = epoch;
+  const subscriptions = podcastSubscriptionsLocalResource(request);
+  const previousRead = runtime.requestResourceRefresh(subscriptions);
+  void Promise.resolve(previousRead)
+    .catch(() => undefined)
+    .then(() => {
+      if (isCurrent(admittedEpoch) && runtime.canSynchronize())
+        return runtime.synchronize(subscriptions, true);
+    })
+    .catch(() => undefined);
 }
 
 export async function synchronizePodcastSubscriptions(
@@ -583,23 +676,9 @@ export function registerPodcastPreparation(
     else runtime.requestResourceRefresh(recent);
     // Yield past the other mutation subscribers before acquiring snapshots.
     void Promise.resolve()
-      .then(async () => {
-        if (!isCurrent()) return;
-        if (removedFeed) {
-          const context = await runtime.context();
-          if (!isCurrent()) return;
-          await removeSubscription(context, removedFeed);
-          if (!isCurrent()) return;
-          runtime.requestResourceRefresh(subscriptions);
-        }
-        if (!isCurrent() || !runtime.canSynchronize()) return;
-        const history = runtime.synchronize(recent, true);
-        if (removedFeed)
-          await Promise.all([
-            history,
-            runtime.synchronize(subscriptions, true),
-          ]);
-        else await history;
+      .then(() => {
+        if (isCurrent() && runtime.canSynchronize())
+          return runtime.synchronize(recent, true);
       })
       .catch(() => undefined);
   });

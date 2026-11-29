@@ -188,6 +188,8 @@
     "unreadableTitle": "PDF illisible",
     "unreadableMessage": "LumoraLingo a trouvé ce PDF, mais il ne contient aucune image de page lisible.",
     "backToSources": "Retour à la bibliothèque",
+    "documentChanged": "La version du PDF a changé.",
+    "progressRestoreFailed": "Impossible de retrouver votre position de lecture.",
     "progressRevisionChanged": "Le PDF a changé. Rouvrez-le pour enregistrer la progression.",
     "progressSaveFailed": "Impossible d’enregistrer la progression.",
     "openNext": "Ouvrir le PDF suivant",

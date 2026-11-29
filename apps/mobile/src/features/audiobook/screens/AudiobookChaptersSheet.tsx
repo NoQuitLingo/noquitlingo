@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Check,
@@ -44,6 +51,13 @@ export function AudiobookChaptersSheet({
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(chapterStyles);
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  // SwiftUI can propose zero height on presentation. Keep a bounded list
+  // viewport while the native detent settles, then fill the available height.
+  const minHeight = Math.min(
+    320,
+    Math.max(0, height - insets.top - insets.bottom) / 2,
+  );
   const [removingDownloads, setRemovingDownloads] = useState(false);
   const { data: downloads, actions: downloadActions } =
     useAudiobookChapterDownloads(book);
@@ -56,13 +70,8 @@ export function AudiobookChaptersSheet({
     [chapters],
   );
 
-  return (
-    <NativeBottomSheet
-      visible
-      onDismiss={onDismiss}
-      snapPoints={["75%"]}
-      testID="audiobook-player-chapters-sheet"
-    >
+  const content = (
+    <>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.heading}>
           {t("content:audiobook.chapters")}
@@ -263,6 +272,20 @@ export function AudiobookChaptersSheet({
           );
         }}
       />
+    </>
+  );
+  return (
+    <NativeBottomSheet
+      visible
+      onDismiss={onDismiss}
+      snapPoints={["75%"]}
+      testID="audiobook-player-chapters-sheet"
+    >
+      {Platform.OS === "ios" ? (
+        <View style={{ flex: 1, minHeight }}>{content}</View>
+      ) : (
+        content
+      )}
     </NativeBottomSheet>
   );
 }

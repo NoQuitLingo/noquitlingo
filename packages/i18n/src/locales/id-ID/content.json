@@ -188,6 +188,8 @@
     "unreadableTitle": "PDF tidak dapat dibaca",
     "unreadableMessage": "LumoraLingo menemukan PDF ini, tetapi tidak berisi gambar halaman yang dapat dibaca.",
     "backToSources": "Kembali ke Perpustakaan",
+    "documentChanged": "Versi PDF berubah.",
+    "progressRestoreFailed": "Posisi baca tidak dapat dipulihkan.",
     "progressRevisionChanged": "PDF berubah. Buka kembali untuk menyimpan progres.",
     "progressSaveFailed": "Progres tidak dapat disimpan.",
     "openNext": "Buka PDF berikutnya",

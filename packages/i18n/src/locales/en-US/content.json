@@ -188,6 +188,8 @@
     "unreadableTitle": "Unreadable PDF",
     "unreadableMessage": "LumoraLingo found this PDF, but it does not contain readable page images.",
     "backToSources": "Back to Library",
+    "documentChanged": "PDF version changed.",
+    "progressRestoreFailed": "Couldn't restore your place.",
     "progressRevisionChanged": "PDF changed. Reopen it to save progress.",
     "progressSaveFailed": "Progress couldn't be saved.",
     "openNext": "Open next PDF",

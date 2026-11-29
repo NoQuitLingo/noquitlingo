@@ -75,17 +75,15 @@ export function usePdfAnnotationState(
       ),
     [cache],
   );
-  const reportFailure = useCallback(
-    (owner: Activation, error: unknown, fallback: MessageDescriptor) => {
-      if (!current(owner) || annotationRequestRetired(error)) return;
+  const reportDocumentIssue = useCallback(
+    (owner: Activation, error: unknown) => {
       const code = (error as { code?: unknown } | null)?.code;
+      if (!current(owner) || (code !== "conflict" && code !== "restricted"))
+        return;
       setSnapshot((previous) => ({
         ...(previous.owner === owner ? previous : { items: [] }),
         owner,
-        ...(code === "conflict" || code === "restricted"
-          ? { issue: code }
-          : {}),
-        error: annotationFailureMessage(error, fallback),
+        issue: code,
       }));
     },
     [current],
@@ -197,11 +195,11 @@ export function usePdfAnnotationState(
         return current(owner) ? result : null;
       } catch (error) {
         if (!current(owner) || annotationRequestRetired(error)) return null;
-        reportFailure(owner, error, message("content:pdf.highlightSaveFailed"));
+        reportDocumentIssue(owner, error);
         throw error;
       }
     },
-    [current, read, reportFailure, retireReads],
+    [current, read, reportDocumentIssue, retireReads],
   );
   const remove = useCallback(
     async (id: PdfAnnotationId): Promise<boolean> => {
@@ -215,15 +213,11 @@ export function usePdfAnnotationState(
         return current(owner);
       } catch (error) {
         if (!current(owner) || annotationRequestRetired(error)) return false;
-        reportFailure(
-          owner,
-          error,
-          message("content:pdf.highlightRemoveFailed"),
-        );
+        reportDocumentIssue(owner, error);
         throw error;
       }
     },
-    [current, read, reportFailure, retireReads],
+    [current, read, reportDocumentIssue, retireReads],
   );
   const refresh = useCallback(async () => {
     const owner = active.current;

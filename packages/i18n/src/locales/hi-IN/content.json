@@ -188,6 +188,8 @@
     "unreadableTitle": "न पढ़ा जा सकने वाला PDF",
     "unreadableMessage": "LumoraLingo को यह PDF मिला, लेकिन इसमें पढ़ने योग्य पेज चित्र नहीं हैं।",
     "backToSources": "लाइब्रेरी पर वापस जाएँ",
+    "documentChanged": "PDF का संस्करण बदल गया है।",
+    "progressRestoreFailed": "पढ़ने की जगह बहाल नहीं हो सकी।",
     "progressRevisionChanged": "PDF बदल गया। प्रगति सहेजने के लिए इसे फिर खोलें।",
     "progressSaveFailed": "प्रगति सहेजी नहीं जा सकी।",
     "openNext": "अगला PDF खोलें",

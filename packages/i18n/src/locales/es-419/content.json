@@ -188,6 +188,8 @@
     "unreadableTitle": "PDF ilegible",
     "unreadableMessage": "LumoraLingo encontró este PDF, pero no contiene imágenes de página legibles.",
     "backToSources": "Volver a la Biblioteca",
+    "documentChanged": "Cambió la versión del PDF.",
+    "progressRestoreFailed": "No se pudo recuperar tu posición de lectura.",
     "progressRevisionChanged": "El PDF cambió. Vuelve a abrirlo para guardar el progreso.",
     "progressSaveFailed": "No se pudo guardar el progreso.",
     "openNext": "Abrir siguiente PDF",

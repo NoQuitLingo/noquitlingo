@@ -188,6 +188,8 @@
     "unreadableTitle": "無法讀取 PDF",
     "unreadableMessage": "LumoraLingo 找到了此 PDF，但其中沒有可讀取的頁面圖片。",
     "backToSources": "返回資料庫",
+    "documentChanged": "PDF 版本已變更。",
+    "progressRestoreFailed": "無法恢復閱讀位置。",
     "progressRevisionChanged": "PDF 已發生變化。請重新開啟後再儲存進度。",
     "progressSaveFailed": "無法儲存進度。",
     "openNext": "開啟下一個 PDF",

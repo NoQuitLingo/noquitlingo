@@ -188,6 +188,8 @@
     "unreadableTitle": "PDF không thể đọc",
     "unreadableMessage": "LumoraLingo đã tìm thấy PDF này nhưng không chứa hình ảnh trang có thể đọc.",
     "backToSources": "Quay lại Thư viện",
+    "documentChanged": "Phiên bản PDF đã thay đổi.",
+    "progressRestoreFailed": "Không thể khôi phục vị trí đọc.",
     "progressRevisionChanged": "PDF đã thay đổi. Hãy mở lại để lưu tiến độ.",
     "progressSaveFailed": "Không thể lưu tiến độ.",
     "openNext": "Mở PDF tiếp theo",

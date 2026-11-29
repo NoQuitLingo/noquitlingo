@@ -16,6 +16,7 @@ import {
   type PodcastFeed,
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
+import { unsubscribePodcastFeed } from "@lumoralingo/shared/local-data";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";
 
@@ -326,7 +327,13 @@ export async function subscribeToPodcast(
 }
 
 export async function unsubscribeFromPodcast(feedId: number, title?: string) {
-  const result = await apiDelete(`${BASE_URL}/feed/${feedId}`);
+  const isCurrent = authService.captureLocalAdmissionGuard();
+  const result = await unsubscribePodcastFeed(
+    feedId,
+    (id) => apiDelete(`${BASE_URL}/feed/${id}`),
+    authFetch,
+  );
+  if (!isCurrent()) return result;
   podcastActivity.feedUnsubscribed({
     sourceId: "web:podcast-subscriptions",
     resource: {

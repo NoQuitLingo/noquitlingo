@@ -188,6 +188,8 @@
     "unreadableTitle": "PDF ที่อ่านไม่ได้",
     "unreadableMessage": "LumoraLingo พบ PDF นี้ แต่ไม่มีภาพหน้าที่อ่านได้",
     "backToSources": "กลับไปคลัง",
+    "documentChanged": "เวอร์ชัน PDF เปลี่ยนไปแล้ว",
+    "progressRestoreFailed": "กู้คืนตำแหน่งที่อ่านค้างไว้ไม่ได้",
     "progressRevisionChanged": "PDF เปลี่ยนไป เปิดใหม่เพื่อบันทึกความคืบหน้า",
     "progressSaveFailed": "บันทึกความคืบหน้าไม่ได้",
     "openNext": "เปิด PDF ถัดไป",

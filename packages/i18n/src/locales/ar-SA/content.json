@@ -188,6 +188,8 @@
     "unreadableTitle": "ملف PDF غير قابل للقراءة",
     "unreadableMessage": "عثر LumoraLingo على ملف PDF هذا، لكنه لا يحتوي على صور صفحات قابلة للقراءة.",
     "backToSources": "العودة إلى المكتبة",
+    "documentChanged": "تغيّر إصدار ملف PDF.",
+    "progressRestoreFailed": "تعذّرت استعادة موضع القراءة.",
     "progressRevisionChanged": "تغيّر ملف PDF. أعد فتحه لحفظ التقدم.",
     "progressSaveFailed": "تعذّر حفظ التقدم.",
     "openNext": "فتح ملف PDF التالي",

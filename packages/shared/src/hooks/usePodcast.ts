@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import {
   ApiError,
+  authFetch,
   authService,
   AuthRuntimeChangedError,
   podcastApi,
@@ -22,6 +23,7 @@ import {
   usePodcastFavoritesReadModel,
 } from "./usePodcastLists";
 import { podcastActivity } from "../currentActivity/domains/podcast";
+import { unsubscribePodcastFeed } from "../localData/features/podcast";
 
 export interface PodcastQueryScopeOptions {
   scopeKey?: string | null;
@@ -416,9 +418,18 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   });
 
   const unsubscribeMutation = useMutation({
-    mutationFn: (feed: Pick<PodcastFeed, "id" | "title">) =>
-      podcastApi.unsubscribe(feed.id),
-    onSuccess: (_result, feed) => {
+    mutationFn: ({
+      feed,
+      isCurrent,
+    }: {
+      feed: Pick<PodcastFeed, "id" | "title">;
+      isCurrent: () => boolean;
+    }) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return unsubscribePodcastFeed(feed.id, podcastApi.unsubscribe, authFetch);
+    },
+    onSuccess: (_result, { feed, isCurrent }) => {
+      if (!isCurrent()) return;
       podcastActivity.feedUnsubscribed({
         sourceId: "mobile:podcast-subscriptions",
         resource: {
@@ -432,9 +443,7 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
         (currentFeeds = []) =>
           currentFeeds.filter((currentFeed) => currentFeed.id !== feed.id),
       );
-      return queryClient.invalidateQueries({
-        queryKey: subscriptionsQueryKey,
-      });
+      void queryClient.invalidateQueries({ queryKey: subscriptionsQueryKey });
     },
   });
 
@@ -505,7 +514,10 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   // tab selection renders while React Query continues to own current options.
   const unsubscribe = useCallback(
     (feedId: number, title?: string) =>
-      mutateUnsubscribe({ id: feedId, title: title || "" }),
+      mutateUnsubscribe({
+        feed: { id: feedId, title: title || "" },
+        isCurrent: authService.captureRuntimeGuard(),
+      }),
     [mutateUnsubscribe],
   );
   const addFavorite = useCallback(

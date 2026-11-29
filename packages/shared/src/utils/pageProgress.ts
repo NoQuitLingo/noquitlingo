@@ -153,26 +153,76 @@ export function createPageProgressController(options: {
     state = { ...state, ...patch };
     listeners.forEach((listener) => listener());
   };
-  const read = async () => {
-    const raw = await runWithRequestDeadline(() => store.read(key), 2_000);
+  const canRecoverLocal = () =>
+    current() && !state.denied && !state.revisionChanged;
+  const readLocal = () => runWithRequestDeadline(() => store.read(key), 2_000);
+  const read = async (stillNeeded?: () => boolean) => {
+    let raw;
+    try {
+      raw = await readLocal();
+    } catch (error) {
+      if (!canRecoverLocal() || stillNeeded?.() === false) throw error;
+      raw = await readLocal();
+    }
     const row = parsePageBookmark(key, raw);
     if (row && row.pageCount !== identity.pageCount)
       throw new Error("Page count changed");
     return { raw, row };
   };
-  const replace = async (raw: string | null, row: PageBookmark) =>
-    runWithRequestDeadline(() => {
-      const commit = store.compareAndSet(key, raw, JSON.stringify(row));
-      // A local deadline is not a storage ACK. Retirement must also observe
-      // actual CAS settlement, including a late commit or rejection.
-      const settled = commit.then(
-        () => undefined,
-        () => undefined,
-      );
-      commits.add(settled);
-      void settled.then(() => commits.delete(settled));
-      return commit;
-    }, 2_000);
+  const replace = async (
+    raw: string | null,
+    row: PageBookmark,
+    stillNeeded?: () => boolean,
+  ) => {
+    const next = JSON.stringify(row);
+    const commit = () =>
+      runWithRequestDeadline(() => {
+        const result = store.compareAndSet(key, raw, next);
+        // A local deadline is not a storage ACK. Retirement must also observe
+        // actual CAS settlement, including a late commit or rejection.
+        const settled = result.then(
+          () => undefined,
+          () => undefined,
+        );
+        commits.add(settled);
+        void settled.then(() => commits.delete(settled));
+        return result;
+      }, 2_000);
+    const stillCurrent = () => canRecoverLocal() && stillNeeded?.() !== false;
+    const readBack = async () => {
+      if (!stillCurrent()) return;
+      // A native CAS may have succeeded before losing its reply. Use exact
+      // row equality for sync receipts. Navigation writes own a new write ID.
+      const observed = await readLocal();
+      if (!stillCurrent()) return;
+      if (
+        observed === next ||
+        (stillNeeded &&
+          parsePageBookmark(key, observed)?.writeId === row.writeId)
+      )
+        return true;
+      // A different durable row may have won while the reply was in flight.
+      if (observed !== raw) return stillNeeded ? "superseded" : false;
+    };
+    try {
+      return await commit();
+    } catch (error) {
+      const observed = await readBack();
+      if (observed !== undefined) return observed;
+      if (!stillCurrent()) throw error;
+    }
+    let retried: boolean;
+    try {
+      retried = await commit();
+    } catch (error) {
+      const observed = await readBack();
+      if (observed !== undefined) return observed;
+      throw error;
+    }
+    // The first attempt can land between readback and the retry's CAS check.
+    if (!retried && stillNeeded) return (await readBack()) ?? "superseded";
+    return retried;
+  };
   const remote = async (
     method = "GET",
     row?: PageBookmark,
@@ -368,6 +418,7 @@ export function createPageProgressController(options: {
       try {
         for (let attempt = 0; attempt < 4; attempt++) {
           const latest = await read();
+          if (!current()) return;
           if (
             !latest.row?.pending ||
             (latest.row.sent
@@ -413,11 +464,12 @@ export function createPageProgressController(options: {
     // Capture an identity for this precise action, not after awaiting another write.
     const writeId = newWriteId();
     unsavedWriteId = writeId;
+    const stillNeeded = () => unsavedWriteId === writeId;
     const operation = writes
       .catch(() => undefined)
       .then(async () => {
         for (let attempt = 0; attempt < 4; attempt++) {
-          const { row, raw } = await read();
+          const { row, raw } = await read(stillNeeded);
           const next: PageBookmark = {
             ...identity,
             schema: 1,
@@ -432,10 +484,16 @@ export function createPageProgressController(options: {
           };
           // Already-requested local writes may finish under the captured old scope;
           // they never send through a replacement account's transport.
-          if (await replace(raw, next)) {
-            if (unsavedWriteId === writeId) {
+          const saved =
+            row?.writeId === writeId || (await replace(raw, next, stillNeeded));
+          if (saved) {
+            if (stillNeeded()) {
               unsavedPage = null;
               unsavedWriteId = null;
+            }
+            if (saved === "superseded") {
+              if (unsavedWriteId === null) publish({ localSaveFailed: false });
+              return;
             }
             publish({
               ready: true,
@@ -450,7 +508,7 @@ export function createPageProgressController(options: {
         throw new Error("Page bookmark contention");
       })
       .catch((error: unknown) => {
-        publish({ localSaveFailed: true });
+        if (stillNeeded()) publish({ localSaveFailed: true });
         throw error;
       });
     writes = operation;
@@ -480,6 +538,7 @@ export function createPageProgressController(options: {
           });
       } catch {
         publish({ localSaveFailed: true });
+        return;
       }
       void sync();
     },

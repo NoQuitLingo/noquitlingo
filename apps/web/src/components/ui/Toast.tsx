@@ -16,6 +16,7 @@ type ToastType = "success" | "error" | "warning" | "info";
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  autoDismiss?: boolean;
 }
 
 interface ToastData {
@@ -157,7 +158,9 @@ const ToastItem = ({
   useEffect(() => {
     const frame = requestAnimationFrame(() => setIsVisible(true));
     const timer =
-      !paused && !action ? window.setTimeout(dismiss, duration) : undefined;
+      !paused && (!action || action.autoDismiss)
+        ? window.setTimeout(dismiss, duration)
+        : undefined;
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);

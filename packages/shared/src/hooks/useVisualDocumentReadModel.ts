@@ -180,6 +180,7 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
   const actions = useMemo(
     () => ({
       retry,
+      retryProgress: controller?.retry,
       denyAccess,
       canWrite: controller?.canWrite ?? (() => false),
       markRevisionChanged: controller?.markRevisionChanged ?? (() => {}),

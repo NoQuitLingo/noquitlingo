@@ -11,6 +11,7 @@ import {
   isNativePdfSessionActive,
   subscribeNativePdfSession,
 } from "./nativePdfSession";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 /** Session-bound business storage. Never fall back to a WebView-owned database. */
 export function createNativePdfProgressStore(
@@ -22,7 +23,7 @@ export function createNativePdfProgressStore(
     number,
     {
       resolve(value: unknown): void;
-      reject(): void;
+      reject(cause: "rejected" | "retired"): void;
       timer: ReturnType<typeof setTimeout>;
     }
   >();
@@ -40,7 +41,12 @@ export function createNativePdfProgressStore(
       active.displayUntil === session.displayUntil
     );
   };
-  const unavailable = () => new Error("Native bookmark storage unavailable");
+  const unavailable = (
+    cause: "rejected" | "retired" | "timeout" | "transport",
+  ) =>
+    Object.assign(new Error("Native bookmark storage unavailable"), {
+      code: `pdf_bookmark_${cause}`,
+    });
   const receive = (event: MessageEvent) => {
     if (
       !current() ||
@@ -57,13 +63,13 @@ export function createNativePdfProgressStore(
     pending.delete(packet.requestId);
     clearTimeout(operation.timer);
     if (packet.ok) operation.resolve(packet.result);
-    else operation.reject();
+    else operation.reject("rejected");
   };
   const dispose = () => {
     retired = true;
     pending.forEach((operation) => {
       clearTimeout(operation.timer);
-      operation.reject();
+      operation.reject("retired");
     });
     pending.clear();
     window.removeEventListener("message", receive);
@@ -75,18 +81,33 @@ export function createNativePdfProgressStore(
   });
   window.addEventListener("message", receive);
   window.addEventListener("pagehide", dispose);
-  const request = <T>(fields: Record<string, unknown>): Promise<T> => {
-    if (!current() || pending.size >= 4 || !window.ReactNativeWebView)
-      return Promise.reject(unavailable());
+  const request = <T>(fields: {
+    operation: "read" | "compareAndSet" | "keys";
+    key?: string;
+    expected?: string | null;
+    next?: string | null;
+  }): Promise<T> => {
+    if (!current()) return Promise.reject(unavailable("retired"));
+    if (pending.size >= 4 || !window.ReactNativeWebView)
+      return Promise.reject(unavailable("transport"));
     return new Promise((resolve, reject) => {
       const requestId = ++serial;
+      const fail = (cause: Parameters<typeof unavailable>[0]) => {
+        const failure = unavailable(cause);
+        if (cause !== "retired")
+          reportWebActionFailure(failure, {
+            operation: `pdf.bookmark.${fields.operation}`,
+            severity: "warning",
+          });
+        reject(failure);
+      };
       const timer = setTimeout(() => {
         pending.delete(requestId);
-        reject(unavailable());
+        fail("timeout");
       }, 1_500);
       pending.set(requestId, {
         resolve: (value) => resolve(value as T),
-        reject: () => reject(unavailable()),
+        reject: fail,
         timer,
       });
       try {
@@ -101,7 +122,7 @@ export function createNativePdfProgressStore(
       } catch {
         clearTimeout(timer);
         pending.delete(requestId);
-        reject(unavailable());
+        fail("transport");
       }
     });
   };

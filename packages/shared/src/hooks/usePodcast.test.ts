@@ -63,6 +63,7 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("@lumoralingo/api", () => ({
   ApiError: ApiErrorMock,
+  authService: { captureRuntimeGuard: () => () => true },
   podcastApi: {
     getCategories: podcastGetCategoriesMock,
     getFeed: podcastGetFeedMock,
@@ -292,9 +293,9 @@ describe("usePodcastMutations", () => {
     expect(
       unsubscribeOptions.onSuccess(
         { success: true },
-        { id: 7, title: "Daily Demo" },
+        { feed: subscribedFeed, isCurrent: () => true },
       ),
-    ).toBe(invalidation);
+    ).toBeUndefined();
     expect(
       setQueryDataMock.mock.calls[1]?.[1]([
         subscribedFeed,
@@ -319,8 +320,14 @@ describe("usePodcastMutations", () => {
     await actions.unsubscribe(7, "Example");
     expect(
       useMutationMock.mock.results.at(-1)?.value.mutateAsync,
-    ).toHaveBeenCalledWith({ id: 7, title: "Example" });
-    useMutationMock.mock.calls.at(-3)?.[0].onSuccess(undefined, { id: 7 });
+    ).toHaveBeenCalledWith({
+      feed: { id: 7, title: "Example" },
+      isCurrent: expect.any(Function),
+    });
+    useMutationMock.mock.calls.at(-3)?.[0].onSuccess(undefined, {
+      feed: { id: 7 },
+      isCurrent: () => true,
+    });
     expect(invalidateQueriesMock).toHaveBeenLastCalledWith({
       queryKey: ["podcast", "mobile-account-b", "subscriptions"],
     });

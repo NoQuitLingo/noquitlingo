@@ -19,6 +19,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import {
+  authFetch,
   authService,
   AuthSessionExpiredError,
   lexicalMasteryApi,
@@ -69,8 +70,10 @@ import {
   subscribeMobileCacheStorage,
 } from "../../lib/mobileClientCache";
 import {
+  CacheReadError,
   createPdfReaderCacheHost,
   cacheDomainsForMutation,
+  pdfManifestResource,
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
 } from "@lumoralingo/shared/client-cache";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
@@ -518,8 +521,51 @@ function NativePdfReaderLifetime({
       session,
       isCurrent,
       port: annotationsPort,
-      getManifest: async () => {
-        const manifest = await host.restoreManifest("en-US");
+      getManifest: async (revision, signal) => {
+        const canRead = () => isCurrent() && !signal.aborted;
+        let manifest = await host.restoreManifest("en-US");
+        // The renderer can display the directory before its detached cache
+        // write lands. Recheck the admitted cache once before asking the server.
+        if (manifest?.metadata.document_revision !== revision && canRead())
+          manifest = await host.restoreManifest("en-US");
+        if (manifest?.metadata.document_revision !== revision) {
+          if (!canRead() || !accessTokenRef.current) return null;
+          try {
+            const result = await pdfManifestResource(
+              (path, init) => authFetch(path, { ...init, isCurrent: canRead }),
+              session.sourceId,
+              "en-US",
+            ).fetch({ signal, validators: {} });
+            manifest = result.status === "modified" ? result.data : null;
+          } catch (error) {
+            if (error instanceof CacheReadError && canRead()) {
+              const code = error.code;
+              if (
+                code === "unauthorized" ||
+                code === "forbidden" ||
+                code === "not-found"
+              ) {
+                void cache.invalidateScope(
+                  session.scope,
+                  ["visual-content"],
+                  code,
+                );
+                throw Object.assign(new Error("restricted"), {
+                  code: "restricted",
+                });
+              }
+              if (code === "revision-changed")
+                throw Object.assign(new Error("conflict"), {
+                  code: "conflict",
+                });
+              if (code === "invalid-response")
+                throw Object.assign(new Error("invalid-data"), {
+                  code: "invalid-data",
+                });
+            }
+            throw error;
+          }
+        }
         return manifest
           ? {
               sourceId: manifest.id,

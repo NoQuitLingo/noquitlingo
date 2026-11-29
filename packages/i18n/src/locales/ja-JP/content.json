@@ -188,6 +188,8 @@
     "unreadableTitle": "読み取れない PDF",
     "unreadableMessage": "LumoraLingo はこの PDF を検出しましたが、読み取れるページ画像がありません。",
     "backToSources": "ライブラリに戻る",
+    "documentChanged": "PDF のバージョンが変わりました。",
+    "progressRestoreFailed": "読んでいた位置を復元できませんでした。",
     "progressRevisionChanged": "PDF が変更されました。進捗を保存するには開き直してください。",
     "progressSaveFailed": "進捗を保存できませんでした。",
     "openNext": "次の PDF を開く",

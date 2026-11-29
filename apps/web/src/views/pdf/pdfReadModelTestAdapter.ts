@@ -28,6 +28,7 @@ let cache: ClientReadCache;
 let storage: ReturnType<typeof createMemoryCacheStorage>;
 let queries: ReturnType<typeof createClientReadQueryClient>;
 export const getPdfReadModelTestCache = () => cache;
+export const getPdfProgressStoreForTest = () => progressStore;
 function createRuntime() {
   cache = new ClientReadCache(storage);
   const scope = createCacheScope("https://fixture.test", "pdf-ui-fixture");

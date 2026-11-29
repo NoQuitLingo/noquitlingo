@@ -188,6 +188,8 @@
     "unreadableTitle": "Нечитаемый PDF",
     "unreadableMessage": "LumoraLingo нашёл этот PDF, но в нём нет читаемых изображений страниц.",
     "backToSources": "Назад в Библиотеку",
+    "documentChanged": "Версия PDF изменилась.",
+    "progressRestoreFailed": "Не удалось восстановить место чтения.",
     "progressRevisionChanged": "PDF изменился. Откройте его снова, чтобы сохранять прогресс.",
     "progressSaveFailed": "Не удалось сохранить прогресс.",
     "openNext": "Открыть следующий PDF",
