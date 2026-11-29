@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View, Text } from "react-native";
 import { Trash2 } from "lucide-react-native";
-import { useRouter } from "expo-router";
 import {
   AuthRuntimeChangedError,
   authService,
@@ -15,7 +14,6 @@ import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { MessageKey } from "@lumoralingo/i18n";
-import { readMobileAccountRegistry } from "../../lib/platform-init";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
   SettingsActionButton,
@@ -34,7 +32,6 @@ export function DeleteOnlineAccount({
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const router = useRouter();
   const [confirmation, setConfirmation] = useState<{
     scope: string;
     current: () => boolean;
@@ -82,6 +79,7 @@ export function DeleteOnlineAccount({
           .loginWithProvider(session, confirmation.scope);
         verifyingProvider = false;
       }
+      // The root auth guard owns navigation when deletion withdraws the session.
       await authService.deleteAccount(
         provider ? null : password,
         confirmation.scope,
@@ -89,8 +87,6 @@ export function DeleteOnlineAccount({
       );
       setPassword("");
       setConfirmation(null);
-      if (!(await readMobileAccountRegistry()).activeAccountId)
-        router.replace("/auth/login");
     } catch (failure) {
       if (
         !controller.signal.aborted &&
@@ -99,6 +95,7 @@ export function DeleteOnlineAccount({
         if (verifyingProvider)
           showNativeNotice({
             message: message(socialSignInErrorKey(failure)),
+            showIcon: false,
             tone: "warning",
             placement: "top",
             dedupeKey: "auth.social.failed",
@@ -158,9 +155,17 @@ export function DeleteOnlineAccount({
         }
       >
         <View className="gap-4">
-          <Text className="text-text-primary font-semibold">
-            {t("auth:account.delete.identity", { email, server })}
-          </Text>
+          <View
+            accessible
+            accessibilityLabel={t("auth:account.delete.identity", {
+              email,
+              server,
+            })}
+            className="gap-1"
+          >
+            <Text className="text-text-primary font-semibold">{email}</Text>
+            <Text className="text-text-muted text-sm">{server}</Text>
+          </View>
           <Text className="text-text-primary">
             {t("auth:account.delete.message")}
           </Text>

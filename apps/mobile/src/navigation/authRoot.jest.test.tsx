@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import { Pressable, Text } from "react-native";
 import { Stack, Tabs, router, useSegments } from "expo-router";
+import { useRoute } from "expo-router/react-navigation";
+import { authService } from "@lumoralingo/api";
+import { useAuthStore } from "@lumoralingo/store";
 import {
   act,
   fireEvent,
@@ -10,23 +13,68 @@ import {
 } from "expo-router/testing-library";
 
 import SettingsLayout from "../../app/settings/_layout";
-import { getMobileAuthGuardRedirect } from "./authGuard";
+import { DeleteOnlineAccount } from "../features/settings/DeleteOnlineAccount";
+import {
+  getMobileAuthGuardRedirect,
+  getMobileAuthGuardRedirectRequestKey,
+} from "./authGuard";
 import { useMobileAuthRedirect } from "./useMobileAuthRedirect";
 
+jest.mock("lucide-react-native", () => ({ Trash2: "Trash2" }));
+jest.mock("../components/ui/NativeBottomSheet", () => ({
+  NativeBottomSheet: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock("../lib/platform-init", () => ({
+  readMobileAccountRegistry: async () => ({ activeAccountId: null }),
+}));
+
+const server = "https://learning.example.com";
+const user = {
+  id: "1",
+  email: "current@example.com",
+  username: null,
+  avatar_url: null,
+  role: "user" as const,
+  is_active: true,
+  is_verified: true,
+  created_at: "2026-01-01T00:00:00Z",
+};
+
+beforeEach(() => useAuthStore.setState({ user }));
+afterEach(() => {
+  jest.restoreAllMocks();
+  authService.setSessionScope(null);
+  useAuthStore.getState()._clearSession();
+});
+
 function Root() {
-  const [hasUser, setHasUser] = useState(true);
+  const hasUser = useAuthStore((state) => !!state.user);
   const segments = useSegments();
   const redirect = useMobileAuthRedirect();
+  const sentRequest = useRef<string | null>(null);
   useEffect(() => {
-    const target = getMobileAuthGuardRedirect({ hasUser, segments });
-    if (target) redirect(target);
+    const input = { hasUser, segments };
+    const target = getMobileAuthGuardRedirect(input);
+    if (!target) {
+      sentRequest.current = null;
+      return;
+    }
+    const key = getMobileAuthGuardRedirectRequestKey({
+      ...input,
+      redirectTarget: target,
+    });
+    if (sentRequest.current !== key && redirect(target))
+      sentRequest.current = key;
   }, [hasUser, redirect, segments]);
 
   return (
     <>
       <Stack screenOptions={{ headerShown: false, animation: "none" }} />
       {hasUser && (
-        <Pressable testID="logout" onPress={() => setHasUser(false)} />
+        <Pressable
+          testID="logout"
+          onPress={() => useAuthStore.getState()._clearSession()}
+        />
       )}
     </>
   );
@@ -63,5 +111,55 @@ it("removes authenticated Back history when the root routes logout to sign-in", 
   fireEvent.press(screen.getByTestId("logout"));
   await waitFor(() => expect(app.getPathname()).toBe("/auth/login"));
   expect(screen.getByText("Sign in")).toBeTruthy();
+  expect(router.canGoBack()).toBe(false);
+});
+
+it("keeps the same sign-in entry when confirmed deletion finishes device cleanup", async () => {
+  const cleanup = Promise.withResolvers<void>();
+  const loginEntries = new Set<string>();
+  authService.setSessionScope(JSON.stringify([server, "test-account"]));
+  jest.spyOn(authService, "deleteAccount").mockImplementation(async () => {
+    // Acceptance withdraws the session before the device finishes cleanup.
+    authService.setSessionScope(null);
+    useAuthStore.getState()._clearSession();
+    await cleanup.promise;
+    return { user_id: user.id, request_id: "test-delete", status: "complete" };
+  });
+
+  const app = renderRouter(
+    {
+      _layout: Root,
+      "settings/_layout": SettingsLayout,
+      "settings/account": () => (
+        <DeleteOnlineAccount email={user.email} server={server} />
+      ),
+      "settings/change-password": () => <Text>Change password</Text>,
+      "auth/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
+      "auth/login": function SignIn() {
+        const { key } = useRoute();
+        useEffect(() => {
+          loginEntries.add(key);
+        }, [key]);
+        return <Text>Sign in</Text>;
+      },
+    },
+    { initialUrl: "/settings/account" },
+  );
+
+  fireEvent.press(screen.getByText("Delete account"));
+  fireEvent.changeText(
+    screen.getByLabelText("Current password"),
+    "fixture-password",
+  );
+  fireEvent.press(screen.getAllByText("Delete account").at(-1)!);
+  await waitFor(() => expect(app.getPathname()).toBe("/auth/login"));
+  expect(await screen.findByText("Sign in")).toBeVisible();
+  const beforeCleanup = new Set(loginEntries);
+
+  await act(async () => cleanup.resolve());
+
+  // A second replace can animate another login screen at the same pathname.
+  expect(app.getPathname()).toBe("/auth/login");
+  expect(loginEntries).toEqual(beforeCleanup);
   expect(router.canGoBack()).toBe(false);
 });

@@ -2754,11 +2754,11 @@ describe("SettingsScreen saved accounts", () => {
     const action = await screen.findByText("Delete account");
     fireEvent.press(action);
     expect(screen.getByText("Permanently delete this account?")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Account: reader@test.com\nServer: https://backend.test",
-      ),
-    ).toBeTruthy();
+    const identity = screen.getByLabelText(
+      "Account: reader@test.com\nServer: https://backend.test",
+    );
+    expect(within(identity).getByText("reader@test.com")).toBeTruthy();
+    expect(within(identity).getByText("https://backend.test")).toBeTruthy();
     expect(settingsMocks.deleteAccount).not.toHaveBeenCalled();
     fireEvent.press(screen.getByText("Cancel"));
     expect(screen.queryByText("Permanently delete this account?")).toBeNull();
