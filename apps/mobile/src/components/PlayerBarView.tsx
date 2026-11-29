@@ -134,10 +134,8 @@ export function PlayerBarView({
   errorLabel,
 }: PlayerBarViewProps) {
   const { colors } = useMobileTheme();
-  const accessoryIconColor =
-    Platform.OS === "ios" && !Platform.isPad
-      ? colors.text.primary
-      : colors.text.muted;
+  // Match the main navigation foreground rather than the muted metadata.
+  const accessoryIconColor = colors.text.primary;
   const viewport = useWindowDimensions(),
     insets = useSafeAreaInsets();
   const atScreenEdge = getMiniPlayerDockPose(

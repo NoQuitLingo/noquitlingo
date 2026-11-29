@@ -6,8 +6,10 @@ import {
   render,
   renderHook,
   screen,
+  within,
 } from "@testing-library/react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
+import { ListMusic, X } from "lucide-react-native";
 
 const mockRouter = {
   push: jest.fn(),
@@ -113,6 +115,8 @@ import {
 } from "react-native-reanimated";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
 import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
+import { getMobileTheme } from "../theme/mobileTheme";
+import { MobileThemeContext } from "../theme/mobileThemeContext";
 
 const mockAudioService = jest.mocked(audioService);
 const mockGetActiveMobilePersistenceScope = jest.mocked(
@@ -503,11 +507,36 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(mockAudioService.resume).not.toHaveBeenCalled();
   });
 
-  it("shows a current-list button near playback controls", () => {
-    render(<PlayerBar />);
-
-    expect(screen.getByLabelText("Open current podcast list")).toBeTruthy();
-  });
+  it.each(["light", "dark"] as const)(
+    "uses the Android navigation icon foreground for both mini-player actions in %s mode",
+    (themeId) => {
+      const platform = jest.replaceProperty(Platform, "OS", "android");
+      const theme = getMobileTheme(themeId);
+      try {
+        render(
+          <MobileThemeContext.Provider value={theme}>
+            <PlayerBar />
+          </MobileThemeContext.Provider>,
+        );
+        const list = screen.getByRole("button", {
+          name: "Open current podcast list",
+        });
+        const close = screen.getByRole("button", {
+          name: "Close podcast mini player",
+        });
+        expect(within(list).UNSAFE_getByType(ListMusic)).toHaveProp(
+          "color",
+          theme.colors.text.primary,
+        );
+        expect(within(close).UNSAFE_getByType(X)).toHaveProp(
+          "color",
+          theme.colors.text.primary,
+        );
+      } finally {
+        platform.restore();
+      }
+    },
+  );
 
   it("clears the full tab bar including the system inset by 12 points", () => {
     mockSegments.splice(0, mockSegments.length, "(tabs)", "nav");
