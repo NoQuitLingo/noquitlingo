@@ -22,6 +22,7 @@ import { StateTransition } from "../../../components/ui/StateTransition";
 
 import { useAudiobookChapterDownloads } from "../useAudiobookChapterDownloads";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import { useMobileWindowBottomInset } from "../../../lib/mobileWindowInsets";
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
@@ -31,6 +32,10 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
+
+const CHAPTER_SHEET_FRACTION = 0.75;
+const CHAPTER_SHEET_HANDLE_PADDING = 16;
+const MIN_CHAPTER_ROW_HEIGHT = 64;
 
 export function AudiobookChaptersSheet({
   book,
@@ -51,13 +56,16 @@ export function AudiobookChaptersSheet({
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(chapterStyles);
   const insets = useSafeAreaInsets();
+  const windowBottomInset = useMobileWindowBottomInset();
   const { height } = useWindowDimensions();
-  // SwiftUI can propose zero height on presentation. Keep a bounded list
-  // viewport while the native detent settles, then fill the available height.
-  const minHeight = Math.min(
-    320,
-    Math.max(0, height - insets.top - insets.bottom) / 2,
+  const bottomInset = Platform.OS === "ios" ? windowBottomInset : insets.bottom;
+  const iosDetentHeight = Math.round(
+    Math.max(0, height - insets.top - bottomInset) * CHAPTER_SHEET_FRACTION,
   );
+  const usesFixedIosHeight = Platform.OS === "ios" && iosDetentHeight > 0;
+  const initialChapterCount = usesFixedIosHeight
+    ? Math.max(12, Math.ceil(iosDetentHeight / MIN_CHAPTER_ROW_HEIGHT))
+    : 12;
   const [removingDownloads, setRemovingDownloads] = useState(false);
   const { data: downloads, actions: downloadActions } =
     useAudiobookChapterDownloads(book);
@@ -147,10 +155,10 @@ export function AudiobookChaptersSheet({
         data={orderedChapters}
         keyExtractor={(chapter) => chapter.track_id}
         extraData={{ currentTrackId, selectingTrackId, downloads }}
-        initialNumToRender={12}
+        initialNumToRender={initialChapterCount}
         maxToRenderPerBatch={8}
         windowSize={5}
-        contentContainerStyle={{ paddingBottom: Math.max(16, insets.bottom) }}
+        contentContainerStyle={{ paddingBottom: Math.max(16, bottomInset) }}
         renderItem={({ item }) => {
           const selected = item.track_id === currentTrackId;
           const busy = item.track_id === selectingTrackId;
@@ -278,11 +286,23 @@ export function AudiobookChaptersSheet({
     <NativeBottomSheet
       visible
       onDismiss={onDismiss}
-      snapPoints={["75%"]}
+      snapPoints={[usesFixedIosHeight ? iosDetentHeight : "75%"]}
       testID="audiobook-player-chapters-sheet"
     >
-      {Platform.OS === "ios" ? (
-        <View style={{ flex: 1, minHeight }}>{content}</View>
+      {usesFixedIosHeight ? (
+        // Expo UI can report its host height after the animation starts.
+        // Reserve the same height as the detent, less the native handle padding.
+        <View
+          style={{
+            flex: 1,
+            minHeight: Math.max(
+              0,
+              iosDetentHeight - CHAPTER_SHEET_HANDLE_PADDING,
+            ),
+          }}
+        >
+          {content}
+        </View>
       ) : (
         content
       )}
@@ -332,7 +352,7 @@ const chapterStyles = createThemedStyles(({ colors }) => ({
     flex: 1,
     flexDirection: "row",
     gap: 12,
-    minHeight: 64,
+    minHeight: MIN_CHAPTER_ROW_HEIGHT,
     paddingVertical: 14,
     paddingHorizontal: 12,
   },
@@ -356,7 +376,7 @@ const chapterStyles = createThemedStyles(({ colors }) => ({
     borderBottomWidth: 1,
     flexDirection: "row",
     gap: 12,
-    minHeight: 64,
+    minHeight: MIN_CHAPTER_ROW_HEIGHT,
     paddingHorizontal: 8,
   },
   selectedRow: { backgroundColor: colors.surface.subtle },

@@ -297,7 +297,7 @@ function MobilePdfReaderLifetime({
             : "content:pdf.progressRestoreFailed",
         )
       : undefined;
-  usePdfReaderNotice(bookmarkNotice, retryProgress, retryLabel);
+  usePdfReaderNotice(bookmarkNotice);
   const annotationError = selectionError?.message ?? annotationModel.data.error;
   usePdfReaderNotice(
     revisionChanged

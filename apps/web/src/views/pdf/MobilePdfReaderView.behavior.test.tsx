@@ -1063,6 +1063,10 @@ describe("MobilePdfReaderView", () => {
     const notice = await screen.findByRole("alert");
     expect(notice).toHaveTextContent("Couldn't restore your place.");
     expect(notice.closest('[data-toast-placement="top"]')).not.toBeNull();
+    expect(within(notice).getAllByRole("button")).toEqual([
+      within(notice).getByRole("button", { name: "Dismiss notification" }),
+    ]);
+    const retry = screen.getByRole("button", { name: "Try again" });
     expect(pdfApiMocks.getPdfProgress).not.toHaveBeenCalled();
     await screen.findAllByRole("button", { name: "mock page" });
     const scroll = screen.getByTestId("mobile-pdf-scroll-root");
@@ -1075,7 +1079,7 @@ describe("MobilePdfReaderView", () => {
     expect(scroll.scrollTop).toBe(100);
 
     error.mockImplementation(read);
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(retry);
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Try again" })).toBeNull(),
     );
