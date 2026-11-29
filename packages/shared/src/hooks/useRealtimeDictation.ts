@@ -98,6 +98,16 @@ export function useRealtimeDictationViewModel({
     if (mountedRef.current) setPhase(nextPhase);
   }, []);
 
+  const errorMessage = useCallback(
+    (failure: unknown) => {
+      const code = readErrorCode(failure);
+      return code === "ai.consent.required" || isUsageErrorCode(code)
+        ? formatMessage(getActionFailureFeedback(failure).messageDescriptor)
+        : toDictationErrorMessage(code);
+    },
+    [formatMessage],
+  );
+
   const stopCapture = useCallback(
     async (flush: boolean) => {
       try {
@@ -222,13 +232,7 @@ export function useRealtimeDictationViewModel({
           });
           void stopCapture(false);
           if (mountedRef.current) {
-            setError(
-              isUsageErrorCode(event.code)
-                ? formatMessage(
-                    getActionFailureFeedback(event).messageDescriptor,
-                  )
-                : toDictationErrorMessage(event.code),
-            );
+            setError(errorMessage(event));
             updatePhase("error");
           }
           if (clientRef.current === client) clientRef.current = null;
@@ -286,11 +290,7 @@ export function useRealtimeDictationViewModel({
       if (clientRef.current === client) clientRef.current = null;
       client?.disconnect();
       if (mountedRef.current && generationRef.current === generation) {
-        setError(
-          isUsageErrorCode(readErrorCode(cause))
-            ? formatMessage(getActionFailureFeedback(cause).messageDescriptor)
-            : toDictationErrorMessage(readErrorCode(cause)),
-        );
+        setError(errorMessage(cause));
         updatePhase("error");
       }
     }
@@ -300,7 +300,7 @@ export function useRealtimeDictationViewModel({
     capture,
     createClient,
     disabled,
-    formatMessage,
+    errorMessage,
     stopCapture,
     updatePhase,
     value,
@@ -323,11 +323,11 @@ export function useRealtimeDictationViewModel({
         operation: "voice.dictation.finish",
       });
       if (mountedRef.current && clientRef.current === client) {
-        setError(toDictationErrorMessage(readErrorCode(cause)));
+        setError(errorMessage(cause));
         updatePhase("error");
       }
     }
-  }, [resetSession, stopCapture, updatePhase]);
+  }, [errorMessage, resetSession, stopCapture, updatePhase]);
 
   const isActive =
     phase === "connecting" || phase === "listening" || phase === "finalizing";

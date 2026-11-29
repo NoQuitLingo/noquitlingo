@@ -380,13 +380,17 @@ export class ProviderNeutralRealtimeCaptionClient {
       return;
     }
     if (message.type === "error") {
+      const code = message.code;
+      const consentRequired = code === "ai.consent.required";
       const event: CaptionErrorEvent = {
         type: "error",
-        code: getSafeVoiceErrorCode(message.code),
+        code: consentRequired ? code : getSafeVoiceErrorCode(code),
         message: "realtime_caption_error",
         retryable:
-          !isUsageErrorCode(message.code) && message.retryable === true,
-        ...(isUsageErrorCode(message.code)
+          !consentRequired &&
+          !isUsageErrorCode(code) &&
+          message.retryable === true,
+        ...(isUsageErrorCode(code)
           ? { params: safeUsageParams(message.params) }
           : {}),
       };
