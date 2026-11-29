@@ -722,7 +722,8 @@ it("reports withdrawn artwork without provider fallback and ignores late native 
   fixture.read.mockResolvedValue(cached());
   const onError = vi.fn(),
     onUnavailable = vi.fn(),
-    onDisplay = vi.fn();
+    onDisplay = vi.fn(),
+    onDisplayReset = vi.fn();
   render(
     <CachedCoverImage
       testID="cover"
@@ -730,6 +731,7 @@ it("reports withdrawn artwork without provider fallback and ignores late native 
       onError={onError}
       onUnavailable={onUnavailable}
       onDisplay={onDisplay}
+      onDisplayReset={onDisplayReset}
     />,
   );
   await waitFor(() =>
@@ -737,10 +739,12 @@ it("reports withdrawn artwork without provider fallback and ignores late native 
   );
   const lateDisplay = screen.getByTestId("cover").props.onDisplay;
   fireEvent(screen.getByTestId("cover"), "display");
+  onDisplayReset.mockClear();
   await act(async () =>
     emit({ kind: "denied", scope: "alice", reason: "not-found" }),
   );
   expect(screen.getByTestId("cover").props.source).toBeNull();
+  expect(onDisplayReset).toHaveBeenCalled();
   expect(onUnavailable).toHaveBeenCalledOnce();
   expect(onError).not.toHaveBeenCalled();
   act(() => lateDisplay());

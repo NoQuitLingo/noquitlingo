@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -175,13 +175,27 @@ const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
 const emptySearchInitials = Object.fromEntries(
   [...letters].map((letter) => [letter, 0]),
 );
-// The mocked rail is one unit tall; target the center of the requested slot.
-const railTouch = (letter: string, pageX = 12) => ({
-  nativeEvent: {
-    pageX,
-    pageY: (letters.indexOf(letter) + 0.5) / letters.length,
-  },
+const railTouch = (letter: string, x = 12) => ({
+  changedTouches: [{ x, y: (letters.indexOf(letter) + 0.5) * 10 }],
+  numberOfTouches: 1,
 });
+function railEvent(
+  rail: ReturnType<typeof screen.getByTestId>,
+  handler: "onTouchesDown" | "onTouchesMove" | "onTouchesUp" | "onFinalize",
+  touch?: ReturnType<typeof railTouch>,
+) {
+  if (handler === "onTouchesDown")
+    fireEvent(rail, "layout", {
+      nativeEvent: { layout: { height: letters.length * 10 } },
+    });
+  act(() =>
+    rail.props.gesture.__handlers[handler](touch, {
+      activate() {},
+      end() {},
+      fail() {},
+    }),
+  );
+}
 
 describe("native Review workspace", () => {
   it("shows one text-only upload notice per sync across tab changes and remounts", async () => {
@@ -310,12 +324,12 @@ describe("native Review workspace", () => {
         within(rail).getByText(letter).props.accessibilityState.disabled,
       ).toBe(true);
     }
-    fireEvent(rail, "responderGrant", railTouch("C"), { dx: 0, dy: 0 });
-    fireEvent(rail, "responderMove", railTouch("M", 24));
+    railEvent(rail, "onTouchesDown", railTouch("C"));
+    railEvent(rail, "onTouchesMove", railTouch("M", 24));
     expect(within(rail).getByText("M").props.accessibilityState.selected).toBe(
       false,
     );
-    fireEvent(rail, "responderRelease", railTouch("M", 24));
+    railEvent(rail, "onTouchesUp", railTouch("M", 24));
     expect(screen.getByText(message)).toBeTruthy();
   });
   it("keeps a no-results search visible after keyboard dismissal and clears only the query", async () => {
@@ -363,25 +377,22 @@ describe("native Review workspace", () => {
     ).toBeTruthy();
   });
 
-  it("keeps the last populated search letter highlighted and filters only on release", async () => {
+  it("shows each populated search group during a scrub, commits on lift, and restores on cancel", async () => {
     mocks.params = { initial: "B" };
     const chapter = reviewWorkspaceFixture("/api/review-workspace/units")
       .items[0] as ReviewWorkspaceUnit;
     // The first six matches share C. The only S result is on page two.
     const matches = Array.from({ length: 7 }, (_, index) => {
       const title = index === 6 ? "Second book" : `Catalog book ${index + 1}`;
-      return {
-        ...reviewBookFixture([
-          {
-            ...chapter,
-            id: `epub:search:${index}`,
-            source_id: `book:${index + 2}`,
-            source_title: title,
-            title: index === 6 ? "Second chapter" : "Catalog chapter",
-          },
-        ]),
-        index_initial: title[0],
-      };
+      const units = Array.from({ length: index === 6 ? 24 : 1 }, (_, n) => ({
+        ...chapter,
+        id: `epub:search:${index}:${n}`,
+        unit_index: n,
+        source_id: `book:${index + 2}`,
+        source_title: title,
+        title: index === 6 ? `Second chapter ${n + 1}` : "Catalog chapter",
+      }));
+      return { ...reviewBookFixture(units), index_initial: title[0] };
     });
     const books = [reviewBookFixture([chapter]), ...matches];
     mocks.request.mockImplementation(async (path: string) => {
@@ -428,27 +439,56 @@ describe("native Review workspace", () => {
     );
     fireEvent.press(screen.getByText("All sources"));
     await screen.findByText("Catalog book 1");
+    fireEvent(screen.getByTestId("review-browse-viewport"), "layout", {
+      nativeEvent: { layout: { height: 260 } },
+    });
 
     const rail = screen.getByTestId("review-source-alphabet");
     const letter = (initial: string) => within(rail).getByText(initial);
     expect(letter("B").props.accessibilityState.disabled).toBe(true);
     expect(letter("S").props.accessibilityState.disabled).toBe(false);
     expect(screen.queryByText("Second book")).toBeNull();
-    fireEvent(rail, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
-    fireEvent(rail, "responderRelease", railTouch("B"));
+    railEvent(rail, "onTouchesDown", railTouch("B"));
+    railEvent(rail, "onTouchesUp", railTouch("B"));
     expect(chooseSource(false)).toBeTruthy();
 
-    fireEvent(rail, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
-    fireEvent(rail, "responderMove", railTouch("S", 24));
-    fireEvent(rail, "responderMove", railTouch("B", 24));
-    expect(letter("S").props.accessibilityState.selected).toBe(true);
-    expect(chooseSource(false)).toBeTruthy();
-    expect(screen.getByText("Catalog book 1")).toBeTruthy();
-
-    fireEvent(rail, "responderRelease", railTouch("B", 24));
-    await screen.findByText("Second chapter");
+    railEvent(rail, "onTouchesDown", railTouch("C"));
+    expect(letter("C").props.accessibilityState.selected).toBe(true);
+    railEvent(rail, "onTouchesMove", railTouch("S"));
+    // S must seek page two and paint the matching rows without a release.
+    await screen.findByText("Second chapter 1");
+    // Fill the held viewport, but don't mount an entire intermediate book.
+    await screen.findByText("Second chapter 4");
+    expect(screen.queryByText("Second chapter 24")).toBeNull();
+    // The UI-thread strip uses the same five visible rows, but its duplicate
+    // titles and actions must not be exposed to assistive technology.
+    const hidden = { includeHiddenElements: true };
+    const strip = within(screen.getByTestId("review-rail-viewport", hidden));
+    await strip.findByText("Second chapter 4", hidden);
+    expect(strip.queryByText("Second chapter 5", hidden)).toBeNull();
+    expect(screen.getAllByText("Second chapter 1")).toHaveLength(1);
     expect(screen.queryByText("Catalog book 1")).toBeNull();
+    railEvent(rail, "onTouchesMove", railTouch("B"));
+    expect(letter("S").props.accessibilityState.selected).toBe(true);
+    expect(
+      StyleSheet.flatten(letter("S").props.style).backgroundColor ??
+        "transparent",
+    ).toBe("transparent");
+    expect(screen.getByText("Second book")).toBeTruthy();
+    expect(chooseSource(false)).toBeTruthy();
+
+    railEvent(rail, "onTouchesUp", railTouch("B"));
+    expect(screen.getByText("Second chapter 1")).toBeTruthy();
+    expect(screen.getByText("Second chapter 24")).toBeTruthy();
     expect(chooseSource(true)).toBeTruthy();
+
+    railEvent(rail, "onTouchesDown", railTouch("C"));
+    expect(screen.getByText("Catalog book 1")).toBeTruthy();
+    expect(screen.queryByText("Second book")).toBeNull();
+    railEvent(rail, "onTouchesUp", railTouch("C", 90));
+    expect(letter("S").props.accessibilityState.selected).toBe(true);
+    expect(screen.getByText("Second chapter 24")).toBeTruthy();
+    expect(screen.queryByText("Catalog book 1")).toBeNull();
 
     fireEvent.press(screen.getByRole("button", { name: "Clear search" }));
     expect(screen.getByText("B").props.accessibilityState.disabled).toBe(false);
@@ -509,7 +549,8 @@ describe("native Review workspace", () => {
     );
     await screen.findByText("Chapter one");
     const letter = (initial: string) => screen.getByText(initial);
-    const opacity = (initial: string) => letter(initial).props.style.opacity;
+    const opacity = (initial: string) =>
+      StyleSheet.flatten(letter(initial).props.style).opacity ?? 1;
     const before = { B: opacity("B"), S: opacity("S") };
     expect(before.B).toBeLessThan(before.S);
 
@@ -540,9 +581,9 @@ describe("native Review workspace", () => {
 
       const touch = railTouch("S");
       const rail = screen.getByTestId("review-source-alphabet");
-      fireEvent(rail, "responderGrant", touch, { dx: 0, dy: 0 });
+      railEvent(rail, "onTouchesDown", touch);
       expect(letter("S").props.accessibilityState.selected).toBe(false);
-      fireEvent(rail, "responderRelease", touch);
+      railEvent(rail, "onTouchesUp", touch);
       expect(
         screen.getByRole("button", {
           name: "Choose a source",
@@ -578,10 +619,17 @@ describe("native Review workspace", () => {
     });
     mount();
     await screen.findByText("Chapter one");
-    expect(
-      screen.getByRole("button", { name: "Book one" }).props.accessibilityState
-        .expanded,
-    ).toBe(true);
+    const book = () => screen.getByRole("button", { name: "Book one" });
+    expect(book().props.accessibilityState.expanded).toBe(true);
+    fireEvent.press(book());
+    const rail = screen.getByTestId("review-source-alphabet");
+    railEvent(rail, "onTouchesDown", railTouch("B"));
+    await screen.findByText("Chapter one");
+    // Termination restores the selected book, including its collapsed state.
+    railEvent(rail, "onFinalize");
+    await waitFor(() =>
+      expect(book().props.accessibilityState.expanded).toBe(false),
+    );
     fireEvent.press(
       screen.getByRole("button", { name: "Choose a source", selected: true }),
     );
@@ -597,13 +645,12 @@ describe("native Review workspace", () => {
     expect(screen.getByText("All sources")).toBeTruthy();
     fireEvent.press(screen.getByText("All sources"));
 
-    const rail = screen.getByTestId("review-source-alphabet");
     expect(within(rail).getByText("B").props.accessibilityState.disabled).toBe(
       false,
     );
-    fireEvent(rail, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
+    railEvent(rail, "onTouchesDown", railTouch("B"));
     // The last populated letter is retained even without a move event.
-    fireEvent(rail, "responderRelease", railTouch("A"));
+    railEvent(rail, "onTouchesUp", railTouch("A"));
     expect(within(rail).getByText("B").props.accessibilityState.selected).toBe(
       true,
     );
@@ -682,8 +729,8 @@ describe("native Review workspace", () => {
       ).toBe(false),
     );
     const touch = railTouch("B");
-    fireEvent(rail, "responderGrant", touch, { dx: 0, dy: 0 });
-    fireEvent(rail, "responderRelease", touch);
+    railEvent(rail, "onTouchesDown", touch);
+    railEvent(rail, "onTouchesUp", touch);
     await screen.findByText("Chapter one");
 
     fireEvent.press(screen.getByRole("button", { name: "Review" }));
@@ -766,11 +813,13 @@ describe("native Review workspace", () => {
     const initialVisit = mount();
     await screen.findByText("News Roundup");
     await waitFor(() =>
-      expect(screen.getByText("B").props.style.opacity).toBe(1),
+      expect(screen.getByText("B").props.accessibilityState.disabled).toBe(
+        false,
+      ),
     );
-    const letter = screen.getByText("B");
-    fireEvent(letter, "responderGrant", railTouch("B"), { dx: 0, dy: 0 });
-    fireEvent(letter, "responderRelease");
+    const rail = screen.getByTestId("review-source-alphabet");
+    railEvent(rail, "onTouchesDown", railTouch("B"));
+    railEvent(rail, "onTouchesUp", railTouch("B"));
     expect(screen.queryByText("News Roundup")).toBeNull();
     expect(screen.queryByText("Episode one")).toBeNull();
     expect(screen.getByText("Bright Ideas")).toBeTruthy();
