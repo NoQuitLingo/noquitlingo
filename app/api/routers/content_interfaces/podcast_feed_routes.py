@@ -55,7 +55,10 @@ from app.services.content.podcast.discovery.provider import (
     DiscoveryRateLimited,
 )
 from app.services.content.podcast.discovery.service import podcast_discovery_service
-from app.services.content.podcast.podcast_service import podcast_service
+from app.services.content.podcast.podcast_service import (
+    InvalidOpmlError,
+    podcast_service,
+)
 from app.services.content.podcast.podcast_episode_import import retry_episode_import
 from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
@@ -609,7 +612,10 @@ async def import_opml(
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="Invalid file encoding") from exc
 
-    result = await podcast_service.import_opml(db, user_id, opml_text)
+    try:
+        result = await podcast_service.import_opml(db, user_id, opml_text)
+    except InvalidOpmlError as exc:
+        raise HTTPException(status_code=400, detail="Invalid OPML format") from exc
     if result.get("imported", 0) > 0:
         await record_desktop_local_mutation_if_enabled(
             db,
@@ -635,7 +641,10 @@ async def import_opml_streaming(
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="Invalid file encoding") from exc
 
-    feeds = podcast_service.parse_opml(opml_text)
+    try:
+        feeds = podcast_service.parse_opml(opml_text)
+    except InvalidOpmlError as exc:
+        raise HTTPException(status_code=400, detail="Invalid OPML format") from exc
 
     async def event_generator():
         yield f"data: {json.dumps({'type': 'start', 'total': len(feeds)})}\n\n"

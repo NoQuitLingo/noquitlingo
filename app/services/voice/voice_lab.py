@@ -1,6 +1,9 @@
 import abc
 import os
 import logging
+import struct
+import wave
+from io import BytesIO
 from typing import AsyncGenerator, Optional, Dict, Any
 
 from app.config import settings
@@ -51,9 +54,6 @@ def create_wav_header(
     Create a RIFF/WAVE header for streaming raw PCM audio.
     Using a large data_size placeholder since we are streaming.
     """
-    # 44 bytes header
-    import struct
-
     byte_rate = sample_rate * channels * bits_per_sample // 8
     block_align = channels * bits_per_sample // 8
 
@@ -77,6 +77,26 @@ def create_wav_header(
     header += struct.pack("<I", data_size)
 
     return header
+
+
+def _is_silent_pcm16_wave(audio_data: bytes) -> bool:
+    try:
+        with wave.open(BytesIO(audio_data)) as audio:
+            frame_total = audio.getnframes()
+            if audio.getsampwidth() != 2 or frame_total == 0:
+                return False
+
+            bytes_per_frame = audio.getnchannels() * audio.getsampwidth()
+            for offset in range(0, frame_total, 4096):
+                frame_count = min(4096, frame_total - offset)
+                frames = audio.readframes(frame_count)
+                if len(frames) != frame_count * bytes_per_frame or frames.strip(
+                    b"\x00"
+                ):
+                    return False
+            return not audio.readframes(1)
+    except (EOFError, struct.error, wave.Error):
+        return False
 
 
 # --- Implementations ---
@@ -129,10 +149,13 @@ class GoogleProvider(VoiceProvider):
         if not self.client:
             raise ValueError("Google Client not ready.")
 
-        # The diagnostic browser recorder currently emits WebM. Interactions does
-        # not document that container, so retain the supported generateContent
-        # compatibility path while using the SDK's native async transport.
-        encoded_audio = types.Part.from_bytes(data=audio_data, mime_type="audio/webm")
+        is_wave = audio_data.startswith(b"RIFF") and audio_data[8:12] == b"WAVE"
+        if is_wave and _is_silent_pcm16_wave(audio_data):
+            return ""
+
+        # The browser recorder emits WebM through the generateContent API.
+        mime_type = "audio/wav" if is_wave else "audio/webm"
+        encoded_audio = types.Part.from_bytes(data=audio_data, mime_type=mime_type)
 
         response = await self.client.aio.models.generate_content(
             model=model,

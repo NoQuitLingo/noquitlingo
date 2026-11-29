@@ -64,6 +64,10 @@ from app.services.content.podcast.podcast_artwork_prewarm_service import (
 logger = logging.getLogger(__name__)
 
 
+class InvalidOpmlError(ValueError):
+    """The uploaded subscription file could not be parsed as XML."""
+
+
 @dataclass(frozen=True)
 class PodcastEpisodeMediaSource:
     """Stable database-owned inputs used to identify an enclosure."""
@@ -700,24 +704,23 @@ class PodcastService:
         Parse OPML file content and extract podcast feeds.
         Returns list of {title, rss_url}.
         """
-        feeds = []
         try:
             root = ET.fromstring(opml_content)
-            for outline in root.iter("outline"):
-                xml_url = outline.get("xmlUrl")
-                if xml_url:
-                    feeds.append(
-                        {
-                            "title": outline.get("text")
-                            or outline.get("title")
-                            or "Unknown",
-                            "rss_url": xml_url,
-                        }
-                    )
-        except ET.ParseError as e:
-            logger.error(f"OPML parse error: {e}")
-            raise ValueError(f"Invalid OPML format: {e}")
+        except ET.ParseError as exc:
+            raise InvalidOpmlError("Invalid OPML format") from exc
 
+        feeds = []
+        for outline in root.iter("outline"):
+            xml_url = outline.get("xmlUrl")
+            if xml_url:
+                feeds.append(
+                    {
+                        "title": outline.get("text")
+                        or outline.get("title")
+                        or "Unknown",
+                        "rss_url": xml_url,
+                    }
+                )
         return feeds
 
     async def import_opml(
