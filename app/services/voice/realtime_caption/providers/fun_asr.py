@@ -12,6 +12,7 @@ from app.services.voice.shared.errors import (
     ProviderProtocolError,
     ProviderTimeoutError,
     ProviderUnavailableError,
+    ProviderVoiceError,
 )
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 
@@ -130,7 +131,9 @@ class FunAsrRealtimeCaptionSession:
         self._upstream = upstream
         self._settings = settings
         self._task_id = task_id
-        self._task_started = asyncio.Event()
+        self._task_start_result: asyncio.Future[ProviderVoiceError | None] = (
+            asyncio.get_running_loop().create_future()
+        )
         self._events = CaptionEventStream()
         self._reader_task: asyncio.Task[None] | None = None
         self._finished = False
@@ -146,7 +149,7 @@ class FunAsrRealtimeCaptionSession:
     async def send_audio(self, pcm16_16khz_mono: bytes) -> None:
         if self._finished:
             return
-        if not self._task_started.is_set():
+        if not self._has_started():
             await self.wait_until_started()
             if self._before_buffered_audio_send is not None:
                 await self._before_buffered_audio_send()
@@ -156,7 +159,7 @@ class FunAsrRealtimeCaptionSession:
         if self._finished:
             return
         self._finished = True
-        if not self._task_started.is_set():
+        if not self._has_started():
             await self.wait_until_started()
             if self._before_buffered_audio_send is not None:
                 await self._before_buffered_audio_send()
@@ -179,12 +182,25 @@ class FunAsrRealtimeCaptionSession:
             await self._upstream.close()
         await self._events.end()
 
+    def _has_started(self) -> bool:
+        return (
+            self._task_start_result.done() and self._task_start_result.result() is None
+        )
+
     async def wait_until_started(self) -> None:
         try:
             async with asyncio.timeout(TASK_STARTED_TIMEOUT_SECONDS):
-                await self._task_started.wait()
+                error = await asyncio.shield(self._task_start_result)
         except TimeoutError as exc:
             raise ProviderTimeoutError("Fun-ASR task did not start in time") from exc
+        if error is not None:
+            raise error
+
+    async def _fail(self, error: ProviderVoiceError) -> None:
+        if not self._task_start_result.done():
+            # A provider can reject run-task before task-started ever arrives.
+            self._task_start_result.set_result(error)
+        await self._events.fail(error)
 
     async def _read_upstream(self) -> None:
         try:
@@ -205,7 +221,8 @@ class FunAsrRealtimeCaptionSession:
                 header = header if isinstance(header, dict) else {}
                 event_type = header.get("event")
                 if event_type == "task-started":
-                    self._task_started.set()
+                    if not self._task_start_result.done():
+                        self._task_start_result.set_result(None)
                     continue
                 if event_type == "result-generated":
                     sentence = _extract_sentence(payload)
@@ -237,9 +254,9 @@ class FunAsrRealtimeCaptionSession:
         except asyncio.CancelledError:
             raise
         except ProviderProtocolError as exc:
-            await self._events.fail(exc)
+            await self._fail(exc)
         except Exception:
-            await self._events.fail(
+            await self._fail(
                 ProviderUnavailableError("Fun-ASR realtime caption stream failed")
             )
 

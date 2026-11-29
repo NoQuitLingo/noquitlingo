@@ -32,7 +32,10 @@ from app.services.voice.realtime_caption.providers.xfyun import (
     build_ws_url,
     extract_snapshot,
 )
-from app.services.voice.shared.errors import ProviderUnavailableError
+from app.services.voice.shared.errors import (
+    ProviderProtocolError,
+    ProviderUnavailableError,
+)
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 
 
@@ -162,6 +165,28 @@ async def test_consent_bound_fun_asr_waits_for_task_ready_before_returning():
         if not opening.done():
             opening.cancel()
             await asyncio.gather(opening, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_consent_bound_fun_asr_propagates_rejection_before_task_started():
+    upstream = FakeUpstream()
+    await upstream.emit({"header": {"event": "task-failed"}})
+
+    async def connect(*_args, **_kwargs):
+        return upstream
+
+    adapter = FunAsrRealtimeCaptionAdapter(connect=connect, consent_bound=True)
+    with pytest.raises(ProviderProtocolError):
+        await asyncio.wait_for(
+            adapter.open(
+                FunAsrCaptionSettings(
+                    "fixture-key", "fun-asr-realtime", "pcm", 16_000, None
+                ),
+                metadata(),
+            ),
+            timeout=1,
+        )
+    assert upstream.closed
 
 
 @pytest.mark.asyncio
