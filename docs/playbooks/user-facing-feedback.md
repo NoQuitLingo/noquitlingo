@@ -62,6 +62,9 @@ queueing and screen-reader behavior.
 Native Mobile and narrow Web place notices below the top safe area/header;
 desktop Web defaults to the bottom end, above the player. Explicit top/bottom
 placement remains available on desktop Web and native hosts for specialized callers.
+Native dialogs are overlays: keep their presentation anchors out of the root
+navigator’s layout. A SwiftUI alert trigger can have a measured height even
+when it only contains empty text.
 
 Do not use a blocking alert merely to acknowledge an ordinary failure. Do not tell users to retry without presenting a retry control when the app can safely perform it.
 

@@ -45,6 +45,10 @@ Reading target enrollment and Review disclosure require a proven canonical sente
 
 Context collection is best-effort for ordinary dictionary lookup. A Current Activity failure must not stop that lookup. A lookup with neither a sentence nor a valid scene window creates no session and therefore no composer; it also supplies no target enrollment or Review disclosure authority.
 
+An explicit pronunciation failure uses a single-line, icon-free notice inside
+Mobile’s Dictionary Modal, never a row under the heading. The speaker button
+remains available for another attempt; automatic failures stay silent.
+
 ## Scene Limits
 
 - Reading: at most 10 sentences; keep the clicked sentence and index.

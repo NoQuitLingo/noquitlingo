@@ -229,6 +229,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   server. The active backend may be unreachable; that must not turn successful
   local removal into a connection-error alert. Removing the active account still
   retires its runtime and protected display before routing back to sign-in.
+- Change Password keeps its account route but opens as a native,
+  content-height form sheet over Account. Size it from the scrollable form
+  rather than giving it a fill-height screen container.
 - Account preferences refresh at startup, after sign-in/account activation, and when the app returns to the foreground. The foreground refresh has one app-lifetime owner in `platform-init.ts`, independent of screen/shared-hook visibility subscriptions, and shares the account-scoped in-flight request. A failed read must be retryable on the next foreground event. Apply remote values without echoing them as user edits, and retain queued local edits over an older server snapshot.
 - Keep `packages/store/src/modules/settings` aligned with web `GlobalSettings` for `podcastSpeed` and `transcriptionRemote*` keys.
 - Keep self-hosted and Aliyun keys separate:

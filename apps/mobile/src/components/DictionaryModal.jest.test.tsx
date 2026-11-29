@@ -50,8 +50,8 @@ import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { NativeNoticeHost } from "./ui/NativeNoticeHost";
 import {
+  getActiveNativeNotice,
   resetNativeNoticesForTests,
-  showNativeNotice,
 } from "./ui/nativeNotice";
 import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { colorTokensByTheme } from "../styles/tokens";
@@ -388,7 +388,7 @@ describe("Sentence Study help feedback", () => {
 });
 
 describe("DictionaryModal feedback layer", () => {
-  it("keeps notices visible inside the native modal layer", async () => {
+  it("shows a one-line pronunciation failure notice in the modal, not the header", async () => {
     resetNativeNoticesForTests();
     const originalAppState = Object.getOwnPropertyDescriptor(
       AppState,
@@ -399,24 +399,34 @@ describe("DictionaryModal feedback layer", () => {
       value: "active",
     });
     try {
-      render(
-        <DictionaryModal
-          {...contextualModalProps}
-          conversation={makeConversation()}
-          contextualLookupSessionKey="test-lookup-notice"
-        />,
+      mockNanoSpeech.play.mockRejectedValueOnce(new Error("Playback failed"));
+      const view = render(<DictionaryModal {...contextualModalProps} />);
+      fireEvent.press(
+        screen.getByRole("button", {
+          name: "Play pronunciation for tenacious",
+        }),
       );
-      await act(async () => {
-        showNativeNotice({
-          message: "No speech detected. Tap the microphone and try again.",
-          tone: "warning",
-        });
-      });
+
+      const notice = await within(screen.UNSAFE_getByType(Modal)).findByTestId(
+        "native-notice",
+      );
+      expect(within(notice).getByText("Audio unavailable")).toBeOnTheScreen();
+      expect(getActiveNativeNotice()?.singleLine).toBe(true);
       expect(
-        within(screen.UNSAFE_getByType(Modal)).getByText(
-          "No speech detected. Tap the microphone and try again.",
+        within(notice).queryByTestId("native-notice-indicator"),
+      ).toBeNull();
+      expect(
+        within(screen.getByTestId("dictionary-modal-drag-area")).queryByRole(
+          "alert",
         ),
-      ).toBeOnTheScreen();
+      ).toBeNull();
+
+      await act(async () => {
+        view.rerender(
+          <DictionaryModal {...contextualModalProps} selectedWord="rational" />,
+        );
+      });
+      expect(getActiveNativeNotice()).toBeNull();
     } finally {
       act(() => resetNativeNoticesForTests());
       if (originalAppState)

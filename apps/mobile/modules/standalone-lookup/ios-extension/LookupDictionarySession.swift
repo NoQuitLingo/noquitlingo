@@ -217,8 +217,8 @@ extension LookupViewController {
     guard settings != nil, mode == "dictionary" else { return }
     guard let row = rows.first(where: { $0.id == selected }) else {
       if localPending || remoteCatalog == .loading { showMessage(copy("lookingUp"), loading: true) }
-      else if remoteCatalog == .failed { showRetryMessage(copy("readFailed")) }
-      else if localUnavailable { showRetryMessage(copy("sourceUnavailable")) }
+      else if remoteCatalog == .failed { showMessage(copy("readFailed")) }
+      else if localUnavailable { showMessage(copy("sourceUnavailable")) }
       else { showMessage(copy(canExplain ? "unavailable" : "noLocal")) }
       return
     }
@@ -237,14 +237,14 @@ extension LookupViewController {
     if row.status == "pending" { showMessage(copy("lookingUp"), loading: true); return }
     if row.status == "limited" { showMessage(copy("entryLimit")); return }
     if row.status == "error" || row.status == "unavailable" {
-      showRetryMessage(copy(row.status == "unavailable" && row.device != nil ? "sourceUnavailable" : "readFailed")); return
+      showMessage(copy(row.status == "unavailable" && row.device != nil ? "sourceUnavailable" : "readFailed")); return
     }
     guard row.status == "found", let result = row.result else { showMessage(copy("noMatch")); return }
     clearBody()
     if let device = row.device, let reader = reader, let revision = result["revision"] as? String,
       let content = result["body"] as? DictionaryJSON, let documents = content["documents"] as? [DictionaryJSON], !documents.isEmpty {
       row.selectedDocument = min(row.selectedDocument, documents.count - 1)
-      guard let document = documents[row.selectedDocument]["documentId"] as? String else { showRetryMessage(copy("readFailed")); return }
+      guard let document = documents[row.selectedDocument]["documentId"] as? String else { showMessage(copy("readFailed")); return }
       let page = DictionaryPublisherView(store: reader, queue: reads), pageID = dictionaryID(), valid = current
       page.onDictionaryEvent = { [weak self, weak page] value in
         guard let self = self, let page = page, self.publisher === page, valid() else { return }
@@ -257,7 +257,7 @@ extension LookupViewController {
       if let bytes = try? dictionaryJSON(spec), let raw = String(data: bytes, encoding: .utf8) { page.setPage(raw) }
     } else if let entry = result["entry"] as? DictionaryJSON {
       mountBody(structuredEntry(entry))
-    } else { showRetryMessage(copy("readFailed")) }
+    } else { showMessage(copy("readFailed")) }
   }
   func publisherEvent(_ event: DictionaryJSON, pageID: String) {
     guard let raw = event["message"] as? String, raw.utf8.count <= 8192,
@@ -273,25 +273,7 @@ extension LookupViewController {
       showMessage(copy("selectionUnavailable")); updateControls()
     } else if type == "error" {
       let code = value["code"] as? String
-      showRetryMessage(copy(code == "limit-exceeded" ? "entryLimit" : code == "source-changed" ? "sourceChanged" : "readFailed"))
+      showMessage(copy(code == "limit-exceeded" ? "entryLimit" : code == "source-changed" ? "sourceChanged" : "readFailed"))
     } else if type == "asset-error" { feedback.text = copy("displayWarning"); feedback.isHidden = false }
-  }
-  func retrySource() {
-    guard let row = rows.first(where: { $0.id == selected }) else {
-      submit(mode: "dictionary", text: submitted); return
-    }
-    resetSource(row); refreshSourceButtons(); showActiveSource()
-  }
-  func showRetryMessage(_ message: String) {
-    clearBody(); bodyMinimum.constant = 160
-    let label = UILabel(); label.text = message; label.textColor = LookupAppearance.color(palette.secondary)
-    label.font = LookupAppearance.font(15); label.adjustsFontForContentSizeCategory = true; label.numberOfLines = 0; label.textAlignment = .center
-    label.setContentCompressionResistancePriority(.required, for: .vertical)
-    let retry = UIButton(type: .system); retry.setTitle(copy("retry"), for: .normal); retry.tintColor = LookupAppearance.color(palette.foreground)
-    retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-    retry.addAction(UIAction { [weak self] _ in self?.retrySource() }, for: .touchUpInside)
-    let stack = UIStackView(arrangedSubviews: [label, retry]); stack.axis = .vertical; stack.alignment = .center; stack.spacing = 12
-    stack.translatesAutoresizingMaskIntoConstraints = false; body.addSubview(stack)
-    NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: body.leadingAnchor), stack.trailingAnchor.constraint(equalTo: body.trailingAnchor), stack.centerYAnchor.constraint(equalTo: body.centerYAnchor), stack.topAnchor.constraint(greaterThanOrEqualTo: body.topAnchor, constant: 8), stack.bottomAnchor.constraint(lessThanOrEqualTo: body.bottomAnchor, constant: -8)])
   }
 }

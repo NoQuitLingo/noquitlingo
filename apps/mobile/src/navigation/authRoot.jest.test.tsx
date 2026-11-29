@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "expo-router/testing-library";
 
+import SettingsLayout from "../../app/settings/_layout";
 import { getMobileAuthGuardRedirect } from "./authGuard";
 import { useMobileAuthRedirect } from "./useMobileAuthRedirect";
 
@@ -37,9 +38,7 @@ it("removes authenticated Back history when the root routes logout to sign-in", 
       _layout: Root,
       "(tabs)/_layout": () => <Tabs screenOptions={{ headerShown: false }} />,
       "(tabs)/nav": () => <Text>Home</Text>,
-      "settings/_layout": () => (
-        <Stack screenOptions={{ headerShown: false }} />
-      ),
+      "settings/_layout": SettingsLayout,
       "settings/index": () => <Text>Settings</Text>,
       "settings/account": () => <Text>Account</Text>,
       "settings/change-password": () => <Text>Change password</Text>,

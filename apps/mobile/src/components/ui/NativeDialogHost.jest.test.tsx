@@ -88,6 +88,19 @@ describe("NativeDialogHost", () => {
     }
   });
 
+  it("presents native dialogs in an overlay that doesn't occupy screen layout", () => {
+    render(<NativeDialogHost />);
+    expect(screen.queryByTestId("native-dialog-overlay")).toBeNull();
+
+    act(() => {
+      void confirmNativeDialog({ title: "Remove item?" });
+    });
+
+    const overlay = screen.getByTestId("native-dialog-overlay");
+    expect(overlay).toHaveStyle({ position: "absolute" });
+    expect(screen.getByText("Remove item?")).toBeVisible();
+  });
+
   it("localizes the default confirmation label at presentation time", () => {
     render(<NativeDialogHost />);
 

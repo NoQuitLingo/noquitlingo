@@ -62,6 +62,7 @@ export default function AboutSettingsScreen() {
     showNativeNotice({
       message: describeMessage("settings:about.copied"),
       tone: "success",
+      showIcon: false,
       dedupeKey: "about-version-copied",
     });
   };

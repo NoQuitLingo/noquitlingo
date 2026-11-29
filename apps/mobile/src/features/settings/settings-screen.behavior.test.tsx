@@ -1925,6 +1925,7 @@ describe("SettingsScreen saved accounts", () => {
       expect.objectContaining({
         message: { id: "settings:about.copied" },
         tone: "success",
+        showIcon: false,
       }),
     );
     expect(screen.queryByText("Help Center")).toBeNull();
@@ -2931,7 +2932,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(settingsMocks.replace).not.toHaveBeenCalled();
   });
 
-  it("opens the separate Change Password screen from Account", async () => {
+  it("opens Change Password from Account", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -2947,6 +2948,16 @@ describe("SettingsScreen saved accounts", () => {
       "/settings/change-password",
     );
     expect(screen.queryByLabelText("New Password")).toBeNull();
+  });
+
+  it("closes Change Password without submitting a draft", () => {
+    renderWithProviders(<ChangePasswordScreen />);
+    fireEvent.changeText(screen.getByLabelText("New Password"), "FixtureDraft");
+
+    fireEvent.press(screen.getByRole("button", { name: "Close" }));
+
+    expect(settingsMocks.back).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.changePassword).not.toHaveBeenCalled();
   });
 
   it("validates the two secure password fields before submitting", async () => {

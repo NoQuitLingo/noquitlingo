@@ -24,7 +24,6 @@ import {
 import {
   ChevronDown,
   ChevronUp,
-  Info,
   Send,
   Settings,
   WandSparkles,
@@ -400,19 +399,18 @@ function PreviewOverview({
   meta,
   title,
 }: {
-  description: string;
+  description?: string;
   meta: string[];
-  title: string;
+  title?: string;
 }) {
   const themedStyles = useThemedStyles(organizerStyles);
   return (
-    <View
-      style={themedStyles.previewHeader}
-      testID="library-collection-preview-overview"
-    >
-      <Text style={themedStyles.previewHeadline}>{title}</Text>
+    <View style={themedStyles.previewHeader}>
+      {title ? <Text style={themedStyles.previewHeadline}>{title}</Text> : null}
       <Text style={themedStyles.previewMeta}>{meta.join("  ·  ")}</Text>
-      <Text style={themedStyles.previewDescription}>{description}</Text>
+      {description ? (
+        <Text style={themedStyles.previewDescription}>{description}</Text>
+      ) : null}
     </View>
   );
 }
@@ -450,7 +448,6 @@ function InitialPreview({
   return (
     <View>
       <PreviewOverview
-        description={t("sources:organizer.initial.mobileDescription")}
         meta={[
           t("sources:organizer.counts.collection", {
             count: collections.length,
@@ -463,7 +460,6 @@ function InitialPreview({
             formattedCount: formatter.formatNumber(unclassifiedItems.length),
           }),
         ]}
-        title={t("sources:organizer.initial.title")}
       />
       <PreviewCollectionList fallbackItemIds={fallbackItemIds} rows={rows} />
     </View>
@@ -853,13 +849,6 @@ export function LibraryCollectionOrganizerSurface({
                         </Pressable>
                       );
                     })}
-                  </View>
-
-                  <View style={themedStyles.privacy}>
-                    <Info color={colors.text.muted} size={17} />
-                    <Text style={themedStyles.privacyText}>
-                      {t("sources:organizer.prompt.privacy")}
-                    </Text>
                   </View>
                 </View>
               ) : null}

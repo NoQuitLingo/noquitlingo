@@ -1357,7 +1357,7 @@ function DictionaryModalContent({
   pronunciationOwner: { denied: boolean };
   sheetMotion: ReturnType<typeof useModalSheetMotion>;
 }) {
-  const { t, formatter, locale, formatMessage } = useI18n();
+  const { t, formatter, locale } = useI18n();
   const { colors } = useMobileTheme();
   const localOnly = inspectorData?.lookupPolicy === "local-only";
   const disclosureIdentity = JSON.stringify([
@@ -1636,6 +1636,20 @@ function DictionaryModalContent({
     source: lookupPronunciationSource,
     serverProvider: lookupPronunciationServerProvider,
   });
+  const pronunciationFailed = visible && !localOnly && pronunciation.failed;
+  const pronunciationFailure = pronunciation.failureDescriptor;
+  useEffect(() => {
+    if (!pronunciationFailed) return;
+    const id = showNativeNotice({
+      message:
+        pronunciationFailure ??
+        message("reading:feedback.audioUnavailableTitle"),
+      tone: "warning",
+      showIcon: false,
+      singleLine: true,
+    });
+    return () => dismissNativeNotice(id);
+  }, [pronunciationFailed, pronunciationFailure]);
 
   useEffect(() => {
     if (!visible) {
@@ -1834,45 +1848,32 @@ function DictionaryModalContent({
       sheetMotion={sheetMotion}
       onUserActivity={onUserActivity}
       header={
-        <>
-          <DictionaryModalHeader
-            selectedWord={inspectorData?.word || selectedWord}
-            pronunciationText={selectedWord}
-            allowPronunciation={!localOnly}
-            isPlaying={pronunciation.isPlaying}
-            preparationStatus={pronunciation.preparationStatus}
-            onPlayAudio={() => pronunciation.play()}
-            onRetryDictionary={
-              dictionaryReadFailed ? onRetryDictionary : undefined
-            }
-            onPronunciationRequested={() =>
-              onLookupInteraction?.({ type: "pronunciation_requested" })
-            }
-            reviewAction={
-              visible &&
-              showVocabularyActions &&
-              selectedWord &&
-              onAddToReview ? (
-                <DictionaryReviewToggle
-                  term={selectedWord}
-                  onAddToReview={onAddToReview}
-                  onMarkAsKnown={onMarkAsKnown}
-                />
-              ) : null
-            }
-          />
-          {pronunciation.failed && (
-            <Text
-              accessibilityRole="alert"
-              accessibilityLiveRegion="polite"
-              className="px-4 py-2 text-sm text-status-error-fg"
-            >
-              {pronunciation.failureDescriptor
-                ? formatMessage(pronunciation.failureDescriptor)
-                : t("reading:feedback.audioUnavailableMessage")}
-            </Text>
-          )}
-        </>
+        <DictionaryModalHeader
+          selectedWord={inspectorData?.word || selectedWord}
+          pronunciationText={selectedWord}
+          allowPronunciation={!localOnly}
+          isPlaying={pronunciation.isPlaying}
+          preparationStatus={pronunciation.preparationStatus}
+          onPlayAudio={() => pronunciation.play()}
+          onRetryDictionary={
+            dictionaryReadFailed ? onRetryDictionary : undefined
+          }
+          onPronunciationRequested={() =>
+            onLookupInteraction?.({ type: "pronunciation_requested" })
+          }
+          reviewAction={
+            visible &&
+            showVocabularyActions &&
+            selectedWord &&
+            onAddToReview ? (
+              <DictionaryReviewToggle
+                term={selectedWord}
+                onAddToReview={onAddToReview}
+                onMarkAsKnown={onMarkAsKnown}
+              />
+            ) : null
+          }
+        />
       }
     >
       {/* One scrolling flow for every source. The tabs become sticky only

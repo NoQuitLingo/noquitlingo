@@ -332,21 +332,6 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     lineHeight: 20,
     minWidth: 0,
   },
-  privacy: {
-    alignItems: "flex-start",
-    borderTopColor: colors.border.default,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    gap: 9,
-    marginTop: 20,
-    paddingTop: 15,
-  },
-  privacyText: {
-    color: colors.text.muted,
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 18,
-  },
   rowCount: {
     color: colors.text.secondary,
     flexShrink: 0,

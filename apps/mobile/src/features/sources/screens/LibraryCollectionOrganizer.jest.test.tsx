@@ -54,7 +54,6 @@ jest.mock("lucide-react-native", () => ({
   Check: () => null,
   ChevronDown: () => null,
   ChevronUp: () => null,
-  Info: () => null,
   Send: () => null,
   Settings: () => null,
   WandSparkles: () => null,
@@ -415,6 +414,7 @@ describe("LibraryCollectionOrganizer", () => {
     expect(StyleSheet.flatten(sendButton.props.style).opacity).toBeUndefined();
     expect(screen.queryByText("Send")).toBeNull();
     expect(screen.queryByText("Quick examples")).toBeNull();
+    expect(screen.queryByText(/AI receives catalog metadata/)).toBeNull();
     expect(
       StyleSheet.flatten(
         screen.getByTestId("library-collection-quick-replies").props.style,
@@ -483,7 +483,15 @@ describe("LibraryCollectionOrganizer", () => {
         expect.any(Function),
       );
     });
-    expect(await screen.findByText("Proposed collections")).toBeTruthy();
+    expect(
+      await screen.findByText(/1 collection.*2 categorized.*1 unclassified/),
+    ).toBeTruthy();
+    expect(screen.queryByText("Proposed collections")).toBeNull();
+    expect(
+      screen.queryByText(
+        "Review this structure before applying it to your shelf.",
+      ),
+    ).toBeNull();
     expect(
       screen.queryByText("One uncertain book was kept unclassified."),
     ).toBeNull();
@@ -495,17 +503,6 @@ describe("LibraryCollectionOrganizer", () => {
     ).toMatchObject({
       backgroundColor: colorTokensByTheme.light.surface.card,
     });
-    expect(
-      screen.getByText(/1 collection.*2 categorized.*1 unclassified/),
-    ).toBeTruthy();
-    expect(
-      StyleSheet.flatten(screen.getByText("Proposed collections").props.style),
-    ).toMatchObject({ fontSize: 17, fontWeight: "800" });
-    expect(
-      StyleSheet.flatten(
-        screen.getByTestId("library-collection-preview-overview").props.style,
-      ),
-    ).toMatchObject({ gap: 3 });
     expect(screen.getByText("Technology")).toBeTruthy();
     expect(screen.getByText("Unclassified")).toBeTruthy();
 

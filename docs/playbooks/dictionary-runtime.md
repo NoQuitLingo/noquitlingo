@@ -95,6 +95,8 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   message handler. Retirement cancels delivery immediately but retains read/access
   leases until physical completion. Device/provider qualification remains separate
   from simulator/build evidence; a bookmark is not proof of offline residency.
+- The iOS Share Lookup dictionary view leaves source errors readable without a
+  separate retry button. The existing Search button resubmits the term.
 
 ## Ownership Boundaries
 
