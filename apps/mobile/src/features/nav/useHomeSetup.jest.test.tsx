@@ -68,7 +68,7 @@ it("keeps fileless progression and completion within the admitted account", () =
   expect(view.result.current.step).toBeNull();
 });
 
-it("replays a completed guide only for its admitted account, preserving first-run completion", () => {
+it("replays a completed guide only for its admitted account and resumes at AI permissions", () => {
   const view = renderHook(useHomeSetup, { initialProps: populated });
   act(() => startHomeSetup(scope));
   act(() => view.result.current.save("complete"));
@@ -81,16 +81,21 @@ it("replays a completed guide only for its admitted account, preserving first-ru
   act(restart);
   expect(view.result.current.step).toBe("book");
   act(() => view.result.current.save("podcasts-with-book"));
-  view.unmount();
-
-  const resumed = renderHook(useHomeSetup, { initialProps: populated });
-  expect(resumed.result.current).toMatchObject({
+  expect(view.result.current).toMatchObject({
     step: "podcasts",
     bookAdded: true,
     isRevisiting: true,
   });
-  act(() => resumed.result.current.save("ai-consent"));
-  expect(resumed.result.current.step).toBe("podcasts");
+  act(() => view.result.current.save("ai-consent"));
+  view.unmount();
+
+  const resumed = renderHook(useHomeSetup, { initialProps: populated });
+  expect(resumed.result.current).toMatchObject({
+    step: "ai-consent",
+    isRevisiting: true,
+  });
+  act(() => resumed.result.current.save("podcasts-with-book"));
+  expect(resumed.result.current.step).toBe("ai-consent");
   act(() => resumed.result.current.save("complete"));
   expect(resumed.result.current.step).toBeNull();
 });

@@ -71,6 +71,8 @@ jest.mock("./components/HomeSetupGuide", () => {
   return {
     HomeSetupGuide: ({
       step,
+      totalSteps,
+      onStep,
       onFinish,
       onExit,
     }: React.ComponentProps<
@@ -78,8 +80,19 @@ jest.mock("./components/HomeSetupGuide", () => {
     >) => (
       <View testID="mobile-home-setup">
         <Text>{step}</Text>
-        <Button title="Done" onPress={onFinish} />
-        {onExit ? <Button title="Back" onPress={onExit} /> : null}
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityValue={{ max: totalSteps, now: step === "book" ? 1 : 2 }}
+        />
+        {step === "book" ? (
+          <Button title="Skip to podcasts" onPress={() => onStep("podcasts")} />
+        ) : (
+          <Button title="Not now" onPress={onFinish} />
+        )}
+        {onExit && step === "book" ? (
+          <Button title="Back" onPress={onExit} />
+        ) : null}
       </View>
     ),
   };
@@ -339,8 +352,9 @@ it.each([false, true])(
         </QueryClientProvider>,
       );
       await fireEvent.press(
-        await screen.findByRole("button", { name: "Done" }),
+        await screen.findByRole("button", { name: "Skip to podcasts" }),
       );
+      await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
       if (supported) {
         expect(summaryRequests).toBe(1);
         await fireEvent.press(
@@ -495,10 +509,20 @@ it.each([false, true])(
   },
 );
 
-it("keeps the Start learning heading and lets an empty Home replay setup from the book step", async () => {
+it("replays all three steps after skipping setup without changing AI permissions", async () => {
   mockCache.setScope(
     createCacheScope("https://home.test", "empty-after-setup"),
   );
+  mockConsentRead.mockResolvedValue({
+    choices: [
+      {
+        feature: "phrase",
+        enabled: true,
+        disclosure_version: "v1",
+        recipients: ["Fixture"],
+      },
+    ],
+  });
   mockRequest.mockImplementation(async (path: string) =>
     Response.json(
       path.includes("/source-summary?")
@@ -520,7 +544,13 @@ it("keeps the Start learning heading and lets an empty Home replay setup from th
     </QueryClientProvider>,
   );
 
-  await fireEvent.press(await screen.findByRole("button", { name: "Done" }));
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Skip to podcasts" }),
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Skip for now" }),
+  );
   expect(
     await screen.findByRole("header", { name: "Start learning" }),
   ).toBeVisible();
@@ -532,9 +562,24 @@ it("keeps the Start learning heading and lets an empty Home replay setup from th
 
   await fireEvent.press(screen.getByRole("button", { name: "Restart setup" }));
   expect(
-    within(screen.getByTestId("mobile-home-setup")).getByText("book"),
+    screen.getByRole("progressbar", { value: { now: 1, max: 3 } }),
   ).toBeVisible();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Skip to podcasts" }),
+  );
+  expect(
+    screen.getByRole("progressbar", { value: { now: 2, max: 3 } }),
+  ).toBeVisible();
+  await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Skip for now" }),
+  );
+  expect(
+    await screen.findByRole("header", { name: "Start learning" }),
+  ).toBeVisible();
+  expect(mockConsentUpdate).not.toHaveBeenCalled();
 
+  await fireEvent.press(screen.getByRole("button", { name: "Restart setup" }));
   await fireEvent.press(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByRole("header", { name: "Start learning" })).toBeVisible();
 });

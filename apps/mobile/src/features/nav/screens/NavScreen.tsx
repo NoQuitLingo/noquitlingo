@@ -587,9 +587,8 @@ const NavDashboard = memo(function NavDashboard({
     scope,
     isEmpty: isNoHistoryAndAllSourcesEmpty,
   });
-  const aiConsent = useAiConsent(Boolean(setupStep) && !isRevisiting);
-  const offerConsent =
-    !isRevisiting && (!aiConsent.data || aiConsent.data.choices.length > 0);
+  const aiConsent = useAiConsent(Boolean(setupStep));
+  const offerConsent = !aiConsent.data || aiConsent.data.choices.length > 0;
   const markSetupBookReady = useCallback(
     () => saveSetup("podcasts-with-book"),
     [saveSetup],

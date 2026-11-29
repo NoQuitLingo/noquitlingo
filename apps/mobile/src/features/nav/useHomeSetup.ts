@@ -68,18 +68,18 @@ export function useHomeSetup({
     (step: SavedSetup) => {
       if (!key || getMobileClientCache().getAdmission().scope !== scope) return;
       const current = mobileStorage.getItem(key);
+      // Don't let a late book upload move either setup flow back from AI consent.
       if (
         current === "complete" ||
-        (current === "ai-consent" && step !== "complete")
+        (readSetupProgress(current) === "ai-consent" && step !== "complete")
       )
         return;
-      if (current?.startsWith(REVISIT_PREFIX) && step !== "complete") {
-        // A repeat of the content guide must not enter first-run AI consent.
-        if (step !== "ai-consent")
-          mobileStorage.setItem(key, REVISIT_PREFIX + step);
-        return;
-      }
-      mobileStorage.setItem(key, step);
+      mobileStorage.setItem(
+        key,
+        current?.startsWith(REVISIT_PREFIX) && step !== "complete"
+          ? REVISIT_PREFIX + step
+          : step,
+      );
     },
     [key, scope],
   );
