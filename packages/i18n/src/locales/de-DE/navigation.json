@@ -20,10 +20,10 @@
   },
   "dashboard": {
     "tour": {
-      "library": "Eine Geschichte, zwei Einstiege.",
-      "reading": "Im Satz nachschlagen.",
-      "listening": "Hör den Satz noch mal. Nicht das ganze Kapitel.",
-      "progress": "So wird Lernen zur Gewohnheit.",
+      "library": "Mit Büchern und Podcasts Englisch lernen",
+      "reading": "Mit Kontext mehr verstehen",
+      "listening": "Satz für Satz mit Transkript hören",
+      "progress": "Lesezeit und Hörzeit erfassen",
       "books": "Bücher",
       "podcasts": "Podcast-Bibliothek",
       "reader": "Leseansicht",

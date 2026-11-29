@@ -20,10 +20,10 @@
   },
   "dashboard": {
     "tour": {
-      "library": "讀原著，聽有聲版。",
-      "reading": "在原句裡查片語。",
-      "listening": "沒聽清楚？再聽這一句。",
-      "progress": "讀了多久？聽了多久？",
+      "library": "用書和 Podcast 學英語",
+      "reading": "結合上下文理解",
+      "listening": "跟著原文逐句精聽",
+      "progress": "記錄閱讀和收聽時間",
       "books": "書籍",
       "podcasts": "Podcast 媒體庫",
       "reader": "閱讀器",

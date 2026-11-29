@@ -20,10 +20,10 @@
   },
   "dashboard": {
     "tour": {
-      "library": "Một câu chuyện, hai cách bắt đầu.",
-      "reading": "Hiểu cụm từ ngay trong câu.",
-      "listening": "Nghe lại một câu, không phải cả chương.",
-      "progress": "Nhìn lại thói quen học tập.",
+      "library": "Học tiếng Anh qua sách và podcast",
+      "reading": "Hiểu rõ hơn nhờ ngữ cảnh",
+      "listening": "Nghe từng câu với bản chép lời",
+      "progress": "Theo dõi thời gian đọc và nghe",
       "books": "Sách",
       "podcasts": "Thư viện podcast",
       "reader": "Trình đọc",

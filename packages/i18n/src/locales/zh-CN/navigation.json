@@ -20,10 +20,10 @@
   },
   "dashboard": {
     "tour": {
-      "library": "读原著，听有声版。",
-      "reading": "在原句里查短语。",
-      "listening": "哪句没听清，就重听哪句。",
-      "progress": "读了多久？听了多久？",
+      "library": "用书和播客学英语",
+      "reading": "结合上下文理解",
+      "listening": "跟着原文逐句精听",
+      "progress": "记录阅读和收听时长",
       "books": "书库",
       "podcasts": "播客库",
       "reader": "阅读",

@@ -20,10 +20,10 @@
   },
   "dashboard": {
     "tour": {
-      "library": "Una historia, dos maneras de empezar.",
-      "reading": "Descubre el significado en la oración.",
-      "listening": "Vuelve a escuchar la frase, no el capítulo.",
-      "progress": "Así va tomando forma tu hábito.",
+      "library": "Aprende inglés con libros y pódcasts",
+      "reading": "Entiende mejor con el contexto",
+      "listening": "Escucha cada frase con su transcripción",
+      "progress": "Registra tu tiempo de lectura y escucha",
       "books": "Libros",
       "podcasts": "Biblioteca de pódcasts",
       "reader": "Lector",

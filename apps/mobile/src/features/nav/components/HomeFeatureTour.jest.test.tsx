@@ -34,7 +34,9 @@ it.each([false, true])(
     const forward = rtl ? 180 : -180;
     const button = (name: string) => screen.getByRole("button", { name });
     expect(
-      screen.getByRole("header", { name: "Read a chapter. Or listen." }),
+      screen.getByRole("header", {
+        name: "Learn English with books and podcasts",
+      }),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
     expect(button("Books")).toBeSelected();
@@ -44,7 +46,7 @@ it.each([false, true])(
     expect(button("Podcast library")).toBeSelected();
     await swipe(forward);
     expect(
-      screen.getByRole("header", { name: "What does that phrase mean here?" }),
+      screen.getByRole("header", { name: "Understand more with context" }),
     ).toBeVisible();
     expect(button("Reader")).toBeVisible();
     expect(button("Phrase lookup")).toBeVisible();
@@ -53,13 +55,17 @@ it.each([false, true])(
     await swipe(forward);
     await swipe(forward);
     expect(
-      screen.getByRole("header", { name: "Hear the line you missed." }),
+      screen.getByRole("header", {
+        name: "Listen sentence by sentence with the transcript",
+      }),
     ).toBeVisible();
     expect(button("Listen")).toBeVisible();
     expect(button("Intensive listening")).toBeVisible();
     await swipe(forward);
     expect(
-      screen.getByRole("header", { name: "Where did your study time go?" }),
+      screen.getByRole("header", {
+        name: "Track your reading and listening time",
+      }),
     ).toBeVisible();
     expect(button("Study time")).toBeVisible();
     expect(button("Podcast ranking")).toBeVisible();

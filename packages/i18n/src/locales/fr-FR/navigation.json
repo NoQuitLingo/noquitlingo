@@ -20,10 +20,10 @@
   },
   "dashboard": {
     "tour": {
-      "library": "Une histoire, deux façons d’y entrer.",
-      "reading": "Comprenez l’expression dans sa phrase.",
-      "listening": "Réécoutez la phrase, pas le chapitre.",
-      "progress": "Voyez l’habitude s’installer.",
+      "library": "Livres et podcasts pour apprendre l’anglais",
+      "reading": "Comprenez mieux grâce au contexte",
+      "listening": "Écoutez chaque phrase avec sa transcription",
+      "progress": "Suivez vos temps de lecture et d’écoute",
       "books": "Livres",
       "podcasts": "Bibliothèque de podcasts",
       "reader": "Liseuse",

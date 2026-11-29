@@ -20,10 +20,10 @@
   },
   "dashboard": {
     "tour": {
-      "library": "한 이야기를 읽거나 들어 보세요.",
-      "reading": "표현의 뜻을 문장 안에서.",
-      "listening": "장 전체 말고, 그 문장만 다시.",
-      "progress": "쌓여 가는 학습 습관을 확인하세요.",
+      "library": "책과 팟캐스트로 영어 배우기",
+      "reading": "문맥으로 더 잘 이해하기",
+      "listening": "텍스트를 보며 한 문장씩 듣기",
+      "progress": "읽고 들은 시간 기록하기",
       "books": "책",
       "podcasts": "팟캐스트 보관함",
       "reader": "리더",

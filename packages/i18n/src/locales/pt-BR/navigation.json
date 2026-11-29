@@ -20,10 +20,10 @@
   },
   "dashboard": {
     "tour": {
-      "library": "Uma história, dois jeitos de começar.",
-      "reading": "Entenda a expressão na própria frase.",
-      "listening": "Ouça de novo a frase, não o capítulo.",
-      "progress": "Veja o hábito ganhar forma.",
+      "library": "Aprenda inglês com livros e podcasts",
+      "reading": "Entenda melhor com o contexto",
+      "listening": "Ouça frase por frase com a transcrição",
+      "progress": "Acompanhe o tempo de leitura e escuta",
       "books": "Livros",
       "podcasts": "Biblioteca de podcasts",
       "reader": "Leitor",
