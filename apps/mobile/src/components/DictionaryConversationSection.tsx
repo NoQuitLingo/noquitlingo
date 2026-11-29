@@ -388,6 +388,7 @@ export const DictionaryConversationComposer = memo(
       showNativeNotice({
         message: dictation.error,
         tone: "warning",
+        showIcon: false,
         dedupeKey: "lookup-dictation-error",
       });
     }, [dictation.error]);

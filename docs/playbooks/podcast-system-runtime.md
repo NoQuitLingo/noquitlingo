@@ -105,6 +105,10 @@ Local-Only progress continues through the Python sidecar.
   results are discarded, not reported as download failures.
 - Clearing disposable read caches never deletes progress indexes or downloads.
 
+- Mobile Discovery previews can add or remove individual Favorites without
+  subscribing. On save, retain only the chosen episode and its feed metadata so
+  the Favorites list can display the item before replay; the preview itself stays
+  temporary and does not acquire a local feed page.
 - Data model: `PodcastFavoriteEpisode` (`podcast_favorite_episodes`).
 - APIs: `GET /api/podcast/favorites`, `GET /api/podcast/favorites/ids`, `POST /api/podcast/episode/{id}/favorite`, `DELETE /api/podcast/episode/{id}/favorite`.
 - Web usage: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx`.
@@ -130,6 +134,9 @@ Local-Only progress continues through the Python sidecar.
 - Keep `LibraryFeedCardBody` memoized and route changing navigation/unsubscribe closures through the existing committed-event callbacks. Continue Listening restoration and other nonvisual parent updates must not redraw unchanged card artwork; metadata, theme, locale and action availability still update normally. Do not change image admission, cache policy or native-display reveal semantics to mask excessive list work.
 
 - Continue Listening uses the production `PodcastHomeContinueRail` horizontal gesture-handler FlatList, not an eager map. Seed roughly one viewport, add one card per batch, and retain a bounded window without truncating history. Native cell measurements own exact offsets. Memoized cards keep latest committed actions; dragging at either rail edge must stay in Library, while taps still open the selected episode.
+- Continue Listening preserves the original episode artwork in both themes.
+  Confine progress styling to the bottom track; a full-cover action tint
+  turns light gray in dark mode and washes out the image.
 
 ## Download Presentation
 

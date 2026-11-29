@@ -8,7 +8,11 @@ import {
   Redirect,
   Stack,
 } from "expo-router";
-import { usePodcastPreview } from "@lumoralingo/shared";
+import {
+  useFavoriteEpisodeIds,
+  usePodcastMutations,
+  usePodcastPreview,
+} from "@lumoralingo/shared";
 import {
   authService,
   type PodcastEpisode,
@@ -32,9 +36,11 @@ import {
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
+import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { mobileRoutes } from "../../src/navigation/routes";
 import {
   getMobileActionFailureFeedback,
@@ -58,6 +64,10 @@ export default function PodcastPreviewScreen() {
   const [playlistFeedback, setPlaylistFeedback] =
     useState<MessageDescriptor | null>(null);
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
+  const pendingFavorites = useRef(new Map<number, () => boolean>());
+  const [favoriteLoading, setFavoriteLoading] = useState<
+    Record<number, boolean>
+  >({});
   const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
     () => ({ scopeKey: podcastScopeKey, enabled: Boolean(podcastScopeKey) }),
@@ -69,6 +79,10 @@ export default function PodcastPreviewScreen() {
     rss_url as string,
     { ...podcastQueryOptions, pollEpisodeImport: isFocused },
   );
+  const { ids } = useFavoriteEpisodeIds(podcastQueryOptions);
+  const favoriteEpisodeIds = useMemo(() => new Set(ids), [ids]);
+  const { addFavorite, removeFavorite } =
+    usePodcastMutations(podcastQueryOptions);
   const previewIdentity =
     podcastScopeKey && rss_url
       ? JSON.stringify([podcastScopeKey, rss_url])
@@ -117,6 +131,65 @@ export default function PodcastPreviewScreen() {
       });
     },
     [router],
+  );
+
+  const handleToggleFavorite = useCallback(
+    async (episodeId: number, nextFavorite: boolean) => {
+      if (
+        !podcastScopeKey ||
+        !data ||
+        pendingFavorites.current.get(episodeId)?.()
+      )
+        return;
+      const episode = data.episodes.find((item) => item.id === episodeId);
+      if (!episode) return;
+      const { feed } = data;
+      const current = authService.captureLocalAdmissionGuard();
+      const activityTarget = {
+        title: episode.title,
+        feedId: feed.id,
+        feedTitle: feed.title,
+      };
+      pendingFavorites.current.set(episodeId, current);
+      setFavoriteLoading((previous) => ({ ...previous, [episodeId]: true }));
+      try {
+        if (nextFavorite) {
+          await addFavorite(episodeId, {
+            ...activityTarget,
+            record: { episode, feed },
+          });
+        } else {
+          await removeFavorite(episodeId, activityTarget);
+        }
+        playMobileHaptic("selection", current);
+      } catch (error) {
+        if (!current()) return;
+        playMobileHaptic("error", current);
+        const { messageDescriptor } = getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:favorite.notUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              nextFavorite
+                ? "podcast:favorite.addFailedMessage"
+                : "podcast:favorite.removeFailedMessage",
+            ),
+          },
+          { operation: "podcast.favorite.update" },
+        );
+        showNativeNotice({ message: messageDescriptor, tone: "warning" });
+      } finally {
+        if (pendingFavorites.current.get(episodeId) === current) {
+          pendingFavorites.current.delete(episodeId);
+          setFavoriteLoading(
+            ({ [episodeId]: _settled, ...remaining }) => remaining,
+          );
+        }
+      }
+    },
+    [addFavorite, data, podcastScopeKey, removeFavorite],
   );
 
   const handleAddToPlaylist = useCallback(async (episodeId: number) => {
@@ -329,6 +402,9 @@ export default function PodcastPreviewScreen() {
         progressFilter={progressFilter}
         onProgressFilterChange={setProgressFilter}
         onPlayEpisode={handlePlayEpisode}
+        favoriteEpisodeIds={favoriteEpisodeIds}
+        favoriteLoading={favoriteLoading}
+        onToggleFavorite={handleToggleFavorite}
         onAddToPlaylist={handleAddToPlaylist}
       />
       <PodcastPlaylistModal

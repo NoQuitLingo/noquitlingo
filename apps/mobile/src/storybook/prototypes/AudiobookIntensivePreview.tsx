@@ -172,7 +172,7 @@ export function AudiobookIntensivePreview({
           onSeek={(value) => setPosition(Math.floor(value / 1000))}
           testIDPrefix="audiobook-intensive-preview"
         />
-        <PodcastPlaybackTransport>
+        <PodcastPlaybackTransport fitWidth>
           <PodcastSkipButton
             direction="back"
             label="Rewind 15 seconds"

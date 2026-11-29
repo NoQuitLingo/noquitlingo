@@ -731,9 +731,13 @@ still update normally. Later cards and their controls must remain reachable.
 
 Normal listening expands into the Podcast-derived now-playing layout, while the shared
 global `PlayerBarView` remains the single collapsed Podcast/Audiobook bar.
-The expanded speed stepper uses the Podcast gauge beside the numeric rate, with
-no extra “Speed” text in the compact audiobook action row.
-Chapter lists own per-item/bulk download status, cancel, retry, and removal.
+The scrollable action rail uses the same inset, start alignment, and minimum
+pill widths as Podcast. Audiobook keeps Speed, Chapters, and Transcript.
+Its expanded speed stepper shows the Podcast gauge beside the numeric rate
+without repeating “Speed.”
+Chapter lists offer individual chapter downloads, cancellation, and retries.
+**Remove downloads** remains available when the book has downloaded chapters;
+there is no **Download book** action in the Mobile Chapters sheet.
 Now Playing exposes **Enter intensive listening** for the current available chapter.
 Missing/preparing/failed transcripts use Intensive's existing generation/status/retry
 surface; entry never generates automatically. It pauses/checkpoints the normal owner,
@@ -741,9 +745,10 @@ then replaces Now Playing with Intensive so Back cannot revisit the retired norm
 owner's empty screen. It discards a late handoff after account, chapter or route retirement. Ordinary
 Library entry still starts normal listening; no deep link or prior Intensive
 history is required to discover an existing transcript.
-Intensive remains route-owned, starts masked, keeps bookmark actions hidden until
-reveal, and shares symmetric Podcast-derived transport controls without gaining
-Podcast Clip Plans or Live CC. Its completed initial progress read seeds the native
+Intensive remains route-owned, starts masked, and keeps bookmark actions hidden
+until reveal. Its back/play/forward row uses the normal Podcast player's
+unboxed skip buttons, play disc, and spacing without gaining Podcast Clip Plans
+or Live CC; skips still seek by 15 seconds. Its completed initial progress read seeds the native
 player once per account/runtime, chapter and recording session. Checkpoint/ACK
 records, transcript refreshes and renewed URLs are not audio initialization inputs.
 A denied source retires playback; an explicit media retry uses the latest grant

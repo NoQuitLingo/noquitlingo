@@ -1,5 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
+import { ActivityIndicator, StyleSheet } from "react-native";
 
 import { colorTokensByTheme } from "../../styles/tokens";
 import { MobileThemeScope } from "../../theme/MobileThemeScope";
@@ -9,15 +14,15 @@ import {
 } from "./UnifiedPlayerPrimaryControls";
 
 jest.mock("lucide-react-native", () => {
-  const Icon = ({ color, testID }: { color: string; testID: string }) => {
-    const { Text } = jest.requireActual("react-native");
-    return (
+  const { Text } = jest.requireActual("react-native");
+  const icon =
+    (name: string) =>
+    ({ color, testID }: { color: string; testID?: string }) => (
       <Text testID={testID} style={{ color }}>
-        Icon
+        {name}
       </Text>
     );
-  };
-  return { Flag: Icon, Pause: Icon, Play: Icon };
+  return { Flag: icon("Flag"), Pause: icon("Pause"), Play: icon("Play") };
 });
 
 function luminance(hex: string) {
@@ -87,9 +92,7 @@ it.each(["light", "dark"] as const)(
       });
       const background = StyleSheet.flatten(button.props.style)
         .backgroundColor as string;
-      const icon = screen.getByTestId(
-        isPlaying ? "player-pause-icon" : "player-play-icon",
-      );
+      const icon = within(button).getByText(isPlaying ? "Pause" : "Play");
       const foreground = StyleSheet.flatten(icon.props.style).color as string;
       expectLegible(foreground, background);
       expect(foreground).toBe(colorTokensByTheme[theme].action.primaryFg);
@@ -101,7 +104,7 @@ it.each(["light", "dark"] as const)(
     const button = screen.getByRole("button", { name: "Play audio" });
     const background = StyleSheet.flatten(button.props.style)
       .backgroundColor as string;
-    const foreground = screen.getByTestId("player-play-busy").props
+    const foreground = within(button).UNSAFE_getByType(ActivityIndicator).props
       .color as string;
     expectLegible(foreground, background);
     expect(foreground).toBe(colorTokensByTheme[theme].action.primaryFg);

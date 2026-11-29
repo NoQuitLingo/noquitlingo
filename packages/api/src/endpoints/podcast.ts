@@ -244,7 +244,10 @@ export interface LocalPodcastLists {
   playlists(options?: PodcastListReadOptions): Promise<PodcastPlaylist[]>;
   playlist(id: string): Promise<PodcastPlaylist>;
   create(name: string): Promise<PodcastPlaylist>;
-  edit(command: PodcastListCommand): Promise<PodcastPlaylist | undefined>;
+  edit(
+    command: PodcastListCommand,
+    record?: PodcastRecordInput,
+  ): Promise<PodcastPlaylist | undefined>;
 }
 let localPodcastLists: LocalPodcastLists | undefined;
 export function bindLocalPodcastLists(owner: LocalPodcastLists) {
@@ -884,14 +887,17 @@ export const podcastApi = {
     ) as Promise<PodcastFavoriteItem[]>;
   },
 
-  async addFavoriteEpisode(episodeId: number) {
+  async addFavoriteEpisode(episodeId: number, record?: PodcastRecordInput) {
     if (localPodcastLists)
-      return localPodcastLists.edit({
-        kind: "favorite",
-        action: "set",
-        episode_id: episodeId,
-        favorite: true,
-      });
+      return localPodcastLists.edit(
+        {
+          kind: "favorite",
+          action: "set",
+          episode_id: episodeId,
+          favorite: true,
+        },
+        record,
+      );
     return apiPost(`/api/podcast/episode/${episodeId}/favorite`, {});
   },
 

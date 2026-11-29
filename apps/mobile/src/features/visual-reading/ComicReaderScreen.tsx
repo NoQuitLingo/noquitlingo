@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
   AppState,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -88,7 +89,7 @@ import {
 } from "./useMobileVisualReadModel";
 import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { mobileRoutes } from "../../navigation/routes";
-import { rgbaToken } from "../../styles/tokens";
+import { radiusTokens, rgbaToken, spacingTokens } from "../../styles/tokens";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
@@ -234,9 +235,40 @@ const styles = createThemedStyles(({ colors }) => ({
     borderColor: colors.border.default,
     backgroundColor: colors.surface.card,
   },
+  readerToolsPanelCompact: {
+    maxWidth: 216,
+    gap: 0,
+    padding: spacingTokens.xs,
+  },
   readerSegmentedControl: {
     width: "100%",
   },
+  readerCompactOptions: {
+    flexDirection: "row",
+    gap: spacingTokens.xs,
+  },
+  readerCompactOption: {
+    flex: 1,
+    minHeight: 48,
+  },
+  readerCompactOptionFace: {
+    alignItems: "center",
+    backgroundColor: colors.action.secondaryBg,
+    borderRadius: radiusTokens.md,
+    flex: 1,
+    justifyContent: "center",
+    marginVertical: spacingTokens.xs,
+    padding: spacingTokens.xs,
+  },
+  readerCompactOptionSelected: { backgroundColor: colors.action.primaryBg },
+
+  readerCompactOptionLabel: {
+    color: colors.action.secondaryFg,
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  readerCompactOptionLabelSelected: { color: colors.action.primaryFg },
   readerTapLayer: {
     ...StyleSheet.absoluteFill,
     zIndex: 5,
@@ -514,14 +546,66 @@ function ReaderSegmentedControl<T extends string>({
   options,
   onValueChange,
   testID,
+  compact,
 }: {
   value: T;
   options: { label: string; value: T }[];
   onValueChange: (value: T) => void;
   testID: string;
+  compact: boolean;
 }) {
-  const { colorScheme } = useMobileTheme();
+  const { colorScheme, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+
+  // Expo's Android compatibility control can tint the fill, but not the
+  // labels or the intrinsic Material sizing. Keep a 48 dp hit area behind
+  // each smaller, app-themed face instead of constraining the native Host.
+  if (compact) {
+    return (
+      <View style={themedStyles.readerCompactOptions} testID={testID}>
+        {options.map((option) => {
+          const selected = option.value === value;
+          return (
+            <Pressable
+              key={option.value}
+              accessible
+              accessibilityLabel={option.label}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              android_ripple={{
+                color: rgbaToken(
+                  selected
+                    ? colors.surface.canvasRgb
+                    : colors.action.primaryBgRgb,
+                  0.12,
+                ),
+                foreground: true,
+              }}
+              onPress={() => onValueChange(option.value)}
+              style={themedStyles.readerCompactOption}
+            >
+              <View
+                style={[
+                  themedStyles.readerCompactOptionFace,
+                  selected && themedStyles.readerCompactOptionSelected,
+                ]}
+              >
+                <Text
+                  style={[
+                    themedStyles.readerCompactOptionLabel,
+                    selected && themedStyles.readerCompactOptionLabelSelected,
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
+
   return (
     <SegmentedControl
       appearance={colorScheme}
@@ -832,6 +916,8 @@ function VisualPageReaderScreen({
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
   const [showReaderTools, setShowReaderTools] = useState(false);
+  const compactReaderTools =
+    config.sourceType === "comic" && Platform.OS === "android";
   useEffect(() => {
     if (!controlsVisible) setShowReaderTools(false);
   }, [controlsVisible]);
@@ -2253,10 +2339,14 @@ function VisualPageReaderScreen({
 
           {showReaderTools ? (
             <View
-              style={themedStyles.readerToolsPanel}
+              style={[
+                themedStyles.readerToolsPanel,
+                compactReaderTools && themedStyles.readerToolsPanelCompact,
+              ]}
               testID="comic-reader-tools-panel"
             >
               <ReaderSegmentedControl
+                compact={compactReaderTools}
                 testID="comic-reader-mode"
                 value={readerMode}
                 onValueChange={changeReaderMode}
@@ -2267,6 +2357,7 @@ function VisualPageReaderScreen({
               />
               {readerMode === "paged" ? (
                 <ReaderSegmentedControl
+                  compact={compactReaderTools}
                   testID="comic-reader-fit"
                   value={fitMode}
                   onValueChange={changeFitMode}

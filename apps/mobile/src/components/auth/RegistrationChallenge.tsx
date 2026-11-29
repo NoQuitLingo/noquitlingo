@@ -52,7 +52,7 @@ export function RegistrationChallenge({
   const showSlot = Boolean(
     url && pauseSeconds === 0 && (security.loading || ready),
   );
-  const retrySeconds = Math.max(pauseSeconds, security.retrySeconds);
+  const retrySeconds = security.retrySeconds;
   const showFailure = failed || !url || security.failed;
   const canRetry = showFailure && retrySeconds === 0 && !security.loading;
   const retryLabel =
@@ -187,7 +187,8 @@ export function RegistrationChallenge({
           renderLoading()
         ) : null}
       </View>
-      {showFailure || retryLabel ? (
+      {/* The signup form owns feedback while its own submission wait is active. */}
+      {pauseSeconds === 0 && (showFailure || retryLabel) ? (
         <View style={styles.recovery}>
           {showFailure ? (
             <>

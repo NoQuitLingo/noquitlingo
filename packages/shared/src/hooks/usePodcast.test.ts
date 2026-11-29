@@ -337,14 +337,14 @@ describe("usePodcastMutations", () => {
 
     expect(
       addFavoriteOptions.onSuccess(undefined, {
-        id: 42,
-        title: "Favorite episode",
+        episode: { id: 42, title: "Favorite episode" },
+        isCurrent: () => true,
       }),
     ).toBe(invalidation);
     expect(
       removeFavoriteOptions.onSuccess(undefined, {
-        id: 42,
-        title: "Favorite episode",
+        episode: { id: 42, title: "Favorite episode" },
+        isCurrent: () => true,
       }),
     ).toBe(invalidation);
     expect(invalidateQueriesMock).toHaveBeenNthCalledWith(1, {

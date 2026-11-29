@@ -68,6 +68,11 @@ when it only contains empty text.
 
 Do not use a blocking alert merely to acknowledge an ordinary failure. Do not tell users to retry without presenting a retry control when the app can safely perform it.
 
+Mobile signup keeps field validation inline. A failed submission shows one
+single-line, icon-free notice: the retry wait when one applies, otherwise the
+mapped failure message. Both signup routes keep the draft and enforce the same
+wait; the challenge must not show another countdown for that signup wait.
+
 Healthy cache restoration and background revalidation are silent, including stale
 content that remains usable while a refresh is pending. A failed automatic refresh
 also stays silent when the affected content remains usable: do not insert a banner,

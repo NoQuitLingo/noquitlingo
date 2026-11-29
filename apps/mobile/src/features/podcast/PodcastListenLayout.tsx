@@ -105,10 +105,12 @@ export function PodcastSkipButton({
   direction,
   label,
   onPress,
+  disabled = false,
 }: {
   direction: "back" | "forward";
   label: string;
   onPress: () => void;
+  disabled?: boolean;
 }) {
   const { colors } = useMobileTheme();
   const s = useThemedStyles(styles);
@@ -117,10 +119,15 @@ export function PodcastSkipButton({
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={s.skipButton}
     >
-      <Icon color={colors.text.primary} size={32} />
+      <Icon
+        color={disabled ? colors.text.muted : colors.text.primary}
+        size={32}
+      />
     </TouchableOpacity>
   );
 }
@@ -264,7 +271,6 @@ export function PodcastListenBody({
   progress,
   transport,
   liveCaptionsVisible = false,
-  wideActions = false,
   pinPlayback = false,
 }: {
   stage: ReactNode | ((artworkHeightBudget: number) => ReactNode);
@@ -272,7 +278,6 @@ export function PodcastListenBody({
   progress: ReactNode;
   transport: ReactNode;
   liveCaptionsVisible?: boolean;
-  wideActions?: boolean;
   /** Full-screen callers provide the safe-area frame; only the stage scrolls. */
   pinPlayback?: boolean;
 }) {
@@ -284,19 +289,14 @@ export function PodcastListenBody({
   const stageContent = typeof stage === "function" ? stage(stageHeight) : stage;
   const playbackControls = (
     <>
-      <View
-        className={wideActions ? "self-stretch mb-6" : "w-full mb-6"}
-        style={wideActions ? s.wideActions : undefined}
-      >
+      <View className="w-full mb-6">
         <ScrollView
+          testID="normal-player-action-rail"
           horizontal
           bounces={false}
           overScrollMode="never"
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[
-            s.actionRow,
-            wideActions && s.centeredActions,
-          ]}
+          contentContainerStyle={s.actionRow}
           style={s.actionScroller}
         >
           {actions}
@@ -373,10 +373,6 @@ const styles = createThemedStyles(() => ({
   stageSpacing: { flexBasis: 0, flexGrow: 1, maxHeight: spacingTokens.xxl },
   actionRow: { flexDirection: "row", gap: 6, paddingLeft: 1, paddingRight: 1 },
   actionScroller: { width: "100%", overflow: "hidden" },
-  // The audiobook controls may use more width than the artwork/seek rail.
-  // Keep natural label widths and let longer translations scroll, never wrap.
-  wideActions: { marginHorizontal: -20 },
-  centeredActions: { flexGrow: 1, justifyContent: "center" },
   skipButton: {
     width: 56,
     height: 56,

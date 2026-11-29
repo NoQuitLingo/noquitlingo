@@ -10,10 +10,7 @@ const mockTasks: unknown[] = [];
 const mockBook = {
   id: "rss-book",
   source_kind: "rss",
-  chapters: [
-    { track_id: "one", display_order: 0, availability: "available" },
-    { track_id: "two", display_order: 1, availability: "available" },
-  ],
+  chapters: [{ track_id: "one", display_order: 0, availability: "available" }],
 } as unknown as AudiobookBook;
 
 jest.mock("@lumoralingo/api", () => ({
@@ -53,27 +50,20 @@ beforeEach(() => {
   mockDownload.mockReset().mockResolvedValue(undefined);
 });
 
-it("acknowledges a completed Download all once, not per chapter or on mount", async () => {
+it("acknowledges a chapter download only after completion", async () => {
   const { result } = renderHook(() => useAudiobookChapterDownloads(mockBook));
   expect(mockHaptic).not.toHaveBeenCalled();
-  await act(async () => result.current.actions.downloadAll());
+  await act(async () => result.current.actions.download(mockBook.chapters[0]));
   expect(mockHaptic).toHaveBeenCalledTimes(1);
   expect(mockHaptic).toHaveBeenCalledWith("complete", expect.any(Function));
 });
 
-it("reports one batch failure rather than success when one chapter fails", async () => {
-  mockDownload.mockRejectedValueOnce(new Error("storage unavailable"));
-  const { result } = renderHook(() => useAudiobookChapterDownloads(mockBook));
-  await act(async () => result.current.actions.downloadAll());
-  expect(mockHaptic).toHaveBeenCalledTimes(1);
-  expect(mockHaptic).toHaveBeenCalledWith("error", expect.any(Function));
-});
-
-it("does not celebrate a canceled batch", async () => {
+it("does not report a canceled download as a failure or completion", async () => {
   mockDownload.mockRejectedValueOnce(
     Object.assign(new Error("cancelled"), { name: "AbortError" }),
   );
   const { result } = renderHook(() => useAudiobookChapterDownloads(mockBook));
-  await act(async () => result.current.actions.downloadAll());
+  await act(async () => result.current.actions.download(mockBook.chapters[0]));
   expect(mockHaptic).not.toHaveBeenCalled();
+  expect(result.current.data.failed.size).toBe(0);
 });

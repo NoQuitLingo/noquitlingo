@@ -74,6 +74,7 @@ export const CoverCard = memo(function CoverCard({
   toneIndex,
   imageAuthToken,
   typeLabel,
+  formatBadge,
   showTypeLabel = true,
   modeBadge,
   chapterBadge,
@@ -91,6 +92,7 @@ export const CoverCard = memo(function CoverCard({
   imageAuthToken?: string | null;
   toneIndex: number;
   typeLabel: string;
+  formatBadge?: string;
   showTypeLabel?: boolean;
   modeBadge?: string;
   chapterBadge?: string;
@@ -111,6 +113,8 @@ export const CoverCard = memo(function CoverCard({
     if (!coverImage) onCoverReady?.();
   }, [coverImage, onCoverReady]);
   const generatedCoverKind = getGeneratedCoverKind(typeLabel);
+  const badgeLabel =
+    formatBadge ?? (imageSource && showTypeLabel ? typeLabel : null);
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
   const progressLabel =
     typeof progress === "number"
@@ -155,7 +159,7 @@ export const CoverCard = memo(function CoverCard({
       )}
 
       <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
-        {imageSource && showTypeLabel ? (
+        {badgeLabel ? (
           <View
             className={`rounded-full px-2 py-1 ${pillBorderClass}`}
             style={[
@@ -164,7 +168,7 @@ export const CoverCard = memo(function CoverCard({
             ]}
           >
             <Text className="text-text-primary text-[9px] font-semibold uppercase">
-              {typeLabel}
+              {badgeLabel}
             </Text>
           </View>
         ) : (

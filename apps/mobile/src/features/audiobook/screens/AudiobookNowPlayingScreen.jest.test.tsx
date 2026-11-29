@@ -115,7 +115,6 @@ jest.mock("../useAudiobookChapterDownloads", () => ({
     data: mockDownloads,
     actions: {
       download: mockChapterDownload,
-      downloadAll: jest.fn(),
       removeAll: jest.fn(),
       cancel: mockChapterCancel,
       retryRead: jest.fn(),
@@ -213,10 +212,20 @@ describe("AudiobookNowPlayingScreen", () => {
     expect(
       screen.getByTestId("now-playing-cached-cover").props.accessibilityHint,
     ).toContain("/api/content/audiobook/books/book-1/cover");
-    expect(
-      screen.getByRole("button", { name: /^Playback speed/ }),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Chapters" })).toBeTruthy();
+    const rail = screen.getByTestId("normal-player-action-rail");
+    expect(rail).toHaveProp("horizontal", true);
+    expect(StyleSheet.flatten(rail.props.contentContainerStyle)).toMatchObject({
+      gap: 6,
+      paddingLeft: 1,
+      paddingRight: 1,
+    });
+    for (const name of [/^Playback speed/, "Chapters", "Transcript"]) {
+      expect(within(rail).getByRole("button", { name })).toHaveStyle({
+        minWidth: 92,
+        height: 44,
+        paddingHorizontal: 8,
+      });
+    }
   });
 
   it("keeps the Podcast gauge visible when audiobook speed controls expand", () => {
@@ -316,6 +325,10 @@ describe("AudiobookNowPlayingScreen", () => {
     mockDownloads.failed.add("chapter-3");
     render(<AudiobookNowPlayingScreen />);
     fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
+    expect(screen.queryByRole("button", { name: "Download book" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Remove downloads" }),
+    ).toBeEnabled();
     expect(
       screen.getByRole("button", { name: "Downloaded", disabled: true }),
     ).toBeDisabled();

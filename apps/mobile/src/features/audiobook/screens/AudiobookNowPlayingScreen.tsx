@@ -332,7 +332,6 @@ export default function AudiobookNowPlayingScreen() {
           }
         />
         <PodcastListenBody
-          wideActions
           pinPlayback
           stage={(artworkHeightBudget) => (
             <AudiobookArtworkTitleStage
@@ -347,7 +346,7 @@ export default function AudiobookNowPlayingScreen() {
           actions={
             <>
               <PodcastPlaybackSpeedControl
-                dense
+                rateOnly
                 expanded={activeAdjustment === "speed"}
                 rate={playbackRate}
                 rateLabel={rateLabel}
@@ -481,7 +480,7 @@ const nowPlayingStyles = createThemedStyles(({ colors }) => ({
     gap: 4,
     height: 44,
     justifyContent: "center",
-    minWidth: 44,
+    minWidth: 92,
     paddingHorizontal: 8,
   },
   actionText: {

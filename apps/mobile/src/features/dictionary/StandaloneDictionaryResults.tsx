@@ -3,16 +3,9 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import type { PanGesture } from "react-native-gesture-handler";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -29,7 +22,10 @@ import {
   MobileTopTabPager,
   type MobileTopTabLayout,
 } from "../../components/ui/MobileTopTabPager";
-import { showNativeNotice } from "../../components/ui/nativeNotice";
+import {
+  dismissNativeNotice,
+  showNativeNotice,
+} from "../../components/ui/nativeNotice";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { radiusTokens } from "../../styles/tokens";
 import {
@@ -148,24 +144,36 @@ export function StandaloneDictionaryResults({
         : source?.status === "unavailable"
           ? "dictionary:linked.sourceUnavailable"
           : null;
-  const noticedFailure = useRef({ epoch: state.epoch, key: "" });
+  const retryInNotice =
+    catalogFailed ||
+    source?.status === "error" ||
+    source?.status === "unavailable";
+  const retryMessage =
+    failureKey && retryInNotice
+      ? `${t(failureKey)} ${t("common:actions.retry")}`
+      : null;
   useEffect(() => {
-    if (noticedFailure.current.epoch !== state.epoch)
-      noticedFailure.current = { epoch: state.epoch, key: "" };
-    if (state.dictionary.pending) {
-      // A retry is a new explicit attempt; don't announce retained failure
-      // state while that attempt is still running.
-      noticedFailure.current.key = "";
-      return;
-    }
-    if (!failureKey || noticedFailure.current.key === failureKey) return;
-    noticedFailure.current.key = failureKey;
-    showNativeNotice({
-      message: message(failureKey),
+    // Don't show a retained failure while its retry is running, or let a
+    // notice from an old query act on a newly submitted term.
+    if (!showDictionary || !failureKey || state.dictionary.pending) return;
+    const id = showNativeNotice({
+      message: retryMessage ?? message(failureKey),
       tone: "warning",
+      showIcon: false,
       dedupeKey: `standalone:dictionary:${state.epoch}:${failureKey}`,
+      action: retryMessage
+        ? { label: retryMessage, onPress: onRetry }
+        : undefined,
     });
-  }, [failureKey, state.dictionary.pending, state.epoch]);
+    return () => dismissNativeNotice(id);
+  }, [
+    failureKey,
+    onRetry,
+    retryMessage,
+    showDictionary,
+    state.dictionary.pending,
+    state.epoch,
+  ]);
   const renderSource = useCallback(
     (
       source: InspectorSourceData | undefined,
@@ -246,39 +254,24 @@ export function StandaloneDictionaryResults({
           accessibilityLiveRegion="polite"
         >
           {source?.status === "pending" ||
-          (!source && state.dictionary.pending) ? (
+          ((!source || sourceFailed) && state.dictionary.pending) ? (
             <>
               <ActivityIndicator color={colors.text.primary} />
               <Text className="font-sans" style={styles.secondary}>
                 {t("dictionary:status.lookingUp")}
               </Text>
             </>
-          ) : (
-            <>
-              {!sourceFailed && !catalogFailed && (
-                <Text className="font-sans" style={styles.emptyText}>
-                  {t(
-                    allSources.length > 0
-                      ? "dictionary:lookup.noMatch"
-                      : state.access !== "online"
-                        ? "dictionary:lookup.noLocal"
-                        : "dictionary:unavailable.description",
-                  )}
-                </Text>
+          ) : !sourceFailed && !catalogFailed ? (
+            <Text className="font-sans" style={styles.emptyText}>
+              {t(
+                allSources.length > 0
+                  ? "dictionary:lookup.noMatch"
+                  : state.access !== "online"
+                    ? "dictionary:lookup.noLocal"
+                    : "dictionary:unavailable.description",
               )}
-              {(sourceFailed || catalogFailed || failed) && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={onRetry}
-                  style={styles.retry}
-                >
-                  <Text className="font-sans" style={styles.action}>
-                    {t("common:actions.retry")}
-                  </Text>
-                </Pressable>
-              )}
-            </>
-          )}
+            </Text>
+          ) : null}
         </View>
       );
     },
@@ -290,7 +283,6 @@ export function StandaloneDictionaryResults({
       onNativeScroll,
       onInteractionStart,
       onRetire,
-      onRetry,
       scrollOffsets,
       state.access,
       state.dictionary.data?.dictionaryState,
@@ -437,6 +429,4 @@ const themedStyles = createThemedStyles(({ colors }) => ({
     fontSize: 15,
     lineHeight: 23,
   },
-  retry: { minHeight: 44, paddingHorizontal: 12, justifyContent: "center" },
-  action: { color: colors.text.primary, fontSize: 14, fontWeight: "500" },
 }));

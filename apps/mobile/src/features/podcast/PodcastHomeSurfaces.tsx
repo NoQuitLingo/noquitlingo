@@ -76,9 +76,6 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       backgroundColor: colors.surface.raised,
       borderColor: colors.border.default,
     },
-    continueOverlay: {
-      backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.16),
-    },
     continueProgressTrack: {
       backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.82),
     },
@@ -256,10 +253,6 @@ const PodcastContinueCard = memo(function PodcastContinueCard({
           uris={item.artworkUris}
           className="h-full w-full"
           revealOnDisplay
-        />
-        <View
-          className="absolute inset-0"
-          style={themedStyles.continueOverlay}
         />
         <View
           className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"

@@ -16,6 +16,7 @@ export function useRetryCountdown(scope: string, initialSeconds = 0) {
     );
     setNow(instant);
     setUntil(state.current.until);
+    return Math.ceil((state.current.until - instant) / 1000);
   }, []);
   useEffect(() => {
     if (initialSeconds > 0) wait(initialSeconds);
@@ -37,7 +38,7 @@ export function useRetryCountdown(scope: string, initialSeconds = 0) {
         typeof error.params.retry_after_seconds === "number"
           ? error.params.retry_after_seconds
           : [60, 120, 300][state.current.failures - 1]!;
-      wait(seconds);
+      return wait(seconds);
     },
     [wait],
   );

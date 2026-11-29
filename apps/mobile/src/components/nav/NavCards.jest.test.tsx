@@ -56,6 +56,25 @@ describe("NavCards under Jest", () => {
     expect(screen.queryByText("COMIC")).toBeNull();
   });
 
+  it("keeps the comic fallback artwork when the format is EPUB", () => {
+    render(
+      <CoverCard
+        title="Panels"
+        subtitle="EPUB"
+        coverGlyph="PA"
+        toneIndex={1}
+        typeLabel="COMIC"
+        formatBadge="EPUB"
+        showTypeLabel={false}
+      />,
+    );
+
+    expect(
+      screen.getByLabelText("Generated cover for Panels, Comic"),
+    ).toBeTruthy();
+    expect(screen.getByText("EPUB")).toBeVisible();
+  });
+
   it("uses the shared generated cover for audio cards without artwork", () => {
     render(
       <CoverCard

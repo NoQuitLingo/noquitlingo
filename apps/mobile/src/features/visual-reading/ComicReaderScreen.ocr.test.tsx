@@ -1,6 +1,6 @@
 import React from "react";
 import type { SegmentedControlProps } from "@expo/ui/community/segmented-control";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -396,6 +396,7 @@ const multilineOcrResponse = {
 };
 
 describe("ComicReaderScreen OCR", () => {
+  const originalPlatform = Platform.OS;
   const renderReaderAndFlushEffects = async (element: React.ReactElement) => {
     const rendered = renderWithProviders(
       <QueryClientProvider client={queries.client}>
@@ -418,6 +419,7 @@ describe("ComicReaderScreen OCR", () => {
     queries.dispose();
     cache.dispose();
     business.dispose();
+    Platform.OS = originalPlatform;
     vi.restoreAllMocks();
   });
 
@@ -1095,85 +1097,108 @@ describe("ComicReaderScreen OCR", () => {
     expect(screen.queryByLabelText("Show comic controls")).toBeNull();
   });
 
-  it("keeps bottom navigation compact and expands reading options from the header", async () => {
-    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+  it.each(["ios", "android"] as const)(
+    "keeps bottom navigation compact and expands reading options on %s",
+    async (platform) => {
+      Platform.OS = platform;
+      const { default: ComicReaderScreen } =
+        await import("./ComicReaderScreen");
 
-    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
+      await renderReaderAndFlushEffects(
+        <ComicReaderScreen itemId="book-one" />,
+      );
 
-    await waitFor(() => {
-      expect(screen.getByLabelText("Show comic controls")).toBeTruthy();
-    });
-    await act(async () => {
+      await waitFor(() => {
+        expect(screen.getByLabelText("Show comic controls")).toBeTruthy();
+      });
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText("Show comic controls"));
+      });
+
+      const controlsSurface = StyleSheet.flatten(
+        screen.getByTestId("comic-reader-bottom-controls").props.style,
+      ) as Record<string, unknown>;
+      const progressPill = StyleSheet.flatten(
+        screen.getByLabelText("Jump to comic page. Page 1/1").props.style,
+      ) as Record<string, unknown>;
+
+      expect(controlsSurface.backgroundColor).toBeUndefined();
+      expect(progressPill.backgroundColor).toBe(
+        rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
+      );
+      expect(screen.queryByText("Fit page")).toBeNull();
+      expect(screen.queryByText("Fit width")).toBeNull();
+      expect(
+        screen.queryByLabelText("Scan current comic page with OCR"),
+      ).toBeNull();
+      expect(
+        screen.getByLabelText("Open reading settings").props.accessibilityState
+          .expanded,
+      ).toBe(false);
+
+      fireEvent.press(screen.getByLabelText("Open reading settings"));
+      expect(
+        screen.getByLabelText("Open reading settings").props.accessibilityState
+          .expanded,
+      ).toBe(true);
+      expect(screen.queryByTestId("comic-reader-mode")).not.toBeNull();
+      expect(screen.queryByTestId("comic-reader-fit")).not.toBeNull();
+      expect(
+        screen.getByLabelText("Paged").props.accessibilityState.selected,
+      ).toBe(true);
+      const fitPage = screen.getByLabelText("Fit page");
+      expect(fitPage.props.accessibilityState.selected).toBe(true);
+      if (platform === "android") {
+        const selectedLabel = screen.getByText("Fit page");
+        const { action } = colorTokensByTheme.light;
+        expect(
+          StyleSheet.flatten(fitPage.props.style).minHeight,
+        ).toBeGreaterThanOrEqual(48);
+        expect(StyleSheet.flatten(selectedLabel.props.style).color).toBe(
+          action.primaryFg,
+        );
+        expect(
+          StyleSheet.flatten(
+            screen.getByTestId("comic-reader-tools-panel").props.style,
+          ).gap,
+        ).toBe(0);
+      }
+      fireEvent.press(screen.getByLabelText("Fit width"));
+      expect(
+        screen.getByLabelText("Fit width").props.accessibilityState.selected,
+      ).toBe(true);
+
+      fireEvent.press(screen.getByLabelText("Scroll"));
+      expect(
+        screen.getByLabelText("Scroll").props.accessibilityState.selected,
+      ).toBe(true);
+      expect(screen.queryByText("Fit width")).toBeNull();
+      expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
+        "lumoralingo:comic-reader-mode:book-one",
+        "scroll",
+      );
+      expect(
+        screen.getByLabelText("Show or hide reading controls"),
+      ).toBeTruthy();
+      fireEvent.press(screen.getByLabelText("Paged"));
+      expect(
+        screen.getByLabelText("Fit width").props.accessibilityState.selected,
+      ).toBe(true);
+      expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
+        "lumoralingo:comic-reader-mode:book-one",
+        "paged",
+      );
+
+      fireEvent.press(screen.getByLabelText("Open reading settings"));
+      expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
+      fireEvent.press(screen.getByLabelText("Open reading settings"));
       fireEvent.press(screen.getByLabelText("Show comic controls"));
-    });
-
-    const controlsSurface = StyleSheet.flatten(
-      screen.getByTestId("comic-reader-bottom-controls").props.style,
-    ) as Record<string, unknown>;
-    const progressPill = StyleSheet.flatten(
-      screen.getByLabelText("Jump to comic page. Page 1/1").props.style,
-    ) as Record<string, unknown>;
-
-    expect(controlsSurface.backgroundColor).toBeUndefined();
-    expect(progressPill.backgroundColor).toBe(
-      rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
-    );
-    expect(screen.queryByText("Fit page")).toBeNull();
-    expect(screen.queryByText("Fit width")).toBeNull();
-    expect(
-      screen.queryByLabelText("Scan current comic page with OCR"),
-    ).toBeNull();
-    expect(
-      screen.getByLabelText("Open reading settings").props.accessibilityState
-        .expanded,
-    ).toBe(false);
-
-    fireEvent.press(screen.getByLabelText("Open reading settings"));
-    expect(
-      screen.getByLabelText("Open reading settings").props.accessibilityState
-        .expanded,
-    ).toBe(true);
-    expect(screen.queryByTestId("comic-reader-mode")).not.toBeNull();
-    expect(screen.queryByTestId("comic-reader-fit")).not.toBeNull();
-    expect(
-      screen.getByLabelText("Paged").props.accessibilityState.selected,
-    ).toBe(true);
-    expect(
-      screen.getByLabelText("Fit page").props.accessibilityState.selected,
-    ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Fit width"));
-    expect(
-      screen.getByLabelText("Fit width").props.accessibilityState.selected,
-    ).toBe(true);
-
-    fireEvent.press(screen.getByLabelText("Scroll"));
-    expect(
-      screen.getByLabelText("Scroll").props.accessibilityState.selected,
-    ).toBe(true);
-    expect(screen.queryByText("Fit width")).toBeNull();
-    expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
-      "lumoralingo:comic-reader-mode:book-one",
-      "scroll",
-    );
-    expect(screen.getByLabelText("Show or hide reading controls")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Paged"));
-    expect(
-      screen.getByLabelText("Fit width").props.accessibilityState.selected,
-    ).toBe(true);
-    expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
-      "lumoralingo:comic-reader-mode:book-one",
-      "paged",
-    );
-
-    fireEvent.press(screen.getByLabelText("Open reading settings"));
-    expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Open reading settings"));
-    fireEvent.press(screen.getByLabelText("Show comic controls"));
-    expect(screen.queryByTestId("comic-reader-tools-toggle")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Show comic controls"));
-    expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
-    expect(comicReaderMocks.scanComicOcrPage).not.toHaveBeenCalled();
-  });
+      expect(screen.queryByTestId("comic-reader-tools-toggle")).toBeNull();
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+      expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
+      expect(comicReaderMocks.scanComicOcrPage).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps disabled page navigation pills visually consistent with enabled ones", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");

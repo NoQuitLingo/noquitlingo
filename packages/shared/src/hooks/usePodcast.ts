@@ -15,6 +15,7 @@ import {
   FeedDetailResponse,
   apiPost,
   type PodcastEpisodeProgressFilter,
+  type PodcastRecordInput,
 } from "@lumoralingo/api";
 import {
   usePodcastFavoriteIdsReadModel,
@@ -358,6 +359,11 @@ interface PodcastMutationTarget {
   feedTitle?: string;
 }
 
+type PodcastFavoriteMutation = {
+  episode: PodcastMutationTarget & { record?: PodcastRecordInput };
+  isCurrent: () => boolean;
+};
+
 export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   const queryClient = useQueryClient();
   const scopeKey = options.scopeKey;
@@ -434,9 +440,12 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
 
   const addFavoriteMutation = useMutation({
     networkMode: "always",
-    mutationFn: (episode: PodcastMutationTarget) =>
-      podcastApi.addFavoriteEpisode(episode.id),
-    onSuccess: (_result, episode) => {
+    mutationFn: async ({ episode, isCurrent }: PodcastFavoriteMutation) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return podcastApi.addFavoriteEpisode(episode.id, episode.record);
+    },
+    onSuccess: (_result, { episode, isCurrent }) => {
+      if (!isCurrent()) return;
       podcastActivity.favoriteAdded({
         sourceId: "mobile:podcast-favorites",
         resource: {
@@ -456,9 +465,12 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
 
   const removeFavoriteMutation = useMutation({
     networkMode: "always",
-    mutationFn: (episode: PodcastMutationTarget) =>
-      podcastApi.removeFavoriteEpisode(episode.id),
-    onSuccess: (_result, episode) => {
+    mutationFn: async ({ episode, isCurrent }: PodcastFavoriteMutation) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return podcastApi.removeFavoriteEpisode(episode.id);
+    },
+    onSuccess: (_result, { episode, isCurrent }) => {
+      if (!isCurrent()) return;
       podcastActivity.favoriteRemoved({
         sourceId: "mobile:podcast-favorites",
         resource: {
@@ -497,13 +509,22 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
     [mutateUnsubscribe],
   );
   const addFavorite = useCallback(
-    (episodeId: number, target: Omit<PodcastMutationTarget, "id"> = {}) =>
-      mutateAddFavorite({ id: episodeId, ...target }),
+    (
+      episodeId: number,
+      target: Omit<PodcastFavoriteMutation["episode"], "id"> = {},
+    ) =>
+      mutateAddFavorite({
+        episode: { id: episodeId, ...target },
+        isCurrent: authService.captureLocalAdmissionGuard(),
+      }),
     [mutateAddFavorite],
   );
   const removeFavorite = useCallback(
     (episodeId: number, target: Omit<PodcastMutationTarget, "id"> = {}) =>
-      mutateRemoveFavorite({ id: episodeId, ...target }),
+      mutateRemoveFavorite({
+        episode: { id: episodeId, ...target },
+        isCurrent: authService.captureLocalAdmissionGuard(),
+      }),
     [mutateRemoveFavorite],
   );
 

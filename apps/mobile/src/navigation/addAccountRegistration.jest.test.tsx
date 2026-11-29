@@ -15,8 +15,14 @@ import {
   authService,
 } from "@lumoralingo/api";
 import { focusManager } from "@tanstack/react-query";
+import { message } from "@lumoralingo/i18n";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { mobileStorage } from "../lib/mmkvStorage";
+import {
+  dismissActiveNativeNotice,
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../components/ui/nativeNotice";
 
 import AuthLayout from "../../app/auth/_layout";
 import AddAccountScreen from "../../app/auth/add-account";
@@ -209,6 +215,7 @@ async function passRegistrationChallenge() {
 }
 
 beforeEach(() => {
+  resetNativeNoticesForTests();
   useAuthStore.setState({ user: existingUser, login: mockLogin });
   useSettingsStore.setState({
     backendOverrideEnabled: true,
@@ -304,7 +311,12 @@ it("requires a new security check when a rejected signup stays open", async () =
   const user = await openRegistration(false);
   const challengeUrl = await passRegistrationChallenge();
   await submitRegistration(user);
-  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(getActiveNativeNotice()).toMatchObject({
+    message: message("auth:register.errors.accountMessage"),
+    showIcon: false,
+    singleLine: true,
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByDisplayValue(newEmail)).toBeVisible();
   expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
   expect(await passRegistrationChallenge()).not.toBe(challengeUrl);
@@ -333,7 +345,7 @@ it("shows no form when the server has closed sign-up", async () => {
   expect(screen.getByText("Back to sign in")).toBeVisible();
 });
 
-it("shows one countdown for overlapping signup and security waits", async () => {
+it("shows one notice during an overlapping signup and security wait", async () => {
   jest.useFakeTimers();
   try {
     useAuthStore.setState({ user: null });
@@ -349,11 +361,15 @@ it("shows one countdown for overlapping signup and security waits", async () => 
       .mockResolvedValue({ retry_after_seconds: 60 });
 
     await openRegistration(false);
-    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: message("auth:verification.wait", { seconds: 90 }),
+      showIcon: false,
+      singleLine: true,
+    });
     const compactTime = /^(?:\d+m(?: \d+s)?|\d+s)$/;
-    expect(screen.getAllByText(compactTime)).toHaveLength(1);
-    expect(screen.getByText("1m 30s")).toBeVisible();
+    expect(screen.queryByText(compactTime)).toBeNull();
     expect(screen.queryByText(/^Try again in /)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Create account" }),
     ).toBeDisabled();
@@ -361,8 +377,12 @@ it("shows one countdown for overlapping signup and security waits", async () => 
       screen.queryByRole("button", { name: "Retry security check" }),
     ).toBeNull();
 
+    act(() => dismissActiveNativeNotice());
     await act(() => jest.advanceTimersByTimeAsync(60_000));
-    expect(screen.getByText("30s")).toBeVisible();
+    expect(getActiveNativeNotice()).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeDisabled();
     expect(
       screen.queryByRole("button", { name: "Retry security check" }),
     ).toBeNull();
@@ -485,9 +505,16 @@ it.each(["signup", "sign-in"])(
       jest.mocked(authService.register).mockRejectedValueOnce(rejection);
     else mockLogin.mockRejectedValueOnce(rejection);
     await submitRegistration(await openRegistration());
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /^We couldn’t complete registration\.$/,
-    );
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: message("auth:verification.wait", { seconds: 60 }),
+      showIcon: false,
+      singleLine: true,
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/^Try again in /)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeDisabled();
     expect(screen.getByDisplayValue(newEmail)).toBeVisible();
     if (step === "signup") expect(mockBeginAccount).not.toHaveBeenCalled();
     else expect(mockRollbackAccount).toHaveBeenCalledWith(attempt);

@@ -8,14 +8,14 @@ import {
   KeyboardAvoidingView,
   ScrollView,
 } from "react-native";
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import {
   AuthSessionExpiredError,
   authService,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
 } from "@lumoralingo/api";
-import { useNavigation, useRouter } from "expo-router";
+import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -27,6 +27,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RegistrationChallenge } from "../../components/auth/RegistrationChallenge";
 import { NativeNoticeCard } from "../../components/ui/NativeNoticeHost";
+import {
+  dismissNativeNotice,
+  showNativeNotice,
+  type NativeNoticeText,
+} from "../../components/ui/nativeNotice";
 import {
   beginMobileLoginAccountAttempt,
   rollbackMobileLoginAccountAttempt,
@@ -60,7 +65,7 @@ export function RegisterScreen({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [usernameInvalid, setUsernameInvalid] = useState(false);
   const usernameField = useRef<TextInput>(null);
   const passwordField = useRef<TextInput>(null);
@@ -75,6 +80,25 @@ export function RegisterScreen({
   const backendBaseUrl = useSettingsStore((state) => state.backendBaseUrl);
   const server = resolveSignInServer(backendOverrideEnabled, backendBaseUrl);
   const origin = server.ok ? server.origin : "";
+  const noticeId = useRef<number | undefined>(undefined);
+  const clearNotice = useCallback(() => {
+    if (noticeId.current === undefined) return;
+    dismissNativeNotice(noticeId.current);
+    noticeId.current = undefined;
+  }, []);
+  useFocusEffect(useCallback(() => clearNotice, [clearNotice, origin]));
+  const showSignupNotice = useCallback(
+    (copy: NativeNoticeText) => {
+      clearNotice();
+      noticeId.current = showNativeNotice({
+        message: copy,
+        tone: "warning",
+        showIcon: false,
+        singleLine: true,
+      });
+    },
+    [clearNotice],
+  );
   const [availability, setAvailability] = useState<{
     origin: string;
     status: RegistrationStatus | null;
@@ -127,7 +151,21 @@ export function RegisterScreen({
           origin,
           signal,
         });
-        if (!signal.aborted) setAvailability({ origin, status });
+        if (signal.aborted) return;
+        setAvailability({ origin, status });
+        if (
+          status.registration_allowed &&
+          status.retry_after_seconds > 0 &&
+          !submission.current &&
+          isCurrent() &&
+          navigation.isFocused()
+        ) {
+          showSignupNotice(
+            message("auth:verification.wait", {
+              seconds: Math.ceil(status.retry_after_seconds),
+            }),
+          );
+        }
       } catch {
         if (signal.aborted) return;
         setAvailability({ origin, status: null });
@@ -142,7 +180,7 @@ export function RegisterScreen({
       controller.abort();
       clearTimeout(retryTimer);
     };
-  }, [navigation, origin, sessionScope, statusReload]);
+  }, [navigation, origin, sessionScope, showSignupNotice, statusReload]);
 
   const handleRegister = async () => {
     if (
@@ -163,30 +201,31 @@ export function RegisterScreen({
     const accountEmail = email.trim();
     const accountUsername = username.trim();
     if (!accountEmail || !password || !confirmPassword) {
-      setError(t("auth:register.errors.requiredFields"));
+      setValidationError(t("auth:register.errors.requiredFields"));
       return;
     }
 
     if (accountUsername && !/^[A-Za-z0-9_-]{3,50}$/.test(accountUsername)) {
-      setError(null);
+      setValidationError(null);
       setUsernameInvalid(true);
       return;
     }
 
     if (password !== confirmPassword) {
-      setError(t("auth:register.errors.passwordMismatch"));
+      setValidationError(t("auth:register.errors.passwordMismatch"));
       return;
     }
 
     if (password.length < 8) {
-      setError(t("auth:register.errors.passwordTooShort"));
+      setValidationError(t("auth:register.errors.passwordTooShort"));
       return;
     }
 
     submission.current = {};
     Keyboard.dismiss();
     setLoading(true);
-    setError(null);
+    setValidationError(null);
+    clearNotice();
     // The submitted proof isn't reusable, even while its WebView is visible.
     setTurnstileToken(null);
     let loginAttempt: LoginAccountAttempt | null = null;
@@ -230,19 +269,24 @@ export function RegisterScreen({
           },
         );
       }
-      retry.fail(error);
-      setError(
-        getMobileActionFailureFeedback(
-          error,
-          {
-            title: t("auth:register.errors.accountTitle"),
-            message: t("auth:register.errors.accountMessage"),
-            titleDescriptor: message("auth:register.errors.accountTitle"),
-            messageDescriptor: message("auth:register.errors.accountMessage"),
-          },
-          { operation: "auth.register" },
-        ).message,
+      const feedback = getMobileActionFailureFeedback(
+        error,
+        {
+          titleDescriptor: message("auth:register.errors.accountTitle"),
+          messageDescriptor: message("auth:register.errors.accountMessage"),
+        },
+        { operation: "auth.register" },
       );
+      if (loginAttempt || isStatusCurrent()) {
+        const seconds = retry.fail(error);
+        if (navigation.isFocused()) {
+          showSignupNotice(
+            seconds > 0
+              ? message("auth:verification.wait", { seconds })
+              : feedback.messageDescriptor,
+          );
+        }
+      }
       return;
     } finally {
       if (!leavingSignup) {
@@ -428,13 +472,13 @@ export function RegisterScreen({
                 />
               </View>
 
-              {error && (
+              {validationError && (
                 <Text
                   accessibilityLiveRegion="polite"
                   accessibilityRole="alert"
                   className="text-action-destructive-bg text-sm mt-2"
                 >
-                  {error}
+                  {validationError}
                 </Text>
               )}
 
@@ -449,11 +493,6 @@ export function RegisterScreen({
                 />
               ) : null}
 
-              {!settings.turnstile_required && retry.retrySeconds > 0 ? (
-                <Text className="mt-3 text-text-muted">
-                  {t("auth:verification.wait", { seconds: retry.retrySeconds })}
-                </Text>
-              ) : null}
               <TouchableOpacity
                 className="p-4 rounded-lg mt-4 items-center"
                 style={{

@@ -501,6 +501,33 @@ it("shows a busy Play control, not an unavailable message, while the media URL r
   expect(mockAudio.toggleAudioPlay).toHaveBeenCalledTimes(1);
 });
 
+it.each(["podcast", "audiobook"])(
+  "uses the same transport controls in %s Intensive Listening without changing skip behavior",
+  async (sourceType) => {
+    mockParams.sourceType = sourceType;
+    mockContent.normalizedSourceType = sourceType;
+    const player = await renderPlayer();
+    await player.tick(30);
+
+    const back = screen.getByRole("button", { name: "Skip back 15 seconds" });
+    const play = screen.getByRole("button", { name: "Play audio" });
+    const forward = screen.getByRole("button", {
+      name: "Skip forward 15 seconds",
+    });
+    expect(play).toHaveStyle({ width: 80, height: 80 });
+    for (const button of [back, forward]) {
+      expect(button).toHaveStyle({ width: 56, height: 56 });
+      expect(
+        StyleSheet.flatten(button.props.style).borderWidth,
+      ).toBeUndefined();
+    }
+    await act(async () => fireEvent.press(back));
+    expect(mockSeek).toHaveBeenLastCalledWith(15);
+    await act(async () => fireEvent.press(forward));
+    expect(mockSeek).toHaveBeenLastCalledWith(45);
+  },
+);
+
 it("keeps audiobook playback and transcription available without a line-selection prompt", async () => {
   mockParams.sourceType = "audiobook";
   Object.assign(mockContent, {

@@ -79,8 +79,6 @@ import {
   Repeat,
   Scissors,
   ScanLine,
-  SkipBack,
-  SkipForward,
   X,
 } from "lucide-react-native";
 import { rgbaToken } from "../../../src/styles/tokens";
@@ -142,6 +140,10 @@ import {
   PodcastMarkButton,
   UnifiedPlayerPlayButton,
 } from "../../../src/features/player/UnifiedPlayerPrimaryControls";
+import {
+  PodcastPlaybackTransport,
+  PodcastSkipButton,
+} from "../../../src/features/podcast/PodcastListenLayout";
 import {
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedAudioFallbackMessage,
@@ -3499,12 +3501,10 @@ export default function UnifiedPlayerRoute() {
 
         {showAudioControls ? (
           <>
-            <View className="flex-row items-center justify-center gap-5">
-              <TouchableOpacity
-                accessibilityLabel={t("player:actions.skipBack")}
-                accessibilityRole="button"
-                className="w-11 h-11 rounded-full bg-surface-raised border border-border-default items-center justify-center"
-                style={nativeWindFallbacks.borderDefault}
+            <PodcastPlaybackTransport fitWidth>
+              <PodcastSkipButton
+                direction="back"
+                label={t("player:actions.skipBack")}
                 disabled={audioControlsState.seekDisabled}
                 onPress={() =>
                   void seekWithActivity(
@@ -3513,14 +3513,7 @@ export default function UnifiedPlayerRoute() {
                     "skip_back_15",
                   )
                 }
-              >
-                <SkipBack
-                  size={18}
-                  color={
-                    isAudioReady ? colors.text.secondary : colors.text.muted
-                  }
-                />
-              </TouchableOpacity>
+              />
               <UnifiedPlayerPlayButton
                 isPlaying={hasPlaybackUrl && isAudioPlaying}
                 isBusy={
@@ -3530,11 +3523,9 @@ export default function UnifiedPlayerRoute() {
                 onPress={() => void toggleAudioPlay()}
                 disabled={audioControlsState.playDisabled}
               />
-              <TouchableOpacity
-                accessibilityLabel={t("player:actions.skipForward")}
-                accessibilityRole="button"
-                className="w-11 h-11 rounded-full bg-surface-raised border border-border-default items-center justify-center"
-                style={nativeWindFallbacks.borderDefault}
+              <PodcastSkipButton
+                direction="forward"
+                label={t("player:actions.skipForward")}
                 disabled={audioControlsState.seekDisabled}
                 onPress={() =>
                   void seekWithActivity(
@@ -3543,15 +3534,8 @@ export default function UnifiedPlayerRoute() {
                     "skip_forward_15",
                   )
                 }
-              >
-                <SkipForward
-                  size={18}
-                  color={
-                    isAudioReady ? colors.text.secondary : colors.text.muted
-                  }
-                />
-              </TouchableOpacity>
-            </View>
+              />
+            </PodcastPlaybackTransport>
 
             {mobileLayout.footerControlRows.includes("loopControls") ? (
               <View className="mt-2 flex-row flex-wrap justify-center items-center gap-1.5">
