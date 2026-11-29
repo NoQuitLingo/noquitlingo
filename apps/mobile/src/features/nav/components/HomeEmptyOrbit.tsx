@@ -1,20 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Image } from "expo-image";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
+import { I18nManager, StyleSheet, Text, View } from "react-native";
 import Animated, {
-  cancelAnimation,
-  Easing,
-  ReduceMotion,
   type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle, Ellipse, G, Path } from "react-native-svg";
-import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { rgbaToken } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -23,204 +17,205 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 
-const ART_WIDTH = 360;
-const ORBIT_HEIGHT = 340;
-// Leave space for the tilted cards and their full range of motion.
-const MIN_SCENE_HEIGHT = 632;
-const GOLDEN_RATIO = (1 + Math.sqrt(5)) / 2;
-const TALL_SHARE = 1 / GOLDEN_RATIO;
-const TALL_SLOT_CENTER = TALL_SHARE / 2;
-const SHORT_SLOT_CENTER = (1 - TALL_SHARE) / 2;
-const SHORT_SHOT_HEIGHT = 200;
-const TALL_SHOT_HEIGHT = SHORT_SHOT_HEIGHT * GOLDEN_RATIO;
-const LEFT_SHOT_CENTER = ART_WIDTH / 4;
-const RIGHT_SHOT_CENTER = ART_WIDTH - LEFT_SHOT_CENTER;
-const CENTER_X = ART_WIDTH / 2;
-const CENTER_Y = ORBIT_HEIGHT / 2;
-const TILT = -19;
-const TILT_RADIANS = (TILT * Math.PI) / 180;
-const TILT_COS = Math.cos(TILT_RADIANS);
-const TILT_SIN = Math.sin(TILT_RADIANS);
-const TURN = 2 * Math.PI;
-const ORBIT_CYCLE_MS = 4800;
-const INNER_RING = { rx: 146, ry: 97 };
-const OUTER_RING = { rx: 161, ry: 117 };
-
-// The two columns mirror the golden split, so the tall cards occupy the
-// opposite corners while still reaching into the middle.
-const SHOTS = [
+// The same four overview pairs as the website, bundled for offline first use.
+export const HOME_TOUR = [
   {
-    id: "intensive-listening",
-    source: (): number =>
-      require("../../../../assets/home-orbit/listening.webp"),
-    position: { top: "42%" },
-    centerX: RIGHT_SHOT_CENTER,
-    centerY: SHORT_SLOT_CENTER,
-    width: 157,
-    height: SHORT_SHOT_HEIGHT,
-    tilt: "7deg",
-    lift: -7,
-    phaseOffset: 0.25,
+    titleKey: "navigation:dashboard.tour.library",
+    shots: [
+      {
+        labelKey: "navigation:dashboard.tour.books",
+        source: () => require("../../../../assets/home-orbit/books.webp"),
+      },
+      {
+        labelKey: "navigation:dashboard.tour.podcasts",
+        source: () => require("../../../../assets/home-orbit/podcasts.webp"),
+      },
+    ],
   },
   {
-    id: "books",
-    source: (): number => require("../../../../assets/home-orbit/books.webp"),
-    position: { top: "15%" },
-    centerX: LEFT_SHOT_CENTER,
-    centerY: 1 - SHORT_SLOT_CENTER,
-    width: 157,
-    height: SHORT_SHOT_HEIGHT,
-    tilt: "-7deg",
-    lift: 6,
-    phaseOffset: 0.55,
+    titleKey: "navigation:dashboard.tour.reading",
+    shots: [
+      {
+        labelKey: "navigation:dashboard.tour.reader",
+        source: () => require("../../../../assets/home-orbit/reader.webp"),
+      },
+      {
+        labelKey: "navigation:dashboard.tour.lookup",
+        source: () => require("../../../../assets/home-orbit/lookup.webp"),
+      },
+    ],
   },
   {
-    id: "podcast-listen",
-    source: (): number =>
-      require("../../../../assets/home-orbit/podcast-listen.webp"),
-    position: { top: "97%" },
-    centerX: LEFT_SHOT_CENTER,
-    centerY: TALL_SLOT_CENTER,
-    width: 166,
-    height: TALL_SHOT_HEIGHT,
-    tilt: "-7deg",
-    lift: -6,
-    phaseOffset: 0,
+    titleKey: "navigation:dashboard.tour.listening",
+    shots: [
+      {
+        labelKey: "navigation:dashboard.tour.listen",
+        source: () =>
+          require("../../../../assets/home-orbit/podcast-listen.webp"),
+      },
+      {
+        labelKey: "navigation:dashboard.tour.intensive",
+        source: () => require("../../../../assets/home-orbit/listening.webp"),
+      },
+    ],
   },
   {
-    id: "stats",
-    source: (): number => require("../../../../assets/home-orbit/stats.webp"),
-    position: { top: "84%" },
-    centerX: RIGHT_SHOT_CENTER,
-    centerY: 1 - TALL_SLOT_CENTER,
-    width: 166,
-    height: TALL_SHOT_HEIGHT,
-    tilt: "7deg",
-    lift: 5,
-    phaseOffset: 0,
+    titleKey: "navigation:dashboard.tour.progress",
+    shots: [
+      {
+        labelKey: "navigation:dashboard.tour.studyTime",
+        source: () => require("../../../../assets/home-orbit/stats.webp"),
+      },
+      {
+        labelKey: "navigation:dashboard.tour.ranking",
+        source: () =>
+          require("../../../../assets/home-orbit/podcast-ranking.webp"),
+      },
+    ],
   },
 ] as const;
 
-type OrbitMotion = { phase: SharedValue<number>; scale: number };
-type Shot = (typeof SHOTS)[number];
+type OrbitState = {
+  chapter: number;
+  position: SharedValue<number>;
+  swapped: boolean;
+  swapTurn: SharedValue<number>;
+  onSwap: () => void;
+  onIntroShotDisplay: (slot: 0 | 1) => void;
+};
+
+type Shot = (typeof HOME_TOUR)[number]["shots"][number];
+const PHOTO_RATIO = 880 / 1912;
+const CARD_WIDTH_FRACTION = 0.76;
+const VERTICAL_TRAVEL = 0.12;
+const TITLE_GAP = 8;
 
 const styles = createThemedStyles(({ colors }) => ({
-  root: { flexGrow: 1, alignItems: "center" },
-  artworkArea: {
-    direction: "ltr",
-    flexGrow: 1,
-    justifyContent: "center",
-    position: "relative",
+  title: {
+    textAlign: "center",
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "600",
+    color: colors.text.primary,
   },
-  artwork: { position: "relative" },
-  absolute: { position: "absolute" },
-  shot: {
+  stage: {
+    flexGrow: 1,
+    minHeight: 220,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tapCue: {
+    position: "absolute",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2,
+    borderColor: colors.action.primaryBg,
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.22),
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tapDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: colors.action.primaryBg,
+    borderWidth: 1,
+    borderColor: colors.action.primaryFg,
+  },
+  card: { position: "absolute", borderRadius: 13 },
+  frame: {
     flex: 1,
+    overflow: "hidden",
+    borderRadius: 13,
     backgroundColor: colors.surface.card,
     borderColor: colors.border.strong,
     borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  restart: {
-    minHeight: 48,
-    maxWidth: "100%",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  restartPressed: { backgroundColor: colors.surface.raised },
-  restartLabel: {
-    flexShrink: 1,
-    color: colors.text.secondary,
-    fontSize: 14,
-    fontWeight: "600",
   },
 }));
 
-function useOrbitMotion(active: boolean) {
-  const [reduced, setReduced] = useState(true);
-  const phase = useSharedValue(0);
-
-  useEffect(() => {
-    let pending = true;
-    const listener = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      (enabled) => {
-        pending = false;
-        setReduced(enabled);
-      },
-    );
-    // Keep the art still until the OS preference is known.
-    void AccessibilityInfo.isReduceMotionEnabled().then(
-      (enabled) => {
-        if (pending) setReduced(enabled);
-      },
-      () => undefined,
-    );
-    return () => {
-      pending = false;
-      listener?.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (reduced) phase.set(0);
-    if (!active || reduced) return;
-    phase.set(0);
-    phase.set(
-      withRepeat(
-        withTiming(1, { duration: ORBIT_CYCLE_MS, easing: Easing.linear }),
-        -1,
-        false,
-        undefined,
-        // This effect gates motion on the live OS preference, including re-enabling it.
-        ReduceMotion.Never,
-      ),
-    );
-    return () => cancelAnimation(phase);
-  }, [active, phase, reduced]);
-
-  return phase;
+function ShotLayer({
+  shot,
+  index,
+  position,
+  onDisplay,
+}: {
+  shot: Shot;
+  index: number;
+  position: SharedValue<number>;
+  onDisplay?: () => void;
+}) {
+  // Adjacent photos are decoded before they are needed. Change the photo on
+  // each physical card near the crossover, rather than remounting the deck.
+  const fade = useAnimatedStyle(() => ({
+    opacity: Math.min(
+      1,
+      Math.max(0, (0.68 - Math.abs(position.get() - index)) / 0.36),
+    ),
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
+      <Image
+        accessible={false}
+        source={shot.source()}
+        onDisplay={onDisplay}
+        contentFit="contain"
+        style={StyleSheet.absoluteFill}
+      />
+    </Animated.View>
+  );
 }
 
-function OrbitShot({ phase, scale, shot }: OrbitMotion & { shot: Shot }) {
-  const style = useThemedStyles(styles);
+function OrbitCard({
+  slot,
+  width,
+  spread,
+  chapter,
+  position,
+  swapped,
+  swapTurn,
+  onSwap,
+  onIntroShotDisplay,
+}: OrbitState & {
+  slot: 0 | 1;
+  width: number;
+  spread: number;
+}) {
+  const { t } = useI18n();
   const { colors, colorScheme } = useMobileTheme();
-  const { lift, phaseOffset, tilt } = shot;
+  const style = useThemedStyles(styles);
+  const direction = I18nManager.isRTL ? -1 : 1;
   const motion = useAnimatedStyle(() => {
-    const wave = Math.cos((phase.get() + phaseOffset) * TURN);
+    const angle = (position.get() + swapTurn.get() + slot) * Math.PI;
+    const depth = (1 + Math.cos(angle)) / 2;
+    const arc = Math.sin(angle);
     return {
       transform: [
-        { translateY: ((1 - wave) / 2) * lift * scale },
-        { rotate: tilt },
+        {
+          translateX: direction * spread * ((0.5 - depth) * 0.24 - arc * 0.06),
+        },
+        {
+          translateY: spread * ((depth - 0.5) * VERTICAL_TRAVEL - arc * 0.035),
+        },
+        { scale: 0.76 + 0.24 * depth },
+        { rotate: `${direction * (6 * (1 - depth) - 3 * arc)}deg` },
       ] as const,
     };
   });
-  const width = shot.width * scale;
-  const height = shot.height * scale;
-  const top: `${number}%` = `${shot.centerY * 100}%`;
-  const borderRadius = 13 * scale;
+  const shotIndex = (chapter + slot) % 2;
+  const selected = shotIndex === Number(swapped);
   return (
     <Animated.View
       style={[
-        style.absolute,
+        style.card,
         {
-          start: shot.centerX * scale - width / 2,
-          top,
-          marginTop: -height / 2,
           width,
-          height,
-          borderRadius,
-          // Paint the shadow outside the image's rounded clipping boundary.
+          height: width / PHOTO_RATIO,
           boxShadow: [
             {
               offsetX: 0,
-              offsetY: 2 * scale,
-              blurRadius: 10 * scale,
+              offsetY: 2,
+              blurRadius: 10,
               color: rgbaToken(
                 colors.overlay.scrimRgb,
                 colorScheme === "dark" ? 0.28 : 0.1,
@@ -231,153 +226,139 @@ function OrbitShot({ phase, scale, shot }: OrbitMotion & { shot: Shot }) {
         motion,
       ]}
     >
-      <Image
-        source={shot.source()}
-        contentFit="cover"
-        contentPosition={shot.position}
-        style={[style.shot, { borderRadius }]}
-      />
-    </Animated.View>
-  );
-}
-
-function OrbitMarker({
-  phase,
-  scale,
-  spark = false,
-}: OrbitMotion & { spark?: boolean }) {
-  const style = useThemedStyles(styles);
-  const { colors } = useMobileTheme();
-  const { rx, ry } = spark ? OUTER_RING : INNER_RING;
-  const size = (spark ? 16 : 8) * scale;
-  const motion = useAnimatedStyle(() => {
-    const turn = phase.get() * TURN;
-    const angle = spark ? turn : Math.PI - turn;
-    const x = rx * Math.cos(angle);
-    const y = ry * Math.sin(angle);
-    return {
-      transform: [
-        { translateX: (x * TILT_COS - y * TILT_SIN) * scale },
-        { translateY: (x * TILT_SIN + y * TILT_COS) * scale },
-      ] as const,
-    };
-  });
-  return (
-    <Animated.View
-      style={[
-        style.absolute,
-        {
-          start: CENTER_X * scale - size / 2,
-          top: CENTER_Y * scale - size / 2,
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: spark ? undefined : colors.text.muted,
-        },
-        motion,
-      ]}
-    >
-      {spark ? (
-        <Svg width={size} height={size} viewBox="-8 -8 16 16">
-          <Path
-            d="M0-8 2.2-2.2 8 0 2.2 2.2 0 8-2.2 2.2-8 0-2.2-2.2Z"
-            fill={colors.text.primary}
-            rotation={TILT}
-          />
-        </Svg>
-      ) : null}
+      <StyledPressable
+        accessibilityRole="button"
+        accessibilityLabel={t(HOME_TOUR[chapter].shots[shotIndex].labelKey)}
+        accessibilityState={{ selected }}
+        onPress={onSwap}
+        style={style.frame}
+      >
+        {HOME_TOUR.map(
+          ({ shots }, index) =>
+            Math.abs(index - chapter) <= 1 && (
+              <ShotLayer
+                key={index}
+                shot={shots[(index + slot) % 2]}
+                index={index}
+                position={position}
+                onDisplay={
+                  index === 0 ? () => onIntroShotDisplay(slot) : undefined
+                }
+              />
+            ),
+        )}
+      </StyledPressable>
     </Animated.View>
   );
 }
 
 export function HomeEmptyOrbit({
-  availableWidth,
-  availableHeight,
-  active,
-  onRestartSetup,
-}: {
-  availableWidth: number;
-  availableHeight: number;
-  active: boolean;
-  onRestartSetup?: () => void;
-}) {
-  const { t } = useI18n();
-  const { colors } = useMobileTheme();
-  const style = useThemedStyles(styles);
-  const insets = useSafeAreaInsets();
-  // Fit portrait viewports without pushing Restart below the tabs. When the
-  // screen is very short or text wraps, the parent can still scroll.
-  const scale = Math.min(
-    1,
-    Math.max(0, availableWidth - insets.left - insets.right) / ART_WIDTH,
-    Math.max(200, availableHeight - insets.top) / MIN_SCENE_HEIGHT,
+  tapPulse,
+  ...props
+}: OrbitState & { tapPulse: SharedValue<number> }) {
+  const { position, swapTurn } = props;
+  const [firstInFront, setFirstInFront] = useState(
+    (props.chapter + Number(props.swapped)) % 2 === 0,
   );
-  const width = ART_WIDTH * scale;
-  const orbitHeight = ORBIT_HEIGHT * scale;
-  const phase = useOrbitMotion(active);
-  const outline = colors.border.strong;
-
+  // Android can apply transforms immediately but defer animated zIndex. Change the
+  // native sibling order only at a depth crossover; keep both keyed cards mounted.
+  useAnimatedReaction(
+    () => Math.round(position.get() + swapTurn.get()) % 2 === 0,
+    (front, previous) => {
+      if (front !== previous) scheduleOnRN(setFirstInFront, front);
+    },
+  );
+  const slots = firstInFront ? ([1, 0] as const) : ([0, 1] as const);
+  const { t } = useI18n();
+  const style = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  const cardWidth = Math.min(
+    width * CARD_WIDTH_FRACTION,
+    height * 0.92 * PHOTO_RATIO,
+    400,
+  );
+  const spread = cardWidth / CARD_WIDTH_FRACTION;
+  // Center the tap on the visible strip between the two cards’ outer edges.
+  const tapX = (I18nManager.isRTL ? -1 : 1) * cardWidth * 0.44;
+  const tapCue = useAnimatedStyle(() => {
+    const p = tapPulse.get();
+    return {
+      opacity: 1 - p,
+      transform: [
+        { translateX: tapX },
+        { translateY: -spread * 0.06 },
+        { scale: 0.55 + 0.7 * p },
+      ] as const,
+    };
+  });
+  // The stage grows to fill the screen; anchor to the resting photo, not its empty margin.
+  const photoTop =
+    (height - cardWidth / PHOTO_RATIO) / 2 + (spread * VERTICAL_TRAVEL) / 2;
   return (
-    <View style={style.root}>
-      <View
-        style={[
-          style.artworkArea,
-          { width, minHeight: MIN_SCENE_HEIGHT * scale },
-        ]}
-        pointerEvents="none"
-        aria-hidden
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
+    <>
+      <Text
+        accessibilityRole="header"
+        accessibilityLiveRegion="polite"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[style.title, { top: Math.max(0, photoTop - TITLE_GAP) }]}
       >
-        <View style={[style.artwork, { width, height: orbitHeight }]}>
-          <Svg
-            width={width}
-            height={orbitHeight}
-            viewBox={`0 0 ${ART_WIDTH} ${ORBIT_HEIGHT}`}
-          >
-            <G
-              transform={`rotate(${TILT} ${CENTER_X} ${CENTER_Y})`}
-              fill="none"
-              stroke={outline}
-            >
-              <Ellipse
-                cx={CENTER_X}
-                cy={CENTER_Y}
-                rx={170}
-                ry={142}
-                opacity={0.48}
-              />
-              <Ellipse cx={CENTER_X} cy={CENTER_Y} {...OUTER_RING} />
-              <Ellipse cx={CENTER_X} cy={CENTER_Y} {...INNER_RING} />
-            </G>
-            <G fill={outline}>
-              <Circle cx={54} cy={CENTER_Y - 115} r={2} />
-              <Circle cx={313} cy={CENTER_Y - 106} r={2.5} />
-              <Circle cx={76} cy={CENTER_Y + 114} r={2} />
-            </G>
-          </Svg>
-          <OrbitMarker phase={phase} scale={scale} />
-          <OrbitMarker phase={phase} scale={scale} spark />
-        </View>
-        {SHOTS.map((shot) => (
-          <OrbitShot key={shot.id} shot={shot} phase={phase} scale={scale} />
-        ))}
-      </View>
-      {onRestartSetup ? (
-        <StyledPressable
-          accessibilityRole="button"
-          onPress={onRestartSetup}
-          style={({ pressed }) => [
-            style.restart,
-            pressed && style.restartPressed,
-          ]}
+        {t(HOME_TOUR[props.chapter].titleKey)}
+      </Text>
+      <View
+        pointerEvents="box-none"
+        style={style.stage}
+        onLayout={({ nativeEvent: { layout } }) => {
+          setSize((old) =>
+            old.width === layout.width && old.height === layout.height
+              ? old
+              : { width: layout.width, height: layout.height },
+          );
+        }}
+      >
+        <Svg
+          width={spread}
+          height={spread * 0.94}
+          viewBox="0 0 360 340"
+          style={{ position: "absolute" }}
+          pointerEvents="none"
+          aria-hidden
         >
-          <Text style={style.restartLabel}>
-            {t("navigation:dashboard.actions.restartSetup")}
-          </Text>
-          <ForwardArrowIcon size={16} color={colors.text.secondary} />
-        </StyledPressable>
-      ) : null}
-    </View>
+          <G
+            transform="rotate(-19 180 170)"
+            fill="none"
+            stroke={colors.border.strong}
+          >
+            <Ellipse cx={180} cy={170} rx={170} ry={142} opacity={0.48} />
+            <Ellipse cx={180} cy={170} rx={161} ry={117} />
+            <Ellipse cx={180} cy={170} rx={146} ry={97} />
+          </G>
+          <G fill={colors.text.muted}>
+            <Circle cx={54} cy={55} r={2} />
+            <Circle cx={76} cy={284} r={2} />
+            <Path d="m310 57 1.6 4.4L316 63l-4.4 1.6L310 69l-1.6-4.4L304 63l4.4-1.6Z" />
+          </G>
+        </Svg>
+        {slots.map((slot) => (
+          <OrbitCard
+            key={slot}
+            {...props}
+            slot={slot}
+            width={cardWidth}
+            spread={spread}
+          />
+        ))}
+        {props.chapter === 0 && (
+          <Animated.View
+            pointerEvents="none"
+            aria-hidden
+            style={[style.tapCue, tapCue]}
+          >
+            <View style={style.tapDot} />
+          </Animated.View>
+        )}
+      </View>
+    </>
   );
 }

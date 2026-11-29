@@ -19,6 +19,20 @@
     "learnerFallback": "शिक्षार्थी"
   },
   "dashboard": {
+    "tour": {
+      "library": "एक कहानी, शुरू करने के दो तरीक़े।",
+      "reading": "वाक्य में ही समझें उसका अर्थ।",
+      "listening": "वही पंक्ति फिर से सुनें, पूरा अध्याय नहीं।",
+      "progress": "देखें कि सीखने की आदत कैसे बन रही है।",
+      "books": "किताबें",
+      "podcasts": "पॉडकास्ट लाइब्रेरी",
+      "reader": "रीडर",
+      "lookup": "वाक्यांश का अर्थ",
+      "listen": "सुनें",
+      "intensive": "गहन श्रवण",
+      "studyTime": "पढ़ाई का समय",
+      "ranking": "पॉडकास्ट रैंकिंग"
+    },
     "setup": {
       "title": "सेटअप गाइड",
       "progress": "2 में से {{completed}} चरण पूरे",
@@ -106,7 +120,6 @@
       "openVisualReading": "कॉमिक्स खोलें",
       "browse": "देखें",
       "startSetup": "सेटअप शुरू करें",
-      "restartSetup": "सेटअप फिर से शुरू करें",
       "startReading": "पढ़ना शुरू करें",
       "startPodcast": "पॉडकास्ट शुरू करें",
       "startAudiobook": "ऑडियोबुक शुरू करें",

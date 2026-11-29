@@ -19,6 +19,20 @@
     "learnerFallback": "学习者"
   },
   "dashboard": {
+    "tour": {
+      "library": "读原著，听有声版。",
+      "reading": "在原句里查短语。",
+      "listening": "哪句没听清，就重听哪句。",
+      "progress": "读了多久？听了多久？",
+      "books": "书库",
+      "podcasts": "播客库",
+      "reader": "阅读",
+      "lookup": "短语释义",
+      "listen": "收听",
+      "intensive": "播客精听",
+      "studyTime": "学习时长",
+      "ranking": "播客收听排行"
+    },
     "setup": {
       "title": "设置指南",
       "progress": "已完成 2 个步骤中的 {{completed}} 个",
@@ -106,7 +120,6 @@
       "openVisualReading": "打开漫画",
       "browse": "浏览",
       "startSetup": "开始设置",
-      "restartSetup": "重新开始设置",
       "startReading": "开始阅读",
       "startPodcast": "开始听播客",
       "startAudiobook": "开始听有声书",

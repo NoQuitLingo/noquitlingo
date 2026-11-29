@@ -19,6 +19,20 @@
     "learnerFallback": "Lernende Person"
   },
   "dashboard": {
+    "tour": {
+      "library": "Eine Geschichte, zwei Einstiege.",
+      "reading": "Im Satz nachschlagen.",
+      "listening": "Hör den Satz noch mal. Nicht das ganze Kapitel.",
+      "progress": "So wird Lernen zur Gewohnheit.",
+      "books": "Bücher",
+      "podcasts": "Podcast-Bibliothek",
+      "reader": "Leseansicht",
+      "lookup": "Ausdrücke nachschlagen",
+      "listen": "Hören",
+      "intensive": "Intensives Hören",
+      "studyTime": "Lernzeit",
+      "ranking": "Podcast-Rangliste"
+    },
     "setup": {
       "title": "Einrichtungsanleitung",
       "progress": "{{completed}} von 2 Schritten abgeschlossen",
@@ -106,7 +120,6 @@
       "openVisualReading": "Comics öffnen",
       "browse": "Durchsuchen",
       "startSetup": "Einrichtung starten",
-      "restartSetup": "Einrichtung neu starten",
       "startReading": "Lesen starten",
       "startPodcast": "Podcast starten",
       "startAudiobook": "Hörbuch starten",

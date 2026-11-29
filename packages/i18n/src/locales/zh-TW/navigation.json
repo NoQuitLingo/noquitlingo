@@ -19,6 +19,20 @@
     "learnerFallback": "學習者"
   },
   "dashboard": {
+    "tour": {
+      "library": "讀原著，聽有聲版。",
+      "reading": "在原句裡查片語。",
+      "listening": "沒聽清楚？再聽這一句。",
+      "progress": "讀了多久？聽了多久？",
+      "books": "書籍",
+      "podcasts": "Podcast 媒體庫",
+      "reader": "閱讀器",
+      "lookup": "片語查詢",
+      "listen": "收聽",
+      "intensive": "精聽",
+      "studyTime": "學習時間",
+      "ranking": "Podcast 收聽排行"
+    },
     "setup": {
       "title": "設定指南",
       "progress": "已完成 2 個步驟中的 {{completed}} 個",
@@ -106,7 +120,6 @@
       "openVisualReading": "開啟漫畫",
       "browse": "瀏覽",
       "startSetup": "開始設定",
-      "restartSetup": "重新開始設定",
       "startReading": "開始閱讀",
       "startPodcast": "開始聽Podcast",
       "startAudiobook": "開始聽有聲書",

@@ -19,6 +19,20 @@
     "learnerFallback": "Estudante"
   },
   "dashboard": {
+    "tour": {
+      "library": "Uma história, dois jeitos de começar.",
+      "reading": "Entenda a expressão na própria frase.",
+      "listening": "Ouça de novo a frase, não o capítulo.",
+      "progress": "Veja o hábito ganhar forma.",
+      "books": "Livros",
+      "podcasts": "Biblioteca de podcasts",
+      "reader": "Leitor",
+      "lookup": "Consulta de expressões",
+      "listen": "Ouvir",
+      "intensive": "Escuta intensiva",
+      "studyTime": "Tempo de estudo",
+      "ranking": "Ranking de podcasts"
+    },
     "setup": {
       "title": "Guia de configuração",
       "progress": "{{completed}} de 2 etapas concluídas",
@@ -106,7 +120,6 @@
       "openVisualReading": "Abrir Quadrinhos",
       "browse": "Explorar",
       "startSetup": "Iniciar configuração",
-      "restartSetup": "Reiniciar a configuração",
       "startReading": "Começar a ler",
       "startPodcast": "Iniciar podcast",
       "startAudiobook": "Iniciar audiolivro",

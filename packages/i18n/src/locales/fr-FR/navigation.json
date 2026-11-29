@@ -19,6 +19,20 @@
     "learnerFallback": "Apprenant"
   },
   "dashboard": {
+    "tour": {
+      "library": "Une histoire, deux façons d’y entrer.",
+      "reading": "Comprenez l’expression dans sa phrase.",
+      "listening": "Réécoutez la phrase, pas le chapitre.",
+      "progress": "Voyez l’habitude s’installer.",
+      "books": "Livres",
+      "podcasts": "Bibliothèque de podcasts",
+      "reader": "Liseuse",
+      "lookup": "Expressions en contexte",
+      "listen": "Écouter",
+      "intensive": "Écoute intensive",
+      "studyTime": "Temps d’étude",
+      "ranking": "Classement d’écoute"
+    },
     "setup": {
       "title": "Guide de configuration",
       "progress": "{{completed}} étapes sur 2 terminées",
@@ -106,7 +120,6 @@
       "openVisualReading": "Ouvrir les bandes dessinées",
       "browse": "Parcourir",
       "startSetup": "Commencer la configuration",
-      "restartSetup": "Recommencer la configuration",
       "startReading": "Commencer la lecture",
       "startPodcast": "Démarrer un podcast",
       "startAudiobook": "Démarrer un livre audio",

@@ -32,6 +32,9 @@ it("keeps a populated Home usable until registration explicitly starts setup", (
   expect(view.result.current.step).toBeNull();
 
   act(() => startHomeSetup(scope));
+  expect(view.result.current.step).toBe("intro");
+  act(() => view.result.current.save("book"));
+  act(() => startHomeSetup(scope)); // A repeated handoff must not rewind an existing guide.
   expect(view.result.current.step).toBe("book");
   expect(view.result.current.bookAdded).toBe(false);
 
@@ -46,7 +49,8 @@ it("keeps fileless progression and completion within the admitted account", () =
   const view = renderHook(useHomeSetup, { initialProps: populated });
   expect(view.result.current.step).toBeNull();
   view.rerender({ scope, isEmpty: true });
-  expect(view.result.current.step).toBe("book");
+  expect(view.result.current.step).toBe("intro");
+  act(() => view.result.current.save("book"));
   act(() => view.result.current.save("podcasts"));
   expect(view.result.current.step).toBe("podcasts");
   expect(view.result.current.bookAdded).toBe(false);
@@ -63,7 +67,7 @@ it("keeps fileless progression and completion within the admitted account", () =
     scope: '["https://first.example", "second-account"]',
     isEmpty: true,
   });
-  expect(view.result.current.step).toBe("book");
+  expect(view.result.current.step).toBe("intro");
   view.rerender({ scope, isEmpty: true });
   expect(view.result.current.step).toBeNull();
 });

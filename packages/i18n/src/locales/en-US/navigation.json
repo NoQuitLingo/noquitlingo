@@ -19,6 +19,20 @@
     "learnerFallback": "Learner"
   },
   "dashboard": {
+    "tour": {
+      "library": "Read a chapter. Or listen.",
+      "reading": "What does that phrase mean here?",
+      "listening": "Hear the line you missed.",
+      "progress": "Where did your study time go?",
+      "books": "Books",
+      "podcasts": "Podcast library",
+      "reader": "Reader",
+      "lookup": "Phrase lookup",
+      "listen": "Listen",
+      "intensive": "Intensive listening",
+      "studyTime": "Study time",
+      "ranking": "Podcast ranking"
+    },
     "setup": {
       "title": "Setup guide",
       "progress": "{{completed}} of 2 steps complete",
@@ -106,7 +120,6 @@
       "openVisualReading": "Open Comics",
       "browse": "Browse",
       "startSetup": "Start setup",
-      "restartSetup": "Restart setup",
       "startReading": "Start Reading",
       "startPodcast": "Start Podcast",
       "startAudiobook": "Start Audiobook",

@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { renderWithProviders as render } from "../../test/renderWithProviders";
 import {
   ClientReadCache,
@@ -21,6 +22,7 @@ import {
   type MobileLocalFixture,
 } from "../../test/localDataFixture";
 import NavScreen from "./screens/NavScreen";
+import WelcomeScreen from "./screens/WelcomeScreen";
 
 let mockCache: ClientReadCache;
 const mockRequest = jest.fn();
@@ -28,6 +30,7 @@ const mockConsentRead = jest.fn();
 const mockConsentUpdate = jest.fn();
 const mockShowRefreshNotice = jest.fn();
 const mockPush = jest.fn();
+const mockDismissTo = jest.fn();
 jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: jest.fn(),
   showRefreshNotice: (...args: unknown[]) => mockShowRefreshNotice(...args),
@@ -57,12 +60,16 @@ jest.mock("../../lib/mobileClientCache", () => ({
 jest.mock("react-native-gesture-handler", () =>
   require("../../test/reactNativeGestureHandlerMock"),
 );
-jest.mock("expo-router", () => ({
-  useIsFocused: () => true,
-  usePathname: () => "/nav",
-  useRouter: () => ({ push: mockPush }),
-  useFocusEffect: () => undefined,
-}));
+jest.mock("expo-router", () => {
+  const { Text } = require("react-native");
+  return {
+    Redirect: ({ href }: { href: string }) => <Text>{href}</Text>,
+    useIsFocused: () => true,
+    usePathname: () => "/nav",
+    useRouter: () => ({ push: mockPush, dismissTo: mockDismissTo }),
+    useFocusEffect: () => undefined,
+  };
+});
 jest.mock("./useRefreshDashboardOnFocus", () => ({
   useRefreshDashboardOnFocus: () => undefined,
 }));
@@ -153,6 +160,7 @@ beforeEach(async () => {
   mockConsentUpdate.mockReset();
   mockShowRefreshNotice.mockReset();
   mockPush.mockReset();
+  mockDismissTo.mockReset();
   mockCache = new ClientReadCache(createMemoryCacheStorage());
   mockCache.setScope(createCacheScope("https://home.test", "new-login"));
   fixture = await createMobileLocalFixture(mockCache);
@@ -168,6 +176,21 @@ afterEach(async () => {
   mockCache.dispose();
   jest.restoreAllMocks();
 });
+
+function withQueryClient(child: React.ReactElement) {
+  return <QueryClientProvider client={client}>{child}</QueryClientProvider>;
+}
+
+async function finishWelcome(rerender: ReturnType<typeof render>["rerender"]) {
+  // The integration fixture follows the real route handoff without a native stack.
+  await rerender(withQueryClient(<WelcomeScreen />));
+  await fireEvent.press(
+    screen.getByRole("tab", { name: "Where did your study time go?" }),
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  expect(mockDismissTo).toHaveBeenLastCalledWith("/(tabs)/nav");
+  await rerender(withQueryClient(<NavScreen />));
+}
 
 it("keeps restored Home books when startup validation returns a different sample", async () => {
   const payload = (id: string, title: string) => ({
@@ -346,11 +369,9 @@ it.each([false, true])(
       throw new Error(`Unexpected Home request: ${path}`);
     });
     try {
-      render(
-        <QueryClientProvider client={client}>
-          <NavScreen />
-        </QueryClientProvider>,
-      );
+      const { rerender } = render(withQueryClient(<NavScreen />));
+      await screen.findByText("/welcome");
+      await finishWelcome(rerender);
       await fireEvent.press(
         await screen.findByRole("button", { name: "Skip to podcasts" }),
       );
@@ -409,9 +430,9 @@ it("waits for source coverage before offering actions to an account with no Cont
       await screen.findByLabelText("Loading source collections"),
     ).toBeVisible();
     expect(screen.queryByText(/5-minute session/)).toBeNull();
-    expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
+    expect(screen.queryByText("/welcome")).toBeNull();
     act(() => release(emptySummary()));
-    expect(await screen.findByTestId("mobile-home-setup")).toBeVisible();
+    expect(await screen.findByText("/welcome")).toBeVisible();
     expect(screen.queryByTestId("mobile-home-settings")).toBeNull();
   } finally {
     release(emptySummary());
@@ -538,12 +559,10 @@ it("replays all three steps after skipping setup without changing AI permissions
         : { items: [] },
     ),
   );
-  render(
-    <QueryClientProvider client={client}>
-      <NavScreen />
-    </QueryClientProvider>,
-  );
+  const { rerender } = render(withQueryClient(<NavScreen />));
 
+  await screen.findByText("/welcome");
+  await finishWelcome(rerender);
   await fireEvent.press(
     await screen.findByRole("button", { name: "Skip to podcasts" }),
   );
@@ -560,7 +579,16 @@ it("replays all three steps after skipping setup without changing AI permissions
     screen.queryByRole("button", { name: /find podcasts|open library/i }),
   ).toBeNull();
 
-  await fireEvent.press(screen.getByRole("button", { name: "Restart setup" }));
+  expect(screen.UNSAFE_getAllByType(Image)).toHaveLength(4);
+  const openGuide = async () => {
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Show setup guide" }),
+    );
+    expect(mockPush).toHaveBeenLastCalledWith("/welcome");
+    await finishWelcome(rerender);
+  };
+
+  await openGuide();
   expect(
     screen.getByRole("progressbar", { value: { now: 1, max: 3 } }),
   ).toBeVisible();
@@ -579,7 +607,7 @@ it("replays all three steps after skipping setup without changing AI permissions
   ).toBeVisible();
   expect(mockConsentUpdate).not.toHaveBeenCalled();
 
-  await fireEvent.press(screen.getByRole("button", { name: "Restart setup" }));
+  await openGuide();
   await fireEvent.press(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByRole("header", { name: "Start learning" })).toBeVisible();
 });
@@ -642,7 +670,7 @@ it("settles a held Home Retry quietly when the account withdraws", async () => {
     mockCache.setScope(createCacheScope("https://home.test", "next-account"));
     pending.forEach(({ path, resolve }) => resolve(reply(path)));
   });
-  await screen.findByTestId("mobile-home-setup");
+  await screen.findByText("/welcome");
   await waitFor(() => expect(client.isFetching()).toBe(0));
   expect(mockShowRefreshNotice).not.toHaveBeenCalled();
 });
@@ -753,7 +781,7 @@ it.each([false, true])(
           ).toBe(0);
         });
         expect(screen.getByText("Shelf book")).toBeVisible();
-        expect(screen.queryByTestId("mobile-home-setup")).toBeNull();
+        expect(screen.queryByText("/welcome")).toBeNull();
       } else {
         expect(await screen.findByText("Continue book")).toBeVisible();
         expect(screen.queryByText(/5-minute session/)).toBeNull();

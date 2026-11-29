@@ -289,7 +289,7 @@ it("keeps the busy form and passed check through automatic sign-in and the Home 
   expectPendingHandoff();
   await act(async () => finishSignIn());
   expect(replace).toHaveBeenCalledWith(mobileRoutes.tabHome());
-  expect(mobileStorage.getItem(setupKey)).toBe("book");
+  expect(mobileStorage.getItem(setupKey)).toBe("intro");
   expectPendingHandoff();
 
   replace.mockRestore();

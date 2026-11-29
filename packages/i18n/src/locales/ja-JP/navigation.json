@@ -19,6 +19,20 @@
     "learnerFallback": "学習者"
   },
   "dashboard": {
+    "tour": {
+      "library": "同じ物語を、読む。聞く。",
+      "reading": "フレーズの意味を、その文の中で。",
+      "listening": "章の最初からではなく、その一文だけ。",
+      "progress": "少しずつ続けた足跡が見える。",
+      "books": "本",
+      "podcasts": "ポッドキャストライブラリ",
+      "reader": "リーダー",
+      "lookup": "フレーズ検索",
+      "listen": "聴く",
+      "intensive": "精聴",
+      "studyTime": "学習時間",
+      "ranking": "再生時間ランキング"
+    },
     "setup": {
       "title": "セットアップガイド",
       "progress": "2 ステップ中 {{completed}} ステップ完了",
@@ -106,7 +120,6 @@
       "openVisualReading": "コミックを開く",
       "browse": "表示",
       "startSetup": "設定を始める",
-      "restartSetup": "セットアップをやり直す",
       "startReading": "リーディングを始める",
       "startPodcast": "Podcast を始める",
       "startAudiobook": "オーディオブックを始める",

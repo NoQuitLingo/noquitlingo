@@ -3,8 +3,9 @@ import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
 import { useCacheAdmission } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileMMKV, mobileStorage } from "../../lib/mmkvStorage";
+import { mobileRoutes } from "../../navigation/routes";
 
-export type HomeSetupStep = "book" | "podcasts" | "ai-consent";
+export type HomeSetupStep = "intro" | "book" | "podcasts" | "ai-consent";
 type SavedSetup = HomeSetupStep | "podcasts-with-book" | "complete";
 const REVISIT_PREFIX = "revisit:";
 
@@ -13,7 +14,7 @@ const setupKey = (scope: string) => `lumoralingo:home-setup:v1:${scope}`;
 /** Call after automatic sign-in has resolved the registered account's owner. */
 export function startHomeSetup(scope: string) {
   const key = setupKey(scope);
-  if (!mobileStorage.getItem(key)) mobileStorage.setItem(key, "book");
+  if (!mobileStorage.getItem(key)) mobileStorage.setItem(key, "intro");
 }
 
 function useSavedHomeSetup(scope: string | null) {
@@ -45,14 +46,21 @@ function savedSetupStep(saved: string | null): HomeSetupStep | null {
   const progress = readSetupProgress(saved);
   if (progress === "podcasts" || progress === "podcasts-with-book")
     return "podcasts";
-  return progress === "book" || progress === "ai-consent" ? progress : null;
+  return progress === "intro" ||
+    progress === "book" ||
+    progress === "ai-consent"
+    ? progress
+    : null;
 }
 
 export function useIsHomeSetupVisible() {
   const pathname = usePathname();
   const { scope } = useCacheAdmission(getMobileClientCache());
   const saved = useSavedHomeSetup(scope);
-  return pathname === "/nav" && savedSetupStep(saved) !== null;
+  return (
+    pathname === mobileRoutes.welcome() ||
+    (pathname === "/nav" && savedSetupStep(saved) !== null)
+  );
 }
 
 export function useHomeSetup({
@@ -91,7 +99,7 @@ export function useHomeSetup({
   }, [key, scope]);
   const startForEmptyHome = !!scope && saved === null && isEmpty;
   const bookAdded = readSetupProgress(saved) === "podcasts-with-book";
-  const step = savedSetupStep(saved) ?? (startForEmptyHome ? "book" : null);
+  const step = savedSetupStep(saved) ?? (startForEmptyHome ? "intro" : null);
   const isRevisiting = saved?.startsWith(REVISIT_PREFIX) ?? false;
 
   useLayoutEffect(() => {

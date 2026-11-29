@@ -587,6 +587,10 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   <Stack.Screen name="review/podcast-clips" />
                   <Stack.Screen name="review/podcast/[itemId]" />
                   <Stack.Screen name="nav" />
+                  <Stack.Screen
+                    name="welcome"
+                    options={{ animation: "none" }}
+                  />
                   <Stack.Screen name="(tabs)" dangerouslySingular />
                   <Stack.Screen name="reading" />
                   {/* Keep the cover destination still while the full player lands. */}

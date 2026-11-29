@@ -19,6 +19,20 @@
     "learnerFallback": "Người học"
   },
   "dashboard": {
+    "tour": {
+      "library": "Một câu chuyện, hai cách bắt đầu.",
+      "reading": "Hiểu cụm từ ngay trong câu.",
+      "listening": "Nghe lại một câu, không phải cả chương.",
+      "progress": "Nhìn lại thói quen học tập.",
+      "books": "Sách",
+      "podcasts": "Thư viện podcast",
+      "reader": "Trình đọc",
+      "lookup": "Tra cụm từ",
+      "listen": "Nghe",
+      "intensive": "Nghe chuyên sâu",
+      "studyTime": "Thời gian học",
+      "ranking": "Xếp hạng podcast"
+    },
     "setup": {
       "title": "Hướng dẫn thiết lập",
       "progress": "Đã hoàn thành {{completed}} trong 2 bước",
@@ -106,7 +120,6 @@
       "openVisualReading": "Mở Truyện tranh",
       "browse": "Duyệt",
       "startSetup": "Bắt đầu thiết lập",
-      "restartSetup": "Bắt đầu thiết lập lại",
       "startReading": "Bắt đầu Đọc",
       "startPodcast": "Bắt đầu Podcast",
       "startAudiobook": "Bắt đầu Sách nói",

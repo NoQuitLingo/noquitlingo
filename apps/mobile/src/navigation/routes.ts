@@ -41,6 +41,7 @@ export const mobileRoutes = Object.freeze({
     withQuery("/auth/login", { mode: "reauthenticate", returnTo }),
   authRegister: () => "/auth/register",
   nav: () => "/nav",
+  welcome: () => "/welcome" as const,
   podcastEpisodeReview: (
     episode: number,
     query?: Record<string, RouteQueryValue>,
@@ -158,6 +159,7 @@ export const shouldHideGlobalPlayerBar = (
   pathname: string,
   reviewWorkspace?: string | string[],
 ) =>
+  pathname === mobileRoutes.welcome() ||
   (pathname.startsWith("/reading/") && reviewWorkspace === "1") ||
   pathname === "/review/podcast-clips" ||
   pathname.includes("/podcast/player") ||

@@ -27,7 +27,7 @@ import { PullProgressAffordance } from "../../../components/PullProgressAffordan
 import { useHomeLookupPull } from "../useHomeLookupPull";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
-import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
+import { Redirect, useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { authFetch, authService } from "@lumoralingo/api";
 import {
@@ -68,7 +68,7 @@ import { createThemedStyles } from "../../../theme/mobileTheme";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
 import { AiConsentScreen } from "../../ai-consent/AiConsentScreen";
 import { useAiConsent } from "../../ai-consent/useAiConsent";
-import { HomeEmptyOrbit } from "../components/HomeEmptyOrbit";
+import { HomeEmptyShowcase } from "../components/HomeEmptyShowcase";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
 import { useHomeSetup } from "../useHomeSetup";
 import {
@@ -113,7 +113,8 @@ const COLLECTION_HUB_PATHS: Record<CollectionId, string> = {
 };
 
 const HOME_SCROLL_BOTTOM_PADDING = 120;
-const EMPTY_HOME_CHROME_HEIGHT = 8 + 44 + 8 + 48; // Top padding, heading, gap, and Restart.
+// Top padding, heading, gap, and setup action.
+const EMPTY_HOME_CHROME_HEIGHT = 8 + 44 + 8 + 48;
 
 const navScreenStyles = createThemedStyles(({ colors }) => ({
   body: { flex: 1 },
@@ -580,14 +581,12 @@ const NavDashboard = memo(function NavDashboard({
     step: setupStep,
     bookAdded,
     save: saveSetup,
-    restart: restartSetup,
-    canRestart,
     isRevisiting,
   } = useHomeSetup({
     scope,
     isEmpty: isNoHistoryAndAllSourcesEmpty,
   });
-  const aiConsent = useAiConsent(Boolean(setupStep));
+  const aiConsent = useAiConsent(Boolean(setupStep && setupStep !== "intro"));
   const offerConsent = !aiConsent.data || aiConsent.data.choices.length > 0;
   const markSetupBookReady = useCallback(
     () => saveSetup("podcasts-with-book"),
@@ -680,7 +679,8 @@ const NavDashboard = memo(function NavDashboard({
   );
 
   const hasContinue = continueItems.length > 0;
-  const showStartLearning =
+  const showEmptyHome =
+    !!scope &&
     hasSourceData &&
     continueQuery.coverage === "complete" &&
     !hasContinue &&
@@ -736,6 +736,8 @@ const NavDashboard = memo(function NavDashboard({
     </>
   ) : null;
 
+  if (setupStep === "intro") return <Redirect href={mobileRoutes.welcome()} />;
+
   if (setupStep === "ai-consent") {
     return <AiConsentScreen consent={aiConsent} finish={finishSetup} />;
   }
@@ -773,7 +775,7 @@ const NavDashboard = memo(function NavDashboard({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
               styles.scrollContent,
-              showStartLearning && styles.fillEmpty,
+              showEmptyHome && styles.fillEmpty,
             ]}
           >
             {dashboardStatus}
@@ -796,7 +798,7 @@ const NavDashboard = memo(function NavDashboard({
 
             {!loading && !error ? (
               <>
-                <View style={showStartLearning ? styles.fillEmpty : undefined}>
+                <View style={showEmptyHome ? styles.fillEmpty : undefined}>
                   {continueError ? (
                     <HomeReadRecovery
                       message={t(
@@ -827,12 +829,12 @@ const NavDashboard = memo(function NavDashboard({
                       />
                     </View>
                   ) : !hasContinue ? (
-                    showStartLearning ? (
+                    showEmptyHome ? (
                       <>
                         {firstHeading(
                           t("navigation:dashboard.home.allEmptyTitle"),
                         )}
-                        <HomeEmptyOrbit
+                        <HomeEmptyShowcase
                           availableWidth={viewportWidth - 40}
                           availableHeight={
                             viewportHeight -
@@ -840,7 +842,9 @@ const NavDashboard = memo(function NavDashboard({
                             EMPTY_HOME_CHROME_HEIGHT
                           }
                           active={isNavScreenFocused && isAppFocused}
-                          onRestartSetup={canRestart ? restartSetup : undefined}
+                          onOpenGuide={() =>
+                            router.push(mobileRoutes.welcome())
+                          }
                         />
                       </>
                     ) : null

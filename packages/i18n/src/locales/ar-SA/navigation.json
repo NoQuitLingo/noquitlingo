@@ -19,6 +19,20 @@
     "learnerFallback": "متعلّم"
   },
   "dashboard": {
+    "tour": {
+      "library": "قصة واحدة، وطريقتان للبدء.",
+      "reading": "افهم التعبير في سياق الجملة.",
+      "listening": "أعِد تشغيل الجملة، لا الفصل بأكمله.",
+      "progress": "شاهد كيف تتكوّن عادتك.",
+      "books": "الكتب",
+      "podcasts": "مكتبة البودكاست",
+      "reader": "القارئ",
+      "lookup": "معاني التعابير",
+      "listen": "استماع",
+      "intensive": "الاستماع المكثّف",
+      "studyTime": "وقت الدراسة",
+      "ranking": "ترتيب الاستماع"
+    },
     "setup": {
       "title": "دليل الإعداد",
       "progress": "اكتملت {{completed}} من خطوتين",
@@ -106,7 +120,6 @@
       "openVisualReading": "فتح القصص المصورة",
       "browse": "تصفّح",
       "startSetup": "بدء الإعداد",
-      "restartSetup": "بدء الإعداد من جديد",
       "startReading": "بدء القراءة",
       "startPodcast": "بدء البودكاست",
       "startAudiobook": "بدء الكتاب الصوتي",

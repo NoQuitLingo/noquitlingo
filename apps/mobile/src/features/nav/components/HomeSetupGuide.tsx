@@ -130,7 +130,7 @@ const styles = createThemedStyles(({ colors }) => ({
 }));
 
 type Props = {
-  step: Exclude<HomeSetupStep, "ai-consent">;
+  step: Extract<HomeSetupStep, "book" | "podcasts">;
   totalSteps: 2 | 3;
   active: boolean;
   bookAdded: boolean;
