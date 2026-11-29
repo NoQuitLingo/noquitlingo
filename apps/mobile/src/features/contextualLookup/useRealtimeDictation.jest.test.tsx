@@ -148,9 +148,7 @@ it("can retry after a connection failure without asking for the microphone again
   expect(mockRequestPermission).toHaveBeenCalledTimes(1);
   expect(mockClient.connect).toHaveBeenCalledWith("dictation");
   expect(mockStream.start).not.toHaveBeenCalled();
-  expect(result.current.error).toBe(
-    "Voice input is temporarily unavailable. Try again.",
-  );
+  expect(result.current.error).toBe("Voice input failed. Try again.");
   expect(result.current.canStart).toBe(true);
   expect(onChange).not.toHaveBeenCalled();
 

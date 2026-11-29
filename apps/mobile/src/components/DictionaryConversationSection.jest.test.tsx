@@ -149,7 +149,7 @@ describe("DictionaryConversationComposer dictation", () => {
       "Keep this question",
     );
     mockDictation.phase = "error";
-    mockDictation.error = "Voice input is temporarily unavailable. Try again.";
+    mockDictation.error = "Voice input failed. Try again.";
     screen.rerender(
       <DictionaryConversationComposer
         {...props}

@@ -82,7 +82,7 @@ export function useRealtimeDictationViewModel({
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
-  const { formatMessage } = useI18n();
+  const { formatMessage, t } = useI18n();
   const [available, setAvailable] = useState(false);
   const [phase, setPhase] = useState<RealtimeDictationPhase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -101,11 +101,21 @@ export function useRealtimeDictationViewModel({
   const errorMessage = useCallback(
     (failure: unknown) => {
       const code = readErrorCode(failure);
-      return code === "ai.consent.required" || isUsageErrorCode(code)
-        ? formatMessage(getActionFailureFeedback(failure).messageDescriptor)
-        : toDictationErrorMessage(code);
+      if (code === "ai.consent.required" || isUsageErrorCode(code)) {
+        return formatMessage(
+          getActionFailureFeedback(failure).messageDescriptor,
+        );
+      }
+      if (code === "permission_denied" || code === "NotAllowedError") {
+        return "Microphone permission is required for voice input.";
+      }
+      if (code === "unauthorized") return "Sign in again to use voice input.";
+      if (code === "session_limit_reached") {
+        return "Voice input reached its time limit. You can edit the text or try again.";
+      }
+      return t("dictionary:conversation.voiceError");
     },
-    [formatMessage],
+    [formatMessage, t],
   );
 
   const stopCapture = useCallback(
@@ -355,15 +365,4 @@ function readErrorCode(error: unknown): string {
   if (typeof candidate?.code === "string") return candidate.code;
   if (typeof candidate?.name === "string") return candidate.name;
   return "provider_unavailable";
-}
-
-function toDictationErrorMessage(code: string): string {
-  if (code === "permission_denied" || code === "NotAllowedError") {
-    return "Microphone permission is required for voice input.";
-  }
-  if (code === "unauthorized") return "Sign in again to use voice input.";
-  if (code === "session_limit_reached") {
-    return "Voice input reached its time limit. You can edit the text or try again.";
-  }
-  return "Voice input is temporarily unavailable. Try again.";
 }
