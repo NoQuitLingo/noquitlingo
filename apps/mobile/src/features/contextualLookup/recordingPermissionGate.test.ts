@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { RecordingPermissionGate } from "./recordingPermissionGate";
+import {
+  RecordingPermissionGate,
+  type RecordingPermissionResult,
+} from "./recordingPermissionGate";
+
+const granted = { granted: true, canAskAgain: true, status: "granted" };
+const undetermined = {
+  granted: false,
+  canAskAgain: true,
+  status: "undetermined",
+};
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
@@ -15,7 +25,7 @@ describe("RecordingPermissionGate", () => {
     const requestPermission = vi.fn();
     const gate = new RecordingPermissionGate({
       getAppState: () => "active",
-      getPermission: async () => ({ granted: true, status: "granted" }),
+      getPermission: async () => granted,
       requestPermission,
       waitForActive: vi.fn(),
     });
@@ -26,13 +36,50 @@ describe("RecordingPermissionGate", () => {
     expect(gate.shouldCancelForAppState("background")).toBe(true);
   });
 
+  it("requests microphone access again after a one-time grant expires", async () => {
+    const requestPermission = vi.fn(async () => granted);
+    const gate = new RecordingPermissionGate({
+      getAppState: () => "active",
+      getPermission: async () => ({
+        granted: false,
+        canAskAgain: true,
+        status: "denied",
+      }),
+      requestPermission,
+      waitForActive: vi.fn(),
+    });
+
+    await gate.prepare();
+
+    expect(requestPermission).toHaveBeenCalledOnce();
+  });
+
+  it("does not ask again when the OS blocks the permission prompt", async () => {
+    const requestPermission = vi.fn();
+    const gate = new RecordingPermissionGate({
+      getAppState: () => "active",
+      getPermission: async () => ({
+        granted: false,
+        canAskAgain: false,
+        status: "denied",
+      }),
+      requestPermission,
+      waitForActive: vi.fn(),
+    });
+
+    await expect(gate.prepare()).rejects.toMatchObject({
+      code: "permission_denied",
+    });
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
   it("ignores the Android permission activity until the app is active again", async () => {
     let appState = "background";
-    const permission = deferred<{ granted: boolean; status: string }>();
+    const permission = deferred<RecordingPermissionResult>();
     const active = deferred<void>();
     const gate = new RecordingPermissionGate({
       getAppState: () => appState,
-      getPermission: async () => ({ granted: false, status: "undetermined" }),
+      getPermission: async () => undetermined,
       requestPermission: () => permission.promise,
       waitForActive: () => active.promise,
     });
@@ -41,7 +88,7 @@ describe("RecordingPermissionGate", () => {
     await vi.waitFor(() => {
       expect(gate.shouldCancelForAppState("background")).toBe(false);
     });
-    permission.resolve({ granted: true, status: "granted" });
+    permission.resolve(granted);
     await Promise.resolve();
     expect(gate.shouldCancelForAppState("background")).toBe(false);
 
@@ -53,7 +100,7 @@ describe("RecordingPermissionGate", () => {
   });
 
   it("does not prompt when the live request is retired during the OS permission check", async () => {
-    const existing = deferred<{ granted: boolean; status: string }>();
+    const existing = deferred<RecordingPermissionResult>();
     const requestPermission = vi.fn();
     const gate = new RecordingPermissionGate({
       getAppState: () => "active",
@@ -65,7 +112,7 @@ describe("RecordingPermissionGate", () => {
     let active = true;
     const preparing = gate.prepare(() => active);
     active = false;
-    existing.resolve({ granted: false, status: "undetermined" });
+    existing.resolve(undetermined);
 
     await expect(preparing).rejects.toMatchObject({ code: "cancelled" });
     expect(requestPermission).not.toHaveBeenCalled();
@@ -74,8 +121,12 @@ describe("RecordingPermissionGate", () => {
   it("returns a stable permission error after denial", async () => {
     const gate = new RecordingPermissionGate({
       getAppState: () => "active",
-      getPermission: async () => ({ granted: false, status: "undetermined" }),
-      requestPermission: async () => ({ granted: false, status: "denied" }),
+      getPermission: async () => undetermined,
+      requestPermission: async () => ({
+        granted: false,
+        canAskAgain: true,
+        status: "denied",
+      }),
       waitForActive: vi.fn(),
     });
 

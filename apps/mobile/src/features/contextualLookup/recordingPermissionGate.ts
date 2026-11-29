@@ -1,5 +1,6 @@
 export interface RecordingPermissionResult {
   granted: boolean;
+  canAskAgain: boolean;
   status?: string;
 }
 
@@ -58,8 +59,8 @@ export class RecordingPermissionGate {
       });
     }
     if (existing.granted) return;
-    // Do not repeatedly show the OS request after an explicit denial.
-    if (existing.status === "denied") throw denied();
+    // An expired Android one-time grant is denied but can still be requested.
+    if (!existing.canAskAgain) throw denied();
 
     this.systemPromptInFlight = true;
     const requestedAt = Date.now();

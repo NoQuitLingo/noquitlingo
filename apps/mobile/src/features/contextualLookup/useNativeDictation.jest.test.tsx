@@ -10,7 +10,7 @@ const mockEmit = (event: string, payload: unknown = null) => {
     listener(payload),
   );
 };
-const mockPermission = { granted: true, status: "granted" };
+const mockPermission = { granted: true, canAskAgain: true, status: "granted" };
 const mockRecognizer = {
   isRecognitionAvailable: jest.fn(() => true),
   getPermissionsAsync: jest.fn(async () => mockPermission),
@@ -160,6 +160,7 @@ it("completes the bounded final draft only after Stop receives its terminal resu
 it("reveals iPhone dictation on opt-in, asks only on live use, and stops on revocation", async () => {
   mockRecognizer.getPermissionsAsync.mockResolvedValue({
     granted: false,
+    canAskAgain: true,
     status: "undetermined",
   });
   const { result, rerender } = setup("", 1_000, false);
@@ -181,7 +182,7 @@ it("reveals iPhone dictation on opt-in, asks only on live use, and stops on revo
 });
 
 it("does not start capture or reprompt when system access was denied", async () => {
-  const denied = { granted: false, status: "denied" };
+  const denied = { granted: false, canAskAgain: false, status: "denied" };
   mockRecognizer.getPermissionsAsync.mockResolvedValue(denied);
   const { result } = setup();
   await act(() => result.current.start());
@@ -208,6 +209,7 @@ it("keeps a cancelled permission request from starting after the next lookup ope
   let grant!: (permission: typeof mockPermission) => void;
   mockRecognizer.getPermissionsAsync.mockResolvedValue({
     granted: false,
+    canAskAgain: true,
     status: "undetermined",
   });
   mockRecognizer.requestPermissionsAsync.mockReturnValue(
@@ -288,6 +290,7 @@ it("keeps listening through a delayed inactive event after granting permission",
   let grant!: (permission: typeof mockPermission) => void;
   mockRecognizer.getPermissionsAsync.mockResolvedValue({
     granted: false,
+    canAskAgain: true,
     status: "undetermined",
   });
   mockRecognizer.requestPermissionsAsync.mockReturnValue(

@@ -5,7 +5,7 @@ import type { RealtimeCaptionClientCallbacks } from "@lumoralingo/shared";
 import { useRealtimeDictation } from "./useRealtimeDictation";
 
 const mockLoadCapability = jest.fn();
-const mockPermission = { granted: true, status: "granted" };
+const mockPermission = { granted: true, canAskAgain: true, status: "granted" };
 const mockGetPermission = jest.fn(async () => mockPermission);
 const mockRequestPermission = jest.fn(async () => mockPermission);
 const mockStream = {
@@ -108,10 +108,12 @@ afterEach(() => jest.restoreAllMocks());
 it("requires app opt-in and device access before connecting or recording", async () => {
   mockGetPermission.mockResolvedValueOnce({
     granted: false,
+    canAskAgain: true,
     status: "undetermined",
   });
   mockRequestPermission.mockResolvedValueOnce({
     granted: false,
+    canAskAgain: true,
     status: "denied",
   });
   const { result, rerender } = setup(false);
@@ -135,6 +137,7 @@ it("requires app opt-in and device access before connecting or recording", async
 it("can retry after a connection failure without asking for the microphone again", async () => {
   mockGetPermission.mockResolvedValueOnce({
     granted: false,
+    canAskAgain: true,
     status: "undetermined",
   });
   mockClient.connect.mockRejectedValueOnce({ code: "provider_unavailable" });
@@ -173,7 +176,11 @@ it("does not prompt for a lookup that changed while checking OS permission", asy
 
   rerender({ allowed: true, sessionKey: "another-lookup" });
   await act(async () => {
-    resolvePermission({ granted: false, status: "undetermined" });
+    resolvePermission({
+      granted: false,
+      canAskAgain: true,
+      status: "undetermined",
+    });
     await started;
   });
   expect(mockRequestPermission).not.toHaveBeenCalled();
