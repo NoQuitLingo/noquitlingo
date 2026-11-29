@@ -393,6 +393,7 @@ const styles = createThemedStyles(() => ({
   // Distribute only the space left over after the three fixed-size touch targets.
   fittedTransport: {
     maxWidth: 312,
+    alignSelf: "center",
     columnGap: 0,
     justifyContent: "space-around",
   },
