@@ -21,6 +21,7 @@ from cryptography.hazmat.primitives.asymmetric.ec import (
 )
 
 from app.config import settings
+from app.core.outbound_tls import verified_public_tls_context
 from app.models.auth.auth_schemas import SocialChannel, SocialProvider
 from app.services.core.observability import ApplicationError
 
@@ -240,7 +241,9 @@ _key_sets: dict[str, tuple[float, list[dict]]] = {}
 
 
 def _http() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=5.0, trust_env=False)
+    return httpx.AsyncClient(
+        timeout=5.0, trust_env=False, verify=verified_public_tls_context()
+    )
 
 
 async def _signing_key(client: httpx.AsyncClient, url: str, encoded: str):

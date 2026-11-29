@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
+import httpx
 import pytest
 
 
@@ -157,33 +159,19 @@ async def test_managed_dictionary_service_reuses_existing_process(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_managed_dictionary_service_uses_readyz_probe(monkeypatch):
+async def test_managed_dictionary_service_uses_readyz_probe(monkeypatch, tmp_path):
+    from app.core.outbound_tls import verified_env_tls_context
     from app.services.dictionary.managed_service import (
         ManagedDictionaryServiceController,
     )
 
-    requested_urls: list[str] = []
-
-    class _Response:
-        status_code = 200
-
-    class _Client:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-        async def get(self, url):
-            requested_urls.append(url)
-            return _Response()
-
-    monkeypatch.setattr(
-        "app.services.dictionary.managed_service.httpx.AsyncClient", _Client
-    )
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.setenv("SSL_CERT_DIR", str(tmp_path))
+    context = verified_env_tls_context()
+    get = AsyncMock(return_value=httpx.Response(200))
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    factory = Mock(wraps=httpx.AsyncClient)
+    monkeypatch.setattr(httpx, "AsyncClient", factory)
 
     controller = ManagedDictionaryServiceController(
         base_url="http://127.0.0.1:8011",
@@ -191,7 +179,8 @@ async def test_managed_dictionary_service_uses_readyz_probe(monkeypatch):
     )
 
     assert await controller._probe_ready() is True
-    assert requested_urls == ["http://127.0.0.1:8011/readyz"]
+    get.assert_awaited_once_with("http://127.0.0.1:8011/readyz")
+    factory.assert_called_once_with(timeout=1.0, verify=context, trust_env=True)
 
 
 @pytest.mark.asyncio

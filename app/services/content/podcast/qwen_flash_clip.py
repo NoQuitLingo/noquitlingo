@@ -10,6 +10,7 @@ import wave
 import httpx
 
 from app.config import Settings
+from app.core.outbound_tls import verified_env_tls_context
 from app.services.voice.shared.errors import (
     ProviderAuthError,
     ProviderProtocolError,
@@ -54,6 +55,8 @@ def _client(proxy: str | None) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         timeout=httpx.Timeout(20, connect=5),
         proxy=proxy,
+        verify=verified_env_tls_context(),
+        trust_env=True,
         follow_redirects=False,
     )
 
@@ -104,7 +107,7 @@ async def transcribe_qwen_flash_clip(route: QwenFlashClipRoute, pcm: bytes) -> s
     payload = _payload(pcm)
     try:
         client = _client(route.proxy)
-    except (ValueError, ImportError):
+    except (ValueError, ImportError, OSError):
         raise ProviderUnavailableError() from None
     try:
         async with client:

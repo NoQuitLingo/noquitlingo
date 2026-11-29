@@ -1,6 +1,12 @@
 import ssl
+from unittest.mock import Mock
 
-from app.services.content.podcast import podcast_http_client
+import httpx
+import pytest
+
+from app.core import outbound_tls
+from app.services.content.podcast import podcast_http_client, qwen_flash_clip
+from app.services.voice.shared.errors import ProviderUnavailableError
 
 
 def test_podcast_http_client_reuses_default_ssl_context(monkeypatch):
@@ -14,10 +20,10 @@ def test_podcast_http_client_reuses_default_ssl_context(monkeypatch):
         assert trust_env is False
         return context
 
-    podcast_http_client._default_podcast_ssl_context.cache_clear()
+    outbound_tls.verified_public_tls_context.cache_clear()
     monkeypatch.setattr(podcast_http_client.settings, "OUTBOUND_SSL_VERIFY", True)
     monkeypatch.setattr(
-        podcast_http_client.httpx,
+        outbound_tls.httpx,
         "create_ssl_context",
         fake_create_ssl_context,
     )
@@ -25,8 +31,44 @@ def test_podcast_http_client_reuses_default_ssl_context(monkeypatch):
         first = podcast_http_client.get_podcast_ssl_verify()
         second = podcast_http_client.get_podcast_ssl_verify()
     finally:
-        podcast_http_client._default_podcast_ssl_context.cache_clear()
+        outbound_tls.verified_public_tls_context.cache_clear()
 
     assert first is context
     assert second is context
     assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_clip_client_reuses_env_trust_but_not_request_state(
+    monkeypatch, tmp_path
+):
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.setenv("SSL_CERT_DIR", str(tmp_path))
+    context = outbound_tls.verified_env_tls_context()
+    factory = Mock(wraps=httpx.AsyncClient)
+    monkeypatch.setattr(httpx, "AsyncClient", factory)
+
+    proxy = "http://proxy.example:8080"
+    async with (
+        qwen_flash_clip._client(None) as first,
+        qwen_flash_clip._client(proxy) as second,
+    ):
+        first.cookies.set("session", "first")
+        assert "session" not in second.cookies
+
+    for call, expected_proxy in zip(factory.call_args_list, [None, proxy], strict=True):
+        assert call.kwargs["verify"] is context
+        assert call.kwargs["trust_env"] is True
+        assert call.kwargs["proxy"] == expected_proxy
+        assert call.kwargs["follow_redirects"] is False
+        assert call.kwargs["timeout"] == httpx.Timeout(20, connect=5)
+
+
+@pytest.mark.asyncio
+async def test_clip_fails_closed_on_missing_ca_bundle(monkeypatch, tmp_path):
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "missing.pem"))
+    route = qwen_flash_clip.QwenFlashClipRoute(
+        "https://fixture.invalid/", "fixture", None
+    )
+    with pytest.raises(ProviderUnavailableError):
+        await qwen_flash_clip.transcribe_qwen_flash_clip(route, b"\x00\x00")
