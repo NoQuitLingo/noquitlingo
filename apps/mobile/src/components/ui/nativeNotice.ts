@@ -7,6 +7,8 @@ export interface NativeNoticeOptions {
   message: NativeNoticeText;
   title?: NativeNoticeText;
   showIcon?: boolean;
+  /** Use only for concise notices that should not wrap. */
+  singleLine?: boolean;
   showCloseButton?: boolean;
   tone?: NativeNoticeTone;
   durationMs?: number;

@@ -262,8 +262,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
     selecting adds the episode, selecting again removes it. Keep chooser rows
     flat like Favorites, with a subtle bottom divider and no card/selection
     outline. All entry points apply the returned playlist immediately so checks,
-    counts, and artwork follow confirmed membership. Saving temporarily disables
-    selection and shows a spinner only in the changed row's trailing status;
+    counts, and artwork follow confirmed membership. Clear the new playlist name
+    only after Create and Add succeeds; preserve the draft on failure. Saving
+    temporarily disables selection and shows a spinner only in the changed row's trailing status;
     never dim the rows, text, or covers for a membership update.
     The Podcast hub owns one cover projection for its chooser and playlist tab,
     so mounting/sliding to the tab reuses loaded artwork. Revalidate playlists

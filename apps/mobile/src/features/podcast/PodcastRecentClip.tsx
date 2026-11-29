@@ -233,6 +233,8 @@ function PermittedPodcastRecentClip({
     reportedMissingSensor.current = true;
     showNativeNotice({
       message: describeMessage("player:recentTranscription.shakeUnavailable"),
+      showIcon: false,
+      singleLine: true,
       dedupeKey: "podcast-clip-shake-unavailable",
     });
   });

@@ -1272,7 +1272,7 @@ function PodcastHomeContent() {
   };
 
   const handleCreatePlaylistFromModal = async (name: string) => {
-    if (playlistSaving || playlistTargetEpisodeId == null) return;
+    if (playlistSaving || playlistTargetEpisodeId == null) return false;
     const isCurrentRuntime = authService.captureRuntimeGuard();
     try {
       setPlaylistSaving(true);
@@ -1280,11 +1280,12 @@ function PodcastHomeContent() {
         name,
         playlistTargetEpisodeId,
       );
-      if (!isCurrentRuntime()) return;
+      if (!isCurrentRuntime()) return false;
       applyPlaylistUpdate(playlist);
       setPlaylistFeedback(null);
+      return true;
     } catch (error) {
-      if (!isCurrentRuntime()) return;
+      if (!isCurrentRuntime()) return false;
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
           error,
@@ -1299,6 +1300,7 @@ function PodcastHomeContent() {
           { operation: "podcast.playlist.create_with_episode" },
         ).message,
       );
+      return false;
     } finally {
       setPlaylistSaving(false);
     }

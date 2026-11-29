@@ -79,6 +79,7 @@ export function NativeNoticeCard({
         </View>
       ) : null}
       <Text
+        numberOfLines={notice.singleLine ? 1 : undefined}
         style={[
           themedStyles.message,
           isCompact || notice.action ? themedStyles.inverseMessage : null,

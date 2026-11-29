@@ -35,7 +35,7 @@ jest.mock("@lumoralingo/store", () => ({
 import { withTiming } from "react-native-reanimated";
 import { authService } from "@lumoralingo/api";
 import { mobileRoutes } from "../../navigation/routes";
-import { NativeNoticeHost } from "./NativeNoticeHost";
+import { NativeNoticeCard, NativeNoticeHost } from "./NativeNoticeHost";
 import { ReauthenticationNoticeHost } from "../../features/auth/reauthentication-notice-host";
 import {
   resetNativeNoticesForTests,
@@ -326,6 +326,18 @@ describe("NativeNoticeHost", () => {
       expect(screen.queryByText("Added to playlist")).toBeNull();
     },
   );
+
+  it("limits the full notice text to one line only on request", () => {
+    const notice = { title: "Download", message: "Please wait" };
+    const view = render(<NativeNoticeCard notice={notice} />);
+    const noticeText = "Download · Please wait";
+
+    expect(screen.getByText(noticeText).props.numberOfLines).toBeUndefined();
+    view.rerender(
+      <NativeNoticeCard notice={{ ...notice, singleLine: true }} />,
+    );
+    expect(screen.getByText(noticeText).props.numberOfLines).toBe(1);
+  });
 
   it("keeps titled notices in the readable card treatment", () => {
     render(<NativeNoticeHost />);

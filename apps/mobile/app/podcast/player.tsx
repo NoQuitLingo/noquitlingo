@@ -1406,17 +1406,18 @@ function PodcastPlayerScreen() {
   };
 
   const handleCreatePlaylistFromModal = async (name: string) => {
-    if (playlistSaving) return;
+    if (playlistSaving) return false;
     const isCurrentRuntime = authService.captureRuntimeGuard();
 
     try {
       setPlaylistSaving(true);
       const playlist = await createPlaylistWithEpisode(name, id);
-      if (!isCurrentRuntime()) return;
+      if (!isCurrentRuntime()) return false;
       setPlaylists((current) => upsertPodcastPlaylist(current, playlist));
       setPlaylistFeedback(null);
+      return true;
     } catch (error) {
-      if (!isCurrentRuntime()) return;
+      if (!isCurrentRuntime()) return false;
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
@@ -1432,6 +1433,7 @@ function PodcastPlayerScreen() {
           { operation: "podcast.playlist.create_with_episode" },
         ).messageDescriptor,
       );
+      return false;
     } finally {
       setPlaylistSaving(false);
     }

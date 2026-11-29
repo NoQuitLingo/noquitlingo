@@ -779,7 +779,11 @@ describe("PodcastPlayerScreen", () => {
       const notice = { id: "player:recentTranscription.shakeUnavailable" };
       await waitFor(() =>
         expect(showNativeNotice).toHaveBeenCalledWith(
-          expect.objectContaining({ message: notice }),
+          expect.objectContaining({
+            message: notice,
+            showIcon: false,
+            singleLine: true,
+          }),
         ),
       );
       act(() => useSettingsStore.setState({ podcastClipShakeEnabled: false }));

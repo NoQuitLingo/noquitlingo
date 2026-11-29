@@ -18,6 +18,7 @@ import {
 import type {
   ContentUploadQueueExecutionOptions,
   ContentUploadQueueExecutor,
+  ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
 import type { DocumentPickerResult } from "expo-document-picker";
 import type { MobileContentUploadSource } from "../../lib/contentUploads";
@@ -95,6 +96,11 @@ const asset = {
   lastModified: 0,
   mimeType: "application/epub+zip",
   size: 128,
+};
+const brokenAsset = {
+  ...asset,
+  uri: "file:///cache/broken.epub",
+  name: "broken.epub",
 };
 const secondAsset = {
   uri: "file:///cache/notes.pdf",
@@ -184,11 +190,11 @@ function setScope(scope: string | null) {
 
 function renderProvider(
   executor: ContentUploadQueueExecutor<MobileContentUploadSource>,
-  onActions?: (actions: UploadActions) => void,
+  harnessProps?: React.ComponentProps<typeof Harness>,
 ) {
   return render(
     <MobileContentUploadProvider executor={executor}>
-      <Harness onActions={onActions} />
+      <Harness {...harnessProps} />
     </MobileContentUploadProvider>,
   );
 }
@@ -218,6 +224,12 @@ function upload(status: ContentUpload["status"]): ContentUpload {
   };
 }
 
+const formatMismatchUpload: ContentUpload = {
+  ...upload("failed"),
+  original_filename: brokenAsset.name,
+  error: { code: "content_upload.format_mismatch", retryable: false },
+};
+
 function ActionsOnlyHarness({ onRender }: { onRender: () => void }) {
   onRender();
   const { addAssets } = useMobileContentUploadActions();
@@ -233,8 +245,10 @@ function ActionsOnlyHarness({ onRender }: { onRender: () => void }) {
 
 function Harness({
   onActions,
+  onSnapshot,
 }: {
   onActions?: (actions: UploadActions) => void;
+  onSnapshot?: (snapshot: ContentUploadQueueSnapshot) => void;
 }) {
   const actions = useMobileContentUploadActions();
   const {
@@ -248,6 +262,7 @@ function Harness({
   } = actions;
   const snapshot = useMobileContentUploadSnapshot();
   React.useEffect(() => onActions?.(actions), [actions, onActions]);
+  React.useEffect(() => onSnapshot?.(snapshot), [onSnapshot, snapshot]);
   return (
     <View>
       <Text testID="upload-counts">
@@ -574,6 +589,82 @@ describe("MobileContentUploadProvider", () => {
       "error",
       expect.any(Function),
     );
+  });
+
+  it("warns about a server format mismatch without publishing persistent upload status", async () => {
+    const run = deferred<ContentUpload>();
+    const onSnapshot = vi.fn();
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [brokenAsset],
+    });
+    renderProvider(() => run.promise, { onSnapshot });
+
+    await setupUser().press(
+      screen.getByRole("button", { name: "Choose books" }),
+    );
+    expect(screen.getByText("1:0:0")).toBeTruthy();
+    await act(async () => run.resolve(formatMismatchUpload));
+
+    const notice = getActiveNativeNotice();
+    expect(notice).toMatchObject({
+      title: { id: "sources:uploads.errors.unsupportedFormat" },
+      message: "broken.epub",
+      tone: "warning",
+      placement: "bottom",
+      showIcon: false,
+      singleLine: true,
+    });
+    expect(notice?.action).toBeUndefined();
+    expect(onSnapshot).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        items: [],
+        totalCount: 0,
+        finishedCount: 0,
+        failedCount: 0,
+      }),
+    );
+  });
+
+  it("keeps a retryable format failure visible beside a notice-only rejection", async () => {
+    const onSnapshot = vi.fn();
+    const executor = vi
+      .fn<ContentUploadQueueExecutor<MobileContentUploadSource>>()
+      .mockResolvedValueOnce(formatMismatchUpload)
+      .mockResolvedValueOnce({
+        ...upload("failed"),
+        upload_id: "upload-2",
+        asset_id: "asset-2",
+        error: { code: "content_upload.format_mismatch", retryable: true },
+      });
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [brokenAsset, asset],
+    });
+    renderProvider(executor, { onSnapshot });
+
+    await setupUser().press(
+      screen.getByRole("button", { name: "Choose books" }),
+    );
+    await waitFor(() =>
+      expect(onSnapshot).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          items: [
+            expect.objectContaining({
+              name: "book.epub",
+              phase: "failed",
+              retryable: true,
+            }),
+          ],
+          totalCount: 1,
+          finishedCount: 1,
+          failedCount: 1,
+        }),
+      ),
+    );
+    expect(getActiveNativeNotice()?.message).toEqual({
+      id: "sources:uploads.errors.unsupportedFormat",
+    });
   });
 
   it("opens the native multi-file picker and queues supported assets", async () => {
@@ -1100,7 +1191,7 @@ describe("MobileContentUploadProvider", () => {
       canceled: false,
       assets: [asset, zipAsset],
     });
-    renderProvider(executor, observed);
+    renderProvider(executor, { onActions: observed });
     const retired = observed.mock.calls.at(-1)![0];
     await user.press(screen.getByRole("button", { name: "Choose" }));
     await user.press(chooseDestination(asset.name, "Comics"));

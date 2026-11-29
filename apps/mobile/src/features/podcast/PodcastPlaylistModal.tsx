@@ -36,7 +36,8 @@ interface PodcastPlaylistModalProps {
   feedbackMessage?: MessageDescriptor | string | null;
   feedbackTone?: "success" | "error" | "info";
   onClose: () => void;
-  onCreatePlaylist: (name: string) => void;
+  /** Return true only after creation (and episode addition, if requested) succeeds. */
+  onCreatePlaylist: (name: string) => Promise<boolean>;
   onSelectPlaylist: (playlistId: string, shouldInclude: boolean) => void;
 }
 
@@ -119,7 +120,11 @@ function PodcastPlaylistModalContent({
     <PodcastPlaylistCreateForm
       name={name}
       onNameChange={setName}
-      onSubmit={onCreatePlaylist}
+      onSubmit={async (submittedName) => {
+        if (await onCreatePlaylist(submittedName)) {
+          setName((draft) => (draft === name ? "" : draft));
+        }
+      }}
       isSaving={isSaving}
       submitLabel={createAndAddLabel}
       savingLabel={

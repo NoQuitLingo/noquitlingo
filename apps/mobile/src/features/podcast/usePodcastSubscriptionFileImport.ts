@@ -102,7 +102,16 @@ export function usePodcastSubscriptionFileImport({
         getMobileActionFailureFeedback(failure, fallback, {
           operation: "podcast.subscriptions.import",
         });
-      showWarning({ title: titleDescriptor, message: messageDescriptor });
+      if (presentation === "onboarding") {
+        showResult({ title: titleDescriptor, message: messageDescriptor });
+      } else {
+        showNativeNotice({
+          message: titleDescriptor,
+          showIcon: false,
+          singleLine: true,
+          tone: "warning",
+        });
+      }
     };
 
     let asset: DocumentPickerAsset | undefined;

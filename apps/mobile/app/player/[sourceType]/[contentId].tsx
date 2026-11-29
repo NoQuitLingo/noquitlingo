@@ -1024,10 +1024,8 @@ export default function UnifiedPlayerRoute() {
     },
     [contentId, router],
   );
-  const {
-    record: audiobookProgressRecord,
-    chooseConflict: chooseAudiobookProgressConflict,
-  } = useAudiobookIntensiveProgress({
+  // Keep checkpointing while the playback-position choice UI is deferred.
+  useAudiobookIntensiveProgress({
     sessionKey:
       normalizedSourceType === "audiobook" ? playbackSessionKey : null,
     bookId: contentId,
@@ -3106,47 +3104,6 @@ export default function UnifiedPlayerRoute() {
             busy={contentRetrying}
             onPress={() => void retryUnavailableContent()}
           />
-        </View>
-      ) : null}
-      {normalizedSourceType === "audiobook" &&
-      audiobookProgressRecord?.conflict ? (
-        <View
-          accessibilityLiveRegion="polite"
-          className="border-b border-status-warning-fg bg-surface-card px-3 py-2"
-          style={nativeWindFallbacks.borderBottomDefault}
-        >
-          <Text className="text-text-primary text-xs font-bold">
-            {t("content:audiobook.progressConflictTitle")}
-          </Text>
-          <View className="mt-2 flex-row gap-2">
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-10 flex-1 items-center justify-center rounded-lg bg-action-primary-bg px-2"
-              onPress={() => void chooseAudiobookProgressConflict("device")}
-            >
-              <Text className="text-text-inverse text-xs font-bold">
-                {t("content:audiobook.useDevicePosition", {
-                  position: formatSeconds(
-                    audiobookProgressRecord.positionSeconds,
-                  ),
-                })}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-10 flex-1 items-center justify-center rounded-lg border border-border-default px-2"
-              onPress={() => void chooseAudiobookProgressConflict("server")}
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-primary text-xs font-bold">
-                {t("content:audiobook.useSyncedPosition", {
-                  position: formatSeconds(
-                    audiobookProgressRecord.conflict.server.positionSeconds,
-                  ),
-                })}
-              </Text>
-            </Pressable>
-          </View>
         </View>
       ) : null}
       <View

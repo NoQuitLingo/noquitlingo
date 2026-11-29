@@ -181,6 +181,7 @@ export function PodcastEpisodeReviewScreen({
       (data.scopeConflict || explainReadFailure)
       ? errorMessage
       : null,
+    { showIcon: data.errorSource !== "queue" || Boolean(data.scopeConflict) },
   );
   const queueFailure =
     ordinaryFailure || data.scopeConflict ? (

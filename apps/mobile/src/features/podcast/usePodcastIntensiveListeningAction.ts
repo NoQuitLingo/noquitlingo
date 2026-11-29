@@ -458,24 +458,22 @@ export function usePodcastIntensiveListeningAction({
           });
           if (startRequirement === "wait-for-download") {
             showNativeNotice({
-              title: describeMessage(
+              message: describeMessage(
                 "podcast:transcription.downloadInProgressTitle",
               ),
-              message: describeMessage(
-                "podcast:transcription.downloadInProgressMessage",
-              ),
               showIcon: false,
+              singleLine: true,
               tone: "info",
             });
             return;
           }
           if (startRequirement === "download-first") {
             showNativeNotice({
-              title: describeMessage("podcast:transcription.downloadingTitle"),
               message: describeMessage(
-                "podcast:transcription.downloadingMessage",
+                "podcast:transcription.downloadingTitle",
               ),
               showIcon: false,
+              singleLine: true,
               tone: "info",
             });
             await downloadService.downloadEpisode(episode);

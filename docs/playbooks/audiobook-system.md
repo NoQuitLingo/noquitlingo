@@ -808,11 +808,12 @@ source/local-file evidence, an idempotent `progress_event_id`, and optional
 Backend writes are transaction-serialized (PostgreSQL advisory lock; SQLite
 early write transaction). Replaying an event is idempotent. Rewinds are valid.
 Source/local-file revisions are private item evidence, not a claim of server-verified
-recording equality. A stale conditional write yields an explicit conflict containing both cursors;
-the UI asks which position to use instead of choosing the furthest timestamp.
-Late ACKs cannot erase a newer staged mutation. Routine checkpoints retain an
-unresolved conflict without adopting its server basis; only an explicit user
-choice resumes synchronization.
+recording equality. A stale conditional write yields an explicit conflict containing both cursors.
+Web asks which position to use instead of choosing the furthest timestamp.
+Mobile Intensive Listening does not show a position picker or resolve the
+conflict automatically. Late ACKs cannot erase a newer staged mutation.
+Routine checkpoints retain an unresolved conflict without adopting its server
+basis; only an explicit user choice resumes synchronization.
 
 Audiobook Study Basket scope is built from account, content origin, book ID, and
 stable `track_id`. Media/transcript revisions and timing/text snapshots are item

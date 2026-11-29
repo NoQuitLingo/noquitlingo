@@ -660,7 +660,7 @@ export default function PodcastDetailScreen() {
   };
 
   const handleCreatePlaylistFromModal = async (name: string) => {
-    if (playlistSaving || playlistTargetEpisodeId == null) return;
+    if (playlistSaving || playlistTargetEpisodeId == null) return false;
     const isCurrentRuntime = authService.captureRuntimeGuard();
 
     try {
@@ -669,11 +669,12 @@ export default function PodcastDetailScreen() {
         name,
         playlistTargetEpisodeId,
       );
-      if (!isCurrentRuntime()) return;
+      if (!isCurrentRuntime()) return false;
       setPlaylists((current) => upsertPodcastPlaylist(current, playlist));
       setPlaylistFeedback(null);
+      return true;
     } catch (e) {
-      if (!isCurrentRuntime()) return;
+      if (!isCurrentRuntime()) return false;
       setPlaylistFeedbackTone("error");
       setPlaylistFeedback(
         getMobileActionFailureFeedback(
@@ -689,6 +690,7 @@ export default function PodcastDetailScreen() {
           { operation: "podcast.playlist.create_with_episode" },
         ).messageDescriptor,
       );
+      return false;
     } finally {
       setPlaylistSaving(false);
     }

@@ -43,6 +43,10 @@ import {
   useMobileContentUploadActions,
   useMobileContentUploadSnapshot,
 } from "./MobileContentUploadProvider";
+import {
+  getUploadErrorCode,
+  isUnsupportedUploadFormat,
+} from "./mobileContentUploadErrors";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const UPLOAD_RING_SIZE = 44;
@@ -59,14 +63,7 @@ function isSettledUploadPhase(phase: ContentUploadQueueItem["phase"]): boolean {
 function getUploadErrorDescriptor(
   item: ContentUploadQueueItem,
 ): MessageDescriptor {
-  const failureCode =
-    item.failure && typeof item.failure === "object" && "code" in item.failure
-      ? (item.failure as { code?: unknown }).code
-      : undefined;
-  const code =
-    (typeof failureCode === "string" ? failureCode : undefined) ??
-    item.upload?.error?.code ??
-    "";
+  const code = getUploadErrorCode(item);
   if (code === "content_upload.session_expired") {
     return describeMessage("sources:uploads.errors.expired");
   }
@@ -79,11 +76,7 @@ function getUploadErrorDescriptor(
   if (code === "content_upload.protected_file") {
     return describeMessage("sources:uploads.errors.protectedFile");
   }
-  if (
-    code === "content_upload.unsupported_format" ||
-    code === "content_upload.format_mismatch" ||
-    code === "content_upload.unsupported_audio_format"
-  ) {
+  if (isUnsupportedUploadFormat(code)) {
     return describeMessage("sources:uploads.errors.unsupportedFormat");
   }
   if (

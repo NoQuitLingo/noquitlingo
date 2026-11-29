@@ -210,7 +210,7 @@ describe("usePodcastIntensiveListeningAction", () => {
     );
   });
 
-  it("shows an icon-free notice when audio needs to be downloaded first", async () => {
+  it("shows a single-line, icon-free notice when starting the audio download", async () => {
     const downloads = mocks.storeState.downloads;
     mocks.storeState.downloads = {};
     mocks.downloadEpisode.mockImplementationOnce(async () => {
@@ -222,13 +222,30 @@ describe("usePodcastIntensiveListeningAction", () => {
 
     await openEpisode(renderAction());
 
-    expect(mocks.showNativeNotice).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: { id: "podcast:transcription.downloadingTitle" },
-        showIcon: false,
-      }),
-    );
+    expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+      message: { id: "podcast:transcription.downloadingTitle" },
+      showIcon: false,
+      singleLine: true,
+      tone: "info",
+    });
     expect(mocks.push).toHaveBeenCalledWith("/player/podcast/42");
+  });
+
+  it("shows a single-line, icon-free notice when the audio is already downloading", async () => {
+    mocks.storeState.downloads = {};
+    mocks.storeState.activeDownloads = {
+      episode: { episodeId: episode.id, scopeId: "scope-1" },
+    };
+
+    await openEpisode(renderAction());
+
+    expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+      message: { id: "podcast:transcription.downloadInProgressTitle" },
+      showIcon: false,
+      singleLine: true,
+      tone: "info",
+    });
+    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
   });
 
   it.each([

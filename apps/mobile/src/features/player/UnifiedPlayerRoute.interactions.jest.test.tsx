@@ -49,6 +49,13 @@ const mockTranscriptLayout = {
 let mockSeededLookups: LookupItem[] = [];
 const mockSeek = jest.fn(async () => true);
 const mockResume = jest.fn(async () => true);
+const mockAudiobookProgress = {
+  record: null as {
+    positionSeconds: number;
+    conflict: { server: { positionSeconds: number } };
+  } | null,
+  chooseConflict: jest.fn(async () => undefined),
+};
 const mockParams = { sourceType: "podcast", contentId: "810" };
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn() };
 const mockLoadCollocations = jest.fn(async () => undefined);
@@ -232,7 +239,7 @@ jest.mock("./useInlineExpoAudioPlayer", () => ({
 }));
 jest.mock("./useAudiobookIntensiveProgress", () => ({
   audiobookResumePosition: () => 0,
-  useAudiobookIntensiveProgress: () => ({ record: null }),
+  useAudiobookIntensiveProgress: () => mockAudiobookProgress,
 }));
 jest.mock("./usePodcastIntensiveSessionTracking", () => ({
   usePodcastIntensiveSessionTracking: () => ({
@@ -407,6 +414,7 @@ beforeEach(() => {
   });
   mockParams.sourceType = "podcast";
   mockParams.contentId = "810";
+  mockAudiobookProgress.record = null;
   Object.assign(mockContent, {
     normalizedSourceType: "podcast",
     segments,
@@ -514,6 +522,31 @@ it("leaves the active audiobook line in the transcript instead of repeating it n
   await player.tick(3);
   expect(screen.getByTestId("intensive-transcript")).toBeVisible();
   expect(screen.queryByText(/^now playing$/i)).toBeNull();
+});
+
+it("keeps audiobook playback available without presenting or resolving a progress conflict", async () => {
+  mockParams.sourceType = "audiobook";
+  Object.assign(mockContent, { normalizedSourceType: "audiobook" });
+  const player = await renderPlayer();
+
+  // Publish the conflict after the player is ready, as a checkpoint would.
+  mockAudiobookProgress.record = {
+    positionSeconds: 25,
+    conflict: { server: { positionSeconds: 65 } },
+  };
+  await player.tick(3);
+
+  expect(screen.getByText("Mobile intensive interactions")).toBeVisible();
+  expect(screen.queryByText("Playback position needs your choice")).toBeNull();
+  expect(
+    screen.queryAllByRole("button", {
+      name: /^Use (device|synced) position\b/,
+    }),
+  ).toHaveLength(0);
+  fireEvent.press(screen.getByRole("button", { name: "Play audio" }));
+  expect(mockAudio.toggleAudioPlay).toHaveBeenCalledTimes(1);
+  expect(mockAudiobookProgress.chooseConflict).not.toHaveBeenCalled();
+  expect(mockSeek).not.toHaveBeenCalled();
 });
 
 it("toggles replay and final context without removing the count choices", async () => {

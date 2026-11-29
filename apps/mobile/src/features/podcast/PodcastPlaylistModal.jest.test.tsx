@@ -62,7 +62,7 @@ const makeProps = (overrides: Partial<ModalProps> = {}): ModalProps => ({
   episodeId: 42,
   playlists: [],
   onClose: jest.fn(),
-  onCreatePlaylist: jest.fn(),
+  onCreatePlaylist: jest.fn(async () => false),
   onSelectPlaylist: jest.fn(),
   ...overrides,
 });
@@ -89,10 +89,20 @@ describe("PodcastPlaylistModal under Jest", () => {
     fireEvent.press(screen.getByTestId("playlist-option-commute"));
     expect(props.onSelectPlaylist).toHaveBeenCalledWith("commute", true);
   });
-  it("guides first-time users to create a playlist and add the episode", () => {
-    const onCreatePlaylist = jest.fn();
-
-    render(<PodcastPlaylistModal {...makeProps({ onCreatePlaylist })} />);
+  it("keeps the first-playlist draft until Create and Add succeeds", async () => {
+    jest.useFakeTimers();
+    const pendingCreate = Promise.withResolvers<boolean>();
+    const onCreatePlaylist = jest
+      .fn(async () => false)
+      .mockReturnValueOnce(pendingCreate.promise)
+      .mockResolvedValueOnce(true);
+    const props = makeProps({ onCreatePlaylist });
+    const view = render(<PodcastPlaylistModal {...props} />);
+    const input = () => screen.getByLabelText("Playlist name");
+    const pressCreate = () =>
+      fireEvent.press(
+        screen.getByRole("button", { name: /^create and add$/i }),
+      );
 
     expect(screen.getByText("Create your first playlist")).toBeVisible();
     expect(
@@ -101,13 +111,29 @@ describe("PodcastPlaylistModal under Jest", () => {
     expect(screen.queryByText("Start with this episode")).toBeNull();
     expect(screen.queryByText(/leaving the player/)).toBeNull();
 
-    fireEvent.changeText(
-      screen.getByLabelText("Playlist name"),
-      "  Commute Practice  ",
-    );
-    fireEvent.press(screen.getByRole("button", { name: /^create and add$/i }));
+    const draft = "  Commute Practice  ";
+    fireEvent.changeText(input(), draft);
+    pressCreate();
+    view.rerender(<PodcastPlaylistModal {...props} isSaving />);
 
-    expect(onCreatePlaylist).toHaveBeenCalledWith("Commute Practice");
+    expect(onCreatePlaylist).toHaveBeenNthCalledWith(1, "Commute Practice");
+    expect(input().props.value).toBe(draft);
+    await act(async () => pendingCreate.resolve(false));
+    view.rerender(<PodcastPlaylistModal {...props} />);
+    expect(input().props.value).toBe(draft);
+
+    await act(async () => pressCreate());
+    expect(onCreatePlaylist).toHaveBeenNthCalledWith(2, "Commute Practice");
+    expect(input()).toHaveDisplayValue("");
+
+    const playlist = makePlaylist({
+      items: [{ episodeId: 42, addedAt: "2026-04-28T00:00:00.000Z" }],
+    });
+    view.rerender(<PodcastPlaylistModal {...props} playlists={[playlist]} />);
+    expect(
+      screen.getByRole("checkbox", { name: "Commute Practice", checked: true }),
+    ).toBeVisible();
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it("offers create only when the caller does not have a selected episode", () => {

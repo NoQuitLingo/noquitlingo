@@ -422,8 +422,9 @@ selection.
 
 Report skipped files only when filename preflight rejects part of a selection
 that can proceed. If nothing is accepted, use the unsupported-selection notice.
-A format rejection from the server belongs to the individual upload's persistent
-failure state, not the preflight skip count.
+A server format rejection is not a preflight skip. Web keeps it in the individual
+upload's failure state; Mobile reports a non-retryable format rejection as a
+single-line notice without a replacement button or Library tab badge.
 
 The API filename classifier retains its compatibility defaults (EPUB -> Reading,
 ZIP -> Audiobook), but product generic pickers/drop flows must use this explicit
@@ -463,8 +464,8 @@ The persistent bubble shows byte progress and pause/resume/cancel/reselect
 controls above authenticated tab/player chrome, never on authentication screens.
 When a file grant needs reselection, show an accessible file-picker icon and no
 progress animation. The Library tab keeps its navigation label while work is
-active and shows attention only for unresolved failures. Do not turn each chunk
-or poll update into a toast.
+active and shows attention for failures still present in the progress bubble.
+Do not turn each chunk or poll update into a toast.
 
 The backend commits indexed readiness and private inclusion atomically, then
 invalidates account projections. Shelf/summary/Continue cache reads include live

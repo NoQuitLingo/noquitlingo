@@ -2372,6 +2372,34 @@ const subscriptionFile = {
   lastModified: 0,
 };
 
+it("shows a single-line notice when a podcast library import fails", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  jest.mocked(getDocumentAsync).mockResolvedValueOnce({
+    canceled: false,
+    assets: [subscriptionFile],
+  });
+  jest
+    .mocked(podcastApi.importOPMLFromFile)
+    .mockRejectedValueOnce({ status: 400 });
+  renderHome();
+
+  const importButton = await screen.findByRole("button", {
+    name: "Import podcast subscriptions",
+  });
+  await act(async () => fireEvent.press(importButton));
+
+  const notice = getActiveNativeNotice();
+  expect(notice).toMatchObject({
+    message: { id: "podcast:import.failedTitle" },
+    showIcon: false,
+    singleLine: true,
+    tone: "warning",
+  });
+  expect(notice?.title).toBeUndefined();
+  expect(getActiveNativeDialog()).toBeNull();
+});
+
 it("shows a compact system alert for partial imports from Listen", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;

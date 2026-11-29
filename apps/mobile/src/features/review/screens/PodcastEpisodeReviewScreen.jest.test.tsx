@@ -187,6 +187,10 @@ it("keeps answers disabled during automatic preparation and offers a retry on fa
     errorSource: "queue",
   });
   await page.rerender(view());
+  expect(getActiveNativeNotice()).toMatchObject({
+    message: "Couldn't update this Clip review.",
+    showIcon: false,
+  });
   await fireEvent.press(
     screen.getByRole("button", { name: "Reload Clip review" }),
   );

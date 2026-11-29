@@ -23,6 +23,7 @@ import {
   useContentUploadSelection,
   type SelectedContentUpload,
   type ContentUploadQueueExecutor,
+  type ContentUploadQueueItem,
   type ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
 
@@ -38,11 +39,18 @@ import {
 } from "../../lib/contentUploads";
 import { markMobileUploadShelvesForRefresh } from "../../lib/mobileReadingCatalog";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
-import { showNativeNotice } from "../../components/ui/nativeNotice";
+import {
+  dismissNativeNotice,
+  showNativeNotice,
+} from "../../components/ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
+import {
+  getUploadErrorCode,
+  isUnsupportedUploadFormat,
+} from "./mobileContentUploadErrors";
 
 export type AddMobileContentUploadAssetsResult = {
   accepted: number;
@@ -70,6 +78,14 @@ interface MobileContentUploadContextValue extends MobileContentUploadActions {
 }
 
 const UPLOAD_COMPLETE_DISMISS_MS = 2400;
+
+function isFormatRejection(item: ContentUploadQueueItem): boolean {
+  return (
+    item.phase === "failed" &&
+    !item.retryable &&
+    isUnsupportedUploadFormat(getUploadErrorCode(item))
+  );
+}
 
 interface MobileContentUploadProviderProps {
   children: ReactNode;
@@ -109,6 +125,7 @@ export function MobileContentUploadProvider({
     currentPickerPolicy.current = pickerPolicy;
   }, [pickerPolicy]);
   const reportedFailuresRef = useRef(new Set<string>());
+  const formatRejectionNoticeId = useRef<number | null>(null);
   const isCurrent = useCallback(
     () => currentOwnerRef.current === owner && owner.isCurrent(),
     [owner],
@@ -165,11 +182,26 @@ export function MobileContentUploadProvider({
         },
       ),
   );
-  const snapshot = useSyncExternalStore(
+  const queueSnapshot = useSyncExternalStore(
     queue.subscribe,
     queue.getSnapshot,
     queue.getSnapshot,
   );
+  const snapshot = useMemo(() => {
+    // Definitive format rejections get a notice, not persistent progress or tab feedback.
+    const items = queueSnapshot.items.filter(
+      (item) => !isFormatRejection(item),
+    );
+    const rejectionCount = queueSnapshot.totalCount - items.length;
+    if (rejectionCount === 0) return queueSnapshot;
+    return {
+      ...queueSnapshot,
+      items,
+      totalCount: items.length,
+      finishedCount: queueSnapshot.finishedCount - rejectionCount,
+      failedCount: queueSnapshot.failedCount - rejectionCount,
+    };
+  }, [queueSnapshot]);
 
   useLayoutEffect(() => {
     currentOwnerRef.current = owner;
@@ -180,6 +212,10 @@ export function MobileContentUploadProvider({
       feedbackOwnerRef.current = null;
       pickerRef.current = null;
       reportedFailuresRef.current.clear();
+      if (formatRejectionNoticeId.current !== null) {
+        dismissNativeNotice(formatRejectionNoticeId.current);
+        formatRejectionNoticeId.current = null;
+      }
       queue.reset();
     };
   }, [owner, queue]);
@@ -208,34 +244,54 @@ export function MobileContentUploadProvider({
   }, [isCurrent, owner, queue]);
 
   useEffect(() => {
-    if (!isCurrent() || snapshot !== queue.getSnapshot()) return;
-    for (const item of snapshot.items) {
-      if (item.phase !== "failed" || !item.failure) continue;
+    if (!isCurrent() || queueSnapshot !== queue.getSnapshot()) return;
+    for (const item of queueSnapshot.items) {
+      if (item.phase !== "failed") continue;
+      const formatRejected = isFormatRejection(item);
+      if (!formatRejected && !item.failure) continue;
       const reportKey = `${item.id}:${item.attempt}`;
       if (reportedFailuresRef.current.has(reportKey)) continue;
       reportedFailuresRef.current.add(reportKey);
-      reportMobileActionFailure(item.failure, {
-        operation: "content_upload.file.add",
-      });
+      if (item.failure) {
+        reportMobileActionFailure(item.failure, {
+          operation: "content_upload.file.add",
+        });
+      }
+      if (formatRejected) {
+        const reason = describeMessage(
+          "sources:uploads.errors.unsupportedFormat",
+        );
+        formatRejectionNoticeId.current = showNativeNotice({
+          ...(queueSnapshot.totalCount === 1
+            ? { title: reason, message: item.name }
+            : { message: reason }),
+          placement: "bottom",
+          tone: "warning",
+          showIcon: false,
+          singleLine: true,
+          dedupeKey: "content-upload-format-rejection",
+        });
+      }
     }
-    if (snapshot.totalCount === 0) reportedFailuresRef.current.clear();
-  }, [isCurrent, queue, snapshot]);
+    if (queueSnapshot.totalCount === 0) reportedFailuresRef.current.clear();
+  }, [isCurrent, queue, queueSnapshot]);
 
   useEffect(() => {
     if (
       !isCurrent() ||
-      snapshot.totalCount === 0 ||
-      snapshot.isActive ||
+      queueSnapshot.totalCount === 0 ||
+      queueSnapshot.isActive ||
       snapshot.failedCount > 0
     )
       return;
-    // Failed batches remain reachable. A timer from an earlier batch cannot
-    // clear a newer upload or a different account’s queue.
+    // Failures that need attention remain reachable. A timer from an earlier
+    // batch cannot clear a newer upload or a different account’s queue.
     const timeout = setTimeout(() => {
-      if (isCurrent() && snapshot === queue.getSnapshot()) queue.clearSettled();
+      if (isCurrent() && queueSnapshot === queue.getSnapshot())
+        queue.clearSettled();
     }, UPLOAD_COMPLETE_DISMISS_MS);
     return () => clearTimeout(timeout);
-  }, [isCurrent, queue, snapshot]);
+  }, [isCurrent, queue, queueSnapshot, snapshot.failedCount]);
 
   const enqueueSelected = useCallback(
     (sources: readonly SelectedContentUpload<MobileContentUploadAsset>[]) => {
