@@ -1363,6 +1363,16 @@ it("never paints an empty library before account admission or subscription resto
   expect(screen.getByText("No subscriptions yet")).toBeTruthy();
 });
 
+it("opens Search from the empty podcast library", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  renderHome();
+
+  fireEvent.press(screen.getByRole("button", { name: "Find podcasts" }));
+
+  expect(await screen.findByTestId("podcast-search-field")).toBeVisible();
+});
+
 it.each(["subscriptions", "recent"])(
   "shows one cold-entry spinner when %s finishes first",
   (first) => {

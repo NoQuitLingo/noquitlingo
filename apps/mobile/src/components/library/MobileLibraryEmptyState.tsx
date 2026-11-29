@@ -1,5 +1,5 @@
-import { Text, View } from "react-native";
-import { BookOpen, Plus } from "lucide-react-native";
+import { Text, useWindowDimensions, View } from "react-native";
+import { BookOpen, type LucideIcon } from "lucide-react-native";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
@@ -11,51 +11,62 @@ import { StyledPressable } from "../ui/StyledPressable";
 export function MobileLibraryEmptyState({
   title,
   message,
+  singleLineMessage = false,
+  icon: Icon = BookOpen,
   action,
 }: {
   title: string;
   message: string;
+  singleLineMessage?: boolean;
+  icon?: LucideIcon;
   action?: {
     label: string;
     onPress: () => void;
-    variant: "add" | "secondary";
+    icon?: LucideIcon;
+    variant?: "primary" | "secondary";
   };
 }) {
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(emptyStateStyles);
-  const isAddAction = action?.variant === "add";
+  const { fontScale } = useWindowDimensions();
+  const fitMessageToLine = singleLineMessage && fontScale <= 1;
+  const isSecondary = action?.variant === "secondary";
+  const ActionIcon = action?.icon;
+  const actionText = isSecondary
+    ? styles.secondaryButtonText
+    : styles.primaryButtonText;
 
   return (
     <View style={styles.card}>
-      <BookOpen color={colors.text.muted} size={42} />
+      <Icon color={colors.text.muted} size={42} />
       <Text accessibilityRole="header" style={styles.title}>
         {title}
       </Text>
-      <Text style={styles.message}>{message}</Text>
+      <Text
+        adjustsFontSizeToFit={fitMessageToLine}
+        numberOfLines={fitMessageToLine ? 1 : undefined}
+        style={[styles.message, singleLineMessage ? styles.wideMessage : null]}
+      >
+        {message}
+      </Text>
       {action ? (
         <StyledPressable
           accessibilityRole="button"
           onPress={action.onPress}
           style={({ pressed }) => [
             styles.button,
-            isAddAction ? styles.addButton : styles.secondaryButton,
+            isSecondary ? styles.secondaryButton : styles.primaryButton,
             pressed
-              ? isAddAction
-                ? styles.addButtonPressed
-                : styles.secondaryButtonPressed
+              ? isSecondary
+                ? styles.secondaryButtonPressed
+                : styles.primaryButtonPressed
               : null,
           ]}
         >
-          {isAddAction ? (
-            <Plus color={colors.action.primaryFg} size={17} />
+          {ActionIcon ? (
+            <ActionIcon color={actionText.color} size={17} />
           ) : null}
-          <Text
-            style={
-              isAddAction ? styles.addButtonText : styles.secondaryButtonText
-            }
-          >
-            {action.label}
-          </Text>
+          <Text style={actionText}>{action.label}</Text>
         </StyledPressable>
       ) : null}
     </View>
@@ -67,9 +78,8 @@ const emptyStateStyles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     borderColor: colors.border.default,
     borderRadius: 18,
-    borderStyle: "dashed",
+    borderCurve: "continuous",
     borderWidth: 1,
-    marginTop: 22,
     paddingHorizontal: 24,
     paddingVertical: 42,
   },
@@ -88,21 +98,26 @@ const emptyStateStyles = createThemedStyles(({ colors }) => ({
     maxWidth: 290,
     textAlign: "center",
   },
+  wideMessage: {
+    maxWidth: "100%",
+  },
   button: {
     alignItems: "center",
     borderRadius: 999,
-    justifyContent: "center",
-    minHeight: 44,
-    paddingHorizontal: 18,
-  },
-  addButton: {
-    backgroundColor: colors.action.primaryBg,
     flexDirection: "row",
     gap: 7,
+    justifyContent: "center",
+    maxWidth: "100%",
+    minHeight: 44,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  primaryButton: {
+    backgroundColor: colors.action.primaryBg,
     marginTop: 20,
   },
-  addButtonPressed: { backgroundColor: colors.action.primaryBgPressed },
-  addButtonText: {
+  primaryButtonPressed: { backgroundColor: colors.action.primaryBgPressed },
+  primaryButtonText: {
     color: colors.action.primaryFg,
     flexShrink: 1,
     fontSize: 12,

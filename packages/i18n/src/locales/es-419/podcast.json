@@ -93,7 +93,7 @@
     "unavailableTitle": "Biblioteca de podcasts no disponible",
     "unavailableMessage": "No pudimos cargar tus suscripciones de podcasts. Revisa tu conexión e inténtalo de nuevo.",
     "emptyTitle": "Aún no tienes suscripciones",
-    "emptyMessage": "Puedes importar un archivo de suscripciones de otra app de pódcast.",
+    "emptyMessage": "Aquí aparecerán los pódcast que sigas.",
     "emptyWebMessage": "Puedes usar un archivo OPML exportado desde otra app de pódcast.",
     "mobile": {
       "loadFailed": "No se pudieron cargar tus suscripciones a podcasts.",

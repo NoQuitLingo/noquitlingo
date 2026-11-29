@@ -1,7 +1,14 @@
-import { ActivityIndicator, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Text,
+  TextInput,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { Plus, RefreshCw, Search, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { spacingTokens } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -127,6 +134,13 @@ export function MobileLibraryToolbar({
   );
 }
 
+export const mobileLibraryToolbarRowStyle = {
+  alignItems: "center",
+  flexDirection: "row",
+  marginBottom: spacingTokens.sm,
+  minHeight: 44,
+} as const satisfies ViewStyle;
+
 const toolbarStyles = createThemedStyles(({ colors }) => ({
   actions: {
     alignItems: "center",
@@ -196,11 +210,8 @@ const toolbarStyles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 10,
   },
   toolbar: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
+    ...mobileLibraryToolbarRowStyle,
+    gap: spacingTokens.sm,
     justifyContent: "flex-end",
-    marginBottom: 14,
-    minHeight: 44,
   },
 }));

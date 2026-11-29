@@ -16,7 +16,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { Pause, Play } from "lucide-react-native";
+import { Pause, Play, Plus } from "lucide-react-native";
 import type { AudiobookLibraryItem } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -550,7 +550,7 @@ export function AudiobookLibraryEmptyState({
           ? {
               label: t("content:audiobook.addAudiobook"),
               onPress: onAddAudiobook,
-              variant: "add",
+              icon: Plus,
             }
           : undefined
       }

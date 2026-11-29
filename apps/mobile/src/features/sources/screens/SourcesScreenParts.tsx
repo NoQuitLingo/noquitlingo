@@ -1,4 +1,5 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Plus } from "lucide-react-native";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -20,10 +21,11 @@ export function BooksLibraryEmptyState({
     <MobileLibraryEmptyState
       title={t("sources:library.empty.sourcesTitle")}
       message={t("sources:uploads.drop.supportedA11y")}
+      singleLineMessage
       action={{
         label: t("navigation:dashboard.setup.addBook"),
         onPress: onAddBook,
-        variant: "add",
+        icon: Plus,
       }}
     />
   );

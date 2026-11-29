@@ -48,7 +48,7 @@
     "importSubscriptionsShort": "Import subscriptions",
     "exportSubscriptions": "Export podcast subscriptions",
     "exportSubscriptionsShort": "Export subscriptions",
-    "findPodcasts": "Find Podcasts",
+    "findPodcasts": "Find podcasts",
     "tryAgain": "Try Again",
     "subscribeTo": "Subscribe to {{title}}",
     "subscribedTo": "Subscribed to {{title}}",
@@ -89,7 +89,7 @@
     "unavailableTitle": "Podcast library unavailable",
     "unavailableMessage": "We couldn't load your podcast subscriptions. Check your connection and try again.",
     "emptyTitle": "No subscriptions yet",
-    "emptyMessage": "You can import a subscription file from another podcast app.",
+    "emptyMessage": "Podcasts you follow will appear here.",
     "emptyWebMessage": "You can use an OPML file exported from another podcast app.",
     "mobile": {
       "loadFailed": "Couldn't load your podcast subscriptions.",

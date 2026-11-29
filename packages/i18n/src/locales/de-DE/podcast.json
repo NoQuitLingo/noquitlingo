@@ -89,7 +89,7 @@
     "unavailableTitle": "Podcast-Bibliothek nicht verfügbar",
     "unavailableMessage": "Ihre Podcast-Abonnements konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
     "emptyTitle": "Noch keine Abos",
-    "emptyMessage": "Du kannst eine Abo-Datei aus einer anderen Podcast-App importieren.",
+    "emptyMessage": "Podcasts, denen du folgst, werden hier angezeigt.",
     "emptyWebMessage": "Du kannst eine OPML-Datei verwenden, die du aus einer anderen Podcast-App exportiert hast.",
     "mobile": {
       "loadFailed": "Deine Podcast-Abos konnten nicht geladen werden.",

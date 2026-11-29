@@ -85,7 +85,7 @@
     "unavailableTitle": "Pustaka podcast tidak tersedia",
     "unavailableMessage": "Kami tidak dapat memuat langganan podcast Anda. Periksa koneksi lalu coba lagi.",
     "emptyTitle": "Belum ada langganan",
-    "emptyMessage": "Anda bisa mengimpor file langganan dari aplikasi podcast lain.",
+    "emptyMessage": "Podcast yang Anda ikuti akan muncul di sini.",
     "emptyWebMessage": "Anda bisa memakai file OPML yang diekspor dari aplikasi podcast lain.",
     "mobile": {
       "loadFailed": "Langganan podcast Anda tidak dapat dimuat.",

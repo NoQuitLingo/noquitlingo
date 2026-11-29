@@ -93,7 +93,7 @@
     "unavailableTitle": "Bibliothèque de podcasts indisponible",
     "unavailableMessage": "Impossible de charger vos abonnements aux podcasts. Vérifiez votre connexion, puis réessayez.",
     "emptyTitle": "Aucun abonnement pour le moment",
-    "emptyMessage": "Vous pouvez importer un fichier d’abonnements depuis une autre app de podcasts.",
+    "emptyMessage": "Les podcasts que vous suivez apparaîtront ici.",
     "emptyWebMessage": "Vous pouvez utiliser un fichier OPML exporté depuis une autre app de podcasts.",
     "mobile": {
       "loadFailed": "Impossible de charger vos abonnements aux podcasts.",

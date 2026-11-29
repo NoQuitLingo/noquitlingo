@@ -29,6 +29,7 @@ import { FlatList as GestureFlatList } from "react-native-gesture-handler";
 import { useEventCallback } from "../../hooks/useEventCallback";
 import { StateTransition } from "../../components/ui/StateTransition";
 
+import { MobileLibraryEmptyState } from "../../components/library/MobileLibraryEmptyState";
 import { podcastStylesByTheme } from "../../components/podcast/podcastStyles";
 import { SurfaceCard } from "../../components/ui";
 import { rgbaToken } from "../../styles/tokens";
@@ -792,32 +793,41 @@ export function PodcastHomeEmptyState({
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { t } = useI18n();
-  const config = emptyStateConfig[kind];
-  const copy =
-    kind === "library"
-      ? {
-          title: t("podcast:library.emptyTitle"),
-          message: t("podcast:library.emptyMessage"),
-          actionLabel: t("podcast:actions.findPodcasts"),
+  if (kind === "library") {
+    return (
+      <MobileLibraryEmptyState
+        icon={Rss}
+        title={t("podcast:library.emptyTitle")}
+        message={message || t("podcast:library.emptyMessage")}
+        action={
+          onAction
+            ? {
+                label: t("podcast:actions.findPodcasts"),
+                onPress: onAction,
+                icon: Search,
+              }
+            : undefined
         }
-      : kind === "search"
+      />
+    );
+  }
+
+  const copy =
+    kind === "search"
+      ? {
+          title: t("podcast:discovery.emptyTitle"),
+          message: t("podcast:discovery.emptyMessage"),
+        }
+      : kind === "downloads"
         ? {
-            title: t("podcast:discovery.emptyTitle"),
-            message: t("podcast:discovery.emptyMessage"),
-            actionLabel: undefined,
+            title: t("podcast:downloads.emptyTitle"),
+            message: t("podcast:downloads.emptyMessage"),
           }
-        : kind === "downloads"
-          ? {
-              title: t("podcast:downloads.emptyTitle"),
-              message: t("podcast:downloads.emptyMessage"),
-              actionLabel: undefined,
-            }
-          : {
-              title: t("podcast:playlists.emptyTitle"),
-              message: t("podcast:playlists.emptyMessage"),
-              actionLabel: undefined,
-            };
-  const Icon = config.Icon;
+        : {
+            title: t("podcast:playlists.emptyTitle"),
+            message: t("podcast:playlists.emptyMessage"),
+          };
+  const Icon = emptyStateIcons[kind];
 
   return (
     <SurfaceCard className="items-center px-5 py-10">
@@ -833,36 +843,15 @@ export function PodcastHomeEmptyState({
       <Text className="mt-2 text-center text-text-secondary text-sm">
         {message || copy.message}
       </Text>
-      {copy.actionLabel && onAction ? (
-        <TouchableOpacity
-          className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
-          onPress={onAction}
-          activeOpacity={0.9}
-        >
-          <View className="flex-row items-center">
-            <config.ActionIcon size={14} color={colors.text.inverse} />
-            <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
-              {copy.actionLabel}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      ) : null}
     </SurfaceCard>
   );
 }
 
-const emptyStateConfig = {
-  library: { Icon: Rss, ActionIcon: Search },
-  search: { Icon: Search, ActionIcon: Search },
-  downloads: { Icon: CloudOff, ActionIcon: Download },
-  playlists: { Icon: ListMusic, ActionIcon: ListMusic },
-} satisfies Record<
-  PodcastHomeEmptyStateKind,
-  {
-    Icon: typeof Rss;
-    ActionIcon: typeof Search;
-  }
->;
+const emptyStateIcons = {
+  search: Search,
+  downloads: CloudOff,
+  playlists: ListMusic,
+};
 
 const continueItemKey = (item: PodcastHomeContinueItem) => String(item.id);
 const surfaceRailContentStyle = { paddingEnd: 4 };

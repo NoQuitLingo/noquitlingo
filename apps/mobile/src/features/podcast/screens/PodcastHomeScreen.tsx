@@ -21,6 +21,7 @@ import {
   View,
 } from "react-native";
 import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
+import { mobileLibraryToolbarRowStyle } from "../../../components/library/MobileLibraryToolbar";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { onlineManager, useQuery } from "@tanstack/react-query";
@@ -84,6 +85,7 @@ import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
 import { withFeedImageFallback } from "../episodeMetadata";
 import {
   PodcastHomeContinueRail,
+  PodcastHomeEmptyState,
   type PodcastHomeContinueItem,
 } from "../PodcastHomeSurfaces";
 import { PodcastTabPager } from "../PodcastTabPager";
@@ -126,11 +128,10 @@ import {
   ListMusic,
   ChevronDown,
   RefreshCw,
-  Rss,
   Search,
   type LucideIcon,
 } from "lucide-react-native";
-import { IconButton, SearchInput, SurfaceCard } from "../../../components/ui";
+import { IconButton, SearchInput } from "../../../components/ui";
 import {
   confirmNativeDialog,
   showNativeAlert,
@@ -174,7 +175,7 @@ import {
   sortFavoritesByFavoriteTime,
   type PodcastTopTab,
 } from "../podcastHomeHelpers";
-import { rgbaToken } from "../../../styles/tokens";
+import { rgbaToken, spacingTokens } from "../../../styles/tokens";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -182,6 +183,11 @@ import {
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const styles = createThemedStyles(({ colors }) => ({
+  libraryPane: {
+    flex: 1,
+    paddingHorizontal: spacingTokens.lg,
+    paddingTop: spacingTokens.lg,
+  },
   libraryColumnWrapper: {
     justifyContent: "space-between",
   },
@@ -226,9 +232,6 @@ const styles = createThemedStyles(({ colors }) => ({
     height: 252,
     justifyContent: "center",
     alignItems: "center",
-  },
-  emptyIconSurface: {
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
 }));
 
@@ -1582,7 +1585,7 @@ function PodcastHomeContent() {
   const pages = {
     library: useMemo(
       () => (
-        <View className="flex-1 px-4 pt-4">
+        <View style={themedStyles.libraryPane}>
           <FlatList
             key="podcast-library-grid"
             // With two columns these limits count rows, not individual covers.
@@ -1599,7 +1602,7 @@ function PodcastHomeContent() {
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={
               <>
-                <View className="mb-3 flex-row items-center justify-between">
+                <View style={mobileLibraryToolbarRowStyle}>
                   {subscriptionsLoaded ? (
                     <Text className="text-text-muted text-xs">
                       {t("podcast:counts.subscription", {
@@ -1705,31 +1708,10 @@ function PodcastHomeContent() {
                   retrying={subscriptionsRetrying}
                 />
               ) : (
-                <SurfaceCard className="items-center px-5 py-10">
-                  <View
-                    className="rounded-2xl p-4"
-                    style={themedStyles.emptyIconSurface}
-                  >
-                    <Rss size={34} color={colors.text.primary} />
-                  </View>
-                  <Text className="mt-4 text-text-primary text-xl font-bold">
-                    {t("podcast:library.emptyTitle")}
-                  </Text>
-                  <Text className="mt-2 text-center text-text-secondary text-sm">
-                    {t("podcast:library.emptyMessage")}
-                  </Text>
-                  <TouchableOpacity
-                    className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
-                    onPress={() => switchTab("search")}
-                  >
-                    <View className="flex-row items-center">
-                      <Search size={14} color={colors.text.inverse} />
-                      <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
-                        {t("podcast:actions.findPodcasts")}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                </SurfaceCard>
+                <PodcastHomeEmptyState
+                  kind="library"
+                  onAction={() => switchTab("search")}
+                />
               )
             }
             renderItem={({ item }) => (

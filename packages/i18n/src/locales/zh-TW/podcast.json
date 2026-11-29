@@ -85,7 +85,7 @@
     "unavailableTitle": "Podcast資料庫暫不可用",
     "unavailableMessage": "無法載入你的Podcast訂閱。請檢查網路連線後重試。",
     "emptyTitle": "還沒有訂閱",
-    "emptyMessage": "可以匯入其他 Podcast App 的訂閱檔案。",
+    "emptyMessage": "訂閱的 Podcast 會顯示在這裡。",
     "emptyWebMessage": "可以使用其他 Podcast App 匯出的 OPML 檔案。",
     "mobile": {
       "loadFailed": "無法載入 Podcast 訂閱。",

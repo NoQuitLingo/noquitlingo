@@ -85,7 +85,7 @@
     "unavailableTitle": "播客资料库暂不可用",
     "unavailableMessage": "无法加载你的播客订阅。请检查网络连接后重试。",
     "emptyTitle": "还没有订阅",
-    "emptyMessage": "已有的订阅可以导入。",
+    "emptyMessage": "订阅的播客会显示在这里。",
     "emptyWebMessage": "搜索你喜欢的播客，或导入已有的 OPML 订阅文件。",
     "mobile": {
       "loadFailed": "无法加载播客订阅。",

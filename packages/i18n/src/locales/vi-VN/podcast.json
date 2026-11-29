@@ -85,7 +85,7 @@
     "unavailableTitle": "Không thể mở thư viện podcast",
     "unavailableMessage": "Không thể tải các đăng ký podcast của bạn. Hãy kiểm tra kết nối rồi thử lại.",
     "emptyTitle": "Chưa đăng ký theo dõi podcast nào",
-    "emptyMessage": "Bạn có thể nhập tệp đăng ký từ một ứng dụng podcast khác.",
+    "emptyMessage": "Các podcast bạn đăng ký sẽ xuất hiện ở đây.",
     "emptyWebMessage": "Bạn có thể dùng tệp OPML xuất từ ứng dụng podcast khác.",
     "mobile": {
       "loadFailed": "Không thể tải danh sách podcast bạn theo dõi.",
