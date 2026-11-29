@@ -127,6 +127,35 @@ it("requires app opt-in and device access before connecting or recording", async
   expect(mockRequestPermission).toHaveBeenCalledTimes(1);
   expect(mockClient.connect).not.toHaveBeenCalled();
   expect(mockStream.start).not.toHaveBeenCalled();
+  expect(result.current.error).toBe(
+    "Microphone permission is required for voice input.",
+  );
+});
+
+it("can retry after a connection failure without asking for the microphone again", async () => {
+  mockGetPermission.mockResolvedValueOnce({
+    granted: false,
+    status: "undetermined",
+  });
+  mockClient.connect.mockRejectedValueOnce({ code: "provider_unavailable" });
+  const { result, onChange } = setup();
+  await waitFor(() => expect(result.current.available).toBe(true));
+
+  await act(() => result.current.start());
+  expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+  expect(mockClient.connect).toHaveBeenCalledWith("dictation");
+  expect(mockStream.start).not.toHaveBeenCalled();
+  expect(result.current.error).toBe(
+    "Voice input is temporarily unavailable. Try again.",
+  );
+  expect(result.current.canStart).toBe(true);
+  expect(onChange).not.toHaveBeenCalled();
+
+  await act(() => result.current.start());
+  expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+  expect(mockStream.start).toHaveBeenCalledTimes(1);
+  expect(result.current.error).toBeNull();
+  expect(result.current.phase).toBe("listening");
 });
 
 it("does not prompt for a lookup that changed while checking OS permission", async () => {

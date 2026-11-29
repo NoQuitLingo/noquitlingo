@@ -293,6 +293,9 @@ export function PodcastListenBody({
         <ScrollView
           testID="normal-player-action-rail"
           horizontal
+          // Clip's nested dictionary Modal still bubbles through this rail's
+          // responder tree. Don't use its first Send tap to dismiss the IME.
+          keyboardShouldPersistTaps="handled"
           bounces={false}
           overScrollMode="never"
           showsHorizontalScrollIndicator={false}

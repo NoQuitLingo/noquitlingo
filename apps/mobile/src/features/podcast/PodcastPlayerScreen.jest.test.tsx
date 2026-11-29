@@ -614,6 +614,11 @@ describe("PodcastPlayerScreen", () => {
       const capture = await screen.findByRole("button", {
         name: "Capture and transcribe the last 15 seconds",
       });
+      // Native Send taps from Clip's nested lookup must reach the composer.
+      expect(screen.getByTestId("normal-player-action-rail")).toHaveProp(
+        "keyboardShouldPersistTaps",
+        "handled",
+      );
       await waitFor(() =>
         expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
       );
