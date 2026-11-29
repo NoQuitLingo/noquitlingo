@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Ellipse, G, Path } from "react-native-svg";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
+import { rgbaToken } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -113,11 +114,6 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   artwork: { position: "relative" },
   absolute: { position: "absolute" },
-  shotShadow: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.border.strong,
-    opacity: 0.55,
-  },
   shot: {
     flex: 1,
     backgroundColor: colors.surface.card,
@@ -193,6 +189,7 @@ function useOrbitMotion(active: boolean) {
 
 function OrbitShot({ phase, scale, shot }: OrbitMotion & { shot: Shot }) {
   const style = useThemedStyles(styles);
+  const { colors, colorScheme } = useMobileTheme();
   const { lift, phaseOffset, tilt } = shot;
   const motion = useAnimatedStyle(() => {
     const wave = Math.cos((phase.get() + phaseOffset) * TURN);
@@ -217,16 +214,23 @@ function OrbitShot({ phase, scale, shot }: OrbitMotion & { shot: Shot }) {
           marginTop: -height / 2,
           width,
           height,
+          borderRadius,
+          // Paint the shadow outside the image's rounded clipping boundary.
+          boxShadow: [
+            {
+              offsetX: 0,
+              offsetY: 2 * scale,
+              blurRadius: 10 * scale,
+              color: rgbaToken(
+                colors.overlay.scrimRgb,
+                colorScheme === "dark" ? 0.28 : 0.1,
+              ),
+            },
+          ],
         },
         motion,
       ]}
     >
-      <View
-        style={[
-          style.shotShadow,
-          { borderRadius, transform: [{ translateY: 5 * scale }] },
-        ]}
-      />
       <Image
         source={shot.source()}
         contentFit="cover"
