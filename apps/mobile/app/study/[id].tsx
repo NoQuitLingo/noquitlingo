@@ -275,7 +275,6 @@ function ReadyStudyScreen({
       titleId: MessageKey,
       messageId: MessageKey,
       operation: string,
-      noticeOptions?: { showIcon: boolean },
     ) => {
       const feedback = getMobileActionFailureFeedback(
         failure,
@@ -290,7 +289,6 @@ function ReadyStudyScreen({
       showNativeNotice({
         tone: "warning",
         message: feedback.messageDescriptor,
-        ...noticeOptions,
       });
     },
     [t],
@@ -755,7 +753,6 @@ function ReadyStudyScreen({
         "learning:sentenceStudy.errors.responseNotSavedTitle",
         "learning:sentenceStudy.errors.responseNotSavedMessage",
         "sentence_study.response.save",
-        { showIcon: false },
       );
     }
   };

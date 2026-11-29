@@ -267,7 +267,6 @@ export function MobileContentUploadProvider({
             : { message: reason }),
           placement: "bottom",
           tone: "warning",
-          showIcon: false,
           singleLine: true,
           dedupeKey: "content-upload-format-rejection",
         });

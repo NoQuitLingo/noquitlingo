@@ -95,7 +95,6 @@ export function DeleteOnlineAccount({
         if (verifyingProvider)
           showNativeNotice({
             message: message(socialSignInErrorKey(failure)),
-            showIcon: false,
             tone: "warning",
             placement: "top",
             dedupeKey: "auth.social.failed",

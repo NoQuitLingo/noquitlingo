@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isMessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { AlertTriangle, Check, Info, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -22,7 +22,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { radiusTokens, rgbaToken } from "../../styles/tokens";
+import { radiusTokens } from "../../styles/tokens";
 import {
   dismissNativeNotice,
   getActiveNativeNotice,
@@ -45,63 +45,31 @@ export function NativeNoticeCard({
 }) {
   const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
-  const themedIndicatorStyles = useThemedStyles(indicatorStyles);
-  const tone = notice.tone ?? "info";
   const isCompact = Boolean(onPress) && !notice.title && !notice.action;
-  const indicatorColor = themedIndicatorStyles[tone].color;
-  const Icon =
-    tone === "success" ? Check : tone === "warning" ? AlertTriangle : Info;
   const content = (
-    <>
-      {notice.showIcon !== false ? (
-        <View
-          style={
-            isCompact
-              ? [
-                  themedStyles.compactIndicator,
-                  tone === "success"
-                    ? themedStyles.successBadge
-                    : { backgroundColor: indicatorColor },
-                ]
-              : themedStyles.indicator
-          }
-          testID="native-notice-indicator"
-        >
-          <Icon
-            size={isCompact ? 14 : 18}
-            strokeWidth={isCompact ? 2.4 : 1.8}
-            color={
-              isCompact ? themedStyles.inverseMessage.color : indicatorColor
-            }
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        </View>
+    <Text
+      numberOfLines={notice.singleLine ? 1 : undefined}
+      style={[
+        themedStyles.message,
+        isCompact || notice.action ? themedStyles.inverseMessage : null,
+      ]}
+    >
+      {notice.title ? (
+        <>
+          <Text style={themedStyles.title}>
+            {isMessageDescriptor(notice.title)
+              ? formatMessage(notice.title)
+              : notice.title}
+          </Text>
+          {" · "}
+        </>
       ) : null}
-      <Text
-        numberOfLines={notice.singleLine ? 1 : undefined}
-        style={[
-          themedStyles.message,
-          isCompact || notice.action ? themedStyles.inverseMessage : null,
-        ]}
-      >
-        {notice.title ? (
-          <>
-            <Text style={themedStyles.title}>
-              {isMessageDescriptor(notice.title)
-                ? formatMessage(notice.title)
-                : notice.title}
-            </Text>
-            {" · "}
-          </>
-        ) : null}
-        <Text>
-          {isMessageDescriptor(notice.message)
-            ? formatMessage(notice.message)
-            : notice.message}
-        </Text>
+      <Text>
+        {isMessageDescriptor(notice.message)
+          ? formatMessage(notice.message)
+          : notice.message}
       </Text>
-    </>
+    </Text>
   );
 
   if (notice.action) {
@@ -338,7 +306,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     borderRadius: radiusTokens.xxl,
     borderWidth: 1,
     flexDirection: "row",
-    gap: 10,
     maxWidth: 390,
     paddingHorizontal: 18,
     paddingVertical: 12,
@@ -372,7 +339,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     alignItems: "center",
     flexShrink: 1,
     flexDirection: "row",
-    gap: 10,
     minHeight: 48,
     paddingVertical: 12,
   },
@@ -388,22 +354,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   dismissIcon: {
     color: colors.text.inverse,
   },
-  indicator: {
-    flexShrink: 0,
-    paddingTop: 2,
-    width: 18,
-  },
-  compactIndicator: {
-    alignItems: "center",
-    borderRadius: 999,
-    flexShrink: 0,
-    height: 20,
-    justifyContent: "center",
-    width: 20,
-  },
-  successBadge: {
-    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.16),
-  },
   title: {
     fontWeight: "500",
   },
@@ -417,17 +367,5 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   inverseMessage: {
     color: colors.text.inverse,
     lineHeight: 20,
-  },
-}));
-
-const indicatorStyles = createThemedStyles(({ colors }) => ({
-  info: {
-    color: colors.status.info,
-  },
-  success: {
-    color: colors.status.success,
-  },
-  warning: {
-    color: colors.status.warning,
   },
 }));

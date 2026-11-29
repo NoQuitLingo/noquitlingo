@@ -93,7 +93,6 @@ export function RegisterScreen({
       noticeId.current = showNativeNotice({
         message: copy,
         tone: "warning",
-        showIcon: false,
         singleLine: true,
       });
     },

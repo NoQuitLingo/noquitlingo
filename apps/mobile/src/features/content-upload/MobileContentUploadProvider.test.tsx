@@ -612,7 +612,6 @@ describe("MobileContentUploadProvider", () => {
       message: "broken.epub",
       tone: "warning",
       placement: "bottom",
-      showIcon: false,
       singleLine: true,
     });
     expect(notice?.action).toBeUndefined();

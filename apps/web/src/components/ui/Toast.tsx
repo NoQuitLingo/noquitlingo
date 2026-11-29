@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { X, Check, AlertTriangle, ChevronRight, Info } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 
 type ToastType = "success" | "error" | "warning" | "info";
 
@@ -167,15 +167,6 @@ const ToastItem = ({
     };
   }, [action, dismiss, duration, paused]);
 
-  const variants = {
-    success: { text: "text-status-success-fg", icon: Check },
-    error: { text: "text-status-error-fg", icon: AlertTriangle },
-    warning: { text: "text-status-warning-fg", icon: AlertTriangle },
-    info: { text: "text-status-info-fg", icon: Info },
-  };
-
-  const style = variants[type] || variants.info;
-  const Icon = style.icon;
   const role = type === "error" || type === "warning" ? "alert" : "status";
 
   return (
@@ -212,11 +203,6 @@ const ToastItem = ({
         }}
         className={`flex min-w-0 flex-1 items-start gap-2.5 rounded-3xl px-[18px] py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-status-info-fg ${action ? "pe-1" : ""}`}
       >
-        <Icon
-          className={`mt-0.5 h-[18px] w-[18px] flex-none ${style.text}`}
-          strokeWidth={1.8}
-          aria-hidden="true"
-        />
         <span
           id={messageId}
           className="min-w-0 whitespace-pre-line text-sm leading-[22px] text-text-primary [overflow-wrap:anywhere]"

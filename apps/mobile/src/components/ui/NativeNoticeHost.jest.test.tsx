@@ -1,6 +1,7 @@
 import React from "react";
 import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Check } from "lucide-react-native";
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
@@ -42,11 +43,7 @@ import {
   showNativeNotice,
   showRefreshNotice,
 } from "./nativeNotice";
-import {
-  colorTokensByTheme,
-  radiusTokens,
-  rgbaToken,
-} from "../../styles/tokens";
+import { colorTokensByTheme, radiusTokens } from "../../styles/tokens";
 import { getMobileTheme } from "../../theme/mobileTheme";
 import { MobileThemeContext } from "../../theme/mobileThemeContext";
 
@@ -196,7 +193,7 @@ describe("NativeNoticeHost", () => {
   });
 
   it.each(["light", "dark"] as const)(
-    "presents concise, icon-free reauthentication feedback in the %s theme",
+    "presents concise reauthentication feedback in the %s theme",
     (themeId) => {
       render(
         <MobileThemeContext.Provider value={getMobileTheme(themeId)}>
@@ -206,7 +203,6 @@ describe("NativeNoticeHost", () => {
 
       expect(screen.getByText("Session expired. Tap to sign in.")).toBeTruthy();
       expect(screen.queryByText("Tap to reconnect your account.")).toBeNull();
-      expect(screen.queryByTestId("native-notice-indicator")).toBeNull();
       const noticeStyle = StyleSheet.flatten(
         screen.getByTestId("native-notice").props.style,
       );
@@ -289,7 +285,7 @@ describe("NativeNoticeHost", () => {
   );
 
   it.each(["light", "dark"] as const)(
-    "uses a neutral success badge inside the compact %s theme capsule",
+    "keeps success feedback text-only in the compact %s theme capsule",
     (themeId) => {
       render(
         <MobileThemeContext.Provider value={getMobileTheme(themeId)}>
@@ -310,17 +306,7 @@ describe("NativeNoticeHost", () => {
         maxWidth: 390,
       });
       expect(noticeStyle.width).toBeUndefined();
-      expect(
-        StyleSheet.flatten(
-          screen.getByTestId("native-notice-indicator").props.style,
-        ),
-      ).toMatchObject({
-        backgroundColor: rgbaToken(
-          colorTokensByTheme[themeId].surface.canvasRgb,
-          0.16,
-        ),
-        borderRadius: 999,
-      });
+      expect(screen.UNSAFE_queryByType(Check)).toBeNull();
       expect(screen.getAllByRole("button")).toHaveLength(1);
       fireEvent.press(capsule);
       expect(screen.queryByText("Added to playlist")).toBeNull();

@@ -98,7 +98,6 @@ export function MobileSentenceStudyHelpPanel({
     if (!hasExplanation) onClose();
     showNativeNotice({
       message: { id: "settings:aiConsent.phrase.enableNotice" },
-      showIcon: false,
       dedupeKey: "sentence-study-phrase-permission",
     });
   }, [error, hasExplanation, isCurrent, onClose, permissionRequired]);

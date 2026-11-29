@@ -1925,7 +1925,6 @@ describe("SettingsScreen saved accounts", () => {
       expect.objectContaining({
         message: { id: "settings:about.copied" },
         tone: "success",
-        showIcon: false,
       }),
     );
     expect(screen.queryByText("Help Center")).toBeNull();

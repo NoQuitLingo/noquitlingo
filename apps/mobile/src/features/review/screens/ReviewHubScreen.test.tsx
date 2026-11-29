@@ -213,7 +213,6 @@ describe("native Review workspace", () => {
     const first = getActiveNativeNotice();
     expect(first).toMatchObject({
       message: { id: "learning:reviewHub.podcast.uploading" },
-      showIcon: false,
       placement: "top",
       durationMs: 3000,
     });

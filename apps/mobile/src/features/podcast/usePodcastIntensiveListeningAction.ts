@@ -260,7 +260,6 @@ export function usePodcastIntensiveListeningAction({
                   : job?.error_code === "podcast.transcription.retry.later"
                     ? { message: describeMessage("errors:service.message") }
                     : getPodcastTranscriptionFailureNotice(job)),
-                showIcon: false,
                 tone: "warning",
                 dedupeKey: `podcast-transcription-failed:${episodeId}:${job?.id || "current"}`,
               });
@@ -461,7 +460,6 @@ export function usePodcastIntensiveListeningAction({
               message: describeMessage(
                 "podcast:transcription.downloadInProgressTitle",
               ),
-              showIcon: false,
               singleLine: true,
               tone: "info",
             });
@@ -472,7 +470,6 @@ export function usePodcastIntensiveListeningAction({
               message: describeMessage(
                 "podcast:transcription.downloadingTitle",
               ),
-              showIcon: false,
               singleLine: true,
               tone: "info",
             });

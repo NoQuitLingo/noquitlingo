@@ -962,7 +962,6 @@ describe("DownloadService", () => {
         expect(mocks.showNativeNotice).toHaveBeenCalledWith({
           ...notice,
           tone: "warning",
-          showIcon: false,
           dedupeKey: `podcast-download-failed:${episode.id}`,
         });
         expect(consoleError).not.toHaveBeenCalled();

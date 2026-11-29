@@ -210,7 +210,7 @@ describe("usePodcastIntensiveListeningAction", () => {
     );
   });
 
-  it("shows a single-line, icon-free notice when starting the audio download", async () => {
+  it("shows a single-line notice when starting the audio download", async () => {
     const downloads = mocks.storeState.downloads;
     mocks.storeState.downloads = {};
     mocks.downloadEpisode.mockImplementationOnce(async () => {
@@ -224,14 +224,13 @@ describe("usePodcastIntensiveListeningAction", () => {
 
     expect(mocks.showNativeNotice).toHaveBeenCalledWith({
       message: { id: "podcast:transcription.downloadingTitle" },
-      showIcon: false,
       singleLine: true,
       tone: "info",
     });
     expect(mocks.push).toHaveBeenCalledWith("/player/podcast/42");
   });
 
-  it("shows a single-line, icon-free notice when the audio is already downloading", async () => {
+  it("shows a single-line notice when the audio is already downloading", async () => {
     mocks.storeState.downloads = {};
     mocks.storeState.activeDownloads = {
       episode: { episodeId: episode.id, scopeId: "scope-1" },
@@ -241,7 +240,6 @@ describe("usePodcastIntensiveListeningAction", () => {
 
     expect(mocks.showNativeNotice).toHaveBeenCalledWith({
       message: { id: "podcast:transcription.downloadInProgressTitle" },
-      showIcon: false,
       singleLine: true,
       tone: "info",
     });
@@ -429,7 +427,6 @@ describe("usePodcastIntensiveListeningAction", () => {
       await waitFor(() =>
         expect(mocks.showNativeNotice).toHaveBeenCalledWith({
           message: { id: notice },
-          showIcon: false,
           tone: "warning",
           dedupeKey: "podcast-transcription-failed:42:publisher-42",
         }),
@@ -453,7 +450,6 @@ describe("usePodcastIntensiveListeningAction", () => {
     expect(mocks.showNativeNotice).toHaveBeenCalledTimes(1);
     expect(mocks.showNativeNotice).toHaveBeenCalledWith({
       message: { id: "errors:transcription.unavailableTitle" },
-      showIcon: false,
       tone: "warning",
       dedupeKey: "podcast-transcription-failed:42:start",
     });
@@ -506,7 +502,6 @@ describe("usePodcastIntensiveListeningAction", () => {
     await waitFor(() => {
       expect(mocks.showNativeNotice).toHaveBeenCalledWith({
         message: { id: "errors:transcription.unavailableTitle" },
-        showIcon: false,
         tone: "warning",
         dedupeKey: "podcast-transcription-failed:42:job-42",
       });

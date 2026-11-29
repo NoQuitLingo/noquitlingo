@@ -15,13 +15,10 @@ export function getPodcastTranscriptionFailureNotice(
     feedback.title.id === "errors:transcription.unavailableTitle" ||
     feedback.title.id === "errors:transcription.mobileUnavailableTitle"
   ) {
-    return {
-      message: message("errors:transcription.unavailableTitle"),
-      showIcon: false,
-    };
+    return { message: message("errors:transcription.unavailableTitle") };
   }
   if (feedback.title.id === "errors:transcription.notStartedTitle") {
-    return { message: feedback.title, showIcon: false };
+    return { message: feedback.title };
   }
-  return { ...feedback, showIcon: false };
+  return feedback;
 }

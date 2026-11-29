@@ -233,7 +233,6 @@ function PermittedPodcastRecentClip({
     reportedMissingSensor.current = true;
     showNativeNotice({
       message: describeMessage("player:recentTranscription.shakeUnavailable"),
-      showIcon: false,
       singleLine: true,
       dedupeKey: "podcast-clip-shake-unavailable",
     });
@@ -454,7 +453,6 @@ function RecentClipSheet({
         setResumeNotice({
           id: -1,
           tone: "info",
-          showIcon: false,
           layout: "wide",
           durationMs: 4500,
           message: describeMessage(

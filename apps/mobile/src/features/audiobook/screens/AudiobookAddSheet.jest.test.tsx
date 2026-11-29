@@ -414,7 +414,6 @@ describe("AudiobookAddSheet", () => {
     await waitFor(() =>
       expect(getActiveNativeNotice()).toMatchObject({
         message: { id: "content:audiobook.rss.previewFailedNotice" },
-        showIcon: false,
         tone: "warning",
       }),
     );

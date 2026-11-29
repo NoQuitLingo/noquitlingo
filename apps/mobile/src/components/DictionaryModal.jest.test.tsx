@@ -352,7 +352,6 @@ describe("Sentence Study help feedback", () => {
     expect(
       within(notice).getByText("Please turn on AI explanations in Settings."),
     ).toBeOnTheScreen();
-    expect(within(notice).queryByTestId("native-notice-indicator")).toBeNull();
     expect(screen.queryByText("Sentence help")).toBeNull();
     expect(screen.queryByText("Explanation unavailable")).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -412,9 +411,6 @@ describe("DictionaryModal feedback layer", () => {
       );
       expect(within(notice).getByText("Audio unavailable")).toBeOnTheScreen();
       expect(getActiveNativeNotice()?.singleLine).toBe(true);
-      expect(
-        within(notice).queryByTestId("native-notice-indicator"),
-      ).toBeNull();
       expect(
         within(screen.getByTestId("dictionary-modal-drag-area")).queryByRole(
           "alert",
@@ -820,7 +816,6 @@ describe("DictionaryBodySection fallback states", () => {
     expect(
       within(notice).getByText("Couldn't load definitions."),
     ).toBeOnTheScreen();
-    expect(within(notice).queryByTestId("native-notice-indicator")).toBeNull();
     fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
   });

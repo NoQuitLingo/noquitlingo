@@ -313,7 +313,6 @@ it("requires a new security check when a rejected signup stays open", async () =
   await submitRegistration(user);
   expect(getActiveNativeNotice()).toMatchObject({
     message: message("auth:register.errors.accountMessage"),
-    showIcon: false,
     singleLine: true,
   });
   expect(screen.queryByRole("alert")).toBeNull();
@@ -363,7 +362,6 @@ it("shows one notice during an overlapping signup and security wait", async () =
     await openRegistration(false);
     expect(getActiveNativeNotice()).toMatchObject({
       message: message("auth:verification.wait", { seconds: 90 }),
-      showIcon: false,
       singleLine: true,
     });
     const compactTime = /^(?:\d+m(?: \d+s)?|\d+s)$/;
@@ -507,7 +505,6 @@ it.each(["signup", "sign-in"])(
     await submitRegistration(await openRegistration());
     expect(getActiveNativeNotice()).toMatchObject({
       message: message("auth:verification.wait", { seconds: 60 }),
-      showIcon: false,
       singleLine: true,
     });
     expect(screen.queryByRole("alert")).toBeNull();

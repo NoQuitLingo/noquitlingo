@@ -50,7 +50,6 @@ it("puts the failed lookup retry in one iconless notice instead of the results b
   const notice = getActiveNativeNotice();
   expect(notice).toMatchObject({
     message: "Couldn't load definitions. Try again",
-    showIcon: false,
   });
   expect(screen.queryByText("Try again")).toBeNull();
   act(() => notice?.action?.onPress());

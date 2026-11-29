@@ -721,7 +721,6 @@ describe("PodcastPlayerScreen", () => {
           expect(
             notice.getByText(copy, { normalizer: (text) => text }),
           ).toBeTruthy();
-          expect(notice.queryByTestId("native-notice-indicator")).toBeNull();
           expect(mobileStorage.getItem(key)).toBeNull();
           fireEvent(screen.getByTestId("native-notice-root"), "layout", {
             nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 48 } },
@@ -786,7 +785,6 @@ describe("PodcastPlayerScreen", () => {
         expect(showNativeNotice).toHaveBeenCalledWith(
           expect.objectContaining({
             message: notice,
-            showIcon: false,
             singleLine: true,
           }),
         ),
@@ -946,7 +944,6 @@ describe("PodcastPlayerScreen", () => {
     expect(showNativeNotice).toHaveBeenCalledWith(
       expect.objectContaining({
         message: { id: "settings:aiConsent.permissionRequired" },
-        showIcon: false,
         dedupeKey: "live-cc-permission",
       }),
     );

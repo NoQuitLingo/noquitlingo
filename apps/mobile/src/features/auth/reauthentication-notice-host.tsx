@@ -37,7 +37,6 @@ export function ReauthenticationNoticeHost({
       placement: "top",
       durationMs: 8000,
       message: message("auth:session.expiredNotice"),
-      showIcon: false,
       showCloseButton: false,
       action: {
         label: message("auth:session.expiredNotice"),

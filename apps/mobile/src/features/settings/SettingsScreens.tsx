@@ -1214,7 +1214,6 @@ function SettingsScreen({
         showNativeNotice({
           message: describeMessage("settings:podcast.cache.unavailableTitle"),
           tone: "warning",
-          showIcon: false,
         });
       }
     } catch (error) {
@@ -1235,7 +1234,6 @@ function SettingsScreen({
         showNativeNotice({
           message: describeMessage("settings:podcast.cache.unavailableTitle"),
           tone: "warning",
-          showIcon: false,
         });
       }
     } finally {

@@ -798,7 +798,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     onFailure: () => {
       showNativeNotice({
         message: t("reading:wordWise.hintUnavailable"),
-        showIcon: false,
         tone: "warning",
       });
     },

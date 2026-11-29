@@ -141,7 +141,7 @@ describe("DictionaryConversationComposer dictation", () => {
     expect(input).toHaveDisplayValue("");
   });
 
-  it("shows an icon-free backend voice failure notice and keeps the draft", () => {
+  it("shows a backend voice failure notice and keeps the draft", () => {
     const props = { conversation, sessionKey: "lookup-1" };
     const screen = render(<DictionaryConversationComposer {...props} />);
     fireEvent.changeText(
@@ -163,7 +163,6 @@ describe("DictionaryConversationComposer dictation", () => {
       throw new Error("Voice input failure did not enqueue a notice");
     const feedback = render(<NativeNoticeCard notice={notice} />);
     expect(feedback.getByText(mockDictation.error)).toBeVisible();
-    expect(feedback.queryByTestId("native-notice-indicator")).toBeNull();
     expect(
       screen.getByLabelText("Ask a follow-up question"),
     ).toHaveDisplayValue("Keep this question");

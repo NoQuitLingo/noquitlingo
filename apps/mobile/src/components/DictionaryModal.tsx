@@ -1415,7 +1415,6 @@ function DictionaryModalContent({
     if (!reportDictionaryReadFailure) return;
     const id = showNativeNotice({
       message: message("dictionary:cache.readFailed"),
-      showIcon: false,
     });
     return () => dismissNativeNotice(id);
   }, [reportDictionaryReadFailure]);
@@ -1645,7 +1644,6 @@ function DictionaryModalContent({
         pronunciationFailure ??
         message("reading:feedback.audioUnavailableTitle"),
       tone: "warning",
-      showIcon: false,
       singleLine: true,
     });
     return () => dismissNativeNotice(id);

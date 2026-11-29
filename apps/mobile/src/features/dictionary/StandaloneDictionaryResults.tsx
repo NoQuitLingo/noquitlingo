@@ -159,7 +159,6 @@ export function StandaloneDictionaryResults({
     const id = showNativeNotice({
       message: retryMessage ?? message(failureKey),
       tone: "warning",
-      showIcon: false,
       dedupeKey: `standalone:dictionary:${state.epoch}:${failureKey}`,
       action: retryMessage
         ? { label: retryMessage, onPress: onRetry }

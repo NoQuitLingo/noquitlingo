@@ -37,7 +37,6 @@ export function usePodcastClipUploadStatus(focused: boolean) {
       initial.pending > 0 && activeSync && !noticedSyncs.has(activeSync)
         ? showNativeNotice({
             message: message("learning:reviewHub.podcast.uploading"),
-            showIcon: false,
             placement: "top",
             durationMs: 3000,
             onPresented: () => {

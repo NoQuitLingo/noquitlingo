@@ -2392,7 +2392,6 @@ it("shows a single-line notice when a podcast library import fails", async () =>
   const notice = getActiveNativeNotice();
   expect(notice).toMatchObject({
     message: { id: "podcast:import.failedTitle" },
-    showIcon: false,
     singleLine: true,
     tone: "warning",
   });

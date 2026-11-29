@@ -107,7 +107,6 @@ export function usePodcastSubscriptionFileImport({
       } else {
         showNativeNotice({
           message: titleDescriptor,
-          showIcon: false,
           singleLine: true,
           tone: "warning",
         });
@@ -229,7 +228,6 @@ export function usePodcastSubscriptionFileImport({
             { count, formattedCount: formatter.formatNumber(count) },
           ),
           tone: addedSubscriptions ? "success" : "info",
-          showIcon: addedSubscriptions,
         });
       }
 
