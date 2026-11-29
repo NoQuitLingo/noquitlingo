@@ -99,7 +99,7 @@
       "booksTitle": "图书暂不可用",
       "booksMessage": "无法加载你的图书，请重试。",
       "bookTitle": "无法打开这本书",
-      "chaptersMessage": "无法加载章节，请重试。",
+      "chaptersMessage": "无法加载章节。",
       "drmMessage": "这本书似乎受 DRM 保护。请导入不含 DRM 的 EPUB 后重试。",
       "prepareMessage": "无法准备这本书用于阅读。请导入不含 DRM 的 EPUB 后重试。",
       "markReadTitle": "章节尚未标记为已读",

@@ -99,7 +99,7 @@
       "booksTitle": "本を利用できません",
       "booksMessage": "本を読み込めませんでした。もう一度お試しください。",
       "bookTitle": "この本を開けません",
-      "chaptersMessage": "章を読み込めませんでした。もう一度お試しください。",
+      "chaptersMessage": "章を読み込めませんでした。",
       "drmMessage": "この本は DRM で保護されているようです。DRM のない EPUB をインポートして再試行してください。",
       "prepareMessage": "この本をリーディング用に準備できませんでした。DRM のない EPUB をインポートして再試行してください。",
       "markReadTitle": "章を既読にできませんでした",

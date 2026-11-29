@@ -103,7 +103,7 @@
       "booksTitle": "책을 사용할 수 없음",
       "booksMessage": "책을 불러오지 못했습니다. 다시 시도하세요.",
       "bookTitle": "이 책을 열 수 없음",
-      "chaptersMessage": "챕터를 불러오지 못했습니다. 다시 시도하세요.",
+      "chaptersMessage": "챕터를 불러오지 못했습니다.",
       "drmMessage": "이 책은 DRM으로 보호된 것 같습니다. DRM이 없는 EPUB을 가져와 다시 시도하세요.",
       "prepareMessage": "이 책을 읽기용으로 준비하지 못했습니다. DRM이 없는 EPUB을 가져와 다시 시도하세요.",
       "markReadTitle": "챕터를 읽음으로 표시하지 못함",

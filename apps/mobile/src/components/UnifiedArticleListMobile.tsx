@@ -36,6 +36,7 @@ import {
 import { rgbaToken } from "../styles/tokens";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
 import { BackChevronIcon } from "./ui/DirectionalIcons";
+import { RetryIconButton } from "./ui/RetryIconButton";
 import { showNativeNotice } from "./ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
@@ -1416,16 +1417,12 @@ export default function UnifiedArticleListMobile({
             >
               {formatMessage(articleLoadError)}
             </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              className="mt-5 rounded-lg border border-border-default bg-surface-card px-5 py-3"
-              onPress={() => void loadArticles()}
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-primary text-sm font-semibold">
-                {t("reading:actions.tryAgain")}
-              </Text>
-            </TouchableOpacity>
+            <View className="mt-2">
+              <RetryIconButton
+                accessibilityLabel={t("reading:loadState.retryA11y")}
+                onPress={() => void loadArticles()}
+              />
+            </View>
           </View>
         ) : articles.length === 0 ? (
           <View className="items-center py-20">

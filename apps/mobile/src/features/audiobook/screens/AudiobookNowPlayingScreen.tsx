@@ -349,6 +349,7 @@ export default function AudiobookNowPlayingScreen() {
               <PodcastPlaybackSpeedControl
                 dense
                 expanded={activeAdjustment === "speed"}
+                rate={playbackRate}
                 rateLabel={rateLabel}
                 canDecrease={playbackRate > SPEED_MIN}
                 canIncrease={playbackRate < SPEED_MAX}

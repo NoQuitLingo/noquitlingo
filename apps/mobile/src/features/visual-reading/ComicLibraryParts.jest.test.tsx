@@ -90,6 +90,8 @@ it("reveals only the comic artwork after display while metadata and controls rem
   const ocr = screen.getByLabelText("Start OCR for First Comic");
   const remove = screen.getByRole("button", { name: /Remove First Comic/ });
   expect(screen.getAllByRole("button").slice(-2)).toEqual([ocr, remove]);
+  expect(ocr).toHaveStyle({ height: 44, width: 44 });
+  expect(remove).toHaveStyle({ height: 44, width: 44 });
   expect(ocr).toBeEnabled();
   fireEvent.press(ocr, { stopPropagation: jest.fn() });
   expect(onStartOcrJob).toHaveBeenCalledWith(comic);

@@ -44,6 +44,7 @@ jest.mock("lucide-react-native", () => ({
   CheckCircle: () => null,
   ChevronDown: () => null,
   ChevronLeft: () => null,
+  RefreshCw: () => null,
   Settings: () => null,
   X: () => null,
 }));
@@ -450,12 +451,44 @@ describe("UnifiedArticleListMobile loading transitions", () => {
         "This book couldn't be prepared for reading. Import a DRM-free EPUB and try again.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Try again")).toBeTruthy();
     expect(consoleWarn).toHaveBeenCalled();
     expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain(
       "ebook-convert",
     );
     consoleWarn.mockRestore();
+  });
+
+  it("retries the same book with an icon-only action after chapters fail to load", async () => {
+    const consoleWarn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
+    mockSentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+    });
+    mockSentenceStudyApi.getArticles
+      .mockRejectedValueOnce(new Error("Chapters unavailable"))
+      .mockResolvedValue({
+        units: [{ source_id: "epub:book-a:0", title: "Chapter 1", index: 0 }],
+      });
+    try {
+      renderReadingList();
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /^We couldn't load the chapters\.$/,
+      );
+      expect(screen.queryByText("Try again")).toBeNull();
+      fireEvent.press(
+        screen.getByRole("button", { name: "Try loading book again" }),
+      );
+
+      expect(await screen.findByText("Chapter 1")).toBeTruthy();
+      expect(mockSentenceStudyApi.getArticles.mock.calls).toEqual([
+        ["book-a"],
+        ["book-a"],
+      ]);
+    } finally {
+      consoleWarn.mockRestore();
+    }
   });
 
   it("explicitly refreshes the retained catalog when retrying a failed admission", async () => {

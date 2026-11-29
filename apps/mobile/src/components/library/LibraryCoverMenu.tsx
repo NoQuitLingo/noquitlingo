@@ -13,6 +13,9 @@ import { StyledPressable } from "../ui/StyledPressable";
 const TOUCH_SIZE = 44;
 const PILL_WIDTH = 36;
 const TRIGGER_CENTER = 32;
+// Center the Scan icon visually between the trigger and Delete without
+// changing the menu height or compressing the 44-point touch targets.
+const MIDDLE_ACTION_CENTER = 21;
 const LAST_ACTION_CENTER = 10;
 const PILL_TOP = TRIGGER_CENTER - PILL_WIDTH / 2;
 const FEEDBACK_SIZE = 24;
@@ -91,7 +94,11 @@ export function LibraryCoverMenu({
         <CoverMenuButton
           key={key}
           {...action}
-          iconCenter={index === actions.length - 1 ? LAST_ACTION_CENTER : 14}
+          iconCenter={
+            index === actions.length - 1
+              ? LAST_ACTION_CENTER
+              : MIDDLE_ACTION_CENTER
+          }
         >
           {icon}
         </CoverMenuButton>

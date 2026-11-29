@@ -88,11 +88,9 @@ export function PodcastPlaybackSpeedControl({
         hitSlop={compact ? 0 : 4}
         style={[s.center, compact && s.compactCenter]}
       >
-        {!dense && (
-          <View style={s.icon}>
-            <PodcastSpeedIcon rate={rate} />
-          </View>
-        )}
+        <View style={s.icon}>
+          <PodcastSpeedIcon rate={rate} />
+        </View>
         <Text className="font-mono" style={s.label} numberOfLines={1}>
           {compact || dense
             ? rateLabel

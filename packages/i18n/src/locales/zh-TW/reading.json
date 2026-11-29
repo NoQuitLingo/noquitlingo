@@ -99,7 +99,7 @@
       "booksTitle": "書籍暫不可用",
       "booksMessage": "無法載入你的書籍，請重試。",
       "bookTitle": "無法開啟這本書",
-      "chaptersMessage": "無法載入章節，請重試。",
+      "chaptersMessage": "無法載入章節。",
       "drmMessage": "這本書似乎受 DRM 保護。請匯入不含 DRM 的 EPUB 後重試。",
       "prepareMessage": "無法準備這本書用於閱讀。請匯入不含 DRM 的 EPUB 後重試。",
       "markReadTitle": "章節尚未標記為已讀",

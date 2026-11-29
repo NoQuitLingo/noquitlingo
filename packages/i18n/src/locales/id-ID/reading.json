@@ -99,7 +99,7 @@
       "booksTitle": "Buku tidak tersedia",
       "booksMessage": "Kami tidak dapat memuat buku Anda. Coba lagi.",
       "bookTitle": "Tidak dapat membuka buku ini",
-      "chaptersMessage": "Kami tidak dapat memuat bab. Coba lagi.",
+      "chaptersMessage": "Kami tidak dapat memuat bab.",
       "drmMessage": "Buku ini tampaknya dilindungi DRM. Impor EPUB tanpa DRM lalu coba lagi.",
       "prepareMessage": "Buku ini tidak dapat disiapkan untuk dibaca. Impor EPUB tanpa DRM lalu coba lagi.",
       "markReadTitle": "Bab tidak ditandai sudah dibaca",

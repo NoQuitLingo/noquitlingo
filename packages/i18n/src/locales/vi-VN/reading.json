@@ -99,7 +99,7 @@
       "booksTitle": "Sách không khả dụng",
       "booksMessage": "Chúng tôi không thể tải sách của bạn. Hãy thử lại.",
       "bookTitle": "Không thể mở sách này",
-      "chaptersMessage": "Chúng tôi không thể tải các chương. Hãy thử lại.",
+      "chaptersMessage": "Chúng tôi không thể tải các chương.",
       "drmMessage": "Sách này có vẻ được bảo vệ bằng DRM. Hãy nhập EPUB không có DRM rồi thử lại.",
       "prepareMessage": "Không thể chuẩn bị sách này để đọc. Hãy nhập EPUB không có DRM rồi thử lại.",
       "markReadTitle": "Chương chưa được đánh dấu là đã đọc",

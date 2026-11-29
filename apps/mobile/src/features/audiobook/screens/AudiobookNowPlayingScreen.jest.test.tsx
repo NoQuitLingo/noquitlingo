@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import type { AudiobookBook } from "@lumoralingo/api";
 import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
@@ -81,7 +82,8 @@ jest.mock("lucide-react-native", () => {
     Download: Icon,
     RefreshCw: Icon,
     ChevronDown: Icon,
-    Gauge: Icon,
+    Gauge: () =>
+      ReactRuntime.createElement("View", { testID: "playback-speed-gauge" }),
     Headphones: Icon,
     ListMusic: Icon,
     Minus: Icon,
@@ -215,6 +217,23 @@ describe("AudiobookNowPlayingScreen", () => {
       screen.getByRole("button", { name: /^Playback speed/ }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Chapters" })).toBeTruthy();
+  });
+
+  it("keeps the Podcast gauge visible when audiobook speed controls expand", () => {
+    render(<AudiobookNowPlayingScreen />);
+
+    fireEvent.press(screen.getByRole("button", { name: /^Playback speed/ }));
+
+    const expanded = within(
+      screen.getByRole("button", { name: "Collapse playback speed controls" }),
+    );
+    expect(expanded.getByTestId("playback-speed-gauge")).toBeOnTheScreen();
+    expect(expanded.getByText("1.0×")).toBeOnTheScreen();
+
+    fireEvent.press(
+      screen.getByRole("button", { name: "Increase playback speed" }),
+    );
+    expect(mockSetPlaybackRate).toHaveBeenCalledWith(1.1);
   });
 
   it("opens and dismisses the chapter list without leaving the player", () => {

@@ -107,7 +107,7 @@
       "booksTitle": "Livros indisponíveis",
       "booksMessage": "Não foi possível carregar seus livros. Tente novamente.",
       "bookTitle": "Não foi possível abrir este livro",
-      "chaptersMessage": "Não foi possível carregar os capítulos. Tente novamente.",
+      "chaptersMessage": "Não foi possível carregar os capítulos.",
       "drmMessage": "Este livro parece estar protegido por DRM. Importe um EPUB sem DRM e tente novamente.",
       "prepareMessage": "Não foi possível preparar este livro para leitura. Importe um EPUB sem DRM e tente novamente.",
       "markReadTitle": "O capítulo não foi marcado como lido",
