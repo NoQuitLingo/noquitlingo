@@ -68,6 +68,33 @@ it("keeps fileless progression and completion within the admitted account", () =
   expect(view.result.current.step).toBeNull();
 });
 
+it("replays a completed guide only for its admitted account, preserving first-run completion", () => {
+  const view = renderHook(useHomeSetup, { initialProps: populated });
+  act(() => startHomeSetup(scope));
+  act(() => view.result.current.save("complete"));
+  const { restart } = view.result.current;
+
+  mockCache.setScope('["https://first.example", "second-account"]');
+  act(restart);
+  expect(view.result.current.step).toBeNull();
+  mockCache.setScope(scope);
+  act(restart);
+  expect(view.result.current.step).toBe("book");
+  act(() => view.result.current.save("podcasts-with-book"));
+  view.unmount();
+
+  const resumed = renderHook(useHomeSetup, { initialProps: populated });
+  expect(resumed.result.current).toMatchObject({
+    step: "podcasts",
+    bookAdded: true,
+    isRevisiting: true,
+  });
+  act(() => resumed.result.current.save("ai-consent"));
+  expect(resumed.result.current.step).toBe("podcasts");
+  act(() => resumed.result.current.save("complete"));
+  expect(resumed.result.current.step).toBeNull();
+});
+
 it("hides Home chrome for pending setup steps on the active Home route", () => {
   const setup = renderHook(useHomeSetup, { initialProps: populated });
   const visibility = renderHook(useIsHomeSetupVisible);

@@ -6,6 +6,7 @@ import { mobileMMKV, mobileStorage } from "../../lib/mmkvStorage";
 
 export type HomeSetupStep = "book" | "podcasts" | "ai-consent";
 type SavedSetup = HomeSetupStep | "podcasts-with-book" | "complete";
+const REVISIT_PREFIX = "revisit:";
 
 const setupKey = (scope: string) => `lumoralingo:home-setup:v1:${scope}`;
 
@@ -34,9 +35,17 @@ function useSavedHomeSetup(scope: string | null) {
   return useSyncExternalStore(subscribe, read, read);
 }
 
+function readSetupProgress(saved: string | null) {
+  return saved?.startsWith(REVISIT_PREFIX)
+    ? saved.slice(REVISIT_PREFIX.length)
+    : saved;
+}
+
 function savedSetupStep(saved: string | null): HomeSetupStep | null {
-  if (saved === "podcasts" || saved === "podcasts-with-book") return "podcasts";
-  return saved === "book" || saved === "ai-consent" ? saved : null;
+  const progress = readSetupProgress(saved);
+  if (progress === "podcasts" || progress === "podcasts-with-book")
+    return "podcasts";
+  return progress === "book" || progress === "ai-consent" ? progress : null;
 }
 
 export function useIsHomeSetupVisible() {
@@ -64,17 +73,37 @@ export function useHomeSetup({
         (current === "ai-consent" && step !== "complete")
       )
         return;
+      if (current?.startsWith(REVISIT_PREFIX) && step !== "complete") {
+        // A repeat of the content guide must not enter first-run AI consent.
+        if (step !== "ai-consent")
+          mobileStorage.setItem(key, REVISIT_PREFIX + step);
+        return;
+      }
       mobileStorage.setItem(key, step);
     },
     [key, scope],
   );
+  const restart = useCallback(() => {
+    if (!key || getMobileClientCache().getAdmission().scope !== scope) return;
+    if (mobileStorage.getItem(key) === "complete") {
+      mobileStorage.setItem(key, REVISIT_PREFIX + "book");
+    }
+  }, [key, scope]);
   const startForEmptyHome = !!scope && saved === null && isEmpty;
-  const bookAdded = saved === "podcasts-with-book";
+  const bookAdded = readSetupProgress(saved) === "podcasts-with-book";
   const step = savedSetupStep(saved) ?? (startForEmptyHome ? "book" : null);
+  const isRevisiting = saved?.startsWith(REVISIT_PREFIX) ?? false;
 
   useLayoutEffect(() => {
     if (startForEmptyHome && scope) startHomeSetup(scope);
   }, [scope, startForEmptyHome]);
 
-  return { step, bookAdded, save };
+  return {
+    step,
+    bookAdded,
+    save,
+    restart,
+    canRestart: saved === "complete",
+    isRevisiting,
+  };
 }

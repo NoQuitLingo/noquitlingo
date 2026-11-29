@@ -41,7 +41,6 @@ import { Download, RefreshCw, Settings } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { SavedTabQueriesWarmup } from "../SavedTabQueriesWarmup";
-import { NoHistoryTaskHero } from "../../../components/nav/NavCards";
 import {
   ForwardArrowIcon,
   ForwardChevronIcon,
@@ -69,6 +68,7 @@ import { createThemedStyles } from "../../../theme/mobileTheme";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
 import { AiConsentScreen } from "../../ai-consent/AiConsentScreen";
 import { useAiConsent } from "../../ai-consent/useAiConsent";
+import { HomeEmptyOrbit } from "../components/HomeEmptyOrbit";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
 import { useHomeSetup } from "../useHomeSetup";
 import {
@@ -112,12 +112,8 @@ const COLLECTION_HUB_PATHS: Record<CollectionId, string> = {
   "visual-reading": mobileRoutes.visualReadingLibrary(),
 };
 
-const COLLECTION_SETUP_PATHS: Record<CollectionId, string> = {
-  reading: mobileRoutes.tabLibrary(),
-  audiobook: mobileRoutes.audiobookLibrary(),
-  podcast: mobileRoutes.podcastSearchTab(),
-  "visual-reading": mobileRoutes.visualReadingLibrary(),
-};
+const HOME_SCROLL_BOTTOM_PADDING = 120;
+const EMPTY_HOME_CHROME_HEIGHT = 8 + 44 + 8 + 48; // Top padding, heading, gap, and Restart.
 
 const navScreenStyles = createThemedStyles(({ colors }) => ({
   body: { flex: 1 },
@@ -147,8 +143,9 @@ const navScreenStyles = createThemedStyles(({ colors }) => ({
     paddingTop: 12,
   },
   scrollContent: {
-    paddingBottom: 120,
+    paddingBottom: HOME_SCROLL_BOTTOM_PADDING,
   },
+  fillEmpty: { flexGrow: 1 },
   recovery: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -267,7 +264,8 @@ const NavDashboard = memo(function NavDashboard({
   const [resolvingAudiobookId, setResolvingAudiobookId] = useState<
     string | null
   >(null);
-  const { width: viewportWidth } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight } =
+    useWindowDimensions();
   const [isNavScreenFocused, setIsNavScreenFocused] = useState(false);
   const [refreshingSetupSources, setRefreshingSetupSources] = useState(false);
   const [sourcePreviewSeed] = useState(() =>
@@ -530,13 +528,6 @@ const NavDashboard = memo(function NavDashboard({
     [openPath],
   );
 
-  const openSetupDestination = useCallback(
-    (collectionId: CollectionId) => {
-      openPath(COLLECTION_SETUP_PATHS[collectionId], "collection_setup");
-    },
-    [openPath],
-  );
-
   const openSource = useCallback(
     (source: SourceCard) => {
       if (source.isProblem) {
@@ -589,16 +580,21 @@ const NavDashboard = memo(function NavDashboard({
     step: setupStep,
     bookAdded,
     save: saveSetup,
+    restart: restartSetup,
+    canRestart,
+    isRevisiting,
   } = useHomeSetup({
     scope,
     isEmpty: isNoHistoryAndAllSourcesEmpty,
   });
-  const aiConsent = useAiConsent(Boolean(setupStep));
-  const offerConsent = !aiConsent.data || aiConsent.data.choices.length > 0;
+  const aiConsent = useAiConsent(Boolean(setupStep) && !isRevisiting);
+  const offerConsent =
+    !isRevisiting && (!aiConsent.data || aiConsent.data.choices.length > 0);
   const markSetupBookReady = useCallback(
     () => saveSetup("podcasts-with-book"),
     [saveSetup],
   );
+  const exitSetupReplay = useCallback(() => saveSetup("complete"), [saveSetup]);
   const waitingForSetupSources =
     refreshingSetupSources && isNoHistoryAndAllSourcesEmpty;
   const finishSetup = () => {
@@ -758,6 +754,7 @@ const NavDashboard = memo(function NavDashboard({
           onStep={saveSetup}
           onBookReady={markSetupBookReady}
           onFinish={offerConsent ? () => saveSetup("ai-consent") : finishSetup}
+          onExit={isRevisiting ? exitSetupReplay : undefined}
         />
       </MobileTabScreen>
     );
@@ -775,7 +772,10 @@ const NavDashboard = memo(function NavDashboard({
             className="relative flex-1 px-5 pt-2"
             style={surfaces.pageBackground}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              showStartLearning && styles.fillEmpty,
+            ]}
           >
             {dashboardStatus}
 
@@ -797,7 +797,7 @@ const NavDashboard = memo(function NavDashboard({
 
             {!loading && !error ? (
               <>
-                <View>
+                <View style={showStartLearning ? styles.fillEmpty : undefined}>
                   {continueError ? (
                     <HomeReadRecovery
                       message={t(
@@ -833,28 +833,15 @@ const NavDashboard = memo(function NavDashboard({
                         {firstHeading(
                           t("navigation:dashboard.home.allEmptyTitle"),
                         )}
-                        <NoHistoryTaskHero
-                          title={null}
-                          description={t(
-                            "navigation:dashboard.home.allEmptyDescription",
-                          )}
-                          actions={[
-                            {
-                              id: "podcast-search",
-                              label: t(
-                                "navigation:dashboard.actions.findPodcasts",
-                              ),
-                              onPress: () => openSetupDestination("podcast"),
-                              variant: "primary",
-                            },
-                            {
-                              id: "library",
-                              label: t(
-                                "navigation:dashboard.actions.openSources",
-                              ),
-                              onPress: () => openSetupDestination("reading"),
-                            },
-                          ]}
+                        <HomeEmptyOrbit
+                          availableWidth={viewportWidth - 40}
+                          availableHeight={
+                            viewportHeight -
+                            HOME_SCROLL_BOTTOM_PADDING -
+                            EMPTY_HOME_CHROME_HEIGHT
+                          }
+                          active={isNavScreenFocused && isAppFocused}
+                          onRestartSetup={canRestart ? restartSetup : undefined}
                         />
                       </>
                     ) : null

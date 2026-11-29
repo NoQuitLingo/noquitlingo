@@ -139,6 +139,7 @@ type Props = {
   onStep: (step: HomeSetupStep) => void;
   onBookReady: () => void;
   onFinish: () => void;
+  onExit?: () => void;
 };
 
 export function HomeSetupGuide({
@@ -151,6 +152,7 @@ export function HomeSetupGuide({
   onStep,
   onBookReady,
   onFinish,
+  onExit,
 }: Props) {
   const { t, formatter } = useI18n();
   const { colors } = useMobileTheme();
@@ -203,7 +205,9 @@ export function HomeSetupGuide({
       const timer = setTimeout(onBookReady, BOOK_READY_DELAY_MS);
       return () => clearTimeout(timer);
     }
-    if (bookStep && hasBook && snapshot.totalCount === 0) onBookReady();
+    // Replay always opens the book step, even if the shelf updates on entry.
+    if (bookStep && hasBook && snapshot.totalCount === 0 && !onExit)
+      onBookReady();
   }, [
     active,
     bookAdded,
@@ -211,6 +215,7 @@ export function HomeSetupGuide({
     clearSettled,
     hasBook,
     onBookReady,
+    onExit,
     snapshot,
     uploadedBook,
   ]);
@@ -265,6 +270,16 @@ export function HomeSetupGuide({
         ]}
       >
         <View style={[style.column, style.toolbar]}>
+          {bookStep && onExit ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={t("common:actions.back")}
+              onPress={onExit}
+              style={style.back}
+            >
+              <BackArrowIcon size={20} color={colors.text.primary} />
+            </TouchableOpacity>
+          ) : null}
           <View
             accessible
             accessibilityRole="progressbar"

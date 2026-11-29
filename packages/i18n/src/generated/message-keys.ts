@@ -2147,6 +2147,7 @@ export const MESSAGE_KEYS = [
   "navigation:dashboard.actions.loadMoreSources",
   "navigation:dashboard.actions.openSources",
   "navigation:dashboard.actions.openVisualReading",
+  "navigation:dashboard.actions.restartSetup",
   "navigation:dashboard.actions.retryLoadingSources",
   "navigation:dashboard.actions.retrySources",
   "navigation:dashboard.actions.startAudiobook",

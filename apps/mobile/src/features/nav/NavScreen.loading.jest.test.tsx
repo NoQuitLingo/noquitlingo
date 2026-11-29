@@ -67,11 +67,19 @@ jest.mock("./useRefreshDashboardOnFocus", () => ({
   useRefreshDashboardOnFocus: () => undefined,
 }));
 jest.mock("./components/HomeSetupGuide", () => {
-  const { Button, View } = require("react-native");
+  const { Button, Text, View } = require("react-native");
   return {
-    HomeSetupGuide: ({ onFinish }: { onFinish: () => void }) => (
+    HomeSetupGuide: ({
+      step,
+      onFinish,
+      onExit,
+    }: React.ComponentProps<
+      typeof import("./components/HomeSetupGuide").HomeSetupGuide
+    >) => (
       <View testID="mobile-home-setup">
+        <Text>{step}</Text>
         <Button title="Done" onPress={onFinish} />
+        {onExit ? <Button title="Back" onPress={onExit} /> : null}
       </View>
     ),
   };
@@ -487,7 +495,7 @@ it.each([false, true])(
   },
 );
 
-it("shows Start learning and Settings together when completed setup leaves Home empty", async () => {
+it("keeps the Start learning heading and lets an empty Home replay setup from the book step", async () => {
   mockCache.setScope(
     createCacheScope("https://home.test", "empty-after-setup"),
   );
@@ -518,6 +526,17 @@ it("shows Start learning and Settings together when completed setup leaves Home 
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
   expect(screen.queryByRole("header", { name: "Home" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /find podcasts|open library/i }),
+  ).toBeNull();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Restart setup" }));
+  expect(
+    within(screen.getByTestId("mobile-home-setup")).getByText("book"),
+  ).toBeVisible();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("header", { name: "Start learning" })).toBeVisible();
 });
 
 it("settles a failed explicit Home Retry through the existing notice", async () => {
