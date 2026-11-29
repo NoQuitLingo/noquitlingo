@@ -103,7 +103,8 @@ type ExpoSettingsCheckboxProps = {
   testID?: string;
 };
 
-type SettingsActionButtonVariant = "primary" | "secondary" | "danger" | "ghost";
+type SettingsActionButtonVariant =
+  "primary" | "secondary" | "danger" | "dangerText" | "ghost";
 
 type SettingsActionButtonProps = {
   accessibilityLabel?: string;
@@ -136,6 +137,7 @@ type SettingsPasswordDialogProps = {
   children?: React.ReactNode;
   onDismiss: () => void;
   title: string;
+  titleAction?: React.ReactNode;
   visible: boolean;
 };
 
@@ -248,6 +250,7 @@ const getActionButtonStyle = (
       return pressed
         ? themedStyles.actionButtonDangerPressed
         : themedStyles.actionButtonDanger;
+    case "dangerText":
     case "ghost":
       return pressed
         ? themedStyles.actionButtonGhostPressed
@@ -268,6 +271,7 @@ const getActionButtonLabelStyle = (
     case "primary":
       return themedStyles.actionButtonLabelPrimary;
     case "danger":
+    case "dangerText":
       return themedStyles.actionButtonLabelDanger;
     case "ghost":
     case "secondary":
@@ -322,6 +326,7 @@ const styles = createThemedStyles(({ colors }) => ({
     borderWidth: 1,
     flexDirection: "row",
     justifyContent: "center",
+    maxWidth: "100%",
   },
   actionButtonSm: {
     height: 36,
@@ -369,8 +374,10 @@ const styles = createThemedStyles(({ colors }) => ({
     opacity: 0.5,
   },
   actionButtonLabel: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: "500",
+    textAlign: "center",
   },
   actionButtonLabelPrimary: {
     color: colors.action.primaryFg,
@@ -380,6 +387,9 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   actionButtonLabelDanger: {
     color: colors.status.error,
+  },
+  actionButtonLabelDisabled: {
+    color: colors.text.disabled,
   },
   actionButtonLabelWithIcon: {
     marginStart: 8,
@@ -407,8 +417,14 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   passwordDialogActions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
-    marginTop: 18,
+    justifyContent: "flex-end",
+  },
+  passwordDialogHeading: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
   },
   passwordDialogPanel: {
     backgroundColor: colors.surface.card,
@@ -419,6 +435,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   passwordDialogTitle: {
     color: colors.text.primary,
+    flex: 1,
     fontSize: 20,
     fontWeight: "800",
   },
@@ -778,9 +795,15 @@ export function SettingsActionButton({
 }: SettingsActionButtonProps) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const labelStyle = getActionButtonLabelStyle(themedStyles, variant);
+  const isDangerText = variant === "dangerText";
+  const labelStyle =
+    isDangerText && disabled && !loading
+      ? themedStyles.actionButtonLabelDisabled
+      : getActionButtonLabelStyle(themedStyles, variant);
   const spinnerColor =
-    variant === "danger" ? colors.status.error : colors.text.primary;
+    variant === "danger" || isDangerText
+      ? colors.status.error
+      : colors.text.primary;
   const isDisabled = Boolean(disabled || loading || busy);
 
   return (
@@ -800,7 +823,9 @@ export function SettingsActionButton({
           ? themedStyles.actionButtonSm
           : themedStyles.actionButtonMd,
         getActionButtonStyle(themedStyles, variant, pressed && !isDisabled),
-        disabled || loading ? themedStyles.actionButtonDisabled : null,
+        !isDangerText && (disabled || loading)
+          ? themedStyles.actionButtonDisabled
+          : null,
         style,
       ]}
     >
@@ -872,6 +897,7 @@ export function SettingsPasswordDialog({
   children,
   onDismiss,
   title,
+  titleAction,
   visible,
 }: SettingsPasswordDialogProps) {
   const themedStyles = useThemedStyles(styles);
@@ -886,7 +912,15 @@ export function SettingsPasswordDialog({
       visible={visible}
     >
       <View style={themedStyles.passwordDialogPanel}>
-        <Text style={themedStyles.passwordDialogTitle}>{title}</Text>
+        <View style={themedStyles.passwordDialogHeading}>
+          <Text
+            accessibilityRole="header"
+            style={themedStyles.passwordDialogTitle}
+          >
+            {title}
+          </Text>
+          {titleAction}
+        </View>
         {children}
         {actions ? (
           <View style={themedStyles.passwordDialogActions}>{actions}</View>

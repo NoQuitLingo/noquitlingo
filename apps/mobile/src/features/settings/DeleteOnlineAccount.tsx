@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View, Text } from "react-native";
-import { Trash2 } from "lucide-react-native";
+import { Info, Trash2 } from "lucide-react-native";
 import {
   AuthRuntimeChangedError,
   authService,
@@ -36,6 +36,7 @@ export function DeleteOnlineAccount({
     scope: string;
     current: () => boolean;
   } | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -114,6 +115,7 @@ export function DeleteOnlineAccount({
         onPress={() => {
           const scope = authService.getSessionScope();
           if (!scope) return;
+          setShowDetails(false);
           setPassword("");
           setError(null);
           setConfirmation({
@@ -129,7 +131,24 @@ export function DeleteOnlineAccount({
       </Pressable>
       <SettingsPasswordDialog
         visible={confirmation !== null}
-        title={t("auth:account.delete.title")}
+        title={t("auth:account.delete.compactTitle")}
+        titleAction={
+          <Pressable
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t("auth:account.delete.detailsAction")}
+            accessibilityState={{ expanded: showDetails }}
+            className="size-11 shrink-0 items-center justify-center rounded-full"
+            onPress={() => setShowDetails((visible) => !visible)}
+          >
+            <Info
+              size={20}
+              color={showDetails ? colors.text.primary : colors.text.secondary}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            />
+          </Pressable>
+        }
         onDismiss={close}
         actions={
           <>
@@ -143,9 +162,11 @@ export function DeleteOnlineAccount({
               label={t(
                 busy
                   ? "auth:account.delete.busy"
-                  : "auth:account.delete.action",
+                  : provider
+                    ? "auth:account.delete.signInAndDelete"
+                    : "auth:account.delete.action",
               )}
-              variant="danger"
+              variant="dangerText"
               loading={busy}
               disabled={busy || (!provider && !password)}
               onPress={() => void submit()}
@@ -166,16 +187,18 @@ export function DeleteOnlineAccount({
             <Text className="text-text-muted text-sm">{server}</Text>
           </View>
           <Text className="text-text-primary">
-            {t("auth:account.delete.message")}
+            {t(
+              showDetails
+                ? "auth:account.delete.message"
+                : "auth:account.delete.summary",
+            )}
           </Text>
-          <Text className="text-text-muted text-xs">
-            {t("auth:account.delete.retention")}
-          </Text>
-          {provider ? (
-            <Text className="text-text-primary">
-              {t("auth:social.confirmDeletion")}
+          {showDetails ? (
+            <Text className="text-text-muted text-xs">
+              {t("auth:account.delete.retention")}
             </Text>
-          ) : (
+          ) : null}
+          {provider ? null : (
             <SettingsTextField
               label={t("auth:account.password.currentPlaceholder")}
               secureTextEntry

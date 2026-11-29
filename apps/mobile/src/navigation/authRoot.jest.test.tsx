@@ -20,7 +20,7 @@ import {
 } from "./authGuard";
 import { useMobileAuthRedirect } from "./useMobileAuthRedirect";
 
-jest.mock("lucide-react-native", () => ({ Trash2: "Trash2" }));
+jest.mock("lucide-react-native", () => ({ Info: "Info", Trash2: "Trash2" }));
 jest.mock("../components/ui/NativeBottomSheet", () => ({
   NativeBottomSheet: ({ children }: { children: React.ReactNode }) => children,
 }));

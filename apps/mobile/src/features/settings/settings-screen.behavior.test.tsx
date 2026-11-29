@@ -1189,6 +1189,7 @@ import SettingsScreen, {
   WordbooksSettingsScreen,
 } from "./SettingsScreens";
 import ChangePasswordScreen from "./ChangePasswordScreen";
+import { DeleteOnlineAccount } from "./DeleteOnlineAccount";
 import AboutSettingsScreen from "../../../app/settings/about";
 
 function deferred<T>() {
@@ -2752,21 +2753,48 @@ describe("SettingsScreen saved accounts", () => {
     renderWithProviders(<AccountSettingsScreen />);
     const action = await screen.findByText("Delete account");
     fireEvent.press(action);
-    expect(screen.getByText("Permanently delete this account?")).toBeTruthy();
+    expect(
+      screen.getByRole("header", { name: "Delete this account?" }),
+    ).toBeTruthy();
+    const getConfirmAction = () =>
+      within(screen.getByTestId("settings-password-sheet")).getByLabelText(
+        "Delete account",
+      );
+    expect(getConfirmAction().props.accessibilityState.disabled).toBe(true);
     const identity = screen.getByLabelText(
       "Account: reader@test.com\nServer: https://backend.test",
     );
     expect(within(identity).getByText("reader@test.com")).toBeTruthy();
     expect(within(identity).getByText("https://backend.test")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "This account’s learning data, unsynced changes, and offline copies on this device will be deleted. This can’t be undone.",
+      ),
+    ).toBeTruthy();
+    const retention = /Shared content may remain/;
+    expect(screen.queryByText(retention)).toBeNull();
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: "View deletion details",
+        expanded: false,
+      }),
+    );
+    expect(
+      screen.getByText(/Other accounts and original files stay/),
+    ).toBeTruthy();
+    expect(screen.getByText(retention)).toBeTruthy();
     expect(settingsMocks.deleteAccount).not.toHaveBeenCalled();
     fireEvent.press(screen.getByText("Cancel"));
-    expect(screen.queryByText("Permanently delete this account?")).toBeNull();
+    expect(
+      screen.queryByRole("header", { name: "Delete this account?" }),
+    ).toBeNull();
     fireEvent.press(action);
+    expect(screen.queryByText(retention)).toBeNull();
     fireEvent.changeText(
       screen.getByLabelText("Current password"),
       "CurrentPass123",
     );
-    fireEvent.press(screen.getAllByText("Delete account").at(-1)!);
+    fireEvent.press(getConfirmAction());
     await waitFor(() =>
       expect(settingsMocks.deleteAccount).toHaveBeenCalledWith(
         "CurrentPass123",
@@ -2776,6 +2804,21 @@ describe("SettingsScreen saved accounts", () => {
     );
     expect(settingsMocks.removeMobileAccountById).not.toHaveBeenCalled();
     expect(settingsMocks.logout).not.toHaveBeenCalled();
+  });
+
+  it("labels provider sign-in and deletion with one action", () => {
+    renderWithProviders(
+      <DeleteOnlineAccount
+        email="reader@test.com"
+        server="https://backend.test"
+        provider="apple"
+      />,
+    );
+    fireEvent.press(screen.getByText("Delete account"));
+    const confirm = screen.getByLabelText("Sign in and delete");
+    expect(confirm.props.accessibilityState.disabled).toBe(false);
+    expect(screen.queryByText("Sign in again to confirm.")).toBeNull();
+    expect(screen.queryByLabelText("Current password")).toBeNull();
   });
 
   it("keeps the active account out of the saved accounts list", async () => {
