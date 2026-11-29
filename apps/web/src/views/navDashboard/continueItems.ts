@@ -11,10 +11,10 @@ import {
   Images,
   Radio,
   Subtitles,
-  Target,
 } from "lucide-react";
 import type { ComponentType } from "react";
 
+import { SentenceStudyIcon } from "../../components/ui/SentenceStudyIcon";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import { titleGlyph, withTone } from "./coverCard";
 import type { ContinueApiItem, ContinueItem } from "./types";
@@ -38,7 +38,7 @@ export const buildContinueItems = (
   { formatNumber, t }: ContinueItemsLocalization,
 ): ContinueItem[] => {
   return continueRecords.map((record, index) => {
-    let icon: ComponentType<{ className?: string }> = Target;
+    let icon: ComponentType<{ className?: string }> = SentenceStudyIcon;
     if (record.mode === "podcast_normal") icon = Radio;
     else if (record.mode === "podcast_intensive") icon = Subtitles;
     else if (record.mode === "audiobook_timeline") icon = Subtitles;

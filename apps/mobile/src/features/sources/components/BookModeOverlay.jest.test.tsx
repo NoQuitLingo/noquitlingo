@@ -32,7 +32,6 @@ jest.mock("lucide-react-native", () => ({
   BookOpen: () => null,
   Headphones: () => null,
   Images: () => null,
-  Target: () => null,
 }));
 
 const book = {

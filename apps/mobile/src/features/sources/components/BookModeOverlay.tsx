@@ -41,10 +41,11 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import { BookOpen, Headphones, Images, Target } from "lucide-react-native";
+import { BookOpen, Headphones, Images } from "lucide-react-native";
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { SentenceStudyIcon } from "../../../components/ui/SentenceStudyIcon";
 import { StyledPressable as Pressable } from "../../../components/ui/StyledPressable";
 import { radiusTokens, rgbaToken, spacingTokens } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -676,7 +677,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
                       : null;
                     const Icon =
                       mode === "sentence_study"
-                        ? Target
+                        ? SentenceStudyIcon
                         : mode.startsWith("audiobook")
                           ? Headphones
                           : mode === "pdf" || mode === "visual_reading"
