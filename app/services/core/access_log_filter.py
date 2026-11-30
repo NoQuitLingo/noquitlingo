@@ -55,7 +55,10 @@ def redact_sensitive_validation_errors(
 ) -> list[dict]:
     """Remove a rejected capability from FastAPI validation log details."""
 
-    if path.startswith(_SOCIAL_PATH) or path == "/api/auth/account-deletion":
+    if path.startswith(_SOCIAL_PATH) or path in {
+        "/api/auth/account-deletion",
+        "/api/auth/register",
+    }:
         return [
             {key: value for key, value in error.items() if key not in {"input", "ctx"}}
             for error in errors

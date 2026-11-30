@@ -14,10 +14,11 @@ const storage = {
   removeItem: () => {},
 };
 const settings: RegistrationStatus = {
-  registration_allowed: true,
+  registration_allowed: false,
+  invite_signup_available: true,
   retry_after_seconds: 0,
   email_verification_required: true,
-  message: "Registration is open",
+  message: "Registration requires an invitation",
   turnstile_required: true,
   turnstile_site_key: "public-key",
   challenge_page_url: "https://app.example/auth/bot-check",
@@ -101,6 +102,7 @@ describe("registration transport", () => {
       username: null,
       turnstile_token: "one-time-proof",
       terms_version: "1.0",
+      invitation_code: "fixture-invitation",
     });
     expect(fetch).toHaveBeenCalledWith(
       "https://api.example/api/auth/register",
@@ -112,6 +114,7 @@ describe("registration transport", () => {
           username: null,
           turnstile_token: "one-time-proof",
           terms_version: "1.0",
+          invitation_code: "fixture-invitation",
         }),
       }),
     );

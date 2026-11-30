@@ -23,6 +23,11 @@ from app.models.auth.user_orm import User
 from app.services.core import social_providers as upstream
 from app.services.core.auth import AuthenticatedUser
 from app.services.core.email_verification import email_verification_available
+from app.services.core.signup_invites import (
+    consume_signup_invite,
+    invite_signup_enabled,
+    require_invitation_code,
+)
 from app.services.core.signup_terms import require_signup_terms
 
 EMAIL = TypeAdapter(EmailStr)
@@ -139,7 +144,12 @@ async def finish(
         request.native_code or upstream.unseal(attempt.callback_code),
     )
     return await _resolve_account(
-        sessions, config, identity, request.expected_user_id, attempt.terms_version
+        sessions,
+        config,
+        identity,
+        request.expected_user_id,
+        attempt.terms_version,
+        request.invitation_code,
     )
 
 
@@ -155,17 +165,27 @@ def _normalized_email(email: str | None) -> str | None:
 def provider_registration_allowed() -> bool:
     # Provider-backed signup is an explicit alternative anti-abuse policy. It
     # neither changes nor bypasses Turnstile for the password registration route.
-    return settings.ALLOW_REGISTRATION and settings.AUTH_SOCIAL_ALLOW_REGISTRATION
+    return (
+        settings.AUTH_SOCIAL_ALLOW_REGISTRATION
+        and settings.ALLOW_REGISTRATION
+        and not invite_signup_enabled()
+    )
 
 
-async def _resolve_account(sessions, config, claims, expected_user_id, terms_version):
+def provider_invite_signup_available() -> bool:
+    return settings.AUTH_SOCIAL_ALLOW_REGISTRATION and invite_signup_enabled()
+
+
+async def _resolve_account(
+    sessions, config, claims, expected_user_id, terms_version, invitation_code
+):
     # A concurrent first sign-in can win either the email or issuer/subject
     # constraint. Roll back the entire losing write, then read the winner.
     for attempt in range(2):
         async with open_async_session(sessions) as db:
             try:
                 result = await _admit_account(
-                    db, config, claims, expected_user_id, terms_version
+                    db, config, claims, expected_user_id, terms_version, invitation_code
                 )
                 await db.commit()
                 return result
@@ -176,7 +196,9 @@ async def _resolve_account(sessions, config, claims, expected_user_id, terms_ver
     raise AssertionError("unreachable")
 
 
-async def _admit_account(db, config, claims, expected_user_id, terms_version):
+async def _admit_account(
+    db, config, claims, expected_user_id, terms_version, invitation_code
+):
     now = utc_now()
     identity_key = (config.name, claims.subject)
     owner = await db.scalar(
@@ -193,10 +215,12 @@ async def _admit_account(db, config, claims, expected_user_id, terms_version):
         )
     needs_verification = False
     if owner is None:
-        if not provider_registration_allowed():
+        invite_signup = provider_invite_signup_available()
+        if not (invite_signup or provider_registration_allowed()):
             raise upstream.social_error(
                 "registration_closed", 403, "Provider registration is closed."
             )
+        invite = require_invitation_code(invitation_code) if invite_signup else None
         email = _normalized_email(claims.email)
         if not email or len(email) > 255:
             raise upstream.social_error(
@@ -204,6 +228,8 @@ async def _admit_account(db, config, claims, expected_user_id, terms_version):
                 403,
                 "The provider did not share a verified email address.",
             )
+        if invite is not None:
+            await consume_signup_invite(db, invite)
         existing = await db.scalar(
             select(User.id).where(func.lower(User.email) == email).limit(1)
         )

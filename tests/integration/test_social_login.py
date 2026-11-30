@@ -1,6 +1,6 @@
 """Credential-free provider journeys with real HTTP endpoints, JWT checks and database."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 import re
@@ -15,6 +15,7 @@ from app.models.auth.social_login_orm import SocialIdentity
 from app.models.orm import User
 from app.services.core import social_providers
 from app.services.core.auth import create_token_pair, get_password_hash
+from app.services.core.signup_invites import issue_signup_invite
 from tests.helpers.social_provider_fixtures import (
     APPLE_IOS,
     APPLE_WEB,
@@ -311,6 +312,68 @@ async def test_apple_native_and_browser_share_subject_but_not_audience(
     assert mismatch.json()["error"] == "auth.social.wrong.account"
 
 
+@pytest.mark.parametrize("provider", ["apple", "google"])
+@pytest.mark.asyncio
+async def test_mobile_provider_creation_requires_an_invite_but_returning_login_does_not(
+    db_only_client, db_session, provider_edge, monkeypatch, provider
+):
+    # Invite mode wins even if a stale configuration still enables public signup.
+    monkeypatch.setattr(settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
+    client = db_only_client
+    code = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
+    provider_email = None if provider == "apple" else "tester@gmail.com"
+
+    async def submit(*, invite=None, terms_version=None, email=None):
+        channel = "ios" if provider == "apple" else "android"
+        started, proof = await start(
+            client, provider, channel, terms_version=terms_version
+        )
+        claims = {"email": email} if email is not None else {}
+        if provider == "apple":
+            proof["native_code"] = encode(
+                json.dumps({"nonce": started["nonce"], "claims": claims}).encode()
+            )
+        else:
+            proof["callback_receipt"] = await return_from_browser(
+                client, provider, started, channel=channel, claims=claims
+            )
+        return await finish(client, proof, invitation_code=invite)
+
+    missing = await submit(terms_version="1.0", email=provider_email)
+    assert (
+        missing.status_code == 403 and missing.json()["error"] == "auth.invite.required"
+    )
+    invalid_terms = await submit(invite=code, terms_version="0.9", email=provider_email)
+    assert invalid_terms.status_code == 409
+    assert await db_session.scalar(select(User.id)) is None
+
+    first = await submit(invite=code, terms_version="1.0", email=provider_email)
+    assert first.status_code == 200, first.text
+    user_id = first.json()["user_id"]
+    if provider == "apple":
+        assert first.json()["email"].endswith("@privaterelay.appleid.com")
+        # The same code cannot subsequently be used by the password path.
+        replay = await client.post(
+            "/api/auth/register",
+            json={
+                "email": "another@example.com",
+                "password": "abc12345",
+                "terms_version": "1.0",
+                "invitation_code": code,
+            },
+        )
+        assert (
+            replay.status_code == 403
+            and replay.json()["error"] == "auth.invite.invalid"
+        )
+    else:
+        assert first.json()["email"] == provider_email
+    returning = await submit()
+    assert returning.status_code == 200 and returning.json()["user_id"] == user_id
+    user = await db_session.get(User, user_id)
+    assert user.terms_version == "1.0" and user.terms_accepted_at is not None
+
+
 @pytest.mark.asyncio
 async def test_discovery_advertises_email_and_provider_signup_separately(
     db_only_client, provider_edge, monkeypatch
@@ -322,13 +385,24 @@ async def test_discovery_advertises_email_and_provider_signup_separately(
         "providers": ["google", "apple"],
         "email_registration_allowed": False,
         "provider_registration_allowed": True,
+        "email_invite_signup_available": False,
+        "provider_invite_signup_available": False,
     }
 
     monkeypatch.setattr(settings, "ALLOW_REGISTRATION", False)
-    assert (await db_only_client.get(path)).json() == {
+    closed = {
         "providers": ["google", "apple"],
         "email_registration_allowed": False,
         "provider_registration_allowed": False,
+        "email_invite_signup_available": False,
+        "provider_invite_signup_available": False,
+    }
+    assert (await db_only_client.get(path)).json() == closed
+
+    monkeypatch.setattr(settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
+    assert (await db_only_client.get(path)).json() == {
+        **closed,
+        "provider_invite_signup_available": True,
     }
 
 

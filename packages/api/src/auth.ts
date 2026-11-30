@@ -900,6 +900,7 @@ export class AuthService {
         }
         return {
           registration_allowed: data.registration_allowed,
+          invite_signup_available: data.invite_signup_available === true,
           message: typeof data.message === "string" ? data.message : "",
           turnstile_required: data.turnstile_required === true,
           email_verification_required:

@@ -70,6 +70,8 @@ export type SocialSignInOptions = {
   providers: SocialProvider[];
   emailRegistrationAllowed: boolean | null;
   providerRegistrationAllowed: boolean | null;
+  emailInviteSignupAvailable?: boolean;
+  providerInviteSignupAvailable?: boolean;
 };
 
 /** Discovery follows the chosen sign-in origin, not the active account. */
@@ -98,6 +100,9 @@ export async function getSocialSignInOptions(
       typeof result?.provider_registration_allowed === "boolean"
         ? result.provider_registration_allowed
         : null,
+    emailInviteSignupAvailable: result?.email_invite_signup_available === true,
+    providerInviteSignupAvailable:
+      result?.provider_invite_signup_available === true,
   };
 }
 

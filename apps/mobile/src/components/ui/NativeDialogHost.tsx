@@ -29,6 +29,8 @@ export function NativeDialogHost() {
   }, []);
 
   if (!request) return null;
+  // Unmount the secure field in the background so its draft is not retained.
+  if (request.kind === "secure-prompt" && appState !== "active") return null;
 
   const localize = (value: NativeDialogText) =>
     isMessageDescriptor(value) ? formatMessage(value) : value;
@@ -54,11 +56,14 @@ export function NativeDialogHost() {
               ? localize(request.confirmLabel)
               : t("common:actions.ok"),
           cancelLabel:
-            request.kind === "confirm"
-              ? request.cancelLabel != null
+            request.kind === "alert"
+              ? undefined
+              : request.cancelLabel != null
                 ? localize(request.cancelLabel)
-                : t("common:actions.cancel")
-              : undefined,
+                : t("common:actions.cancel"),
+          input: request.input
+            ? { ...request.input, label: localize(request.input.label) }
+            : undefined,
           scrollableDetails: details
             ? {
                 content: details.content,
@@ -75,7 +80,7 @@ export function NativeDialogHost() {
             : undefined,
         }}
         visible={appState === "active"}
-        onResolve={(confirmed) => resolveNativeDialog(request.id, confirmed)}
+        onResolve={(result) => resolveNativeDialog(request.id, result)}
       />
     </View>
   );

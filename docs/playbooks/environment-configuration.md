@@ -67,8 +67,10 @@ AUTH_CHALLENGE_PAGE_URL='https://app.lumoralingo.com/auth/bot-check'
 Use the actual hostnames configured on that environment's existing widget. Keep
 the secret backend-only; do not compile it into Web, Mobile, or Desktop.
 `GET /api/auth/registration-status` publishes only the public requirements.
-`ALLOW_REGISTRATION=false` still closes signup. Missing or unsafe required
-configuration also closes signup, without blocking existing accounts' login.
+`ALLOW_REGISTRATION=false` closes public signup. Only the separate, explicit
+[invite-only Mobile beta](user-administration.md#invite-only-mobile-beta) policy
+can enable invited signup with that setting off. Missing or unsafe required
+configuration closes email signup without blocking existing accounts' login.
 With `DEBUG=false`, local hostnames and Cloudflare dummy keys cannot enable
 signup. Self-host may explicitly leave `AUTH_TURNSTILE_REQUIRED=false`;
 Desktop Local-Only does not use public signup.

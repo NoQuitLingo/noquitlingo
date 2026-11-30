@@ -13,11 +13,17 @@ import {
   ApiError,
   REGISTRATION_CHALLENGE_MESSAGE,
   authService,
+  getSocialSignInOptions,
 } from "@lumoralingo/api";
 import { focusManager } from "@tanstack/react-query";
 import { message } from "@lumoralingo/i18n";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { mobileStorage } from "../lib/mmkvStorage";
+import {
+  getActiveNativeDialog,
+  resetNativeDialogsForTests,
+  resolveNativeDialog,
+} from "../components/ui/nativeDialog";
 import {
   dismissActiveNativeNotice,
   getActiveNativeNotice,
@@ -27,7 +33,12 @@ import {
 import AuthLayout from "../../app/auth/_layout";
 import AddAccountScreen from "../../app/auth/add-account";
 import AddAccountRegisterRoute from "../../app/auth/add-account/register";
+import LoginScreen from "../../app/auth/login";
 import RegisterScreen from "../../app/auth/register";
+import {
+  mobileSocialChannel,
+  signInWithMobileProvider,
+} from "../features/auth/mobileProviderSignIn";
 import { getMobileAuthGuardRedirect } from "./authGuard";
 import { mobileRoutes } from "./routes";
 
@@ -47,8 +58,14 @@ jest.mock("../lib/platform-init", () => ({
     mockRollbackAccount(...args),
   syncMobilePreferencesOnce: async () => undefined,
 }));
+jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
+  getSocialSignInOptions: jest.fn(),
+}));
 jest.mock("../features/auth/mobileProviderSignIn", () => ({
-  mobileSocialChannel: () => null,
+  mobileSocialChannel: jest.fn(),
+  signInWithMobileProvider: jest.fn(),
+  supportsMobileProvider: async () => true,
 }));
 jest.mock("react-native-webview", () => {
   const { View } = require("react-native");
@@ -125,8 +142,8 @@ function GuardedLayout() {
   );
 }
 
-async function openRegistration(addAccount = true, waitForForm = true) {
-  renderRouter(
+function renderAuthRouter(initialUrl: string) {
+  return renderRouter(
     {
       _layout: GuardedLayout,
       "(tabs)/nav": () => <Text>Home</Text>,
@@ -137,18 +154,23 @@ async function openRegistration(addAccount = true, waitForForm = true) {
         <Link href="/auth/add-account">Add account</Link>
       ),
       "auth/_layout": AuthLayout,
+      "auth/login": LoginScreen,
       "auth/add-account": AddAccountScreen,
       "auth/add-account/register": AddAccountRegisterRoute,
       "auth/register": RegisterScreen,
       "auth/verify-email": () => <Text>Verify your email</Text>,
     },
-    {
-      initialUrl: !addAccount
-        ? "/auth/register"
-        : waitForForm
-          ? "/settings/account"
-          : "/auth/add-account/register",
-    },
+    { initialUrl },
+  );
+}
+
+async function openRegistration(addAccount = true, waitForForm = true) {
+  renderAuthRouter(
+    !addAccount
+      ? "/auth/register"
+      : waitForForm
+        ? "/settings/account"
+        : "/auth/add-account/register",
   );
   const user = userEvent.setup();
   if (addAccount && waitForForm) {
@@ -162,6 +184,13 @@ async function openRegistration(addAccount = true, waitForForm = true) {
       await screen.findByPlaceholderText("Re-enter password"),
     ).toBeVisible();
   return user;
+}
+
+async function confirmInvitationPrompt(code: string) {
+  await waitFor(() => {
+    expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" });
+  });
+  await act(async () => resolveNativeDialog(getActiveNativeDialog()!.id, code));
 }
 
 async function submitRegistration(
@@ -215,6 +244,7 @@ async function passRegistrationChallenge() {
 }
 
 beforeEach(() => {
+  resetNativeDialogsForTests();
   resetNativeNoticesForTests();
   useAuthStore.setState({ user: existingUser, login: mockLogin });
   useSettingsStore.setState({
@@ -222,6 +252,9 @@ beforeEach(() => {
     backendBaseUrl: server,
   });
   mockLogin.mockReset();
+  jest.mocked(mobileSocialChannel).mockReset().mockReturnValue(null);
+  jest.mocked(getSocialSignInOptions).mockReset();
+  jest.mocked(signInWithMobileProvider).mockReset();
   mockBeginAccount.mockReset().mockResolvedValue(attempt);
   mockRollbackAccount.mockReset().mockResolvedValue(undefined);
   jest
@@ -231,6 +264,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetNativeDialogsForTests();
   authService.setSessionScope(null);
   mobileStorage.removeItem(setupKey);
   useAuthStore.setState(useAuthStore.getInitialState());
@@ -330,6 +364,103 @@ it("shows a password placeholder and keeps the requirements visible while typing
   expect(hint).toBeVisible();
   await fireEvent.changeText(screen.getByLabelText("Password *"), password);
   expect(hint).toBeVisible();
+});
+
+it("stays on sign-in after the popup and keeps the code when returning from email signup", async () => {
+  useAuthStore.setState({ user: null });
+  jest.mocked(authService.checkRegistrationStatus).mockResolvedValue({
+    ...openStatus,
+    registration_allowed: false,
+    invite_signup_available: true,
+  });
+  jest.mocked(authService.register).mockRejectedValueOnce(
+    new ApiError(403, "Fixture rejection", undefined, {
+      code: "auth.invite.invalid",
+      params: {},
+      retryable: false,
+    }),
+  );
+
+  const signupNavigation = renderAuthRouter("/auth/login");
+  const user = userEvent.setup();
+  await confirmInvitationPrompt(" demo-code ");
+  expect(signupNavigation.getPathnameWithParams()).toBe("/auth/login");
+
+  const openEmailSignup = async () => {
+    await user.press(screen.getByRole("button", { name: "Create account" }));
+    expect(
+      await screen.findByPlaceholderText("Re-enter password"),
+    ).toBeVisible();
+    expect(signupNavigation.getPathnameWithParams()).toBe("/auth/register");
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeEnabled();
+  };
+  await openEmailSignup();
+  await user.press(screen.getByText("Sign in"));
+  expect(await screen.findByRole("header", { name: "Sign in" })).toBeVisible();
+  expect(getActiveNativeDialog()).toBeNull();
+  await openEmailSignup();
+  expect(screen.queryByLabelText("Enter your invitation code")).toBeNull();
+  await submitRegistration(user);
+  expect(authService.register).toHaveBeenCalledWith(
+    expect.objectContaining({
+      invitation_code: "demo-code",
+      terms_version: "1.0",
+    }),
+    server,
+  );
+  expect(getActiveNativeNotice()).toMatchObject({
+    message: message("auth:register.errors.invalidInvitation"),
+  });
+  expect(screen.getByDisplayValue(newEmail)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
+  await user.press(
+    screen.getByRole("button", { name: "Enter your invitation code" }),
+  );
+  await confirmInvitationPrompt("replacement-code");
+  expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled();
+});
+
+it("lets invited testers continue with Apple or Google directly from sign-in", async () => {
+  useAuthStore.setState({ user: null });
+  jest.mocked(authService.checkRegistrationStatus).mockResolvedValue({
+    ...openStatus,
+    registration_allowed: false,
+    retry_after_seconds: 60,
+  });
+  jest.mocked(mobileSocialChannel).mockReturnValue("ios");
+  jest.mocked(getSocialSignInOptions).mockResolvedValue({
+    providers: ["apple", "google"],
+    providerRegistrationAllowed: false,
+    emailRegistrationAllowed: false,
+    providerInviteSignupAvailable: true,
+  });
+  jest.mocked(signInWithMobileProvider).mockResolvedValue(null);
+
+  const signupNavigation = renderAuthRouter("/auth/login");
+  const user = userEvent.setup();
+  await confirmInvitationPrompt("demo-code");
+  expect(signupNavigation.getPathnameWithParams()).toBe("/auth/login");
+  expect(screen.getByRole("link", { name: "Terms of Use" })).toBeVisible();
+
+  await user.press(screen.getByRole("button", { name: "Sign in with Apple" }));
+  // Cancelling the provider sheet leaves the same code available for Google.
+  await user.press(
+    screen.getByRole("button", { name: "Continue with Google" }),
+  );
+  for (const provider of ["apple", "google"]) {
+    expect(signInWithMobileProvider).toHaveBeenCalledWith(
+      server,
+      provider,
+      expect.any(AbortSignal),
+      expect.objectContaining({
+        invitationCode: "demo-code",
+        termsVersion: "1.0",
+      }),
+    );
+  }
+  expect(mockBeginAccount).not.toHaveBeenCalled();
 });
 
 it("shows no form when the server has closed sign-up", async () => {

@@ -16,6 +16,11 @@ export function NativeDialogRenderer({
 
   useEffect(() => {
     if (!visible || request.scrollableDetails) return;
+    if (request.kind === "secure-prompt") {
+      // Editable native prompts are supplied by the iOS and Android renderers.
+      onResolveRef.current(false);
+      return;
+    }
 
     const buttons =
       request.kind === "confirm"

@@ -1,7 +1,7 @@
 # ruff: noqa: F811 -- real storage/SQL avatar fixture
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 import uuid
 
@@ -10,6 +10,7 @@ from PIL import Image
 
 from app.api.routers.core import auth as auth_router
 from app.models.auth.user_orm import AuthRetryLimit, User
+from app.services.core.signup_invites import issue_signup_invite, revoke_signup_invite
 from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
 from tests.helpers.library_runtime import library_database  # noqa: F401
@@ -121,6 +122,55 @@ async def test_registration_closed_blocks_new_users(db_only_client, monkeypatch)
     assert error["message"] == "This action is not allowed."
     assert error["request_id"]
     assert "Registration is currently closed" not in register_response.text
+
+
+@pytest.mark.asyncio
+async def test_email_signup_redeems_one_live_invite(
+    db_only_client, db_session, monkeypatch
+):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", False)
+    monkeypatch.setattr(auth_router.settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
+    register = "/api/auth/register"
+    email = "invited@example.com"
+    body = {"email": email, "password": "abc12345", "terms_version": "1.0"}
+
+    status = (await db_only_client.get("/api/auth/registration-status")).json()
+    assert status["registration_allowed"] is False
+    assert status["invite_signup_available"] is True
+    expired = await issue_signup_invite(db_session, valid_for=timedelta(hours=-1))
+    rejected = await db_only_client.post(
+        register, json={**body, "invitation_code": expired}
+    )
+    assert (
+        rejected.status_code == 403
+        and rejected.json()["error"] == "auth.invite.invalid"
+    )
+
+    code = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
+    revoked = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
+    assert await revoke_signup_invite(db_session, revoked)
+    for data, error in (
+        (body, "auth.invite.required"),
+        ({**body, "invitation_code": revoked}, "auth.invite.invalid"),
+    ):
+        rejected = await db_only_client.post(register, json=data)
+        assert rejected.status_code == 403 and rejected.json()["error"] == error
+    assert await db_session.scalar(select(User.id)) is None
+
+    accepted = await db_only_client.post(
+        register, json={**body, "invitation_code": code}
+    )
+    assert accepted.status_code == 201
+    replay = await db_only_client.post(
+        register, json={**body, "email": "other@example.com", "invitation_code": code}
+    )
+    assert replay.status_code == 403 and replay.json()["error"] == "auth.invite.invalid"
+    user = await db_session.get(User, accepted.json()["id"])
+    assert user.terms_version == "1.0" and user.terms_accepted_at is not None
+    login = await db_only_client.post(
+        "/api/auth/login", json={"email": email, "password": body["password"]}
+    )
+    assert login.status_code == 200
 
 
 @pytest.mark.asyncio

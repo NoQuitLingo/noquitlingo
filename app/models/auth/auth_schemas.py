@@ -21,6 +21,7 @@ class UserRegister(BaseModel):
     terms_version: str = Field(min_length=1, max_length=32)
     username: Optional[str] = Field(None, min_length=3, max_length=50)
     turnstile_token: str | None = Field(default=None, max_length=2048, repr=False)
+    invitation_code: str | None = Field(default=None, max_length=64, repr=False)
 
     @field_validator("password")
     @classmethod
@@ -153,6 +154,7 @@ class EmailVerificationConfirmed(BaseModel):
 
 class RegistrationStatusResponse(BaseModel):
     registration_allowed: bool
+    invite_signup_available: bool | None = None
     message: str
     turnstile_required: bool = False
     turnstile_site_key: str | None = None
@@ -169,6 +171,8 @@ class SocialLoginProviders(BaseModel):
     providers: list[SocialProvider]
     email_registration_allowed: bool
     provider_registration_allowed: bool
+    email_invite_signup_available: bool = False
+    provider_invite_signup_available: bool = False
 
 
 class SocialLoginStart(BaseModel):
@@ -195,6 +199,7 @@ class SocialLoginFinish(BaseModel):
         default=None, pattern=r"^[A-Za-z0-9_-]{43}$", repr=False
     )
     expected_user_id: int | None = Field(default=None, gt=0, le=2147483647)
+    invitation_code: str | None = Field(default=None, max_length=64, repr=False)
     model_config = {"extra": "forbid"}
 
 

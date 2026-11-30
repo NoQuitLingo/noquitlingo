@@ -557,6 +557,10 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 45:
+                required.pop("signup_invites")
+            elif revision == 45:
+                required["signup_invites"].add("email_digest")
             if revision < 44:
                 from app.db.podcast_episode_import_v1 import EPISODE_IMPORT_COLUMNS
 
@@ -611,7 +615,9 @@ def _validate_database(
                     "SELECT name FROM pragma_table_xinfo(?)", (table,)
                 )
             }
-            if not columns <= actual:
+            if not columns <= actual or (
+                table == "signup_invites" and columns != actual
+            ):
                 raise RecoveryArchiveError("recovery.invalid_database")
         check()
 

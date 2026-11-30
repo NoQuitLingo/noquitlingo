@@ -18,6 +18,7 @@ Usage:
 
 import asyncio
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 # Add project root to path
@@ -87,6 +88,38 @@ def create_user(email: str, password: str, username: str, role: str):
                 return False
 
     asyncio.run(_create())
+
+
+@cli.command("issue-invite")
+@click.option("--hours", type=click.IntRange(1, 168), default=72, show_default=True)
+def issue_invite(hours: int):
+    """Print a new single-use signup code."""
+    from app.services.core.signup_invites import issue_signup_invite
+
+    async def _issue():
+        async with await get_db_session() as db:
+            code = await issue_signup_invite(db, valid_for=timedelta(hours=hours))
+            await db.commit()
+            return code
+
+    click.echo(asyncio.run(_issue()))
+
+
+@cli.command("revoke-invite")
+def revoke_invite():
+    """Prompt for and revoke an unused code without affecting existing users."""
+    from app.services.core.signup_invites import revoke_signup_invite
+
+    code = click.prompt("Invitation code", hide_input=True)
+
+    async def _revoke():
+        async with await get_db_session() as db:
+            revoked = await revoke_signup_invite(db, code)
+            await db.commit()
+            return revoked
+
+    revoked = asyncio.run(_revoke())
+    click.echo("Invite revoked." if revoked else "No unused invite found.")
 
 
 @cli.command("list-users")

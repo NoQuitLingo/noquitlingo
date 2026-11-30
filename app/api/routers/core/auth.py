@@ -64,6 +64,7 @@ from app.config import settings
 from app.services.core.email_verification import EmailVerification
 from app.services.core.auth_retry import AuthRetry, retry_error
 from app.services.core.observability import ApplicationError
+from app.services.core.signup_invites import require_invitation_code
 from app.services.core.signup_terms import require_signup_terms
 from app.services.core.operations_health import bind_login_identity
 from app.services.core.registration_challenge import (
@@ -188,16 +189,21 @@ async def register(
 ) -> User | UserResponse:
     """
     Register a new user account.
-    Registration can be disabled via ALLOW_REGISTRATION setting.
+    The deployment can allow public signup, require an invitation, or close signup.
     Data migration is handled separately via admin CLI.
     """
-    # Check if registration is allowed
-    if not registration_status().registration_allowed:
+    signup = registration_status()
+    if not (signup.registration_allowed or signup.invite_signup_available):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Registration is currently closed. Please contact the administrator.",
         )
 
+    invitation = (
+        require_invitation_code(user_data.invitation_code)
+        if signup.invite_signup_available
+        else None
+    )
     terms_version = require_signup_terms(user_data.terms_version)
     await retries.check("signup", _peer(request))
     await verify_protected_challenge(user_data.turnstile_token, _peer(request), retries)
@@ -209,7 +215,11 @@ async def register(
             password=user_data.password,
             username=user_data.username,
             terms_version=terms_version,
+            invitation_code=invitation,
         )
+    except ApplicationError:
+        await db.rollback()
+        raise
     except ValueError:
         await db.rollback()
         seconds = await retries.fail("signup", _peer(request))

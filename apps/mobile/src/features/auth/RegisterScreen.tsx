@@ -10,10 +10,13 @@ import {
 } from "react-native";
 import { useCallback, useState, useEffect, useRef } from "react";
 import {
+  AuthRuntimeChangedError,
   AuthSessionExpiredError,
   authService,
+  getSocialSignInOptions,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
+  type SocialProvider,
 } from "@lumoralingo/api";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
@@ -21,6 +24,8 @@ import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import {
+  signupInviteErrorKey,
+  socialSignInErrorKey,
   useRetryCountdown,
   type LoginAccountAttempt,
 } from "@lumoralingo/shared";
@@ -45,11 +50,27 @@ import {
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
 import { startHomeSetup } from "../nav/useHomeSetup";
+import {
+  mobileSocialChannel,
+  signInWithMobileProvider,
+  supportsMobileProvider,
+} from "./mobileProviderSignIn";
+import { ProviderSignInButtons } from "./ProviderSignInButtons";
 import { resolveSignInServer } from "./signInServer";
 import { SignupLegalNotice } from "./SignupLegalNotice";
+import {
+  useSignupInvitationDraft,
+  useSignupInvitationPrompt,
+} from "./signup-invitation";
 
 const INITIAL_STATUS_RETRY_DELAY = 4_000;
 const MAX_STATUS_RETRY_DELAY = 30_000;
+
+type SignupHandoff = {
+  email: string;
+  userId?: string;
+  authenticate: () => Promise<unknown>;
+};
 
 export function RegisterScreen({
   addAccount = false,
@@ -65,6 +86,9 @@ export function RegisterScreen({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [pendingProvider, setPendingProvider] = useState<SocialProvider | null>(
+    null,
+  );
   const [validationError, setValidationError] = useState<string | null>(null);
   const [usernameInvalid, setUsernameInvalid] = useState(false);
   const usernameField = useRef<TextInput>(null);
@@ -80,6 +104,8 @@ export function RegisterScreen({
   const backendBaseUrl = useSettingsStore((state) => state.backendBaseUrl);
   const server = resolveSignInServer(backendOverrideEnabled, backendBaseUrl);
   const origin = server.ok ? server.origin : "";
+  const [invite, setInvitation] = useSignupInvitationDraft(origin, addAccount);
+  const requestInvitation = useSignupInvitationPrompt(origin);
   const noticeId = useRef<number | undefined>(undefined);
   const clearNotice = useCallback(() => {
     if (noticeId.current === undefined) return;
@@ -101,6 +127,7 @@ export function RegisterScreen({
   const [availability, setAvailability] = useState<{
     origin: string;
     status: RegistrationStatus | null;
+    invitedProviders?: SocialProvider[];
   } | null>(null);
   const result = availability?.origin === origin ? availability : null;
   const settings = result?.status ?? null;
@@ -114,7 +141,14 @@ export function RegisterScreen({
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const statusIsCurrent = useRef<() => boolean>(() => false);
-  const submission = useRef<{ handoffOrigin?: string } | null>(null);
+  const submission = useRef<{
+    controller: AbortController;
+    handoffOrigin?: string;
+  } | null>(null);
+  useEffect(
+    () => () => submission.current?.controller.abort(),
+    [addAccount, origin],
+  );
   useEffect(() => {
     // The submit's own account binding must not reload the outgoing form.
     if (submission.current?.handoffOrigin === origin) return;
@@ -151,9 +185,31 @@ export function RegisterScreen({
           signal,
         });
         if (signal.aborted) return;
-        setAvailability({ origin, status });
+        const channel = mobileSocialChannel();
+        // Invited provider signup is independent of the email challenge.
+        const options =
+          channel && !status.registration_allowed
+            ? await getSocialSignInOptions(origin, channel, signal).catch(
+                () => null,
+              )
+            : null;
+        const supported = options?.providerInviteSignupAvailable
+          ? await Promise.all(
+              options.providers.map(async (provider) =>
+                (await supportsMobileProvider(provider).catch(() => false))
+                  ? provider
+                  : null,
+              ),
+            )
+          : [];
+        if (signal.aborted) return;
+        setAvailability({
+          origin,
+          status,
+          invitedProviders: supported.filter((provider) => provider !== null),
+        });
         if (
-          status.registration_allowed &&
+          (status.registration_allowed || status.invite_signup_available) &&
           status.retry_after_seconds > 0 &&
           !submission.current &&
           isCurrent() &&
@@ -181,12 +237,14 @@ export function RegisterScreen({
     };
   }, [navigation, origin, sessionScope, showSignupNotice, statusReload]);
 
-  const handleRegister = async () => {
+  const submitSignup = async (
+    request: (signal: AbortSignal) => Promise<SignupHandoff | null>,
+    provider: SocialProvider | null = null,
+  ) => {
     if (
-      !settings ||
       statusCheckPending.current ||
       submission.current ||
-      retry.retrySeconds > 0
+      (!provider && retry.retrySeconds > 0)
     )
       return;
     const isStatusCurrent = statusIsCurrent.current;
@@ -195,64 +253,45 @@ export function RegisterScreen({
       setStatusReload((value) => value + 1);
       return;
     }
-    if (!settings.registration_allowed) return;
-    if (settings.turnstile_required && !turnstileToken) return;
-    const accountEmail = email.trim();
-    const accountUsername = username.trim();
-    if (!accountEmail || !password || !confirmPassword) {
-      setValidationError(t("auth:register.errors.requiredFields"));
-      return;
-    }
-
-    if (accountUsername && !/^[A-Za-z0-9_-]{3,50}$/.test(accountUsername)) {
-      setValidationError(null);
-      setUsernameInvalid(true);
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setValidationError(t("auth:register.errors.passwordMismatch"));
-      return;
-    }
-
-    if (password.length < 8) {
-      setValidationError(t("auth:register.errors.passwordTooShort"));
-      return;
-    }
-
-    submission.current = {};
+    const controller = new AbortController();
+    const { signal } = controller;
+    submission.current = { controller };
     Keyboard.dismiss();
     setLoading(true);
+    setPendingProvider(provider);
     setValidationError(null);
     clearNotice();
-    // The submitted proof isn't reusable, even while its WebView is visible.
-    setTurnstileToken(null);
+    // An email signup's bot proof is single-use even if signup fails.
+    if (!provider) setTurnstileToken(null);
     let loginAttempt: LoginAccountAttempt | null = null;
     let requiresVerification = false;
     let leavingSignup = false;
     try {
-      // Register with the checked server before switching the saved account.
-      // Automatic sign-in needs its own saved scope to admit protected tabs.
-      await authService.register(
-        {
-          email: accountEmail,
-          password,
-          username: accountUsername || null,
-          turnstile_token: turnstileToken,
-          terms_version: SIGNUP_TERMS_VERSION,
-        },
-        origin,
-      );
-      if (!isStatusCurrent() || !navigation.isFocused()) return;
+      // Finish signup against the selected server before binding a saved account.
+      const account = await request(signal);
+      if (
+        !account ||
+        signal.aborted ||
+        !isStatusCurrent() ||
+        !navigation.isFocused()
+      )
+        return;
       submission.current.handoffOrigin = origin;
       loginAttempt = await beginMobileLoginAccountAttempt({
-        email: accountEmail,
+        email: account.email,
         backendBaseUrl: origin,
       });
-      await useAuthStore.getState().login(accountEmail, password);
+      if (signal.aborted) throw new AuthRuntimeChangedError();
+      await account.authenticate();
       const { user, sessionScope: verifiedScope } = useAuthStore.getState();
-      if (!user || !verifiedScope) throw new AuthSessionExpiredError();
+      if (
+        !user ||
+        !verifiedScope ||
+        (account.userId && user.id !== account.userId)
+      )
+        throw new AuthSessionExpiredError();
       startHomeSetup(verifiedScope);
+      setInvitation();
       requiresVerification = Boolean(
         user.email_verification_required && user.is_verified !== true,
       );
@@ -268,31 +307,46 @@ export function RegisterScreen({
           },
         );
       }
-      const feedback = getMobileActionFailureFeedback(
-        error,
-        {
-          titleDescriptor: message("auth:register.errors.accountTitle"),
-          messageDescriptor: message("auth:register.errors.accountMessage"),
-        },
-        { operation: "auth.register" },
-      );
-      if (loginAttempt || isStatusCurrent()) {
-        const seconds = retry.fail(error);
-        if (navigation.isFocused()) {
-          showSignupNotice(
-            seconds > 0
-              ? message("auth:verification.wait", { seconds })
-              : feedback.messageDescriptor,
-          );
-        }
+      if (
+        !signal.aborted &&
+        !(error instanceof AuthRuntimeChangedError) &&
+        (loginAttempt || isStatusCurrent()) &&
+        navigation.isFocused()
+      ) {
+        const inviteError = signupInviteErrorKey(error);
+        if (inviteError) setInvitation();
+        const seconds = !inviteError && !provider ? retry.fail(error) : 0;
+        showSignupNotice(
+          seconds > 0
+            ? message("auth:verification.wait", { seconds })
+            : inviteError
+              ? message(inviteError)
+              : provider
+                ? message(socialSignInErrorKey(error))
+                : getMobileActionFailureFeedback(
+                    error,
+                    {
+                      titleDescriptor: message(
+                        "auth:register.errors.accountTitle",
+                      ),
+                      messageDescriptor: message(
+                        "auth:register.errors.accountMessage",
+                      ),
+                    },
+                    { operation: "auth.register" },
+                  ).messageDescriptor,
+        );
       }
       return;
     } finally {
       if (!leavingSignup) {
         submission.current = null;
-        setTurnstileToken(null);
-        setChallengeAttempt((value) => value + 1);
+        if (!provider) {
+          setTurnstileToken(null);
+          setChallengeAttempt((value) => value + 1);
+        }
         if (!statusIsCurrent.current()) setStatusReload((value) => value + 1);
+        setPendingProvider(null);
         setLoading(false);
       }
     }
@@ -323,11 +377,86 @@ export function RegisterScreen({
     }
   };
 
-  const registrationOpen = settings?.registration_allowed === true;
+  const emailInviteSignup = settings?.invite_signup_available === true;
+  const emailSignup =
+    settings?.registration_allowed === true || emailInviteSignup;
+  const invitedProviders = result?.invitedProviders ?? [];
+  const inviteRequired = emailInviteSignup || invitedProviders.length > 0;
+  const registrationOpen = emailSignup || inviteRequired;
+  const signupDisabled = loading || (inviteRequired && !invite);
   const createDisabled =
-    loading ||
+    signupDisabled ||
     retry.retrySeconds > 0 ||
     (settings?.turnstile_required === true && !turnstileToken);
+
+  const enterInvitation = async () => {
+    if (loading || !inviteRequired) return;
+    const code = await requestInvitation();
+    if (code) {
+      clearNotice();
+      setInvitation(code);
+    }
+  };
+
+  const handleRegister = async () => {
+    if (!emailSignup || createDisabled) return;
+    const accountEmail = email.trim();
+    const accountUsername = username.trim();
+    if (!accountEmail || !password || !confirmPassword) {
+      setValidationError(t("auth:register.errors.requiredFields"));
+      return;
+    }
+    if (accountUsername && !/^[A-Za-z0-9_-]{3,50}$/.test(accountUsername)) {
+      setValidationError(null);
+      setUsernameInvalid(true);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setValidationError(t("auth:register.errors.passwordMismatch"));
+      return;
+    }
+    if (password.length < 8) {
+      setValidationError(t("auth:register.errors.passwordTooShort"));
+      return;
+    }
+
+    await submitSignup(async () => {
+      await authService.register(
+        {
+          email: accountEmail,
+          password,
+          username: accountUsername || null,
+          turnstile_token: turnstileToken,
+          terms_version: SIGNUP_TERMS_VERSION,
+          ...(emailInviteSignup && { invitation_code: invite }),
+        },
+        origin,
+      );
+      return {
+        email: accountEmail,
+        authenticate: () =>
+          useAuthStore.getState().login(accountEmail, password),
+      };
+    });
+  };
+
+  const handleProviderSignup = async (provider: SocialProvider) => {
+    if (signupDisabled || !invitedProviders.includes(provider)) return;
+    await submitSignup(async (signal) => {
+      const session = await signInWithMobileProvider(origin, provider, signal, {
+        termsVersion: SIGNUP_TERMS_VERSION,
+        invitationCode: invite,
+      });
+      return (
+        session && {
+          email: session.email,
+          userId: String(session.user_id),
+          authenticate: () =>
+            useAuthStore.getState().loginWithProvider(session),
+        }
+      );
+    }, provider);
+  };
 
   return (
     <SafeAreaView
@@ -375,7 +504,34 @@ export function RegisterScreen({
             ) : null}
           </View>
 
-          {registrationOpen ? (
+          {inviteRequired && !invite ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="mb-4 py-3"
+              disabled={loading}
+              onPress={() => void enterInvitation()}
+            >
+              <Text className="text-action-primary-bg">
+                {t("auth:register.invitationLabel")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {invitedProviders.length > 0 ? (
+            <View className="mb-4 gap-3">
+              <SignupLegalNotice />
+              <ProviderSignInButtons
+                providers={invitedProviders}
+                disabled={signupDisabled}
+                pending={pendingProvider}
+                withPassword={emailSignup}
+                signInOnly={false}
+                onPress={(provider) => void handleProviderSignup(provider)}
+              />
+            </View>
+          ) : null}
+
+          {emailSignup && settings ? (
             <View className="space-y-4">
               <View>
                 <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">

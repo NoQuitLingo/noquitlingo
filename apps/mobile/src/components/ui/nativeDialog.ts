@@ -37,9 +37,20 @@ export interface NativeConfirmOptions extends NativeDialogBaseOptions {
   iosDetails?: NativeDialogDetails;
 }
 
+export interface NativePromptOptions extends Omit<
+  NativeDialogBaseOptions,
+  "dedupeKey"
+> {
+  cancelLabel?: NativeDialogText;
+  inputLabel: NativeDialogText;
+  maxLength: number;
+}
+
+export type NativeDialogResult = boolean | string;
+
 export interface NativeDialogRequest {
   id: number;
-  kind: "alert" | "confirm";
+  kind: "alert" | "confirm" | "secure-prompt";
   title: NativeDialogText;
   message?: NativeDialogText;
   confirmLabel?: NativeDialogText;
@@ -48,12 +59,13 @@ export interface NativeDialogRequest {
   dedupeKey?: string;
   scrollableDetails?: NativeAlertDetails;
   iosDetails?: NativeDialogDetails;
+  input?: { label: NativeDialogText; maxLength: number };
 }
 
 interface PendingNativeDialog {
   request: NativeDialogRequest;
-  promise: Promise<boolean>;
-  resolve: (confirmed: boolean) => void;
+  promise: Promise<NativeDialogResult>;
+  resolve: (result: NativeDialogResult) => void;
   signal?: AbortSignal;
   abortListener?: () => void;
 }
@@ -86,7 +98,7 @@ const advancePresentation = () => {
   }, DIALOG_PRESENTATION_GAP_MS);
 };
 
-const settleDialog = (id: number, confirmed: boolean) => {
+const settleDialog = (id: number, result: NativeDialogResult) => {
   const index = queue.findIndex((pending) => pending.request.id === id);
   if (index < 0) return;
 
@@ -94,23 +106,28 @@ const settleDialog = (id: number, confirmed: boolean) => {
   if (pending.signal && pending.abortListener) {
     pending.signal.removeEventListener("abort", pending.abortListener);
   }
-  pending.resolve(confirmed);
+  pending.resolve(result);
   if (index === 0) advancePresentation();
 };
 
 const enqueueDialog = (
   kind: NativeDialogRequest["kind"],
-  options: NativeAlertOptions | NativeConfirmOptions,
+  options: NativeAlertOptions | NativeConfirmOptions | NativePromptOptions,
 ) => {
   if (options.signal?.aborted) return Promise.resolve(false);
 
-  const duplicate = options.dedupeKey
-    ? queue.find((pending) => pending.request.dedupeKey === options.dedupeKey)
+  const dedupeKey = "dedupeKey" in options ? options.dedupeKey : undefined;
+  const duplicate = dedupeKey
+    ? queue.find(
+        (pending) =>
+          pending.request.kind === kind &&
+          pending.request.dedupeKey === dedupeKey,
+      )
     : undefined;
   if (duplicate) return duplicate.promise;
 
-  let resolve!: (confirmed: boolean) => void;
-  const promise = new Promise<boolean>((promiseResolve) => {
+  let resolve!: (result: NativeDialogResult) => void;
+  const promise = new Promise<NativeDialogResult>((promiseResolve) => {
     resolve = promiseResolve;
   });
   const iosDetails =
@@ -123,15 +140,15 @@ const enqueueDialog = (
     title: options.title,
     message: options.message,
     confirmLabel: options.confirmLabel,
-    cancelLabel:
-      kind === "confirm"
-        ? (options as NativeConfirmOptions).cancelLabel
-        : undefined,
+    cancelLabel: "cancelLabel" in options ? options.cancelLabel : undefined,
+    ...("inputLabel" in options && {
+      input: { label: options.inputLabel, maxLength: options.maxLength },
+    }),
     role:
       kind === "confirm"
         ? ((options as NativeConfirmOptions).role ?? "default")
         : "default",
-    dedupeKey: options.dedupeKey,
+    dedupeKey,
     ...("scrollableDetails" in options && options.scrollableDetails
       ? { scrollableDetails: { ...options.scrollableDetails } }
       : {}),
@@ -165,7 +182,15 @@ export function showNativeAlert(options: NativeAlertOptions): Promise<void> {
 export function confirmNativeDialog(
   options: NativeConfirmOptions,
 ): Promise<boolean> {
-  return enqueueDialog("confirm", options);
+  return enqueueDialog("confirm", options).then((result) => result === true);
+}
+
+export function promptNativeSecret(
+  options: NativePromptOptions,
+): Promise<string | null> {
+  return enqueueDialog("secure-prompt", options).then((result) =>
+    typeof result === "string" ? result : null,
+  );
 }
 
 export function getActiveNativeDialog(): NativeDialogRequest | null {
@@ -178,8 +203,8 @@ export function subscribeToNativeDialogs(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function resolveNativeDialog(id: number, confirmed: boolean) {
-  settleDialog(id, confirmed);
+export function resolveNativeDialog(id: number, result: NativeDialogResult) {
+  settleDialog(id, result);
 }
 
 export function dismissActiveNativeDialog(confirmed = false) {

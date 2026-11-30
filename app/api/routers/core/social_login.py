@@ -36,11 +36,15 @@ async def list_providers(channel: SocialChannel, response: Response):
     providers: list[SocialProvider] = [
         name for name in ("google", "apple") if upstream.provider_config(name, channel)
     ]
+    signup = registration_status()
     return SocialLoginProviders(
         providers=providers,
-        email_registration_allowed=registration_status().registration_allowed,
+        email_registration_allowed=signup.registration_allowed,
         provider_registration_allowed=bool(providers)
         and social_login.provider_registration_allowed(),
+        email_invite_signup_available=signup.invite_signup_available,
+        provider_invite_signup_available=bool(providers)
+        and social_login.provider_invite_signup_available(),
     )
 
 

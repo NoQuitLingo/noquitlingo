@@ -54,7 +54,7 @@ export interface paths {
         /**
          * Register
          * @description Register a new user account.
-         *     Registration can be disabled via ALLOW_REGISTRATION setting.
+         *     The deployment can allow public signup, require an invitation, or close signup.
          *     Data migration is handled separately via admin CLI.
          */
         post: operations["register_api_auth_register_post"];
@@ -13007,6 +13007,8 @@ export interface components {
         RegistrationStatusResponse: {
             /** Registration Allowed */
             registration_allowed: boolean;
+            /** Invite Signup Available */
+            invite_signup_available?: boolean | null;
             /** Message */
             message: string;
             /**
@@ -13484,6 +13486,8 @@ export interface components {
             callback_receipt?: string | null;
             /** Expected User Id */
             expected_user_id?: number | null;
+            /** Invitation Code */
+            invitation_code?: string | null;
         };
         /** SocialLoginProviders */
         SocialLoginProviders: {
@@ -13493,6 +13497,16 @@ export interface components {
             email_registration_allowed: boolean;
             /** Provider Registration Allowed */
             provider_registration_allowed: boolean;
+            /**
+             * Email Invite Signup Available
+             * @default false
+             */
+            email_invite_signup_available: boolean;
+            /**
+             * Provider Invite Signup Available
+             * @default false
+             */
+            provider_invite_signup_available: boolean;
         };
         /** SocialLoginSession */
         SocialLoginSession: {
@@ -14611,6 +14625,8 @@ export interface components {
             username?: string | null;
             /** Turnstile Token */
             turnstile_token?: string | null;
+            /** Invitation Code */
+            invitation_code?: string | null;
         };
         /**
          * UserResponse

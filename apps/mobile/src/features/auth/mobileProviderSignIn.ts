@@ -57,7 +57,12 @@ export async function signInWithMobileProvider(
   {
     expectedUserId,
     termsVersion,
-  }: { expectedUserId?: string; termsVersion?: string } = {},
+    invitationCode,
+  }: {
+    expectedUserId?: string;
+    termsVersion?: string;
+    invitationCode?: string;
+  } = {},
 ) {
   const channel = mobileSocialChannel();
   if (!channel || !(await supportsMobileProvider(provider)))
@@ -109,6 +114,8 @@ export async function signInWithMobileProvider(
         native_code,
         callback_receipt,
         expected_user_id: expectedUserId ? Number(expectedUserId) : undefined,
+        // Only the app's finish request sees the code, never the browser URL.
+        invitation_code: invitationCode,
       },
       signal,
     );

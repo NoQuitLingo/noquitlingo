@@ -36,6 +36,7 @@ from app.core.db import (
 from app.core.datetime_utils import utc_now
 from app.models.orm import User
 from app.models.auth.auth_schemas import TokenData
+from app.services.core.signup_invites import consume_signup_invite
 
 # Password hashing context
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -333,6 +334,7 @@ async def create_user(
     role: str = "user",
     *,
     terms_version: str | None = None,
+    invitation_code: str | None = None,
 ) -> User:
     """
     Create a new user.
@@ -340,6 +342,8 @@ async def create_user(
     """
     # Bcrypt runs before the first query, so it cannot retain a connection.
     hashed_password = await asyncio.to_thread(get_password_hash, password)
+    if invitation_code is not None:
+        await consume_signup_invite(db, invitation_code)
 
     # Check if email exists
     existing = await get_user_by_email(db, email)

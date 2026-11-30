@@ -61,6 +61,8 @@ vi.mock("react-native-safe-area-context", async () => {
 });
 
 vi.mock("expo-router", () => ({
+  useFocusEffect: (effect: React.EffectCallback) =>
+    React.useEffect(effect, [effect]),
   useLocalSearchParams: () => ({}),
   useNavigation: () => ({ isFocused: () => true }),
   useRouter: () => ({

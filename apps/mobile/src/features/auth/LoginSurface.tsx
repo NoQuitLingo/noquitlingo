@@ -65,6 +65,8 @@ export type LoginSurfaceActions = {
   changeEmail: (value: string) => void;
   changePassword: (value: string) => void;
   closeAdvanced: () => void;
+  afterAdvancedDismiss?: () => void;
+  enterInvitation?: () => void;
   openAccountManager: () => void;
   openAdvanced: () => void;
   openRegistration: () => void;
@@ -205,6 +207,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
       animationType="fade"
       hardwareAccelerated
       navigationBarTranslucent
+      onDismiss={actions.afterAdvancedDismiss}
       onRequestClose={actions.closeAdvanced}
       presentationStyle="overFullScreen"
       statusBarTranslucent
@@ -805,19 +808,28 @@ export function LoginSurface({
 
             {!isReauthenticationMode ? (
               <View style={themedStyles.secondaryActions}>
-                {showCreateAccount ? (
+                {showCreateAccount || actions.enterInvitation ? (
                   <Pressable
                     accessibilityRole="button"
                     android_ripple={{ color: colors.border.default }}
-                    onPress={actions.openRegistration}
+                    disabled={
+                      state.loading || Boolean(state.switchingAccountId)
+                    }
+                    onPress={
+                      actions.enterInvitation ?? actions.openRegistration
+                    }
                     style={themedStyles.registerLink}
                   >
                     <Text style={themedStyles.registerText}>
-                      {isAddAccountMode ? (
+                      {isAddAccountMode && !actions.enterInvitation ? (
                         <>{t("auth:login.newAccount.addAccount")} </>
                       ) : null}
                       <Text style={themedStyles.registerAction}>
-                        {t("auth:login.actions.createAccount")}
+                        {t(
+                          actions.enterInvitation
+                            ? "auth:register.invitationLabel"
+                            : "auth:login.actions.createAccount",
+                        )}
                       </Text>
                     </Text>
                   </Pressable>

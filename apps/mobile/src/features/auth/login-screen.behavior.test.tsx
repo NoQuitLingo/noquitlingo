@@ -12,11 +12,18 @@ import {
 } from "@testing-library/react-native/pure";
 
 import {
+  dismissActiveNativeDialog,
+  getActiveNativeDialog,
+  resetNativeDialogsForTests,
+  resolveNativeDialog,
+} from "../../components/ui/nativeDialog";
+import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
 } from "../../components/ui/nativeNotice";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { LoginScreen } from "../../../app/auth/login";
+import { SignupInvitationDraftProvider } from "./signup-invitation";
 
 const loginMocks = vi.hoisted(() => ({
   login: vi.fn(),
@@ -25,6 +32,7 @@ const loginMocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   searchParams: {} as Record<string, string>,
+  signedInUser: { email: "reader@test.com" } as { email: string } | null,
   socialChannel: null as "ios" | null,
   signInWithMobileProvider: vi.fn(),
   fetch: vi.fn(),
@@ -43,7 +51,14 @@ vi.mock("react-native", async () => {
   const reactNative = createReactNativeMock(ReactModule);
   const Modal = ReactModule.forwardRef<unknown, Record<string, unknown>>(
     (props, ref) => {
-      const { children, visible, ...rest } = props;
+      const { children, visible, onDismiss, ...rest } = props;
+      const wasVisible = ReactModule.useRef(visible);
+      ReactModule.useEffect(() => {
+        if (wasVisible.current && !visible && typeof onDismiss === "function") {
+          onDismiss();
+        }
+        wasVisible.current = visible;
+      }, [visible, onDismiss]);
       return visible
         ? ReactModule.createElement(
             "Modal",
@@ -65,6 +80,8 @@ vi.mock("react-native", async () => {
 });
 
 vi.mock("expo-router", () => ({
+  useFocusEffect: (effect: React.EffectCallback) =>
+    React.useEffect(effect, [effect]),
   useLocalSearchParams: () => loginMocks.searchParams,
   useNavigation: () => ({ isFocused: () => true }),
   useRouter: () => ({
@@ -122,7 +139,9 @@ vi.mock("@lumoralingo/store", async (importOriginal) => {
     login: loginMocks.login,
     reauthenticate: loginMocks.reauthenticate,
     refreshUser: loginMocks.refreshUser,
-    user: { email: "reader@test.com" },
+    get user() {
+      return loginMocks.signedInUser;
+    },
     sessionScope: "backend/account-a",
   };
   return {
@@ -170,6 +189,26 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+const inviteOnlyStatus = {
+  registration_allowed: false,
+  invite_signup_available: true,
+};
+
+const appleInviteOnlyPolicy = {
+  providers: ["apple"],
+  email_registration_allowed: false,
+  provider_registration_allowed: false,
+  provider_invite_signup_available: true,
+};
+
+function renderInvitationLogin() {
+  return renderWithProviders(
+    <SignupInvitationDraftProvider>
+      <LoginScreen />
+    </SignupInvitationDraftProvider>,
+  );
+}
+
 const loginAttempt = {
   accountId: "account-1",
   createdNewAccount: true,
@@ -178,7 +217,9 @@ const loginAttempt = {
 
 describe("LoginScreen behavior", () => {
   beforeEach(() => {
+    resetNativeDialogsForTests();
     resetNativeNoticesForTests();
+    loginMocks.signedInUser = { email: "reader@test.com" };
     loginMocks.login.mockReset();
     loginMocks.reauthenticate.mockReset().mockResolvedValue(undefined);
     loginMocks.dismissTo.mockReset();
@@ -218,9 +259,14 @@ describe("LoginScreen behavior", () => {
     });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    resetNativeDialogsForTests();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("uses the chosen server's confirmed sign-up policy and supports older servers", async () => {
+    loginMocks.signedInUser = null;
     loginMocks.socialChannel = "ios";
     const response = deferred<Response>();
     loginMocks.fetch
@@ -242,6 +288,7 @@ describe("LoginScreen behavior", () => {
       screen.queryByText("Existing LumoraLingo accounts only."),
     ).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
+    expect(getActiveNativeDialog()).toBeNull();
     expect(screen.getByTestId("login-submit-button")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
 
@@ -252,11 +299,168 @@ describe("LoginScreen behavior", () => {
       });
     });
     expect(await screen.findByText("Create account")).toBeTruthy();
+    expect(getActiveNativeDialog()).toBeNull();
     expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
       "https://app.lumoralingo.com/api/auth/social/providers?channel=ios",
       "https://self-hosted.example.com/api/auth/social/providers?channel=ios",
       "https://self-hosted.example.com/api/auth/registration-status",
     ]);
+  });
+
+  it("waits for invite-only policy and for sign-in options to close before prompting", async () => {
+    loginMocks.signedInUser = null;
+    const status = deferred<Response>();
+    loginMocks.fetch.mockReturnValueOnce(status.promise);
+    renderInvitationLogin();
+    expect(getActiveNativeDialog()).toBeNull();
+
+    fireEvent.press(screen.getByLabelText(/Open sign-in options/));
+    await act(async () => status.resolve(Response.json(inviteOnlyStatus)));
+    expect(getActiveNativeDialog()).toBeNull();
+    fireEvent.press(screen.getByLabelText("Close sign-in options"));
+    expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" });
+    expect(screen.queryByLabelText("Enter your invitation code")).toBeNull();
+
+    vi.useFakeTimers();
+    await act(async () => {
+      dismissActiveNativeDialog();
+      await vi.runOnlyPendingTimersAsync();
+    });
+    expect(loginMocks.push).not.toHaveBeenCalled();
+    expect(getActiveNativeDialog()).toBeNull();
+
+    fireEvent.press(screen.getByText("Enter your invitation code"));
+    expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" });
+    await act(async () =>
+      resolveNativeDialog(getActiveNativeDialog()!.id, "demo-code"),
+    );
+    expect(loginMocks.push).not.toHaveBeenCalled();
+    expect(screen.getByText("Create account")).toBeTruthy();
+  });
+
+  it("discards an open invitation prompt when the selected server changes", async () => {
+    loginMocks.signedInUser = null;
+    loginMocks.fetch
+      .mockResolvedValueOnce(Response.json(inviteOnlyStatus))
+      .mockResolvedValueOnce(Response.json({ registration_allowed: true }));
+    renderInvitationLogin();
+    await waitFor(() =>
+      expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" }),
+    );
+    const previousPromptId = getActiveNativeDialog()!.id;
+
+    await act(() => {
+      useSettingsStore.setState({
+        backendBaseUrl: "https://self-hosted.example.com",
+        backendOverrideEnabled: true,
+      });
+    });
+    expect(await screen.findByText("Create account")).toBeTruthy();
+    expect(getActiveNativeDialog()).toBeNull();
+    await act(async () => resolveNativeDialog(previousPromptId, "old-code"));
+    expect(loginMocks.push).not.toHaveBeenCalled();
+  });
+
+  it("lets returning users dismiss the provider-only invite prompt and sign in", async () => {
+    loginMocks.signedInUser = null;
+    loginMocks.socialChannel = "ios";
+    loginMocks.fetch.mockResolvedValueOnce(
+      Response.json(appleInviteOnlyPolicy),
+    );
+    renderInvitationLogin();
+    expect(await screen.findByText("Enter your invitation code")).toBeTruthy();
+    expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" });
+    expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
+
+    await act(async () => dismissActiveNativeDialog());
+    await act(async () =>
+      fireEvent.press(screen.getByRole("button", { name: "apple" })),
+    );
+    expect(loginMocks.signInWithMobileProvider).toHaveBeenCalledWith(
+      "https://app.lumoralingo.com",
+      "apple",
+      expect.any(AbortSignal),
+      {
+        expectedUserId: undefined,
+        invitationCode: undefined,
+        termsVersion: undefined,
+      },
+    );
+  });
+
+  it("lets users replace a rejected provider invitation without reopening the popup automatically", async () => {
+    loginMocks.signedInUser = null;
+    loginMocks.socialChannel = "ios";
+    loginMocks.fetch.mockResolvedValueOnce(
+      Response.json(appleInviteOnlyPolicy),
+    );
+    loginMocks.signInWithMobileProvider.mockRejectedValueOnce(
+      new ApiError(403, "Fixture rejection", undefined, {
+        code: "auth.invite.invalid",
+        params: {},
+        retryable: false,
+      }),
+    );
+    renderInvitationLogin();
+    const apple = await screen.findByRole("button", { name: "apple" });
+    vi.useFakeTimers();
+    await act(async () => {
+      resolveNativeDialog(getActiveNativeDialog()!.id, "expired-code");
+      await vi.runOnlyPendingTimersAsync();
+    });
+    await act(async () => fireEvent.press(apple));
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: { id: "auth:register.errors.invalidInvitation" },
+    });
+    expect(getActiveNativeDialog()).toBeNull();
+
+    fireEvent.press(screen.getByText("Enter your invitation code"));
+    await act(async () =>
+      resolveNativeDialog(getActiveNativeDialog()!.id, "replacement-code"),
+    );
+    await act(async () => fireEvent.press(apple));
+    expect(loginMocks.signInWithMobileProvider).toHaveBeenLastCalledWith(
+      "https://app.lumoralingo.com",
+      "apple",
+      expect.any(AbortSignal),
+      expect.objectContaining({ invitationCode: "replacement-code" }),
+    );
+  });
+
+  it("forgets a confirmed code after switching away from its server", async () => {
+    loginMocks.signedInUser = null;
+    loginMocks.socialChannel = "ios";
+    loginMocks.fetch.mockImplementation(async () =>
+      Response.json(appleInviteOnlyPolicy),
+    );
+    renderInvitationLogin();
+    await screen.findByRole("button", { name: "apple" });
+    await act(async () =>
+      resolveNativeDialog(getActiveNativeDialog()!.id, "original-code"),
+    );
+    expect(screen.getByRole("link", { name: "Terms of Use" })).toBeTruthy();
+
+    await act(() => {
+      useSettingsStore.setState({
+        backendBaseUrl: "https://self-hosted.example.com",
+        backendOverrideEnabled: true,
+      });
+    });
+    await screen.findByRole("button", { name: "apple" });
+    expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
+    await act(async () => dismissActiveNativeDialog());
+
+    await act(() =>
+      useSettingsStore.setState({ backendOverrideEnabled: false }),
+    );
+    const apple = await screen.findByRole("button", { name: "apple" });
+    await act(async () => fireEvent.press(apple));
+    expect(loginMocks.signInWithMobileProvider).toHaveBeenCalledWith(
+      "https://app.lumoralingo.com",
+      "apple",
+      expect.any(AbortSignal),
+      expect.objectContaining({ invitationCode: undefined }),
+    );
   });
 
   it.each(["google", "apple"] as const)(
@@ -385,6 +589,8 @@ describe("LoginScreen behavior", () => {
       ),
     );
     expect(screen.queryByLabelText(/Open sign-in options/)).toBeNull();
+    expect(loginMocks.fetch).not.toHaveBeenCalled();
+    expect(getActiveNativeDialog()).toBeNull();
     fireEvent.press(screen.getByLabelText("Back"));
     expect(loginMocks.dismissTo).toHaveBeenCalledWith("/settings/account");
     expect(loginMocks.reauthenticate).not.toHaveBeenCalled();
