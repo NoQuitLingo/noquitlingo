@@ -39,6 +39,8 @@ export interface AuthState {
   loginWithProvider: (
     session: ProviderSession,
     expectedScope?: string,
+    /** Initialize account-scoped state synchronously before publishing the admitted user. */
+    beforePublish?: (verifiedScope: string) => void,
   ) => Promise<void>;
   reauthenticate: (password: string, expectedScope: string) => Promise<void>;
   logout: () => Promise<void>;

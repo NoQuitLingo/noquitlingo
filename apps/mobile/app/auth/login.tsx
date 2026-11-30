@@ -44,6 +44,7 @@ import {
   useSignupInvitationDraft,
   useSignupInvitationPrompt,
 } from "../../src/features/auth/signup-invitation";
+import { startHomeSetup } from "../../src/features/nav/useHomeSetup";
 import {
   activateMobileAccountById,
   beginMobileLoginAccountAttempt,
@@ -408,7 +409,13 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       }
       await useAuthStore
         .getState()
-        .loginWithProvider(session, reauthenticationScope ?? undefined);
+        .loginWithProvider(
+          session,
+          reauthenticationScope ?? undefined,
+          session.account_created && !isReauthenticationMode
+            ? startHomeSetup
+            : undefined,
+        );
       const { user, sessionScope } = useAuthStore.getState();
       if (!user || !sessionScope || user.id !== String(session.user_id))
         throw new AuthSessionExpiredError();

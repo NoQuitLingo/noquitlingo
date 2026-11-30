@@ -71,9 +71,10 @@ async def finish_login(
     response: Response,
     sessions: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    user, send_verification = await social_login.finish(sessions, payload)
+    result = await social_login.finish(sessions, payload)
+    user = result.user
     bind_login_identity(user.email)
-    if send_verification:
+    if result.send_verification:
         try:
             await EmailVerification(sessions).send_initial(
                 user.id,
@@ -90,6 +91,7 @@ async def finish_login(
         **create_token_pair(user, provider_auth_at=int(time.time())),
         user_id=user.id,
         email=user.email,
+        account_created=result.account_created,
     )
 
 

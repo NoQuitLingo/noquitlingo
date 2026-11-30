@@ -3,6 +3,7 @@
 import hashlib
 import json
 import secrets
+from dataclasses import dataclass
 from datetime import timedelta
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
@@ -32,6 +33,13 @@ from app.services.core.signup_terms import require_signup_terms
 
 EMAIL = TypeAdapter(EmailStr)
 ATTEMPT_TTL = timedelta(minutes=10)
+
+
+@dataclass(frozen=True)
+class SocialLoginResult:
+    user: AuthenticatedUser
+    send_verification: bool
+    account_created: bool
 
 
 def digest(value: str) -> str:
@@ -95,9 +103,7 @@ async def record_callback(
     return channel, receipt
 
 
-async def finish(
-    sessions, request: SocialLoginFinish
-) -> tuple[AuthenticatedUser, bool]:
+async def finish(sessions, request: SocialLoginFinish) -> SocialLoginResult:
     if bool(request.native_code) == bool(request.callback_receipt):
         raise upstream.invalid()
     async with open_async_session(sessions) as db:
@@ -178,7 +184,7 @@ def provider_invite_signup_available() -> bool:
 
 async def _resolve_account(
     sessions, config, claims, expected_user_id, terms_version, invitation_code
-):
+) -> SocialLoginResult:
     # A concurrent first sign-in can win either the email or issuer/subject
     # constraint. Roll back the entire losing write, then read the winner.
     for attempt in range(2):
@@ -198,7 +204,7 @@ async def _resolve_account(
 
 async def _admit_account(
     db, config, claims, expected_user_id, terms_version, invitation_code
-):
+) -> SocialLoginResult:
     now = utc_now()
     identity_key = (config.name, claims.subject)
     owner = await db.scalar(
@@ -288,15 +294,19 @@ async def _admit_account(
         )
         saved[config.client_id] = claims.apple_refresh_token
         identity.revocation_tokens = upstream.seal(json.dumps(saved))
-    return AuthenticatedUser(
-        id=user.id,
-        email=user.email,
-        role=user.role,
-        is_active=user.is_active,
-        locked_until=user.locked_until,
-        token_version=user.token_version,
-        is_verified=user.is_verified,
-    ), needs_verification
+    return SocialLoginResult(
+        user=AuthenticatedUser(
+            id=user.id,
+            email=user.email,
+            role=user.role,
+            is_active=user.is_active,
+            locked_until=user.locked_until,
+            token_version=user.token_version,
+            is_verified=user.is_verified,
+        ),
+        send_verification=needs_verification,
+        account_created=owner is None,
+    )
 
 
 async def apple_revocation_envelope(db, user_id: int) -> str | None:

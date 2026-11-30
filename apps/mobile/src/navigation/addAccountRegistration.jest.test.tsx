@@ -39,6 +39,7 @@ import {
   mobileSocialChannel,
   signInWithMobileProvider,
 } from "../features/auth/mobileProviderSignIn";
+import { hasPendingHomeIntro } from "../features/nav/useHomeSetup";
 import { getMobileAuthGuardRedirect } from "./authGuard";
 import { mobileRoutes } from "./routes";
 
@@ -119,6 +120,7 @@ const attempt = {
 
 function GuardedLayout() {
   const user = useAuthStore((state) => state.user);
+  const scope = useAuthStore((state) => state.sessionScope);
   const segments = useSegments();
   const requiresVerification = Boolean(
     user?.email_verification_required && user.is_verified !== true,
@@ -127,6 +129,7 @@ function GuardedLayout() {
     hasUser: !!user,
     segments,
     requiresVerification,
+    homeIntroPending: !!user && hasPendingHomeIntro(scope),
   });
   useEffect(() => {
     if (redirect) router.replace(redirect as never);
@@ -136,6 +139,7 @@ function GuardedLayout() {
       <Stack.Screen name="auth" />
       <Stack.Protected guard={!requiresVerification}>
         <Stack.Screen name="(tabs)/nav" />
+        <Stack.Screen name="welcome" />
         <Stack.Screen name="settings" />
       </Stack.Protected>
     </Stack>
@@ -147,6 +151,7 @@ function renderAuthRouter(initialUrl: string) {
     {
       _layout: GuardedLayout,
       "(tabs)/nav": () => <Text>Home</Text>,
+      welcome: () => <Text>Welcome</Text>,
       "settings/_layout": () => (
         <Stack screenOptions={{ headerShown: false }} />
       ),
@@ -265,6 +270,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetNativeDialogsForTests();
+  useAuthStore.getState()._clearSession();
   authService.setSessionScope(null);
   mobileStorage.removeItem(setupKey);
   useAuthStore.setState(useAuthStore.getInitialState());
@@ -462,6 +468,96 @@ it("lets invited testers continue with Apple or Google directly from sign-in", a
   }
   expect(mockBeginAccount).not.toHaveBeenCalled();
 });
+
+it.each([
+  { created: true, needsVerification: false, destination: "/welcome" },
+  { created: false, needsVerification: false, destination: "/nav" },
+  {
+    created: true,
+    needsVerification: true,
+    destination: "/auth/verify-email",
+  },
+])(
+  "opens $destination directly after Apple sign-in",
+  async ({ created, needsVerification, destination }) => {
+    useAuthStore.setState({ user: null });
+    jest.mocked(mobileSocialChannel).mockReturnValue("ios");
+    jest.mocked(getSocialSignInOptions).mockResolvedValue({
+      providers: ["apple"],
+      providerRegistrationAllowed: false,
+      emailRegistrationAllowed: false,
+      providerInviteSignupAvailable: true,
+    });
+    const appleUser = {
+      ...existingUser,
+      id: "2",
+      email: newEmail,
+      passwordless_provider: "apple" as const,
+      is_verified: !needsVerification,
+      email_verification_required: needsVerification,
+    };
+    const session = {
+      origin: server,
+      user_id: 2,
+      email: appleUser.email,
+      access_token: "fixture-access",
+      refresh_token: "fixture-refresh",
+      token_type: "bearer",
+      expires_in: 60,
+      account_created: created,
+    };
+    jest.mocked(signInWithMobileProvider).mockResolvedValue(session);
+    const provisionalScope = '["https://learning.example.com","new-account"]';
+    mockBeginAccount.mockImplementationOnce(async () => {
+      authService.setSessionScope(provisionalScope);
+      useAuthStore.getState()._bindSession(provisionalScope);
+      return attempt;
+    });
+    jest.spyOn(authService, "loginWithProvider").mockResolvedValue(undefined);
+    jest
+      .spyOn(authService, "getCurrentUserWithAdmission")
+      .mockImplementationOnce(async () => {
+        authService.setSessionScope(verifiedScope);
+        useAuthStore.getState()._bindSession(verifiedScope);
+        return {
+          user: appleUser,
+          scope: verifiedScope,
+          reboundFrom: provisionalScope,
+          isCurrent: () => true,
+        };
+      });
+
+    const replace = jest.spyOn(router, "replace");
+    const setupAtPublication = jest.fn();
+    const unsubscribe = useAuthStore.subscribe(({ user }) => {
+      if (user?.id === appleUser.id)
+        setupAtPublication(mobileStorage.getItem(setupKey));
+    });
+    try {
+      const navigation = renderAuthRouter("/auth/login");
+      await confirmInvitationPrompt("demo-code");
+      await userEvent
+        .setup()
+        .press(screen.getByRole("button", { name: "Sign in with Apple" }));
+      await waitFor(() => expect(navigation.getPathname()).toBe(destination));
+      expect(setupAtPublication).toHaveBeenNthCalledWith(
+        1,
+        created ? "intro" : null,
+      );
+      if (needsVerification) {
+        // Completing verification should resume the same pending intro.
+        await act(() => {
+          useAuthStore.setState({ user: { ...appleUser, is_verified: true } });
+        });
+        await waitFor(() => expect(navigation.getPathname()).toBe("/welcome"));
+      }
+      if (created)
+        expect(replace).not.toHaveBeenCalledWith(mobileRoutes.tabHome());
+    } finally {
+      unsubscribe();
+    }
+  },
+);
 
 it("shows no form when the server has closed sign-up", async () => {
   useAuthStore.setState({ user: null });

@@ -349,6 +349,7 @@ async def test_mobile_provider_creation_requires_an_invite_but_returning_login_d
 
     first = await submit(invite=code, terms_version="1.0", email=provider_email)
     assert first.status_code == 200, first.text
+    assert first.json()["account_created"] is True
     user_id = first.json()["user_id"]
     if provider == "apple":
         assert first.json()["email"].endswith("@privaterelay.appleid.com")
@@ -370,6 +371,7 @@ async def test_mobile_provider_creation_requires_an_invite_but_returning_login_d
         assert first.json()["email"] == provider_email
     returning = await submit()
     assert returning.status_code == 200 and returning.json()["user_id"] == user_id
+    assert returning.json()["account_created"] is False
     user = await db_session.get(User, user_id)
     assert user.terms_version == "1.0" and user.terms_accepted_at is not None
 

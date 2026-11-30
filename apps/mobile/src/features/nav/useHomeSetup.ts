@@ -11,10 +11,14 @@ const REVISIT_PREFIX = "revisit:";
 
 const setupKey = (scope: string) => `lumoralingo:home-setup:v1:${scope}`;
 
-/** Call after automatic sign-in has resolved the registered account's owner. */
+/** Call only after sign-in has resolved the account's owner. */
 export function startHomeSetup(scope: string) {
   const key = setupKey(scope);
   if (!mobileStorage.getItem(key)) mobileStorage.setItem(key, "intro");
+}
+
+export function hasPendingHomeIntro(scope: string | null) {
+  return scope !== null && mobileStorage.getItem(setupKey(scope)) === "intro";
 }
 
 function useSavedHomeSetup(scope: string | null) {

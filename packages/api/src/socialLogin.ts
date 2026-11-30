@@ -173,5 +173,10 @@ export async function finishSocialLogin(
     tokens.expires_in <= 0
   )
     throw new ApiError(502, "Invalid provider session.");
-  return { ...tokens, origin };
+  // Older servers don't report account creation. Don't infer it locally.
+  return {
+    ...tokens,
+    origin,
+    account_created: tokens.account_created === true,
+  };
 }

@@ -235,6 +235,7 @@ class TokenResponse(BaseModel):
 class SocialLoginSession(TokenResponse):
     user_id: int
     email: str
+    account_created: bool = False
 
 
 class PasswordChangeResponse(TokenResponse):

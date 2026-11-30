@@ -13525,6 +13525,11 @@ export interface components {
             user_id: number;
             /** Email */
             email: string;
+            /**
+             * Account Created
+             * @default false
+             */
+            account_created: boolean;
         };
         /** SocialLoginStart */
         SocialLoginStart: {

@@ -82,7 +82,10 @@ import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHos
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
-import { useIsHomeSetupVisible } from "../src/features/nav/useHomeSetup";
+import {
+  hasPendingHomeIntro,
+  useIsHomeSetupVisible,
+} from "../src/features/nav/useHomeSetup";
 import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
 import { bindMobileLibraryReadDiagnostics } from "../src/features/diagnostics/libraryReadDiagnostics";
 import { bindMobileClientReadStorageProbe } from "../src/features/diagnostics/clientReadStorageProbe";
@@ -486,6 +489,10 @@ function RootContent() {
       requiresVerification: Boolean(
         user?.email_verification_required && user.is_verified !== true,
       ),
+      homeIntroPending:
+        Boolean(user) &&
+        segments[0] === "auth" &&
+        hasPendingHomeIntro(authSessionScope),
       segments,
       mode: authMode,
     });
@@ -507,6 +514,7 @@ function RootContent() {
     }
   }, [
     user,
+    authSessionScope,
     segments,
     authMode,
     isInitialized,

@@ -5,6 +5,7 @@ type RouteMode = string | string[] | undefined;
 type AuthGuardInput = {
   hasUser: boolean;
   requiresVerification?: boolean;
+  homeIntroPending?: boolean;
   segments: readonly string[];
   mode?: RouteMode;
   deviceDictionarySettingsAvailable?: boolean;
@@ -53,6 +54,7 @@ export function getMobileAuthGuardRedirectRequestKey({
 export function getMobileAuthGuardRedirect({
   hasUser,
   requiresVerification = false,
+  homeIntroPending = false,
   segments,
   mode,
   deviceDictionarySettingsAvailable = false,
@@ -67,6 +69,7 @@ export function getMobileAuthGuardRedirect({
     return null;
   const inAuthGroup = segments[0] === "auth";
   const isLoginRoute = segments[1] === "login";
+  const isVerifyEmailRoute = segments[1] === "verify-email";
   // The add-account sign-in and registration routes keep the current session.
   const isDedicatedAddAccountRoute = segments[1] === "add-account";
   if (!hasUser && !inAuthGroup) {
@@ -76,7 +79,7 @@ export function getMobileAuthGuardRedirect({
   if (hasUser && requiresVerification) {
     if (
       inAuthGroup &&
-      (segments[1] === "verify-email" ||
+      (isVerifyEmailRoute ||
         isDedicatedAddAccountRoute ||
         (isLoginRoute &&
           (isAddAccountMode(mode) || isReauthenticationMode(mode))))
@@ -93,7 +96,9 @@ export function getMobileAuthGuardRedirect({
       return null;
     }
 
-    return mobileRoutes.tabHome();
+    return homeIntroPending && (isLoginRoute || isVerifyEmailRoute)
+      ? mobileRoutes.welcome()
+      : mobileRoutes.tabHome();
   }
 
   return null;

@@ -194,6 +194,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     failure: string,
     preserveLocalAccess = false,
     requiredSubject?: string,
+    beforePublish?: (verifiedScope: string) => void,
   ) {
     // Retire older verification/restore work, not the displayed local owner.
     cancelSessionWork();
@@ -224,6 +225,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       }
       if (requiredSubject && admission.user?.id !== requiredSubject)
         throw new AuthSessionExpiredError();
+      if (admission.user && admission.scope) beforePublish?.(admission.scope);
       publishVerified(admission);
     } catch (error) {
       if (current(epoch, scope)) {
@@ -257,7 +259,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
     login: (email, password) =>
       authenticate(() => authService.login(email, password), "Login failed"),
-    loginWithProvider: async (session, expectedScope) => {
+    loginWithProvider: async (session, expectedScope, beforePublish) => {
       const subject = String(session.user_id);
       if (
         expectedScope &&
@@ -271,6 +273,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         "Login failed",
         Boolean(expectedScope),
         subject,
+        beforePublish,
       );
     },
     reauthenticate: async (password, expectedScope) => {
