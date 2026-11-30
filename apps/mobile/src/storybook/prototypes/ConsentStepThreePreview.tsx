@@ -60,6 +60,14 @@ export default function ConsentStepThreePreview({
         recipients: Platform.OS === "ios" ? "Apple" : "Alibaba Cloud",
       }),
     },
+    {
+      id: "live_cc",
+      title: t("settings:aiConsent.live_cc.title"),
+      summary: t("settings:aiConsent.live_cc.summary"),
+      disclosure: t("settings:aiConsent.live_cc.disclosure", {
+        recipients: "Alibaba Cloud",
+      }),
+    },
   ];
   const finish = () => setScreen("finished");
   if (screen === "finished") {

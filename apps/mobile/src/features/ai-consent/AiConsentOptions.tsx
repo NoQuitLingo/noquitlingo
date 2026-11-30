@@ -51,6 +51,14 @@ type Props = {
 
 type FeatureVersions = Partial<Record<AiConsentFeature, string>>;
 
+const onboardingOrder: Record<AiConsentFeature, number> = {
+  phrase: 0,
+  library: 1,
+  clip: 2,
+  live_cc: 3,
+  dictation: 4,
+};
+
 const enterExample = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 const ignoreSwitchChange = () => {};
 
@@ -107,12 +115,10 @@ export function AiConsentOptions({
   };
   const footerInset = { paddingBottom: Math.max(insets.bottom, 16) };
   const finish = "finish" in navigation ? navigation.finish : undefined;
-  // Live CC is a Settings choice, not another item in the welcome flow.
   const visibleOptions = finish
-    ? options.filter(
-        ({ id }) =>
-          id !== "live_cc" && (Platform.OS !== "ios" || id !== "dictation"),
-      )
+    ? options
+        .filter(({ id }) => Platform.OS !== "ios" || id !== "dictation")
+        .sort((a, b) => onboardingOrder[a.id] - onboardingOrder[b.id])
     : options;
   const madeChoice =
     "madeChoice" in navigation &&
@@ -162,7 +168,9 @@ export function AiConsentOptions({
           </Text>
           {visibleOptions.length > 0 ? (
             <>
-              <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
+              {visibleOptions.some(({ id }) => id !== "live_cc") && (
+                <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
+              )}
               <View style={style.featureList}>
                 {visibleOptions.map((option) => {
                   const expanded =

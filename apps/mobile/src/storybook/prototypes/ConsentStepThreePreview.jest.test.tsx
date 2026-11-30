@@ -88,6 +88,7 @@ function renderPreview() {
 }
 
 const clipSwitch = () => screen.getByRole("switch", { name: /^Podcast Clips/ });
+const liveCcSwitch = () => screen.getByRole("switch", { name: /^Live CC/ });
 const clipDisclosure = /We send a short piece of the podcast’s audio/;
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const clipDisclosureButton = (expanded: boolean) =>
@@ -104,6 +105,7 @@ it("toggles a feature without opening its demo and carries the choice into mock 
     screen.getByRole("header", { name: "Choose which AI features to turn on" }),
   ).toBeVisible();
   expect(clipSwitch()).toBeChecked();
+  expect(liveCcSwitch()).not.toBeChecked();
 
   await fireEvent.press(button("Continue"));
   await fireEvent.press(button("AI permissions"));
@@ -149,15 +151,16 @@ it("reopens a hidden sharing disclosure instead of opting in or opening a demo",
   expect(clipSwitch()).toBeChecked();
 });
 
-it("offers the three server features in the iPhone welcome step and keeps Dictation in Settings", async () => {
+it("offers Live CC in the iPhone welcome step and keeps Dictation in Settings", async () => {
   jest.replaceProperty(Platform, "OS", "ios");
   await renderPreview();
 
-  expect(screen.getAllByRole("switch")).toHaveLength(3);
+  expect(screen.getAllByRole("switch")).toHaveLength(4);
   for (const name of [
     /^Explain a phrase/,
     /^Organize your library/,
     /^Podcast Clips/,
+    /^Live CC/,
   ]) {
     expect(screen.getByRole("switch", { name })).not.toBeChecked();
   }
@@ -165,6 +168,7 @@ it("offers the three server features in the iPhone welcome step and keeps Dictat
 
   await fireEvent.press(button("Skip for now"));
   await fireEvent.press(button("AI permissions"));
+  expect(liveCcSwitch()).not.toBeChecked();
   expect(screen.getByRole("switch", { name: /^Dictation/ })).not.toBeChecked();
   expect(screen.getByTestId("ai-consent-sharing-dictation")).toHaveTextContent(
     /Apple may process your audio/,
@@ -208,11 +212,69 @@ it("shows the unavailable state instead of offering unsupported choices on iPhon
   expect(save).not.toHaveBeenCalled();
 });
 
-it("offers Dictation as an independent fourth choice on Android and shows its disclosure before enabling", async () => {
+it("places Live CC after Podcast Clips in Step 3 and opts in to the disclosed choice only", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  const save = jest.fn();
+  await render(
+    <AiConsentScreen
+      finish={jest.fn()}
+      consent={{
+        data: {
+          choices: [
+            {
+              feature: "clip",
+              enabled: false,
+              disclosure_version: "clip-v1",
+              recipients: ["Alibaba Cloud"],
+            },
+            {
+              feature: "dictation",
+              enabled: false,
+              disclosure_version: "dictation-v1",
+              recipients: ["Apple", "Alibaba Cloud"],
+            },
+            {
+              feature: "live_cc",
+              enabled: false,
+              disclosure_version: "live-cc-v2",
+              recipients: ["iFLYTEK"],
+            },
+          ],
+        },
+        madeChoice: false,
+        pending: false,
+        failed: false,
+        reload: jest.fn(),
+        save,
+      }}
+    />,
+  );
+
+  expect(screen.getAllByRole("switch")).toEqual([
+    clipSwitch(),
+    liveCcSwitch(),
+    screen.getByRole("switch", { name: /^Dictation/ }),
+  ]);
+  expect(
+    screen.getByText(/podcast playback audio to iFLYTEK for captions/),
+  ).toBeVisible();
+  expect(liveCcSwitch()).not.toBeChecked();
+  expect(save).not.toHaveBeenCalled();
+
+  await fireEvent.press(liveCcSwitch());
+
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "live_cc", version: "live-cc-v2" }),
+    true,
+  );
+});
+
+it("offers Dictation as an independent choice on Android and shows its disclosure before enabling", async () => {
   jest.replaceProperty(Platform, "OS", "android");
   await renderPreview();
   const dictation = () => screen.getByRole("switch", { name: /^Dictation/ });
-  expect(screen.getAllByRole("switch")).toHaveLength(4);
+  expect(screen.getAllByRole("switch")).toHaveLength(5);
   expect(dictation()).not.toBeChecked();
   const disclosure = screen.getByTestId("ai-consent-sharing-dictation");
   expect(disclosure).toHaveTextContent(/uses your microphone/);
