@@ -36,17 +36,14 @@ const homeCollectionRailStyles = StyleSheet.create({
     paddingStart: 0,
     paddingEnd: 20,
   },
-  list: {
-    direction: "ltr",
-    marginTop: 16,
-  },
+  list: { direction: "ltr" },
   separator: {
     width: HOME_COLLECTION_RAIL_GAP,
   },
   pullAffordance: {
     position: "absolute",
     end: 12,
-    top: 68,
+    top: 52,
     zIndex: 8,
   },
 });
