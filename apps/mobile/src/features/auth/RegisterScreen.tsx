@@ -13,10 +13,8 @@ import {
   AuthRuntimeChangedError,
   AuthSessionExpiredError,
   authService,
-  getSocialSignInOptions,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
-  type SocialProvider,
 } from "@lumoralingo/api";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
@@ -25,7 +23,6 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import {
   signupInviteErrorKey,
-  socialSignInErrorKey,
   useRetryCountdown,
   type LoginAccountAttempt,
 } from "@lumoralingo/shared";
@@ -50,12 +47,6 @@ import {
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
 import { startHomeSetup } from "../nav/useHomeSetup";
-import {
-  mobileSocialChannel,
-  signInWithMobileProvider,
-  supportsMobileProvider,
-} from "./mobileProviderSignIn";
-import { ProviderSignInButtons } from "./ProviderSignInButtons";
 import { resolveSignInServer } from "./signInServer";
 import { SignupLegalNotice } from "./SignupLegalNotice";
 import {
@@ -65,12 +56,6 @@ import {
 
 const INITIAL_STATUS_RETRY_DELAY = 4_000;
 const MAX_STATUS_RETRY_DELAY = 30_000;
-
-type SignupHandoff = {
-  email: string;
-  userId?: string;
-  authenticate: () => Promise<unknown>;
-};
 
 export function RegisterScreen({
   addAccount = false,
@@ -86,9 +71,6 @@ export function RegisterScreen({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [pendingProvider, setPendingProvider] = useState<SocialProvider | null>(
-    null,
-  );
   const [validationError, setValidationError] = useState<string | null>(null);
   const [usernameInvalid, setUsernameInvalid] = useState(false);
   const usernameField = useRef<TextInput>(null);
@@ -127,7 +109,6 @@ export function RegisterScreen({
   const [availability, setAvailability] = useState<{
     origin: string;
     status: RegistrationStatus | null;
-    invitedProviders?: SocialProvider[];
   } | null>(null);
   const result = availability?.origin === origin ? availability : null;
   const settings = result?.status ?? null;
@@ -185,29 +166,7 @@ export function RegisterScreen({
           signal,
         });
         if (signal.aborted) return;
-        const channel = mobileSocialChannel();
-        // Invited provider signup is independent of the email challenge.
-        const options =
-          channel && !status.registration_allowed
-            ? await getSocialSignInOptions(origin, channel, signal).catch(
-                () => null,
-              )
-            : null;
-        const supported = options?.providerInviteSignupAvailable
-          ? await Promise.all(
-              options.providers.map(async (provider) =>
-                (await supportsMobileProvider(provider).catch(() => false))
-                  ? provider
-                  : null,
-              ),
-            )
-          : [];
-        if (signal.aborted) return;
-        setAvailability({
-          origin,
-          status,
-          invitedProviders: supported.filter((provider) => provider !== null),
-        });
+        setAvailability({ origin, status });
         if (
           (status.registration_allowed || status.invite_signup_available) &&
           status.retry_after_seconds > 0 &&
@@ -238,13 +197,13 @@ export function RegisterScreen({
   }, [navigation, origin, sessionScope, showSignupNotice, statusReload]);
 
   const submitSignup = async (
-    request: (signal: AbortSignal) => Promise<SignupHandoff | null>,
-    provider: SocialProvider | null = null,
+    accountEmail: string,
+    accountUsername: string,
   ) => {
     if (
       statusCheckPending.current ||
       submission.current ||
-      (!provider && retry.retrySeconds > 0)
+      retry.retrySeconds > 0
     )
       return;
     const isStatusCurrent = statusIsCurrent.current;
@@ -258,38 +217,37 @@ export function RegisterScreen({
     submission.current = { controller };
     Keyboard.dismiss();
     setLoading(true);
-    setPendingProvider(provider);
     setValidationError(null);
     clearNotice();
-    // An email signup's bot proof is single-use even if signup fails.
-    if (!provider) setTurnstileToken(null);
+    // The bot proof is single-use even if signup fails.
+    setTurnstileToken(null);
     let loginAttempt: LoginAccountAttempt | null = null;
     let requiresVerification = false;
     let leavingSignup = false;
     try {
       // Finish signup against the selected server before binding a saved account.
-      const account = await request(signal);
-      if (
-        !account ||
-        signal.aborted ||
-        !isStatusCurrent() ||
-        !navigation.isFocused()
-      )
+      await authService.register(
+        {
+          email: accountEmail,
+          password,
+          username: accountUsername || null,
+          turnstile_token: turnstileToken,
+          terms_version: SIGNUP_TERMS_VERSION,
+          ...(emailInviteSignup && { invitation_code: invite }),
+        },
+        origin,
+      );
+      if (signal.aborted || !isStatusCurrent() || !navigation.isFocused())
         return;
       submission.current.handoffOrigin = origin;
       loginAttempt = await beginMobileLoginAccountAttempt({
-        email: account.email,
+        email: accountEmail,
         backendBaseUrl: origin,
       });
       if (signal.aborted) throw new AuthRuntimeChangedError();
-      await account.authenticate();
+      await useAuthStore.getState().login(accountEmail, password);
       const { user, sessionScope: verifiedScope } = useAuthStore.getState();
-      if (
-        !user ||
-        !verifiedScope ||
-        (account.userId && user.id !== account.userId)
-      )
-        throw new AuthSessionExpiredError();
+      if (!user || !verifiedScope) throw new AuthSessionExpiredError();
       startHomeSetup(verifiedScope);
       setInvitation();
       requiresVerification = Boolean(
@@ -315,38 +273,33 @@ export function RegisterScreen({
       ) {
         const inviteError = signupInviteErrorKey(error);
         if (inviteError) setInvitation();
-        const seconds = !inviteError && !provider ? retry.fail(error) : 0;
+        const seconds = inviteError ? 0 : retry.fail(error);
         showSignupNotice(
           seconds > 0
             ? message("auth:verification.wait", { seconds })
             : inviteError
               ? message(inviteError)
-              : provider
-                ? message(socialSignInErrorKey(error))
-                : getMobileActionFailureFeedback(
-                    error,
-                    {
-                      titleDescriptor: message(
-                        "auth:register.errors.accountTitle",
-                      ),
-                      messageDescriptor: message(
-                        "auth:register.errors.accountMessage",
-                      ),
-                    },
-                    { operation: "auth.register" },
-                  ).messageDescriptor,
+              : getMobileActionFailureFeedback(
+                  error,
+                  {
+                    titleDescriptor: message(
+                      "auth:register.errors.accountTitle",
+                    ),
+                    messageDescriptor: message(
+                      "auth:register.errors.accountMessage",
+                    ),
+                  },
+                  { operation: "auth.register" },
+                ).messageDescriptor,
         );
       }
       return;
     } finally {
       if (!leavingSignup) {
         submission.current = null;
-        if (!provider) {
-          setTurnstileToken(null);
-          setChallengeAttempt((value) => value + 1);
-        }
+        setTurnstileToken(null);
+        setChallengeAttempt((value) => value + 1);
         if (!statusIsCurrent.current()) setStatusReload((value) => value + 1);
-        setPendingProvider(null);
         setLoading(false);
       }
     }
@@ -378,19 +331,16 @@ export function RegisterScreen({
   };
 
   const emailInviteSignup = settings?.invite_signup_available === true;
-  const emailSignup =
+  const registrationOpen =
     settings?.registration_allowed === true || emailInviteSignup;
-  const invitedProviders = result?.invitedProviders ?? [];
-  const inviteRequired = emailInviteSignup || invitedProviders.length > 0;
-  const registrationOpen = emailSignup || inviteRequired;
-  const signupDisabled = loading || (inviteRequired && !invite);
   const createDisabled =
-    signupDisabled ||
+    loading ||
+    (emailInviteSignup && !invite) ||
     retry.retrySeconds > 0 ||
     (settings?.turnstile_required === true && !turnstileToken);
 
   const enterInvitation = async () => {
-    if (loading || !inviteRequired) return;
+    if (loading || !emailInviteSignup) return;
     const code = await requestInvitation();
     if (code) {
       clearNotice();
@@ -399,7 +349,7 @@ export function RegisterScreen({
   };
 
   const handleRegister = async () => {
-    if (!emailSignup || createDisabled) return;
+    if (!registrationOpen || createDisabled) return;
     const accountEmail = email.trim();
     const accountUsername = username.trim();
     if (!accountEmail || !password || !confirmPassword) {
@@ -420,42 +370,7 @@ export function RegisterScreen({
       return;
     }
 
-    await submitSignup(async () => {
-      await authService.register(
-        {
-          email: accountEmail,
-          password,
-          username: accountUsername || null,
-          turnstile_token: turnstileToken,
-          terms_version: SIGNUP_TERMS_VERSION,
-          ...(emailInviteSignup && { invitation_code: invite }),
-        },
-        origin,
-      );
-      return {
-        email: accountEmail,
-        authenticate: () =>
-          useAuthStore.getState().login(accountEmail, password),
-      };
-    });
-  };
-
-  const handleProviderSignup = async (provider: SocialProvider) => {
-    if (signupDisabled || !invitedProviders.includes(provider)) return;
-    await submitSignup(async (signal) => {
-      const session = await signInWithMobileProvider(origin, provider, signal, {
-        termsVersion: SIGNUP_TERMS_VERSION,
-        invitationCode: invite,
-      });
-      return (
-        session && {
-          email: session.email,
-          userId: String(session.user_id),
-          authenticate: () =>
-            useAuthStore.getState().loginWithProvider(session),
-        }
-      );
-    }, provider);
+    await submitSignup(accountEmail, accountUsername);
   };
 
   return (
@@ -504,7 +419,7 @@ export function RegisterScreen({
             ) : null}
           </View>
 
-          {inviteRequired && !invite ? (
+          {emailInviteSignup && !invite ? (
             <TouchableOpacity
               accessibilityRole="button"
               className="mb-4 py-3"
@@ -517,21 +432,7 @@ export function RegisterScreen({
             </TouchableOpacity>
           ) : null}
 
-          {invitedProviders.length > 0 ? (
-            <View className="mb-4 gap-3">
-              <SignupLegalNotice />
-              <ProviderSignInButtons
-                providers={invitedProviders}
-                disabled={signupDisabled}
-                pending={pendingProvider}
-                withPassword={emailSignup}
-                signInOnly={false}
-                onPress={(provider) => void handleProviderSignup(provider)}
-              />
-            </View>
-          ) : null}
-
-          {emailSignup && settings ? (
+          {registrationOpen && settings ? (
             <View className="space-y-4">
               <View>
                 <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">

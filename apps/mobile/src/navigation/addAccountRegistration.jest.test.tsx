@@ -372,8 +372,16 @@ it("shows a password placeholder and keeps the requirements visible while typing
   expect(hint).toBeVisible();
 });
 
-it("stays on sign-in after the popup and keeps the code when returning from email signup", async () => {
+it("keeps Create account email-only and retains the code on return to sign-in", async () => {
   useAuthStore.setState({ user: null });
+  jest.mocked(mobileSocialChannel).mockReturnValue("ios");
+  jest.mocked(getSocialSignInOptions).mockResolvedValue({
+    providers: ["apple", "google"],
+    providerRegistrationAllowed: false,
+    emailRegistrationAllowed: false,
+    providerInviteSignupAvailable: true,
+    emailInviteSignupAvailable: true,
+  });
   jest.mocked(authService.checkRegistrationStatus).mockResolvedValue({
     ...openStatus,
     registration_allowed: false,
@@ -398,6 +406,11 @@ it("stays on sign-in after the popup and keeps the code when returning from emai
       await screen.findByPlaceholderText("Re-enter password"),
     ).toBeVisible();
     expect(signupNavigation.getPathnameWithParams()).toBe("/auth/register");
+    expect(
+      screen.queryByRole("button", { name: /with (Apple|Google)/ }),
+    ).toBeNull();
+    expect(screen.getByRole("link", { name: "Terms of Use" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Create account" }),
     ).toBeEnabled();
@@ -446,11 +459,17 @@ it("lets invited testers continue with Apple or Google directly from sign-in", a
 
   const signupNavigation = renderAuthRouter("/auth/login");
   const user = userEvent.setup();
+  expect(
+    await screen.findByRole("button", { name: "Sign in with Apple" }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Sign in with Google" }),
+  ).toBeVisible();
   await confirmInvitationPrompt("demo-code");
   expect(signupNavigation.getPathnameWithParams()).toBe("/auth/login");
   expect(screen.getByRole("link", { name: "Terms of Use" })).toBeVisible();
 
-  await user.press(screen.getByRole("button", { name: "Sign in with Apple" }));
+  await user.press(screen.getByRole("button", { name: "Continue with Apple" }));
   // Cancelling the provider sheet leaves the same code available for Google.
   await user.press(
     screen.getByRole("button", { name: "Continue with Google" }),
@@ -538,7 +557,7 @@ it.each([
       await confirmInvitationPrompt("demo-code");
       await userEvent
         .setup()
-        .press(screen.getByRole("button", { name: "Sign in with Apple" }));
+        .press(screen.getByRole("button", { name: "Continue with Apple" }));
       await waitFor(() => expect(navigation.getPathname()).toBe(destination));
       expect(setupAtPublication).toHaveBeenNthCalledWith(
         1,

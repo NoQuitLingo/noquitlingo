@@ -148,7 +148,9 @@ export function ProviderSignInButtons({
                 fontReady && styles.googleFont,
               ]}
             >
-              {t("auth:social.google")}
+              {t(
+                signInOnly ? "auth:social.googleSignIn" : "auth:social.google",
+              )}
             </Text>,
           )}
         </StyledPressable>

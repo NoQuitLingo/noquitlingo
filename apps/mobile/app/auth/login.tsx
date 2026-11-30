@@ -243,12 +243,11 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const providerInvitationCode = signInOptions?.providerInviteSignupAvailable
     ? invitationCode
     : undefined;
-  const providerSignInOnly =
-    signInOptions?.providerRegistrationAllowed === false;
   const providerMayCreateAccount =
     !isReauthenticationMode &&
     providers.length > 0 &&
-    (!providerSignInOnly || Boolean(providerInvitationCode));
+    (signInOptions?.providerRegistrationAllowed !== false ||
+      Boolean(providerInvitationCode));
   const inviteSignupAvailable =
     signInOptions?.emailRegistrationAllowed === false &&
     signInOptions.providerRegistrationAllowed !== true &&
@@ -590,7 +589,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
             disabled={loading || Boolean(switchingAccountId)}
             pending={pendingProvider}
             withPassword={!requiredProvider}
-            signInOnly={providerSignInOnly || isReauthenticationMode}
+            signInOnly={!providerMayCreateAccount}
             onPress={(provider) => void handleProviderLogin(provider)}
           />
         ) : null

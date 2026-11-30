@@ -553,6 +553,7 @@ export const MESSAGE_KEYS = [
   "auth:social.existingAccount",
   "auth:social.failed",
   "auth:social.google",
+  "auth:social.googleSignIn",
   "auth:social.or",
   "auth:social.registrationClosed",
   "auth:social.wrongAccount",
