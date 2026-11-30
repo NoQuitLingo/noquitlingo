@@ -15,7 +15,6 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -78,7 +77,6 @@ import {
   LocateFixed,
   Repeat,
   Scissors,
-  ScanLine,
   X,
 } from "lucide-react-native";
 import { rgbaToken } from "../../../src/styles/tokens";
@@ -135,7 +133,7 @@ import {
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import { PlaybackSeekBar } from "../../../src/features/player/PlaybackSeekBar";
-import { PodcastReplayControls } from "../../../src/features/player/PodcastReplayControls";
+import { SessionToolsSheet } from "../../../src/features/player/SessionToolsSheet";
 import { PodcastTranscriptVisibilityButton } from "../../../src/features/player/PodcastTranscriptVisibilityButton";
 import {
   PodcastMarkButton,
@@ -207,17 +205,6 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
   },
   transcriptViewport: { flex: 1, minHeight: 0 },
   transcriptList: { flex: 1 },
-  sessionToolsBackdrop: { ...StyleSheet.absoluteFill, zIndex: 51 },
-  sessionToolsViewport: { zIndex: 52 },
-  sessionToolsPanel: {
-    position: "absolute",
-    top: 4,
-    start: 12,
-    end: 12,
-    zIndex: 1,
-    maxHeight: "98%",
-    backgroundColor: colors.surface.card,
-  },
   unavailableHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -3181,9 +3168,6 @@ export default function UnifiedPlayerRoute() {
             </Text>
           </View>
 
-          {normalizedSourceType === "audiobook" && transcriptChoices ? (
-            <AudiobookTranscriptPicker model={transcriptChoices} />
-          ) : null}
           {mobileLayout.headerControlRows.includes("transcriptVisibility") ? (
             <PodcastTranscriptVisibilityButton
               value={transcriptVisibility}
@@ -3202,139 +3186,43 @@ export default function UnifiedPlayerRoute() {
         </View>
       </View>
 
-      {showSessionTools ? (
-        <Pressable
-          accessible={false}
-          focusable={false}
-          onPress={() => setShowSessionTools(false)}
-          style={themedPlayerRouteStyles.sessionToolsBackdrop}
-          testID="player-session-tools-backdrop"
+      <SessionToolsSheet
+        visible={showSessionTools}
+        onDismiss={() => setShowSessionTools(false)}
+        offsetSeconds={subtitleOffsetSeconds}
+        onOffsetChange={setSubtitleOffsetSeconds}
+        onChooseTranscript={
+          normalizedSourceType === "audiobook" &&
+          transcriptChoices?.data.available
+            ? transcriptChoices.actions.open
+            : undefined
+        }
+        podcast={
+          normalizedSourceType === "podcast"
+            ? {
+                replay: {
+                  count: unclearMarkAutoReplayCount,
+                  onCountChange: setUnclearMarkAutoReplayCount,
+                  revealOnFinal: revealContextOnFinalReplay,
+                  onRevealOnFinalChange: setRevealContextOnFinalReplay,
+                },
+                alignmentBusy: transcriptAlignment.busy,
+                onAlign: alignSubtitles,
+              }
+            : undefined
+        }
+      />
+      {normalizedSourceType === "audiobook" && transcriptChoices ? (
+        <AudiobookTranscriptPicker
+          model={transcriptChoices}
+          showTrigger={false}
         />
       ) : null}
 
-      {/* Only the tools panel takes touches above the backdrop, not the list. */}
-      <View
-        pointerEvents="box-none"
-        style={[
-          themedPlayerRouteStyles.transcriptViewport,
-          showSessionTools && themedPlayerRouteStyles.sessionToolsViewport,
-        ]}
-      >
-        {showSessionTools ? (
-          <ScrollView
-            testID="player-session-tools-panel"
-            nestedScrollEnabled
-            className="rounded-xl border border-border-default"
-            contentContainerStyle={{ padding: 12 }}
-            style={[
-              themedPlayerRouteStyles.sessionToolsPanel,
-              nativeWindFallbacks.borderDefault,
-            ]}
-          >
-            {normalizedSourceType === "podcast" ? (
-              <>
-                <PodcastReplayControls
-                  count={unclearMarkAutoReplayCount}
-                  onCountChange={setUnclearMarkAutoReplayCount}
-                  revealOnFinal={revealContextOnFinalReplay}
-                  onRevealOnFinalChange={setRevealContextOnFinalReplay}
-                />
-
-                <View
-                  className="my-2 h-px bg-border-default"
-                  style={{ backgroundColor: colors.border.default }}
-                />
-              </>
-            ) : null}
-
-            <View className="flex-row items-center justify-between gap-3">
-              <Text className="flex-1 text-text-primary text-xs font-semibold">
-                {t("player:session.subtitleOffset")}
-              </Text>
-              <View className="flex-row items-center">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:session.decreaseOffset")}
-                  className="h-8 w-8 rounded-lg border border-border-default items-center justify-center"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() =>
-                    setSubtitleOffsetSeconds(subtitleOffsetSeconds - 0.1)
-                  }
-                >
-                  <Text className="text-text-secondary text-sm font-bold">
-                    −
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:session.resetOffset")}
-                  className="mx-1 h-8 min-w-[54px] rounded-lg border border-border-default items-center justify-center px-2"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => setSubtitleOffsetSeconds(0)}
-                >
-                  <Text className="text-text-secondary text-[10px] font-bold">
-                    {t("player:session.offsetValue", {
-                      value: `${subtitleOffsetSeconds >= 0 ? "+" : ""}${formatter.formatNumber(
-                        subtitleOffsetSeconds,
-                        {
-                          minimumFractionDigits: 1,
-                          maximumFractionDigits: 1,
-                        },
-                      )}`,
-                    })}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:session.increaseOffset")}
-                  className="h-8 w-8 rounded-lg border border-border-default items-center justify-center"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() =>
-                    setSubtitleOffsetSeconds(subtitleOffsetSeconds + 0.1)
-                  }
-                >
-                  <Text className="text-text-secondary text-sm font-bold">
-                    +
-                  </Text>
-                </Pressable>
-                {normalizedSourceType === "podcast" ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t("player:alignment.action")}
-                    accessibilityHint={t(
-                      transcriptAlignment.busy
-                        ? "player:alignment.busy"
-                        : "player:alignment.action",
-                    )}
-                    accessibilityState={{
-                      busy: transcriptAlignment.busy,
-                      disabled: transcriptAlignment.busy,
-                    }}
-                    disabled={transcriptAlignment.busy}
-                    onPress={alignSubtitles}
-                    hitSlop={6}
-                    className="ms-1 h-8 w-8 items-center justify-center rounded-lg border border-border-default"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    {transcriptAlignment.busy ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={colors.text.secondary}
-                      />
-                    ) : (
-                      <ScanLine size={16} color={colors.text.secondary} />
-                    )}
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          </ScrollView>
-        ) : null}
-
+      <View style={themedPlayerRouteStyles.transcriptViewport}>
         <LegendList
           key={transcriptListKey}
           testID="intensive-transcript"
-          pointerEvents={showSessionTools ? "none" : "auto"}
           ref={transcriptListRef}
           data={adjustedSegments}
           keyExtractor={(segment) => segment.id}

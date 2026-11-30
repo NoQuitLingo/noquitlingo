@@ -2307,15 +2307,9 @@ function VisualPageReaderScreen({
             <CompactHeaderButton
               accessibilityLabel={t("common:actions.back")}
               onPress={leaveReader}
-              variant="pill"
+              variant="icon"
             >
-              <BackChevronIcon size={16} color={colors.text.secondary} />
-              <Text
-                className="shrink text-text-secondary text-xs font-bold uppercase"
-                numberOfLines={1}
-              >
-                {t("common:actions.back")}
-              </Text>
+              <BackChevronIcon size={21} color={colors.text.secondary} />
             </CompactHeaderButton>
 
             <View

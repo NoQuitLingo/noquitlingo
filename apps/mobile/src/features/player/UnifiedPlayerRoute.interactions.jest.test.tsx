@@ -288,15 +288,26 @@ jest.mock("../../components/DictionaryModal", () => ({
 jest.mock("../../components/CachedCoverImage", () => ({
   CachedCoverImage: () => null,
 }));
-jest.mock("../../components/ui/NativeBottomSheet", () => ({
-  NativeBottomSheet: ({
-    visible,
-    children,
-  }: {
-    visible: boolean;
-    children: React.ReactNode;
-  }) => (visible ? children : null),
-}));
+jest.mock("../../components/ui/NativeBottomSheet", () => {
+  const { Pressable } = jest.requireActual("react-native");
+  return {
+    NativeBottomSheet: ({
+      visible,
+      onDismiss,
+      children,
+    }: {
+      visible: boolean;
+      onDismiss: () => void;
+      children: React.ReactNode;
+    }) =>
+      visible ? (
+        <>
+          <Pressable testID="native-sheet-backdrop" onPress={onDismiss} />
+          {children}
+        </>
+      ) : null,
+  };
+});
 jest.mock("react-native-safe-area-context", () =>
   require("../../test/reactNativeSafeAreaContextMock"),
 );
@@ -345,6 +356,7 @@ jest.mock("lucide-react-native", () =>
       "Flag",
       "ListChecks",
       "LocateFixed",
+      "MoreHorizontal",
       "Pause",
       "Play",
       "Plus",
@@ -469,7 +481,12 @@ it("dismisses Session Tools on an outside tap without clearing a replay choice",
   fireEvent.press(replayChoice());
   expect(replayChoice().props.accessibilityState.selected).toBe(true);
 
-  fireEvent.press(screen.getByTestId("player-session-tools-backdrop"));
+  // The native dismissal surface is outside the modal accessibility tree.
+  fireEvent.press(
+    screen.getByTestId("native-sheet-backdrop", {
+      includeHiddenElements: true,
+    }),
+  );
   expect(screen.queryByTestId("player-session-tools-panel")).toBeNull();
   expect(toolsButton().props.accessibilityState.expanded).toBe(false);
 
@@ -741,10 +758,15 @@ it("keeps audiobook playback available without presenting or resolving a progres
 
 it("toggles replay and final context without removing the count choices", async () => {
   await renderPlayer();
-  const tools = () => screen.getByRole("button", { name: "Session tools" });
-  expect(tools().props.accessibilityState.expanded).toBe(false);
-  fireEvent.press(tools());
-  expect(tools().props.accessibilityState.expanded).toBe(true);
+  const tools = screen.getByRole("button", { name: "Session tools" });
+  expect(tools.props.accessibilityState.expanded).toBe(false);
+  fireEvent.press(tools);
+  // The trigger is hidden from accessibility while the modal sheet is open.
+  expect(
+    screen.getByTestId("player-session-tools-toggle", {
+      includeHiddenElements: true,
+    }).props.accessibilityState.expanded,
+  ).toBe(true);
 
   const replay = () => screen.getByLabelText("Replay after Mark");
   const reveal = () => screen.getByLabelText("Reveal context on final replay");

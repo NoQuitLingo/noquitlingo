@@ -1,5 +1,4 @@
 import React from "react";
-import { Text } from "react-native";
 import { Eye, EyeOff } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -18,9 +17,6 @@ export function PodcastTranscriptVisibilityButton({
   const { colors } = useMobileTheme();
   const nextValue: MobileTranscriptVisibility =
     value === "mask" ? "show" : "mask";
-  const buttonLabel = t(
-    nextValue === "show" ? "player:transcript.show" : "player:transcript.mask",
-  );
   const actionLabel = t(
     nextValue === "show"
       ? "player:transcript.showA11y"
@@ -31,19 +27,14 @@ export function PodcastTranscriptVisibilityButton({
     <CompactHeaderButton
       accessibilityLabel={actionLabel}
       testID="player-transcript-visibility-toggle"
+      variant="icon"
       onPress={() => onChange(nextValue)}
     >
       {nextValue === "show" ? (
-        <Eye size={14} color={colors.text.secondary} />
+        <Eye size={18} color={colors.text.secondary} />
       ) : (
-        <EyeOff size={14} color={colors.text.secondary} />
+        <EyeOff size={18} color={colors.text.secondary} />
       )}
-      <Text
-        className="shrink text-text-secondary text-[9px] font-bold uppercase"
-        numberOfLines={1}
-      >
-        {buttonLabel}
-      </Text>
     </CompactHeaderButton>
   );
 }

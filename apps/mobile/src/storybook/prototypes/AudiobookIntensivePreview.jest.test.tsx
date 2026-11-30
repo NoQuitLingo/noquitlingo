@@ -54,7 +54,7 @@ it("exposes Chapters alongside the shared Show/Mask control in native Intensive"
     />,
   );
   const chapters = screen.getByRole("button", { name: "Chapters" });
-  const show = screen.getByRole("button", { name: "Show" });
+  const show = screen.getByRole("button", { name: "Show transcript" });
   for (const control of [chapters, show]) {
     expect(control).toHaveStyle({ minHeight: 44, minWidth: 44 });
     const surface = within(control).UNSAFE_getByType(View);
@@ -100,8 +100,8 @@ it("defaults to masked sentences and exposes bookmarks only after revealing a se
   expect(rows()[0].transcriptRevealed).toBe(true);
   expect(rows()[0].onToggleBookmark).toEqual(expect.any(Function));
   expect(rows()[1].onToggleBookmark).toBeUndefined();
-  fireEvent.press(screen.getByRole("button", { name: "Show" }));
+  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
   expect(rows().every((row) => row.onToggleBookmark)).toBe(true);
-  fireEvent.press(screen.getByRole("button", { name: "Mask" }));
+  fireEvent.press(screen.getByRole("button", { name: "Mask transcript" }));
   expect(rows().every((row) => !row.onToggleBookmark)).toBe(true);
 });

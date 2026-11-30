@@ -172,6 +172,7 @@ vi.mock("lucide-react-native", () => {
   return {
     ChevronLeft: Icon,
     ChevronRight: Icon,
+    MoreHorizontal: Icon,
     RefreshCw: Icon,
     SlidersHorizontal: Icon,
     X: Icon,

@@ -1,17 +1,17 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { memo } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
-import {
-  GraduationCap,
-  Highlighter,
-  Languages,
-  List,
-  Zap,
-} from "lucide-react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Highlighter, Languages, List, Zap } from "lucide-react-native";
 import { rgbaToken } from "../../../styles/tokens";
 import type { MobileReaderChromeState } from "./readerMode";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import {
+  COMPACT_HEADER_BUTTON_HEIGHT,
+  COMPACT_HEADER_BUTTON_SIDE_INSET,
+  CompactHeaderButton,
+} from "../../../components/ui/CompactHeaderButton";
 import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
+import { ReadingMoreMenu } from "./ReadingMoreMenu";
 
 type MobileReadingToolbarProps = {
   effectiveMarkerModeEnabled: boolean;
@@ -56,18 +56,14 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
         className="min-h-14 flex-row items-center justify-between px-3 border-b border-border-default bg-surface-canvas z-10"
         style={nativeWindFallbacks.borderBottomDefault}
       >
-        <TouchableOpacity
-          onPress={onBack}
-          className="-ms-1 flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-1.5"
-          style={nativeWindFallbacks.borderDefault}
-          accessibilityRole="button"
+        <CompactHeaderButton
           accessibilityLabel={t("reading:actions.back")}
+          onPress={onBack}
+          outlined={!isContentReviewMode}
+          variant="icon"
         >
-          <BackChevronIcon color={colors.text.secondary} size={16} />
-          <Text className="text-text-secondary font-bold uppercase tracking-wider text-[10px]">
-            {t("reading:actions.back")}
-          </Text>
-        </TouchableOpacity>
+          <BackChevronIcon color={colors.text.secondary} size={21} />
+        </CompactHeaderButton>
 
         <View className="mx-2 flex-1 flex-row items-center justify-center">
           {isContentReviewMode ? (
@@ -93,14 +89,14 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
 
         <View
           accessibilityLabel={t("reading:actions.readerActions")}
-          className="ms-auto flex-row items-center gap-1"
+          className="ms-auto flex-row items-center"
           testID="mobile-reader-actions"
         >
           {!isContentReviewMode &&
           readerChromeState.showTextLearningControls ? (
             <View
-              className="flex-row items-center rounded-xl border border-border-default bg-surface-card p-1"
-              style={nativeWindFallbacks.borderDefault}
+              className="flex-row items-center rounded-xl border border-border-default px-1"
+              style={[styles.shortcutGroup, nativeWindFallbacks.borderDefault]}
             >
               <TouchableOpacity
                 accessibilityLabel={t(
@@ -187,39 +183,41 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
           ) : null}
 
           {!isContentReviewMode && tocItemsCount > 0 ? (
-            <TouchableOpacity
-              className="flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-2"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={onOpenToc}
-              accessibilityRole="button"
+            <CompactHeaderButton
               accessibilityLabel={t("reading:actions.tableOfContents")}
+              onPress={onOpenToc}
+              outlined
             >
               <List color={colors.text.secondary} size={15} />
-              <Text className="ml-1 text-text-secondary font-bold uppercase tracking-wider text-[10px]">
+              <Text
+                className="text-text-secondary font-bold uppercase tracking-wider text-[10px]"
+                numberOfLines={1}
+              >
                 {tocNavigableCount
                   ? formatter.formatNumber(tocNavigableCount)
                   : t("reading:toc.abbreviation")}
               </Text>
-            </TouchableOpacity>
+            </CompactHeaderButton>
           ) : null}
 
           {!isContentReviewMode &&
           readerChromeState.showTextLearningControls &&
           readingSentenceStudySourceId ? (
-            <TouchableOpacity
-              className="flex-row items-center rounded-lg bg-action-primary-bg px-2.5 py-2"
-              onPress={onOpenSentenceStudy}
-              accessibilityRole="button"
-              accessibilityLabel={t("reading:actions.studyArticle")}
-            >
-              <GraduationCap color={colors.text.inverse} size={15} />
-              <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
-                {t("reading:actions.study")}
-              </Text>
-            </TouchableOpacity>
+            <ReadingMoreMenu
+              studySourceId={readingSentenceStudySourceId}
+              onOpenSentenceStudy={onOpenSentenceStudy}
+            />
           ) : null}
         </View>
       </View>
     </>
   );
+});
+
+const styles = StyleSheet.create({
+  shortcutGroup: {
+    height: COMPACT_HEADER_BUTTON_HEIGHT,
+    // Match the side insets of the neighboring outlined button faces.
+    marginHorizontal: COMPACT_HEADER_BUTTON_SIDE_INSET,
+  },
 });

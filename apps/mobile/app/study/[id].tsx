@@ -46,6 +46,7 @@ import { filterCollocationsByLevel } from "@lumoralingo/shared";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
+import { CompactHeaderButton } from "../../src/components/ui/CompactHeaderButton";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import {
   useState,
@@ -162,8 +163,7 @@ function StudyingView({
         <TouchableOpacity
           testID="sentence-study-unclear"
           accessibilityRole="button"
-          className="flex-1 bg-surface-raised py-4 rounded-xl items-center border border-border-default flex-row justify-center gap-2 px-2"
-          style={nativeWindFallbacks.borderDefault}
+          className="flex-1 bg-surface-raised py-4 rounded-xl items-center flex-row justify-center gap-2 px-2"
           onPress={onUnclear}
         >
           <HelpCircle size={20} color={colors.text.primary} />
@@ -783,17 +783,17 @@ function ReadyStudyScreen({
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
+        className="h-14 flex-row items-center px-3 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
-        <TouchableOpacity
-          onPress={handleExitStudy}
-          className="p-2 -ml-2"
-          accessibilityRole="button"
+        <CompactHeaderButton
           accessibilityLabel={t("learning:sentenceStudy.studying.exit")}
+          onPress={handleExitStudy}
+          outlined
+          variant="icon"
         >
           <ChevronLeft color={colors.text.secondary} size={24} />
-        </TouchableOpacity>
+        </CompactHeaderButton>
         <Text className="text-text-primary font-bold ml-2 text-sm">
           {t("learning:sentenceStudy.title")}
         </Text>

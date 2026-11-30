@@ -131,7 +131,7 @@ describe("UnifiedArticleListMobile header navigation", () => {
 
     await screen.findByText("Chapter 1");
     expect(screen.queryByText("Reading")).toBeNull();
-    fireEvent.press(await screen.findByText("Back"));
+    fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(onBackPress).toHaveBeenCalledTimes(1);
     fireEvent.press(screen.getByRole("button", { name: "Book A" }));
     expect(await screen.findByText("Select Book")).toBeVisible();

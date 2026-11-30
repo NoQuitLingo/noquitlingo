@@ -34,8 +34,9 @@ import {
   type EpubTocItem,
 } from "@lumoralingo/shared";
 import { rgbaToken } from "../styles/tokens";
-import { NativeBottomSheet } from "./ui/NativeBottomSheet";
+import { CompactHeaderButton } from "./ui/CompactHeaderButton";
 import { BackChevronIcon } from "./ui/DirectionalIcons";
+import { NativeBottomSheet } from "./ui/NativeBottomSheet";
 import { RetryIconButton } from "./ui/RetryIconButton";
 import { showNativeNotice } from "./ui/nativeNotice";
 import {
@@ -1357,18 +1358,15 @@ export default function UnifiedArticleListMobile({
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View className="flex-1 px-4 pt-4">
-        <View className="flex-row items-center justify-between mb-6">
+        <View className="flex-row items-center justify-between gap-2 mb-6">
           {onBackPress ? (
-            <TouchableOpacity
-              className="me-3 flex-row items-center rounded-full border border-border bg-surface-card px-3 py-2"
-              style={nativeWindFallbacks.borderDefault}
+            <CompactHeaderButton
+              accessibilityLabel={t("reading:actions.back")}
               onPress={onBackPress}
+              variant="icon"
             >
-              <BackChevronIcon color={colors.text.secondary} size={16} />
-              <Text className="ms-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                {t("reading:actions.back")}
-              </Text>
-            </TouchableOpacity>
+              <BackChevronIcon color={colors.text.secondary} size={21} />
+            </CompactHeaderButton>
           ) : null}
           <View className="min-w-0 flex-1">
             {title ? (

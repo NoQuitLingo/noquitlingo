@@ -11,8 +11,10 @@ import { useThemedStyles } from "../../theme/mobileThemeContext";
 
 export function AudiobookTranscriptPicker({
   model,
+  showTrigger = true,
 }: {
   model: AudiobookTranscriptChoicesModel;
+  showTrigger?: boolean;
 }) {
   const { t, formatter } = useI18n();
   const styles = useThemedStyles(pickerStyles);
@@ -25,15 +27,17 @@ export function AudiobookTranscriptPicker({
   const title = t("content:transcriptChoices.title");
   return (
     <>
-      <CompactHeaderButton
-        accessibilityLabel={title}
-        testID="audiobook-transcript-picker-open"
-        onPress={actions.open}
-      >
-        <Text numberOfLines={1} style={[text, styles.openerLabel]}>
-          {title}
-        </Text>
-      </CompactHeaderButton>
+      {showTrigger ? (
+        <CompactHeaderButton
+          accessibilityLabel={title}
+          testID="audiobook-transcript-picker-open"
+          onPress={actions.open}
+        >
+          <Text numberOfLines={1} style={[text, styles.openerLabel]}>
+            {title}
+          </Text>
+        </CompactHeaderButton>
+      ) : null}
       <Modal
         visible={data.open}
         transparent

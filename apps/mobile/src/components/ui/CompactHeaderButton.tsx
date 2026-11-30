@@ -1,16 +1,18 @@
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
-import { createThemedStyles } from "../../theme/mobileTheme";
-import { useThemedStyles } from "../../theme/mobileThemeContext";
-
+const COMPACT_HEADER_BUTTON_TARGET = 44;
 export const COMPACT_HEADER_BUTTON_HEIGHT = 32;
+export const COMPACT_HEADER_BUTTON_SIDE_INSET =
+  (COMPACT_HEADER_BUTTON_TARGET - COMPACT_HEADER_BUTTON_HEIGHT) / 2;
 
 export function CompactHeaderButton({
   accessibilityLabel,
   children,
   expanded,
   onPress,
+  outlined = false,
   testID,
   variant = "label",
 }: {
@@ -18,25 +20,26 @@ export function CompactHeaderButton({
   children: ReactNode;
   expanded?: boolean;
   onPress: () => void;
+  outlined?: boolean;
   testID?: string;
-  variant?: "icon" | "label" | "pill";
+  variant?: "icon" | "label";
 }) {
-  const styles = useThemedStyles(buttonStyles);
-
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={expanded === undefined ? undefined : { expanded }}
       onPress={onPress}
-      style={styles.target}
+      style={[styles.target, outlined && styles.outlineTarget]}
       testID={testID}
     >
       <View
         style={[
           styles.face,
           variant === "icon" ? styles.iconFace : styles.labelFace,
-          variant === "pill" && styles.pillFace,
+          outlined && styles.outline,
+          outlined && nativeWindFallbacks.borderDefault,
         ]}
       >
         {children}
@@ -45,27 +48,28 @@ export function CompactHeaderButton({
   );
 }
 
-const buttonStyles = createThemedStyles(({ surfaces }) => ({
-  // Keep the touch target larger than the visible outline without overlapping
-  // the hit area of adjacent header controls.
+const styles = StyleSheet.create({
+  // Keep a 44-point touch target without overlapping adjacent buttons.
   target: {
-    minHeight: 44,
-    minWidth: 44,
+    minHeight: COMPACT_HEADER_BUTTON_TARGET,
+    minWidth: COMPACT_HEADER_BUTTON_TARGET,
     flexShrink: 1,
     alignItems: "center",
     justifyContent: "center",
   },
   face: {
-    ...surfaces.card,
     minHeight: COMPACT_HEADER_BUTTON_HEIGHT,
     maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 8,
-    borderWidth: 1,
   },
   iconFace: { width: COMPACT_HEADER_BUTTON_HEIGHT },
   labelFace: { gap: 6, paddingHorizontal: 10 },
-  pillFace: { borderRadius: 999 },
-}));
+  outlineTarget: { paddingHorizontal: COMPACT_HEADER_BUTTON_SIDE_INSET },
+  outline: {
+    height: COMPACT_HEADER_BUTTON_HEIGHT,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+});
