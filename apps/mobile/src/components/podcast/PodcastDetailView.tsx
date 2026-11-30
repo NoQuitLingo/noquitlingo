@@ -85,6 +85,7 @@ interface Props {
   loadMoreFailed?: boolean;
   onLoadMore?: () => void;
   transcriptStatus?: Record<number, string>;
+  preparingTranscriptEpisodeIds?: ReadonlySet<number>;
   currentEpisodeId?: number | null;
   isCurrentEpisodePlaying?: boolean;
   isCurrentEpisodeBuffering?: boolean;
@@ -98,6 +99,7 @@ interface SwipeActionItem {
   icon: ReactNode;
   onPress: () => void;
   disabled?: boolean;
+  busy?: boolean;
 }
 
 interface EpisodeDownloadState {
@@ -110,6 +112,7 @@ interface PodcastEpisodeRowProps {
   feedImageUrl?: string;
   feedImageSourceUrl?: string;
   transcriptStatus?: string;
+  isPreparingTranscript?: boolean;
   isCurrentEpisode: boolean;
   isCurrentEpisodePlaying: boolean;
   isCurrentEpisodeBuffering: boolean;
@@ -371,6 +374,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   feedImageUrl,
   feedImageSourceUrl,
   transcriptStatus,
+  isPreparingTranscript = false,
   isCurrentEpisode,
   isCurrentEpisodePlaying,
   isCurrentEpisodeBuffering,
@@ -402,6 +406,10 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   );
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
+  const isTranscriptBusy =
+    isPreparingTranscript ||
+    mergedTranscriptStatus === "pending" ||
+    mergedTranscriptStatus === "processing";
   const { effectivePosition, progressPercent, isFinished } =
     resolvePodcastEpisodeProgress({
       episode: item,
@@ -515,26 +523,27 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.openNamedIntensive", {
         title: item.title,
       }),
-      icon:
-        mergedTranscriptStatus === "pending" ||
-        mergedTranscriptStatus === "processing" ? (
-          <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
-        ) : (
-          <BookOpen
-            size={15}
-            color={
-              transcriptAction.kind === "open"
-                ? colors.status.success
-                : transcriptAction.kind === "retry"
-                  ? colors.status.error
-                  : colors.text.muted
-            }
-          />
-        ),
+      icon: isTranscriptBusy ? (
+        <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
+      ) : (
+        <BookOpen
+          size={15}
+          color={
+            transcriptAction.kind === "open"
+              ? colors.status.success
+              : transcriptAction.kind === "retry"
+                ? colors.status.error
+                : colors.text.muted
+          }
+        />
+      ),
       onPress: () => {
         onIntensiveEpisode(item);
       },
-      disabled: isPodcastTranscriptActionPressDisabled(transcriptAction),
+      busy: isTranscriptBusy,
+      disabled:
+        isPreparingTranscript ||
+        isPodcastTranscriptActionPressDisabled(transcriptAction),
     });
   }
 
@@ -649,7 +658,10 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
                 key={action.key}
                 accessibilityLabel={action.accessibilityLabel}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: Boolean(action.disabled) }}
+                accessibilityState={{
+                  busy: action.busy,
+                  disabled: Boolean(action.disabled),
+                }}
                 android_ripple={episodePressRipple}
                 disabled={action.disabled}
                 hitSlop={EPISODE_ACTION_HIT_SLOP}
@@ -686,6 +698,7 @@ function areEpisodeRowsEqual(
     prev.feedImageUrl === next.feedImageUrl &&
     prev.feedImageSourceUrl === next.feedImageSourceUrl &&
     prev.transcriptStatus === next.transcriptStatus &&
+    prev.isPreparingTranscript === next.isPreparingTranscript &&
     prev.isCurrentEpisode === next.isCurrentEpisode &&
     prev.isCurrentEpisodePlaying === next.isCurrentEpisodePlaying &&
     prev.isCurrentEpisodeBuffering === next.isCurrentEpisodeBuffering &&
@@ -728,6 +741,7 @@ export const PodcastDetailView = ({
   loadMoreFailed,
   onLoadMore,
   transcriptStatus,
+  preparingTranscriptEpisodeIds,
   currentEpisodeId,
   isCurrentEpisodePlaying,
   isCurrentEpisodeBuffering,
@@ -985,6 +999,7 @@ export const PodcastDetailView = ({
       activeDownloads,
       favoriteEpisodeIds,
       favoriteLoading,
+      preparingTranscriptEpisodeIds,
     }),
     [
       activeDownloads,
@@ -995,6 +1010,7 @@ export const PodcastDetailView = ({
       isCurrentEpisodeBuffering,
       isCurrentEpisodePlaying,
       offlineEpisodeIds,
+      preparingTranscriptEpisodeIds,
     ],
   );
 
@@ -1014,6 +1030,7 @@ export const PodcastDetailView = ({
             feedImageUrl={feedArtworkUrl}
             feedImageSourceUrl={feedImageSourceUrl}
             transcriptStatus={transcriptStatus?.[item.id]}
+            isPreparingTranscript={preparingTranscriptEpisodeIds?.has(item.id)}
             isCurrentEpisode={isCurrentEpisode}
             isCurrentEpisodePlaying={
               isCurrentEpisode && Boolean(isCurrentEpisodePlaying)
@@ -1059,6 +1076,7 @@ export const PodcastDetailView = ({
       onDownloadEpisode,
       onPlayEpisode,
       onToggleFavorite,
+      preparingTranscriptEpisodeIds,
       transcriptStatus,
     ],
   );

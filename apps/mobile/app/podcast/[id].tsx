@@ -87,6 +87,14 @@ export default function PodcastDetailScreen() {
     data: FeedDetailResponse;
   } | null>(null);
   const pendingActions = useRef(new Set<AbortController>());
+  const transcriptPreparations = useRef(new Map<number, AbortSignal>());
+  const [preparingTranscriptEpisodeIds, setPreparingTranscriptEpisodeIds] =
+    useState<ReadonlySet<number>>();
+  const clearTranscriptPreparations = useCallback(() => {
+    if (!transcriptPreparations.current.size) return;
+    transcriptPreparations.current.clear();
+    setPreparingTranscriptEpisodeIds(undefined);
+  }, []);
   const playIntent = useRef(0);
   const scopeEpoch = useRef(0);
   const renderEpoch = scopeEpoch.current;
@@ -97,7 +105,10 @@ export default function PodcastDetailScreen() {
       pendingActions.current.clear();
     };
     const unsubscribe = cache.subscribe((change) => {
-      if (change.kind === "scope" || change.kind === "denied") cancel();
+      if (change.kind === "scope" || change.kind === "denied") {
+        cancel();
+        clearTranscriptPreparations();
+      }
       if (
         change.kind === "scope" ||
         change.kind === "denied" ||
@@ -112,7 +123,7 @@ export default function PodcastDetailScreen() {
       unsubscribe();
       cancel();
     };
-  }, [cache]);
+  }, [cache, clearTranscriptPreparations]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const feedId = parseInt(id, 10);
@@ -432,6 +443,7 @@ export default function PodcastDetailScreen() {
     setQuery("");
     setDebouncedQuery("");
     setTranscriptStatus({});
+    clearTranscriptPreparations();
     setProgressFilter("all");
     refreshInFlightRef.current = false;
     setRefreshBusy(false);
@@ -440,7 +452,7 @@ export default function PodcastDetailScreen() {
     setPlaylistTargetEpisodeId(null);
     setPlaylists([]);
     setFavoriteLoading({});
-  }, [feedId, cacheScope]);
+  }, [feedId, cacheScope, clearTranscriptPreparations]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -808,6 +820,7 @@ export default function PodcastDetailScreen() {
           void loadMore();
         }}
         transcriptStatus={{ ...liveJobs.data.statuses, ...transcriptStatus }}
+        preparingTranscriptEpisodeIds={preparingTranscriptEpisodeIds}
         currentEpisodeId={currentEpisodeId}
         isCurrentEpisodePlaying={resolvingEpisodeId == null && isPlaying}
         isCurrentEpisodeBuffering={resolvingEpisodeId != null || isBuffering}
@@ -853,21 +866,49 @@ export default function PodcastDetailScreen() {
           });
         }}
         onIntensiveEpisode={(preview) => {
+          const episodeId = preview.id;
+          const preparations = transcriptPreparations.current;
+          if (preparations.has(episodeId)) return;
+
           void runCurrentAction("podcast.feed.intensive", async (signal) => {
             if (preview.transcript_status === "completed") {
               // Read-only entry: the player owns scoped transcript restoration
               // and validates playback/progress independently of this preview.
               router.push(
-                mobileRoutes.unifiedPlayer("podcast", preview.id) as never,
+                mobileRoutes.unifiedPlayer("podcast", episodeId) as never,
               );
               return;
             }
-            const episode = await resolvePodcastReadAction(preview.id, {
-              expectedScope: cacheScope,
-              allowDownloadedAudio: true,
-              signal,
-            });
-            if (!signal.aborted) await openIntensiveListening(episode);
+
+            // Acknowledge the tap before the episode and job checks. This is
+            // local preparation, not a server-accepted transcription status.
+            preparations.set(episodeId, signal);
+            setPreparingTranscriptEpisodeIds(new Set(preparations.keys()));
+            try {
+              const episode = await resolvePodcastReadAction(episodeId, {
+                expectedScope: cacheScope,
+                allowDownloadedAudio: true,
+                signal,
+              });
+              if (
+                !signal.aborted &&
+                preparations.get(episodeId) === signal &&
+                isActiveTranscriptPoll()
+              ) {
+                await openIntensiveListening(episode);
+              }
+            } finally {
+              if (preparations.get(episodeId) === signal) {
+                preparations.delete(episodeId);
+                if (isMountedRef.current) {
+                  setPreparingTranscriptEpisodeIds(
+                    preparations.size
+                      ? new Set(preparations.keys())
+                      : undefined,
+                  );
+                }
+              }
+            }
           });
         }}
         favoriteEpisodeIds={favoriteIdSet}
