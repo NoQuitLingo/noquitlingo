@@ -5,7 +5,10 @@ import { useEventCallback } from "../../hooks/useEventCallback";
 // Let the example screen enter and establish the scene before opening its sheet.
 const sampleStartDelayMs = 500;
 
-export function useConsentSampleAutoplay(play: () => void) {
+export function useConsentSampleAutoplay(
+  play: () => void,
+  delayMs = sampleStartDelayMs,
+) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancel = useCallback(() => {
     if (timer.current === null) return;
@@ -18,9 +21,9 @@ export function useConsentSampleAutoplay(play: () => void) {
   });
 
   useEffect(() => {
-    timer.current = setTimeout(start, sampleStartDelayMs);
+    timer.current = setTimeout(start, delayMs);
     return cancel;
-  }, [cancel, start]);
+  }, [cancel, delayMs, start]);
 
   return { start, cancel };
 }

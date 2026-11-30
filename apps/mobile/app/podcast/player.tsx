@@ -91,6 +91,7 @@ import {
 import { usePodcastPlayerAdjustment } from "../../src/features/podcast/usePodcastPlayerAdjustment";
 import { PodcastPlaybackSpeedControl } from "../../src/features/podcast/PodcastPlaybackSpeedControl";
 import { PodcastLiveCaptionControl } from "../../src/features/podcast/PodcastLiveCaptionControl";
+import { PodcastLiveCaptionStage } from "../../src/features/podcast/PodcastLiveCaptionStage";
 import { PodcastRecentClip } from "../../src/features/podcast/PodcastRecentClip";
 import {
   getPodcastPlayerVisibleProgressSnapshot,
@@ -132,9 +133,7 @@ import {
 } from "../../src/features/podcast/PodcastListenLayout";
 import {
   createInitialMobileLiveCaptionState,
-  getMobileLiveCaptionDisplay,
   reduceMobileLiveCaptionState,
-  type MobileLiveCaptionState,
 } from "../../src/features/podcast/liveCaptions";
 import {
   MobileLiveCaptionController,
@@ -238,67 +237,6 @@ function ArtworkTitleStage({
         />
       }
     />
-  );
-}
-
-function LiveCaptionStage({
-  episodeTitle,
-  liveCaptions,
-}: {
-  episodeTitle: string;
-  liveCaptions: MobileLiveCaptionState;
-}) {
-  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
-  const { t } = useI18n();
-  const themedStyles = useThemedStyles(styles);
-  const { contextSegments, currentCaption } = getMobileLiveCaptionDisplay(
-    liveCaptions,
-    t("podcast:player.liveCaptions.listening"),
-  );
-
-  return (
-    <View
-      className="mb-4 w-full flex-1 rounded-3xl border px-5 pt-2 pb-4"
-      style={[STYLE_BORDER_DEFAULT, themedStyles.liveCaptionStage]}
-    >
-      <Text
-        className="mb-4 text-center text-[10px] font-bold uppercase tracking-widest"
-        style={themedStyles.liveCaptionStatusText}
-      >
-        {t("podcast:player.liveCaptions.status", {
-          status: t(
-            `podcast:player.liveCaptions.statuses.${liveCaptions.status}`,
-          ),
-        })}
-      </Text>
-      <View
-        className="flex-1 justify-end"
-        style={themedStyles.liveCaptionViewport}
-      >
-        {contextSegments.map((segment, index) => (
-          <Text
-            key={`${segment}-${index}`}
-            className="mb-2 text-center text-sm leading-5"
-            style={themedStyles.liveCaptionContextText}
-          >
-            {segment}
-          </Text>
-        ))}
-        <Text
-          className="text-center text-[22px] font-bold leading-8"
-          style={themedStyles.liveCaptionCurrentText}
-        >
-          {currentCaption}
-        </Text>
-      </View>
-      <Text
-        className="mt-5 text-center text-xs"
-        style={themedStyles.liveCaptionEpisodeText}
-        numberOfLines={1}
-      >
-        {episodeTitle}
-      </Text>
-    </View>
   );
 }
 
@@ -1707,7 +1645,7 @@ function PodcastPlayerScreen() {
           liveCaptionsVisible={liveCaptions.stageVisible}
           stage={(artworkHeightBudget) =>
             liveCaptions.stageVisible ? (
-              <LiveCaptionStage
+              <PodcastLiveCaptionStage
                 episodeTitle={displayEpisode.title}
                 liveCaptions={liveCaptions}
               />
@@ -2056,29 +1994,6 @@ const styles = createThemedStyles(({ colors }) => ({
     width: 18,
   },
 
-  liveCaptionViewport: {
-    overflow: "hidden",
-  },
-  liveCaptionStage: {
-    minHeight: 0,
-    overflow: "hidden",
-    backgroundColor: colors.text.primary,
-  },
-  liveCaptionStatusText: {
-    color: colors.text.inverse,
-    opacity: 0.7,
-  },
-  liveCaptionContextText: {
-    color: colors.text.inverse,
-    opacity: 0.7,
-  },
-  liveCaptionCurrentText: {
-    color: colors.text.inverse,
-  },
-  liveCaptionEpisodeText: {
-    color: colors.text.inverse,
-    opacity: 0.7,
-  },
   primaryActionText: {
     color: colors.text.primary,
   },

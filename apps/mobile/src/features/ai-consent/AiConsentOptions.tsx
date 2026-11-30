@@ -29,6 +29,7 @@ import {
 import { ConsentLibraryDemo, ConsentPhraseDemo } from "./ConsentStepThreeDemos";
 import { ConsentPodcastClipDemo } from "./ConsentPodcastClipDemo";
 import { ConsentDictationDemo } from "./ConsentDictationDemo";
+import { ConsentLiveCaptionDemo } from "./ConsentLiveCaptionDemo";
 
 export type ConsentOption = {
   id: AiConsentFeature;
@@ -168,9 +169,7 @@ export function AiConsentOptions({
           </Text>
           {visibleOptions.length > 0 ? (
             <>
-              {visibleOptions.some(({ id }) => id !== "live_cc") && (
-                <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
-              )}
+              <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
               <View style={style.featureList}>
                 {visibleOptions.map((option) => {
                   const expanded =
@@ -240,6 +239,8 @@ export function AiConsentOptions({
           >
             {example.id === "clip" ? (
               <ConsentPodcastClipDemo />
+            ) : example.id === "live_cc" ? (
+              <ConsentLiveCaptionDemo />
             ) : example.id === "dictation" ? (
               <ConsentDictationDemo />
             ) : example.id === "phrase" ? (
@@ -304,24 +305,15 @@ function FeatureRow({
   return (
     <View style={style.feature} testID={`ai-consent-${id}`}>
       <View style={style.featureLine}>
-        {id === "live_cc" ? (
-          <View style={style.openPreview}>
-            <Text style={style.featureTitle}>{title}</Text>
-          </View>
-        ) : (
-          <StyledPressable
-            accessibilityRole="button"
-            accessibilityLabel={t("settings:aiConsent.open", { title })}
-            accessibilityHint={summary}
-            onPress={onPreview}
-            style={({ pressed }) => [
-              style.openPreview,
-              pressed && style.pressed,
-            ]}
-          >
-            <Text style={style.featureTitle}>{title}</Text>
-          </StyledPressable>
-        )}
+        <StyledPressable
+          accessibilityRole="button"
+          accessibilityLabel={t("settings:aiConsent.open", { title })}
+          accessibilityHint={summary}
+          onPress={onPreview}
+          style={({ pressed }) => [style.openPreview, pressed && style.pressed]}
+        >
+          <Text style={style.featureTitle}>{title}</Text>
+        </StyledPressable>
         <StyledPressable
           accessibilityLabel={t("settings:aiConsent.sharingFor", { title })}
           accessibilityRole="button"

@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react-native";
 import { AiConsentOptions } from "./AiConsentOptions";
 import { ConsentDictationDemo } from "./ConsentDictationDemo";
+import { ConsentLiveCaptionDemo } from "./ConsentLiveCaptionDemo";
 import { ConsentPodcastClipDemo } from "./ConsentPodcastClipDemo";
 import { ConsentLibraryDemo, ConsentPhraseDemo } from "./ConsentStepThreeDemos";
 
@@ -205,6 +206,63 @@ it("shows the finished Dictation example immediately with reduced motion", async
     ),
   ).toBeVisible();
   expect(screen.queryByLabelText("Stop voice input")).toBeNull();
+});
+
+it("starts on the podcast cover and automatically opens Live CC without granting permission", async () => {
+  const onChange = jest.fn();
+  await render(
+    <AiConsentOptions
+      navigation={{ finish: jest.fn(), madeChoice: false }}
+      onChange={onChange}
+      options={[
+        {
+          id: "live_cc",
+          title: "Live CC",
+          summary: "Read captions while a podcast plays.",
+          disclosure: "Sample sharing disclosure",
+          version: "v1",
+          enabled: false,
+        },
+      ]}
+    />,
+  );
+
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Live CC. Open example" }),
+  );
+  const phone = within(screen.getByTestId("consent-live-cc-phone"));
+  expect(phone.getByRole("button", { name: "Live CC" })).toBeVisible();
+  await advance(1000);
+  expect(phone.getByTestId("normal-player-artwork")).toBeVisible();
+
+  await advance(1000);
+  expect(phone.queryByTestId("normal-player-artwork")).toBeNull();
+  expect(phone.getByRole("button", { name: "Turn off Live CC" })).toBeVisible();
+  await advance(1000);
+  expect(phone.getByText("The rain got heavier.")).toBeVisible();
+
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Back to features" }),
+  );
+  expect(screen.queryByTestId("consent-live-cc-phone")).toBeNull();
+  expect(screen.getByRole("switch", { name: /^Live CC/ })).not.toBeChecked();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it("shows the completed sample with reduced motion and doesn't restart it after a manual stop", async () => {
+  mockReduceMotion = true;
+  await render(<ConsentLiveCaptionDemo />);
+
+  await fireEvent.press(screen.getByRole("button", { name: "Live CC" }));
+  expect(
+    screen.getByText("By the time we got to the door, our shoes were soaked."),
+  ).toBeVisible();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Turn off Live CC" }),
+  );
+
+  await advance(2500);
+  expect(screen.getByTestId("normal-player-artwork")).toBeVisible();
 });
 
 it("shows both Clip and Shake to Clip without dismissing the first transcript", async () => {
