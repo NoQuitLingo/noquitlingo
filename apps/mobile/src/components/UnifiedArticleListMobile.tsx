@@ -61,6 +61,7 @@ interface BookItem {
 
 interface ArticleItem {
   source_id?: string;
+  directoryRevision?: string;
   title: string;
   chapter?: string;
   index?: number | string;
@@ -732,7 +733,15 @@ export default function UnifiedArticleListMobile({
             const pageUnits = (page.units ||
               page.articles ||
               []) as ArticleItem[];
-            combinedUnits.push(...pageUnits);
+            const revision = page.document_revision;
+            combinedUnits.push(
+              ...(typeof revision === "string" && revision
+                ? pageUnits.map((unit) => ({
+                    ...unit,
+                    directoryRevision: revision,
+                  }))
+                : pageUnits),
+            );
 
             const responseOffset = Number.isFinite(Number(page.offset))
               ? Number(page.offset)
@@ -1000,8 +1009,11 @@ export default function UnifiedArticleListMobile({
           source_type: "epub",
           source_id: sourceId,
           anchor: { kind: anchorKind, index: Math.max(0, total - 1) },
+          ...(item.directoryRevision && item.source_id === sourceId
+            ? { document_revision: item.directoryRevision }
+            : {}),
         });
-        const updatedAt = new Date().toISOString();
+        const updatedAt = response?.updated_at ?? new Date().toISOString();
         setArticles((prev) =>
           prev.map((article) => {
             const articleSourceId = resolveSourceId(article);

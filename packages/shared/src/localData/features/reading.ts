@@ -483,6 +483,9 @@ export function registerReadingPreparation(
 ) {
   const unbind = bindReadingUnitsReader(async (item, options, load) => {
     const context = await runtime.context();
+    // A successful write queues a targeted local projection before the screen
+    // refreshes. Don't let that refresh return a snapshot from before the mark.
+    await progressProjections.get(runtime)?.catch(() => undefined);
     const acquire = async (ctx: LocalReadContext) => {
       const progress = await readingDirectoryProgressFence(ctx, item);
       const removal =
