@@ -149,6 +149,7 @@ vi.mock("@expo/ui/community/segmented-control", async () => {
       <View testID={testID}>
         {values?.map((value, selectedSegmentIndex) => (
           <Pressable
+            accessible
             accessibilityLabel={value}
             accessibilityRole="button"
             accessibilityState={{
@@ -166,6 +167,44 @@ vi.mock("@expo/ui/community/segmented-control", async () => {
     ),
   };
 });
+
+vi.mock(
+  "./AndroidComicReaderSegments",
+  () => import("./AndroidComicReaderSegments.android"),
+);
+
+vi.mock("@expo/ui", async () => {
+  const { View } = await import("react-native");
+  return { Host: View };
+});
+
+vi.mock("@expo/ui/jetpack-compose", async () => {
+  const { Pressable, Text, View } = await import("react-native");
+  const SegmentedButton = Object.assign(
+    ({
+      children,
+      onClick,
+      selected,
+    }: React.PropsWithChildren<{ onClick: () => void; selected: boolean }>) => (
+      <Pressable
+        accessible
+        accessibilityRole="radio"
+        accessibilityState={{ selected }}
+        onPress={onClick}
+      >
+        {children}
+      </Pressable>
+    ),
+    { Label: View },
+  );
+  return { SegmentedButton, SingleChoiceSegmentedButtonRow: View, Text };
+});
+
+vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
+  defaultMinSize: vi.fn(),
+  fillMaxWidth: vi.fn(),
+  height: vi.fn(),
+}));
 
 vi.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -1144,35 +1183,20 @@ describe("ComicReaderScreen OCR", () => {
       ).toBe(true);
       expect(screen.queryByTestId("comic-reader-mode")).not.toBeNull();
       expect(screen.queryByTestId("comic-reader-fit")).not.toBeNull();
-      expect(
-        screen.getByLabelText("Paged").props.accessibilityState.selected,
-      ).toBe(true);
-      const fitPage = screen.getByLabelText("Fit page");
-      expect(fitPage.props.accessibilityState.selected).toBe(true);
-      if (platform === "android") {
-        const selectedLabel = screen.getByText("Fit page");
-        const { action } = colorTokensByTheme.light;
-        expect(
-          StyleSheet.flatten(fitPage.props.style).minHeight,
-        ).toBeGreaterThanOrEqual(48);
-        expect(StyleSheet.flatten(selectedLabel.props.style).color).toBe(
-          action.primaryFg,
-        );
-        expect(
-          StyleSheet.flatten(
-            screen.getByTestId("comic-reader-tools-panel").props.style,
-          ).gap,
-        ).toBe(0);
-      }
-      fireEvent.press(screen.getByLabelText("Fit width"));
-      expect(
-        screen.getByLabelText("Fit width").props.accessibilityState.selected,
-      ).toBe(true);
+      const getOption = (name: string) =>
+        screen.getByRole(platform === "android" ? "radio" : "button", { name });
+      expect(getOption("Paged").props.accessibilityState.selected).toBe(true);
+      expect(getOption("Fit page").props.accessibilityState.selected).toBe(
+        true,
+      );
 
-      fireEvent.press(screen.getByLabelText("Scroll"));
-      expect(
-        screen.getByLabelText("Scroll").props.accessibilityState.selected,
-      ).toBe(true);
+      fireEvent.press(getOption("Fit width"));
+      expect(getOption("Fit width").props.accessibilityState.selected).toBe(
+        true,
+      );
+
+      fireEvent.press(getOption("Scroll"));
+      expect(getOption("Scroll").props.accessibilityState.selected).toBe(true);
       expect(screen.queryByText("Fit width")).toBeNull();
       expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
         "lumoralingo:comic-reader-mode:book-one",
@@ -1181,10 +1205,10 @@ describe("ComicReaderScreen OCR", () => {
       expect(
         screen.getByLabelText("Show or hide reading controls"),
       ).toBeTruthy();
-      fireEvent.press(screen.getByLabelText("Paged"));
-      expect(
-        screen.getByLabelText("Fit width").props.accessibilityState.selected,
-      ).toBe(true);
+      fireEvent.press(getOption("Paged"));
+      expect(getOption("Fit width").props.accessibilityState.selected).toBe(
+        true,
+      );
       expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
         "lumoralingo:comic-reader-mode:book-one",
         "paged",

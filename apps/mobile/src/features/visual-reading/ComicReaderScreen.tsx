@@ -93,6 +93,7 @@ import { radiusTokens, rgbaToken, spacingTokens } from "../../styles/tokens";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
+import { AndroidComicReaderSegments } from "./AndroidComicReaderSegments";
 import {
   appendComicAssetRetryParam,
   buildCachedPageImageSource,
@@ -181,7 +182,7 @@ type ComicPage = {
 
 type ComicMeasuredPageDimensions = { width: number; height: number };
 
-const styles = createThemedStyles(({ colors }) => ({
+const styles = createThemedStyles(({ colors, shadows }) => ({
   cacheBanner: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderBottomColor: colors.border.default,
@@ -219,8 +220,8 @@ const styles = createThemedStyles(({ colors }) => ({
   canvas: {
     backgroundColor: colors.surface.canvas,
   },
-  readerHeader: {
-    zIndex: 50,
+  readerHeader: { zIndex: 50 },
+  readerHeaderSurface: {
     backgroundColor: colors.surface.canvas,
     paddingBottom: 2,
   },
@@ -237,40 +238,19 @@ const styles = createThemedStyles(({ colors }) => ({
     borderColor: colors.border.default,
     backgroundColor: colors.surface.card,
   },
-  readerToolsPanelCompact: {
-    maxWidth: 216,
+  androidReaderToolsPanel: {
+    ...shadows.float,
+    width: "92%",
+    maxWidth: 224,
+    marginEnd: spacingTokens.md,
     gap: 0,
-    padding: spacingTokens.xs,
+    paddingHorizontal: spacingTokens.sm,
+    paddingVertical: spacingTokens.xs,
+    borderRadius: radiusTokens.xl,
   },
   readerSegmentedControl: {
     width: "100%",
   },
-  readerCompactOptions: {
-    flexDirection: "row",
-    gap: spacingTokens.xs,
-  },
-  readerCompactOption: {
-    flex: 1,
-    minHeight: 48,
-  },
-  readerCompactOptionFace: {
-    alignItems: "center",
-    backgroundColor: colors.action.secondaryBg,
-    borderRadius: radiusTokens.md,
-    flex: 1,
-    justifyContent: "center",
-    marginVertical: spacingTokens.xs,
-    padding: spacingTokens.xs,
-  },
-  readerCompactOptionSelected: { backgroundColor: colors.action.primaryBg },
-
-  readerCompactOptionLabel: {
-    color: colors.action.secondaryFg,
-    fontSize: 13,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-  readerCompactOptionLabelSelected: { color: colors.action.primaryFg },
   readerTapLayer: {
     ...StyleSheet.absoluteFill,
     zIndex: 5,
@@ -548,65 +528,14 @@ function ReaderSegmentedControl<T extends string>({
   options,
   onValueChange,
   testID,
-  compact,
 }: {
   value: T;
   options: { label: string; value: T }[];
   onValueChange: (value: T) => void;
   testID: string;
-  compact: boolean;
 }) {
-  const { colorScheme, colors } = useMobileTheme();
+  const { colorScheme } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-
-  // Expo's Android compatibility control can tint the fill, but not the
-  // labels or the intrinsic Material sizing. Keep a 48 dp hit area behind
-  // each smaller, app-themed face instead of constraining the native Host.
-  if (compact) {
-    return (
-      <View style={themedStyles.readerCompactOptions} testID={testID}>
-        {options.map((option) => {
-          const selected = option.value === value;
-          return (
-            <Pressable
-              key={option.value}
-              accessible
-              accessibilityLabel={option.label}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              android_ripple={{
-                color: rgbaToken(
-                  selected
-                    ? colors.surface.canvasRgb
-                    : colors.action.primaryBgRgb,
-                  0.12,
-                ),
-                foreground: true,
-              }}
-              onPress={() => onValueChange(option.value)}
-              style={themedStyles.readerCompactOption}
-            >
-              <View
-                style={[
-                  themedStyles.readerCompactOptionFace,
-                  selected && themedStyles.readerCompactOptionSelected,
-                ]}
-              >
-                <Text
-                  style={[
-                    themedStyles.readerCompactOptionLabel,
-                    selected && themedStyles.readerCompactOptionLabelSelected,
-                  ]}
-                >
-                  {option.label}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-    );
-  }
 
   return (
     <SegmentedControl
@@ -918,8 +847,11 @@ function VisualPageReaderScreen({
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
   const [showReaderTools, setShowReaderTools] = useState(false);
-  const compactReaderTools =
+  const isAndroidComicReader =
     config.sourceType === "comic" && Platform.OS === "android";
+  const ReaderSegments = isAndroidComicReader
+    ? (AndroidComicReaderSegments ?? ReaderSegmentedControl)
+    : ReaderSegmentedControl;
   useEffect(() => {
     if (!controlsVisible) setShowReaderTools(false);
   }, [controlsVisible]);
@@ -2260,6 +2192,16 @@ function VisualPageReaderScreen({
     );
   };
 
+  // Paint only the toolbar when the Android popover is open, so the artwork
+  // remains visible beside the panel.
+  const showAndroidToolsPopover = isAndroidComicReader && showReaderTools;
+  const headerSurfaceClass = "border-b border-border-default px-3";
+  const headerSurfaceStyle = [
+    themedStyles.readerHeaderSurface,
+    nativeWindFallbacks.borderBottomDefault,
+    { paddingTop: insets.top + 2 },
+  ];
+
   return (
     <View
       className="flex-1"
@@ -2284,12 +2226,11 @@ function VisualPageReaderScreen({
         </View>
       ) : controlsVisible ? (
         <View
-          className="border-b border-border-default px-3"
+          className={showAndroidToolsPopover ? undefined : headerSurfaceClass}
           pointerEvents={showReaderTools ? "box-none" : "auto"}
           style={[
             themedStyles.readerHeader,
-            nativeWindFallbacks.borderBottomDefault,
-            { paddingTop: insets.top + 2 },
+            !showAndroidToolsPopover && headerSurfaceStyle,
             // Comic tools overlay the existing viewport rather than resizing
             // a page (and therefore changing fit or the scroll position).
             (config.sourceType === "comic" || !showReaderTools) && {
@@ -2301,8 +2242,13 @@ function VisualPageReaderScreen({
           ]}
         >
           <View
-            className="flex-row items-center justify-between gap-3"
+            className={
+              showAndroidToolsPopover
+                ? `flex-row items-center justify-between gap-3 ${headerSurfaceClass}`
+                : "flex-row items-center justify-between gap-3"
+            }
             pointerEvents={showReaderTools ? "box-none" : "auto"}
+            style={showAndroidToolsPopover ? headerSurfaceStyle : undefined}
           >
             <CompactHeaderButton
               accessibilityLabel={t("common:actions.back")}
@@ -2344,12 +2290,11 @@ function VisualPageReaderScreen({
             <View
               style={[
                 themedStyles.readerToolsPanel,
-                compactReaderTools && themedStyles.readerToolsPanelCompact,
+                showAndroidToolsPopover && themedStyles.androidReaderToolsPanel,
               ]}
               testID="comic-reader-tools-panel"
             >
-              <ReaderSegmentedControl
-                compact={compactReaderTools}
+              <ReaderSegments
                 testID="comic-reader-mode"
                 value={readerMode}
                 onValueChange={changeReaderMode}
@@ -2359,8 +2304,7 @@ function VisualPageReaderScreen({
                 ]}
               />
               {readerMode === "paged" ? (
-                <ReaderSegmentedControl
-                  compact={compactReaderTools}
+                <ReaderSegments
                   testID="comic-reader-fit"
                   value={fitMode}
                   onValueChange={changeFitMode}
