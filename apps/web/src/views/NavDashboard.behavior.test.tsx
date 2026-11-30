@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -349,6 +350,52 @@ describe("NavDashboard behavior", () => {
     );
 
     expect(navMocks.navigate).toHaveBeenCalledWith("/audiobook");
+  });
+
+  it("shows Home podcast authors without treating a generic subtitle as an author", async () => {
+    const summary = emptySourceSummary();
+    navMocks.getSourceSummary.mockResolvedValue({
+      ...summary,
+      collections: {
+        ...summary.collections,
+        podcast: {
+          count: 2,
+          previews: [
+            {
+              id: "podcast:feed:1",
+              source_type: "podcast",
+              item_id: "1",
+              title: "Harbor Stories",
+              subtitle: "Harbor Studio",
+            },
+            {
+              id: "podcast:feed:2",
+              source_type: "podcast",
+              item_id: "2",
+              title: "A Quiet Coast",
+              subtitle: "Podcast channel",
+              cover_url: "https://example.test/cover.jpg",
+            },
+          ],
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    const authored = await screen.findByRole("button", {
+      name: "Harbor Stories",
+    });
+    expect(within(authored).getByText("Harbor Studio")).toBeVisible();
+    expect(authored).toHaveAccessibleDescription("Harbor Studio");
+    const noAuthor = screen.getByRole("button", { name: "A Quiet Coast" });
+    expect(
+      within(noAuthor).queryByText("Podcast channel"),
+    ).not.toBeInTheDocument();
   });
 
   it("refreshes only Books when an upload batch completes", async () => {

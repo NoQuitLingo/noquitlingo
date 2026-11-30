@@ -1287,7 +1287,7 @@ async def _build_content_source_summary(
                     source_type="podcast",
                     item_id=str(feed_id),
                     title=_safe_title(feed.get("title"), "Podcast"),
-                    subtitle="Podcast channel",
+                    subtitle=_safe_title(feed.get("author"), "Podcast channel"),
                     cover_url=feed.get("image_url"),
                     thumbnail_url=(feed.get("artwork") or {}).get("thumbnail_url")
                     if isinstance(feed.get("artwork"), dict)

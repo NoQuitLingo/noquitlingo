@@ -1,4 +1,6 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useStagedPreview } from "@lumoralingo/shared";
+import { useId } from "react";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { CoverCard } from "./coverCard";
 import type { SourceCard } from "./types";
@@ -14,6 +16,9 @@ export function HomePreviewCard({
   source: SourceCard;
   onOpen: (source: SourceCard) => void;
 }) {
+  const { t } = useI18n();
+  const authorId = useId();
+  const podcastChannel = t("navigation:dashboard.source.podcastChannel");
   const { data, actions } = useStagedPreview(
     source,
     identity(source),
@@ -24,6 +29,14 @@ export function HomePreviewCard({
     <div className="relative w-[104px] shrink-0 sm:w-[128px]">
       {layers.map((item) => {
         const pending = identity(item) !== data.shownIdentity;
+        const subtitle = item.subtitle?.trim();
+        const author =
+          item.sourceType === "podcast" &&
+          subtitle !== "Podcast channel" &&
+          subtitle !== podcastChannel
+            ? subtitle
+            : undefined;
+        const descriptionId = pending ? `${authorId}-pending` : authorId;
         return (
           <button
             key={identity(item)}
@@ -46,9 +59,14 @@ export function HomePreviewCard({
                 : undefined
             }
             aria-label={item.title}
+            aria-describedby={author ? descriptionId : undefined}
           >
             <CoverCard
-              item={item}
+              item={
+                author && !item.coverImage
+                  ? { ...item, subtitle: podcastChannel }
+                  : item
+              }
               showLoadingSkeleton
               forceAspectClass="aspect-[2/3]"
               onCoverReady={pending ? actions.ready : actions.shownReady}
@@ -56,6 +74,14 @@ export function HomePreviewCard({
             <p className="mt-2 truncate text-xs font-semibold text-text-primary">
               {item.title}
             </p>
+            {author ? (
+              <p
+                id={descriptionId}
+                className="mt-0.5 truncate text-[11px] text-text-muted"
+              >
+                {author}
+              </p>
+            ) : null}
           </button>
         );
       })}
