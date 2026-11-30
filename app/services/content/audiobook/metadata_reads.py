@@ -14,6 +14,12 @@ def rss_detail_value(column, key: str):
     return column.op("->")(key)
 
 
+def rss_cover_path(book_id: str, publisher_cover_url: object) -> str | None:
+    if not isinstance(publisher_cover_url, str) or not publisher_cover_url:
+        return None
+    return f"/api/content/audiobook/books/{book_id}/cover"
+
+
 @dataclass(frozen=True, slots=True)
 class RssBookMetadata:
     id: int
@@ -24,6 +30,7 @@ class RssBookMetadata:
     author: str | None
     publisher: str | None
     language: str | None
+    cover_url: str | None
     track_count: int | None
     provenance_label: str | None
 
@@ -41,6 +48,7 @@ def rss_book_columns() -> tuple[Any, ...]:
                 "author",
                 "publisher",
                 "language",
+                "cover_url",
                 "track_count",
                 "provenance_label",
             )
