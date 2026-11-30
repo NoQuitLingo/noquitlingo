@@ -511,12 +511,8 @@ describe("LibraryCollectionOrganizer", () => {
         .nestedScrollEnabled,
     ).toBe(true);
     expect(
-      screen.queryByTestId("library-collection-organizer-drag-area"),
-    ).toBeNull();
-    const backdrop = screen.getByTestId(
-      "library-collection-organizer-backdrop",
-    );
-    expect(backdrop).toBeDisabled();
+      screen.getByTestId("library-collection-organizer-drag-area"),
+    ).toBeVisible();
 
     const technologyToggle = screen.getByRole("button", {
       name: "Technology, 2 items",
@@ -570,12 +566,6 @@ describe("LibraryCollectionOrganizer", () => {
       backgroundColor: colorTokensByTheme.light.surface.canvas,
       borderTopWidth: StyleSheet.hairlineWidth,
     });
-
-    fireEvent.scroll(screen.getByTestId("library-collection-organizer-body"), {
-      nativeEvent: { contentOffset: { y: 180 } },
-    });
-    fireEvent.press(backdrop);
-    expect(screen.getByText("Book A")).toBeTruthy();
 
     const confirmButton = screen.getByRole("button", {
       name: "Apply collections",
@@ -735,8 +725,8 @@ describe("LibraryCollectionOrganizer", () => {
       screen.getByText("Existing collection memberships will not change."),
     ).toBeTruthy();
     expect(
-      screen.getByTestId("library-collection-organizer-backdrop"),
-    ).toBeDisabled();
+      screen.getByTestId("library-collection-organizer-drag-area"),
+    ).toBeVisible();
 
     expect(
       screen.getByText(

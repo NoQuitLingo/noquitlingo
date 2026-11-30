@@ -582,9 +582,7 @@ export function LibraryCollectionOrganizerSurface({
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const isOpen = state.phase !== "closed";
-  const isReviewingPreview =
-    state.phase === "initial-preview" || state.phase === "pending-preview";
-  const locksSheetDismissal = isReviewingPreview || state.phase === "applying";
+  const locksSheetDismissal = state.phase === "applying";
   const dialogTitle = isOpen ? state.title : trigger.label;
 
   const footer = (() => {
