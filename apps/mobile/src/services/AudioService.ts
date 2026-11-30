@@ -70,6 +70,7 @@ import {
   type NativePodcastProgressFact,
   type NativePodcastProgressSnapshot,
 } from "../features/podcast/media3Audio";
+import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 import type {
   MobileLiveCaptionAudioInput,
   MobileLiveCaptionSampleSubscription,
@@ -258,6 +259,12 @@ class AudioService {
     targetSeconds: number;
   } | null = null;
   private media3StatusUpdateSequence = 0;
+  private downloadedPlaybackSample: {
+    episodeId: number;
+    positionSeconds: number;
+    sequence: number;
+    sampledAt: number;
+  } | null = null;
   private media3PlaybackSession: Media3AudioSession | null = null;
   private readonly recentPcm = new RecentPodcastPcm();
   private media3PlaybackSyncScopeId: string | null = null;
@@ -331,6 +338,41 @@ class AudioService {
         useSettingsStore.getState().podcastSpeed,
       );
     }
+  }
+
+  captureDownloadedPlaybackForLocaleReload() {
+    const sample = this.downloadedPlaybackSample;
+    const scope = authService.getSessionScope();
+    const scopeId = this.currentPlaybackScopeId;
+    const store = usePodcastStore.getState();
+    if (
+      !scope ||
+      !scopeId ||
+      !sample ||
+      sample.sequence !== this.media3StatusUpdateSequence ||
+      Date.now() - sample.sampledAt > 2_000 ||
+      !this.audioOwnershipLease?.isCurrent() ||
+      !this.media3PlaybackSession ||
+      this.playerGeneration !== this.media3PlaybackGeneration ||
+      this.media3PendingSeek ||
+      this.playbackIntent === false ||
+      !store.isPlaying ||
+      store.currentEpisode?.id !== sample.episodeId ||
+      !this.currentLocalAudioUri ||
+      getScopedPodcastDownload(
+        useDownloadStore.getState().downloads,
+        sample.episodeId,
+        scopeId,
+      )?.localPath !== this.currentLocalAudioUri
+    ) {
+      return null;
+    }
+    return {
+      scope,
+      scopeId,
+      episodeId: sample.episodeId,
+      positionSeconds: sample.positionSeconds,
+    };
   }
 
   isLiveCaptionSamplingAvailable(audioUri?: string | null) {
@@ -2782,6 +2824,24 @@ class AudioService {
     const trustedNativeEpisodeId = isNativeEpisodeReconciled
       ? nativeEpisodeId
       : null;
+    // Only a confirmed native status for the current item can seed recovery.
+    // In particular, don't save the optimistic target of a pending seek.
+    this.downloadedPlaybackSample =
+      this.currentLocalAudioUri &&
+      status.playing &&
+      !status.isBuffering &&
+      !status.didJustFinish &&
+      !isWaitingForSeekConfirmation &&
+      nativeEpisodeId &&
+      nativeEpisodeId === activeStoreEpisodeId &&
+      Number.isFinite(status.currentTime)
+        ? {
+            episodeId: nativeEpisodeId,
+            positionSeconds: reportedPositionSeconds,
+            sequence: statusUpdateSequence,
+            sampledAt: Date.now(),
+          }
+        : null;
     activeStore.setProgress(positionMillis, durationMillis);
     activeStore.setIsPlaying(effectiveIsPlaying);
     if (effectiveIsPlaying || effectiveDidJustFinish) {

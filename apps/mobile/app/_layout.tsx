@@ -56,6 +56,10 @@ import {
 import { NativeDialogHost } from "../src/components/ui";
 import { ReauthenticationNoticeHost } from "../src/features/auth/reauthentication-notice-host";
 import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
+import {
+  offerDownloadedPodcastReloadRecovery,
+  reloadWithDownloadedPodcastRecovery,
+} from "../src/features/podcast/podcastLocaleReloadRecovery";
 import { audioService } from "../src/services/AudioService";
 import { NanoPreparationHost } from "../src/services/NanoPreparationHost";
 import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
@@ -339,6 +343,12 @@ function RootContent() {
       markStartupPhase("auth-runtime-ready");
       await initializeAuth();
       markStartupPhase("auth-initialize-ready");
+      void offerDownloadedPodcastReloadRecovery().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "podcast.locale_reload.offer_recovery",
+          severity: "warning",
+        });
+      });
       await audiobookPlaybackService.init().catch((error) => {
         reportMobileActionFailure(error, {
           operation: "audiobook.audio_service.initialize",
@@ -673,6 +683,7 @@ function LocaleSynchronizedApp() {
         useSettingsStore.getState().uiLocalePreference,
         {
           preferredLanguages,
+          reloadApp: reloadWithDownloadedPodcastRecovery,
           isCurrent: () => current,
         },
       );
