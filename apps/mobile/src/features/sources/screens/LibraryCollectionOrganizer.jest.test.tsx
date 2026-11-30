@@ -533,9 +533,7 @@ describe("LibraryCollectionOrganizer", () => {
         ).props.style,
       ),
     ).toMatchObject({ flexDirection: "row" });
-    expect(screen.getByText("Software and computing").props.numberOfLines).toBe(
-      2,
-    );
+    expect(screen.queryByText("Software and computing")).toBeNull();
     expect(
       StyleSheet.flatten(
         screen.getByTestId(
@@ -720,6 +718,8 @@ describe("LibraryCollectionOrganizer", () => {
     expect(await screen.findByText("Join existing collection")).toBeTruthy();
     expect(screen.getByText("Create new collection")).toBeTruthy();
     expect(screen.getByText("Keep unclassified")).toBeTruthy();
+    expect(screen.queryByText("Software and computing")).toBeNull();
+    expect(screen.queryByText("Fiction books")).toBeNull();
     expect(screen.getByText("Review decisions")).toBeTruthy();
     expect(
       screen.getByText("Existing collection memberships will not change."),

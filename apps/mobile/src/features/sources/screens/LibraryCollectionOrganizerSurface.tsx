@@ -433,7 +433,6 @@ function InitialPreview({
       itemCount: collection.item_count,
       items: collection.items ?? [],
       key: collection.candidate_key,
-      summary: collection.summary,
       title: collection.title,
     })),
     {
@@ -485,7 +484,6 @@ function PendingPreview({
       itemCount: collection.item_count,
       items: collection.items ?? [],
       key: collection.collection_key,
-      summary: collection.summary,
       title: collection.title,
     })),
     ...proposed.map((collection) => ({
@@ -493,7 +491,6 @@ function PendingPreview({
       itemCount: collection.item_count,
       items: collection.items ?? [],
       key: collection.candidate_key,
-      summary: collection.summary,
       title: collection.title,
     })),
     ...(unclassifiedItems.length > 0
