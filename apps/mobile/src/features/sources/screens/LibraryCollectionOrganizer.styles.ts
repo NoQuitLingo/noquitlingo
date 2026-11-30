@@ -154,15 +154,6 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     marginBottom: 4,
     textTransform: "uppercase",
   },
-  fieldHint: {
-    color: colors.text.muted,
-    fontSize: 11,
-  },
-  fieldLabel: {
-    color: colors.text.primary,
-    fontSize: 14,
-    fontWeight: "800",
-  },
   footer: {
     alignItems: "stretch",
     backgroundColor: colors.surface.card,
@@ -215,8 +206,10 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     paddingTop: 12,
     textAlignVertical: "top",
   },
-  inputHint: {
+  inputCount: {
+    color: colors.text.muted,
     flex: 1,
+    fontSize: 11,
     minWidth: 0,
   },
   inputShell: {
@@ -224,7 +217,6 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     borderColor: colors.border.default,
     borderRadius: 14,
     borderWidth: 1,
-    marginTop: 9,
     overflow: "hidden",
   },
   loadingBlock: {

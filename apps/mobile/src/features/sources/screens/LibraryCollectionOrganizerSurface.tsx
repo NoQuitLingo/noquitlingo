@@ -757,9 +757,6 @@ export function LibraryCollectionOrganizerSurface({
                       onOpenSettings={actions.openSettings}
                     />
                   ) : null}
-                  <Text style={themedStyles.fieldLabel}>
-                    {t("sources:organizer.prompt.label")}
-                  </Text>
                   <View style={themedStyles.inputShell}>
                     <TextInput
                       accessibilityLabel={t("sources:organizer.prompt.label")}
@@ -777,11 +774,7 @@ export function LibraryCollectionOrganizerSurface({
                       value={state.instruction}
                     />
                     <View style={themedStyles.inputActionRow}>
-                      <Text
-                        numberOfLines={1}
-                        style={[themedStyles.fieldHint, themedStyles.inputHint]}
-                      >
-                        {t("sources:organizer.prompt.hint")} ·{" "}
+                      <Text numberOfLines={1} style={themedStyles.inputCount}>
                         {formatter.formatNumber(state.instruction.length)}/
                         {formatter.formatNumber(INSTRUCTION_MAX_LENGTH)}
                       </Text>
