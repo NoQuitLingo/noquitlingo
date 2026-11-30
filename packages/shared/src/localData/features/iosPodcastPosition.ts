@@ -1,4 +1,9 @@
-import { ApiError, authService, podcastApi } from "@lumoralingo/api";
+import {
+  ApiError,
+  authService,
+  podcastApi,
+  type PodcastEpisode,
+} from "@lumoralingo/api";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord } from "../records";
@@ -108,6 +113,57 @@ export function captureIosPodcastPositionWriter(
     });
     writes = work.catch(() => undefined);
     return work;
+  };
+}
+
+/** Use the last device observation only for a verified download without fresh
+ * metadata. Acknowledgement clears replay intent, not the retained cursor. */
+export async function readIosPodcastDownloadResumeEpisode(
+  episode: PodcastEpisode,
+  scope: string,
+): Promise<PodcastEpisode | null> {
+  const runtime = getLocalDataRuntime();
+  const admission = runtime?.getAdmission();
+  if (!runtime || admission?.scope !== scope) return null;
+  const current = authService.captureLocalAdmissionGuard();
+  const context = await runtime.context();
+  if (
+    !current() ||
+    context.scope !== scope ||
+    runtime.getAdmission()?.epoch !== admission.epoch
+  )
+    return null;
+  const row = await readRecord(
+    context,
+    "resource-snapshots",
+    rowId(episode.id),
+  );
+  if (!current() || context.signal.aborted) return null;
+
+  const position = row?.value as unknown as Position | undefined;
+  if (
+    !position ||
+    position.device_type !== "ios" ||
+    !Number.isFinite(position.timestamp) ||
+    !Number.isFinite(position.position_seconds) ||
+    position.position_seconds < 0
+  )
+    return null;
+
+  const duration =
+    position.duration &&
+    Number.isFinite(position.duration) &&
+    position.duration > 0
+      ? position.duration
+      : episode.duration_seconds;
+  return {
+    ...episode,
+    duration_seconds: duration,
+    position_seconds:
+      duration && duration > 0
+        ? Math.min(position.position_seconds, duration)
+        : position.position_seconds,
+    is_finished: Boolean(episode.is_finished || position.is_finished),
   };
 }
 

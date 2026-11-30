@@ -12,6 +12,7 @@ import {
   PODCAST_SESSION_HEARTBEAT_MS,
   type RecentPodcastAudioWindow,
 } from "@lumoralingo/shared";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { isInsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
 import {
   authService,
@@ -27,6 +28,7 @@ import {
 import {
   captureIosPodcastPositionWriter,
   getLocalDataRuntime,
+  readIosPodcastDownloadResumeEpisode,
   saveNativePodcastActivity,
 } from "@lumoralingo/shared/local-data";
 import * as Crypto from "expo-crypto";
@@ -1013,13 +1015,39 @@ class AudioService {
 
     const useMedia3 = this.shouldUseMedia3PodcastBackend();
     const startWithLocalDownload = Boolean(
-      useMedia3 &&
+      (useMedia3 || Platform.OS === "ios") &&
       localAudioUri &&
       options.preferLocalDownloadProgress &&
       !hasExplicitStartPosition,
     );
     if (startWithLocalDownload) {
-      const withProgress = await this.readMedia3DownloadResumeEpisode(episode);
+      let withProgress: PodcastEpisode | null = null;
+      if (useMedia3) {
+        withProgress = await this.readMedia3DownloadResumeEpisode(episode);
+      } else if (
+        cacheOwnerScope &&
+        downloadScope.accountId &&
+        downloadScope.backendBaseUrl
+      ) {
+        try {
+          if (
+            createCacheScope(
+              downloadScope.backendBaseUrl,
+              downloadScope.accountId,
+            ) === cacheOwnerScope
+          ) {
+            withProgress = await readIosPodcastDownloadResumeEpisode(
+              episode,
+              cacheOwnerScope,
+            );
+          }
+        } catch (error) {
+          reportMobileActionFailure(error, {
+            operation: "podcast.position.download_resume",
+            severity: "warning",
+          });
+        }
+      }
       if (!isCurrentPlayback()) return;
       if (withProgress) {
         episode = withProgress;

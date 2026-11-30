@@ -474,11 +474,15 @@ function PodcastPlayerScreen() {
   // download or a Home Resume whose refresh failed/paused.
   const episodeForPlayback =
     startFromLocalDownload ||
-    (isResumeRoute &&
-      isInitializingRoute &&
+    (isInitializingRoute &&
+      (isResumeRoute || (Platform.OS === "ios" && download)) &&
       (isEpisodeError || episodeFetchStatus === "paused"))
       ? undefined
       : episode;
+  const preferLocalDownloadProgress =
+    Platform.OS === "ios"
+      ? Boolean(download && !episodeForPlayback)
+      : Platform.OS === "android" && startFromLocalDownload;
   const routeEpisode = useMemo(() => {
     const downloadedEpisode = download?.episode;
     const saved = retainedEpisode.data;
@@ -621,7 +625,7 @@ function PodcastPlayerScreen() {
           undefined,
           "normal",
           routePlaybackContext,
-          ...(Platform.OS === "android" && startFromLocalDownload
+          ...(preferLocalDownloadProgress
             ? [{ preferLocalDownloadProgress: true }]
             : []),
         );
@@ -655,7 +659,7 @@ function PodcastPlayerScreen() {
       returnTo,
       isResumeRoute,
       routePlaybackContext,
-      startFromLocalDownload,
+      preferLocalDownloadProgress,
       router,
     ]),
   );

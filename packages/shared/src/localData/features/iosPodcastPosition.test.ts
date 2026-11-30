@@ -8,10 +8,11 @@ import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import {
   captureIosPodcastPositionWriter,
   getIosPodcastResumeEpisode,
+  readIosPodcastDownloadResumeEpisode,
   registerIosPodcastPositionReplay,
 } from "./iosPodcastPosition";
 
-it("journals a paused rewind offline, arbitrates a newer server action, and replays the original observation", async () => {
+it("retains an offline rewind before and after replay without overriding fresher server progress", async () => {
   const { storage, close } = await createLocalSqliteFixture();
   const cache = new ClientReadCache(createMemoryCacheStorage());
   const scope = createCacheScope("https://backend.test", "a");
@@ -32,7 +33,18 @@ it("journals a paused rewind offline, arbitrates a newer server action, and repl
     await save(9, 90, 1, "seek");
     expect(sync).not.toHaveBeenCalled();
     const episode = { id: 42, position_seconds: 31 } as PodcastEpisode;
-    vi.spyOn(podcastApi, "getEpisode").mockResolvedValue(episode);
+    const download = { ...episode, is_finished: true };
+    const getEpisode = vi
+      .spyOn(podcastApi, "getEpisode")
+      .mockResolvedValue(episode);
+    await expect(
+      readIosPodcastDownloadResumeEpisode(download, scope),
+    ).resolves.toMatchObject({
+      position_seconds: 9,
+      duration_seconds: 90,
+      is_finished: true,
+    });
+    expect(getEpisode).not.toHaveBeenCalled();
     const server = {
       exists: true,
       is_finished: true,
@@ -71,10 +83,26 @@ it("journals a paused rewind offline, arbitrates a newer server action, and repl
       { signal: expect.anything() },
     );
     expect(await storage.operations(scope, 10)).toEqual([]);
-    // A retained player cannot start saving under a new account after a switch.
+    await expect(
+      readIosPodcastDownloadResumeEpisode(episode, scope),
+    ).resolves.toMatchObject({ position_seconds: 9 });
+    getEpisode.mockResolvedValue({ ...episode, position_seconds: 2 });
+    await expect(getIosPodcastResumeEpisode(42)).resolves.toMatchObject({
+      position_seconds: 2,
+    });
+    await expect(
+      readIosPodcastDownloadResumeEpisode({ ...episode, id: 43 }, scope),
+    ).resolves.toBeNull();
+    // Retained playback must not read or write the previous account's cursor.
     const other = createCacheScope("https://backend.test", "b");
     cache.setScope(other);
     await runtime.context();
+    await expect(
+      readIosPodcastDownloadResumeEpisode(episode, scope),
+    ).resolves.toBeNull();
+    await expect(
+      readIosPodcastDownloadResumeEpisode(episode, other),
+    ).resolves.toBeNull();
     await save(80, 90, 1, "pause");
     expect(await storage.operations(other, 10)).toEqual([]);
     expect(sync).toHaveBeenCalledTimes(1);

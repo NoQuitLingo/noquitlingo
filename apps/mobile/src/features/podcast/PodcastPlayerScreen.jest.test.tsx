@@ -1777,6 +1777,7 @@ describe("PodcastPlayerScreen", () => {
           undefined,
           "normal",
           { mode: "single", sourceName: "Listen", entryPoint: "library" },
+          { preferLocalDownloadProgress: true },
         );
       }
     },
@@ -1991,7 +1992,7 @@ describe("PodcastPlayerScreen", () => {
     ).toBeNull();
   });
 
-  it("keeps the downloaded player visible and falls back to local audio when metadata fails", async () => {
+  it("requests the download cursor when iOS metadata refresh fails with an old query result", async () => {
     mockParams = { episodeId: "42", sourceType: "downloads" };
     mockDownloadState.downloads = {
       downloaded: {
@@ -2000,10 +2001,15 @@ describe("PodcastPlayerScreen", () => {
         localPath: "file:///episode.mp3",
       },
     };
+    const client = createClient();
+    client.setQueryData(["podcast", "scope-a", "episode", 42], {
+      ...episode,
+      position_seconds: 367,
+    });
     jest
       .mocked(podcastApi.getEpisode)
       .mockRejectedValueOnce(new Error("offline"));
-    renderPlayer();
+    renderPlayer(client);
     expect(screen.getByText("Resume episode")).toBeTruthy();
     await waitFor(() =>
       expect(audioService.playEpisode).toHaveBeenCalledTimes(1),
@@ -2013,6 +2019,7 @@ describe("PodcastPlayerScreen", () => {
       undefined,
       "normal",
       expect.objectContaining({ entryPoint: "downloads" }),
+      { preferLocalDownloadProgress: true },
     );
     expect(screen.queryByText("Episode unavailable")).toBeNull();
   });
@@ -2238,6 +2245,7 @@ describe("PodcastPlayerScreen", () => {
       undefined,
       "normal",
       undefined,
+      { preferLocalDownloadProgress: true },
     );
     expect(podcastApi.getEpisode).not.toHaveBeenCalled();
     expect(screen.queryByText("Audio unavailable")).toBeNull();

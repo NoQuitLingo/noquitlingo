@@ -7,6 +7,7 @@ import {
 import { createAudioPlayer } from "expo-audio";
 import { authService, podcastApi } from "@lumoralingo/api";
 import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+import * as localData from "@lumoralingo/shared/local-data";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { AppState, InteractionManager, Platform } from "react-native";
 import {
@@ -16,10 +17,7 @@ import {
   startMedia3Audio,
 } from "../features/podcast/media3Audio";
 import { Media3PodcastBackend } from "./podcastPlaybackBackend";
-import {
-  invalidateMobilePersistenceScopeCache,
-  refreshActiveNativePodcastSyncScopeId,
-} from "../lib/persistenceScope";
+import * as persistenceScope from "../lib/persistenceScope";
 import { mobileMMKV } from "../lib/mmkvStorage";
 
 const appStateListeners = vi.hoisted(() => new Set<(state: string) => void>());
@@ -147,8 +145,8 @@ describe("AudioService startup and commands", () => {
       .mockReset()
       .mockResolvedValue(false);
     mobileMMKV.clearAll();
-    invalidateMobilePersistenceScopeCache();
-    await refreshActiveNativePodcastSyncScopeId();
+    persistenceScope.invalidateMobilePersistenceScopeCache();
+    await persistenceScope.refreshActiveNativePodcastSyncScopeId();
     configureAudioApiDefaults({
       podcastApi,
       authService,
@@ -871,6 +869,58 @@ describe("AudioService startup and commands", () => {
       }
     }
   });
+
+  it.each([
+    { local: true, fallback: true, override: undefined, seconds: 13 },
+    { local: true, fallback: false, override: undefined, seconds: 4 },
+    { local: false, fallback: true, override: undefined, seconds: 4 },
+    { local: true, fallback: true, override: 0, seconds: 0 },
+  ])(
+    "starts iOS at $seconds seconds (local=$local, fallback=$fallback, override=$override)",
+    async ({ local, fallback, override, seconds }) => {
+      const episode = {
+        id: 42,
+        guid: "startup-42",
+        title: "Download resume test",
+        audio_url: "https://cdn.example.com/episode.mp3",
+        transcript_status: "none",
+        duration_seconds: 60,
+        position_seconds: 4,
+      };
+      const localPath = "file:///downloads/episode.mp3";
+      const scope = {
+        accountId: "account-a",
+        backendBaseUrl: "https://api.example.com",
+        scopeId: "test-download-owner",
+      };
+      const readScope = vi
+        .spyOn(persistenceScope, "getActiveMobilePersistenceScope")
+        .mockResolvedValue(scope);
+      const readPosition = vi
+        .spyOn(localData, "readIosPodcastDownloadResumeEpisode")
+        .mockResolvedValue({ ...episode, position_seconds: 13 });
+      useDownloadStore
+        .getState()
+        .addDownload(episode, localPath, 1024, scope.scopeId);
+      vi.mocked(getInfoAsync).mockResolvedValue({ exists: local } as any);
+
+      try {
+        await audioService.playEpisode(episode, override, "normal", undefined, {
+          preferLocalDownloadProgress: fallback,
+        });
+        expect(createAudioPlayer).toHaveBeenCalledWith(
+          { uri: local ? localPath : episode.audio_url },
+          expect.any(Object),
+        );
+        if (seconds > 0) expect(player.seekTo).toHaveBeenCalledWith(seconds);
+        else expect(player.seekTo).not.toHaveBeenCalled();
+      } finally {
+        readPosition.mockRestore();
+        readScope.mockRestore();
+        await audioService.unload();
+      }
+    },
+  );
 
   it("ignores previous Media3 progress while an episode switch unloads", async () => {
     vi.useFakeTimers();
