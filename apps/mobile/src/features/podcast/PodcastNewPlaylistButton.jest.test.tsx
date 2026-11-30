@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
+import { colorTokensByTheme } from "../../styles/tokens";
 import { MobileThemeScope } from "../../theme/MobileThemeScope";
 import { PodcastNewPlaylistButton } from "./PodcastNewPlaylistButton";
 
@@ -20,7 +20,7 @@ jest.mock("lucide-react-native", () => {
 
 describe("PodcastNewPlaylistButton", () => {
   it.each(["light", "dark"] as const)(
-    "renders a visible plus action and opens creation in %s theme",
+    "renders a borderless plus action and opens creation in %s theme",
     (theme) => {
       const onPress = jest.fn();
       const colors = colorTokensByTheme[theme];
@@ -30,14 +30,13 @@ describe("PodcastNewPlaylistButton", () => {
         </MobileThemeScope>,
       );
 
-      const button = screen.getByLabelText("Create a new playlist");
-      expect(StyleSheet.flatten(button.props.style)).toMatchObject({
-        height: 36,
-        width: 36,
-        backgroundColor: rgbaToken(colors.surface.raisedRgb, 1),
-        borderColor: colors.border.default,
-        borderWidth: 1,
+      const button = screen.getByRole("button", {
+        name: "Create a new playlist",
       });
+      const buttonStyle = StyleSheet.flatten(button.props.style);
+      expect(buttonStyle).toMatchObject({ height: 36, width: 36 });
+      expect(buttonStyle.backgroundColor ?? "transparent").toBe("transparent");
+      expect(buttonStyle.borderWidth ?? 0).toBe(0);
       expect(screen.getByTestId("new-playlist-plus").props).toMatchObject({
         color: colors.text.primary,
         size: 20,
