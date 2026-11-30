@@ -114,6 +114,7 @@ export function ProviderSignInButtons({
       onPress(provider);
     }
   };
+  // On Android, dim each button and its artwork as a single layer.
   return (
     <View style={styles.group}>
       {hasGoogle && (
@@ -121,6 +122,7 @@ export function ProviderSignInButtons({
           accessibilityRole="button"
           accessibilityState={{ disabled, busy: pending === "google" }}
           disabled={disabled}
+          needsOffscreenAlphaCompositing
           onPress={() => submit("google")}
           testID="login-google"
           style={({ pressed }) => [
@@ -160,6 +162,7 @@ export function ProviderSignInButtons({
           accessibilityRole="button"
           accessibilityState={{ disabled, busy: pending === "apple" }}
           disabled={disabled}
+          needsOffscreenAlphaCompositing
           onPress={() => submit("apple")}
           testID="login-apple"
           style={({ pressed }) => [
