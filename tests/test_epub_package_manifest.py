@@ -16,7 +16,26 @@ from tests.helpers.epub_fixtures import (
 )
 
 
-def test_package_reader_uses_container_rootfile(tmp_path):
+@pytest.mark.parametrize(
+    ("version", "creators"),
+    [
+        (
+            "2.0",
+            '<dc:creator opf:role="edt">Editor</dc:creator>'
+            '<dc:creator opf:role="aut">Book Author</dc:creator>',
+        ),
+        (
+            "3.0",
+            '<dc:creator id="translator">Translator</dc:creator>'
+            '<dc:creator id="writer">Book Author</dc:creator>'
+            '<meta refines="#translator" property="role">trl</meta>'
+            '<meta refines="#writer" property="role">aut</meta>',
+        ),
+    ],
+)
+def test_package_reader_uses_container_rootfile_and_author_roles(
+    tmp_path, version, creators
+):
     epub_path = tmp_path / "custom-rootfile.epub"
 
     with ZipFile(epub_path, "w") as zf:
@@ -37,11 +56,12 @@ def test_package_reader_uses_container_rootfile(tmp_path):
         )
         zf.writestr(
             "OPS/book.opf",
-            """<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">
+            f"""<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf" version="{version}" unique-identifier="bookid">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="bookid">custom-rootfile</dc:identifier>
     <dc:title>Custom Rootfile</dc:title>
+    {creators}
   </metadata>
   <manifest>
     <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
@@ -56,6 +76,7 @@ def test_package_reader_uses_container_rootfile(tmp_path):
 
     assert package.opf_path == "OPS/book.opf"
     assert package.opf_dir == "OPS"
+    assert package.author == "Book Author"
     assert [item.normalized_path for item in package.spine] == [
         "OPS/Text/chapter.xhtml"
     ]

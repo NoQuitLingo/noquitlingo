@@ -66,6 +66,7 @@ describe("mobile Home preview builders", () => {
               source_type: "epub",
               item_id: "book-one",
               title: "Book One",
+              subtitle: "Book Author",
               thumbnail_url: "/covers/book-one-small.jpg",
             },
           ],
@@ -123,9 +124,13 @@ describe("mobile Home preview builders", () => {
     expect(sources.reading[0]).toMatchObject({
       sourceType: "epub",
       itemId: "book-one",
+      subtitle: "Book Author",
       coverImage: "/covers/book-one-small.jpg",
     });
-    expect(sources.audiobook[0]?.stat).toBe("12 tracks");
+    expect(sources.audiobook[0]).toMatchObject({
+      subtitle: "",
+      stat: "12 tracks",
+    });
     expect(sources.podcast[0]?.stat).toBe("40 episodes");
     expect(sources["visual-reading"][0]?.stat).toBe("24 pages");
   });

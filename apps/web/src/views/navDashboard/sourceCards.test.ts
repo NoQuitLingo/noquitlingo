@@ -186,6 +186,7 @@ describe("buildSourceSummaryPreviewSources", () => {
 
     expect(sources.audiobook[0]).toMatchObject({
       id: "audiobook:local:device-book",
+      subtitle: "",
       audiobookOrigin: "local",
       audiobookAvailability: ["local"],
     });
@@ -202,7 +203,7 @@ describe("buildSourceSummaryPreviewSources", () => {
               source_type: "epub",
               item_id: "book-a",
               title: "Book A",
-              subtitle: "Local Library",
+              subtitle: "Book Author",
               summary: "A readable book",
               stat: "3 chapters",
               cover_url: "https://example.com/book-a.jpg",
@@ -222,7 +223,7 @@ describe("buildSourceSummaryPreviewSources", () => {
         itemId: "book-a",
         collectionId: "reading",
         title: "Book A",
-        subtitle: "Local Library",
+        subtitle: "Book Author",
         summary: "A readable book",
         stat: "3 chapters",
         coverImage: "https://example.com/book-a.jpg",

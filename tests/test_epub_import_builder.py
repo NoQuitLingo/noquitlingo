@@ -33,7 +33,7 @@ from app.services.content_providers.epub.artifact_store import (
 )
 
 
-def image_book(path, *, alternate_codec=False, padding_bytes=0):
+def image_book(path, *, alternate_codec=False, padding_bytes=0, author=None):
     image = io.BytesIO()
     Image.new("RGB", (3, 5), (230, 20, 100)).save(image, format="PNG")
     encoded = image.getvalue()
@@ -57,6 +57,7 @@ def image_book(path, *, alternate_codec=False, padding_bytes=0):
     write_epub_fixture(
         path,
         EpubFixtureSpec(
+            author=author,
             documents=docs,
             resources=[
                 EpubResource(

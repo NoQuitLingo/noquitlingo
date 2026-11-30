@@ -36,6 +36,7 @@ class ReadingPreparation:
     summary: EpubImportSummary | PdfImportSummary | None = None
     error_code: str | None = None
     retryable: bool = False
+    author: str | None = None
 
 
 class ReadingPreparationError(ValueError):
@@ -144,4 +145,9 @@ def _prepare_reading_generation(
             # Candidate rejection is a content preparation failure. Repeating the
             # same bytes cannot make an empty or out-of-bounds candidate usable.
             raise ReadingPreparationError("content_upload.index_failed") from None
-    return ReadingPreparation(title, format_name, summary)
+    return ReadingPreparation(
+        title=title,
+        format=format_name,
+        summary=summary,
+        author=validated.document.author,
+    )

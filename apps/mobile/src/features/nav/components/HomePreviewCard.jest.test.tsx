@@ -135,7 +135,7 @@ it("moves the comic file format from the subtitle to the cover badge", () => {
   expect(screen.getByText("Panels")).toBeVisible();
 });
 
-it("omits a generic podcast subtitle but preserves a real author and book source", () => {
+it("shows item authors and omits a generic podcast subtitle", () => {
   render(
     <>
       <HomePreviewCard
@@ -164,7 +164,18 @@ it("omits a generic podcast subtitle but preserves a real author and book source
         source={{
           ...source("Book"),
           collectionId: "reading",
-          subtitle: "Local Reading Library",
+          subtitle: "Book Author",
+        }}
+        imageAuthToken={null}
+        onOpenSource={jest.fn()}
+        resolveRenderCoverUri={(uri) => uri ?? null}
+      />
+      <HomePreviewCard
+        source={{
+          ...source("Audiobook"),
+          sourceType: "audiobook",
+          collectionId: "audiobook",
+          subtitle: "Audiobook Author",
         }}
         imageAuthToken={null}
         onOpenSource={jest.fn()}
@@ -174,7 +185,8 @@ it("omits a generic podcast subtitle but preserves a real author and book source
   );
   expect(screen.queryByText("Podcast channel")).toBeNull();
   expect(screen.getByText("BBC")).toBeVisible();
-  expect(screen.getByText("Local Reading Library")).toBeVisible();
+  expect(screen.getByText("Book Author")).toBeVisible();
+  expect(screen.getByText("Audiobook Author")).toBeVisible();
 });
 
 it("waits for image display, fades both cards, and promotes the same mounted image and action", () => {

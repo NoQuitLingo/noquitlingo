@@ -44,6 +44,7 @@ export function HomePreviewCard({
           ? comicSubtitle
           : undefined;
         const showSubtitle =
+          Boolean(item.subtitle.trim()) &&
           !formatBadge &&
           !(
             item.collectionId === "podcast" &&

@@ -3750,7 +3750,7 @@ class ContentUploadModule:
             return target
 
     async def _activate_managed_reading(
-        self, asset_id, processing_id, target, candidate, title
+        self, asset_id, processing_id, target, candidate, title, *, author: str | None
     ):
         async with self._write_session() as db:
             item = await lock_imported_item(db, target.item_db_id)
@@ -3784,7 +3784,10 @@ class ContentUploadModule:
             # payloads deferred. Only this metadata merge needs the full state.
             item = await get_source_item_content(db, item.id)
             item.title = title
-            item.detail_json = {**(item.detail_json or {}), "storage_mode": "managed"}
+            detail = {**(item.detail_json or {}), "storage_mode": "managed"}
+            if author:
+                detail["author"] = author
+            item.detail_json = detail
             # The publication owner refreshes the locked item with
             # populate_existing. Preserve these validated metadata writes before
             # that read in our autoflush=False sessions, within the same TX.
@@ -3895,7 +3898,12 @@ class ContentUploadModule:
                     )
                 async with publication as candidate:
                     await self._activate_managed_reading(
-                        asset_id, processing_id, target, candidate, result.title
+                        asset_id,
+                        processing_id,
+                        target,
+                        candidate,
+                        result.title,
+                        author=result.author,
                     )
         except asyncio.CancelledError:
             # Shutdown has stopped/drained native and provider owners. Preserve

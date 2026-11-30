@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
+from pypdf import PdfWriter
 from sqlalchemy import func, select
 
 from app.config import Settings
@@ -33,6 +34,9 @@ from app.services.content.core.content_publications import (
     withdraw_content_entry,
 )
 from app.services.content.core.resource_paths import ContentResourcePaths
+from app.services.content.subscription.source_summary_service import (
+    _build_content_source_summary,
+)
 from app.services.content.upload.module import (
     ContentUploadModule,
     ContentUploadModuleError,
@@ -142,17 +146,16 @@ def uploaded(name, payload):
 
 def book_input(tmp_path, kind):
     if kind == "epub":
-        source, _ = image_book(tmp_path / "private-filename.epub")
+        source, _ = image_book(
+            tmp_path / "private-filename.epub", author="  Élodie Reed  "
+        )
         return source.read_bytes()
-    import pypdfium2 as pdfium
-
-    doc = pdfium.PdfDocument.new()
-    page = doc.new_page(120, 160)
-    page.close()
-    path = tmp_path / "private-filename.pdf"
-    doc.save(path)
-    doc.close()
-    return path.read_bytes()
+    writer = PdfWriter()
+    writer.add_blank_page(width=120, height=160)
+    writer.add_metadata({"/Author": "Leila Shah"})
+    with BytesIO() as output:
+        writer.write(output)
+        return output.getvalue()
 
 
 @pytest.mark.asyncio
@@ -184,6 +187,11 @@ async def test_intake_publishes_directly_without_scanned_source_and_reuses_priva
         assert item.title == ready.title
         assert item.detail_json["storage_mode"] == "managed"
         assert "alice-private-name" not in json.dumps(item.detail_json)
+        summary = await _build_content_source_summary(
+            db, user_id="alice", collection="reading", preview_limit=1
+        )
+        (preview,) = summary.collections["reading"].previews
+        assert preview.subtitle == {"epub": "Élodie Reed", "pdf": "Leila Shah"}[kind]
         units = list(
             await db.scalars(
                 select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
@@ -334,7 +342,7 @@ async def test_withdrawal_during_preparation_never_regrants_old_intake(
     original = module._activate_managed_reading
 
     async def withdraw_before_activation(
-        asset_id, processing_id, target, candidate, title
+        asset_id, processing_id, target, candidate, title, *, author
     ):
         async with sessions() as db:
             # A historical inclusion can be withdrawn after this intake's item
@@ -347,7 +355,9 @@ async def test_withdrawal_during_preparation_never_regrants_old_intake(
             await db.flush()
             await withdraw_content_entry(db, item_id=target.item_db_id, user_id="alice")
             await db.commit()
-        return await original(asset_id, processing_id, target, candidate, title)
+        return await original(
+            asset_id, processing_id, target, candidate, title, author=author
+        )
 
     monkeypatch.setattr(module, "_activate_managed_reading", withdraw_before_activation)
     await module._process_asset(first.asset_id)

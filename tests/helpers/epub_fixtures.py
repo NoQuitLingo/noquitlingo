@@ -33,6 +33,7 @@ class EpubFixtureSpec:
     non_linear_spine_ids: set[str] = field(default_factory=set)
     nav_id: str | None = None
     cover_id: str | None = None
+    author: str | None = None
 
 
 def write_epub_fixture(path: Path, spec: EpubFixtureSpec) -> Path:
@@ -84,6 +85,8 @@ def write_epub_fixture(path: Path, spec: EpubFixtureSpec) -> Path:
             else ""
         )
 
+        creator = f"<dc:creator>{_xml(spec.author)}</dc:creator>" if spec.author else ""
+
         zf.writestr(
             "OEBPS/content.opf",
             f"""<?xml version="1.0" encoding="utf-8"?>
@@ -91,7 +94,7 @@ def write_epub_fixture(path: Path, spec: EpubFixtureSpec) -> Path:
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="bookid">{_xml(spec.title)}</dc:identifier>
     <dc:title>{_xml(spec.title)}</dc:title>
-    {cover_meta}
+    {creator}{cover_meta}
   </metadata>
   <manifest>{"".join(manifest_items)}</manifest>
   <spine>{"".join(spine_items)}</spine>

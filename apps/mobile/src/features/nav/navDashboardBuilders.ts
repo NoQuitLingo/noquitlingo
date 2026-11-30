@@ -148,7 +148,9 @@ export function buildSourceSummaryPreviewSources({
         ),
         subtitle: safeTitle(
           item.subtitle || undefined,
-          collectionLabels[collectionId],
+          collectionId === "reading" || collectionId === "audiobook"
+            ? ""
+            : collectionLabels[collectionId],
         ),
         summary:
           problemCopy?.message ||

@@ -48,6 +48,7 @@ class ValidatedUpload:
     media_type: str
     title: str
     page_count: int | None = None
+    author: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +84,7 @@ def upload_media_type(format_name: str) -> str:
         raise ValueError("unsupported content upload format") from exc
 
 
-def _normalize_title(value: object) -> str | None:
+def _normalize_metadata_text(value: object) -> str | None:
     if value is None:
         return None
     normalized = unicodedata.normalize("NFKC", str(value))
@@ -96,12 +97,12 @@ def _normalize_title(value: object) -> str | None:
 
 def fallback_title(filename: str | None) -> str:
     safe_name = sanitize_original_filename(filename)
-    title = _normalize_title(Path(safe_name).stem)
+    title = _normalize_metadata_text(Path(safe_name).stem)
     return title or "Untitled document"
 
 
 def build_metadata_opf(*, title: str, sha256: str) -> bytes:
-    safe_title = _normalize_title(title) or "Untitled document"
+    safe_title = _normalize_metadata_text(title) or "Untitled document"
     digest = str(sha256 or "").strip().lower()
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("invalid upload SHA-256")
@@ -147,12 +148,13 @@ def validate_upload_file(
     format_name = detect_upload_format(original_filename)
     if format_name is None:
         return UploadValidationResult(error_code="content_upload.unsupported_format")
+    author = None
     try:
         if format_name == "epub":
-            title = _validate_epub(file_path)
+            title, author = _validate_epub(file_path)
             page_count = None
         elif format_name == "pdf":
-            title, page_count = _validate_pdf(file_path)
+            title, author, page_count = _validate_pdf(file_path)
         else:
             title = _validate_mobipocket(file_path, expected_format=format_name)
             page_count = None
@@ -167,8 +169,9 @@ def validate_upload_file(
         document=ValidatedUpload(
             format=format_name,
             media_type=upload_media_type(format_name),
-            title=_normalize_title(title) or fallback_title(original_filename),
+            title=_normalize_metadata_text(title) or fallback_title(original_filename),
             page_count=page_count,
+            author=_normalize_metadata_text(author),
         )
     )
 
@@ -184,7 +187,7 @@ def _read_prefix(path: Path, byte_count: int = 1024) -> bytes:
         return stream.read(byte_count)
 
 
-def _validate_epub(path: Path) -> str | None:
+def _validate_epub(path: Path) -> tuple[str | None, str | None]:
     if not _read_prefix(path, 4).startswith(b"PK"):
         raise _ExpectedValidationFailure("content_upload.format_mismatch")
 
@@ -233,7 +236,7 @@ def _validate_epub(path: Path) -> str | None:
     ]
     if not usable_spine:
         raise _ExpectedValidationFailure("content_upload.invalid_epub")
-    return package.title
+    return package.title, package.author
 
 
 def _validate_epub_encryption_document(payload: bytes) -> None:
@@ -358,11 +361,12 @@ def _validate_mobipocket(path: Path, *, expected_format: str) -> str | None:
     return title_payload.decode(_MOBI_TEXT_ENCODINGS[text_encoding], errors="replace")
 
 
-def _validate_pdf(path: Path) -> tuple[str | None, int]:
+def _validate_pdf(path: Path) -> tuple[str | None, str | None, int]:
     if b"%PDF-" not in _read_prefix(path):
         raise _ExpectedValidationFailure("content_upload.format_mismatch")
 
     title: str | None = None
+    author: str | None = None
     try:
         from pypdf import PdfReader
 
@@ -371,13 +375,14 @@ def _validate_pdf(path: Path) -> tuple[str | None, int]:
             raise _ExpectedValidationFailure("content_upload.protected_file")
         metadata = reader.metadata
         if metadata is not None:
-            title = _normalize_title(getattr(metadata, "title", None))
+            title = metadata.title
+            author = metadata.author
     except _ExpectedValidationFailure:
         raise
     except Exception:
         # PDFium remains the product reader authority. Metadata extraction is
         # best effort after a valid non-encrypted document passes below.
-        title = None
+        pass
 
     try:
         import pypdfium2 as pdfium
@@ -409,4 +414,4 @@ def _validate_pdf(path: Path) -> tuple[str | None, int]:
                 raise _ExpectedValidationFailure("content_upload.invalid_pdf")
     finally:
         document.close()
-    return title, page_count
+    return title, author, page_count

@@ -358,6 +358,7 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
         status="active",
         cover_url="/reading.jpg",
         capabilities_json={"reading": "native"},
+        detail_json={"author": "  Reading Author  "},
     )
     audio_item = SourceItem(
         source_db_id=audiobook_source.id,
@@ -369,6 +370,8 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
         detail_json={
             "canonical_id": "urn:uuid:summary-audio",
             "track_count": 2,
+            "author": "Book Author",
+            "narrator": "Audio Narrator",
         },
     )
     comic_item = SourceItem(
@@ -396,9 +399,12 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     )
 
     assert response.collections["reading"].count == 1
-    assert response.collections["reading"].previews[0].title == "Summary Reading"
+    reading_preview = response.collections["reading"].previews[0]
+    assert reading_preview.title == "Summary Reading"
+    assert reading_preview.subtitle == "Reading Author"
     assert response.collections["audiobook"].count == 1
     audiobook_preview = response.collections["audiobook"].previews[0]
+    assert audiobook_preview.subtitle == "Book Author"
     assert audiobook_preview.cover_url == "/audio.jpg"
     assert audiobook_preview.canonical_id == "urn:uuid:summary-audio"
     assert audiobook_preview.track_count == 2
@@ -838,7 +844,7 @@ async def test_content_source_summary_omits_legacy_remote_reading_sources(db_ses
 
     assert response.collections["reading"].count == 1
     assert response.collections["reading"].previews[0].item_id == local_item.item_id
-    assert response.collections["reading"].previews[0].subtitle == "Local EPUB Library"
+    assert response.collections["reading"].previews[0].subtitle is None
 
 
 @pytest.mark.asyncio

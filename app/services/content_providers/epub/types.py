@@ -42,6 +42,8 @@ class EpubPackage:
     spine: list[EpubSpineItem]
     cover_resource_id: str | None = None
     toc: list[EpubTocItem] = field(default_factory=list)
+    # Source OPF metadata for imports, not part of the stored reader artifact.
+    author: str | None = None
 
 
 def normalize_package_path(base_dir: str, href: str) -> str:
