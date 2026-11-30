@@ -121,6 +121,7 @@ import {
   findActiveSegmentIndexByTime,
   getReusableActiveSegmentPreviousIndex,
 } from "../../../src/features/player/activeSegmentLookup";
+import { usePodcastDownloadPosition } from "../../../src/features/player/usePodcastDownloadPosition";
 import { usePodcastIntensiveSessionTracking } from "../../../src/features/player/usePodcastIntensiveSessionTracking";
 import {
   clamp,
@@ -951,6 +952,20 @@ export default function UnifiedPlayerRoute() {
   }, []);
 
   const {
+    initialPositionSeconds: podcastDownloadPosition,
+    savePosition: savePodcastDownloadPosition,
+  } = usePodcastDownloadPosition({
+    episodeId: podcastEpisodeId,
+    scopeKey: podcastAccountScopeKey,
+    localPath:
+      normalizedSourceType === "podcast" &&
+      playbackUrl === downloadedPodcastAudioPath
+        ? downloadedPodcastAudioPath
+        : null,
+    sessionKey: playbackSessionKey,
+  });
+
+  const {
     audioObservationRef,
     audioPositionSecondsRef,
     isAudioPlayingRef,
@@ -986,9 +1001,17 @@ export default function UnifiedPlayerRoute() {
             },
             audiobookProgress,
           )
-        : 0,
+        : podcastDownloadPosition,
     onResetReplay: resetReplay,
   });
+
+  // Checkpoint when playback pauses or the route leaves, even without a
+  // server listening session. Opening a download alone does not move it.
+  useEffect(() => {
+    if (!isAudioPlaying || !savePodcastDownloadPosition) return;
+    return () => savePodcastDownloadPosition(audioObservationRef.current);
+  }, [audioObservationRef, isAudioPlaying, savePodcastDownloadPosition]);
+
   const transcriptAlignment = usePodcastTranscriptAlignment({
     episodeId: normalizedSourceType === "podcast" ? podcastEpisodeId : null,
     identity: alignmentIdentity,

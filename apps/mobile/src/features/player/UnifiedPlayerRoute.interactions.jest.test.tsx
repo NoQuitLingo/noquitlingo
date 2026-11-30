@@ -13,10 +13,11 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
 import { podcastApi, type PodcastAlignmentResponse } from "@lumoralingo/api";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
+import type { InlineAudioObservation } from "./useInlineExpoAudioPlayer";
 import type { LookupItem, SegmentItem } from "./unifiedPlayerTypes";
 
 // Keep the real route, transcript tokens/rows and seek control. The transcript
@@ -75,7 +76,7 @@ const mockCollocationStore = {
   },
 };
 const mockAudio = {
-  audioObservationRef: { current: null },
+  audioObservationRef: { current: null as InlineAudioObservation | null },
   audioPositionSecondsRef: { current: 3 },
   isAudioPlayingRef: { current: false },
   isAudioReady: true,
@@ -98,6 +99,8 @@ const mockAudio = {
     isCurrent: () => true,
   })),
 };
+const mockUseInlineAudio = jest.fn((_options: unknown) => mockAudio);
+let mockPersistenceScope: string | null = null;
 const fixturePlaybackUrl = "https://api.test/podcast/810/audio";
 const mockContent = {
   normalizedSourceType: "podcast",
@@ -108,6 +111,7 @@ const mockContent = {
   adjustedSegments: segments,
   podcastTranscriptRevision: "r1",
   playbackUrl: fixturePlaybackUrl as string | null,
+  downloadedPodcastAudioPath: null as string | null,
   playbackAccessPending: false,
   playbackSessionKey: "podcast:810",
   transcriptChoices: { data: { available: false }, actions: {} },
@@ -235,7 +239,7 @@ jest.mock("./useUnifiedPlayerLocalState", () => ({
   },
 }));
 jest.mock("./useInlineExpoAudioPlayer", () => ({
-  useInlineExpoAudioPlayer: () => mockAudio,
+  useInlineExpoAudioPlayer: (options: unknown) => mockUseInlineAudio(options),
 }));
 jest.mock("./useAudiobookIntensiveProgress", () => ({
   audiobookResumePosition: () => 0,
@@ -260,7 +264,7 @@ jest.mock("../../services/AudioService", () => ({
   audioService: { unload: jest.fn(async () => undefined) },
 }));
 jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
-  useActiveMobilePersistenceScopeKey: () => null,
+  useActiveMobilePersistenceScopeKey: () => mockPersistenceScope,
 }));
 jest.mock("../../currentActivity/useFocusedActivitySource", () => ({
   useFocusedActivitySource: () => undefined,
@@ -414,14 +418,17 @@ beforeEach(() => {
   });
   mockParams.sourceType = "podcast";
   mockParams.contentId = "810";
+  mockPersistenceScope = null;
   mockAudiobookProgress.record = null;
   Object.assign(mockContent, {
     normalizedSourceType: "podcast",
     segments,
     adjustedSegments: segments,
     playbackUrl: fixturePlaybackUrl,
+    downloadedPodcastAudioPath: null,
     playbackAccessPending: false,
   });
+  mockAudio.audioObservationRef.current = null;
   mockAudio.currentAudioSeconds = 3;
   mockAudio.audioPositionSecondsRef.current = 3;
   mockAudio.totalAudioSeconds = 120;
@@ -471,6 +478,82 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   await player.tick(3);
   expect(screen.queryByText("listening")).toBeNull();
 });
+
+it.each([
+  { exitAction: "pause first", savedPosition: 0 },
+  { exitAction: "go back while playing", savedPosition: 65 },
+])(
+  "resumes a downloaded podcast at the last position when I $exitAction",
+  async ({ exitAction, savedPosition }) => {
+    const store = useDownloadStore.getState();
+    const downloads = store.downloads;
+    const episode = {
+      id: 810,
+      guid: "episode-810",
+      title: "Downloaded podcast",
+      audio_url: fixturePlaybackUrl,
+      transcript_status: "completed",
+      duration_seconds: 120,
+      position_seconds: savedPosition,
+      is_finished: savedPosition > 0,
+    };
+    const path = "file:///podcasts/810.mp3";
+    mockPersistenceScope = "account-a";
+    store.addDownload(episode, path, 1024, mockPersistenceScope);
+    store.addDownload(
+      { ...episode, position_seconds: 90 },
+      path,
+      1024,
+      "account-b",
+    );
+    mockContent.downloadedPodcastAudioPath = path;
+    mockContent.playbackUrl = path;
+
+    try {
+      const player = await renderPlayer();
+      expect(mockUseInlineAudio).toHaveBeenLastCalledWith(
+        expect.objectContaining({ initialPositionSeconds: savedPosition }),
+      );
+      fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+      fireEvent.press(screen.getAllByTestId("transcript-start-time")[4]);
+      await act(async () => jest.advanceTimersByTime(20));
+      expect(mockSeek).toHaveBeenCalledWith(40);
+      fireEvent.press(screen.getByRole("button", { name: "Play audio" }));
+      mockAudio.isAudioPlaying = true;
+      mockAudio.isAudioPlayingRef.current = true;
+      mockAudio.audioObservationRef.current = {
+        sessionKey: mockContent.playbackSessionKey,
+        positionSeconds: 43.25,
+        durationSeconds: 120,
+      };
+      await player.tick(43.25);
+      if (exitAction === "pause first") {
+        fireEvent.press(screen.getByRole("button", { name: "Pause audio" }));
+        mockAudio.isAudioPlaying = false;
+        mockAudio.isAudioPlayingRef.current = false;
+        await player.tick(43.25);
+      }
+      fireEvent.press(screen.getByRole("button", { name: /^Back$/ }));
+      expect(mockRouter.back).toHaveBeenCalledTimes(1);
+      player.unmount();
+
+      mockAudio.isAudioPlaying = false;
+      mockAudio.isAudioPlayingRef.current = false;
+      mockAudio.audioObservationRef.current = null;
+      const reopened = await renderPlayer();
+      expect(mockUseInlineAudio).toHaveBeenLastCalledWith(
+        expect.objectContaining({ initialPositionSeconds: 43.25 }),
+      );
+      expect(
+        useDownloadStore.getState().downloads["account-b:810"].episode
+          .position_seconds,
+      ).toBe(90);
+      reopened.unmount();
+    } finally {
+      useDownloadStore.setState({ downloads });
+    }
+  },
+);
 
 it("shows a busy Play control, not an unavailable message, while the media URL resolves", async () => {
   mockContent.playbackUrl = null;
