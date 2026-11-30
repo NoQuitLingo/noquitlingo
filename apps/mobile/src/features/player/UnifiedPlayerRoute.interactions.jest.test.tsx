@@ -15,6 +15,8 @@ import {
 } from "@testing-library/react-native";
 import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
 import { podcastApi, type PodcastAlignmentResponse } from "@lumoralingo/api";
+import { createI18nRuntime, type I18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
 import type { InlineAudioObservation } from "./useInlineExpoAudioPlayer";
@@ -360,7 +362,7 @@ jest.mock("lucide-react-native", () =>
 );
 
 const clients: QueryClient[] = [];
-const renderPlayer = async () => {
+const renderPlayer = async (runtime?: I18nRuntime) => {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity },
@@ -368,11 +370,18 @@ const renderPlayer = async () => {
     },
   });
   clients.push(client);
-  const element = () => (
-    <QueryClientProvider client={client}>
-      <UnifiedPlayerRoute />
-    </QueryClientProvider>
-  );
+  const element = () => {
+    const player = (
+      <QueryClientProvider client={client}>
+        <UnifiedPlayerRoute />
+      </QueryClientProvider>
+    );
+    return runtime ? (
+      <I18nProvider runtime={runtime}>{player}</I18nProvider>
+    ) : (
+      player
+    );
+  };
   const view = render(element());
   await act(async () => undefined);
   return {
@@ -601,6 +610,19 @@ it("shows a busy Play control, not an unavailable message, while the media URL r
   expect(play().props.accessibilityState.busy).toBe(false);
   fireEvent.press(play());
   expect(mockAudio.toggleAudioPlay).toHaveBeenCalledTimes(1);
+});
+
+it("shows a localized loop action and a separate single-sentence status", async () => {
+  const runtime = await createI18nRuntime({ locale: "zh-CN" });
+  await renderPlayer(runtime);
+
+  const loop = screen.getByRole("button", { name: "循环当前字幕片段" });
+  expect(within(loop).getByText("循环")).toBeVisible();
+  expect(screen.getByText(/^循环：\s*关闭$/)).toBeVisible();
+
+  await act(async () => fireEvent.press(loop));
+
+  expect(screen.getByText(/^循环：\s*单句$/)).toBeVisible();
 });
 
 it.each(["podcast", "audiobook"])(

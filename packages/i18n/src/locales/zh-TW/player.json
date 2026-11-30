@@ -164,7 +164,7 @@
     "ab": "A-B",
     "label": "循環：",
     "action": "循環",
-    "line": "目前行",
+    "line": "單句",
     "toggleAb": "切換 A-B 循環",
     "setA": "設定 A 點",
     "setB": "設定 B 點",

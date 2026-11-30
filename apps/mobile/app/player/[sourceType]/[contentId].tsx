@@ -3609,7 +3609,7 @@ export default function UnifiedPlayerRoute() {
                         : "text-text-secondary"
                     }`}
                   >
-                    {t("player:loop.line")}
+                    {t("player:loop.action")}
                   </Text>
                 </TouchableOpacity>
 
