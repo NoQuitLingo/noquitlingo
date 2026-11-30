@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.models.content.source_subscription_schemas import (
     LibraryCollectionAIPendingApplyRequest,
 )
+from app.models.core.ai_consent_schemas import AiConsentUpdate
 from app.models.orm import (
     ContentSource,
     LibraryCollectionIntent,
@@ -18,10 +19,12 @@ from app.models.orm import (
 )
 from app.services.content.subscription import library_collection_intent_service
 from app.services.content.subscription import library_collection_service
+from app.services.core.ai_consent import current_disclosures, update_ai_consent
+from app.services.core.llm import llm_service
 
 
 @pytest.fixture(autouse=True)
-def collection_preview_sessions(db_session):
+async def collection_preview_sessions(db_session, monkeypatch):
     from app.core.db import get_async_session_factory
     from app.main import app
 
@@ -29,6 +32,20 @@ def collection_preview_sessions(db_session):
     async def session_context():
         yield db_session
 
+    # Preview routes check the real consent grant for the configured route.
+    # Only the classifier is faked; the fixture does not replace that check.
+    monkeypatch.setattr(llm_service, "async_client", object())
+    monkeypatch.setattr(llm_service, "base_url", "https://api.deepseek.com/v1")
+    monkeypatch.setattr(llm_service, "model_name", "library-unit-fixture")
+    monkeypatch.setattr(llm_service, "fallback_client", None)
+    disclosure = current_disclosures()["library"]
+    await update_ai_consent(
+        db_session,
+        "default_user",
+        AiConsentUpdate(
+            feature="library", enabled=True, disclosure_version=disclosure.version
+        ),
+    )
     app.dependency_overrides[get_async_session_factory] = lambda: session_context
     yield
     app.dependency_overrides.pop(get_async_session_factory, None)
@@ -284,6 +301,69 @@ async def test_assignment_batches_and_verifier_use_bounded_concurrency(monkeypat
     assert fake_llm.max_in_flight == 4
     assert assignments == {context.item_id: {"candidate:1"} for context in contexts}
     assert quality.status == "verified"
+
+
+@pytest.mark.asyncio
+async def test_pending_assignments_only_propose_when_no_confirmed_category_fits(
+    monkeypatch,
+):
+    def reply(disputed_categories):
+        return json.dumps(
+            {
+                "assignments": [
+                    {"i": "mixed", "c": ["nature", "outdoors", "gardens"]},
+                    {"i": "new", "c": ["gardens"]},
+                    {"i": "disputed", "c": disputed_categories},
+                    {"i": "none", "c": []},
+                ]
+            }
+        )
+
+    fake_llm = FakeLLMService(reply(["nature", "gardens"]), reply(["gardens"]))
+    monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    (
+        assignments,
+        quality,
+    ) = await library_collection_intent_service._generate_verified_assignments(
+        instruction="Group books by subject, allowing compatible overlaps",
+        categories=[
+            {
+                "collection_key": key,
+                "title": title,
+                "criterion": f"Books about {title.lower()}",
+                "kind": kind,
+            }
+            for key, title, kind in (
+                ("nature", "Nature", "confirmed"),
+                ("outdoors", "Outdoors", "confirmed"),
+                ("gardens", "Gardening", "proposed"),
+            )
+        ],
+        contexts=[
+            library_collection_intent_service._BookContext(
+                item_id=key,
+                title=f"Guide {index}",
+                author=None,
+                summary=None,
+                language="en",
+                source_format="epub",
+                published_at=None,
+                folder_label=None,
+            )
+            for index, key in enumerate(("mixed", "new", "disputed", "none"), 1)
+        ],
+        primary_mode="pending_primary",
+        review_mode="pending_review",
+        initial_warnings=[],
+    )
+
+    assert assignments == {
+        "mixed": {"nature", "outdoors"},
+        "new": {"gardens"},
+        "disputed": set(),
+        "none": set(),
+    }
+    assert quality.fallback_item_ids == ["disputed"]
 
 
 @pytest.mark.asyncio
@@ -1341,10 +1421,12 @@ async def test_new_books_wait_for_manual_preview_then_join_existing_create_or_fa
         "item_ids": ["foundation", "gardening", "receipt-notes"]
     }
 
+    # Even if both AI passes suggest both kinds of collection for Foundation,
+    # the server's preview must round-trip through Apply without a conflict.
     assignment_response = json.dumps(
         {
             "assignments": [
-                {"i": "b1", "c": ["c1"]},
+                {"i": "b1", "c": ["c1", "c2"]},
                 {"i": "b2", "c": ["c2"]},
                 {"i": "b3", "c": []},
             ]
@@ -1374,6 +1456,12 @@ async def test_new_books_wait_for_manual_preview_then_join_existing_create_or_fa
 
     assert pending_preview.status_code == 200
     pending_payload = pending_preview.json()
+    pending_applied = await client.post(
+        "/api/content/library-collections/ai/pending/apply",
+        json=_pending_apply_payload(pending_payload),
+    )
+    assert pending_applied.status_code == 200, pending_applied.json()
+
     assert pending_payload["pending_item_count"] == 3
     assert pending_payload["quality"]["status"] == "verified"
     assert pending_payload["existing_collections"][0]["collection_key"] == science_key
@@ -1392,12 +1480,6 @@ async def test_new_books_wait_for_manual_preview_then_join_existing_create_or_fa
     assert "Practical Gardening" in pending_prompt
     assert '"title": "Dune"' not in pending_prompt
 
-    pending_applied = await client.post(
-        "/api/content/library-collections/ai/pending/apply",
-        json=_pending_apply_payload(pending_payload),
-    )
-
-    assert pending_applied.status_code == 200
     applied_payload = pending_applied.json()
     assert applied_payload["classification_status"]["status"] == "completed"
     assert applied_payload["classification_status"]["pending_item_count"] == 0

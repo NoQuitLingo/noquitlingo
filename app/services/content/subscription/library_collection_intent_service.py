@@ -1884,6 +1884,18 @@ async def _request_assignment_batch(
         item_ids=set(prompt_batch.item_id_by_prompt_id),
         collection_keys=set(prompt_batch.collection_key_by_prompt_key),
     )
+    # A proposal cannot survive just because the passes disputed a confirmed
+    # fit. Apply the priority rule to each pass before intersecting the results.
+    if mode in {"pending_primary", "pending_review"}:
+        confirmed_keys = {
+            category["collection_key"]
+            for category in prompt_batch.categories
+            if category.get("kind") == "confirmed"
+        }
+        for prompt_keys in prompt_assignments.values():
+            if not confirmed_keys.isdisjoint(prompt_keys):
+                prompt_keys.intersection_update(confirmed_keys)
+
     return {
         prompt_batch.item_id_by_prompt_id[prompt_item_id]: {
             prompt_batch.collection_key_by_prompt_key[prompt_key]
