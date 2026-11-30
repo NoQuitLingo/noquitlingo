@@ -337,7 +337,7 @@
       "reviewNew": "새 항목 {{formattedCount}}개 검토",
       "reorganize": "AI로 다시 정리",
       "organize": "AI로 정리",
-      "pendingTitle": "{{shelf}}: 컬렉션 업데이트",
+      "pendingTitle": "컬렉션 업데이트",
       "reorganizeTitle": "{{shelf}}: AI로 다시 정리",
       "organizeTitle": "{{shelf}}: AI로 정리",
       "limit": "AI 정리는 미리 보기 한 번에 최대 {{formattedCount}}개 항목까지 지원합니다."

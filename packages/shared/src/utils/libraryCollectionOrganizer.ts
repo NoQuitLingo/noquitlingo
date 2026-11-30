@@ -43,6 +43,8 @@ export const libraryCollectionOrganizerTitle = (
   mode: "initial" | "pending" | "reorganize",
   t: I18nRuntime["t"],
 ) => {
+  if (mode === "pending") return t("sources:organizer.trigger.pendingTitle");
+
   const shelf = t(
     sourceType === "visual-reading"
       ? "sources:library.sourceTypes.visualReading"
@@ -51,11 +53,9 @@ export const libraryCollectionOrganizerTitle = (
         : "sources:library.title",
   );
   return t(
-    mode === "pending"
-      ? "sources:organizer.trigger.pendingTitle"
-      : mode === "reorganize"
-        ? "sources:organizer.trigger.reorganizeTitle"
-        : "sources:organizer.trigger.organizeTitle",
+    mode === "reorganize"
+      ? "sources:organizer.trigger.reorganizeTitle"
+      : "sources:organizer.trigger.organizeTitle",
     { shelf },
   );
 };

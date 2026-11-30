@@ -75,7 +75,7 @@ describe("library collection organizer state", () => {
         "pending",
         i18n.t.bind(i18n),
       ),
-    ).toBe("Audio: update collections");
+    ).toBe("Update collections");
     expect(
       libraryCollectionOrganizerExamples("visual-reading", i18n.t.bind(i18n))[0]
         .instruction,
@@ -95,7 +95,7 @@ describe("library collection organizer state", () => {
     await i18n.changeLocale("zh-CN");
     expect(
       libraryCollectionOrganizerTitle("reading", "pending", i18n.t.bind(i18n)),
-    ).toBe("书籍: 更新分类");
+    ).toBe("更新分类");
   });
 
   it("recognizes confirmed intent schemes and manual pending work", () => {

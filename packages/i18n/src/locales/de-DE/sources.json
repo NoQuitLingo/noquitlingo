@@ -338,7 +338,7 @@
       "reviewNew": "{{formattedCount}} neue prüfen",
       "reorganize": "Mit KI neu organisieren",
       "organize": "Mit KI organisieren",
-      "pendingTitle": "{{shelf}}: Sammlungen aktualisieren",
+      "pendingTitle": "Sammlungen aktualisieren",
       "reorganizeTitle": "{{shelf}}: mit KI neu organisieren",
       "organizeTitle": "{{shelf}}: mit KI organisieren",
       "limit": "Die KI-Organisation unterstützt bis zu {{formattedCount}} Einträge pro Vorschau."

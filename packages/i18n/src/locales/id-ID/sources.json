@@ -325,7 +325,7 @@
       "reviewNew": "Tinjau {{formattedCount}} baru",
       "reorganize": "Tata ulang dengan AI",
       "organize": "Tata dengan AI",
-      "pendingTitle": "{{shelf}}: perbarui koleksi",
+      "pendingTitle": "Perbarui koleksi",
       "reorganizeTitle": "{{shelf}}: tata ulang dengan AI",
       "organizeTitle": "{{shelf}}: tata dengan AI",
       "limit": "Penataan AI mendukung hingga {{formattedCount}} item per pratinjau."

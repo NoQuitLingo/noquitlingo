@@ -720,7 +720,7 @@ describe("LibraryCollectionOrganizer", () => {
     expect(screen.getByText("Keep unclassified")).toBeTruthy();
     expect(screen.queryByText("Software and computing")).toBeNull();
     expect(screen.queryByText("Fiction books")).toBeNull();
-    expect(screen.getByText("Books: update collections")).toBeVisible();
+    expect(screen.getByText("Update collections")).toBeVisible();
     expect(screen.queryByText("Review decisions")).toBeNull();
     expect(
       screen.queryByText("Existing collection memberships will not change."),

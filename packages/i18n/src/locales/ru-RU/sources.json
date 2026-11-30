@@ -364,7 +364,7 @@
       "reviewNew": "Проверить новые: {{formattedCount}}",
       "reorganize": "Организовать заново с ИИ",
       "organize": "Организовать с ИИ",
-      "pendingTitle": "{{shelf}}: обновить подборки",
+      "pendingTitle": "Обновить подборки",
       "reorganizeTitle": "{{shelf}}: организовать заново с ИИ",
       "organizeTitle": "{{shelf}}: организовать с ИИ",
       "limit": "Организация с ИИ поддерживает до {{formattedCount}} записей в одном предпросмотре."

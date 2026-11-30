@@ -338,7 +338,7 @@
       "reviewNew": "Review {{formattedCount}} new",
       "reorganize": "Reorganize with AI",
       "organize": "Organize with AI",
-      "pendingTitle": "{{shelf}}: update collections",
+      "pendingTitle": "Update collections",
       "reorganizeTitle": "{{shelf}}: reorganize with AI",
       "organizeTitle": "{{shelf}}: organize with AI",
       "limit": "AI organization supports up to {{formattedCount}} items per preview."

@@ -351,7 +351,7 @@
       "reviewNew": "Examiner {{formattedCount}} nouveaux",
       "reorganize": "Réorganiser avec l’IA",
       "organize": "Organiser avec l’IA",
-      "pendingTitle": "{{shelf}} : mettre à jour les collections",
+      "pendingTitle": "Mettre à jour les collections",
       "reorganizeTitle": "{{shelf}} : réorganiser avec l’IA",
       "organizeTitle": "{{shelf}} : organiser avec l’IA",
       "limit": "L’organisation par IA accepte jusqu’à {{formattedCount}} éléments par aperçu."

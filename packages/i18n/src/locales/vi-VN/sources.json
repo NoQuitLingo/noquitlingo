@@ -325,7 +325,7 @@
       "reviewNew": "Xem lại {{formattedCount}} mục mới",
       "reorganize": "Sắp xếp lại bằng AI",
       "organize": "Sắp xếp bằng AI",
-      "pendingTitle": "{{shelf}}: cập nhật bộ sưu tập",
+      "pendingTitle": "Cập nhật bộ sưu tập",
       "reorganizeTitle": "{{shelf}}: sắp xếp lại bằng AI",
       "organizeTitle": "{{shelf}}: sắp xếp bằng AI",
       "limit": "Mỗi bản xem trước sắp xếp bằng AI hỗ trợ tối đa {{formattedCount}} mục."

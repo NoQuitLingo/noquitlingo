@@ -351,7 +351,7 @@
       "reviewNew": "Revisar {{formattedCount}} nuevos",
       "reorganize": "Reorganizar con IA",
       "organize": "Organizar con IA",
-      "pendingTitle": "{{shelf}}: actualizar colecciones",
+      "pendingTitle": "Actualizar colecciones",
       "reorganizeTitle": "{{shelf}}: reorganizar con IA",
       "organizeTitle": "{{shelf}}: organizar con IA",
       "limit": "La organización con IA admite hasta {{formattedCount}} elementos por vista previa."

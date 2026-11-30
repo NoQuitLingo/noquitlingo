@@ -338,7 +338,7 @@
       "reviewNew": "{{formattedCount}} नई देखें",
       "reorganize": "AI से फिर व्यवस्थित करें",
       "organize": "AI से व्यवस्थित करें",
-      "pendingTitle": "{{shelf}}: संग्रह अपडेट करें",
+      "pendingTitle": "संग्रह अपडेट करें",
       "reorganizeTitle": "{{shelf}}: AI से फिर व्यवस्थित करें",
       "organizeTitle": "{{shelf}}: AI से व्यवस्थित करें",
       "limit": "AI व्यवस्था हर पूर्वावलोकन में अधिकतम {{formattedCount}} प्रविष्टियाँ सँभालती है।"

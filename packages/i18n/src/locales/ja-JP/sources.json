@@ -337,7 +337,7 @@
       "reviewNew": "新しい{{formattedCount}}件を確認",
       "reorganize": "AIで再整理",
       "organize": "AIで整理",
-      "pendingTitle": "{{shelf}}：コレクションを更新",
+      "pendingTitle": "コレクションを更新",
       "reorganizeTitle": "{{shelf}}：AIで再整理",
       "organizeTitle": "{{shelf}}：AIで整理",
       "limit": "AIによる整理では、1回のプレビューで最大{{formattedCount}}件まで対応できます。"

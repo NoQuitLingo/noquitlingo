@@ -325,7 +325,7 @@
       "reviewNew": "检查 {{formattedCount}} 项新内容",
       "reorganize": "使用 AI 重新整理",
       "organize": "使用 AI 整理",
-      "pendingTitle": "{{shelf}}: 更新分类",
+      "pendingTitle": "更新分类",
       "reorganizeTitle": "{{shelf}}：使用 AI 重新整理",
       "organizeTitle": "{{shelf}}：使用 AI 整理",
       "limit": "每次 AI 整理预览最多支持 {{formattedCount}} 项内容。"

@@ -390,7 +390,7 @@
       "reviewNew": "مراجعة {{formattedCount}} جديد",
       "reorganize": "إعادة التنظيم بالذكاء الاصطناعي",
       "organize": "التنظيم بالذكاء الاصطناعي",
-      "pendingTitle": "{{shelf}}: تحديث المجموعات",
+      "pendingTitle": "تحديث المجموعات",
       "reorganizeTitle": "{{shelf}}: إعادة التنظيم بالذكاء الاصطناعي",
       "organizeTitle": "{{shelf}}: التنظيم بالذكاء الاصطناعي",
       "limit": "يدعم التنظيم بالذكاء الاصطناعي ما يصل إلى {{formattedCount}} عنصر في كل معاينة."
