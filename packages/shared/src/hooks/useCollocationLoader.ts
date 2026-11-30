@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   sentenceStudyApi,
   isUsageErrorCode,
@@ -6,6 +13,7 @@ import {
   type CollocationBatchResponse,
 } from "@lumoralingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import type { AiFeaturePermission } from "./useAiPermissions";
 
 const PREFETCH_DEBOUNCE_MS = 250;
 const PREFETCH_BATCH_LIMIT = 5;
@@ -19,6 +27,7 @@ const MAX_FAILURE_RETRY_AFTER_MS = 60_000;
 const MAX_LEGACY_SPLIT_REQUESTS = 8;
 
 interface ForegroundRequest {
+  canGenerate: boolean;
   controller: AbortController;
   generation: number;
   hashes: Set<string>;
@@ -77,6 +86,8 @@ export interface UseCollocationLoaderOptions {
   prefetchAhead?: number;
   /** Enable/disable the loader */
   enabled?: boolean;
+  /** Cache reads remain enabled when generation is off. */
+  generationPermission?: Pick<AiFeaturePermission, "allowed" | "canUse">;
   /** Publish loading state updates. Disable for render-sensitive readers. */
   publishLoading?: boolean;
   /** Number of loaded sentences to publish per render update. */
@@ -297,6 +308,7 @@ export function useCollocationLoader(
   const {
     prefetchAhead = 5,
     enabled = true,
+    generationPermission,
     publishLoading = true,
     publishBatchSize,
     publishCacheVersion = true,
@@ -305,6 +317,10 @@ export function useCollocationLoader(
     cacheScopeKey = "",
     publishDiagnostics = false,
   } = options;
+
+  const permissionAllowed = generationPermission?.allowed ?? true;
+  const canUse = generationPermission?.canUse;
+  const permissionEpochRef = useRef(0);
 
   // Loading state is reset synchronously with an owner-scope replacement.
   const [isLoading, setIsLoading] = useState(false);
@@ -326,9 +342,9 @@ export function useCollocationLoader(
   const mountedRef = useRef(true);
   const currentScopeRef = useRef(scope);
   currentScopeRef.current = scope;
-  const loadCollocationsRef = useRef<(sentences: string[]) => Promise<void>>(
-    async () => undefined,
-  );
+  const loadCollocationsRef = useRef<
+    (sentences: string[], cacheOnly?: boolean) => Promise<void>
+  >(async () => undefined);
 
   // Track background prefetch requests separately. A prefetch request warms the
   // backend cache only, so it must not make foreground loads skip the sentence.
@@ -455,7 +471,7 @@ export function useCollocationLoader(
    * Uses batch API for efficiency (max 10 sentences per request)
    */
   const loadCollocations = useCallback(
-    async (sentences: string[]): Promise<void> => {
+    async (sentences: string[], cacheOnly = false): Promise<void> => {
       if (!enabled || scope.usageDenied || !sentences?.length) {
         return;
       }
@@ -476,8 +492,11 @@ export function useCollocationLoader(
 
       if (!toLoad.length) return;
 
+      const canGenerate =
+        !cacheOnly && permissionAllowed && (canUse?.() ?? true);
+      const permissionEpoch = permissionEpochRef.current;
       const hashes = new Set(toLoad.map(hashSentence));
-      const requestKey = `${scope.key}|${Array.from(hashes).sort().join("|")}`;
+      const requestKey = `${scope.key}|${canGenerate}|${Array.from(hashes).sort().join("|")}`;
       const existing = foregroundRequestRef.current;
       if (existing?.key === requestKey) {
         return existing.promise;
@@ -486,12 +505,16 @@ export function useCollocationLoader(
       if (existing && foregroundDemandPolicy === "serialize") {
         const queuedScope = scope;
         return existing.promise.then(() => {
-          if (!mountedRef.current || currentScopeRef.current !== queuedScope) {
+          if (
+            !mountedRef.current ||
+            currentScopeRef.current !== queuedScope ||
+            (canGenerate && permissionEpochRef.current !== permissionEpoch)
+          ) {
             return;
           }
           // Re-evaluate after the active request publishes. Overlapping
           // sentences are now cache hits, so only the shifted remainder is sent.
-          return loadCollocationsRef.current(sentences);
+          return loadCollocationsRef.current(sentences, !canGenerate);
         });
       }
 
@@ -518,7 +541,10 @@ export function useCollocationLoader(
         const ensureActive = () => {
           if (
             controller.signal.aborted ||
-            foregroundGenerationRef.current !== generation
+            foregroundGenerationRef.current !== generation ||
+            (canGenerate &&
+              (permissionEpochRef.current !== permissionEpoch ||
+                canUse?.() === false))
           ) {
             throw createAbortError();
           }
@@ -537,11 +563,15 @@ export function useCollocationLoader(
           let batchResult: CollocationBatchResponse | undefined;
           for (let attempt = 0; attempt <= MAX_OVERLOAD_RETRIES; attempt += 1) {
             try {
+              ensureActive();
               scope.diagnostics.foregroundRequestCount += 1;
               publishDiagnosticsUpdate();
               batchResult = await sentenceStudyApi.detectCollocationsBatch(
                 chunk,
-                { signal: controller.signal },
+                {
+                  signal: controller.signal,
+                  ...(!canGenerate && { cacheOnly: true }),
+                },
               );
               break;
             } catch (error) {
@@ -572,6 +602,7 @@ export function useCollocationLoader(
           const publishItems = chunk.flatMap((sentence) => {
             if (!Object.prototype.hasOwnProperty.call(results, sentence)) {
               const hash = hashSentence(sentence);
+              if (failures[sentence]?.retryable === false) return [];
               scope.retryAt.set(
                 hash,
                 Date.now() + getFailureRetryAfterMs(failures[sentence]),
@@ -709,6 +740,7 @@ export function useCollocationLoader(
       };
 
       const request: ForegroundRequest = {
+        canGenerate,
         controller,
         generation,
         hashes,
@@ -722,8 +754,10 @@ export function useCollocationLoader(
     },
     [
       cancelActivePrefetch,
+      canUse,
       enabled,
       foregroundDemandPolicy,
+      permissionAllowed,
       publishBatchSize,
       publishCacheVersion,
       publishLoading,
@@ -751,6 +785,8 @@ export function useCollocationLoader(
     (sentences: string[]): void => {
       if (
         !enabled ||
+        !permissionAllowed ||
+        canUse?.() === false ||
         scope.usageDenied ||
         !mountedRef.current ||
         currentScopeRef.current !== scope ||
@@ -759,6 +795,7 @@ export function useCollocationLoader(
         return;
 
       latestPrefetchSentencesRef.current = sentences;
+      const permissionEpoch = permissionEpochRef.current;
 
       if (prefetchTimerRef.current !== null) {
         clearTimeout(prefetchTimerRef.current);
@@ -766,7 +803,12 @@ export function useCollocationLoader(
 
       prefetchTimerRef.current = setTimeout(() => {
         prefetchTimerRef.current = null;
-        if (scope.usageDenied) return;
+        if (
+          scope.usageDenied ||
+          canUse?.() === false ||
+          permissionEpochRef.current !== permissionEpoch
+        )
+          return;
         const sentences = latestPrefetchSentencesRef.current;
         const foreground = foregroundRequestRef.current;
         if (foreground) {
@@ -777,7 +819,9 @@ export function useCollocationLoader(
             if (
               mountedRef.current &&
               currentScopeRef.current === scope &&
-              latestPrefetchSentencesRef.current === sentences
+              latestPrefetchSentencesRef.current === sentences &&
+              permissionEpochRef.current === permissionEpoch &&
+              canUse?.() !== false
             ) {
               prefetchCollocationsRef.current(sentences);
             }
@@ -909,9 +953,30 @@ export function useCollocationLoader(
         }
       }, PREFETCH_DEBOUNCE_MS);
     },
-    [cancelActivePrefetch, enabled, prefetchAhead, scope],
+    [
+      cancelActivePrefetch,
+      canUse,
+      enabled,
+      permissionAllowed,
+      prefetchAhead,
+      scope,
+    ],
   );
   prefetchCollocationsRef.current = prefetchCollocations;
+
+  useLayoutEffect(() => {
+    if (permissionAllowed) return;
+    permissionEpochRef.current += 1;
+    const foreground = foregroundRequestRef.current;
+    if (foreground?.canGenerate) foreground.controller.abort();
+    latestPrefetchSentencesRef.current = [];
+    if (prefetchTimerRef.current !== null) {
+      clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+    cancelActivePrefetch();
+    scope.prefetched.clear();
+  }, [cancelActivePrefetch, permissionAllowed, scope]);
 
   useEffect(() => {
     mountedRef.current = true;

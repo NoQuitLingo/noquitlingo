@@ -74,6 +74,7 @@ export const CoverCard = memo(function CoverCard({
   toneIndex,
   imageAuthToken,
   typeLabel,
+  formatBadge,
   showTypeLabel = true,
   modeBadge,
   chapterBadge,
@@ -91,6 +92,7 @@ export const CoverCard = memo(function CoverCard({
   imageAuthToken?: string | null;
   toneIndex: number;
   typeLabel: string;
+  formatBadge?: string;
   showTypeLabel?: boolean;
   modeBadge?: string;
   chapterBadge?: string;
@@ -111,6 +113,8 @@ export const CoverCard = memo(function CoverCard({
     if (!coverImage) onCoverReady?.();
   }, [coverImage, onCoverReady]);
   const generatedCoverKind = getGeneratedCoverKind(typeLabel);
+  const badgeLabel =
+    formatBadge ?? (imageSource && showTypeLabel ? typeLabel : null);
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
   const progressLabel =
     typeof progress === "number"
@@ -155,7 +159,7 @@ export const CoverCard = memo(function CoverCard({
       )}
 
       <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
-        {imageSource && showTypeLabel ? (
+        {badgeLabel ? (
           <View
             className={`rounded-full px-2 py-1 ${pillBorderClass}`}
             style={[
@@ -164,7 +168,7 @@ export const CoverCard = memo(function CoverCard({
             ]}
           >
             <Text className="text-text-primary text-[9px] font-semibold uppercase">
-              {typeLabel}
+              {badgeLabel}
             </Text>
           </View>
         ) : (
@@ -314,13 +318,15 @@ export function NoHistoryTaskHero({
 }: {
   actions: NoHistoryTaskHeroAction[];
   description?: string;
-  title?: string;
+  title?: string | null;
 }) {
   const { t } = useI18n();
   const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
   const [primaryAction, ...secondaryActions] = actions;
   const resolvedTitle =
-    title ?? t("navigation:dashboard.home.firstSessionTitle");
+    title === undefined
+      ? t("navigation:dashboard.home.firstSessionTitle")
+      : title;
   const resolvedDescription =
     description ?? t("navigation:dashboard.home.oneTapDescription");
 
@@ -329,10 +335,12 @@ export function NoHistoryTaskHero({
       className="rounded-[32px] border px-5 py-5"
       style={surfaces.glassCard}
     >
-      <Text className="text-text-primary text-2xl font-bold tracking-tight">
-        {resolvedTitle}
-      </Text>
-      <Text className="text-text-secondary text-sm mt-2 leading-5">
+      {resolvedTitle ? (
+        <Text className="mb-2 text-text-primary text-2xl font-bold tracking-tight">
+          {resolvedTitle}
+        </Text>
+      ) : null}
+      <Text className="text-text-secondary text-sm leading-5">
         {resolvedDescription}
       </Text>
 

@@ -247,6 +247,108 @@ describe("durable page bookmarks", () => {
     expect(row().pending).toBe(false);
     owner.dispose();
   });
+  it("restores the saved page after a transient local read failure", async () => {
+    const previous = await open();
+    online = false;
+    await previous.save(30);
+    await previous.dispose();
+    vi.spyOn(store, "read").mockRejectedValueOnce(
+      new Error("native reply lost"),
+    );
+
+    const reopened = await open();
+    expect(reopened.getSnapshot()).toMatchObject({
+      resume: { pageIndex: 30 },
+      localSaveFailed: false,
+    });
+    await reopened.dispose();
+  });
+
+  it.each([1, 2])(
+    "confirms a committed bookmark when attempt %i loses its reply",
+    async (attempt) => {
+      const owner = await open();
+      online = false;
+      const release = deferred<boolean>();
+      const apply = store.compareAndSet.bind(store);
+      const compareAndSet = vi.spyOn(store, "compareAndSet");
+      if (attempt === 2)
+        compareAndSet.mockImplementationOnce(() => release.promise);
+      compareAndSet.mockImplementationOnce(async (...args) => {
+        await apply(...args);
+        return release.promise;
+      });
+      vi.useFakeTimers();
+      try {
+        const saved = owner.save(30);
+        await vi.advanceTimersByTimeAsync(attempt * 2_000);
+        await saved;
+        expect(compareAndSet).toHaveBeenCalledTimes(attempt);
+        expect(row()).toMatchObject({ pageIndex: 30, pending: true });
+        expect(owner.getSnapshot().localSaveFailed).toBe(false);
+      } finally {
+        release.resolve(true);
+        await owner.dispose();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("publishes the bookmark when the first write lands just before its retry", async () => {
+    const owner = await open();
+    online = false;
+    const release = deferred<boolean>();
+    const apply = store.compareAndSet.bind(store);
+    const cas = vi
+      .spyOn(store, "compareAndSet")
+      .mockImplementationOnce(() => release.promise)
+      .mockImplementationOnce(async (...args) => {
+        release.resolve(await apply(...args));
+        return apply(...args);
+      });
+    vi.useFakeTimers();
+    try {
+      const saved = owner.save(30);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await saved;
+      expect(cas).toHaveBeenCalledTimes(2);
+      expect(row().pageIndex).toBe(30);
+      expect(owner.getSnapshot()).toMatchObject({
+        resume: { pageIndex: 30 },
+        localSaveFailed: false,
+      });
+    } finally {
+      release.resolve(false);
+      await owner.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a newer durable page after an older write loses its reply", async () => {
+    const first = await open();
+    online = false;
+    const second = await open();
+    const applied = deferred();
+    const reply = deferred<boolean>();
+    const apply = store.compareAndSet.bind(store);
+    const cas = vi
+      .spyOn(store, "compareAndSet")
+      .mockImplementationOnce(async (...args) => {
+        await apply(...args);
+        applied.resolve();
+        return reply.promise;
+      });
+    const older = first.save(30);
+    await applied.promise;
+    await second.save(40);
+    reply.reject(new Error("native reply lost"));
+    await older;
+    await first.retry();
+    expect(row().pageIndex).toBe(40);
+    expect(cas).toHaveBeenCalledTimes(2);
+    await Promise.all([first.dispose(), second.dispose()]);
+  });
+
   it("reports local storage failure and retries without losing the current page", async () => {
     const owner = await open();
     const original = store.compareAndSet;

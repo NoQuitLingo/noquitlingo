@@ -6,6 +6,7 @@ import {
   ExposedDropdownMenuBox,
   Host as ComposeHost,
   Switch as ComposeSwitch,
+  type SwitchColors as ComposeSwitchColors,
   Text as ComposeText,
   TextField as ComposeTextField,
   useNativeState,
@@ -43,6 +44,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputProps,
 } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
@@ -87,6 +89,7 @@ type ExpoSettingsPickerProps<T extends PickerValue> = {
 type ExpoSettingsSegmentedControlProps<T extends string> = {
   value: T;
   options: ExpoSettingsPickerOption<T>[];
+  syncSelectionWithTheme?: boolean;
   onValueChange: (value: T) => void;
   enabled?: boolean;
   testID?: string;
@@ -100,10 +103,13 @@ type ExpoSettingsCheckboxProps = {
   testID?: string;
 };
 
-type SettingsActionButtonVariant = "primary" | "secondary" | "danger" | "ghost";
+type SettingsActionButtonVariant =
+  "primary" | "secondary" | "danger" | "dangerText" | "ghost";
 
 type SettingsActionButtonProps = {
   accessibilityLabel?: string;
+  /** Block presses without changing the button's appearance. */
+  busy?: boolean;
   disabled?: boolean;
   icon?: React.ReactNode;
   label?: string;
@@ -115,6 +121,8 @@ type SettingsActionButtonProps = {
 };
 
 type SettingsTextFieldProps = {
+  autoComplete?: TextInputProps["autoComplete"];
+  editable?: boolean;
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
   autoCorrect?: boolean;
   label: string;
@@ -129,6 +137,7 @@ type SettingsPasswordDialogProps = {
   children?: React.ReactNode;
   onDismiss: () => void;
   title: string;
+  titleAction?: React.ReactNode;
   visible: boolean;
 };
 
@@ -181,12 +190,21 @@ const nativeControlValuesByTheme = createThemedValues(({ colors }) => {
       disabledTextColor: colors.text.disabled,
     },
     settingsTintModifiers: [tint(settingsActiveColor)],
+    // Unspecified Compose colors fall back to the device's Material palette.
     settingsSwitchColors: {
       checkedThumbColor: settingsActiveForegroundColor,
       checkedTrackColor: settingsActiveColor,
-      uncheckedThumbColor: colors.surface.raised,
-      uncheckedTrackColor: colors.border.subtle,
-    },
+      checkedBorderColor: colors.action.primaryBorder,
+      uncheckedThumbColor: colors.text.muted,
+      uncheckedTrackColor: colors.surface.subtle,
+      uncheckedBorderColor: colors.border.strong,
+      disabledCheckedThumbColor: colors.surface.raised,
+      disabledCheckedTrackColor: colors.text.disabled,
+      disabledCheckedBorderColor: colors.text.disabled,
+      disabledUncheckedThumbColor: colors.text.disabled,
+      disabledUncheckedTrackColor: colors.surface.subtle,
+      disabledUncheckedBorderColor: colors.border.subtle,
+    } satisfies ComposeSwitchColors,
     settingsCheckboxColors: {
       checkedColor: settingsActiveColor,
       checkmarkColor: settingsActiveForegroundColor,
@@ -232,6 +250,7 @@ const getActionButtonStyle = (
       return pressed
         ? themedStyles.actionButtonDangerPressed
         : themedStyles.actionButtonDanger;
+    case "dangerText":
     case "ghost":
       return pressed
         ? themedStyles.actionButtonGhostPressed
@@ -252,6 +271,7 @@ const getActionButtonLabelStyle = (
     case "primary":
       return themedStyles.actionButtonLabelPrimary;
     case "danger":
+    case "dangerText":
       return themedStyles.actionButtonLabelDanger;
     case "ghost":
     case "secondary":
@@ -261,7 +281,7 @@ const getActionButtonLabelStyle = (
 };
 
 const styles = createThemedStyles(({ colors }) => ({
-  segmentedAndroid: {
+  segmentedThemed: {
     alignSelf: "stretch",
     borderColor: colors.border.default,
     borderRadius: 999,
@@ -271,27 +291,27 @@ const styles = createThemedStyles(({ colors }) => ({
     overflow: "hidden",
     width: "100%",
   },
-  segmentedAndroidOption: {
+  segmentedThemedOption: {
     alignItems: "center",
     flex: 1,
     justifyContent: "center",
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  segmentedAndroidOptionSelected: {
+  segmentedThemedOptionSelected: {
     backgroundColor: colors.action.primaryBg,
   },
-  segmentedAndroidSeparator: {
+  segmentedThemedSeparator: {
     borderStartColor: colors.border.default,
     borderStartWidth: 1,
   },
-  segmentedAndroidText: {
+  segmentedThemedText: {
     color: colors.text.secondary,
     fontSize: 13,
     fontWeight: "600",
     textAlign: "center",
   },
-  segmentedAndroidTextSelected: {
+  segmentedThemedTextSelected: {
     color: colors.action.primaryFg,
   },
   settingsCheckboxShell: {
@@ -306,6 +326,7 @@ const styles = createThemedStyles(({ colors }) => ({
     borderWidth: 1,
     flexDirection: "row",
     justifyContent: "center",
+    maxWidth: "100%",
   },
   actionButtonSm: {
     height: 36,
@@ -353,8 +374,10 @@ const styles = createThemedStyles(({ colors }) => ({
     opacity: 0.5,
   },
   actionButtonLabel: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: "500",
+    textAlign: "center",
   },
   actionButtonLabelPrimary: {
     color: colors.action.primaryFg,
@@ -364,6 +387,9 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   actionButtonLabelDanger: {
     color: colors.status.error,
+  },
+  actionButtonLabelDisabled: {
+    color: colors.text.disabled,
   },
   actionButtonLabelWithIcon: {
     marginStart: 8,
@@ -391,8 +417,14 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   passwordDialogActions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
-    marginTop: 18,
+    justifyContent: "flex-end",
+  },
+  passwordDialogHeading: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
   },
   passwordDialogPanel: {
     backgroundColor: colors.surface.card,
@@ -403,6 +435,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   passwordDialogTitle: {
     color: colors.text.primary,
+    flex: 1,
     fontSize: 20,
     fontWeight: "800",
   },
@@ -415,12 +448,13 @@ export function ExpoSettingsSwitch({
   disabled,
   testID,
 }: ExpoSettingsSwitchProps) {
+  const { colorScheme } = useMobileTheme();
   const { settingsSwitchColors, settingsTintModifiers } = useThemedValue(
     nativeControlValuesByTheme,
   );
   if (Platform.OS === "android") {
     return (
-      <Host matchContents style={switchHostStyle}>
+      <Host colorScheme={colorScheme} matchContents style={switchHostStyle}>
         <ComposeSwitch
           colors={settingsSwitchColors}
           enabled={!disabled}
@@ -436,7 +470,12 @@ export function ExpoSettingsSwitch({
   }
 
   return (
-    <Host ignoreSafeArea="all" matchContents style={switchHostStyle}>
+    <Host
+      colorScheme={colorScheme}
+      ignoreSafeArea="all"
+      matchContents
+      style={switchHostStyle}
+    >
       <ExpoSwitch
         disabled={disabled}
         label={label}
@@ -458,7 +497,7 @@ export function ExpoSettingsPicker<T extends PickerValue>({
   enabled = true,
   testID,
 }: ExpoSettingsPickerProps<T>) {
-  const { colors } = useMobileTheme();
+  const { colors, colorScheme } = useMobileTheme();
   const {
     pickerItemStyle,
     pickerStyle,
@@ -545,6 +584,7 @@ export function ExpoSettingsPicker<T extends PickerValue>({
   if (Platform.OS === "ios") {
     return (
       <Host
+        colorScheme={colorScheme}
         ignoreSafeArea="all"
         matchContents={{ vertical: true }}
         style={[pickerHostStyle, pickerStyle]}
@@ -620,37 +660,39 @@ export function ExpoSettingsSegmentedControl<T extends string>({
   options,
   onValueChange,
   enabled = true,
+  syncSelectionWithTheme = false,
   testID,
 }: ExpoSettingsSegmentedControlProps<T>) {
+  const { colorScheme } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const values = options.map((option) => option.label);
-  const selectedIndex = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
 
-  if (Platform.OS === "android") {
+  // SwiftUI selects a segment before React receives its event. For Appearance,
+  // commit the selected segment in the same React render as the new palette.
+  if (Platform.OS === "android" || syncSelectionWithTheme) {
     return (
-      <View style={themedStyles.segmentedAndroid} testID={testID}>
+      <View style={themedStyles.segmentedThemed} testID={testID}>
         {options.map((option, index) => {
           const isSelected = option.value === value;
           return (
             <Pressable
+              accessible
+              accessibilityLabel={option.label}
               accessibilityRole="button"
+              accessibilityState={{ disabled: !enabled, selected: isSelected }}
               disabled={!enabled}
               key={option.value}
               onPress={() => onValueChange(option.value)}
               style={[
-                themedStyles.segmentedAndroidOption,
-                index > 0 ? themedStyles.segmentedAndroidSeparator : null,
-                isSelected ? themedStyles.segmentedAndroidOptionSelected : null,
+                themedStyles.segmentedThemedOption,
+                index > 0 ? themedStyles.segmentedThemedSeparator : null,
+                isSelected ? themedStyles.segmentedThemedOptionSelected : null,
               ]}
             >
               <Text
                 numberOfLines={1}
                 style={[
-                  themedStyles.segmentedAndroidText,
-                  isSelected ? themedStyles.segmentedAndroidTextSelected : null,
+                  themedStyles.segmentedThemedText,
+                  isSelected ? themedStyles.segmentedThemedTextSelected : null,
                 ]}
               >
                 {option.label}
@@ -664,15 +706,19 @@ export function ExpoSettingsSegmentedControl<T extends string>({
 
   return (
     <SegmentedControl
+      appearance={colorScheme}
       enabled={enabled}
-      onValueChange={(label) => {
-        const option = options.find((item) => item.label === label);
+      onChange={({ nativeEvent }) => {
+        const option = options[nativeEvent.selectedSegmentIndex];
         if (option) onValueChange(option.value);
       }}
-      selectedIndex={selectedIndex}
+      selectedIndex={Math.max(
+        0,
+        options.findIndex((option) => option.value === value),
+      )}
       style={segmentedControlStyle}
       testID={testID}
-      values={values}
+      values={options.map((option) => option.label)}
     />
   );
 }
@@ -684,6 +730,7 @@ export function ExpoSettingsCheckbox({
   disabled,
   testID,
 }: ExpoSettingsCheckboxProps) {
+  const { colorScheme } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { settingsCheckboxColors, settingsTintModifiers } = useThemedValue(
     nativeControlValuesByTheme,
@@ -710,7 +757,12 @@ export function ExpoSettingsCheckbox({
   }
 
   return (
-    <Host ignoreSafeArea="all" matchContents style={iosCheckboxHostStyle}>
+    <Host
+      colorScheme={colorScheme}
+      ignoreSafeArea="all"
+      matchContents
+      style={iosCheckboxHostStyle}
+    >
       <ExpoCheckbox
         disabled={disabled}
         modifiers={[
@@ -731,6 +783,7 @@ export function ExpoSettingsCheckbox({
 
 export function SettingsActionButton({
   accessibilityLabel,
+  busy,
   disabled,
   icon,
   label,
@@ -742,19 +795,26 @@ export function SettingsActionButton({
 }: SettingsActionButtonProps) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const labelStyle = getActionButtonLabelStyle(themedStyles, variant);
+  const isDangerText = variant === "dangerText";
+  const labelStyle =
+    isDangerText && disabled && !loading
+      ? themedStyles.actionButtonLabelDisabled
+      : getActionButtonLabelStyle(themedStyles, variant);
   const spinnerColor =
-    variant === "danger" ? colors.status.error : colors.text.primary;
+    variant === "danger" || isDangerText
+      ? colors.status.error
+      : colors.text.primary;
+  const isDisabled = Boolean(disabled || loading || busy);
 
   return (
     <StyledPressable
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityRole="button"
       accessibilityState={{
-        disabled: Boolean(disabled || loading),
-        busy: Boolean(loading),
+        disabled: isDisabled,
+        busy: Boolean(loading || busy),
       }}
-      disabled={disabled || loading}
+      disabled={isDisabled}
       hitSlop={size === "sm" ? 4 : undefined}
       onPress={onPress}
       style={({ pressed }) => [
@@ -762,12 +822,10 @@ export function SettingsActionButton({
         size === "sm"
           ? themedStyles.actionButtonSm
           : themedStyles.actionButtonMd,
-        getActionButtonStyle(
-          themedStyles,
-          variant,
-          pressed && !disabled && !loading,
-        ),
-        disabled || loading ? themedStyles.actionButtonDisabled : null,
+        getActionButtonStyle(themedStyles, variant, pressed && !isDisabled),
+        !isDangerText && (disabled || loading)
+          ? themedStyles.actionButtonDisabled
+          : null,
         style,
       ]}
     >
@@ -795,6 +853,8 @@ export function SettingsActionButton({
 }
 
 export function SettingsTextField({
+  autoComplete,
+  editable,
   autoCapitalize = "none",
   autoCorrect = false,
   label,
@@ -812,7 +872,9 @@ export function SettingsTextField({
       <TextInput
         accessibilityLabel={label}
         autoCapitalize={autoCapitalize}
+        autoComplete={autoComplete}
         autoCorrect={autoCorrect}
+        editable={editable}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.text.muted}
@@ -835,6 +897,7 @@ export function SettingsPasswordDialog({
   children,
   onDismiss,
   title,
+  titleAction,
   visible,
 }: SettingsPasswordDialogProps) {
   const themedStyles = useThemedStyles(styles);
@@ -849,7 +912,15 @@ export function SettingsPasswordDialog({
       visible={visible}
     >
       <View style={themedStyles.passwordDialogPanel}>
-        <Text style={themedStyles.passwordDialogTitle}>{title}</Text>
+        <View style={themedStyles.passwordDialogHeading}>
+          <Text
+            accessibilityRole="header"
+            style={themedStyles.passwordDialogTitle}
+          >
+            {title}
+          </Text>
+          {titleAction}
+        </View>
         {children}
         {actions ? (
           <View style={themedStyles.passwordDialogActions}>{actions}</View>

@@ -2,6 +2,7 @@ import {
   podcastReviewApi,
   type PodcastClipPlanConfirmResponse,
   type PodcastClipPlanResponse,
+  type PodcastReviewEvidenceInput,
 } from "@lumoralingo/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -18,6 +19,7 @@ export interface UsePodcastClipPlanOptions {
   audioDurationSeconds?: number | null;
   enabled?: boolean;
   initialCoverage?: PodcastClipCoverage;
+  getObservations?: () => PodcastReviewEvidenceInput[];
   onSaved?: (plan: PodcastClipPlanResponse) => void;
   onConfirmed?: (
     result: PodcastClipPlanConfirmResponse,
@@ -45,6 +47,7 @@ export function usePodcastClipPlan({
   audioDurationSeconds,
   enabled = true,
   initialCoverage = 1,
+  getObservations,
   onSaved,
   onConfirmed,
 }: UsePodcastClipPlanOptions) {
@@ -64,6 +67,7 @@ export function usePodcastClipPlan({
   const coverageRef = useRef<PodcastClipCoverage>(initialCoverage);
   const inFlightRef = useRef<{
     key: string;
+    latestEvidenceKey?: string;
     promise: Promise<PodcastClipPlanResponse>;
   } | null>(null);
   const planRef = useRef(plan);
@@ -151,8 +155,14 @@ export function usePodcastClipPlan({
         setError(null);
       }
       setLoading(true);
+      const observations = getObservations?.() ?? [];
+      const latestEvidenceKey = observations.at(-1)?.evidence_key;
       let pending = inFlightRef.current;
-      if (!pending || pending.key !== key) {
+      if (
+        !pending ||
+        pending.key !== key ||
+        pending.latestEvidenceKey !== latestEvidenceKey
+      ) {
         const promise = podcastReviewApi.createPlan(episodeId, {
           session_key: sessionKey,
           coverage: requestedCoverage,
@@ -160,9 +170,9 @@ export function usePodcastClipPlan({
             audioDurationRef.current != null && audioDurationRef.current > 0
               ? audioDurationRef.current
               : undefined,
-          observations: [],
+          observations,
         });
-        pending = { key, promise };
+        pending = { key, latestEvidenceKey, promise };
         inFlightRef.current = pending;
         const clearInFlight = () => {
           if (inFlightRef.current?.promise === promise) {
@@ -228,7 +238,14 @@ export function usePodcastClipPlan({
         if (requestId === requestIdRef.current) setLoading(false);
       }
     },
-    [enabled, episodeId, initialCoverage, preparePendingClips, sessionKey],
+    [
+      enabled,
+      episodeId,
+      getObservations,
+      initialCoverage,
+      preparePendingClips,
+      sessionKey,
+    ],
   );
 
   useEffect(

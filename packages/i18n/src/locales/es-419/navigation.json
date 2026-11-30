@@ -19,6 +19,20 @@
     "learnerFallback": "Estudiante"
   },
   "dashboard": {
+    "tour": {
+      "library": "Aprende inglés con libros y pódcasts",
+      "reading": "Entiende mejor con el contexto",
+      "listening": "Escucha cada frase con su transcripción",
+      "progress": "Registra tu tiempo de lectura y escucha",
+      "books": "Libros",
+      "podcasts": "Biblioteca de pódcasts",
+      "reader": "Lector",
+      "lookup": "Consulta de expresiones",
+      "listen": "Escuchar",
+      "intensive": "Escucha intensiva",
+      "studyTime": "Tiempo de estudio",
+      "ranking": "Más escuchados"
+    },
     "setup": {
       "title": "Guía de configuración",
       "progress": "{{completed}} de 2 pasos completados",
@@ -92,9 +106,9 @@
       }
     },
     "home": {
-      "continueTitle": "Continúa donde lo dejaste.",
-      "allEmptyTitle": "Agrega contenido para comenzar a aprender",
-      "allEmptyDescription": "Elige un libro, podcast, audiolibro o cómic. Tus sesiones aparecerán aquí cuando comiences.",
+      "continueTitle": "Seguir aprendiendo",
+      "allEmptyTitle": "Empieza a aprender",
+      "allEmptyDescription": "La próxima vez podrás retomar aquí tu lectura o lo que estabas escuchando.",
       "firstSessionTitle": "Inicia tu primera sesión de 5 minutos",
       "firstSessionDescription": "Elige un elemento y LumoraLingo recordará aquí tu progreso.",
       "oneTapDescription": "Un toque abre el espacio de aprendizaje.",
@@ -143,6 +157,7 @@
       "homeReadFailed": "No se pudo cargar el inicio.",
       "recentActivityReadFailed": "No se pudo cargar la actividad reciente.",
       "homeMessage": "No pudimos cargar la pantalla de inicio. Inténtalo de nuevo.",
+      "homeNotice": "No se pudo cargar el inicio",
       "dashboardTitle": "Panel no disponible",
       "dashboardMessage": "No se pudo cargar el panel. Inténtalo de nuevo.",
       "sourcesTitle": "Biblioteca no disponible",

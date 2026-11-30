@@ -4,14 +4,15 @@ import asyncio
 import json
 import uuid
 from contextlib import suppress
+from collections.abc import Awaitable, Callable
 from typing import Any
 
-from websockets.asyncio.client import connect as connect_websocket
-
+from app.realtime_asr_config import FUN_ASR_REALTIME_WS_URL as FUN_ASR_REALTIME_WS_URL
 from app.services.voice.shared.errors import (
     ProviderProtocolError,
     ProviderTimeoutError,
     ProviderUnavailableError,
+    ProviderVoiceError,
 )
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 
@@ -22,10 +23,10 @@ from ..models import (
     CaptionTranscriptSnapshot,
     FunAsrCaptionSettings,
 )
+from ._connection import FixedEndpointConnect
 from ._events import CaptionEventStream
 from .fun_asr_words import project_final_words
 
-FUN_ASR_REALTIME_WS_URL = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
 TASK_STARTED_TIMEOUT_SECONDS = 10.0
 
 
@@ -68,38 +69,47 @@ def build_finish_task_message(task_id: str) -> str:
 class FunAsrRealtimeCaptionAdapter:
     provider_id = "fun_asr"
 
-    def __init__(self, *, connect=connect_websocket, include_word_timing=False) -> None:
-        self._connect = connect
+    def __init__(
+        self, *, connect=None, include_word_timing=False, consent_bound=False
+    ) -> None:
+        self._connect = connect or FixedEndpointConnect
         self._include_word_timing = include_word_timing
+        self._consent_bound = consent_bound
 
     async def open(
         self,
         settings: FunAsrCaptionSettings,
         metadata: ProviderSessionMetadata,
     ) -> "FunAsrRealtimeCaptionSession":
-        del metadata
         if not isinstance(settings, FunAsrCaptionSettings):
             raise ProviderProtocolError("Fun-ASR caption settings were invalid")
         try:
             upstream = await self._connect(
-                FUN_ASR_REALTIME_WS_URL,
+                settings.upstream_url,
                 additional_headers={"Authorization": f"Bearer {settings.api_key}"},
                 max_size=1_048_576,
                 proxy=settings.proxy,
             )
-        except Exception as exc:
+        except Exception:
             raise ProviderUnavailableError(
                 "Fun-ASR realtime caption connection failed"
-            ) from exc
+            ) from None
         task_id = uuid.uuid4().hex
         session = FunAsrRealtimeCaptionSession(
             upstream=upstream,
             settings=settings,
             task_id=task_id,
             include_word_timing=self._include_word_timing,
+            before_buffered_audio_send=metadata.before_buffered_audio_send,
         )
         try:
+            if metadata.before_buffered_audio_send is not None:
+                await metadata.before_buffered_audio_send()
             await session.start()
+            if self._consent_bound:
+                # Expose the session only when the caller can recheck consent
+                # and send PCM without waiting for a later task-started event.
+                await session.wait_until_started()
         except BaseException:
             await session.close()
             raise
@@ -114,12 +124,16 @@ class FunAsrRealtimeCaptionSession:
         settings: FunAsrCaptionSettings,
         task_id: str,
         include_word_timing: bool = False,
+        before_buffered_audio_send: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
+        self._before_buffered_audio_send = before_buffered_audio_send
         self._include_word_timing = include_word_timing
         self._upstream = upstream
         self._settings = settings
         self._task_id = task_id
-        self._task_started = asyncio.Event()
+        self._task_start_result: asyncio.Future[ProviderVoiceError | None] = (
+            asyncio.get_running_loop().create_future()
+        )
         self._events = CaptionEventStream()
         self._reader_task: asyncio.Task[None] | None = None
         self._finished = False
@@ -135,14 +149,20 @@ class FunAsrRealtimeCaptionSession:
     async def send_audio(self, pcm16_16khz_mono: bytes) -> None:
         if self._finished:
             return
-        await self._wait_until_started()
+        if not self._has_started():
+            await self.wait_until_started()
+            if self._before_buffered_audio_send is not None:
+                await self._before_buffered_audio_send()
         await self._upstream.send(pcm16_16khz_mono)
 
     async def finish_input(self) -> None:
         if self._finished:
             return
         self._finished = True
-        await self._wait_until_started()
+        if not self._has_started():
+            await self.wait_until_started()
+            if self._before_buffered_audio_send is not None:
+                await self._before_buffered_audio_send()
         await self._upstream.send(build_finish_task_message(self._task_id))
 
     def events(self):
@@ -162,12 +182,25 @@ class FunAsrRealtimeCaptionSession:
             await self._upstream.close()
         await self._events.end()
 
-    async def _wait_until_started(self) -> None:
+    def _has_started(self) -> bool:
+        return (
+            self._task_start_result.done() and self._task_start_result.result() is None
+        )
+
+    async def wait_until_started(self) -> None:
         try:
             async with asyncio.timeout(TASK_STARTED_TIMEOUT_SECONDS):
-                await self._task_started.wait()
+                error = await asyncio.shield(self._task_start_result)
         except TimeoutError as exc:
             raise ProviderTimeoutError("Fun-ASR task did not start in time") from exc
+        if error is not None:
+            raise error
+
+    async def _fail(self, error: ProviderVoiceError) -> None:
+        if not self._task_start_result.done():
+            # A provider can reject run-task before task-started ever arrives.
+            self._task_start_result.set_result(error)
+        await self._events.fail(error)
 
     async def _read_upstream(self) -> None:
         try:
@@ -188,7 +221,8 @@ class FunAsrRealtimeCaptionSession:
                 header = header if isinstance(header, dict) else {}
                 event_type = header.get("event")
                 if event_type == "task-started":
-                    self._task_started.set()
+                    if not self._task_start_result.done():
+                        self._task_start_result.set_result(None)
                     continue
                 if event_type == "result-generated":
                     sentence = _extract_sentence(payload)
@@ -220,9 +254,9 @@ class FunAsrRealtimeCaptionSession:
         except asyncio.CancelledError:
             raise
         except ProviderProtocolError as exc:
-            await self._events.fail(exc)
+            await self._fail(exc)
         except Exception:
-            await self._events.fail(
+            await self._fail(
                 ProviderUnavailableError("Fun-ASR realtime caption stream failed")
             )
 

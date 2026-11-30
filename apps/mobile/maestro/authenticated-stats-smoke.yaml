@@ -23,7 +23,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Total Time"
 - assertVisible:
-    text: "Learning Trends"
+    text: "Study Time Trends"
 - tapOn:
     id: "stats-granularity-week"
 - extendedWaitUntil:

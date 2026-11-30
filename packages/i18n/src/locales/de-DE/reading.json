@@ -23,6 +23,7 @@
     "shortcut": "Drücke zweimal Strg/⌘, um WordWise umzuschalten. Mit Strg/⌘+Klick markierst du Text und zeigst einen Hinweis an.",
     "unavailable": "Keine kurze Bedeutung für diesen Kontext",
     "failed": "Hinweis nicht verfügbar. Deine Markierungen bleiben unverändert.",
+    "hintUnavailable": "Hinweise nicht verfügbar",
     "automaticPaused": "{{reason}} Automatische Erklärungen sind pausiert. Du kannst weiterlesen."
   },
   "title": "Lesen",
@@ -102,7 +103,7 @@
       "booksTitle": "Bücher nicht verfügbar",
       "booksMessage": "Ihre Bücher konnten nicht geladen werden. Versuchen Sie es erneut.",
       "bookTitle": "Dieses Buch kann nicht geöffnet werden",
-      "chaptersMessage": "Die Kapitel konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "chaptersMessage": "Die Kapitel konnten nicht geladen werden.",
       "drmMessage": "Dieses Buch scheint DRM-geschützt zu sein. Importieren Sie eine DRM-freie EPUB-Datei und versuchen Sie es erneut.",
       "prepareMessage": "Dieses Buch konnte nicht zum Lesen vorbereitet werden. Importieren Sie eine DRM-freie EPUB-Datei und versuchen Sie es erneut.",
       "markReadTitle": "Kapitel nicht als gelesen markiert",
@@ -179,7 +180,7 @@
     "previousSection": "Vorheriger Abschnitt",
     "scrollNext": "Zum nächsten Abschnitt scrollen",
     "keepScrolling": "Scrollen Sie weiter, um fortzufahren",
-    "continueHint": "Scrollen Sie durch diesen Widerstandsbereich, um den nächsten Abschnitt zu öffnen."
+    "continueHint": "Scrolle weiter nach unten, um den nächsten Abschnitt zu öffnen."
   },
   "continuation": {
     "openingA11y": "Nächster Abschnitt wird geöffnet: {{title}}",

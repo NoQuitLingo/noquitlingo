@@ -154,15 +154,6 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     marginBottom: 4,
     textTransform: "uppercase",
   },
-  fieldHint: {
-    color: colors.text.muted,
-    fontSize: 11,
-  },
-  fieldLabel: {
-    color: colors.text.primary,
-    fontSize: 14,
-    fontWeight: "800",
-  },
   footer: {
     alignItems: "stretch",
     backgroundColor: colors.surface.card,
@@ -215,8 +206,10 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     paddingTop: 12,
     textAlignVertical: "top",
   },
-  inputHint: {
+  inputCount: {
+    color: colors.text.muted,
     flex: 1,
+    fontSize: 11,
     minWidth: 0,
   },
   inputShell: {
@@ -224,7 +217,6 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     borderColor: colors.border.default,
     borderRadius: 14,
     borderWidth: 1,
-    marginTop: 9,
     overflow: "hidden",
   },
   loadingBlock: {
@@ -253,28 +245,12 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     maxHeight: "100%",
     overflow: "hidden",
   },
-  previewDescription: {
-    color: colors.text.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 2,
-  },
-  previewHeader: {
-    gap: 3,
-    marginBottom: 16,
-  },
-  previewHeadline: {
-    color: colors.text.primary,
-    fontSize: 17,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-    lineHeight: 22,
-  },
   previewMeta: {
     color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
     lineHeight: 18,
+    marginBottom: 16,
   },
   previewList: {
     backgroundColor: colors.surface.card,
@@ -331,21 +307,6 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     fontWeight: "800",
     lineHeight: 20,
     minWidth: 0,
-  },
-  privacy: {
-    alignItems: "flex-start",
-    borderTopColor: colors.border.default,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    gap: 9,
-    marginTop: 20,
-    paddingTop: 15,
-  },
-  privacyText: {
-    color: colors.text.muted,
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 18,
   },
   rowCount: {
     color: colors.text.secondary,

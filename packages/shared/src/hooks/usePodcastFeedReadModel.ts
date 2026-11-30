@@ -7,7 +7,7 @@ import {
   useRef,
   useLayoutEffect,
 } from "react";
-import type { QueryClient } from "@tanstack/react-query";
+import { focusManager, type QueryClient } from "@tanstack/react-query";
 import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
@@ -31,6 +31,7 @@ export function usePodcastFeedReadModel({
   progressFilter = "all",
   pageSize = 50,
   enabled = true,
+  pollEpisodeImport = true,
   queryClient,
 }: {
   cache: ClientReadCache;
@@ -41,6 +42,7 @@ export function usePodcastFeedReadModel({
   progressFilter?: PodcastEpisodeProgressFilter;
   pageSize?: number;
   enabled?: boolean;
+  pollEpisodeImport?: boolean;
   scopeKey?: string | null;
   queryClient?: QueryClient;
 }) {
@@ -137,6 +139,38 @@ export function usePodcastFeedReadModel({
   });
   const value = denied ? undefined : local.data;
   const refresh = useCallback(() => local.refresh(), [local.refresh]);
+  const focused = useSyncExternalStore(
+    focusManager.subscribe,
+    () => focusManager.isFocused(),
+    () => false,
+  );
+  const importPending = value?.feed?.episode_import_status === "pending";
+  useEffect(() => {
+    if (!enabled || !valid || !focused || !pollEpisodeImport || !importPending)
+      return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (runtime.canSynchronize() && currentRequest())
+        await refresh().catch(() => undefined);
+      if (active) timer = setTimeout(poll, 3_000);
+    };
+    timer = setTimeout(poll, 3_000);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [
+    enabled,
+    valid,
+    focused,
+    pollEpisodeImport,
+    importPending,
+    runtime,
+    currentRequest,
+    refresh,
+  ]);
+
   const loadMore = useCallback(async () => {
     if (!enabled || !valid || loadingMore || local.isPlaceholderData) return;
     setLoadFailure(null);

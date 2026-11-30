@@ -6,8 +6,6 @@ import json
 from contextlib import suppress
 from typing import Any
 
-from websockets.asyncio.client import connect as connect_websocket
-
 from app.services.voice.shared.errors import (
     ProviderProtocolError,
     ProviderUnavailableError,
@@ -20,13 +18,14 @@ from ..models import (
     CaptionTranscriptSnapshot,
     VoxtralCaptionSettings,
 )
+from ._connection import FixedEndpointConnect
 from ._events import CaptionEventStream
 
 
 class VoxtralRealtimeCaptionAdapter:
     provider_id = "voxtral"
 
-    def __init__(self, *, connect=connect_websocket) -> None:
+    def __init__(self, *, connect=FixedEndpointConnect) -> None:
         self._connect = connect
 
     async def open(
@@ -34,7 +33,6 @@ class VoxtralRealtimeCaptionAdapter:
         settings: VoxtralCaptionSettings,
         metadata: ProviderSessionMetadata,
     ) -> "VoxtralRealtimeCaptionSession":
-        del metadata
         if not isinstance(settings, VoxtralCaptionSettings):
             raise ProviderProtocolError("Voxtral caption settings were invalid")
         headers = (
@@ -57,7 +55,13 @@ class VoxtralRealtimeCaptionAdapter:
             upstream=upstream,
             model=settings.model,
         )
-        await session.start()
+        try:
+            if metadata.before_buffered_audio_send is not None:
+                await metadata.before_buffered_audio_send()
+            await session.start()
+        except BaseException:
+            await session.close()
+            raise
         return session
 
 

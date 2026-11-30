@@ -52,7 +52,12 @@ from app.services.content.core.library_entries import (
     library_membership_cache_token,
 )
 from app.services.content.audiobook.audiobook_access import (
+    RSS_AUDIOBOOK_SOURCE_ID,
     indexed_audiobook_access_clause,
+)
+from app.services.content.audiobook.metadata_reads import (
+    rss_cover_path,
+    rss_detail_value,
 )
 from app.services.content.podcast.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
@@ -976,28 +981,37 @@ async def _build_audiobook_continue_item(
         return None
 
     source_item = None
+    cover_url = None
     if identity.origin == "remote":
-        item_row = (
-            (
-                await db.execute(
-                    select(*source_item_summary_columns())
-                    .select_from(SourceItem)
-                    .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-                    .where(
-                        ContentSource.status == "active",
-                        SourceItem.item_id == identity.book_id,
-                        SourceItem.status == "active",
-                        indexed_audiobook_access_clause(user_id),
-                    )
-                    .limit(1)
+        source_item = (
+            await db.execute(
+                select(
+                    SourceItem.id,
+                    SourceItem.title,
+                    SourceItem.cover_url,
+                    ContentSource.source_id,
+                    rss_detail_value(SourceItem.detail_json, "cover_url").label(
+                        "publisher_cover_url"
+                    ),
                 )
+                .select_from(SourceItem)
+                .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+                .where(
+                    ContentSource.status == "active",
+                    SourceItem.item_id == identity.book_id,
+                    SourceItem.status == "active",
+                    indexed_audiobook_access_clause(user_id),
+                )
+                .limit(1)
             )
-            .mappings()
-            .first()
+        ).first()
+        if source_item is None:
+            return None
+        cover_url = (
+            rss_cover_path(identity.book_id, source_item.publisher_cover_url)
+            if source_item.source_id == RSS_AUDIOBOOK_SOURCE_ID
+            else source_item.cover_url
         )
-        source_item = source_item_summary_from_row(item_row) if item_row else None
-    if source_item is None and identity.origin == "remote":
-        return None
 
     expected_source_id = f"audiobook:{identity.book_id}:{audiobook_cursor.track_index}"
     unit_source_id = None
@@ -1054,7 +1068,7 @@ async def _build_audiobook_continue_item(
             if mode == "audiobook_timeline"
             else "Resume in audiobook"
         ),
-        "cover_image_url": source_item.cover_url if source_item is not None else None,
+        "cover_image_url": cover_url,
         "progress_percent": progress_percent,
         "updated_at": _iso(progress_activity_at(audiobook_cursor)),
         "path": path,

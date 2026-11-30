@@ -120,6 +120,7 @@ export type ContextualLookupTurnRequest = Omit<
 
 export type ContextualLookupErrorCode =
   | UsageErrorCode
+  | "ai.consent.required"
   | "provider_unavailable"
   | "provider_timeout"
   | "upstream_error"

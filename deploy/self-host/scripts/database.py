@@ -141,6 +141,16 @@ def render_environment(
         for key, value in values.items()
         if key in settings_names and not key.startswith("PGBACKREST_")
     }
+    if raw_asr := values.get("REALTIME_ASR"):
+        if "REALTIME_ASR" not in app:
+            raise ValueError("The selected App does not support REALTIME_ASR")
+        # The renderer is mounted into the selected App. Keep older Apps
+        # compatible when the operator has not configured realtime ASR profiles.
+        from app.realtime_asr_config import parse_realtime_asr
+
+        for key in parse_realtime_asr(raw_asr).key_names():
+            if key in values:
+                app[key] = values[key]
     app["DATABASE_URL"] = database_url("runtime")
     # Even if a future Settings model adds operator fields, keep these separate.
     for key in ("DB_USER", "DB_PASSWORD", "DB_NAME", "PGUSER", "PGPASSWORD"):

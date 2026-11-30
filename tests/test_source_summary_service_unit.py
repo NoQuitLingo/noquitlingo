@@ -269,31 +269,34 @@ async def test_source_summary_retires_membership_on_every_cache_owner(
 ):
     caches = [_CachingSwrCache(), _CachingSwrCache()]
     feeds = [
-        PodcastFeed(title=f"Feed {n}", rss_url=f"https://example.com/{n}.rss")
-        for n in (1, 2)
+        PodcastFeed(
+            title=f"Feed {n}", rss_url=f"https://example.com/{n}.rss", author=author
+        )
+        for n, author in [(1, "  Harbor Studio  "), (2, None)]
     ]
     db_session.add_all(feeds)
     await db_session.flush()
 
-    async def read_every_owner(expected_ids):
+    async def read_every_owner(expected_subtitles):
         for cache in caches:
             monkeypatch.setattr(source_summary_service, "swr_cache", cache)
             summary = await source_summary_service.get_content_source_summary(
                 db_session, user_id="membership-owner", collection="podcast"
             )
             podcast = summary.collections["podcast"]
-            assert podcast.count == len(expected_ids)
-            assert {item.id for item in podcast.previews} == {
-                f"podcast:feed:{feed_id}" for feed_id in expected_ids
+            assert podcast.count == len(expected_subtitles)
+            assert {item.id: item.subtitle for item in podcast.previews} == {
+                f"podcast:feed:{feed_id}": subtitle
+                for feed_id, subtitle in expected_subtitles.items()
             }
 
-    await read_every_owner([])
+    await read_every_owner({})
     subscription = PodcastFeedSubscription(
         user_id="membership-owner", feed_id=feeds[0].id
     )
     db_session.add(subscription)
     await db_session.flush()
-    await read_every_owner([feeds[0].id])
+    await read_every_owner({feeds[0].id: "Harbor Studio"})
     # Equal counts cannot identify different memberships, nor may another
     # account's subscription affect this account's summary identity.
     await db_session.delete(subscription)
@@ -302,7 +305,7 @@ async def test_source_summary_retires_membership_on_every_cache_owner(
     )
     db_session.add(PodcastFeedSubscription(user_id="other-owner", feed_id=feeds[0].id))
     await db_session.flush()
-    await read_every_owner([feeds[1].id])
+    await read_every_owner({feeds[1].id: "Podcast channel"})
     for cache in caches:
         assert len(set(cache.get_calls)) == 3
     await db_session.execute(
@@ -310,7 +313,7 @@ async def test_source_summary_retires_membership_on_every_cache_owner(
             PodcastFeedSubscription.user_id == "membership-owner"
         )
     )
-    await read_every_owner([])
+    await read_every_owner({})
 
 
 def _boom(*_args, **_kwargs):
@@ -355,6 +358,7 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
         status="active",
         cover_url="/reading.jpg",
         capabilities_json={"reading": "native"},
+        detail_json={"author": "  Reading Author  "},
     )
     audio_item = SourceItem(
         source_db_id=audiobook_source.id,
@@ -366,6 +370,8 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
         detail_json={
             "canonical_id": "urn:uuid:summary-audio",
             "track_count": 2,
+            "author": "Book Author",
+            "narrator": "Audio Narrator",
         },
     )
     comic_item = SourceItem(
@@ -393,9 +399,12 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     )
 
     assert response.collections["reading"].count == 1
-    assert response.collections["reading"].previews[0].title == "Summary Reading"
+    reading_preview = response.collections["reading"].previews[0]
+    assert reading_preview.title == "Summary Reading"
+    assert reading_preview.subtitle == "Reading Author"
     assert response.collections["audiobook"].count == 1
     audiobook_preview = response.collections["audiobook"].previews[0]
+    assert audiobook_preview.subtitle == "Book Author"
     assert audiobook_preview.cover_url == "/audio.jpg"
     assert audiobook_preview.canonical_id == "urn:uuid:summary-audio"
     assert audiobook_preview.track_count == 2
@@ -835,7 +844,7 @@ async def test_content_source_summary_omits_legacy_remote_reading_sources(db_ses
 
     assert response.collections["reading"].count == 1
     assert response.collections["reading"].previews[0].item_id == local_item.item_id
-    assert response.collections["reading"].previews[0].subtitle == "Local EPUB Library"
+    assert response.collections["reading"].previews[0].subtitle is None
 
 
 @pytest.mark.asyncio

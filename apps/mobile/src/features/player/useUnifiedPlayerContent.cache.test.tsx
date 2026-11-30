@@ -608,6 +608,28 @@ describe("mobile player durable content and live playback", () => {
     expect(mocks.request).toHaveBeenCalledTimes(1);
     expect(mocks.playback).toHaveBeenCalledTimes(1);
   });
+  it("shows the restored transcript while live playback access is still pending", async () => {
+    await seed();
+    let release!: (value: { id: number; audio_url: string }) => void;
+    mocks.playback.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    await mount();
+
+    expect(model.segments[0].text).toBe("Listen.");
+    expect(model.loading).toBe(false);
+    expect(model.playbackUrl).toBeNull();
+    expect(model.playbackAccessPending).toBe(true);
+
+    await act(async () => release({ id: 7, audio_url: bundle.audio_url }));
+    await flush();
+    expect(model.playbackUrl).toBe(bundle.audio_url);
+    expect(model.playbackAccessPending).toBe(false);
+  });
+
   it("shows downloaded audio and subtitles before a hung stale-validation request", async () => {
     await seed();
     await vi.advanceTimersByTimeAsync(3_600_001);

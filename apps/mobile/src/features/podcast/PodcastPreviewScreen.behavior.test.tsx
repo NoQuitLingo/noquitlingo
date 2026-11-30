@@ -10,6 +10,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import PodcastPreviewScreen from "../../../app/podcast/preview";
 
 const fixture = vi.hoisted(() => ({
+  addFavorite: vi.fn(),
+  removeFavorite: vi.fn(),
+  favoriteIds: [] as number[],
   failure: null as unknown,
   focusEffects: new Set<() => void | (() => void)>(),
   hasError: false,
@@ -43,6 +46,11 @@ const previewData = {
 };
 
 vi.mock("@lumoralingo/shared", () => ({
+  useFavoriteEpisodeIds: () => ({ ids: fixture.favoriteIds }),
+  usePodcastMutations: () => ({
+    addFavorite: fixture.addFavorite,
+    removeFavorite: fixture.removeFavorite,
+  }),
   usePodcastPreview: () => ({
     data: previewData,
     isLoading: false,
@@ -55,6 +63,7 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("expo-router", async () => {
   const ReactModule = await import("react");
   return {
+    useIsFocused: () => true,
     useFocusEffect: (callback: () => void | (() => void)) => {
       const callbackRef = ReactModule.useRef(callback);
       callbackRef.current = callback;
@@ -108,9 +117,26 @@ vi.mock("../../components/podcast/PodcastDetailView", async () => {
             <Text>{filter}</Text>
           </TouchableOpacity>
         ))}
-        {props.data.episodes.map((episode: { id: number; title: string }) => (
-          <Text key={episode.id}>{episode.title}</Text>
-        ))}
+        {props.data.episodes.map((episode: { id: number; title: string }) => {
+          const saved = props.favoriteEpisodeIds?.has(episode.id);
+          return (
+            <View key={episode.id}>
+              <Text>{episode.title}</Text>
+              {props.onToggleFavorite ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    saved
+                      ? `Remove ${episode.title} from Favorites`
+                      : `Add ${episode.title} to Favorites`
+                  }
+                  disabled={props.favoriteLoading?.[episode.id]}
+                  onPress={() => props.onToggleFavorite(episode.id, !saved)}
+                />
+              ) : null}
+            </View>
+          );
+        })}
       </View>
     ),
   };
@@ -130,6 +156,7 @@ vi.mock("../../utils/podcastPlaylists", () => ({
 vi.mock("../../components/ui/nativeDialog", () => ({
   showNativeAlert: vi.fn(),
 }));
+vi.mock("../../lib/mobileHaptics", () => ({ playMobileHaptic: vi.fn() }));
 
 vi.mock("../../utils/mobileActionFailure", () => ({
   getMobileActionFailureFeedback: vi.fn(),
@@ -138,13 +165,56 @@ vi.mock("../../utils/mobileActionFailure", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  fixture.addFavorite.mockReset().mockResolvedValue(undefined);
+  fixture.removeFavorite.mockReset().mockResolvedValue(undefined);
+  fixture.favoriteIds = [];
   fixture.failure = null;
   fixture.focusEffects.clear();
   fixture.hasError = false;
   fixture.refetch.mockResolvedValue(undefined);
 });
 
-describe("mobile podcast search preview filters", () => {
+describe("mobile podcast search preview", () => {
+  it("saves and removes individual episodes without subscribing to the feed", async () => {
+    fixture.favoriteIds = [41];
+    let finishAdd!: () => void;
+    fixture.addFavorite.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishAdd = resolve;
+      }),
+    );
+    const { rerender } = render(<PodcastPreviewScreen />);
+    const add = () =>
+      screen.getByLabelText("Add Finished episode to Favorites");
+    const remove = () =>
+      screen.getByLabelText("Remove Unfinished episode from Favorites");
+
+    fireEvent.press(add());
+    expect(fixture.addFavorite).toHaveBeenCalledWith(42, {
+      title: "Finished episode",
+      feedId: 7,
+      feedTitle: "Preview feed",
+      record: { episode: previewData.episodes[1], feed: previewData.feed },
+    });
+    expect(add().props.disabled).toBe(true);
+    await act(async () => fireEvent.press(remove()));
+    expect(fixture.removeFavorite).toHaveBeenCalledWith(41, {
+      title: "Unfinished episode",
+      feedId: 7,
+      feedTitle: "Preview feed",
+    });
+
+    await act(async () => finishAdd());
+    fixture.favoriteIds = [42];
+    rerender(<PodcastPreviewScreen />);
+    expect(
+      screen.getByLabelText("Remove Finished episode from Favorites"),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("Add Unfinished episode to Favorites"),
+    ).toBeTruthy();
+  });
+
   it("changes the visible episode set for finished, unfinished, and all", () => {
     render(<PodcastPreviewScreen />);
 

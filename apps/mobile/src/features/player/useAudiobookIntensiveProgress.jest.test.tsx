@@ -266,6 +266,35 @@ it("keeps renewed grants out of playing lifetime but uses the latest grant for r
   expect(retry.remove).toHaveBeenCalledTimes(1);
 });
 
+it("stops showing Play as active when native audio fails in the idle state", async () => {
+  const view = renderHook(useJourney, { initialProps: defaults });
+  await waitFor(() =>
+    expect(view.result.current.audio.isAudioReady).toBe(true),
+  );
+  const player = mockCreate.mock.results[0].value as ReturnType<
+    typeof nativePlayer
+  >;
+  await act(async () => {
+    await view.result.current.audio.resumeAudio();
+  });
+  expect(view.result.current.audio.isAudioPlaying).toBe(true);
+
+  await act(async () => {
+    player.addListener.mock.calls[0]![1]({
+      isLoaded: false,
+      playbackState: "idle",
+      error: "UnrecognizedInputFormatException",
+    } as AudioStatus);
+  });
+
+  expect(view.result.current.audio).toMatchObject({
+    audioLoadFailed: true,
+    isAudioReady: false,
+    isAudioPlaying: false,
+    isAudioBuffering: false,
+  });
+});
+
 it("retains URL-bound replacement for external Podcast recordings", async () => {
   const view = renderHook(
     ({ playbackUrl }: { playbackUrl: string }) =>

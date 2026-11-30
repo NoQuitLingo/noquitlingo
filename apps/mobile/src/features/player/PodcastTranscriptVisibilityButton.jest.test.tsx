@@ -1,15 +1,23 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
 
 import { PodcastTranscriptVisibilityButton } from "./PodcastTranscriptVisibilityButton";
 
-jest.mock("lucide-react-native", () => ({
-  Eye: () => null,
-  EyeOff: () => null,
-}));
+jest.mock("lucide-react-native", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    Eye: () => <View testID="transcript-eye" />,
+    EyeOff: () => <View testID="transcript-eye-off" />,
+  };
+});
 
 describe("PodcastTranscriptVisibilityButton", () => {
-  it("shows the next transcript action in one compact button", () => {
+  it("shows the next transcript action in one compact icon button", () => {
     const onChange = jest.fn();
     const { rerender } = render(
       <PodcastTranscriptVisibilityButton value="mask" onChange={onChange} />,
@@ -18,9 +26,9 @@ describe("PodcastTranscriptVisibilityButton", () => {
     const showButton = screen.getByRole("button", {
       name: "Show transcript",
     });
-    expect(screen.getByText("Show")).toBeTruthy();
-    expect(screen.queryByText("Show transcript")).toBeNull();
-    expect(showButton.props.className).toContain("h-9");
+    expect(within(showButton).getByTestId("transcript-eye")).toBeVisible();
+    expect(screen.queryByText(/^Show(?: transcript)?$/)).toBeNull();
+    expect(showButton).toHaveStyle({ minHeight: 44, minWidth: 44 });
 
     fireEvent.press(showButton);
     expect(onChange).toHaveBeenLastCalledWith("show");
@@ -32,8 +40,8 @@ describe("PodcastTranscriptVisibilityButton", () => {
     const maskButton = screen.getByRole("button", {
       name: "Mask transcript",
     });
-    expect(screen.getByText("Mask")).toBeTruthy();
-    expect(screen.queryByText("Mask transcript")).toBeNull();
+    expect(within(maskButton).getByTestId("transcript-eye-off")).toBeVisible();
+    expect(screen.queryByText(/^Mask(?: transcript)?$/)).toBeNull();
 
     fireEvent.press(maskButton);
     expect(onChange).toHaveBeenLastCalledWith("mask");

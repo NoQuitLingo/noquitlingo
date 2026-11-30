@@ -138,9 +138,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Books is fixed to `builtin:reading:local` and owns search, pagination, indexing,
   Reading/Sentence Study entry, upload, and book collection organization. It does
   not expose the former Audio/Comics source selector.
-- Home may use source-summary counts/previews, but category headers route to the
-  canonical hubs and preview cards deep-link only when a stable domain item route
-  exists. Home has no `?collection=` or source-detail state.
+- Home uses source-summary counts and previews. Category headers route to the
+  canonical hubs. An EPUB cover opens the selected book's chapter list for
+  ordinary Reading. An audiobook cover starts normal playback.
 - Audiobook and Comic hubs use the shared client read cache. Their domain-specific
   projections retain audiobook author/track/subtitle metadata and comic page
   counts/availability. Both hubs may project metadata-only account-scoped local
@@ -156,9 +156,12 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   field followed by Add (where supported) and Refresh on the same 16-point
   content rail as Podcast, optional collection chips, and aligned two-column
   cover shelves. Item counts belong only in collection chips; do not add a
-  separate total/summary row or a loading placeholder for that removed label. Cold Books, Audiobooks, and Comics loads use
-  the same cover-card skeleton geometry, and switching a retained pane must not
-  replace it with a category-specific placeholder. Books and Audiobooks use the
+  separate total/summary row or a loading placeholder for that removed label. Cold Books and Audiobooks loads use
+  the same cover-card skeleton geometry. Comics uses one neutral busy indicator
+  before the first shelf result, without implying an item count. Comic cards are
+  virtualized by item identity so inserting an upload does not remount neighboring
+  covers when they move to a different row. Switching a retained pane must not
+  replace admitted content with placeholders. Books and Audiobooks use the
   same icon-plus-`Add` action. Toolbar actions match Podcast's neutral, shadow-free
   36-point controls with 14-point icons and 4-point hit slop (44-point touch
   targets). Search uses the same 36-point height, neutral fill, pill border, and
@@ -226,6 +229,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   server. The active backend may be unreachable; that must not turn successful
   local removal into a connection-error alert. Removing the active account still
   retires its runtime and protected display before routing back to sign-in.
+- Change Password keeps its account route but opens as a native,
+  content-height form sheet over Account. Size it from the scrollable form
+  rather than giving it a fill-height screen container.
 - Account preferences refresh at startup, after sign-in/account activation, and when the app returns to the foreground. The foreground refresh has one app-lifetime owner in `platform-init.ts`, independent of screen/shared-hook visibility subscriptions, and shares the account-scoped in-flight request. A failed read must be retryable on the next foreground event. Apply remote values without echoing them as user edits, and retain queued local edits over an older server snapshot.
 - Keep `packages/store/src/modules/settings` aligned with web `GlobalSettings` for `podcastSpeed` and `transcriptionRemote*` keys.
 - Keep self-hosted and Aliyun keys separate:
@@ -259,8 +265,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
     selecting adds the episode, selecting again removes it. Keep chooser rows
     flat like Favorites, with a subtle bottom divider and no card/selection
     outline. All entry points apply the returned playlist immediately so checks,
-    counts, and artwork follow confirmed membership. Saving temporarily disables
-    selection and shows a spinner only in the changed row's trailing status;
+    counts, and artwork follow confirmed membership. Clear the new playlist name
+    only after Create and Add succeeds; preserve the draft on failure. Saving
+    temporarily disables selection and shows a spinner only in the changed row's trailing status;
     never dim the rows, text, or covers for a membership update.
     The Podcast hub owns one cover projection for its chooser and playlist tab,
     so mounting/sliding to the tab reuses loaded artwork. Revalidate playlists
@@ -295,8 +302,11 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 ## Mobile Audiobook Playback and Offline Contract
 
 - Normal audiobook listening is app-lived in `AudiobookPlaybackService`.
-  Home, Library, and legacy book links select a stable chapter and enter Now
-  Playing; leaving the route must not stop the owner.
+  A Home cover opens Now Playing and resumes the saved chapter and position.
+  Books without progress start at the first playable chapter in display order.
+  Use the stable chapter ID for saved progress and the legacy track index for
+  older local-library cursors that only store an index. Chapter selection belongs
+  to the player sheet. Playback remains active when Now Playing closes.
 - `MobileAudioOwnership` arbitrates Podcast normal, audiobook normal, and
   Intensive playback with monotonic generations. Publish the replacement before
   stopping the displaced owner. A stale release cannot clear the replacement,
@@ -354,13 +364,17 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   separate headphones/title tile. Key cover readiness by item/artwork identity
   so late callbacks cannot reveal a replacement cover. Temporary RSS previews
   remain direct, short-lived capabilities. Add opens a compact bottom-sheet
-  chooser with RSS, Add file (when supported), and Cancel, leaving Library
-  visible. RSS URL entry stays compact; expand the same sheet only after a feed
+  chooser with RSS, Add file (when supported), and a Cancel icon in the header,
+  leaving Library visible. RSS URL entry stays compact; expand the same sheet only after a feed
   preview is available. This input-heavy flow uses a transparent RN Modal with
   one keyboard-avoidance owner (`KeyboardAvoidingView` padding on both platforms),
   rather than hosting RN TextInput inside Expo UI's native sheet. Use an explicit
   edge-to-edge modal so keyboard screen coordinates and the avoidance root agree;
   do not rely on Android `adjustResize` alone to lift this transparent modal.
+  Full-window modals above the Library tab (the audiobook chooser and book mode
+  chooser) use the root window bottom inset. The nearest iOS native tab inset
+  can include the bar even inside an over-full-screen modal, adding an empty
+  footer below the actions. Keep the system gesture area, not the hidden bar.
   Cap the sheet against the modal's available height so the keyboard shrinks the scroll region instead of
   pushing a fixed-height form above the viewport. Back dismisses the keyboard
   and returns to the compact chooser. Keep choices scrollable on small screens or large text, the

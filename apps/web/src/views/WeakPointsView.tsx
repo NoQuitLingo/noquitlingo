@@ -73,6 +73,8 @@ export interface WeakPointsSurfaceProps {
   onLoadMore: () => void;
 }
 
+// Legacy standalone Weak Points page; the route is registered but is not
+// linked from user-facing navigation.
 const WeakPointsView = () => {
   const PAGE_SIZE = 40;
   const navigate = useNavigate();

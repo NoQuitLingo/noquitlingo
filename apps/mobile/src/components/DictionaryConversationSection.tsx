@@ -1,4 +1,10 @@
-import React, { memo, useEffect, useRef, useState } from "react";
+import React, {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -9,13 +15,17 @@ import {
   TextInput,
   View,
   type LayoutChangeEvent,
+  type StyleProp,
+  type TextStyle,
 } from "react-native";
-import { Mic, RefreshCw, Send, Square } from "lucide-react-native";
+import Animated from "react-native-reanimated";
+import { Mic, Send, Square } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getActionFailureFeedback,
   type ContextualLookupConversationViewModel,
+  type RealtimeDictationPhase,
 } from "@lumoralingo/shared";
 import { isUsageErrorCode } from "@lumoralingo/api";
 
@@ -24,6 +34,7 @@ import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { showNativeAlert } from "./ui/nativeDialog";
 import { showNativeNotice } from "./ui/nativeNotice";
 import { StyledPressable } from "./ui/StyledPressable";
+import { ReadFailureRow } from "./ui/ReadFailureRow";
 import { useLookupDictation } from "../features/contextualLookup/useLookupDictation";
 import { rgbaToken } from "../styles/tokens";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
@@ -72,27 +83,8 @@ const styles = createThemedStyles(({ colors }) => ({
   streaming: { flexDirection: "row", alignItems: "center", gap: 8 },
   error: {
     marginTop: 8,
-    paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border.subtle,
-  },
-  errorText: { color: colors.status.errorFg, fontSize: 12 },
-  retry: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.status.errorFg,
-  },
-  retryText: {
-    color: colors.status.errorFg,
-    fontSize: 12,
-    fontWeight: "600",
   },
   notice: { color: colors.text.muted, fontSize: 12, textAlign: "center" },
   composerShell: {
@@ -151,6 +143,10 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: rgbaToken(colors.status.errorRgb, 0.1),
   },
   dictationPressed: { opacity: 0.7 },
+  dictationPreviewPress: {
+    borderColor: colors.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
+  },
   composerMeta: {
     minHeight: 16,
     marginTop: 4,
@@ -313,30 +309,32 @@ export const DictionaryConversationSection = memo(
                 ) : null}
 
                 {message.role === "assistant" && message.status === "error" ? (
-                  <View accessibilityRole="alert" style={themedStyles.error}>
-                    <Text style={themedStyles.errorText}>
-                      {isUsageErrorCode(message.error?.code)
-                        ? formatMessage(
-                            getActionFailureFeedback(message.error)
-                              .messageDescriptor,
-                          )
-                        : t("dictionary:conversation.answerFailed")}
-                    </Text>
-                    {message.error?.retryable ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t(
-                          "dictionary:conversation.retryLabel",
-                        )}
-                        onPress={() => conversation.actions.retry(message.id)}
-                        style={themedStyles.retry}
-                      >
-                        <RefreshCw size={13} color={colors.status.errorFg} />
-                        <Text style={themedStyles.retryText}>
-                          {t("dictionary:conversation.retry")}
-                        </Text>
-                      </Pressable>
-                    ) : null}
+                  <View
+                    style={message.content ? themedStyles.error : undefined}
+                  >
+                    <ReadFailureRow
+                      message={
+                        isUsageErrorCode(message.error?.code)
+                          ? formatMessage(
+                              getActionFailureFeedback(message.error)
+                                .messageDescriptor,
+                            )
+                          : t(
+                              message.content
+                                ? "dictionary:conversation.mobile.interrupted"
+                                : "dictionary:conversation.mobile.answerUnavailable",
+                            )
+                      }
+                      onRetry={
+                        message.error?.retryable &&
+                        conversation.data.status !== "streaming"
+                          ? () => conversation.actions.retry(message.id)
+                          : undefined
+                      }
+                      retryAccessibilityLabel={t(
+                        "dictionary:conversation.retryLabel",
+                      )}
+                    />
                   </View>
                 ) : null}
               </View>
@@ -344,11 +342,15 @@ export const DictionaryConversationSection = memo(
           );
         })}
         {error && messages.length === 0 ? (
-          <Text accessibilityRole="alert" style={themedStyles.errorText}>
-            {isUsageErrorCode(error.code)
-              ? formatMessage(getActionFailureFeedback(error).messageDescriptor)
-              : t("dictionary:conversation.answerFailed")}
-          </Text>
+          <ReadFailureRow
+            message={
+              isUsageErrorCode(error.code)
+                ? formatMessage(
+                    getActionFailureFeedback(error).messageDescriptor,
+                  )
+                : t("dictionary:conversation.mobile.answerUnavailable")
+            }
+          />
         ) : null}
       </View>
     );
@@ -368,9 +370,6 @@ export const DictionaryConversationComposer = memo(
     placeholder,
     enableDictation = true,
   }: ComposerProps) {
-    const { t, formatter } = useI18n();
-    const { colors } = useMobileTheme();
-    const themedStyles = useThemedStyles(styles);
     const [question, setQuestion] = useState("");
     const currentSession = useRef(sessionKey);
     currentSession.current = sessionKey;
@@ -396,10 +395,6 @@ export const DictionaryConversationComposer = memo(
     const normalized = question.trim();
     const canSend =
       conversation.data.canSubmit && Boolean(normalized) && !dictation.isActive;
-    const showComposerMeta = Boolean(
-      conversation.data.status === "streaming" ||
-      question.length >= COUNT_HINT_CHARS,
-    );
     const submit = () => {
       if (!canSend) return;
       Keyboard.dismiss();
@@ -419,109 +414,177 @@ export const DictionaryConversationComposer = memo(
     };
 
     return (
-      <View style={themedStyles.composerShell}>
+      <DictionaryConversationComposerView
+        question={question}
+        placeholder={placeholder}
+        onChange={setQuestion}
+        onSubmit={submit}
+        canSend={canSend}
+        answering={conversation.data.status === "streaming"}
+        dictation={
+          enableDictation && dictation.available
+            ? {
+                phase: dictation.phase,
+                canStart: dictation.canStart,
+                isActive: dictation.isActive,
+                onPress: () => {
+                  if (dictation.isActive) void dictation.stop();
+                  else void dictation.start();
+                },
+              }
+            : undefined
+        }
+      />
+    );
+  },
+);
+
+interface ComposerViewProps {
+  question: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  canSend: boolean;
+  answering?: boolean;
+  controlsStyle?: ComponentProps<typeof Animated.View>["style"];
+  inputStyle?: StyleProp<TextStyle>;
+  dictation?: {
+    phase: RealtimeDictationPhase;
+    canStart: boolean;
+    isActive: boolean;
+    onPress: () => void;
+    pressed?: boolean;
+  };
+}
+
+/** The real composer controls, without any recording, lookup or network effects. */
+export function DictionaryConversationComposerView({
+  question,
+  placeholder,
+  onChange,
+  onSubmit,
+  canSend,
+  answering = false,
+  controlsStyle,
+  inputStyle,
+  dictation,
+}: ComposerViewProps) {
+  const { t, formatter } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const showComposerMeta = answering || question.length >= COUNT_HINT_CHARS;
+  const controls = (
+    <>
+      <TextInput
+        accessibilityLabel={t("dictionary:conversation.askLabel")}
+        placeholder={placeholder ?? t("dictionary:conversation.askPlaceholder")}
+        placeholderTextColor={colors.text.muted}
+        multiline
+        maxLength={MAX_QUESTION_CHARS}
+        value={question}
+        onChangeText={onChange}
+        editable={!dictation?.isActive}
+        style={[themedStyles.input, inputStyle]}
+      />
+      {dictation ? (
+        <StyledPressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            dictation.phase === "listening"
+              ? t("dictionary:conversation.stopVoice")
+              : dictation.phase === "connecting"
+                ? t("dictionary:conversation.cancelVoice")
+                : dictation.phase === "finalizing"
+                  ? t("dictionary:conversation.finishingVoice")
+                  : t("dictionary:conversation.startVoice")
+          }
+          accessibilityState={{
+            disabled:
+              dictation.phase === "finalizing" ||
+              (!dictation.canStart && !dictation.isActive),
+            selected: dictation.isActive,
+          }}
+          disabled={
+            dictation.phase === "finalizing" ||
+            (!dictation.canStart && !dictation.isActive)
+          }
+          hitSlop={8}
+          onPress={dictation.onPress}
+          style={({ pressed }) => [
+            themedStyles.dictation,
+            dictation.phase === "listening" && themedStyles.dictationListening,
+            pressed && themedStyles.dictationPressed,
+            dictation.pressed && themedStyles.dictationPreviewPress,
+          ]}
+        >
+          {dictation.phase === "connecting" ||
+          dictation.phase === "finalizing" ? (
+            <ActivityIndicator size="small" color={colors.text.secondary} />
+          ) : dictation.phase === "listening" ? (
+            <Square
+              size={14}
+              fill={colors.status.errorFg}
+              color={colors.status.errorFg}
+            />
+          ) : (
+            <Mic
+              size={17}
+              color={
+                dictation.pressed ? colors.text.inverse : colors.text.secondary
+              }
+            />
+          )}
+        </StyledPressable>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("dictionary:conversation.send")}
+        accessibilityState={{ disabled: !canSend }}
+        disabled={!canSend}
+        hitSlop={8}
+        onPress={onSubmit}
+        style={[themedStyles.send, !canSend && themedStyles.sendDisabled]}
+      >
+        {answering ? (
+          <ActivityIndicator size="small" color={colors.text.inverse} />
+        ) : (
+          <Send size={17} color={colors.text.inverse} />
+        )}
+      </Pressable>
+    </>
+  );
+  return (
+    <View style={themedStyles.composerShell}>
+      {controlsStyle ? (
+        <Animated.View
+          testID="dictionary-conversation-composer"
+          style={[themedStyles.composer, controlsStyle]}
+        >
+          {controls}
+        </Animated.View>
+      ) : (
         <View
           testID="dictionary-conversation-composer"
           style={themedStyles.composer}
         >
-          <TextInput
-            accessibilityLabel={t("dictionary:conversation.askLabel")}
-            placeholder={
-              placeholder ?? t("dictionary:conversation.askPlaceholder")
-            }
-            placeholderTextColor={colors.text.muted}
-            multiline
-            maxLength={MAX_QUESTION_CHARS}
-            value={question}
-            onChangeText={setQuestion}
-            editable={!dictation.isActive}
-            style={themedStyles.input}
-          />
-          {enableDictation && dictation.available ? (
-            <StyledPressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                dictation.phase === "listening"
-                  ? t("dictionary:conversation.stopVoice")
-                  : dictation.phase === "connecting"
-                    ? t("dictionary:conversation.cancelVoice")
-                    : dictation.phase === "finalizing"
-                      ? t("dictionary:conversation.finishingVoice")
-                      : t("dictionary:conversation.startVoice")
-              }
-              accessibilityState={{
-                disabled:
-                  dictation.phase === "finalizing" ||
-                  (!dictation.canStart && !dictation.isActive),
-                selected: dictation.isActive,
-              }}
-              disabled={
-                dictation.phase === "finalizing" ||
-                (!dictation.canStart && !dictation.isActive)
-              }
-              hitSlop={8}
-              onPress={() => {
-                if (dictation.isActive) void dictation.stop();
-                else void dictation.start();
-              }}
-              style={({ pressed }) => [
-                themedStyles.dictation,
-                dictation.phase === "listening" &&
-                  themedStyles.dictationListening,
-                pressed && themedStyles.dictationPressed,
-              ]}
-            >
-              {dictation.phase === "connecting" ||
-              dictation.phase === "finalizing" ? (
-                <ActivityIndicator size="small" color={colors.text.secondary} />
-              ) : dictation.phase === "listening" ? (
-                <Square
-                  size={14}
-                  fill={colors.status.errorFg}
-                  color={colors.status.errorFg}
-                />
-              ) : (
-                <Mic size={17} color={colors.text.secondary} />
-              )}
-            </StyledPressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("dictionary:conversation.send")}
-            accessibilityState={{ disabled: !canSend }}
-            disabled={!canSend}
-            hitSlop={8}
-            onPress={submit}
-            style={[themedStyles.send, !canSend && themedStyles.sendDisabled]}
-          >
-            {conversation.data.status === "streaming" ? (
-              <ActivityIndicator size="small" color={colors.text.inverse} />
-            ) : (
-              <Send size={17} color={colors.text.inverse} />
-            )}
-          </Pressable>
+          {controls}
         </View>
-        {showComposerMeta ? (
-          <View style={themedStyles.composerMeta}>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={themedStyles.metaText}
-            >
-              {conversation.data.status === "streaming"
-                ? t("dictionary:conversation.answering")
-                : null}
+      )}
+      {showComposerMeta ? (
+        <View style={themedStyles.composerMeta}>
+          <Text accessibilityLiveRegion="polite" style={themedStyles.metaText}>
+            {answering ? t("dictionary:conversation.answering") : null}
+          </Text>
+          {question.length >= COUNT_HINT_CHARS ? (
+            <Text style={themedStyles.metaText}>
+              {t("dictionary:conversation.characterCount", {
+                formattedCount: formatter.formatNumber(question.length),
+                formattedMaximum: formatter.formatNumber(MAX_QUESTION_CHARS),
+              })}
             </Text>
-            {question.length >= COUNT_HINT_CHARS ? (
-              <Text style={themedStyles.metaText}>
-                {t("dictionary:conversation.characterCount", {
-                  formattedCount: formatter.formatNumber(question.length),
-                  formattedMaximum: formatter.formatNumber(MAX_QUESTION_CHARS),
-                })}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-    );
-  },
-);
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}

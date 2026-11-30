@@ -1,0 +1,8 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["ClipWaveformModule"],
+    "podspecPath": "ClipWaveform.podspec"
+  },
+  "android": { "modules": ["expo.modules.clipwaveform.ClipWaveformModule"] }
+}

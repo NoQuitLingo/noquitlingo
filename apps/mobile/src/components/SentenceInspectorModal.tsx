@@ -20,6 +20,7 @@ import {
   SENTENCE_INSPECTOR_STAGES,
 } from "./sentenceInspectorConfig";
 import { useMobileTheme } from "../theme/mobileThemeContext";
+import { useAiFeaturePermission } from "../features/ai-consent/useAiPermissions";
 
 type SentenceAssistanceTrigger =
   "inspector_opened" | "stage_selected" | "go_deeper";
@@ -226,6 +227,7 @@ export const SentenceInspectorModal = ({
   unclearType,
   onAssistanceRequested,
 }: SentenceInspectorModalProps) => {
+  const permission = useAiFeaturePermission("phrase", visible);
   const learningLanguage = useSettingsStore((state) => state.learningLanguage);
   const explanationLocale = useSettingsStore(
     (state) => state.explanationLocale,
@@ -241,6 +243,7 @@ export const SentenceInspectorModal = ({
   } = useSentenceExplainer(sentence, {
     type: getSentenceInspectorType(unclearType),
     workflow: "reading",
+    generationPermission: permission,
     learningLanguage,
     explanationLocale: explanationLocale ?? "en-US",
   });

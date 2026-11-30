@@ -752,7 +752,7 @@ export function useUnifiedPlayerContent({
           : coreQuery.error,
     restrictionError:
       coreData && playbackQuery.error && !playbackUrl
-        ? message("player:errors.audioUnavailableMessage")
+        ? message("player:errors.audioUnavailableTitle")
         : null,
     refreshError:
       coreData &&
@@ -800,6 +800,8 @@ export function useUnifiedPlayerContent({
     segments,
     adjustedSegments,
     playbackUrl,
+    // The transcript and the live media grant settle independently.
+    playbackAccessPending: !playbackUrl && playbackQuery.isFetching,
     playbackSessionKey: JSON.stringify([
       scope,
       epoch,

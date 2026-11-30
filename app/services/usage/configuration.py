@@ -79,7 +79,7 @@ def load_configuration_files(
             profile = profiles.get(profile_id)
             if profile is None or profile.feature != feature:
                 raise ConfigurationError(f"{feature}: invalid profile reference")
-            if profile.status not in {"approved", "local_zero"}:
+            if not profile.offerable:
                 raise ConfigurationError(
                     f"{feature}: reference/unresolved/test profile cannot be offered"
                 )

@@ -27,7 +27,7 @@ const item = {
   publication_id: "opaque-hidden",
   transcript_revision: "hidden-revision",
   language: "und",
-  segment_count: 0,
+  segment_count: 6,
   created_at: "2026-09-10T12:00:00Z",
 };
 const page = {
@@ -78,7 +78,9 @@ it("opens explicitly and selects an existing transcript without displaying priva
     "audiobook-transcript-choice-opaque-hidden",
   );
   expect(screen.getByText("Imported default")).toBeTruthy();
-  expect(screen.getByText("Segments: 0")).toBeTruthy();
+  expect(screen.getByText("Segments: 6")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
   expect(screen.queryByText("opaque-hidden")).toBeNull();
   fireEvent.press(row);
   await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
@@ -113,6 +115,8 @@ it("keeps failures separate, retries the list rather than the choice, and handle
   ).toBeTruthy();
   expect(select).toHaveBeenCalledTimes(1);
   expect(refreshed).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
   fireEvent.press(screen.getByRole("button", { name: "Close" }));
   expect(
     screen.queryByText("No transcripts are available for this chapter yet."),

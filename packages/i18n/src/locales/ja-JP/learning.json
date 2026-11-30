@@ -67,8 +67,8 @@
       "previousSentence": "前の文",
       "noSentence": "利用できる文がありません",
       "inspected": "確認済み：",
-      "clear": "理解できた",
-      "unclear": "不明"
+      "clear": "わかった",
+      "unclear": "わからなかった"
     },
     "completed": {
       "back": "戻る",
@@ -119,9 +119,8 @@
       "wordNotAddedTitle": "単語を追加できませんでした",
       "wordNotAddedMessage": "単語を復習に追加できませんでした。もう一度お試しください。",
       "responseNotSavedTitle": "回答を保存できませんでした",
-      "responseNotSavedMessage": "回答を保存できませんでした。この画面で、もう一度お試しください。",
-      "invalidHelpResponse": "文のヘルプから無効な応答が返されました。もう一度お試しください。",
-      "helpUnavailable": "文のヘルプを読み込めませんでした。接続を確認して、もう一度お試しください。",
+      "responseNotSavedMessage": "保存できません。もう一度お試しください。",
+      "helpUnavailable": "文のヘルプを利用できません",
       "refreshFailed": "学習情報を更新できませんでした。引き続き学習できます。もう一度お試しください。"
     }
   },
@@ -190,11 +189,11 @@
       "voicePractice": "音声練習",
       "openVoiceLab": "音声ラボを開く",
       "voiceLab": "音声ラボ",
-      "export": "学習傾向をエクスポート"
+      "export": "学習時間をエクスポート"
     },
     "errors": {
       "sectionUnavailable": "現在は表示できません。",
-      "detailsTitle": "一部の傾向を利用できません",
+      "detailsTitle": "統計の詳細を読み込めませんでした",
       "detailsMessage": "詳しい学習時間の傾向を読み込めませんでした。概要は引き続き確認できます。",
       "unavailableTitle": "学習インサイトを利用できません",
       "unavailableMessage": "学習インサイトを読み込めませんでした。接続を確認して、もう一度お試しください。",
@@ -202,13 +201,11 @@
       "savedCoverage": "最終同期：{{date}}。保存済みの履歴とこの端末での活動を表示しています。この期間のデータは一部不足している可能性があります。"
     },
     "export": {
-      "dialogTitle": "学習傾向をエクスポート",
-      "readyTitle": "エクスポートの準備ができました",
-      "readyMessage": "学習傾向を共有シートに用意しました。",
+      "dialogTitle": "学習時間をエクスポート",
       "unavailableTitle": "共有を利用できません",
       "unavailableMessage": "CSVはこの端末に一時保存されましたが、共有機能は利用できません。",
-      "failedTitle": "エクスポートを完了できませんでした",
-      "failedMessage": "学習傾向をエクスポートできませんでした。もう一度お試しください。"
+      "failedTitle": "学習時間をエクスポートできませんでした",
+      "failedMessage": "もう一度お試しください。"
     },
     "kpis": {
       "totalTime": "合計時間",
@@ -217,8 +214,8 @@
       "activeDays": "学習日数"
     },
     "sections": {
-      "trends": "学習傾向",
-      "activity": "学習アクティビティ",
+      "trends": "学習時間の推移",
+      "activity": "学習カレンダー",
       "podcastRanking": "ポッドキャスト視聴ランキング"
     },
     "loading": {
@@ -233,11 +230,12 @@
       "youtube": "YouTube",
       "voice": "音声",
       "review": "復習",
-      "podcastNormal": "通常ポッドキャスト",
-      "podcastIntensive": "集中ポッドキャスト"
+      "podcastNormal": "ポッドキャスト再生",
+      "podcastIntensive": "ポッドキャスト集中リスニング",
+      "podcastIntensiveShort": "ポッドキャスト集中"
     },
     "chart": {
-      "noData": ">> データがありません",
+      "noData": "学習時間の詳細データがありません",
       "totalLabel": "合計",
       "total": "合計 {{duration}}",
       "viewDetails": "{{period}}の学習詳細を表示",
@@ -245,7 +243,7 @@
       "hideSeries": "{{series}}を非表示"
     },
     "heatmap": {
-      "comparedActiveDays": "学習した日との比較",
+      "comparedActiveDays": "色は、ほかの学習日と比べたその日の学習時間を表します。",
       "less": "少ない",
       "more": "多い",
       "intensity": "学習アクティビティの強度",
@@ -255,7 +253,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> ポッドキャストの視聴データがありません",
+      "noData": "ポッドキャストのリスニングデータがありません",
       "topChannels": "上位チャンネル",
       "total": "合計{{duration}}",
       "percentOfTotal": "合計の{{percent}}",
@@ -291,8 +289,8 @@
       "sentenceMinutes": "文（分）",
       "voiceMinutes": "音声（分）",
       "reviewMinutes": "復習（分）",
-      "podcastNormalMinutes": "通常ポッドキャスト（分）",
-      "podcastIntensiveMinutes": "集中ポッドキャスト（分）"
+      "podcastNormalMinutes": "ポッドキャスト再生（分）",
+      "podcastIntensiveMinutes": "ポッドキャスト集中リスニング（分）"
     },
     "empty": {
       "title": "学習記録はまだありません",
@@ -428,7 +426,7 @@
   },
   "reviewWorkspace": {
     "unresolvedTitle": "過去の学習記録",
-    "unresolvedMessage": "この過去の学習記録は保持されていますが、元の文脈を正規のソース内で特定できないため、復習できません。",
+    "unresolvedMessage": "保存した記録は閲覧できます。復習するには元の文章や音声が必要です。",
     "complete": "完了",
     "reading": "リーディング",
     "podcast": "ポッドキャスト",
@@ -459,7 +457,7 @@
     "openSource": "出典を開く",
     "prepareBatch": "次の項目を準備",
     "scopeConflict": "この復習は別のセッションで進行中です。再試行して復元してください。",
-    "scopeConflictSaved": "この端末に回答を保存している間に復習が変更されました。回答は保持されています。一覧に戻って他の項目を復習してください。",
+    "scopeConflictSaved": "この復習は続けられません。保存した解答はこの端末に残っています。一覧に戻って別の項目を選んでください。",
     "selectionUnavailable": "この復習項目は利用できなくなりました。一覧に戻って別の項目を選んでください。",
     "reviewScope": "選択範囲を復習",
     "chapters": "章",
@@ -476,8 +474,14 @@
     "loadingShort": "キューを読み込み中",
     "unavailableTitle": "復習を利用できません",
     "unavailableMessage": "復習を読み込めませんでした。もう一度お試しください。",
+    "unavailableNotice": "復習内容を読み込めませんでした",
     "mobileUnavailableTitle": "復習を利用できません",
     "mobileUnavailableMessage": "復習キューを読み込めませんでした。もう一度お試しください。",
+    "listLoadFailed": "復習項目を読み込めませんでした。",
+    "moreLoadFailed": "追加の復習項目を読み込めませんでした。",
+    "accessRestricted": "このアカウントではこれらの復習項目にアクセスできません。",
+    "reloadList": "復習項目を再読み込み",
+    "loadMoreAfterFailure": "復習項目をさらに読み込む",
     "retry": "もう一度試す",
     "coverA11y": "最初の復習項目のカバー",
     "mockCover": "復習用の仮カバー",
@@ -542,6 +546,8 @@
       "retrySync": "Clip の同期を再試行",
       "pendingSync_one": "同期待ち {{formattedCount}}件",
       "pendingSync_other": "同期待ち {{formattedCount}}件",
+      "uploadPending": "Clipのアップロード待ち",
+      "uploading": "Clipの音声をアップロード中…",
       "needSync_one": "同期が必要 {{formattedCount}}件",
       "needSync_other": "同期が必要 {{formattedCount}}件"
     }
@@ -591,7 +597,9 @@
       "message": "弱点を読み込めませんでした。もう一度お試しください。",
       "moreTitle": "追加の弱点を利用できません",
       "moreMessage": "追加の弱点を読み込めませんでした。もう一度お試しください。",
-      "mobileMessage": "弱点を読み込めませんでした。"
+      "moreNotice": "追加の弱点を読み込めません",
+      "mobileMessage": "弱点を読み込めませんでした。",
+      "refreshNotice": "弱点を更新できませんでした"
     },
     "item": {
       "inReviewQueue": "復習キュー内",

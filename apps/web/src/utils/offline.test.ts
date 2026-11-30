@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authService } from "@lumoralingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 
 const { authFetchMock, resolveApiUrlMock } = vi.hoisted(() => ({
   authFetchMock: vi.fn(),
   resolveApiUrlMock: vi.fn((path: string) => `https://api.example.test${path}`),
+}));
+
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  ensurePodcastAudioRelayAllowed: vi.fn(),
 }));
 
 vi.mock("../api/auth", () => ({
@@ -118,6 +123,7 @@ describe("downloadEpisodeForOffline", () => {
   });
 
   it("stores completed audio by runtime scope and episode ID without the signed URL", async () => {
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     authFetchMock
       .mockResolvedValueOnce(
         new Response(null, { headers: { "content-type": "audio/mpeg" } }),
@@ -144,6 +150,7 @@ describe("downloadEpisodeForOffline", () => {
     expect(getPodcastEpisodeOfflineKey(42)).not.toBe(firstKey);
   });
   it("does not publish a late body into the next account or a restored A runtime", async () => {
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     let finish!: (blob: Blob) => void;
     const body = vi.fn(
       () =>
@@ -182,6 +189,9 @@ describe("downloadEpisodeForOffline", () => {
   afterEach(() => authService.setSessionScope(null));
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(ensurePodcastAudioRelayAllowed)
+      .mockReset()
+      .mockResolvedValue(false);
     authService.setSessionScope("offline-account-a");
     localStorageStore.clear();
     vi.stubGlobal("localStorage", localStorageMock);
@@ -198,6 +208,7 @@ describe("downloadEpisodeForOffline", () => {
   it.each([false, true])(
     "rejects HTTP before starting any transfer (proxy: %s)",
     async (proxyEnabled) => {
+      vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(proxyEnabled);
       vi.stubGlobal("fetch", vi.fn());
       await expect(
         downloadEpisodeForOffline(
@@ -215,6 +226,7 @@ describe("downloadEpisodeForOffline", () => {
   );
 
   it("preserves a policy reason on a bodyless proxy HEAD response without falling back", async () => {
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     vi.stubGlobal("fetch", vi.fn());
     authFetchMock.mockResolvedValueOnce(
       new Response(null, {
@@ -238,6 +250,7 @@ describe("downloadEpisodeForOffline", () => {
   });
 
   it("routes backend proxy web downloads through the active backend with authFetch", async () => {
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     authFetchMock.mockImplementation(async (_url, init?: RequestInit) => {
       if (init?.method === "HEAD") {
         return new Response(null, {
@@ -291,6 +304,7 @@ describe("downloadEpisodeForOffline", () => {
   });
 
   it("uses authFetch for backend proxy stream downloads without content length", async () => {
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     authFetchMock
       .mockResolvedValueOnce(
         new Response(null, {

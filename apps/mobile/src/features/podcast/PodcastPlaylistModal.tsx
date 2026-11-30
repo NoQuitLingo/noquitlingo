@@ -36,7 +36,8 @@ interface PodcastPlaylistModalProps {
   feedbackMessage?: MessageDescriptor | string | null;
   feedbackTone?: "success" | "error" | "info";
   onClose: () => void;
-  onCreatePlaylist: (name: string) => void;
+  /** Return true only after creation (and episode addition, if requested) succeeds. */
+  onCreatePlaylist: (name: string) => Promise<boolean>;
   onSelectPlaylist: (playlistId: string, shouldInclude: boolean) => void;
 }
 
@@ -67,16 +68,22 @@ function PodcastPlaylistModalContent({
   const {
     STYLE_TINT_DANGER,
     STYLE_TINT_PRIMARY,
-    STYLE_BORDER_DEFAULT,
     STYLE_PODCAST_EPISODE_LIST_ROW,
   } = usePodcastStyles();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const { height } = useWindowDimensions();
   const motion = useModalSheetMotion(visible, onClose, height);
+  const hasEpisode =
+    typeof episodeId === "number" &&
+    Number.isSafeInteger(episodeId) &&
+    episodeId > 0;
+  const showPlaylistChoices = hasEpisode && playlists.length > 0;
   const loadedCoverImageUrls = usePodcastPlaylistCovers(
     playlists,
-    visible && providedCoverImageUrls === undefined ? "online" : "disabled",
+    visible && showPlaylistChoices && providedCoverImageUrls === undefined
+      ? "online"
+      : "disabled",
   );
   const coverImageUrls = providedCoverImageUrls ?? loadedCoverImageUrls;
   const { formatter, formatMessage, t } = useI18n();
@@ -85,13 +92,48 @@ function PodcastPlaylistModalContent({
     null,
   );
   const showPending = useDelayedPending(visible && isSaving);
-  const hasPlaylists = playlists.length > 0;
-  const shouldShowFeedback = Boolean(
-    feedbackMessage && feedbackTone !== "success",
-  );
   const displayFeedback = isMessageDescriptor(feedbackMessage)
     ? formatMessage(feedbackMessage)
     : feedbackMessage;
+  const feedback =
+    displayFeedback && feedbackTone !== "success" ? (
+      <View
+        className="mb-3 flex-row items-center gap-2 rounded-xl border px-3 py-2"
+        style={
+          feedbackTone === "error" ? STYLE_TINT_DANGER : STYLE_TINT_PRIMARY
+        }
+      >
+        {feedbackTone === "error" ? (
+          <X size={15} color={colors.status.error} />
+        ) : (
+          <ListMusic size={15} color={colors.status.info} />
+        )}
+        <Text className="text-text-primary flex-1 text-sm font-semibold">
+          {displayFeedback}
+        </Text>
+      </View>
+    ) : null;
+  const createAndAddLabel = hasEpisode
+    ? t("podcast:playlists.createAndAdd")
+    : undefined;
+  const createForm = (
+    <PodcastPlaylistCreateForm
+      name={name}
+      onNameChange={setName}
+      onSubmit={async (submittedName) => {
+        if (await onCreatePlaylist(submittedName)) {
+          setName((draft) => (draft === name ? "" : draft));
+        }
+      }}
+      isSaving={isSaving}
+      submitLabel={createAndAddLabel}
+      savingLabel={
+        hasEpisode && showPending && !pendingPlaylistId
+          ? t("podcast:playlists.adding")
+          : createAndAddLabel
+      }
+    />
+  );
 
   useEffect(() => {
     if (!visible) {
@@ -106,17 +148,23 @@ function PodcastPlaylistModalContent({
   return (
     <PodcastSheetFrame
       motion={motion}
-      height={playlists.length > 3 ? "90%" : "65%"}
+      height={
+        showPlaylistChoices ? (playlists.length > 3 ? "90%" : "65%") : undefined
+      }
       testIDPrefix="playlist-modal"
       dragHeader={
         <View className="flex-row items-start justify-between gap-3 p-4">
           <View className="flex-1">
             <Text className="text-text-primary text-lg font-bold">
-              {hasPlaylists
-                ? t("podcast:playlists.addTitle")
-                : t("podcast:playlists.firstTitle")}
+              {t(
+                showPlaylistChoices
+                  ? "podcast:playlists.addTitle"
+                  : hasEpisode
+                    ? "podcast:playlists.firstTitle"
+                    : "podcast:playlists.createTitle",
+              )}
             </Text>
-            {!hasPlaylists ? (
+            {hasEpisode && !showPlaylistChoices ? (
               <Text className="mt-1 text-text-muted text-sm leading-5">
                 {t("podcast:playlists.firstDescription")}
               </Text>
@@ -133,26 +181,9 @@ function PodcastPlaylistModalContent({
         </View>
       }
     >
-      <View className="flex-1 bg-surface-card px-4 pb-4">
-        {shouldShowFeedback ? (
-          <View
-            className="mb-3 flex-row items-center gap-2 rounded-xl border px-3 py-2"
-            style={
-              feedbackTone === "error" ? STYLE_TINT_DANGER : STYLE_TINT_PRIMARY
-            }
-          >
-            {feedbackTone === "error" ? (
-              <X size={15} color={colors.status.error} />
-            ) : (
-              <ListMusic size={15} color={colors.status.info} />
-            )}
-            <Text className="text-text-primary flex-1 text-sm font-semibold">
-              {displayFeedback}
-            </Text>
-          </View>
-        ) : null}
-
-        {hasPlaylists ? (
+      {showPlaylistChoices ? (
+        <View className="flex-1 px-4 pb-4">
+          {feedback}
           <ScrollView
             className="mb-4 flex-1"
             contentContainerStyle={themedStyles.listContent}
@@ -160,9 +191,9 @@ function PodcastPlaylistModalContent({
             showsVerticalScrollIndicator={false}
           >
             {playlists.map((playlist) => {
-              const alreadyAdded =
-                episodeId != null &&
-                playlist.items.some((item) => item.episodeId === episodeId);
+              const alreadyAdded = playlist.items.some(
+                (item) => item.episodeId === episodeId,
+              );
               const isPending = isSaving && pendingPlaylistId === playlist.id;
 
               return (
@@ -235,47 +266,30 @@ function PodcastPlaylistModalContent({
               );
             })}
           </ScrollView>
-        ) : (
-          <View
-            testID="playlist-empty-state"
-            className="mb-4 items-center rounded-2xl border bg-surface-canvas px-4 py-5"
-            style={STYLE_BORDER_DEFAULT}
-          >
-            <ListMusic size={34} color={colors.text.muted} />
-            <Text className="mt-3 text-text-primary text-sm font-bold">
-              {t("podcast:playlists.startWithEpisode")}
-            </Text>
-            <Text className="mt-1 text-center text-text-muted text-xs leading-5">
-              {t("podcast:playlists.startWithEpisodeDescription")}
-            </Text>
-          </View>
-        )}
-
-        <View className="gap-2">
-          {hasPlaylists ? (
+          <View className="gap-2">
             <Text className="text-text-muted text-xs font-bold uppercase tracking-widest">
               {t("podcast:playlists.newPlaylist")}
             </Text>
-          ) : null}
-          <PodcastPlaylistCreateForm
-            name={name}
-            onNameChange={setName}
-            onSubmit={onCreatePlaylist}
-            isSaving={isSaving}
-            submitLabel={t("podcast:playlists.createAndAdd")}
-            savingLabel={t(
-              showPending && !pendingPlaylistId
-                ? "podcast:playlists.adding"
-                : "podcast:playlists.createAndAdd",
-            )}
-          />
+            {createForm}
+          </View>
         </View>
-      </View>
+      ) : (
+        <ScrollView
+          style={themedStyles.createBody}
+          contentContainerStyle={themedStyles.createBodyContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {feedback}
+          {createForm}
+        </ScrollView>
+      )}
     </PodcastSheetFrame>
   );
 }
 
 const styles = createThemedStyles(({ colors }) => ({
+  createBody: { flexGrow: 0, flexShrink: 1 },
+  createBodyContent: { paddingHorizontal: 16, paddingBottom: 16 },
   option: {
     alignItems: "center",
     flexDirection: "row",

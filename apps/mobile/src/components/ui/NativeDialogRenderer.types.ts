@@ -1,4 +1,4 @@
-import type { NativeDialogRequest } from "./nativeDialog";
+import type { NativeDialogRequest, NativeDialogResult } from "./nativeDialog";
 
 export type PresentedNativeDialogRequest = Omit<
   NativeDialogRequest,
@@ -8,11 +8,13 @@ export type PresentedNativeDialogRequest = Omit<
   | "title"
   | "iosDetails"
   | "scrollableDetails"
+  | "input"
 > & {
   title: string;
   message?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  input?: { label: string; maxLength: number };
   scrollableDetails?: { actionLabel: string; title: string; content: string };
   iosDetails?: NonNullable<NativeDialogRequest["iosDetails"]> & {
     closeLabel: string;
@@ -22,5 +24,5 @@ export type PresentedNativeDialogRequest = Omit<
 export interface NativeDialogRendererProps {
   request: PresentedNativeDialogRequest;
   visible: boolean;
-  onResolve: (confirmed: boolean) => void;
+  onResolve: (result: NativeDialogResult) => void;
 }

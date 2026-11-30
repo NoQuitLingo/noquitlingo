@@ -48,9 +48,8 @@ describe("Dictionary Conversation story lifecycle", () => {
     expect(
       screen.getByText(/A guess may have little evidence behind it/),
     ).toBeTruthy();
-    expect(
-      screen.getByText("The follow-up answer failed. Try again."),
-    ).toBeTruthy();
+    expect(screen.getByText("Answer interrupted.")).toBeTruthy();
+    expect(screen.queryByText(/^retry$/i)).toBeNull();
 
     await user.press(
       screen.getByRole("button", { name: "Retry follow-up answer" }),

@@ -1,6 +1,8 @@
 import { TokenStorage, localStorageAdapter } from "./storage";
 import { createUsageIdempotencyKey } from "./usageErrors";
 import type { components } from "./schema";
+import type { ProviderSession, SocialProvider } from "./socialLogin";
+export type UserRegistration = components["schemas"]["UserRegister"];
 export type RegistrationStatus =
   components["schemas"]["RegistrationStatusResponse"];
 export type EmailVerificationStatus =
@@ -57,6 +59,7 @@ export interface UserProfile {
   /** Optional for older backends/cached profiles; display only, never AI authority. */
   is_verified?: boolean;
   email_verification_required?: boolean;
+  passwordless_provider?: SocialProvider | null;
   created_at: string;
 }
 const ACCESS_TOKEN_KEY = "access_token";
@@ -275,6 +278,7 @@ export class AuthService {
   private reauthenticationListeners = new Set<() => void>();
   private accessTokenProjectionRevision = 0;
   private accessTokenWrites = 0;
+  private providerTokenWrite: Promise<void> | null = null;
   private retainedWrites: Promise<void> = Promise.resolve();
   private revokedLocalScopes = new Set<string>();
   private verifiedAccountResolver: VerifiedAccountResolver | null = null;
@@ -308,7 +312,7 @@ export class AuthService {
 
   /** The receipt, unlike login authority, remains usable after server revocation. */
   async deleteAccount(
-    currentPassword: string,
+    currentPassword: string | null,
     expectedScope = this.sessionScope,
     confirmationCurrent = () => true,
   ): Promise<AccountDeletionResult> {
@@ -335,10 +339,12 @@ export class AuthService {
     const user = await this.getCurrentUser();
     const reconciled = this.completedDeletions.get(scope);
     if (reconciled) return reconciled;
-    if (!guard() || !user) throw new AuthRuntimeChangedError();
+    if (!guard() || !user || !confirmationCurrent())
+      throw new AuthRuntimeChangedError();
     scope = this.sessionScope!;
     const token = await this.getAccessToken();
-    if (!guard() || !token) throw new AuthRuntimeChangedError();
+    if (!guard() || !token || !confirmationCurrent())
+      throw new AuthRuntimeChangedError();
     const requestId = pending
       ? JSON.parse(pending).request_id
       : this.createDeletionRequestId();
@@ -346,7 +352,7 @@ export class AuthService {
       deletionKey(scope),
       JSON.stringify({ request_id: requestId }),
     );
-    if (!guard()) throw new AuthRuntimeChangedError();
+    if (!guard() || !confirmationCurrent()) throw new AuthRuntimeChangedError();
     const result = await runWithRequestDeadline(async (signal) => {
       const response = await this.requestFetch(
         this.getFullUrl(`${API_BASE}/account-deletion`),
@@ -840,59 +846,90 @@ export class AuthService {
     return `${this.baseUrl}${path}`;
   }
 
-  /**
-   * Check if registration is allowed on this server
-   */
-  async checkRegistrationStatus(): Promise<RegistrationStatus> {
+  private publicSignupFetch(
+    path: "registration-status" | "register" | "security-retry",
+    options: RequestInit,
+    origin?: string,
+  ): Promise<Response> {
+    const pathname = `${API_BASE}/${path}`;
+    if (origin === undefined)
+      return this.requestFetch(this.getFullUrl(pathname), options);
+    const url = new URL(origin);
+    if (url.origin !== origin || !["https:", "http:"].includes(url.protocol))
+      throw new Error("Invalid registration server.");
+    // The selected sign-in server can differ from the active saved account.
+    return fetch(`${origin}${pathname}`, {
+      ...options,
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
+    });
+  }
+
+  async checkRegistrationStatus({
+    origin,
+    signal: parentSignal,
+  }: {
+    origin?: string;
+    signal?: AbortSignal;
+  } = {}): Promise<RegistrationStatus> {
     const generation = this.runtimeGeneration;
-    return runWithRequestDeadline(async (signal) => {
-      const response = await this.requestFetch(
-        this.getFullUrl(`${API_BASE}/registration-status`),
-        { signal },
-      );
-      if (!response.ok) {
-        throw await apiErrorFromResponse(
-          response,
-          "Registration status unavailable.",
+    return runWithRequestDeadline(
+      async (signal) => {
+        const response = await this.publicSignupFetch(
+          "registration-status",
+          { signal },
+          origin,
         );
-      }
-      const data: unknown = await response.json();
-      this.assertRuntime(generation);
-      throwIfRequestAborted(signal);
-      if (
-        !isRecord(data) ||
-        typeof data.registration_allowed !== "boolean" ||
-        (data.turnstile_required !== undefined &&
-          typeof data.turnstile_required !== "boolean")
-      ) {
-        throw new Error("Invalid registration status response.");
-      }
-      return {
-        registration_allowed: data.registration_allowed,
-        message: typeof data.message === "string" ? data.message : "",
-        turnstile_required: data.turnstile_required === true,
-        email_verification_required: data.email_verification_required === true,
-        retry_after_seconds:
-          typeof data.retry_after_seconds === "number" &&
-          Number.isFinite(data.retry_after_seconds)
-            ? Math.max(0, data.retry_after_seconds)
-            : 0,
-        turnstile_site_key:
-          typeof data.turnstile_site_key === "string"
-            ? data.turnstile_site_key
-            : null,
-        challenge_page_url:
-          typeof data.challenge_page_url === "string"
-            ? data.challenge_page_url
-            : null,
-      };
-    }, 15_000);
+        if (!response.ok) {
+          throw await apiErrorFromResponse(
+            response,
+            "Registration status unavailable.",
+          );
+        }
+        const data: unknown = await response.json();
+        if (origin === undefined) this.assertRuntime(generation);
+        throwIfRequestAborted(signal);
+        if (
+          !isRecord(data) ||
+          typeof data.registration_allowed !== "boolean" ||
+          (data.turnstile_required !== undefined &&
+            typeof data.turnstile_required !== "boolean")
+        ) {
+          throw new Error("Invalid registration status response.");
+        }
+        return {
+          registration_allowed: data.registration_allowed,
+          invite_signup_available: data.invite_signup_available === true,
+          message: typeof data.message === "string" ? data.message : "",
+          turnstile_required: data.turnstile_required === true,
+          email_verification_required:
+            data.email_verification_required === true,
+          retry_after_seconds:
+            typeof data.retry_after_seconds === "number" &&
+            Number.isFinite(data.retry_after_seconds)
+              ? Math.max(0, data.retry_after_seconds)
+              : 0,
+          turnstile_site_key:
+            typeof data.turnstile_site_key === "string"
+              ? data.turnstile_site_key
+              : null,
+          challenge_page_url:
+            typeof data.challenge_page_url === "string"
+              ? data.challenge_page_url
+              : null,
+        };
+      },
+      15_000,
+      parentSignal,
+    );
   }
 
   /**
    * Get stored access token
    */
   async getAccessToken(): Promise<string | null> {
+    if (this.providerTokenWrite) await this.providerTokenWrite;
     return await this.storage.getItem(ACCESS_TOKEN_KEY);
   }
 
@@ -927,6 +964,7 @@ export class AuthService {
   }
 
   async getRefreshToken(): Promise<string | null> {
+    if (this.providerTokenWrite) await this.providerTokenWrite;
     const token = await this.storage.getItem(REFRESH_TOKEN_KEY);
     if (!token) {
       return null;
@@ -1013,46 +1051,28 @@ export class AuthService {
   /**
    * Register a new user
    */
-  async register(
-    email: string,
-    password: string,
-    username: string | null = null,
-    turnstileToken: string | null = null,
-  ) {
+  async register(payload: UserRegistration, origin?: string) {
     return runWithRequestDeadline(
-      (signal) =>
-        this.registerInternal(
-          email,
-          password,
-          username,
-          turnstileToken,
-          signal,
-        ),
+      (signal) => this.registerInternal(payload, signal, origin),
       30_000,
     );
   }
 
   private async registerInternal(
-    email: string,
-    password: string,
-    username: string | null,
-    turnstileToken: string | null,
+    payload: UserRegistration,
     signal: AbortSignal,
+    origin?: string,
   ) {
     const generation = this.runtimeGeneration;
-    const response = await this.requestFetch(
-      this.getFullUrl(`${API_BASE}/register`),
+    const response = await this.publicSignupFetch(
+      "register",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          password,
-          username,
-          turnstile_token: turnstileToken,
-        }),
+        body: JSON.stringify(payload),
         signal,
       },
+      origin,
     );
 
     if (!response.ok) {
@@ -1093,22 +1113,26 @@ export class AuthService {
     );
   }
 
-  getSecurityRetry(signal?: AbortSignal) {
-    return this.securityRetry(false, signal);
+  getSecurityRetry(signal?: AbortSignal, origin?: string) {
+    return this.securityRetry(false, signal, origin);
   }
 
-  reportSecurityFailure(signal?: AbortSignal) {
-    return this.securityRetry(true, signal);
+  reportSecurityFailure(signal?: AbortSignal, origin?: string) {
+    return this.securityRetry(true, signal, origin);
   }
 
-  private securityRetry(failed: boolean, signal?: AbortSignal) {
+  private securityRetry(
+    failed: boolean,
+    signal?: AbortSignal,
+    origin?: string,
+  ) {
     const generation = this.runtimeGeneration;
     // This is public bootstrap, not an authenticated learning request. In
     // particular, native signup must work before a bearer exists.
     return runWithRequestDeadline(
       async (ownedSignal) => {
-        const response = await this.requestFetch(
-          this.getFullUrl(`${API_BASE}/security-retry`),
+        const response = await this.publicSignupFetch(
+          "security-retry",
           {
             method: failed ? "POST" : "GET",
             credentials: "omit",
@@ -1120,6 +1144,7 @@ export class AuthService {
                 }
               : {}),
           },
+          origin,
         );
         if (!response.ok)
           throw await apiErrorFromResponse(
@@ -1165,6 +1190,32 @@ export class AuthService {
       (signal) => this.loginInternal(email, password, signal),
       15_000,
     );
+  }
+
+  /** Bind a provider exchange only to its explicitly selected backend. */
+  async loginWithProvider(session: ProviderSession) {
+    if (
+      !this.sessionScope ||
+      this.tokenRefreshOwner !== "client" ||
+      this.baseUrl !== session.origin ||
+      tokenSubject(session.access_token) !== String(session.user_id) ||
+      tokenSubject(session.refresh_token) !== String(session.user_id)
+    )
+      throw new AuthRuntimeChangedError();
+    this.invalidateCredentials();
+    // Scope activation can kick off a concurrent /me. Do not expose an access
+    // token before its expiry and refresh token are committed to that scope.
+    const write = this.setAccessToken(
+      session.access_token,
+      session.expires_in,
+      session.refresh_token,
+    );
+    this.providerTokenWrite = write;
+    try {
+      await write;
+    } finally {
+      if (this.providerTokenWrite === write) this.providerTokenWrite = null;
+    }
   }
 
   /** Renew this owner's credentials without retiring retained local work. */

@@ -1,4 +1,5 @@
 import {
+  authService,
   bindPodcastRecordIngestion,
   podcastApi,
   subscribeApiMutations,
@@ -33,14 +34,18 @@ import {
   newestFirst,
 } from "../records";
 import { defineFeatureData } from "../registry";
-import type { LocalDataRuntime } from "../runtime";
+import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import { snapshotLocalResource } from "../snapshot";
 import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
+import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
+import { reportSharedActionFailure } from "../../utils/actionFailureFeedback";
 import {
   BACKGROUND_PREPARATION_REFRESH_MS,
   preparationRevision,
   prepareResource,
 } from "../preparation";
+
+import { registerIosPodcastPositionReplay } from "./iosPodcastPosition";
 
 export const podcastData = defineFeatureData({
   id: "podcast",
@@ -90,6 +95,11 @@ export const podcastData = defineFeatureData({
   ],
   commands: [
     { id: "progress", owner: "podcast-progress", mode: "delegated" },
+    {
+      id: "podcast.ios-position",
+      owner: "ios-podcast-position",
+      mode: "local",
+    },
     { id: "downloads", owner: "audio-downloads", mode: "delegated" },
   ],
 });
@@ -168,10 +178,135 @@ async function mergeEpisodes(
   });
 }
 
+function subscriptionFence(checkpoint: { snapshot: string | null } | null) {
+  return { id: subscriptionCheckpoint, snapshot: checkpoint?.snapshot ?? null };
+}
+
+async function removeSubscription(context: LocalReadContext, feedId: string) {
+  // The DELETE acknowledgement edits membership only. Retain the feed,
+  // episodes and listening progress for detail reads and future subscriptions.
+  for (;;) {
+    const previous = await context.checkpoint(subscriptionCheckpoint);
+    const ids = (previous?.cursor as { ids: string[] } | undefined)?.ids ?? [];
+    try {
+      await context.commit({
+        origin: "remote",
+        ifCheckpoint: subscriptionFence(previous),
+        checkpoint: {
+          id: subscriptionCheckpoint,
+          recipe: 1,
+          coverage: previous?.coverage ?? "partial",
+          snapshot: newReadingProgressWriteId(),
+          cursor: { ids: ids.filter((id) => id !== feedId) },
+          synchronizedAt: previous?.synchronizedAt ?? 0,
+        },
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof LocalDataError) || error.code !== "conflict")
+        throw error;
+    }
+  }
+}
+
+export async function unsubscribePodcastFeed<T>(
+  feedId: number,
+  removeRemote: (feedId: number) => Promise<T>,
+  request: NavigationRequest,
+): Promise<T> {
+  const scope = authService.getSessionScope();
+  if (!scope) return removeRemote(feedId);
+  const originalRuntime = getLocalDataRuntime();
+  const originalAdmission = originalRuntime?.getAdmission();
+  const sameAccount = authService.captureLocalAdmissionGuard();
+  const path = `/api/podcast/feed/${feedId}`;
+  let accepted = false;
+  const unsubscribe = subscribeApiMutations((event) => {
+    if (
+      event.scope === scope &&
+      event.method === "DELETE" &&
+      event.path === path &&
+      sameAccount()
+    )
+      accepted = true;
+  });
+  try {
+    const result = await removeRemote(feedId);
+    accepted = true;
+    return result;
+  } finally {
+    unsubscribe();
+    const runtime = getLocalDataRuntime();
+    // The authenticated transport publishes the acknowledgment before decoding
+    // the DELETE body. Local activation may still be settling at that point.
+    if (
+      accepted &&
+      sameAccount() &&
+      runtime &&
+      (!originalRuntime || originalRuntime === runtime)
+    ) {
+      await commitSubscriptionRemoval(
+        runtime,
+        scope,
+        feedId,
+        request,
+        (epoch) =>
+          sameAccount() &&
+          getLocalDataRuntime() === runtime &&
+          runtime.getAdmission()?.epoch === epoch &&
+          (originalAdmission?.scope !== scope ||
+            originalAdmission.epoch === epoch),
+      );
+    }
+  }
+}
+
+async function commitSubscriptionRemoval(
+  runtime: LocalDataRuntime,
+  scope: string,
+  feedId: number,
+  request: NavigationRequest,
+  isCurrent: (epoch: number) => boolean,
+) {
+  let epoch: number | undefined;
+  try {
+    const context = await runtime.context();
+    const admission = runtime.getAdmission();
+    if (
+      context.signal.aborted ||
+      context.scope !== scope ||
+      admission?.scope !== scope ||
+      !isCurrent(admission.epoch)
+    )
+      return;
+    epoch = admission.epoch;
+    await removeSubscription(context, String(feedId));
+  } catch (error) {
+    reportSharedActionFailure(error, {
+      operation: "podcast.subscriptions.removeLocal",
+      severity: "warning",
+    });
+  }
+  if (epoch === undefined || !isCurrent(epoch)) return;
+  const admittedEpoch = epoch;
+  const subscriptions = podcastSubscriptionsLocalResource(request);
+  const previousRead = runtime.requestResourceRefresh(subscriptions);
+  void Promise.resolve(previousRead)
+    .catch(() => undefined)
+    .then(() => {
+      if (isCurrent(admittedEpoch) && runtime.canSynchronize())
+        return runtime.synchronize(subscriptions, true);
+    })
+    .catch(() => undefined);
+}
+
 export async function synchronizePodcastSubscriptions(
   context: LocalReadContext,
   request: NavigationRequest,
 ) {
+  const fence = subscriptionFence(
+    await context.checkpoint(subscriptionCheckpoint),
+  );
   const { json, snapshot } = await requestLocalJson(
     context,
     request,
@@ -198,17 +333,25 @@ export async function synchronizePodcastSubscriptions(
       ),
     });
   }
-  await context.commit({
-    origin: "remote",
-    checkpoint: {
-      id: subscriptionCheckpoint,
-      recipe: 1,
-      coverage: "complete",
-      snapshot,
-      cursor: { ids: feeds.map((feed) => String(feed.id)) },
-      synchronizedAt: Date.now(),
-    },
-  });
+  try {
+    await context.commit({
+      origin: "remote",
+      ifCheckpoint: fence,
+      checkpoint: {
+        id: subscriptionCheckpoint,
+        recipe: 1,
+        coverage: "complete",
+        snapshot: snapshot ?? newReadingProgressWriteId(),
+        cursor: { ids: feeds.map((feed) => String(feed.id)) },
+        synchronizedAt: Date.now(),
+      },
+    });
+  } catch (error) {
+    // A subscription acknowledgement superseded this acquisition. Its refresh
+    // starts a fresh read after this one settles.
+    if (!(error instanceof LocalDataError) || error.code !== "conflict")
+      throw error;
+  }
 }
 export function podcastSubscriptionsLocalResource(
   request: NavigationRequest,
@@ -236,7 +379,7 @@ export function podcastSubscriptionsLocalResource(
         subscriptionCheckpoint,
         "podcast-feeds",
       );
-      if (!checkpoint) {
+      if (checkpoint?.coverage !== "complete") {
         feedIds = new Set();
         return { complete: false };
       }
@@ -473,6 +616,7 @@ export function registerPodcastPreparation(
   runtime: LocalDataRuntime,
   request: NavigationRequest,
 ) {
+  registerIosPodcastPositionReplay(runtime);
   const removeIngestion = bindPodcastRecordIngestion(() => {
     const admission = runtime.getAdmission();
     const context = runtime.context();
@@ -511,32 +655,30 @@ export function registerPodcastPreparation(
       return false;
     },
   });
+  const subscriptions = podcastSubscriptionsLocalResource(request);
   let disposed = false;
-  const removeCompletionRefresh = subscribeApiMutations((event) => {
+  const removeMutationRefresh = subscribeApiMutations((event) => {
     const admission = runtime.getAdmission();
-    if (
-      event.method !== "POST" ||
-      !/^\/api\/podcast\/episode\/\d+\/position\/completion-sync$/.test(
+    if (!admission || admission.scope !== event.scope) return;
+    const removedFeed =
+      event.method === "DELETE"
+        ? /^\/api\/podcast\/feed\/(\d+)$/.exec(event.path)?.[1]
+        : undefined;
+    const completedEpisode =
+      event.method === "POST" &&
+      /^\/api\/podcast\/episode\/\d+\/position\/completion-sync$/.test(
         event.path,
-      ) ||
-      !admission ||
-      admission.scope !== event.scope
-    )
-      return;
-    // Foreground history may have started before the completion was accepted.
-    // Invalidate its revision, then acquire the same snapshot without waiting for
-    // every other metadata recipe. Yield past the other mutation subscribers so
-    // their refresh revisions are included in this acquisition as well.
-    runtime.requestRefresh(["podcast"]);
+      );
+    if (!removedFeed && !completedEpisode) return;
+    const isCurrent = () =>
+      !disposed && runtime.getAdmission()?.epoch === admission.epoch;
+    if (completedEpisode) runtime.requestRefresh(["podcast"]);
+    else runtime.requestResourceRefresh(recent);
+    // Yield past the other mutation subscribers before acquiring snapshots.
     void Promise.resolve()
       .then(() => {
-        if (
-          disposed ||
-          runtime.getAdmission()?.epoch !== admission.epoch ||
-          !runtime.canSynchronize()
-        )
-          return;
-        return runtime.synchronize(recent, true);
+        if (isCurrent() && runtime.canSynchronize())
+          return runtime.synchronize(recent, true);
       })
       .catch(() => undefined);
   });
@@ -545,10 +687,7 @@ export function registerPodcastPreparation(
     feature: "podcast",
     kind: "metadata",
     run: async (context) => {
-      await prepareMetadata(
-        context,
-        podcastSubscriptionsLocalResource(request),
-      );
+      await prepareMetadata(context, subscriptions);
       return false;
     },
   });
@@ -600,7 +739,7 @@ export function registerPodcastPreparation(
   });
   return () => {
     disposed = true;
-    removeCompletionRefresh();
+    removeMutationRefresh();
     removeRecent();
     removeIngestion();
     removeSubscriptions();

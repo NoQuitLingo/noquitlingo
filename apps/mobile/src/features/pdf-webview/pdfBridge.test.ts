@@ -265,14 +265,14 @@ describe("pdfBridge", () => {
         code: "network_error",
         message: "GET https://private.example/pdf?token=secret failed",
       }),
-    ).toEqual(describeMessage("content:pdf.connectionFailed"));
+    ).toEqual(describeMessage("content:pdf.serverUnavailable"));
     expect(
       getPdfReaderFailureMessage({
         type: "PDF_ERROR",
         sourceId: "pdf:item:0",
         message: "C:\\private\\document.pdf",
       }),
-    ).toEqual(describeMessage("content:pdf.openFailed"));
+    ).toEqual(describeMessage("content:pdf.couldNotOpenTitle"));
   });
 
   it("falls back only for production reader-shell failures", () => {

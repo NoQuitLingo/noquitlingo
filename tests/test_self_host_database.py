@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import pytest
 
 
-SOURCE = Path("deploy/self-host/scripts/database.py")
+SOURCE = Path(__file__).resolve().parents[1] / "deploy/self-host/scripts/database.py"
 spec = importlib.util.spec_from_file_location("self_host_database", SOURCE)
 database = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(database)
@@ -128,6 +128,98 @@ def test_settings_validation_aliases_are_kept_in_service_environment(tmp_path):
     actual = BackendSettings.model_validate(read_env(tmp_path / "app.env"))
     assert actual.DEEPSEEK_MODEL_NAME == "configured-model"
     assert actual.PREVIEW_DIAGNOSTICS_ENABLED is True
+
+
+def test_service_environment_forwards_only_supported_aliyun_routing_setting(tmp_path):
+    from app.config import Settings
+
+    base_url = "https://test-workspace.ap-southeast-1.maas.aliyuncs.com/api/v1"
+    database.render_environment(
+        configuration(
+            TRANSCRIPTION_ALIYUN_BASE_URL=base_url,
+            DASHSCOPE_HTTP_BASE_URL="https://unused.invalid/api/v1",
+        ),
+        tmp_path,
+        database.settings_environment_names(Settings),
+    )
+    app = read_env(tmp_path / "app.env")
+    assert app["TRANSCRIPTION_ALIYUN_BASE_URL"] == base_url
+    assert "DASHSCOPE_HTTP_BASE_URL" not in app
+
+
+def test_older_app_rejects_configured_asr_before_publishing_environment(tmp_path):
+    previous_fields = {"DATABASE_URL", "SECRET_KEY", "DASHSCOPE_API_KEY"}
+    asr_key = {"ASR_RENDER_API_KEY": "fixture-only"}
+    with pytest.raises(
+        ValueError, match="The selected App does not support REALTIME_ASR"
+    ):
+        database.render_environment(
+            configuration(REALTIME_ASR='{"use_profiles_for":["dictation"]}', **asr_key),
+            tmp_path,
+            previous_fields,
+        )
+    assert list(tmp_path.iterdir()) == []
+
+    database.render_environment(
+        configuration(DASHSCOPE_API_KEY="legacy-fixture", **asr_key),
+        tmp_path,
+        previous_fields,
+    )
+    app = read_env(tmp_path / "app.env")
+    assert app["DASHSCOPE_API_KEY"] == "legacy-fixture"
+    assert "REALTIME_ASR" not in app and "ASR_RENDER_API_KEY" not in app
+
+
+def test_only_referenced_asr_keys_reach_app_settings(tmp_path, monkeypatch):
+    from app.config import Settings
+    from app.services.voice.realtime_caption.configured import (
+        ConfiguredRealtimeCaptionProfileResolver,
+    )
+
+    endpoint = "wss://renderer-fixture.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference"
+    raw = json.dumps(
+        {
+            "default_profile": "selected",
+            "use_profiles_for": ["dictation"],
+            "profiles": {
+                "selected": {
+                    "provider": "fun_asr",
+                    "model": "fixture-model",
+                    "endpoint": endpoint,
+                    "api_key_env": "ASR_RENDER_API_KEY",
+                },
+                "invalid-db-ref": {"api_key_env": "DB_PASSWORD"},
+                "invalid-case-ref": {"api_key_env": "ASR_lower_API_KEY"},
+            },
+        }
+    )
+    database.render_environment(
+        configuration(
+            REALTIME_ASR=raw,
+            ASR_RENDER_API_KEY="fixture $$ # literal",
+            ASR_UNREFERENCED_API_KEY="unreferenced",
+            ASR_lower_API_KEY="invalid",
+        ),
+        tmp_path,
+        database.settings_environment_names(Settings),
+    )
+    app = read_env(tmp_path / "app.env")
+    assert {name for name in app if name.startswith("ASR_")} == {"ASR_RENDER_API_KEY"}
+    assert "DB_PASSWORD" not in app
+    for service in ("admin", "migrator", "backup", "recovery"):
+        env = read_env(tmp_path / f"{service}.env")
+        assert not any(
+            name.startswith("ASR_") or name == "REALTIME_ASR" for name in env
+        )
+
+    # Compose uses format: raw for the rendered file. The App receives these
+    # bytes as its process environment without another dotenv parse.
+    for name, value in app.items():
+        monkeypatch.setenv(name, value)
+    resolver = ConfiguredRealtimeCaptionProfileResolver(Settings(_env_file=None))
+    route = resolver.resolve("fixture-user", "dictation")
+    assert route.settings.destination == (endpoint, "fixture-model")
+    assert route.settings.api_key == "fixture $ # literal"
 
 
 def test_recovery_environment_limits_source_credentials_and_keeps_local_mode(tmp_path):

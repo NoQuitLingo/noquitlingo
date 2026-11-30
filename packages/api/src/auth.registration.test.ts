@@ -14,10 +14,11 @@ const storage = {
   removeItem: () => {},
 };
 const settings: RegistrationStatus = {
-  registration_allowed: true,
+  registration_allowed: false,
+  invite_signup_available: true,
   retry_after_seconds: 0,
   email_verification_required: true,
-  message: "Registration is open",
+  message: "Registration requires an invitation",
   turnstile_required: true,
   turnstile_site_key: "public-key",
   challenge_page_url: "https://app.example/auth/bot-check",
@@ -47,19 +48,62 @@ describe("registration transport", () => {
       reason: "widget_failure",
     });
   });
-  it("forwards the one-time proof to the existing endpoint", async () => {
+  it("checks requirements, reports bot-check failures and registers on the chosen server", async () => {
+    const target = "https://selected.example";
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(settings))
+      .mockResolvedValueOnce(Response.json({ retry_after_seconds: 60 }))
+      .mockResolvedValueOnce(Response.json({ id: 1 }, { status: 201 }));
+    vi.stubGlobal("fetch", fetcher);
+    const service = new AuthService(storage);
+    service.setBaseUrl("https://saved-account.example");
+    service.setRequestHeadersProvider(() => ({
+      Authorization: "Bearer fixture",
+    }));
+
+    await expect(
+      service.checkRegistrationStatus({ origin: target }),
+    ).resolves.toEqual(settings);
+    await service.reportSecurityFailure(undefined, target);
+    await service.register(
+      {
+        email: "reader@example.com",
+        password: "password123",
+        terms_version: "1.0",
+        username: null,
+        turnstile_token: "one-time-proof",
+      },
+      target,
+    );
+
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      `${target}/api/auth/registration-status`,
+      `${target}/api/auth/security-retry`,
+      `${target}/api/auth/register`,
+    ]);
+    for (const [, init] of fetcher.mock.calls) {
+      expect(init.credentials).toBe("omit");
+      expect(new Headers(init.headers).has("Authorization")).toBe(false);
+    }
+    expect(service.getBaseUrl()).toBe("https://saved-account.example");
+  });
+
+  it("forwards the Terms shown at signup and the one-time proof", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValue(Response.json({ id: 1 }, { status: 201 }));
     vi.stubGlobal("fetch", fetch);
     const service = new AuthService(storage);
     service.setBaseUrl("https://api.example");
-    await service.register(
-      "reader@example.com",
-      "password123",
-      null,
-      "one-time-proof",
-    );
+    await service.register({
+      email: "reader@example.com",
+      password: "password123",
+      username: null,
+      turnstile_token: "one-time-proof",
+      terms_version: "1.0",
+      invitation_code: "fixture-invitation",
+    });
     expect(fetch).toHaveBeenCalledWith(
       "https://api.example/api/auth/register",
       expect.objectContaining({
@@ -69,6 +113,8 @@ describe("registration transport", () => {
           password: "password123",
           username: null,
           turnstile_token: "one-time-proof",
+          terms_version: "1.0",
+          invitation_code: "fixture-invitation",
         }),
       }),
     );

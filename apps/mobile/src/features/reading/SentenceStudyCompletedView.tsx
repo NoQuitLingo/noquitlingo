@@ -86,8 +86,7 @@ export function SentenceStudyCompletedView({
         accessibilityLabel={t(
           "learning:sentenceStudy.completed.returnToSources",
         )}
-        className="bg-surface-raised w-full py-4 rounded-full mt-12 items-center border border-border-default"
-        style={nativeWindFallbacks.borderDefault}
+        className="w-full py-4 rounded-full mt-12 items-center"
         onPress={onFinish}
       >
         <Text className="text-text-primary font-bold">

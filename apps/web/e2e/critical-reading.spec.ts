@@ -493,6 +493,9 @@ async function mockSentenceStudyApis(page: Page, summaryFailsOnce = false) {
             ],
           });
           return true;
+        case "/api/content/continue":
+          await fulfillJson(route, { items: [] });
+          return true;
         case "/api/sentence-study/last-session":
           await fulfillJson(route, null);
           return true;
@@ -534,20 +537,23 @@ async function mockSentenceStudyApis(page: Page, summaryFailsOnce = false) {
           collocationRequests.push(await readJsonBody(route));
           await fulfillJson(route, { ok: true });
           return true;
-        case "/api/sentence-study/simplify":
-          simplifyRequests.push(await readJsonBody(route));
+        case "/api/sentence-study/simplify": {
+          const input = await readJsonBody(route);
+          simplifyRequests.push(input);
+          const content =
+            input.stage === 4
+              ? "Details about the sentence and its context."
+              : input.stage === 3
+                ? "Context helps you understand."
+                : "The surrounding information makes this sentence easier to understand.";
           await route.fulfill({
-            status: 200,
             contentType: "text/event-stream",
             body:
-              `data: ${JSON.stringify({
-                type: "chunk",
-                content:
-                  "Vocabulary clue: context means the surrounding information that makes the sentence easier to understand.",
-              })}\n\n` +
-              `data: ${JSON.stringify({ type: "done", stage: 1 })}\n\n`,
+              `data: ${JSON.stringify({ type: "chunk", content })}\n\n` +
+              `data: ${JSON.stringify({ type: "done", stage: input.stage })}\n\n`,
           });
           return true;
+        }
         default:
           return fulfillIdleInteractionRoute(route, url);
       }
@@ -1070,7 +1076,8 @@ test("Reading double gestures master saved words and phrases without lookup and 
   await expect.poll(() => logs).toEqual(["learner"]);
   expect(known.has("learner")).toBe(false);
   await page.getByRole("button", { name: "Marker mode on" }).click();
-  await word("checked").dblclick({ modifiers: ["Control"] });
+  // macOS treats Control+click as a context-menu gesture, not a primary click.
+  await word("checked").dblclick({ modifiers: ["ControlOrMeta"] });
   await expect.poll(() => logs).toEqual(["learner", "checked"]);
   expect(known.has("checked")).toBe(false);
   expect(lookupTerms).toEqual([]);
@@ -1251,11 +1258,11 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
   await page
     .locator('[data-word="checked"]')
     .first()
-    .click({ modifiers: ["Control"] });
+    .click({ modifiers: ["ControlOrMeta"] });
   await page
     .locator('[data-collocation="true"]')
     .first()
-    .click({ modifiers: ["Control"] });
+    .click({ modifiers: ["ControlOrMeta"] });
   await expect.poll(() => marks).toEqual(["learner", "checked", "every clue"]);
   await expect(page.locator('[data-wordwise-tip="every clue"]')).toBeVisible();
   await expect
@@ -1467,7 +1474,7 @@ test("sentence study retries only the accepted bookmark after disk failure and w
   await expect(page.getByText("1 / 2")).toBeVisible();
   await installCanonicalBookmarkWriteControl(page);
   await setCanonicalBookmarkWriteMode(page, "fail");
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Got it", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Try again", exact: true }),
   ).toBeVisible();
@@ -1529,7 +1536,7 @@ test("sentence study retries only the accepted bookmark after disk failure and w
 });
 
 for (const summaryFailsOnce of [false, true]) {
-  test(`sentence study completes an article through unclear scaffolding${summaryFailsOnce ? " and retries only the failed summary" : ""}`, async ({
+  test(`sentence study completes an article with in-place sentence help${summaryFailsOnce ? " and retries only the failed summary" : ""}`, async ({
     page,
   }) => {
     const {
@@ -1554,8 +1561,30 @@ for (const summaryFailsOnce of [false, true]) {
       )
       .toBe(true);
 
-    await page.getByRole("button", { name: "Unclear" }).click();
+    const actions = page.locator("footer").getByRole("button");
+    await expect(actions).toHaveCount(2);
+    expect(simplifyRequests).toHaveLength(0);
+    await page.getByRole("button", { name: "Don’t get it" }).click();
 
+    const popup = page.getByRole("dialog", { name: "Sentence help" });
+    await expect(popup.getByText(sentenceStudySentences[0])).toBeVisible();
+    await expect(
+      popup.getByText(
+        "The surrounding information makes this sentence easier to understand.",
+      ),
+    ).toBeVisible();
+    await popup.getByRole("button", { name: "Simplify" }).click();
+    await expect(
+      popup.getByText("Context helps you understand."),
+    ).toBeVisible();
+    await popup.getByRole("button", { name: "Deep dive" }).click();
+    await expect(
+      popup.getByText("Details about the sentence and its context."),
+    ).toBeVisible();
+    await expect(
+      popup.getByRole("button", { name: /still unclear|got it/i }),
+    ).toHaveCount(0);
+    expect(records).toHaveLength(0);
     await expect
       .poll(() => reviewEvidenceRequests)
       .toEqual([
@@ -1568,25 +1597,28 @@ for (const summaryFailsOnce of [false, true]) {
           difficulty_type: "meaning",
         },
       ]);
-    await expect(
-      page.getByText(/Vocabulary clue: context means/),
-    ).toBeVisible();
-    await expect
-      .poll(() => simplifyRequests)
-      .toEqual([
-        {
-          sentence: sentenceStudySentences[0],
-          simplify_type: "meaning",
-          workflow: "sentence_study",
-          stage: 1,
-          learning_language: "en",
-          explanation_locale: "en-US",
-          prev_sentence: null,
-          next_sentence: sentenceStudySentences[1],
-        },
-      ]);
+    expect(simplifyRequests).toEqual(
+      [
+        [1, "contextual"],
+        [3, "meaning"],
+        [4, "meaning"],
+      ].map(([stage, simplify_type]) => ({
+        sentence: sentenceStudySentences[0],
+        simplify_type,
+        workflow: "review",
+        stage,
+        learning_language: "en",
+        explanation_locale: "en-US",
+        next_sentence: sentenceStudySentences[1],
+        cache_only: true,
+      })),
+    );
 
-    await page.getByRole("button", { name: "Got it" }).click();
+    await popup.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(popup).toHaveCount(0);
+    await expect(page.getByText("1 / 2")).toBeVisible();
+    await expect(actions).toHaveCount(2);
+    await page.getByRole("button", { name: "Got it", exact: true }).click();
 
     await expect(page.getByText("2 / 2")).toBeVisible();
     await expect(page.getByText(sentenceStudySentences[1])).toBeVisible();
@@ -1620,12 +1652,16 @@ for (const summaryFailsOnce of [false, true]) {
             record.unclear_choice === "meaning" &&
             record.sentence_index === 0 &&
             record.sentence_text === sentenceStudySentences[0] &&
-            record.simplified_response === "got_it",
+            record.simplified_response === "got_it" &&
+            !("max_simplify_stage" in record) &&
+            (record.interaction_events as Array<{ mode: string }>)
+              .map(({ mode }) => mode)
+              .join(",") === "default,simple,deep",
         ),
       )
       .toBe(true);
 
-    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByRole("button", { name: "Got it", exact: true }).click();
 
     if (summaryFailsOnce) {
       await expect(
@@ -1634,7 +1670,7 @@ for (const summaryFailsOnce of [false, true]) {
         ),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Clear", exact: true }),
+        page.getByRole("button", { name: "Got it", exact: true }),
       ).toHaveCount(0);
       await expect(page.getByText("50%", { exact: true })).toHaveCount(0);
       await expect.poll(() => records).toHaveLength(2);

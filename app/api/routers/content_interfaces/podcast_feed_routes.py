@@ -4,7 +4,16 @@ import json
 import logging
 from typing import Annotated, List, Literal, NoReturn, Optional
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,7 +55,11 @@ from app.services.content.podcast.discovery.provider import (
     DiscoveryRateLimited,
 )
 from app.services.content.podcast.discovery.service import podcast_discovery_service
-from app.services.content.podcast.podcast_service import podcast_service
+from app.services.content.podcast.podcast_service import (
+    InvalidOpmlError,
+    podcast_service,
+)
+from app.services.content.podcast.podcast_episode_import import retry_episode_import
 from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
     PODCAST_ARTWORK_VARIANT_SIZES,
@@ -63,7 +76,7 @@ from app.services.desktop_local_mutation_service import (
 
 from .podcast_common import (
     build_feed_detail_response,
-    build_feed_artwork,
+    build_feed_response,
     proxy_image,
     sign_discovery_artwork_thumb_url,
     verify_discovery_artwork_thumb_token,
@@ -115,10 +128,6 @@ async def _podcast_artwork_response(
             else {"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL, "ETag": etag}
         ),
     )
-
-
-def _feed_payload(feed: FeedResponse) -> dict:
-    return feed.model_dump(mode="json")
 
 
 def _discovery_entry_response(
@@ -449,40 +458,45 @@ async def get_trending_podcasts(
     ]
 
 
+def _wake_pending_episode_import(request: Request, response: FeedResponse) -> None:
+    if response.episode_import_status == "pending":
+        importer = getattr(request.app.state, "podcast_episode_importer", None)
+        if importer is not None:
+            importer.wake()
+
+
 @router.post("/subscribe")
 async def subscribe_to_podcast(
     req: SubscribeRequest,
+    request: Request,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> FeedResponse:
     try:
-        feed, is_new = await podcast_service.subscribe(db, user_id, req.rss_url)
-        episode_count = await podcast_service.get_feed_episode_count(db, feed.id)
-        response = FeedResponse(
-            id=feed.id,
-            title=feed.title,
-            description=feed.description,
-            author=feed.author,
-            image_url=feed.image_url,
-            rss_url=feed.rss_url,
-            episode_count=episode_count,
-            category=feed.category,
-            artwork=build_feed_artwork(feed),
+        feed, is_new = await podcast_service.accept_subscription(
+            db, user_id, req.rss_url, title=req.title
         )
-        if is_new:
-            await record_desktop_local_mutation_if_enabled(
-                db,
-                user_id=user_id,
-                mutation_class="versioned_user_authored_record",
-                domain="podcast",
-                entity_type="feed_subscription",
-                entity_id=str(feed.id),
-                operation="subscribe",
-                payload=_feed_payload(response),
-            )
-        return response
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    response = build_feed_response(feed, feed.episode_count)
+    if is_new:
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="versioned_user_authored_record",
+            domain="podcast",
+            entity_type="feed_subscription",
+            entity_id=str(feed.id),
+            operation="subscribe",
+            payload=response.model_dump(mode="json", exclude={"episode_import_status"}),
+            commit=False,
+        )
+    # ACK only after membership and import intent are durable. The importer
+    # owns the RSS request and never receives this DB session.
+    await db.commit()
+    _wake_pending_episode_import(request, response)
+    return response
 
 
 @router.delete("/feed/{feed_id}")
@@ -549,6 +563,22 @@ async def get_feed_detail(
     return build_feed_detail_response(data)
 
 
+@router.post("/feed/{feed_id}/episode-import/retry")
+async def retry_feed_episode_import(
+    feed_id: int,
+    request: Request,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> FeedResponse:
+    feed = await retry_episode_import(db, user_id=user_id, feed_id=feed_id)
+    if feed is None:
+        raise HTTPException(status_code=404, detail="Subscription not found")
+    response = build_feed_response(feed, feed.episode_count)
+    await db.commit()
+    _wake_pending_episode_import(request, response)
+    return response
+
+
 @router.post("/feed/{feed_id}/refresh")
 async def refresh_feed(
     feed_id: int,
@@ -582,7 +612,10 @@ async def import_opml(
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="Invalid file encoding") from exc
 
-    result = await podcast_service.import_opml(db, user_id, opml_text)
+    try:
+        result = await podcast_service.import_opml(db, user_id, opml_text)
+    except InvalidOpmlError as exc:
+        raise HTTPException(status_code=400, detail="Invalid OPML format") from exc
     if result.get("imported", 0) > 0:
         await record_desktop_local_mutation_if_enabled(
             db,
@@ -608,7 +641,10 @@ async def import_opml_streaming(
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="Invalid file encoding") from exc
 
-    feeds = podcast_service.parse_opml(opml_text)
+    try:
+        feeds = podcast_service.parse_opml(opml_text)
+    except InvalidOpmlError as exc:
+        raise HTTPException(status_code=400, detail="Invalid OPML format") from exc
 
     async def event_generator():
         yield f"data: {json.dumps({'type': 'start', 'total': len(feeds)})}\n\n"

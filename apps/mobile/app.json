@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Lumora Lingo",
+    "name": "LumoraLingo",
     "slug": "lumoralingo-mobile",
     "scheme": "lumoralingo",
     "version": "1.0.0",
@@ -34,7 +34,8 @@
       "supportsTablet": true,
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
-        "UIBackgroundModes": ["audio", "fetch"]
+        "UIBackgroundModes": ["audio", "fetch"],
+        "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.lumoralingo.practice"
     },
@@ -59,6 +60,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-asset",
       [
         "expo-localization",
         {
@@ -120,7 +122,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Lumora Lingo to choose a profile picture."
+          "photosPermission": "Allow LumoraLingo to choose a profile picture."
         }
       ],
       ["expo-sensors", { "motionPermission": false }],

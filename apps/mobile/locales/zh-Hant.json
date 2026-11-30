@@ -1,8 +1,8 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
-    "NSMicrophoneUsageDescription": "允許 LumoraLingo 使用麥克風進行語音輸入和練習。",
-    "NSSpeechRecognitionUsageDescription": "允許 LumoraLingo 將你的語音轉為文字，用於詞典提問。",
+    "NSMicrophoneUsageDescription": "麥克風用於語音輸入和口說練習。",
+    "NSSpeechRecognitionUsageDescription": "字典的語音輸入會把你說的話轉成文字。Apple 可能會在線上處理你的音訊。",
     "NSPhotoLibraryUsageDescription": "允許 LumoraLingo 選擇個人資料圖片。"
   },
   "android": {

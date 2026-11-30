@@ -18,8 +18,10 @@ class UserRegister(BaseModel):
 
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
+    terms_version: str = Field(min_length=1, max_length=32)
     username: Optional[str] = Field(None, min_length=3, max_length=50)
     turnstile_token: str | None = Field(default=None, max_length=2048, repr=False)
+    invitation_code: str | None = Field(default=None, max_length=64, repr=False)
 
     @field_validator("password")
     @classmethod
@@ -90,7 +92,10 @@ class PasswordChange(BaseModel):
 
 
 class AccountDeletionRequest(BaseModel):
-    current_password: str = Field(min_length=1, max_length=128, repr=False)
+    # A passwordless account can use a fresh provider sign-in instead.
+    current_password: str | None = Field(
+        default=None, min_length=1, max_length=128, repr=False
+    )
     request_id: str = Field(
         pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     )
@@ -149,12 +154,53 @@ class EmailVerificationConfirmed(BaseModel):
 
 class RegistrationStatusResponse(BaseModel):
     registration_allowed: bool
+    invite_signup_available: bool | None = None
     message: str
     turnstile_required: bool = False
     turnstile_site_key: str | None = None
     challenge_page_url: str | None = None
     retry_after_seconds: int = Field(default=0, ge=0)
     email_verification_required: bool = False
+
+
+SocialProvider = Literal["google", "apple"]
+SocialChannel = Literal["web", "ios", "android"]
+
+
+class SocialLoginProviders(BaseModel):
+    providers: list[SocialProvider]
+    email_registration_allowed: bool
+    provider_registration_allowed: bool
+    email_invite_signup_available: bool = False
+    provider_invite_signup_available: bool = False
+
+
+class SocialLoginStart(BaseModel):
+    provider: SocialProvider
+    channel: SocialChannel
+    challenge: str = Field(pattern=r"^[a-f0-9]{64}$", repr=False)
+    terms_version: str | None = Field(default=None, min_length=1, max_length=32)
+    model_config = {"extra": "forbid"}
+
+
+class SocialLoginStarted(BaseModel):
+    attempt_id: str
+    authorization_url: str | None = None
+    nonce: str | None = None
+
+
+class SocialLoginFinish(BaseModel):
+    attempt_id: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
+    verifier: str = Field(pattern=r"^[A-Za-z0-9_-]{32,128}$", repr=False)
+    native_code: str | None = Field(
+        default=None, min_length=1, max_length=2048, repr=False
+    )
+    callback_receipt: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9_-]{43}$", repr=False
+    )
+    expected_user_id: int | None = Field(default=None, gt=0, le=2147483647)
+    invitation_code: str | None = Field(default=None, max_length=64, repr=False)
+    model_config = {"extra": "forbid"}
 
 
 class UserResponse(BaseModel):
@@ -167,6 +213,7 @@ class UserResponse(BaseModel):
     role: str = "user"
     is_active: bool = True
     is_verified: bool = False
+    passwordless_provider: SocialProvider | None = None
     # Deployment policy, not proof of ownership; self-host explicitly opts out.
     email_verification_required: bool = Field(
         default_factory=lambda: settings.AUTH_EMAIL_VERIFICATION_ENABLED
@@ -183,6 +230,12 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int  # Seconds until access_token expires
+
+
+class SocialLoginSession(TokenResponse):
+    user_id: int
+    email: str
+    account_created: bool = False
 
 
 class PasswordChangeResponse(TokenResponse):
@@ -208,6 +261,7 @@ class TokenData(BaseModel):
     expires_at: int | None = None
     session_id: str | None = None
     client_id: str | None = None
+    provider_auth_at: int | None = None
 
 
 # --- Profile Update ---

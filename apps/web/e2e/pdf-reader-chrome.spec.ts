@@ -24,7 +24,7 @@ const title =
   "A very long PDF book title that must move back and forth so the complete title remains readable on a narrow phone screen";
 
 async function installNativeHost(page: Page) {
-  const readyMessages: unknown[] = [];
+  const nativeMessages: Array<{ type: string; pageIndex?: number }> = [];
   const storage = createMemoryCacheStorage();
   const values = new Map<string, string>();
   const progressStore = createPageProgressStore({
@@ -70,9 +70,12 @@ async function installNativeHost(page: Page) {
         store: progressStore,
         postMessage,
       });
-      const message = unwrapPdfReaderMessage(raw, session);
-      if ((message as { type?: string } | null)?.type === "PDF_READY")
-        readyMessages.push(message);
+      const message = unwrapPdfReaderMessage(raw, session) as {
+        type: string;
+        pageIndex?: number;
+      } | null;
+      if (message?.type === "PDF_READY" || message?.type === "PAGE_CHANGED")
+        nativeMessages.push(message);
       if (!progressHost.handle(message)) cacheHost.handle(message);
     },
   );
@@ -105,11 +108,11 @@ async function installNativeHost(page: Page) {
     },
     { token: e2eAccessToken, sourceId },
   );
-  return readyMessages;
+  return nativeMessages;
 }
 
 async function installPdf(page: Page, native = false) {
-  const readyMessages = native ? await installNativeHost(page) : [];
+  const nativeMessages = native ? await installNativeHost(page) : [];
   if (!native) await installAuthenticatedSession(page);
   const bytes = createTwoPagePdfBytes();
   const revision = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
@@ -204,7 +207,7 @@ async function installPdf(page: Page, native = false) {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     return fulfillNavBootstrapRoute(route, url);
   });
-  return { releaseProgress, readyMessages };
+  return { releaseProgress, nativeMessages };
 }
 
 async function expectInitializedDesktopPdfPage(page: Page) {
@@ -315,12 +318,14 @@ test.describe("native-hosted mobile PDF chrome", () => {
   test("restores without flashing the wrong page and folds without moving pages", async ({
     page,
   }) => {
-    const { releaseProgress, readyMessages } = await installPdf(page, true);
+    const { releaseProgress, nativeMessages } = await installPdf(page, true);
+    const currentPages = () =>
+      nativeMessages.filter((message) => message.type === "PAGE_CHANGED");
     try {
       await page.goto("/mobile-pdf/chrome-fixture");
-      // The native host renders the title; the WebView only reports it.
+      // The native host renders the title and page label from bridge messages.
       await expect
-        .poll(() => readyMessages)
+        .poll(() => nativeMessages)
         .toContainEqual(
           expect.objectContaining({
             type: "PDF_READY",
@@ -330,23 +335,23 @@ test.describe("native-hosted mobile PDF chrome", () => {
           }),
         );
       await expect(page.getByTestId("mobile-pdf-title")).toHaveCount(0);
-      await expect(page.getByTestId("mobile-pdf-page-label")).toHaveText(
-        "Loading PDF…",
-      );
+      await expect(page.getByTestId("mobile-pdf-page-label")).toHaveCount(0);
+      expect(currentPages()).toEqual([]);
       releaseProgress();
       await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
-      await expect(page.getByTestId("mobile-pdf-page-label")).toHaveText(
-        "Page 2 of 2",
-      );
+      await expect
+        .poll(() => currentPages().at(-1))
+        .toMatchObject({
+          sourceId,
+          pageIndex: 1,
+        });
       await expect(page.locator("[data-reader-chrome]")).toHaveAttribute(
         "data-reader-chrome",
         "visible",
       );
       await expectStableFold(page, "[data-pdf-scroll-root]", 2, 80);
       await expectStableFold(page, "[data-pdf-scroll-root]", 2, -24);
-      await expect(page.getByTestId("mobile-pdf-page-label")).toHaveText(
-        "Page 2 of 2",
-      );
+      expect(currentPages().map(({ pageIndex }) => pageIndex)).not.toContain(0);
     } finally {
       releaseProgress();
     }

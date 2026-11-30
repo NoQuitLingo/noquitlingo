@@ -245,6 +245,7 @@ export function useUnifiedPlayerLocalState({
   const skipNextServerSaveRef = useRef(true);
   const segmentsRef = useRef<SegmentItem[]>(segments);
   const localMutationVersionRef = useRef(0);
+  const acknowledgedAudiobookEditRef = useRef<number | null>(null);
   const collectionMutationVersionsRef = useRef({
     lookupItems: 0,
     studyBasket: 0,
@@ -352,6 +353,7 @@ export function useUnifiedPlayerLocalState({
     setServerHydrationDone(false);
     setServerHydrationSucceeded(false);
     localMutationVersionRef.current = 0;
+    acknowledgedAudiobookEditRef.current = null;
     collectionMutationVersionsRef.current = {
       lookupItems: 0,
       studyBasket: 0,
@@ -564,6 +566,7 @@ export function useUnifiedPlayerLocalState({
     if (sourceType === "audiobook") {
       if (!audiobookIdentity) return;
       const mutationVersion = localMutationVersionRef.current;
+      if (acknowledgedAudiobookEditRef.current === mutationVersion) return;
       const staged = audiobookStudyBasketService.stage({
         identity: audiobookIdentity,
         collections: toAudiobookStudyCollections({
@@ -583,10 +586,13 @@ export function useUnifiedPlayerLocalState({
           .then((document) => {
             if (
               cancelled ||
+              document.pending ||
               mutationVersion !== localMutationVersionRef.current
             ) {
               return;
             }
+            // Publish server merges without treating them as another local edit.
+            acknowledgedAudiobookEditRef.current = mutationVersion;
             const next = fromAudiobookStudyDocument(
               document,
               segmentsRef.current,

@@ -9,6 +9,29 @@ type DailyStudyItem = ComponentProps<
 >["dailyData"][number];
 
 describe("StudyTimeChart", () => {
+  it("shows eight series labels, swatches, and zero-minute values when empty", () => {
+    const { container } = render(<StudyTimeChart dailyData={[]} />);
+
+    expect(screen.getByText("No time details available")).toBeVisible();
+    for (const label of [
+      "Reading",
+      "Sentence",
+      "Visual",
+      "YouTube",
+      "Voice",
+      "Review",
+      "Podcast Playback",
+      "Podcast Intensive Listening",
+    ]) {
+      expect(screen.getByText(label)).toBeVisible();
+    }
+    expect(screen.getAllByText("0m")).toHaveLength(8);
+    expect(
+      container.querySelectorAll('[class*="bg-data-studyTime-"]'),
+    ).toHaveLength(8);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("renders YouTube and podcast study time as separate series", () => {
     const { container } = render(
       <StudyTimeChart
@@ -31,8 +54,10 @@ describe("StudyTimeChart", () => {
     );
 
     expect(screen.getAllByText("YouTube").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Podcast Normal").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Podcast Intensive").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Podcast Playback").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Podcast Intensive Listening").length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText("Podcast")).toBeNull();
     expect(container.querySelector(".bg-data-studyTime-youtube")).toBeTruthy();
     expect(container.querySelector(".overflow-x-auto")).toHaveClass(
@@ -90,10 +115,10 @@ describe("StudyTimeChart", () => {
     );
 
     const tooltipLabel = screen
-      .getAllByText("Podcast Intensive")
+      .getAllByText("Podcast Intensive Listening")
       .find((node) => node.closest('[aria-hidden="true"]'));
     const tooltipValue = screen
-      .getAllByText("0s")
+      .getAllByText("0m")
       .find((node) => node.closest('[aria-hidden="true"]'));
 
     expect(tooltipLabel?.closest("div")).toHaveClass("gap-3");

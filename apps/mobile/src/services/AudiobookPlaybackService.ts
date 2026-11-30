@@ -525,6 +525,25 @@ class AudiobookPlaybackService {
     this.patch({ isAudioPlaying: true, isAudioBuffering: false });
   }
 
+  async retry() {
+    const lease = this.ownershipLease;
+    if (!lease || !this.isCurrent(this.commandGeneration, lease)) return;
+    const { errorCode, currentTrackId, audioPositionMillis, playbackRate } =
+      this.state;
+    if (!errorCode || errorCode === "next_chapter_offline") {
+      await this.resume();
+      return;
+    }
+    const book = this.getActiveBook();
+    if (!book || !currentTrackId) return;
+    await this.playBook({
+      book,
+      currentTrackId,
+      startPositionSeconds: audioPositionMillis / 1000,
+      playbackRate,
+    });
+  }
+
   async seek(seconds: number) {
     const item = this.currentItem();
     if (!item) return;

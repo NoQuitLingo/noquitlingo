@@ -105,6 +105,10 @@ Local-Only progress continues through the Python sidecar.
   results are discarded, not reported as download failures.
 - Clearing disposable read caches never deletes progress indexes or downloads.
 
+- Mobile Discovery previews can add or remove individual Favorites without
+  subscribing. On save, retain only the chosen episode and its feed metadata so
+  the Favorites list can display the item before replay; the preview itself stays
+  temporary and does not acquire a local feed page.
 - Data model: `PodcastFavoriteEpisode` (`podcast_favorite_episodes`).
 - APIs: `GET /api/podcast/favorites`, `GET /api/podcast/favorites/ids`, `POST /api/podcast/episode/{id}/favorite`, `DELETE /api/podcast/episode/{id}/favorite`.
 - Web usage: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx`.
@@ -130,6 +134,9 @@ Local-Only progress continues through the Python sidecar.
 - Keep `LibraryFeedCardBody` memoized and route changing navigation/unsubscribe closures through the existing committed-event callbacks. Continue Listening restoration and other nonvisual parent updates must not redraw unchanged card artwork; metadata, theme, locale and action availability still update normally. Do not change image admission, cache policy or native-display reveal semantics to mask excessive list work.
 
 - Continue Listening uses the production `PodcastHomeContinueRail` horizontal gesture-handler FlatList, not an eager map. Seed roughly one viewport, add one card per batch, and retain a bounded window without truncating history. Native cell measurements own exact offsets. Memoized cards keep latest committed actions; dragging at either rail edge must stay in Library, while taps still open the selected episode.
+- Continue Listening preserves the original episode artwork in both themes.
+  Confine progress styling to the bottom track; a full-cover action tint
+  turns light gray in dark mode and washes out the image.
 
 ## Download Presentation
 
@@ -143,7 +150,7 @@ Local-Only progress continues through the Python sidecar.
 ## Podcast Discovery Contract
 
 - Mobile's horizontal discovery category strip must opt into native nested scrolling so it owns its gesture rather than changing the outer Podcast tab. Keep page swipes available outside the strip.
-- Automatic trending loads belong to the results area, not the search-submit button. Mobile Trending/categories, Favorites membership, Playlists and their episode metadata use explicit account-scoped `podcast-catalog` resources: five-minute freshness and one-day restoration, within the authentication lease. Restore before refresh even when native connectivity is offline, retain admitted lists on transport failure, and withdraw on denial/account change. Search submissions remain live. The shared `useTrendingPodcasts` hook used by Web still retains its process-only Query for thirty minutes after detachment.
+- Automatic trending loads belong to the results area, not the search-submit button. Mobile Trending and categories use account-scoped `podcast-catalog` reads: fresh for five minutes and restorable for up to seven days, subject to authentication and eviction. Show eligible cached data while refreshing stale data; retain it on transport failure and withdraw it on denial or account change. Keyword search results remain in memory only. The shared `useTrendingPodcasts` hook used by Web still retains its process-only Query for thirty minutes after detachment.
 - Mobile's visible observers load Favorites for Favorites/Downloads, validate Playlists for its tab or picker, and load recent history for Library. Playlist membership and cover metadata restore from disk while hidden, including offline; these cache-only reads never validate online or import legacy playlists. Mounted neighboring playlist cards also restore only cached image files until selected. A hidden disk miss/timeout stays pending, not successfully empty; it must not block the hub's background warmer. Membership and cover metadata get one bounded idle disk-only retry after an unavailable hidden read, including offline; retirement/selection cancels it, and successful warming supersedes it. Do not turn this into polling or a network retry loop. Once foreground loads settle, the focused hub prewarms hidden Favorites, Playlists, recent history, and default Discovery metadata serially. The playlist read owner publishes the prewarm result into its admission/version-fenced display snapshot, recovering an earlier hidden restoration timeout without waiting for tab selection. `ClientReadCache.prefetch` still waits for foreground work and its actual persistence attempt before the scheduler advances; no hidden Query observers or image-network fan-out are enabled. Tab/picker changes, route/app blur, connectivity loss, account transitions and denials cancel pending warming. Selecting a restored tab validates its metadata/images normally without clearing held data or file leases. Visible online data is not a persistence acknowledgment; follow the retained-fixture checks in `client-read-cache.md` when verifying a development-client restart.
 - Persist only safe Podcast display metadata, never discovery thumbnail capabilities or signed media URLs; artwork and downloaded audio keep their separate owners. Playback resolves live metadata or an existing download in the active account, and a new download resolves live metadata. Playlist pruning requires a successfully validated live episode batch, never an incomplete offline snapshot.
 - Discovery endpoints (`/api/podcast/search`, `/trending`, and `/categories`) expose provider-neutral models. Clients use the returned `rss_url` as the actionable identity and do not choose a discovery provider.
@@ -163,6 +170,14 @@ Configuration details and URL-fetch boundaries live in [Environment Configuratio
 - `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` remains a self-host-only opt-in for operator-supplied literal-private or local-host RSS/chapter URLs; discovery and artwork requests remain public-network-only.
 - The backend extracts Podcasting 2.0 `podcast:chapters` references, fetches chapter JSON through the same system-hostname/redirect-validated feed boundary, and persists normalized entries in `PodcastEpisode.chapters`. Documents are bounded to an internal 2 MiB limit, structurally validated, cached in memory (including short negative caching), and fetched only for missing data or a changed source URL. Chapter UI/UX remains deferred.
 - Publisher transcript bodies are still not fetched. Existing episode `transcript_text`, `transcript_segments`, and `transcript_status` remain the AI transcription contract.
+
+## First Episode Import
+
+- `POST /api/podcast/subscribe` acknowledges durable membership and queues any new feed in the same transaction. It does not fetch the publisher. Mobile onboarding and discovery and Web/Desktop discovery handle each save independently; the confirmation check follows the server acknowledgment, and onboarding completion does not wait for either save or import.
+- `FeedResponse.episode_import_status` distinguishes `pending`, `failed`, and `ready`. A valid feed with zero episodes is `ready`. A failed import retains the subscription; the show offers Retry via `POST /api/podcast/feed/{feed_id}/episode-import/retry` for subscribers. An already-pending import is not restarted by Retry.
+- Subscribe and Retry wake the same importer after committing pending work. It starts up to two first imports at a time, picks up the next pending feed as a slot frees, and waits for a signal when idle instead of polling. The database owns first-import intent and the expiring claim per shared feed, not per subscriber; only the claim owner can commit the initial episodes and mark the feed ready.
+- The importer recovers pending work on backend startup or managed deployment handoff, waiting until any outstanding claim expires. It works independently of periodic refresh and the phone app. Desktop Local-Only stops importing when its sidecar stops and resumes pending work on restart.
+- Pending show detail revalidates through the existing scoped read owner while visible. The client never downloads RSS. Preview and OPML may still fetch a previously unknown feed synchronously, but reuse an existing pending or failed feed. Manual and scheduled refresh do not compete with its first import.
 
 ## Subscribed Feed Auto-Refresh
 
@@ -190,6 +205,7 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 
 - Authoritative podcast progress lives in `podcast_episode_progress` (`PodcastEpisodeProgress`), keyed by `(user_id, episode_id)`.
 - `position_seconds` is the only saved playback position. It controls resume and visible progress bars and may move backward when the learner rewinds, restarts, or replays a completed episode.
+- iOS normal playback journals the native cursor separately from v3 listening time. Replays use the observation timestamp, including paused seeks; they must not overwrite a newer action from another device. Home Resume reuses a matching paused player. A cold Home Resume still requires fresh metadata (or a scoped download); only a pending timestamped cursor can supersede a server observation, never a legacy scalar or the furthest position.
 - `is_finished` is independent and sticky after completion; a completed episode can later show a low `position_seconds` replay progress bar while still displaying completed status.
 - Completion must be explicit from native playback completion or an active-playing fallback once no more than five seconds remain; ordinary pause/error position sync must not infer `is_finished` solely from being within that threshold.
 - Mobile v2 session snapshots should include native `duration_seconds` when known; backend progress duration may increase from client-observed duration so stale RSS/enclosure durations do not make progress look complete too early.
@@ -344,7 +360,8 @@ flowchart LR
 - Automatic recovery preserves the current queue, progress, and `PodcastSessionTracker`; duplicate errors from the failed source do not consume the retry budget before the replacement source is assigned. A replacement-source failure becomes explicit `failed` state, and a manual Retry resets the budget.
 - Normal Podcast playback and Podcast Intensive Listening are mutually exclusive. Entering or starting the unified Podcast player must pause `PodcastContext`, and a pending normal source must not auto-play after that handoff.
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
-- Backend proxy playback is client opt-in (`podcastProxyPlaybackEnabled`, default off) and reuses `/api/podcast/episode/{id}/download`; local/offline playback remains first priority. Web and native playback URLs must use the scoped `/api/podcast/episode/{id}/playback-token` `media_token`, not the normal short-lived access token, because browser and native media elements may issue delayed Range requests after background/network interruptions.
+- Relay playback and new relay downloads require the saved opt-in (`podcastProxyPlaybackEnabled`, default off) and `podcast_audio.relay_allowed: true` from authenticated, non-cacheable `GET /api/client-policy`. Without permission, a new source uses publisher audio; existing local copies still take precedence. The policy never rewrites the opt-in. See [Client Policy configuration](environment-configuration.md#client-policy-podcast-audio-and-beta-features).
+- Playback reuses `/api/podcast/episode/{id}/download` with scoped `media_token` values from single/batch playback-token endpoints; browser and native media elements can issue delayed Range requests after network or background interruptions. Turning off the relay rejects token issuance and subsequent relay requests, including GET/HEAD with old tokens and Nginx cache hits. It does not delete downloaded files or bytes already delivered to a player. RSS fetches are independent and remain on the server.
 
 ## Intensive Player Bundle Memory Boundary
 
@@ -354,12 +371,12 @@ flowchart LR
 - Final JSON encoding and optional GZip compression run in a worker thread. The response sets `Content-Encoding: gzip` when negotiated and `identity` otherwise so the global GZip middleware cannot repeat compression on the event loop; always include `Vary: Accept-Encoding`.
 - Diagnose slow loads with `Podcast player bundle built:`, `Podcast player response encoded:`, `Event loop lag:`, and `Runtime census:` logs as described in `docs/playbooks/runtime-cache-diagnostics.md`.
 
-## Proxy Playback Reliability (Android and Production)
+## Podcast Playback Cache
 
 - The public media contract remains `GET|HEAD /api/podcast/episode/{episode_id}/download`. Production Nginx owns the shared L2 cache; direct calls to FastAPI are a development/rollback passthrough, do not maintain a second disk cache, and return `Cache-Control: private, no-store` so downstream caches cannot bypass authentication.
 - Nginx authenticates every public request through `/_internal/podcast/episode/{episode_id}/authorize`, including cache hits. Auth headers, cookies, and public query parameters must be cleared before the internal media data-plane request.
 - The data plane accepts only loopback/RFC1918/link-local callers, resolves the upstream URL from the database, accepts one fixed range of at most 1 MiB, forces `Accept-Encoding: identity`, and validates `206`, `Content-Range`, `Content-Length`, and identity encoding before returning cacheable raw bytes.
-- L2 cache identity is `episode_id + media_revision + slice_range`. `media_revision` derives from the normalized enclosure URL plus persisted enclosure length and excludes rotating signed-query credentials.
+- Nginx requests `Accept-Encoding: identity` from FastAPI's media data plane. Its slice ranges address the original audio bytes, not a gzip representation. L2 keys use `identity-v1|episode_id|media_revision|slice_range`, so previously cached encoded slices are no longer read and can age out without purging the cache. `media_revision` derives from the normalized enclosure URL plus persisted enclosure length and excludes rotating signed-query credentials.
 - Only complete slices commit. A short response is valid only when its end is exactly the enclosure EOF; disconnects, invalid ranges, timeouts, and incomplete bodies must not replace an existing slice or create a hit.
 - Timeout ordering is an invariant: FastAPI has a 30-second aggregate first-byte deadline with at most one short pre-header retry, Nginx has a 35-second read/lock budget, and Android Media3 has a 45-second read-idle timeout. Keep the inner layer strictly shorter than the outer layer.
 - Android Media3 keeps one 512 MiB per-device L1 `SimpleCache`; its v2 key hashes
@@ -376,6 +393,13 @@ flowchart LR
 - Decoder/non-recoverable source errors remain explicit and do not expose a Retry action. User pause, buffering/recovery, and terminal failure are separate states.
 - The retired FastAPI `.bin` read-ahead/warming cache (`PodcastFileStore`) must not be reintroduced; explicit offline downloads remain an independent user-owned subsystem.
 
+### iPhone
+
+- The patched Expo Audio player supplies HTTPS progressive Podcast audio to its existing AVPlayer through a resource loader. Local downloads and known playlist formats bypass it. It stores complete 256 KiB publisher blocks or 1 MiB gateway-aligned blocks in `Library/Caches/LumoraPodcastPlayback-v1`. A single 512 MiB disk LRU caps retained media for the installation. iOS may purge the files; they are not downloads or an offline playback guarantee.
+- A publisher must return a validated identity-encoded `206` with a strong ETag and permit storage. For server playback, the existing scoped media-token URL must return `X-Lumora-Podcast-Device-Cache-Tag` on its authorized `206`. FastAPI hashes the final logical publisher URL and strong ETag for this opt-in; the existing gateway URL/length revision is not a strong byte validator. Nginx preserves public `private, no-store` and reauthorizes even on a gateway hit. A client session checks the representation and authorization before reading disk (a one-byte range when a local hit is possible).
+- Cache identity includes backend deployment and account, episode, source kind and URL, then the validated representation. Proxy tokens never appear in disk names or index data. Binding a new owner stops stale transports and fences final writes, including an A→B→A switch. Clear removes disposable playback bytes only and prevents existing loaders from repopulating them; a fresh player may cache again. Refresh reads usage without starting playback. Older iPhone binaries may show Unavailable until rebuilt.
+- AVPlayer may ask for all remaining bytes. The loader holds that request open while enough audio is buffered, rather than fabricating EOF or downloading the episode up front. New seek and metadata requests can start without waiting for buffer drain. Direct playback follows up to ten HTTPS redirects per range; server media-token requests never follow redirects. A successful redirected publisher audio response that cannot be retained (for example `no-store`) hands its resolved HTTPS URL to the same player's uncached fallback instead of traversing the trackers twice. That destination is not saved for a later open. Other failures fall back once to the original uncached URL; resume position and pause/play intent stay with the player. A `no-store` episode can play normally without increasing the Settings counter. Disk read or write failures do not prevent network playback.
+
 Focused verification:
 
 ```powershell
@@ -383,6 +407,19 @@ uv run pytest tests/test_podcast_download_routes_unit.py tests/test_podcast_ngin
 uv run pytest tests/test_podcast_nginx_slice_cache_e2e.py -m manual -v
 pnpm --filter @lumoralingo/mobile typecheck
 ```
+
+On a Mac after installing the patched dependencies, run the standalone range, disk, and AVFoundation checks from the repo root:
+
+```sh
+cache_test=$(mktemp -d)
+xcrun swiftc -swift-version 5 \
+  node_modules/expo-audio/ios/PodcastPlaybackCache.swift \
+  node_modules/expo-audio/ios/PodcastCacheResourceLoader.swift \
+  apps/mobile/scripts/test-ios-podcast-playback-cache.swift \
+  -o "$cache_test/playback-cache" && "$cache_test/playback-cache"
+```
+
+For iPhone release qualification, use a fresh dev build and disposable test account. Compare time to first sound with an uncached baseline on a long MP3/M4A. Confirm the first range plays and data use stops growing while the player is paused and buffered. Rewind and seek, background with the screen locked, then relaunch and verify a warm hit by network bytes, not Settings size alone. Repeat for direct and HTTPS server Playback Mode through the gateway, including token rotation/denial and a publisher or older server without a validator. Use Settings → Podcast → Playback Cache to Refresh and Clear while playback is active; confirm the explicit Downloads library is unchanged. Verify recovery with constrained storage and an account switch while a range is in flight. The host AVFoundation checks and an unsigned iOS build do not substitute for that device pass.
 
 ## Optional local elapsed-playback measurement
 
@@ -424,7 +461,9 @@ pnpm --filter @lumoralingo/mobile typecheck
 ## Podcast Live CC
 
 - Podcast Intensive Listening uses one transcript-backed flow on Web and Mobile. Do not expose separate Focus/Intensive modes: enter in `Mask` and keep one action-labelled visibility toggle in the same header row as episode identity and Session Tools. While masked it displays `Show`; while visible it displays `Mask`.
-- In `Mask`, blur hidden sentence text and row timestamps, and hide the decorative playback pulse while retaining its space. Do not change their layout or expose obscured content to accessibility. Manual and final-replay context reveals expose both sentence text and timestamps; revealed words/collocations support direct lookup even outside the playing row. Manual reveals persist through time and sentence navigation until the visibility toggle or content identity changes. Keep the same sentence renderer and mounted word tokens across Show, Mask, and reveals; swapping rich tokens for plain text changes wrapping and makes virtualized rows jump. Visibility changes preserve scroll position. Manual browsing pauses auto-follow on Web/Desktop and in native Mobile Podcast Intensive Listening. Back to playing sentence returns to the live row and resumes following without seeking. Explicit transcript sentence play/replay resumes following and returns to its target; Web/Desktop previous/next controls and Mobile Study Basket jumps and Mark replay do the same. Revealing masked text or looking up words does not resume following. Intensive progress supports drag preview and one seek on release. Quick Jump still rejects the global Mask mode, including manually revealed rows; direct pointer lookup is a separate interaction. `Mark` may replay the current sentence using the persisted total-play count, and optional final-play context remains bounded to the overlapping replay window. Verify Web switching with browser-frame geometry assertions, not only mounted-slot tests.
+- In `Mask`, blur hidden sentence text and row timestamps, hide the decorative playback pulse while retaining its space, and keep obscured content out of accessibility. Manual and final-replay context reveals expose sentence text and timestamps; revealed words/collocations support direct lookup even outside the playing row. Manual reveals persist through time and sentence navigation until the visibility toggle or content identity changes.
+- Visibility changes preserve the visible transcript neighborhood without moving the audio clock. On Web, keep the same sentence renderer and mounted tokens across Show, Mask, and reveals; verify switching with browser-frame geometry assertions, not only mounted-slot tests. On native Mobile, use one wrapping text node under the veil until the row is revealed. Keep list identity and size anchoring so differences in wrapping after interactive words mount do not send the reader away from the visible cue.
+- Manual browsing pauses auto-follow on Web/Desktop and in native Mobile Podcast Intensive Listening. Back to playing sentence returns to the live row and resumes following without seeking. Explicit transcript sentence play/replay resumes following and returns to its target; Web/Desktop previous/next controls and Mobile Study Basket jumps and Mark replay do the same. Revealing masked text or looking up words does not resume following. Intensive progress supports tap seeking and drag preview with one seek on release. Quick Jump still rejects the global Mask mode, including manually revealed rows; direct pointer lookup is a separate interaction. `Mark` may replay the current sentence using the persisted total-play count, and optional final-play context remains bounded to the overlapping replay window.
 - Live CC belongs to normal podcast playback, not to Intensive Listening.
 - Web Live CC is owned by `apps/web/src/context/PodcastContext.tsx` and rendered from `apps/web/src/components/podcast/PlayerBar.tsx`.
 - Live CC enabled lifecycle is distinct from its playback-coupled runtime status. Publish activation once when the current enabled session first reaches `listening` or `synced`, and publish deactivation once after an explicit shutdown. Playback pause/resume or seek may move status between `paused` and `listening`/`synced` in Ongoing Activity, but must not create default Recent Actions that repeatedly announce Live CC pause or activation.
@@ -491,12 +530,14 @@ pnpm --filter @lumoralingo/mobile typecheck
 - Native mobile intensive flow should use `/player/podcast/{episodeId}` (`apps/mobile/app/player/[sourceType]/[contentId].tsx`) as the canonical Intensive Listening route.
 - The old native `/podcast/intensive` page is not a product surface; visible mobile entries should go through transcript status and open `/player/podcast/{episodeId}` only when transcript status is `completed`.
 - Mobile entries from feed detail, normal player, downloads, favorites, and continue surfaces should share one transcript-action path: generate/download/upload when missing, wait while pending/processing, retry on failed, and open Intensive Listening when completed.
+- For exact-audio transcription, stream the downloaded file as a native URI multipart part through `nativeMultipartFetch` and the shared authenticated API client. Expo's default fetch can materialize the entire multipart body in memory before sending; do not use it for full-episode audio uploads.
 
 ## Played-audio Transcript Alignment
 
-- `GET /api/podcast/alignment/capability` and authenticated
-  `POST /api/podcast/episode/{id}/align-transcript` are ephemeral, read-only
-  alignment boundaries, separate from full-episode transcription jobs.
+- Automatic alignment is not offered over HTTP: `GET /api/podcast/alignment/capability`
+  reports unavailable and `POST /api/podcast/episode/{id}/align-transcript` is
+  denied. The retained internal alignment path is read-only and separate from
+  Clip and full-episode transcription jobs.
 - Input is a bounded 15/30-media-second window of actual playback PCM16 mono
   16 kHz, its media start/end, and the displayed transcript revision. No publisher
   URL or local file path is accepted. Post-speed PCM timestamps are mapped through
@@ -551,16 +592,19 @@ pnpm --filter @lumoralingo/mobile typecheck
   polling recognition. No episode download or existing subtitles are required;
   the action does not change episode transcripts or subtitle offsets.
 - Authenticated `GET /api/podcast/recent-transcription/capability` and
-  `POST /api/podcast/episode/{id}/transcribe-recent` reuse alignment's Fun-ASR
-  configuration, metered provider sessions, admission limits, bounded PCM upload,
-  deadlines and disconnect cancellation. `PODCAST_ALIGNMENT_ENABLED` controls this
-  shared short-audio recognition capability. `prepare_audio=true` adds capture
-  stage/rate validation and returns the same normal-tempo PCM supplied to ASR.
-  Native pre-speed PCM passes through unchanged; post-speed Web/Desktop PCM uses
-  bounded inverse-tempo FFmpeg processing. Capability fields `prepared_audio` and
-  `tempo_restoration` distinguish the response contract and conversion support.
-  Legacy requests retain their interval/text contract. Empty text means no speech;
-  there is no word-timing requirement or automatic 30-second fallback.
+  `POST /api/podcast/episode/{id}/transcribe-recent` use
+  [dedicated Clip settings](environment-configuration.md#podcast-clip-transcription).
+  The backend checks Clip consent before reading PCM and rechecks it immediately
+  before sending a single WAV to `qwen3-asr-flash` over HTTPS. There is no fallback
+  or episode transcript write. The existing admission limits, upload bounds,
+  deadlines and disconnect cancellation still apply. Clip is unavailable under
+  hosted usage enforcement.
+- `prepare_audio=true` adds capture stage/rate validation and returns the same
+  normal-tempo PCM supplied to ASR. Native pre-speed PCM passes through unchanged;
+  post-speed Web/Desktop PCM uses bounded inverse-tempo FFmpeg processing.
+  Capability fields `prepared_audio` and `tempo_restoration` distinguish the
+  response contract and conversion support. Empty text means no speech; there is
+  no word-timing requirement or automatic 30-second fallback.
 - Capture belongs to the normal playback owner, so opening the full player does
   not start the history from zero. Expo Audio normal playback requests
   `enableRecentAudioWithSampling`; the native `supportsRecentAudioSampling`
@@ -576,13 +620,31 @@ pnpm --filter @lumoralingo/mobile typecheck
   fence the history. Closing Live CC must not disable the normal player's PCM
   history.
 - The Mobile full player listens for a shake only while focused, foregrounded,
-  and actively playing its episode. A deliberate back-and-forth shake requests
-  the same 15-second capture as the Clip button and gives one haptic cue.
-  An incomplete window shows a three-second notice and leaves playback running.
+  and actively playing its episode. One deliberate shake, with acceleration
+  followed by a quick opposing brake, requests the same 15-second capture as
+  the Clip button and gives one haptic cue. If listening starts mid-motion,
+  a strong opposing pair can qualify before the first resting reading. A bump,
+  a tilt, or two phases separated by a sensor gap do not qualify.
+  On iOS and Android, if the first fresh motion reading arrives more than two
+  seconds after an actual background return, a shake that opens Clip within
+  the next ten seconds can show a one-time notice with the measured wait
+  (rounded to seconds). Only a displayed notice sets the installation-local
+  flag. Foregrounding alone, cold starts, calibration, manual taps and failed
+  captures do not show or consume it; the Clip button never waits for motion.
+  An incomplete audio window shows a three-second notice and leaves playback
+  running. **Settings → Podcast → Shake Strength** saves an account preference
+  from 1 (Gentle) to 5 (Firm), with 3 as the default. Both platforms use peak
+  thresholds from 0.50 to 4.50 g in 1.00 g steps (2.50 g at Default). Higher
+  levels need more acceleration, not more shakes. Calibration uses the same
+  detector as playback, but only changes the icon and plays a haptic cue; it
+  never captures audio, pauses playback, or opens Clip. Changing the level
+  allows a new test immediately. Deploy the updated preference allowlist
+  before shipping clients that save this key.
   Android builds compile `expo-sensors` from source to apply the repository's
   patch for 50 Hz accelerometer sampling. Check the sensor list and rate with
   `adb -s <serial> shell dumpsys sensorservice`. When Android reports no default
-  accelerometer, users can still open Clip with the button. In development builds,
+  accelerometer, the eligible player shows one notice per mounted Clip control
+  directing the listener to the Clip button; playback continues. In development builds,
   Expo's launcher settings expose the separate **Shake device** menu gesture.
 - Web/Desktop recent capture and Live CC's media-element fallback share one Web
   Audio source per element. Retiring a captured element closes its graph; changing

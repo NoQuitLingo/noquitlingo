@@ -23,6 +23,7 @@
     "shortcut": "Ctrl/⌘를 두 번 눌러 WordWise를 전환하세요. Ctrl/⌘를 누른 채 클릭하면 강조 표시와 힌트가 나타납니다.",
     "unavailable": "이 문맥에 맞는 짧은 뜻이 없습니다",
     "failed": "힌트를 표시할 수 없습니다. 강조 표시는 변경되지 않았습니다.",
+    "hintUnavailable": "힌트를 사용할 수 없습니다",
     "automaticPaused": "{{reason}} 자동 설명이 일시 중지되었습니다. 계속 읽을 수 있습니다."
   },
   "title": "읽기",
@@ -102,7 +103,7 @@
       "booksTitle": "책을 사용할 수 없음",
       "booksMessage": "책을 불러오지 못했습니다. 다시 시도하세요.",
       "bookTitle": "이 책을 열 수 없음",
-      "chaptersMessage": "챕터를 불러오지 못했습니다. 다시 시도하세요.",
+      "chaptersMessage": "챕터를 불러오지 못했습니다.",
       "drmMessage": "이 책은 DRM으로 보호된 것 같습니다. DRM이 없는 EPUB을 가져와 다시 시도하세요.",
       "prepareMessage": "이 책을 읽기용으로 준비하지 못했습니다. DRM이 없는 EPUB을 가져와 다시 시도하세요.",
       "markReadTitle": "챕터를 읽음으로 표시하지 못함",
@@ -179,7 +180,7 @@
     "previousSection": "이전 섹션",
     "scrollNext": "스크롤하여 다음 섹션으로",
     "keepScrolling": "계속 스크롤하여 진행",
-    "continueHint": "이 저항 구간을 지나 스크롤하면 다음 섹션이 열립니다."
+    "continueHint": "다음 섹션을 열려면 계속 아래로 스크롤하세요."
   },
   "continuation": {
     "openingA11y": "다음 섹션 여는 중: {{title}}",

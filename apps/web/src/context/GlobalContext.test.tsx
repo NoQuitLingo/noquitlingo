@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, Link } from "react-router-dom";
 import { FeatureRoute } from "../components/FeatureRoute";
 import { useSyncedPreferences } from "@lumoralingo/shared";
+import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
 import { preferencesApi } from "@lumoralingo/api";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,6 +63,11 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
   };
 });
 
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: vi.fn(),
+  useClientPolicyReady: () => true,
+}));
+
 vi.mock("../components/ui/Toast", () => ({
   ToastProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
@@ -107,6 +113,7 @@ describe("GlobalContext synced preferences", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    vi.mocked(useBetaOptInAvailable).mockReturnValue(false);
     contextMocks.authScopeListeners.clear();
     contextMocks.accessTokenListeners.clear();
     contextMocks.syncedActions = {
@@ -252,6 +259,7 @@ describe("GlobalContext synced preferences", () => {
   });
 
   it("persists and syncs Beta, blocks direct routes before mounting, and exits when disabled", async () => {
+    vi.mocked(useBetaOptInAvailable).mockReturnValue(true);
     const mount = vi.fn();
     function ComicPage() {
       mount();

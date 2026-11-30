@@ -124,19 +124,6 @@ export const sentenceStudyApi = {
   recordLearning: sharedSentenceStudyApi.recordLearning,
   recordReviewEvidence: sharedSentenceStudyApi.recordReviewEvidence,
 
-  async simplify(data: JsonRecord) {
-    return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
-  },
-
-  async simplifyStreaming(data: JsonRecord, signal?: AbortSignal) {
-    return authFetch(`${BASE_URL}/api/sentence-study/simplify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-      signal,
-    });
-  },
-
   async getBooks(options?: { refresh?: boolean }) {
     const settings = await getDesktopLocalSentenceStudySettings();
     if (await shouldUseDesktopLocalSentenceStudy(settings)) {
@@ -179,11 +166,16 @@ export const sentenceStudyApi = {
   },
 
   // Prefetch collocations for upcoming sentences (fire-and-forget)
-  prefetchCollocations(sentences: string[]) {
+  prefetchCollocations(sentences: string[], signal?: AbortSignal) {
     if (!sentences || sentences.length === 0) return;
-    apiPost(`${BASE_URL}/api/sentence-study/prefetch-collocations`, {
-      sentences: sentences.slice(0, 5),
-    }).catch((error) => {
+    apiPost(
+      `${BASE_URL}/api/sentence-study/prefetch-collocations`,
+      {
+        sentences: sentences.slice(0, 5),
+      },
+      { signal },
+    ).catch((error) => {
+      if (signal?.aborted || error?.code === "ai.consent.required") return;
       reportWebActionFailure(error, {
         operation: "sentence_study.collocations.prefetch",
         severity: "warning",
@@ -195,15 +187,18 @@ export const sentenceStudyApi = {
   getStudyHighlights: sharedSentenceStudyApi.getStudyHighlights,
 
   // Fetch collocations for a sentence
-  async detectCollocations(sentence: string) {
+  async detectCollocations(
+    sentence: string,
+    options?: { cacheOnly: boolean; signal: AbortSignal },
+  ) {
     try {
       return await apiPost(
         `${BASE_URL}/api/sentence-study/detect-collocations`,
-        {
-          sentence,
-        },
+        { sentence, ...(options?.cacheOnly && { cache_only: true }) },
+        ...(options ? [{ signal: options.signal }] : []),
       );
-    } catch {
+    } catch (error) {
+      if (options) throw error;
       return { collocations: [] };
     }
   },

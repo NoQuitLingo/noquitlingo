@@ -42,6 +42,11 @@ const downloadCompleteNotice = makeNotice(3, {
   tone: "success",
 });
 
+const compactSuccessNotice = makeNotice(4, {
+  message: "Added to playlist",
+  tone: "success",
+});
+
 function NoticeReviewSurface({
   initialNotice,
   retryDownload = false,
@@ -117,6 +122,16 @@ export const DownloadCompleteLight = {
 
 export const DownloadCompleteDark = {
   ...DownloadCompleteLight,
+  parameters: { theme: "dark" },
+};
+
+export const CompactSuccessLight = {
+  parameters: { theme: "light" },
+  render: () => <NoticeReviewSurface initialNotice={compactSuccessNotice} />,
+};
+
+export const CompactSuccessDark = {
+  ...CompactSuccessLight,
   parameters: { theme: "dark" },
 };
 

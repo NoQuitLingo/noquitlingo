@@ -67,8 +67,8 @@
       "previousSentence": "Câu trước",
       "noSentence": "Không có câu",
       "inspected": "Đã kiểm tra:",
-      "clear": "Đã rõ",
-      "unclear": "Chưa rõ"
+      "clear": "Hiểu rồi",
+      "unclear": "Chưa hiểu"
     },
     "completed": {
       "back": "Quay lại",
@@ -119,9 +119,8 @@
       "wordNotAddedTitle": "Chưa thêm từ",
       "wordNotAddedMessage": "Từ chưa được thêm vào ôn tập. Hãy thử lại.",
       "responseNotSavedTitle": "Chưa lưu câu trả lời",
-      "responseNotSavedMessage": "Câu trả lời của bạn chưa được lưu. Hãy ở lại đây và thử lại.",
-      "invalidHelpResponse": "Trợ giúp câu đã trả về phản hồi không hợp lệ. Hãy thử lại.",
-      "helpUnavailable": "Không thể tải trợ giúp câu. Hãy kiểm tra kết nối rồi thử lại.",
+      "responseNotSavedMessage": "Không lưu được. Thử lại.",
+      "helpUnavailable": "Trợ giúp câu chưa khả dụng",
       "refreshFailed": "Không thể cập nhật thông tin học. Bạn vẫn có thể tiếp tục học. Vui lòng thử lại."
     }
   },
@@ -190,11 +189,11 @@
       "voicePractice": "Luyện nói",
       "openVoiceLab": "Mở Phòng thí nghiệm Giọng nói",
       "voiceLab": "Phòng thí nghiệm Giọng nói",
-      "export": "Xuất Xu hướng Học tập"
+      "export": "Xuất thời gian học"
     },
     "errors": {
       "sectionUnavailable": "Hiện chưa khả dụng.",
-      "detailsTitle": "Một số xu hướng không khả dụng",
+      "detailsTitle": "Không tải được số liệu thống kê chi tiết",
       "detailsMessage": "Chúng tôi không thể tải xu hướng thời gian học chi tiết. Bản tóm tắt của bạn vẫn khả dụng.",
       "unavailableTitle": "Thông tin học tập không khả dụng",
       "unavailableMessage": "Chúng tôi không thể tải thông tin học tập của bạn. Hãy kiểm tra kết nối rồi thử lại.",
@@ -202,13 +201,11 @@
       "savedCoverage": "Đồng bộ lần cuối: {{date}}. Đang hiển thị lịch sử đã lưu và hoạt động trên thiết bị này; dữ liệu trong khoảng thời gian này có thể chưa đầy đủ."
     },
     "export": {
-      "dialogTitle": "Xuất Xu hướng Học tập",
-      "readyTitle": "Dữ liệu xuất đã sẵn sàng",
-      "readyMessage": "Xu hướng học tập đã sẵn sàng trong bảng chia sẻ.",
+      "dialogTitle": "Xuất thời gian học",
       "unavailableTitle": "Không thể chia sẻ",
       "unavailableMessage": "Tệp CSV đã được lưu tạm trên thiết bị này nhưng không thể chia sẻ.",
-      "failedTitle": "Chưa hoàn tất xuất",
-      "failedMessage": "Chưa xuất xu hướng học tập. Hãy thử lại."
+      "failedTitle": "Không xuất được thời gian học",
+      "failedMessage": "Hãy thử lại."
     },
     "kpis": {
       "totalTime": "Tổng Thời gian",
@@ -217,8 +214,8 @@
       "activeDays": "Số ngày học"
     },
     "sections": {
-      "trends": "Xu hướng Học tập",
-      "activity": "Hoạt động Học tập",
+      "trends": "Xu hướng thời gian học",
+      "activity": "Lịch học tập",
       "podcastRanking": "Xếp hạng Nghe Podcast"
     },
     "loading": {
@@ -233,11 +230,12 @@
       "youtube": "YouTube",
       "voice": "Giọng nói",
       "review": "Ôn tập",
-      "podcastNormal": "Podcast Thông thường",
-      "podcastIntensive": "Podcast Chuyên sâu"
+      "podcastNormal": "Phát podcast",
+      "podcastIntensive": "Luyện nghe podcast chuyên sâu",
+      "podcastIntensiveShort": "Podcast: chuyên sâu"
     },
     "chart": {
-      "noData": ">> KHÔNG CÓ DỮ LIỆU",
+      "noData": "Không có chi tiết về thời gian học",
       "totalLabel": "TỔNG",
       "total": "TỔNG {{duration}}",
       "viewDetails": "Xem chi tiết học cho {{period}}",
@@ -245,7 +243,7 @@
       "hideSeries": "Ẩn {{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "So với những ngày bạn hoạt động",
+      "comparedActiveDays": "Màu sắc cho biết thời gian bạn học mỗi ngày so với những ngày học khác của bạn.",
       "less": "Ít hơn",
       "more": "Nhiều hơn",
       "intensity": "Mức độ hoạt động học tập",
@@ -254,7 +252,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> KHÔNG CÓ DỮ LIỆU NGHE PODCAST",
+      "noData": "Không có dữ liệu nghe podcast",
       "topChannels": "Kênh Hàng đầu",
       "total": "Tổng cộng {{duration}}",
       "percentOfTotal": "{{percent}} tổng số",
@@ -289,8 +287,8 @@
       "sentenceMinutes": "Câu (phút)",
       "voiceMinutes": "Giọng nói (phút)",
       "reviewMinutes": "Ôn tập (phút)",
-      "podcastNormalMinutes": "Podcast Thông thường (phút)",
-      "podcastIntensiveMinutes": "Podcast Chuyên sâu (phút)"
+      "podcastNormalMinutes": "Phát podcast (phút)",
+      "podcastIntensiveMinutes": "Luyện nghe podcast chuyên sâu (phút)"
     },
     "empty": {
       "title": "Chưa có hoạt động học tập",
@@ -424,8 +422,8 @@
     }
   },
   "reviewWorkspace": {
-    "unresolvedTitle": "Bằng chứng học tập trước đây",
-    "unresolvedMessage": "Bằng chứng học tập này vẫn được lưu giữ, nhưng không thể tìm thấy ngữ cảnh gốc trong nguồn chuẩn nên không thể ôn tập.",
+    "unresolvedTitle": "Bản ghi học tập trước đây",
+    "unresolvedMessage": "Bạn có thể xem bản ghi đã lưu, nhưng cần văn bản hoặc âm thanh gốc để ôn tập.",
     "complete": "Hoàn thành",
     "reading": "Đọc",
     "podcast": "Podcast",
@@ -456,7 +454,7 @@
     "openSource": "Mở nguồn",
     "prepareBatch": "Chuẩn bị nhóm tiếp theo",
     "scopeConflict": "Bài ôn tập này đang hoạt động trong một phiên khác. Hãy thử lại để khôi phục.",
-    "scopeConflictSaved": "Bài ôn tập này đã thay đổi khi câu trả lời được lưu trên thiết bị này. Câu trả lời của bạn vẫn được giữ lại. Hãy quay lại danh sách để ôn các mục khác.",
+    "scopeConflictSaved": "Không thể tiếp tục bài ôn tập này. Câu trả lời đã lưu vẫn còn trên thiết bị. Hãy quay lại danh sách và chọn mục khác.",
     "selectionUnavailable": "Mục ôn tập này không còn khả dụng. Hãy quay lại danh sách và chọn mục khác.",
     "reviewScope": "Ôn tập phạm vi này",
     "chapters": "Chương",
@@ -473,8 +471,14 @@
     "loadingShort": "Đang tải hàng đợi",
     "unavailableTitle": "Ôn tập không khả dụng",
     "unavailableMessage": "Chúng tôi không thể tải nội dung ôn tập của bạn. Hãy thử lại.",
+    "unavailableNotice": "Không tải được nội dung ôn tập",
     "mobileUnavailableTitle": "Ôn tập không khả dụng",
     "mobileUnavailableMessage": "Chúng tôi không thể tải hàng đợi ôn tập của bạn. Hãy thử lại.",
+    "listLoadFailed": "Không thể tải các mục ôn tập của bạn.",
+    "moreLoadFailed": "Không thể tải thêm mục ôn tập.",
+    "accessRestricted": "Tài khoản này không có quyền truy cập các mục ôn tập này.",
+    "reloadList": "Tải lại các mục ôn tập",
+    "loadMoreAfterFailure": "Tải thêm mục ôn tập",
     "retry": "Thử lại",
     "coverA11y": "Che mục ôn tập đầu tiên",
     "mockCover": "Bìa ôn tập mẫu",
@@ -535,6 +539,8 @@
       "learnNew": "Học Clip mới",
       "retrySync": "Thử đồng bộ Clip lại",
       "pendingSync_other": "{{formattedCount}} lượt đồng bộ đang chờ",
+      "uploadPending": "Clip đang chờ tải lên",
+      "uploading": "Đang tải âm thanh Clip lên…",
       "needSync_other": "{{formattedCount}} mục cần đồng bộ"
     }
   },
@@ -582,7 +588,9 @@
       "message": "Chúng tôi không thể tải các điểm yếu của bạn. Hãy thử lại.",
       "moreTitle": "Các điểm yếu khác không khả dụng",
       "moreMessage": "Chúng tôi không thể tải thêm điểm yếu. Hãy thử lại.",
-      "mobileMessage": "Không tải được điểm yếu."
+      "moreNotice": "Không tải thêm được điểm yếu",
+      "mobileMessage": "Không tải được điểm yếu.",
+      "refreshNotice": "Không làm mới được điểm yếu"
     },
     "item": {
       "inReviewQueue": "Trong hàng đợi ôn tập",
@@ -609,7 +617,7 @@
     },
     "actions": {
       "close": "Đóng từ điển",
-      "simpler": "Đơn giản hơn",
+      "simpler": "Đơn giản hóa",
       "goDeeper": "Tìm hiểu sâu",
       "playPronunciation": "Phát cách phát âm",
       "markKnown": "Đánh dấu là đã biết",

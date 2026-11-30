@@ -33,6 +33,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   ContentUploadQueue,
   getActionFailureFeedback,
+  getAvailableContentUploadDestinations,
   useContentUploadSelection,
   type SelectedContentUpload,
   type ContentUploadQueueExecutor,
@@ -40,11 +41,7 @@ import {
   type ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
 
-import {
-  authService,
-  getContentUploadDestinations,
-  type ContentUploadKind,
-} from "@lumoralingo/api";
+import { authService, type ContentUploadKind } from "@lumoralingo/api";
 import { ContentUploadDestinationDialog } from "./ContentUploadDestinationDialog";
 import {
   CONTENT_UPLOAD_ACCEPT,
@@ -59,6 +56,7 @@ import {
 import { getAuthSessionScope, subscribeAuthSessionScope } from "../../api/auth";
 import { libraryHubPrimaryActionClass } from "../../components/library/libraryHubStyles";
 import { useAuth } from "../../context/AuthContext";
+import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 type AddFilesResult = {
@@ -89,6 +87,7 @@ interface WebContentUploadProviderProps {
   children: ReactNode;
   enabled: boolean;
   scopeKey: string | null;
+  comicsEnabled?: boolean;
   executor?: ContentUploadQueueExecutor<WebContentUploadSource>;
 }
 
@@ -128,8 +127,12 @@ function getUploadErrorDescriptor(
   if (
     code === "content_upload.unsupported_format" ||
     code === "content_upload.format_mismatch" ||
+    code === "content_upload.unsupported_audio_format"
+  ) {
+    return describeMessage("sources:uploads.errors.unsupportedFormat");
+  }
+  if (
     code === "content_upload.unsafe_archive" ||
-    code === "content_upload.unsupported_audio_format" ||
     code === "content_upload.empty" ||
     code.startsWith("content_upload.invalid_")
   ) {
@@ -465,25 +468,33 @@ export function ContentUploadProgressPanel({
 }
 
 export function ContentUploadUnsupportedNotice({
-  fileName,
   onChooseAnother,
   onDismiss,
-  rejectedCount = 1,
+  comicsEnabled,
+  skippedCount = 0,
   stacked = false,
 }: {
-  fileName: string;
   onChooseAnother: () => void;
   onDismiss: () => void;
-  rejectedCount?: number;
+  comicsEnabled: boolean;
+  skippedCount?: number;
   stacked?: boolean;
 }) {
-  const { t } = useI18n();
-  const detail =
-    rejectedCount > 1 ? t("sources:uploads.destination.unsupported") : fileName;
+  const { formatter, t } = useI18n();
+  const message = skippedCount
+    ? t("sources:uploads.destination.unsupportedSkipped", {
+        count: skippedCount,
+        formattedCount: formatter.formatNumber(skippedCount),
+      })
+    : t(
+        comicsEnabled
+          ? "sources:uploads.destination.unsupportedNotice"
+          : "sources:uploads.destination.unsupportedWithoutComicsNotice",
+      );
 
   return (
     <aside
-      aria-label={t("sources:uploads.destination.unsupported")}
+      aria-label={message}
       data-testid="content-upload-unsupported"
       data-tone="neutral"
       role="alert"
@@ -496,14 +507,9 @@ export function ContentUploadUnsupportedNotice({
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-primary">
         <FileText aria-hidden="true" className="h-4 w-4" />
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-text-primary">
-          {t("sources:uploads.actions.chooseAnother")}
-        </p>
-        <p className="mt-0.5 truncate text-xs text-text-muted" title={detail}>
-          {detail}
-        </p>
-      </div>
+      <p className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">
+        {message}
+      </p>
       <button
         type="button"
         onClick={onChooseAnother}
@@ -577,7 +583,11 @@ function UploadFormatGlyph({
   );
 }
 
-export function ContentUploadDropOverlay() {
+export function ContentUploadDropOverlay({
+  comicsEnabled = true,
+}: {
+  comicsEnabled?: boolean;
+}) {
   const { t } = useI18n();
 
   return (
@@ -617,12 +627,16 @@ export function ContentUploadDropOverlay() {
           {t("sources:uploads.drop.title")}
         </h2>
         <p className="mt-2 text-sm text-text-muted">
-          {t("sources:uploads.destination.dropMessage")}
+          {t(
+            comicsEnabled
+              ? "sources:uploads.destination.dropMessage"
+              : "sources:uploads.destination.dropMessageWithoutComics",
+          )}
         </p>
         <span className="sr-only">
           {t("sources:uploads.drop.supportedA11y")}{" "}
           {t("sources:uploads.selection.audiobookFormats")}{" "}
-          {t("sources:uploads.destination.formats")}
+          {comicsEnabled ? t("sources:uploads.destination.formats") : null}
         </span>
       </section>
     </div>
@@ -633,6 +647,7 @@ export function WebContentUploadProvider({
   children,
   enabled,
   scopeKey,
+  comicsEnabled = true,
   executor = uploadWebContentSourceAndWait,
 }: WebContentUploadProviderProps) {
   const ownerToken = useMemo(
@@ -677,6 +692,10 @@ export function WebContentUploadProvider({
     [],
   );
   const reselectTargetRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    pickerRef.current = null;
+    reselectTargetRef.current = null;
+  }, [comicsEnabled]);
   const dragDepthRef = useRef(0);
   const previousScopeRef = useRef(scopeKey);
   const reportedFailuresRef = useRef(new Set<string>());
@@ -718,23 +737,28 @@ export function WebContentUploadProvider({
   );
   const selection = useContentUploadSelection<File>({
     scopeKey: enabled ? scopeKey : null,
+    comicsEnabled,
     onConfirmed: enqueueSelected,
   });
   const requestSelection = selection.actions.request;
   const [dropActive, setDropActive] = useState(false);
   const [unsupportedSelection, setUnsupportedSelection] = useState<{
-    fileName: string;
-    rejectedCount: number;
+    skippedCount: number;
   } | null>(null);
 
   const openFilePicker = useCallback(
     (destination?: ContentUploadKind) => {
       if (!isCurrentOwner()) return;
       reselectTargetRef.current = null;
+      if (destination === "comic" && !comicsEnabled) {
+        pickerRef.current = null;
+        setUnsupportedSelection({ skippedCount: 0 });
+        return;
+      }
       pickerRef.current = { destination, isCurrent: isCurrentOwner };
       inputRef.current?.click();
     },
-    [isCurrentOwner],
+    [comicsEnabled, isCurrentOwner],
   );
 
   const openFolderPicker = useCallback(() => {
@@ -754,19 +778,13 @@ export function WebContentUploadProvider({
     ): AddFilesResult => {
       if (!isCurrentOwner()) return { accepted: 0, rejected: files.length };
       const result = requestSelection(files, destination);
-      const rejectedFiles = files.filter((file) => {
-        const choices = getContentUploadDestinations(file.name);
-        return (
-          !choices.length || (destination && !choices.includes(destination))
+      if (!result) return { accepted: 0, rejected: files.length };
+      if (files.length > 0) {
+        setUnsupportedSelection(
+          result.rejected > 0
+            ? { skippedCount: result.accepted > 0 ? result.rejected : 0 }
+            : null,
         );
-      });
-      if (rejectedFiles.length > 0) {
-        setUnsupportedSelection({
-          fileName: rejectedFiles[0]?.name ?? "",
-          rejectedCount: rejectedFiles.length,
-        });
-      } else if (files.length > 0) {
-        setUnsupportedSelection(null);
       }
       return result;
     },
@@ -793,6 +811,10 @@ export function WebContentUploadProvider({
         .getSnapshot()
         .items.find((candidate) => candidate.id === id);
       if (!item || item.phase !== "reselect") return;
+      if (item.contentKind === "comic" && !comicsEnabled) {
+        setUnsupportedSelection({ skippedCount: 0 });
+        return;
+      }
       reselectTargetRef.current = id;
       pickerRef.current = {
         destination: item.contentKind,
@@ -801,7 +823,7 @@ export function WebContentUploadProvider({
       if (item.inputKind === "folder") folderInputRef.current?.click();
       else inputRef.current?.click();
     },
-    [isCurrentOwner, queue],
+    [comicsEnabled, isCurrentOwner, queue],
   );
 
   useEffect(() => {
@@ -981,7 +1003,9 @@ export function WebContentUploadProvider({
   return (
     <WebContentUploadContext.Provider value={contextValue}>
       {children}
+      {/* A late result from the old picker cannot consume a new picker intent. */}
       <input
+        key={comicsEnabled ? "all-destinations" : "without-comics"}
         ref={inputRef}
         type="file"
         accept={CONTENT_UPLOAD_ACCEPT}
@@ -1003,18 +1027,21 @@ export function WebContentUploadProvider({
             const destination = picker.destination;
             if (
               !destination ||
-              !getContentUploadDestinations(files[0].name).includes(destination)
+              !getAvailableContentUploadDestinations(
+                files[0].name,
+                comicsEnabled,
+              ).includes(destination)
             ) {
-              setUnsupportedSelection({
-                fileName: files[0].name,
-                rejectedCount: 1,
-              });
+              setUnsupportedSelection({ skippedCount: 0 });
               return;
             }
-            queue.reselect(
-              targetId,
-              createWebContentUploadSource(files[0], destination),
-            );
+            if (
+              queue.reselect(
+                targetId,
+                createWebContentUploadSource(files[0], destination),
+              )
+            )
+              setUnsupportedSelection(null);
           } else addFiles(files, picker.destination);
         }}
       />
@@ -1048,11 +1075,13 @@ export function WebContentUploadProvider({
         onConfirm={selection.actions.confirm}
         onCancel={selection.actions.cancel}
       />
-      {dropActive ? <ContentUploadDropOverlay /> : null}
+      {dropActive ? (
+        <ContentUploadDropOverlay comicsEnabled={comicsEnabled} />
+      ) : null}
       {unsupportedSelection ? (
         <ContentUploadUnsupportedNotice
-          fileName={unsupportedSelection.fileName}
-          rejectedCount={unsupportedSelection.rejectedCount}
+          comicsEnabled={comicsEnabled}
+          skippedCount={unsupportedSelection.skippedCount}
           stacked={snapshot.totalCount > 0}
           onChooseAnother={() => {
             setUnsupportedSelection(null);
@@ -1081,6 +1110,7 @@ export function AuthenticatedWebContentUploadProvider({
   children: ReactNode;
 }) {
   const { isAuthenticated, loading } = useAuth();
+  const comicsEnabled = useFeatureEnabled("comics");
   const scopeKey = useSyncExternalStore(
     subscribeAuthSessionScope,
     getAuthSessionScope,
@@ -1090,6 +1120,7 @@ export function AuthenticatedWebContentUploadProvider({
     <WebContentUploadProvider
       enabled={isAuthenticated && !loading}
       scopeKey={scopeKey}
+      comicsEnabled={comicsEnabled}
     >
       {children}
     </WebContentUploadProvider>

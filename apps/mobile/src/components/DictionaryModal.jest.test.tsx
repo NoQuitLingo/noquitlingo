@@ -11,7 +11,16 @@ import {
   Text,
   TouchableOpacity,
 } from "react-native";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import type {
+  ContextualLookupConversationViewModel,
+  ContextualLookupStreamHandlers,
+} from "@lumoralingo/shared";
+import {
+  MobileSentenceHelpPanel,
+  MobileSentenceStudyHelpPanel,
+  useMobileSentenceHelp,
+} from "../features/reading/SentenceHelpPanel";
+import { setupUser } from "../test/renderWithProviders";
 import { Puzzle } from "lucide-react-native";
 import {
   act,
@@ -25,7 +34,6 @@ import { vocabularyApi, speechSynthesisApi } from "@lumoralingo/api";
 
 import {
   DictionaryModal,
-  DictionaryActionFooter,
   DictionaryBodySection,
   DictionaryExplanationSection,
   DictionaryModalHeader,
@@ -40,9 +48,10 @@ import {
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import { NativeNoticeHost } from "./ui/NativeNoticeHost";
 import {
+  getActiveNativeNotice,
   resetNativeNoticesForTests,
-  showNativeNotice,
 } from "./ui/nativeNotice";
 import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
 import { colorTokensByTheme } from "../styles/tokens";
@@ -71,6 +80,16 @@ jest.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
 
+// These modal tests run without an app account or remote permissions query.
+jest.mock("../features/ai-consent/useAiPermissions", () => {
+  const permission = {
+    allowed: false,
+    canUse: () => false,
+    confirm: async () => false,
+  };
+  return { useAiFeaturePermission: () => permission };
+});
+
 jest.mock("./ui/nativeDialog", () => ({
   showNativeAlert: jest.fn().mockResolvedValue(undefined),
 }));
@@ -88,6 +107,7 @@ jest.mock("lucide-react-native", () => ({
   Languages: () => null,
   Loader2: () => null,
   Mic: () => null,
+  Plus: () => null,
   Puzzle: () => null,
   RefreshCw: () => null,
   Send: () => null,
@@ -128,6 +148,32 @@ jest.mock("@lumoralingo/api", () => ({
   },
 }));
 
+let mockPhrasePermission = true;
+const mockReviewExplanation = jest.fn<
+  () => void,
+  [Record<string, unknown>, ContextualLookupStreamHandlers]
+>();
+
+jest.mock("expo-router", () => ({
+  ...jest.requireActual("expo-router"),
+  useFocusEffect: jest.fn(),
+}));
+
+jest.mock("../features/ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: mockPhrasePermission,
+    canUse: () => mockPhrasePermission,
+  }),
+}));
+
+jest.mock("../contextualLookup/mobileContextualLookupStreamClient", () => ({
+  createMobileFollowUpStreamClient: () => ({
+    streamTurn: (...args: Parameters<typeof mockReviewExplanation>) =>
+      mockReviewExplanation(...args),
+  }),
+  createMobileContextualLookupStreamClient: () => ({ streamTurn: jest.fn() }),
+}));
+
 const makeConversation = (
   overrides: Partial<ContextualLookupConversationViewModel["data"]> = {},
 ): ContextualLookupConversationViewModel => ({
@@ -166,8 +212,182 @@ const contextualModalProps = {
   currentSentenceContext: "She remained tenacious during practice.",
 };
 
+it("uses the lookup sheet for contextual sentence help without dictionary controls or reads", async () => {
+  jest.clearAllMocks();
+  const regular = "He already had a decision in mind when Alice held back.";
+  const simple = "Alice was unsure. Bob had already decided.";
+  mockReviewExplanation.mockImplementation(({ stage }, handlers) => {
+    handlers.onEvent({
+      type: "chunk",
+      content: stage === 3 ? simple : regular,
+    });
+    handlers.onEvent({ type: "done" });
+    return jest.fn();
+  });
+  const target = {
+    key: "review:one",
+    text: "Although Alice hesitated, Bob had already made up his mind.",
+    sourceId: "epub:book:0",
+  };
+  const onClose = jest.fn();
+  const onHelpExposure = jest.fn(async () => true);
+  try {
+    const user = setupUser();
+    const props = {
+      target,
+      beforeReveal: async () => true,
+      onHelpExposure,
+      reviewTargetKind: "sentence" as const,
+      onClose,
+    };
+    const { rerender } = render(<MobileSentenceHelpPanel {...props} />);
+    expect(screen.getByText(target.text)).toBeVisible();
+    expect(await screen.findByText(regular)).toBeVisible();
+    expect(screen.getByText("Deep dive")).toBeVisible();
+    await user.press(screen.getByText("Simplify"));
+    expect(await screen.findByText(simple)).toBeVisible();
+    expect(screen.queryByText(regular)).toBeNull();
+    expect(
+      screen.getByPlaceholderText("Ask a follow-up question"),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Still Unclear" })).toBeEnabled();
+    expect(
+      screen.queryByRole("button", {
+        name: /pronunciation|mark known|add to review/i,
+      }),
+    ).toBeNull();
+    expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
+    expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
+    expect(mockReviewExplanation.mock.calls.map(([body]) => body)).toEqual([
+      expect.objectContaining({ sentence: target.text, stage: 1 }),
+      expect.objectContaining({
+        sentence: target.text,
+        stage: 3,
+        learning_language: "en",
+      }),
+    ]);
+    // Revoking phrase assistance withdraws the composer, not the sentence answer.
+    mockPhrasePermission = false;
+    rerender(<MobileSentenceHelpPanel {...props} />);
+    expect(
+      screen.queryByPlaceholderText("Ask a follow-up question"),
+    ).toBeNull();
+    expect(screen.getByText(simple)).toBeVisible();
+    await user.press(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  } finally {
+    mockPhrasePermission = true;
+  }
+});
+
+describe("Sentence Study help feedback", () => {
+  const studyTarget = {
+    key: "study:one",
+    text: "We made a plan to get the ball rolling before noon.",
+    sourceId: "epub:study:0",
+  };
+
+  function StudyHelpRequest() {
+    const [target, setTarget] = React.useState<typeof studyTarget | null>(
+      studyTarget,
+    );
+    const close = React.useCallback(() => setTarget(null), []);
+    const isCurrent = React.useCallback(() => Boolean(target), [target]);
+    const help = useMobileSentenceHelp({
+      target,
+      sceneKind: "sentence_study",
+      beforeReveal: async () => true,
+      isCurrent,
+      onClose: close,
+    });
+    return (
+      <>
+        {target ? (
+          <MobileSentenceStudyHelpPanel
+            sentence={target.text}
+            help={help}
+            isCurrent={isCurrent}
+            onClose={close}
+          />
+        ) : null}
+        <NativeNoticeHost />
+      </>
+    );
+  }
+
+  let previousAppState: typeof AppState.currentState;
+  beforeEach(() => {
+    previousAppState = AppState.currentState;
+    AppState.currentState = "active";
+    mockPhrasePermission = false;
+    mockReviewExplanation.mockReset().mockReturnValue(jest.fn());
+  });
+
+  afterEach(() => {
+    AppState.currentState = previousAppState;
+    mockPhrasePermission = true;
+    act(() => resetNativeNoticesForTests());
+  });
+
+  it("shows only an iconless notice for an uncached explanation without permission", async () => {
+    render(<StudyHelpRequest />);
+    await waitFor(() =>
+      expect(mockReviewExplanation).toHaveBeenCalledWith(
+        expect.objectContaining({ cache_only: true }),
+        expect.any(Object),
+      ),
+    );
+    expect(screen.queryByText("Sentence help")).toBeNull();
+
+    await act(async () => {
+      mockReviewExplanation.mock.calls[0][1].onEvent({
+        type: "error",
+        code: "ai.consent.required",
+        message: "AI permission is required.",
+        retryable: false,
+      });
+    });
+
+    const notice = await screen.findByTestId("native-notice");
+    expect(
+      within(notice).getByText("Please turn on AI explanations in Settings."),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText("Sentence help")).toBeNull();
+    expect(screen.queryByText("Explanation unavailable")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("shows a saved explanation without a notice when permission is off", async () => {
+    const answer = "We planned to start before noon.";
+    mockReviewExplanation.mockImplementation((_, handlers) => {
+      handlers.onEvent({ type: "chunk", content: answer });
+      handlers.onEvent({ type: "done" });
+      return jest.fn();
+    });
+    render(<StudyHelpRequest />);
+
+    expect(await screen.findByText(answer)).toBeVisible();
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+  });
+
+  it("keeps the sheet open and retries a genuine connection failure", async () => {
+    mockReviewExplanation.mockImplementationOnce((_, handlers) => {
+      handlers.onTransportError({ code: "network_error", retryable: true });
+      return jest.fn();
+    });
+    render(<StudyHelpRequest />);
+
+    await setupUser().press(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+    await waitFor(() => expect(mockReviewExplanation).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Sentence help")).toBeVisible();
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+  });
+});
+
 describe("DictionaryModal feedback layer", () => {
-  it("keeps notices visible inside the native modal layer", async () => {
+  it("shows a one-line pronunciation failure notice in the modal, not the header", async () => {
     resetNativeNoticesForTests();
     const originalAppState = Object.getOwnPropertyDescriptor(
       AppState,
@@ -178,24 +398,31 @@ describe("DictionaryModal feedback layer", () => {
       value: "active",
     });
     try {
-      render(
-        <DictionaryModal
-          {...contextualModalProps}
-          conversation={makeConversation()}
-          contextualLookupSessionKey="test-lookup-notice"
-        />,
+      mockNanoSpeech.play.mockRejectedValueOnce(new Error("Playback failed"));
+      const view = render(<DictionaryModal {...contextualModalProps} />);
+      fireEvent.press(
+        screen.getByRole("button", {
+          name: "Play pronunciation for tenacious",
+        }),
       );
-      await act(async () => {
-        showNativeNotice({
-          message: "No speech detected. Tap the microphone and try again.",
-          tone: "warning",
-        });
-      });
+
+      const notice = await within(screen.UNSAFE_getByType(Modal)).findByTestId(
+        "native-notice",
+      );
+      expect(within(notice).getByText("Audio unavailable")).toBeOnTheScreen();
+      expect(getActiveNativeNotice()?.singleLine).toBe(true);
       expect(
-        within(screen.UNSAFE_getByType(Modal)).getByText(
-          "No speech detected. Tap the microphone and try again.",
+        within(screen.getByTestId("dictionary-modal-drag-area")).queryByRole(
+          "alert",
         ),
-      ).toBeOnTheScreen();
+      ).toBeNull();
+
+      await act(async () => {
+        view.rerender(
+          <DictionaryModal {...contextualModalProps} selectedWord="rational" />,
+        );
+      });
+      expect(getActiveNativeNotice()).toBeNull();
     } finally {
       act(() => resetNativeNoticesForTests());
       if (originalAppState)
@@ -276,8 +503,44 @@ describe("DictionaryModal dictionary rendering", () => {
     jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
   });
 
-  it.each(["pending", "error", "unavailable"] as const)(
-    "keeps a %s local tab, then switches to a useful result after a final miss",
+  it("never shows a named source while its lookup is pending or after a miss", () => {
+    const modal = (status: "pending" | "not-found") => (
+      <DictionaryModal
+        {...contextualModalProps}
+        isInspecting={status === "pending"}
+        inspectorData={{
+          found: false,
+          sources: [
+            {
+              sourceId: "device:example",
+              displayName: "Example",
+              source: { origin: "device", installationId: "example" },
+              found: false,
+              status,
+              entries: [],
+            },
+          ],
+        }}
+      />
+    );
+    const { rerender } = render(modal("pending"));
+    const exampleTab = () => screen.queryByRole("tab", { name: "Example" });
+    expect(exampleTab()).toBeNull();
+    expect(screen.queryByText("Preparing lookup…")).toBeNull();
+    fireEvent.press(screen.getByRole("tab", { name: /^History/i }));
+    expect(
+      screen.getByRole("tab", { name: /^History/i, selected: true }),
+    ).toBeOnTheScreen();
+
+    rerender(modal("not-found"));
+    expect(exampleTab()).toBeNull();
+    expect(
+      screen.getByRole("tab", { name: /^History/i, selected: true }),
+    ).toBeOnTheScreen();
+  });
+
+  it.each(["error", "unavailable"] as const)(
+    "keeps an actionable %s local tab, then switches to a useful result after a final miss",
     (status) => {
       const inspectorData = (localStatus: string) => ({
         found: true,
@@ -483,62 +746,83 @@ describe("DictionaryModal semantic interactions", () => {
 });
 
 describe("DictionaryModal review actions", () => {
-  it("never falls back from Add to Review to Mark Known", () => {
-    const onMarkAsKnown = jest.fn();
+  it("adds and marks the selected phrase from a single header control", async () => {
+    const onMarkAsKnown = jest.fn().mockResolvedValue(true);
+    const onAddToReview = jest.fn().mockResolvedValue(true);
+    const onClose = jest.fn();
     render(
-      <DictionaryActionFooter
-        selectedWord="tenacious"
-        onMarkAsKnown={onMarkAsKnown}
-      />,
-    );
-
-    fireEvent.press(screen.getByText("Add to Review"));
-
-    expect(onMarkAsKnown).not.toHaveBeenCalled();
-  });
-
-  it("uses the explicit Add to Review mutation when available", () => {
-    const onMarkAsKnown = jest.fn();
-    const onAddToReview = jest.fn();
-    render(
-      <DictionaryActionFooter
-        selectedWord="tenacious"
+      <DictionaryModal
+        {...contextualModalProps}
+        onClose={onClose}
+        selectedWord="take care"
+        inspectorData={{ word: "care", found: false }}
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddToReview}
       />,
     );
 
-    fireEvent.press(screen.getByText("Add to Review"));
-
-    expect(onAddToReview).toHaveBeenCalledWith("tenacious");
+    const header = within(screen.getByTestId("dictionary-modal-drag-area"));
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
+    fireEvent.press(header.getByRole("button", { name: "Add to Review" }));
+    expect(onAddToReview).toHaveBeenCalledWith("take care");
     expect(onMarkAsKnown).not.toHaveBeenCalled();
+
+    fireEvent.press(await header.findByRole("button", { name: "Mark Known" }));
+    expect(onMarkAsKnown).toHaveBeenCalledWith("take care");
+    expect(
+      await header.findByRole("button", { name: "Add to Review" }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("hides vocabulary mutation actions during a review lookup", () => {
-    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
-    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
-    const view = render(
+  it("hides the review control when mutation actions are unavailable", () => {
+    const view = render(<DictionaryModal {...contextualModalProps} />);
+    expect(screen.queryByRole("button", { name: "Add to Review" })).toBeNull();
+
+    view.rerender(
       <DictionaryModal
         {...contextualModalProps}
+        onAddToReview={jest.fn()}
         showVocabularyActions={false}
       />,
     );
-
-    try {
-      expect(screen.queryByText("Mark Known")).toBeNull();
-      expect(screen.queryByText("Add to Review")).toBeNull();
-    } finally {
-      view.unmount();
-    }
+    expect(screen.queryByRole("button", { name: "Add to Review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark Known" })).toBeNull();
   });
 });
 
 describe("DictionaryBodySection fallback states", () => {
+  it("does not show a redundant definition miss and selects History when it is the only tab", () => {
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+    render(<DictionaryModal {...contextualModalProps} />);
+    expect(
+      screen.getByRole("tab", { name: /history/i, selected: true }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText("Word not found")).toBeNull();
+  });
+
+  it("shows a brief iconless notice and keeps an accessible retry for a read failure", () => {
+    const retry = jest.fn();
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        inspectorData={{ found: false, dictionaryState: "unavailable" }}
+        onRetryDictionary={retry}
+      />,
+    );
+    const notice = screen.getByTestId("native-notice");
+    expect(
+      within(notice).getByText("Couldn't load definitions."),
+    ).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the shared unavailable message when the dictionary is not configured", () => {
     render(
       <DictionaryBodySection
-        hasInspectorData={true}
-        inspectorFound={false}
         dictionaryState="unconfigured"
         effectiveTab="source:dictionary"
         selectedWord="clarity"
@@ -558,8 +842,6 @@ describe("DictionaryBodySection fallback states", () => {
   it("does not show direct phrase misses before fallback content settles", () => {
     render(
       <DictionaryBodySection
-        hasInspectorData={true}
-        inspectorFound={false}
         effectiveTab="LDOCE"
         selectedWord="proved to be"
         dictionaryTabs={[]}
@@ -584,8 +866,6 @@ describe("Dictionary history presentation", () => {
   it("shows both the book and chapter for reading lookup history", () => {
     render(
       <DictionaryBodySection
-        hasInspectorData={true}
-        inspectorFound={false}
         effectiveTab="HISTORY"
         selectedWord="perennial"
         dictionaryTabs={[]}
@@ -616,8 +896,6 @@ describe("Dictionary history presentation", () => {
   it("renders a normalized collocation as Markdown strong emphasis", () => {
     const { UNSAFE_getByType } = render(
       <DictionaryBodySection
-        hasInspectorData={true}
-        inspectorFound={false}
         effectiveTab="HISTORY"
         selectedWord="take care"
         dictionaryTabs={[]}
@@ -771,7 +1049,7 @@ describe("DictionaryExplanationSection layout", () => {
       />,
     );
 
-    expect(screen.getByText("Simpler")).toBeTruthy();
+    expect(screen.getByText("Simplify")).toBeTruthy();
     expect(screen.getByText("Deep dive")).toBeTruthy();
     expect(screen.queryByText("Chinese Deep")).toBeNull();
   });
@@ -851,12 +1129,12 @@ describe("DictionaryTabBar layout", () => {
     },
   );
 
-  it("gives history the full tab bar when every dictionary misses and usages are empty", () => {
+  it("marks the only History tab with an underline without a fill", () => {
     const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
       <DictionaryTabBar
         selectedWord="dysmorphia"
         dictionaryTabs={[]}
-        effectiveTab="source:dictionary"
+        effectiveTab="HISTORY"
         usagesCount={0}
         historyCount={0}
         onTabChange={jest.fn()}
@@ -865,18 +1143,16 @@ describe("DictionaryTabBar layout", () => {
 
     expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
 
-    const utilityTabs = UNSAFE_getAllByType(TouchableOpacity);
-    expect(utilityTabs).toHaveLength(1);
+    expect(UNSAFE_getAllByType(TouchableOpacity)).toHaveLength(1);
     expect(screen.queryByRole("tab", { name: /usages/i })).toBeNull();
-    utilityTabs.forEach((tab) => {
-      expect(
-        StyleSheet.flatten(tab.props.style).borderEndWidth,
-      ).toBeUndefined();
-      expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
-        flex: 1,
-        minWidth: 0,
-      });
+    const history = screen.getByRole("tab", {
+      name: "History (0)",
+      selected: true,
     });
+    const style = StyleSheet.flatten(history.props.style);
+    expect(style).toMatchObject({ flex: 1, minWidth: 0, borderBottomWidth: 2 });
+    expect(style.backgroundColor).toBeUndefined();
+    expect(style.borderEndWidth).toBeUndefined();
   });
 
   it("repeats the first dictionary after the last source for circular switching", () => {
@@ -1263,11 +1539,11 @@ describe("DictionaryModal contextual conversation", () => {
       />,
     );
 
-    const simpler = screen.getByText("Simpler");
+    const simplify = screen.getByText("Simplify");
     const deepDive = screen.getByText("Deep dive");
-    expect(simpler.parent?.props.disabled).toBeFalsy();
+    expect(simplify.parent?.props.disabled).toBeFalsy();
     expect(deepDive.parent?.props.disabled).toBeFalsy();
-    fireEvent.press(simpler);
+    fireEvent.press(simplify);
     fireEvent.press(deepDive);
 
     expect(

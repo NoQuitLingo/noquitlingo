@@ -8,6 +8,7 @@
   "subtitle": "Audio Learning",
   "tabs": {
     "library": "Library",
+    "listen": "Listen",
     "search": "Search",
     "downloads": "Downloads",
     "favorites": "Favorites",
@@ -47,7 +48,7 @@
     "importSubscriptionsShort": "Import subscriptions",
     "exportSubscriptions": "Export podcast subscriptions",
     "exportSubscriptionsShort": "Export subscriptions",
-    "findPodcasts": "Find Podcasts",
+    "findPodcasts": "Find podcasts",
     "tryAgain": "Try Again",
     "subscribeTo": "Subscribe to {{title}}",
     "subscribedTo": "Subscribed to {{title}}",
@@ -87,9 +88,14 @@
     "loading": "Loading podcast subscriptions",
     "unavailableTitle": "Podcast library unavailable",
     "unavailableMessage": "We couldn't load your podcast subscriptions. Check your connection and try again.",
-    "emptyTitle": "No podcasts yet",
-    "emptyMessage": "Search for your favorite podcasts or import existing subscriptions.",
-    "emptyWebMessage": "Search for your favorite podcasts or import an existing OPML subscription file."
+    "emptyTitle": "No subscriptions yet",
+    "emptyMessage": "Podcasts you follow will appear here.",
+    "emptyWebMessage": "You can use an OPML file exported from another podcast app.",
+    "mobile": {
+      "loadFailed": "Couldn't load your podcast subscriptions.",
+      "reload": "Reload podcast subscriptions",
+      "refreshFailed": "Couldn’t refresh subscriptions"
+    }
   },
   "discovery": {
     "searchPlaceholder": "Search podcasts or paste a feed link…",
@@ -126,9 +132,20 @@
     "noResults": "No podcasts found",
     "noResultsFor": "No podcasts found for “{{query}}”.",
     "emptyTitle": "No search results",
-    "emptyMessage": "Try a different title, host, or topic."
+    "emptyMessage": "Try a different title, host, or topic.",
+    "mobile": {
+      "trendingFailed": "Couldn't load trending podcasts.",
+      "reloadTrending": "Reload trending podcasts",
+      "searchFailed": "Couldn't load podcast search results.",
+      "reloadSearch": "Reload podcast search results",
+      "rateLimited": "Podcast search is busy right now."
+    }
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "Couldn't load the current podcast list.",
+      "reload": "Reload current podcast list"
+    },
     "title": "Current podcast list",
     "close": "Close current podcast list",
     "loading": "Loading current podcast list…",
@@ -176,7 +193,11 @@
     "favoritedOn": "Favorited {{date}}",
     "publishedOn": "Published {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "We couldn't remove this favorite. It is still in your favorites."
+    "removeFailed": "We couldn't remove this favorite. It is still in your favorites.",
+    "mobile": {
+      "loadFailed": "Couldn't load your favorite episodes.",
+      "reload": "Reload favorite episodes"
+    }
   },
   "playlists": {
     "activityTitle": "Podcast playlists",
@@ -187,10 +208,8 @@
     "addTitle": "Add to playlist",
     "firstTitle": "Create your first playlist",
     "addDescription": "Choose a playlist, or make a new one for this episode.",
-    "firstDescription": "Name a playlist now. This episode will be added automatically.",
+    "firstDescription": "This episode will be added automatically.",
     "closeChooser": "Close playlist chooser",
-    "startWithEpisode": "Start with this episode",
-    "startWithEpisodeDescription": "Create a playlist here instead of leaving the player.",
     "newPlaylist": "New playlist",
     "createNew": "Create New Playlist",
     "existing": "Existing Playlists",
@@ -219,6 +238,8 @@
     "notCreatedTitle": "Playlist not created",
     "notCreatedMessage": "The playlist wasn't created. Try again.",
     "createAndAddFailedMessage": "We couldn't create this playlist. Try another name.",
+    "addAfterCreateFailedNotice": "Couldn’t add the episode. Try again later.",
+    "addAfterCreateUnknownNotice": "Check the playlist for this episode.",
     "notDeletedTitle": "Playlist not deleted",
     "notDeletedMessage": "The playlist wasn't deleted. Try again.",
     "created": "Playlist created",
@@ -269,7 +290,17 @@
       "moveDown": "Move down",
       "dragHint": "Drag to reorder",
       "reorder": "Reorder {{title}}",
-      "removeEpisode": "Remove {{title}}"
+      "removeEpisode": "Remove {{title}}",
+      "mobile": {
+        "loadFailed": "Couldn't load this playlist.",
+        "reload": "Reload playlist",
+        "episodesFailed": "Couldn't load this playlist's episodes.",
+        "reloadEpisodes": "Reload playlist episodes"
+      }
+    },
+    "mobile": {
+      "loadFailed": "Couldn't load your playlists.",
+      "reload": "Reload playlists"
     }
   },
   "subscription": {
@@ -316,7 +347,7 @@
     "interruptedTitle": "Import interrupted",
     "interruptedMessage": "We couldn't finish the import. Refresh your library before trying again.",
     "refreshTitle": "Subscriptions imported",
-    "refreshMessage": "Refresh the podcast library to see all changes.",
+    "refreshMessage": "Refresh the subscription list to see what was imported.",
     "dialogTitle": "Import Podcast Subscriptions",
     "fileFilter": "OPML/XML Files",
     "chooseFile": "Choose a podcast subscription file",
@@ -380,6 +411,7 @@
   "player": {
     "episodeUnavailableTitle": "Episode unavailable",
     "episodeUnavailableMessage": "We couldn't load this episode. Your saved place hasn't changed. Check your connection and try again.",
+    "episodeUnavailableNotice": "Couldn’t load this episode",
     "episode": "Podcast Episode",
     "episodeTitleA11y": "Podcast episode title",
     "activityTitle": "Podcast player",
@@ -412,8 +444,7 @@
     "expandMiniPlayer": "Expand mini player: {{title}}",
     "closeMiniPlayer": "Close podcast mini player",
     "seek": "Seek podcast",
-    "nextUnavailableTitle": "Next episode unavailable",
-    "nextUnavailableMessage": "Choose an episode from the current list or try again.",
+    "nextUnavailableNotice": "Next episode unavailable",
     "playlist": "Playlist",
     "addToPlaylist": "Add podcast episode to playlist",
     "skipBack": "Back {{time}}",
@@ -438,6 +469,8 @@
       "downloaded": "Downloaded",
       "savingA11y": "Podcast episode download in progress",
       "saving": "Saving",
+      "queued": "Waiting to download",
+      "downloading": "Downloading",
       "addA11y": "Download podcast episode",
       "add": "Download",
       "deleteTitle": "Delete download?",
@@ -446,6 +479,7 @@
       "missingDetailsMessage": "Episode details are missing. Refresh Downloads and try again.",
       "failedTitle": "Download failed",
       "failedMessage": "Check your connection and try again.",
+      "failedNotice": "Download failed. Try again later.",
       "notRemovedTitle": "Download not removed",
       "notRemovedMessage": "The downloaded episode is still on this device. Try again."
     },
@@ -471,7 +505,7 @@
       },
       "listening": "Listening for speech…",
       "turnOff": "Turn off Live CC",
-      "adjustOffset": "Adjust Live CC offset",
+      "adjustOffset": "Adjust Live CC timing",
       "requiresSourceMessage": "Live CC requires a playable audio source.",
       "unavailableMessage": "Live captions are unavailable on this device.",
       "stoppedTitle": "Live captions stopped",
@@ -547,6 +581,8 @@
   "transcription": {
     "inProgressTitle": "Transcription in progress",
     "inProgressMessage": "Please wait for the transcript to complete.",
+    "startedNotice": "Transcription started. Please wait.",
+    "processingNotice": "Transcribing. Please wait.",
     "preparingAccountTitle": "Preparing account",
     "preparingAccountMessage": "Podcast downloads are still loading.",
     "downloadInProgressTitle": "Download in progress",
@@ -555,7 +591,6 @@
     "downloadingMessage": "The downloaded file keeps transcript timing aligned with playback.",
     "retryQueuedTitle": "Retry queued",
     "queuedTitle": "Transcription queued",
-    "queuedMessage": "We will open Intensive Listening when the transcript is ready.",
     "action": {
       "label": "Transcript",
       "open": "Open Intensive Listening",
@@ -599,6 +634,8 @@
     "showLess": "Show less",
     "showMore": "Show more",
     "episodesTitle": "Episodes",
+    "episodeImportPending": "Loading episodes…",
+    "episodeImportFailed": "Couldn’t load episodes",
     "episodePosition": "Episodes ({{visible}}/{{total}})",
     "feedLimit": "Feed limit",
     "archiveLimit": "Feed Archive Limit",
@@ -681,6 +718,34 @@
     "openFailedMessage": "We couldn't read that podcast feed. Check the link and try again."
   },
   "review": {
+    "activity": {
+      "title": "Clip review",
+      "savedCount": "{{number}} saved",
+      "start": "Start review",
+      "continue": "Continue review",
+      "retryReview": "Try loading the review again",
+      "episodeDone": "Episode reviewed.",
+      "sourceTime": "{{show}} · {{time}} in episode",
+      "accepted": "Answer saved for clip {{number}}.",
+      "verifyAnswer": "Couldn’t confirm your answer. Reload this clip before answering again."
+    },
+    "mobile": {
+      "clipGone": "This clip is no longer available. Choose another in Review.",
+      "openFailed": "Couldn’t open this clip. Try it again from Review.",
+      "entriesUnavailable": "Couldn't load the Clips for this episode.",
+      "continuationUnavailable": "Couldn't load the next review Clip.",
+      "queueUnavailable": "Couldn't update this Clip review.",
+      "reloadEntries": "Reload episode Clips",
+      "reloadQueue": "Reload Clip review",
+      "audioUnavailable": "Couldn't play this Clip's audio.",
+      "transcriptUnavailable": "Couldn't load the transcript.",
+      "retryTranscript": "Retry transcript",
+      "setUpLoop": "Set up A–B loop",
+      "closeLoop": "Close A–B loop",
+      "loopMoveBack": "Leave at least {{time}} before the end.",
+      "loopMoveForward": "Set B at least {{time}} after A.",
+      "reloadAudio": "Reload Clip audio"
+    },
     "title": "Podcast Review",
     "loading": "Loading Podcast Review",
     "loadingClips": "Loading Clips…",

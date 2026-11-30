@@ -23,6 +23,7 @@
     "shortcut": "Appuyez deux fois sur Ctrl/⌘ pour activer ou désactiver WordWise. Utilisez Ctrl/⌘+clic pour surligner et afficher un indice.",
     "unavailable": "Aucune signification courte pour ce contexte",
     "failed": "Indice indisponible. Vos surlignages sont inchangés.",
+    "hintUnavailable": "Indices indisponibles",
     "automaticPaused": "{{reason}} Les explications automatiques sont en pause. Vous pouvez continuer à lire."
   },
   "title": "Lecture",
@@ -106,7 +107,7 @@
       "booksTitle": "Livres indisponibles",
       "booksMessage": "Impossible de charger vos livres. Réessayez.",
       "bookTitle": "Impossible d’ouvrir ce livre",
-      "chaptersMessage": "Impossible de charger les chapitres. Réessayez.",
+      "chaptersMessage": "Impossible de charger les chapitres.",
       "drmMessage": "Ce livre semble protégé par DRM. Importez un EPUB sans DRM et réessayez.",
       "prepareMessage": "Impossible de préparer ce livre pour la lecture. Importez un EPUB sans DRM et réessayez.",
       "markReadTitle": "Chapitre non marqué comme lu",
@@ -184,7 +185,7 @@
     "previousSection": "Section précédente",
     "scrollNext": "Faites défiler jusqu’à la section suivante",
     "keepScrolling": "Continuez à faire défiler pour poursuivre",
-    "continueHint": "Traversez cette zone de résistance pour ouvrir la section suivante."
+    "continueHint": "Continuez à faire défiler vers le bas pour ouvrir la section suivante."
   },
   "continuation": {
     "openingA11y": "Ouverture de la section suivante : {{title}}",

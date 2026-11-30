@@ -1,6 +1,12 @@
 import React from "react";
-import { StyleSheet } from "react-native";
-import { act, cleanup, fireEvent, screen } from "@testing-library/react-native";
+import { StyleSheet, View } from "react-native";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  within,
+} from "@testing-library/react-native";
 import { UnifiedPlayerSegmentRow } from "../../features/player/UnifiedPlayerPanels";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { AudiobookIntensivePreview } from "./AudiobookIntensivePreview";
@@ -48,9 +54,12 @@ it("exposes Chapters alongside the shared Show/Mask control in native Intensive"
     />,
   );
   const chapters = screen.getByRole("button", { name: "Chapters" });
-  const show = screen.getByRole("button", { name: "Show" });
-  expect(StyleSheet.flatten(chapters.props.style).height).toBe(36);
-  expect(StyleSheet.flatten(show.props.style).height).toBe(36);
+  const show = screen.getByRole("button", { name: "Show transcript" });
+  for (const control of [chapters, show]) {
+    expect(control).toHaveStyle({ minHeight: 44, minWidth: 44 });
+    const surface = within(control).UNSAFE_getByType(View);
+    expect(StyleSheet.flatten(surface.props.style).minHeight).toBe(32);
+  }
   expect(
     StyleSheet.flatten(
       screen.getByRole("button", { name: "Rewind 15 seconds" }).props.style,
@@ -91,8 +100,8 @@ it("defaults to masked sentences and exposes bookmarks only after revealing a se
   expect(rows()[0].transcriptRevealed).toBe(true);
   expect(rows()[0].onToggleBookmark).toEqual(expect.any(Function));
   expect(rows()[1].onToggleBookmark).toBeUndefined();
-  fireEvent.press(screen.getByRole("button", { name: "Show" }));
+  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
   expect(rows().every((row) => row.onToggleBookmark)).toBe(true);
-  fireEvent.press(screen.getByRole("button", { name: "Mask" }));
+  fireEvent.press(screen.getByRole("button", { name: "Mask transcript" }));
   expect(rows().every((row) => !row.onToggleBookmark)).toBe(true);
 });

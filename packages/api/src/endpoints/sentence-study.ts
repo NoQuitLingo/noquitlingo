@@ -1,10 +1,4 @@
-import {
-  apiGet,
-  apiPost,
-  authFetch,
-  ApiError,
-  apiErrorFromResponse,
-} from "../auth";
+import { apiGet, apiPost, ApiError } from "../auth";
 import type { components } from "../schema";
 import {
   getLocalLearningAccess,
@@ -142,18 +136,6 @@ export const sentenceStudyApi = {
     );
   },
 
-  // Simplify sentence (streaming handled by parser)
-  async simplify(data: any) {
-    const response = await authFetch("/api/sentence-study/simplify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    if (!response.ok)
-      throw await apiErrorFromResponse(response, "Explanation unavailable");
-    return response;
-  },
-
   // Get completed session highlights
   async getStudyHighlights(
     sourceId: string,
@@ -186,17 +168,18 @@ export const sentenceStudyApi = {
   // Detect collocations for multiple sentences at once (batch)
   async detectCollocationsBatch(
     sentences: string[],
-    options?: CollocationRequestOptions,
+    options?: CollocationRequestOptions & { cacheOnly?: boolean },
   ): Promise<CollocationBatchResponse> {
     const data = {
       sentences,
       allow_partial_results: true,
+      ...(options?.cacheOnly && { cache_only: true }),
     };
     if (options) {
       return await apiPost(
         "/api/sentence-study/detect-collocations-batch",
         data,
-        options,
+        { signal: options.signal },
       );
     }
     return await apiPost("/api/sentence-study/detect-collocations-batch", data);

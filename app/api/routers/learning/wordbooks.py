@@ -1,4 +1,6 @@
 from pathlib import Path
+from typing import Annotated, Literal
+from urllib.parse import unquote
 from uuid import UUID
 
 from fastapi import (
@@ -97,6 +99,10 @@ async def import_wordbook_file(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
+    filename_encoding: Annotated[
+        Literal["percent-utf8"] | None,
+        Header(alias="X-Lumora-Wordbook-Filename-Encoding"),
+    ] = None,
 ):
     filename = file.filename or ""
     content = await _read_bounded(file)
@@ -107,10 +113,15 @@ async def import_wordbook_file(
             content,
             max_entry_length=settings.WORD_BOOK_MAX_ENTRY_LENGTH,
         )
+        # Only the marked multipart transport encodes filenames. An unmarked
+        # name (including any literal percent escapes) is already the real name.
+        stem = Path(filename).stem
+        if filename_encoding == "percent-utf8":
+            stem = unquote(stem, errors="strict")
         result = await run_wordbook_command(
             db,
             lambda command_db: wordbook_settings_service.import_upload(
-                command_db, user_id, Path(filename).stem.strip(), parsed
+                command_db, user_id, stem.strip(), parsed
             ),
         )
     except WordbookQuotaError as exc:

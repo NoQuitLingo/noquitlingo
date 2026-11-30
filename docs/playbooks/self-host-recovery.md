@@ -37,9 +37,9 @@ public issue.
 
 ## Preferred Recovery
 
-Every database-changing lifecycle command creates and verifies a safety backup.
-The failure output prints its path. Restore that backup to return the database
-and selected App Release to the state recorded by the backup:
+A database-changing maintenance update, rollback, or restore creates a verified
+safety backup and reports its path. A complete backup restores the database and
+selects the App Release recorded by the backup.
 
 ```bash
 sudo lumora restore <printed-safety-backup.sql.gz> --yes
@@ -77,36 +77,52 @@ available, including Releases outside `current`/`previous`; a later ordinary upd
 or `lumora cleanup` can still remove them. If schema migration failed, use the
 failed-update recovery below rather than treating it as a successful deferred gate.
 
+## Paused Blue/Green Update
+
+Check `lumora status` for the deployment phase and observed Alembic revision.
+Migration errors and candidate startup errors leave ingress with the source App.
+Use `lumora drain` or the local helper's `--drain` to continue the recorded update.
+The host retries the upgrade from the recorded starting revision, proceeds to
+candidate startup at the recorded target revision, and stops for inspection if
+PostgreSQL reports another revision. A drain timeout after cutover keeps new
+traffic on the candidate while old requests and work finish.
+
+After a completed blue/green cutover, `lumora rollback` can switch back to the
+recorded compatible App while preserving the expanded schema and data.
+
 ## Failed Update
 
-After a same-revision update failure, expected state is target `current` and old
-Release `previous`. The operation does not proactively enter maintenance, but a
-failed final ingress check enables it as a fail-closed response. Inspect logs
-and rollback directly when appropriate. A migration failure leaves maintenance
-enabled and prints its safety backup.
+On Runtime 2.5.10+, `Automatically restored LumoraLingo …`
+indicates that the old Release passed its health checks and is serving again.
+The failed update still returns a nonzero exit status. Use `lumora status` to
+confirm the selected Release and observed database revision before retrying.
 
-If the database reached the target revision and the failure was only App or
-Gateway health, inspect logs, correct user-owned configuration or TLS, and start
-the selected Release again:
+If automatic recovery is unavailable or fails, capture the selected Release,
+observed revision, and maintenance status. Use the manual recovery path after
+a successful schema change, an interrupted command, an update begun in
+maintenance, or an explicit `--keep-maintenance` update.
+
+If the database matches `current`, inspect the service logs and correct the
+failure. Once the selected Release is ready to serve, use `lumora resume` to
+start it and verify readiness and ingress:
 
 ```bash
-sudo lumora compose config --quiet
-sudo lumora compose up -d --no-build --no-deps \
-  dictionary-service app gateway
+sudo lumora resume
 sudo lumora status
 ```
 
-If the migration failed, prefer restoring the printed pre-update backup.
-`lumora rollback` is also valid when its dry-run recognizes
-the observed revision as current or previous:
+If the database still matches `previous` and that Release is the intended
+recovery target, `lumora rollback` can start it with the existing database.
+Check the observed revision and run the dry run before applying:
 
 ```bash
 sudo lumora rollback --dry-run
 sudo lumora rollback --yes
 ```
 
-Do not manually point `current` at the old Release while the database remains at
-the target revision.
+For a failed migration with an intermediate revision or incompatible schema,
+keep maintenance enabled and use the verified pre-update backup and its required
+recovery mode. Select the old Release through the recovery command.
 
 ## Failed Rollback
 

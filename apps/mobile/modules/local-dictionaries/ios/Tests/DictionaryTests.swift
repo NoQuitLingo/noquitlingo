@@ -117,6 +117,7 @@ final class DictionaryTests: XCTestCase {
     let disabled = DictionaryStore(area: area)
     XCTAssertEqual(try firstSource(disabled.snapshot())["installationId"] as? String, id)
     XCTAssertEqual(try firstSource(disabled.snapshot())["enabled"] as? Bool, false)
+    XCTAssertThrowsError(try lookup(disabled, id: id, word: "apple", work: work))
     XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("example.mdx")), original)
     _ = try disabled.request(["operation": "unlink", "folderId": source["folderId"]!], work: work)
     XCTAssertEqual(Set(try dictionaryObject(Data(contentsOf: catalogURL)).keys), Set(["version", "folders", "sources"]))

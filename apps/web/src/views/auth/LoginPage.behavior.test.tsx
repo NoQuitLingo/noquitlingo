@@ -1,5 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { authService } from "@lumoralingo/api";
 import userEvent from "@testing-library/user-event";
+import { ToastProvider } from "../../components/ui/Toast";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +14,10 @@ import {
 
 const authMocks = vi.hoisted(() => ({
   login: vi.fn(),
+  loginWithProvider: undefined as
+    ((session: unknown) => Promise<void>) | undefined,
+  getSocialSignInOptions: vi.fn(),
+  startBrowserProviderSignIn: vi.fn(),
   register: vi.fn(),
   navigate: vi.fn(),
   updateSetting: vi.fn(),
@@ -38,6 +44,7 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({
     login: authMocks.login,
+    loginWithProvider: authMocks.loginWithProvider,
     restoreRetainedLocalAccess: authMocks.restoreRetainedLocalAccess,
     setUser: authMocks.setUser,
   }),
@@ -49,6 +56,16 @@ vi.mock("../../context/GlobalContext", () => ({
       updateSetting: authMocks.updateSetting,
     },
   }),
+}));
+
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+  getSocialSignInOptions: authMocks.getSocialSignInOptions,
+}));
+
+vi.mock("./browserProviderSignIn", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./browserProviderSignIn")>()),
+  startBrowserProviderSignIn: authMocks.startBrowserProviderSignIn,
 }));
 
 vi.mock("../../api/auth", async (importOriginal) => ({
@@ -84,6 +101,9 @@ describe("LoginPage behavior", () => {
     localStorage.clear();
     delete window.lumoraDesktop;
     authMocks.login.mockReset();
+    authMocks.loginWithProvider = undefined;
+    authMocks.getSocialSignInOptions.mockReset();
+    authMocks.startBrowserProviderSignIn.mockReset();
     authMocks.navigate.mockReset();
     authMocks.updateSetting.mockReset();
     authMocks.beginLoginAccountAttempt.mockReset();
@@ -201,6 +221,10 @@ describe("LoginPage behavior", () => {
           <LoginPage />
         </MemoryRouter>,
       );
+      expect(screen.getByRole("heading", { name: "Welcome" })).toBeVisible();
+      expect(
+        screen.getByText("Sign in to connect your LumoraLingo extension."),
+      ).toBeVisible();
       await userEvent.type(
         screen.getByLabelText(/email address/i),
         "reader@test.com",
@@ -221,7 +245,9 @@ describe("LoginPage behavior", () => {
         backendBaseUrl: new URL(globalThis.location.href).origin,
       });
       await userEvent.click(
-        screen.getByRole("button", { name: /create account/i }),
+        screen.getByRole("button", {
+          name: "Need a new account? Create account",
+        }),
       );
       expect(authMocks.navigate).toHaveBeenCalledWith(
         `/register?mode=add-account&extension=${handle}`,
@@ -263,7 +289,9 @@ describe("LoginPage behavior", () => {
         <MemoryRouter
           initialEntries={[`/register?mode=add-account&extension=${handle}`]}
         >
-          <RegisterPage />
+          <ToastProvider>
+            <RegisterPage />
+          </ToastProvider>
         </MemoryRouter>,
       );
       await userEvent.type(
@@ -282,6 +310,17 @@ describe("LoginPage behavior", () => {
         "href",
         `/login?mode=add-account&extension=${handle}`,
       );
+      expect(
+        screen.getByRole("link", { name: "Terms of Use" }),
+      ).toHaveAttribute("href", "https://lumoralingo.com/terms");
+      expect(
+        screen.getByRole("link", { name: "Privacy Policy" }),
+      ).toHaveAttribute("href", "https://lumoralingo.com/privacy");
+      expect(
+        screen.getByText(/By creating an account, you agree/),
+      ).toHaveTextContent(
+        "By creating an account, you agree to our Terms of Use. See our Privacy Policy.",
+      );
       await userEvent.click(
         screen.getByRole("button", { name: /create account/i }),
       );
@@ -290,12 +329,13 @@ describe("LoginPage behavior", () => {
           extensionAuthorizationPath(handle),
         ),
       );
-      expect(authMocks.register).toHaveBeenCalledWith(
-        "new@test.com",
-        "Password123",
-        null,
-        null,
-      );
+      expect(authMocks.register).toHaveBeenCalledWith({
+        email: "new@test.com",
+        password: "Password123",
+        username: null,
+        turnstile_token: null,
+        terms_version: "1.0",
+      });
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "new@test.com",
         backendBaseUrl: new URL(globalThis.location.href).origin,
@@ -305,6 +345,123 @@ describe("LoginPage behavior", () => {
       fetchMock.mockRestore();
       sessionStorage.clear();
     }
+  });
+
+  it.each(["google", "apple"] as const)(
+    "shows the notice before %s signup and binds the displayed version to the attempt",
+    async (provider) => {
+      authMocks.loginWithProvider = vi.fn();
+      authMocks.getSocialSignInOptions.mockResolvedValue({
+        providers: ["google", "apple"],
+        emailRegistrationAllowed: true,
+        providerRegistrationAllowed: true,
+      });
+      render(
+        <MemoryRouter initialEntries={["/login"]}>
+          <ToastProvider>
+            <LoginPage />
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+      const providerButton = await screen.findByRole("button", {
+        name: new RegExp(provider, "i"),
+      });
+      const terms = screen.getByRole("link", { name: "Terms of Use" });
+      expect(terms).toHaveAttribute("href", "https://lumoralingo.com/terms");
+      expect(
+        screen.getByRole("link", { name: "Privacy Policy" }),
+      ).toHaveAttribute("href", "https://lumoralingo.com/privacy");
+      expect(
+        terms.compareDocumentPosition(providerButton) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await userEvent.click(providerButton);
+      expect(authMocks.startBrowserProviderSignIn).toHaveBeenCalledWith(
+        provider,
+        expect.objectContaining({ kind: "login", termsVersion: "1.0" }),
+        expect.any(Function),
+        expect.any(AbortSignal),
+      );
+    },
+  );
+
+  it("shows only the longer countdown when signup and security waits overlap", async () => {
+    vi.useFakeTimers();
+    authMocks.checkRegistrationStatus.mockResolvedValue({
+      registration_allowed: true,
+      turnstile_required: true,
+      turnstile_site_key: "public-key",
+      challenge_page_url: "https://app.example/auth/bot-check",
+      retry_after_seconds: 90,
+    });
+    const security = vi
+      .spyOn(authService, "getSecurityRetry")
+      .mockResolvedValue({
+        retry_after_seconds: 60,
+      });
+
+    try {
+      await act(async () => {
+        render(
+          <MemoryRouter initialEntries={["/register"]}>
+            <ToastProvider>
+              <RegisterPage />
+            </ToastProvider>
+          </MemoryRouter>,
+        );
+      });
+      expect(screen.getAllByRole("timer")).toHaveLength(1);
+      expect(screen.getByText("1m 30s")).toBeVisible();
+      expect(screen.queryByText(/^Try again/)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Create account" }),
+      ).toBeDisabled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(screen.getByText("30s")).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Retry security check" }),
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Retry security check" }),
+      ).toBeEnabled();
+    } finally {
+      security.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the password requirements available after a field error", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/register"]}>
+        <ToastProvider>
+          <RegisterPage />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    const passwordInput = await screen.findByLabelText("Password *");
+    expect(passwordInput).toHaveAttribute("placeholder", "Create a password");
+    const hint = "8–128 chars: a letter (A–Z/a–z) and a digit.";
+    expect(screen.getByText(hint)).toBeVisible();
+    expect(passwordInput).toHaveAccessibleDescription(hint);
+
+    await user.type(screen.getByLabelText("Email *"), "new@test.com");
+    await user.type(passwordInput, "password");
+    await user.type(screen.getByLabelText("Confirm password *"), "password");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    const error = "Password must contain at least one letter and one number.";
+    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    expect(screen.getByText(hint)).toBeVisible();
+    expect(passwordInput).toHaveAccessibleDescription(`${error} ${hint}`);
   });
 
   it("reuses the backend selected during Desktop first-run setup", async () => {
@@ -435,11 +592,11 @@ describe("LoginPage behavior", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Welcome back" }),
+      screen.getByRole("heading", { name: "Sign in" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Continue where you left off."),
-    ).toBeInTheDocument();
+      screen.queryByText("Continue where you left off."),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /forgot/i })).toBeNull();
     expect(screen.queryByText("Connection Settings")).toBeNull();
 
@@ -449,6 +606,20 @@ describe("LoginPage behavior", () => {
     expect(passwordInput).toHaveAttribute("type", "text");
     await user.click(screen.getByRole("button", { name: "Hide password" }));
     expect(passwordInput).toHaveAttribute("type", "password");
+  });
+
+  it("opens registration from a standalone Create account action", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Create account" }),
+    );
+    expect(authMocks.navigate).toHaveBeenCalledWith("/register");
   });
 
   it("explains missing credentials without submitting", async () => {
@@ -747,11 +918,11 @@ describe("LoginPage behavior", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Welcome" }),
-    ).toBeInTheDocument();
+      screen.getByRole("heading", { name: "Sign in to another account" }),
+    ).toBeVisible();
     expect(
-      screen.getByText("Sign in with another account on this device."),
-    ).toBeInTheDocument();
+      screen.queryByText("Sign in with another account on this device."),
+    ).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: "Back to account manager" }),

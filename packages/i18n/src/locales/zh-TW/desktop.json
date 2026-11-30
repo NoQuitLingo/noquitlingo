@@ -60,12 +60,12 @@
     "upToDateMessage": "你正在使用目前最新版本。",
     "readyTitle": "更新已就緒",
     "readyMessage": "LumoraLingo {{version}} 已準備好安裝。",
-    "readyDetail": "立即重啟即可應用更新；也可以選擇稍後繼續使用。退出應用時也會安裝此更新。",
+    "readyDetail": "如果選擇「稍後」，更新會在結束應用程式時自動安裝。",
     "actions": {
       "close": "關閉",
       "tryAgain": "重試",
       "ok": "確定",
-      "restartNow": "立即重啟",
+      "restartNow": "安裝並重新啟動",
       "later": "稍後"
     }
   },
@@ -154,7 +154,7 @@
       "voice": "語音",
       "ocr": "影像閱讀",
       "transcription": "轉錄",
-      "realtimeCaption": "實時字幕"
+      "realtimeCaption": "即時字幕"
     },
     "providerStatus": {
       "notConfigured": "尚未設定",
@@ -170,7 +170,7 @@
       "podcastFeed": "已儲存的Podcast和單集詳情可在本機使用；重新整理訂閱需要聯網。",
       "podcastDiscovery": "搜尋和預覽新Podcast需要聯網。已匯入的訂閱、播放清單、最愛和下載仍可離線使用。",
       "reviews": "句子和閱讀複習儲存在本機；僅本機儲存暫不支援Podcast複習。",
-      "voiceSetup": "口語練習需要先在桌面版設定中設定 AI、語音或實時字幕服務。",
+      "voiceSetup": "口語練習需要先在桌面版設定中設定 AI、語音或即時字幕服務。",
       "voicePending": "即使語音服務已設定，僅本機儲存目前仍不支援口語練習。",
       "sourceLibrary": "匯入的閱讀內容和Podcast訂閱可在本機使用；線上目錄和發現功能需要伺服器連線。",
       "pdf": "僅本機儲存暫不支援 PDF 和視覺閱讀。請連線 LumoraLingo Cloud 或自托管伺服器後繼續。",

@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Chạm vào cụm từ được tô sáng để xem nghĩa trong ngữ cảnh này.",
+      "libraryHint": "Chạm vào đũa phép để thử sắp xếp các sách mẫu.",
+      "libraryFilterHint": "Chạm vào một bộ sưu tập để xem các sách bên trong.",
+      "clipHint": "Chạm vào Đoạn trích để đọc 15 giây vừa nghe.",
+      "shakeHint": "Khi bật lắc để mở đoạn trích, hãy lắc thiết bị trong lúc nghe.",
+      "shakeDone": "Lắc thiết bị sẽ mở cùng bản chép lời."
+    },
+    "title": "Quyền sử dụng AI",
+    "welcome": "Chọn tính năng AI muốn bật",
+    "step": "Bước {{current}} trên {{total}}",
+    "intro": "Chạm vào tên tính năng để xem ví dụ.",
+    "footer": "Bạn có thể bật hoặc tắt các tính năng này bất cứ lúc nào trong Cài đặt.",
+    "skip": "Tạm bỏ qua",
+    "backToFeatures": "Quay lại danh sách tính năng",
+    "sharing": "Dữ liệu được chia sẻ:",
+    "sharingFor": "{{title}}. Dữ liệu được chia sẻ",
+    "open": "{{title}}. Mở ví dụ",
+    "disclosureFirst": "Hiển thị thông tin được chia sẻ trước khi bạn có thể bật tính năng này",
+    "loadFailed": "Không thể tải quyền sử dụng AI của bạn.",
+    "unavailable": "Máy chủ này không có tính năng AI tùy chọn.",
+    "saveFailed": "Không thể lưu lựa chọn của bạn. Hãy thử lại.",
+    "disclosureChanged": "Thông tin chia sẻ đã thay đổi. Hãy xem lại trước khi bật.",
+    "permissionRequired": "Để sử dụng tính năng này, hãy bật trong Cài đặt → Quyền sử dụng AI.",
+    "phrase": {
+      "title": "Giải thích cụm từ",
+      "enableNotice": "Bật giải thích bằng AI trong Cài đặt.",
+      "summary": "Hiểu một cách diễn đạt chưa quen thuộc.",
+      "disclosure": "Chúng tôi gửi văn bản bạn chọn, ngữ cảnh và cuộc trò chuyện của bạn đến {{recipients}} để giải thích cụm từ và trả lời câu hỏi. Khi hỏi về một đoạn trích, bản chép lời, khoảng thời gian và tên tập cũng được gửi. Chúng tôi cũng gửi văn bản để đơn giản hóa câu và tự động phát hiện cụm từ."
+    },
+    "library": {
+      "title": "Sắp xếp thư viện",
+      "summary": "Xem gợi ý phân nhóm sách.",
+      "disclosure": "Chúng tôi gửi yêu cầu, thông tin sách (như tựa sách, tác giả và tóm tắt) và bộ sưu tập hiện tại đến {{recipients}} để gợi ý cách phân nhóm. Chúng tôi không gửi tệp sách."
+    },
+    "clip": {
+      "title": "Clip podcast",
+      "summary": "Đọc nội dung 15 giây vừa nghe.",
+      "disclosure": "Để tạo bản chép lời, chúng tôi gửi một đoạn âm thanh ngắn của podcast bạn vừa phát đến {{recipients}}. Chúng tôi không dùng micrô của bạn."
+    },
+    "dictation": {
+      "title": "Nhập bằng giọng nói",
+      "summary": "Hỏi từ điển bằng giọng nói thay vì gõ.",
+      "disclosure": "Tính năng nhập bằng giọng nói dùng micrô của bạn. Tùy thiết bị, {{recipients}} có thể xử lý âm thanh để chuyển giọng nói thành văn bản."
+    },
+    "live_cc": {
+      "title": "Phụ đề trực tiếp",
+      "summary": "Đọc phụ đề khi podcast đang phát.",
+      "disclosure": "Khi bật phụ đề trực tiếp, chúng tôi gửi âm thanh podcast đang phát đến {{recipients}} để tạo phụ đề. Chúng tôi không dùng micrô của bạn."
+    }
+  },
   "about": {
     "copyVersion": "Sao chép phiên bản",
     "copied": "Đã sao chép",
@@ -15,6 +67,12 @@
     "privacyPolicy": "Chính sách quyền riêng tư"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Không thể tải biểu mẫu góp ý.",
+      "reload": "Tải lại biểu mẫu góp ý",
+      "sendFailed": "Không gửi được phản hồi",
+      "limits": "Tối đa {{characters}} ký tự · {{screenshots}} ảnh chụp · {{megabytes}} MB mỗi ảnh"
+    },
     "title": "Gửi góp ý",
     "message": "Nội dung góp ý",
     "placeholder": "Điều gì đã xảy ra hoặc chúng tôi có thể cải thiện gì?",
@@ -27,7 +85,8 @@
     "unavailable": "Máy chủ này hiện chưa hỗ trợ góp ý.",
     "imageError": "Chọn tối đa 3 ảnh PNG, JPEG, WebP hoặc HEIC/HEIF, mỗi ảnh không quá 5 MB.",
     "privacy": "Mã tài khoản, thông tin ứng dụng và hệ điều hành, tin nhắn và ảnh bạn chọn sẽ được gửi đến LumoraLingo và lưu riêng tư trong 30 ngày. Hãy xóa thông tin nhạy cảm khỏi ảnh trước khi gửi.",
-    "permission": "Không thể truy cập ảnh. Kiểm tra quyền truy cập ảnh trong cài đặt hệ thống rồi thử lại.",
+    "permission": "Cho phép truy cập ảnh trong Cài đặt",
+    "attachFailedNotice": "Không thể thêm ảnh chụp màn hình",
     "limits": "Tối đa 5.000 ký tự và 3 ảnh chụp tùy chọn, mỗi ảnh 5 MB."
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "Ngôn ngữ nhập bằng giọng nói",
     "unavailable": "{{language}} (không khả dụng)",
     "followExplanation": "Theo ngôn ngữ giải thích",
-    "loadFailed": "Không thể tải các ngôn ngữ nhập bằng giọng nói. Hãy mở lại màn hình cài đặt này để thử lại."
+    "loadFailed": "Mở lại cài đặt nhập bằng giọng nói"
   },
   "lookupPronunciation": {
     "sourceTitle": "Phát âm khi tra cứu",
@@ -210,6 +269,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Không thể tải sổ từ.",
+      "refreshFailed": "Không thể làm mới sổ từ."
+    },
     "title": "Sổ Từ Dùng chung",
     "count_other": "{{formattedCount}} sổ từ",
     "entries_other": "{{formattedCount}} mục từ",
@@ -218,6 +281,8 @@
     "empty": "Chưa có sổ từ. Hãy nhập một tệp để tạo sổ từ.",
     "importedFileName": "Sổ Từ Đã nhập.txt",
     "importSummary": "Đã nhập xong \"{{name}}\": thêm {{importedCount}}; bỏ qua {{duplicateCount}} mục trùng và {{skippedCount}} dòng không hợp lệ.",
+    "importedNotice_other": "Đã nhập {{formattedCount}} mục",
+    "importWithSkippedNotice": "Thêm {{importedCount}}, bỏ qua {{skippedCount}}",
     "deleteTitle": "Xóa \"{{name}}\"?",
     "deleteNamed": "Xóa {{name}}",
     "label": "Sổ từ {{name}}",
@@ -231,7 +296,8 @@
     "updateErrorTitle": "Chưa cập nhật sổ từ",
     "updateErrorMessage": "Chúng tôi không thể lưu thay đổi này. Cài đặt trước đã được khôi phục.",
     "deleteErrorTitle": "Chưa xóa sổ từ",
-    "deleteErrorMessage": "Chúng tôi không thể xóa sổ từ này. Sổ từ vẫn khả dụng."
+    "deleteErrorMessage": "Chúng tôi không thể xóa sổ từ này. Sổ từ vẫn khả dụng.",
+    "deleteErrorNotice": "Không thể xóa. Hãy thử lại sau."
   },
   "dictionaries": {
     "title": "Từ điển",
@@ -254,6 +320,7 @@
     "customToggle": "Dùng Máy chủ Tùy chỉnh",
     "address": "Địa chỉ Máy chủ",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "Ví dụ: https://your-domain.com. Không thêm /api ở cuối.",
     "addressHelp": "Nhập địa chỉ gốc của máy chủ, chẳng hạn https://your-domain.com. Không thêm /api ở cuối.",
     "customEnabled": "Đã bật máy chủ tùy chỉnh",
     "default": "Máy chủ mặc định"
@@ -263,6 +330,15 @@
     "speed": "Tốc độ Podcast Mặc định",
     "speedSummary": "Phát ở tốc độ {{speed}}×",
     "shakeToClip": "Lắc để mở Clip",
+    "shakeCalibration": {
+      "title": "Lực lắc",
+      "hint": "Lắc điện thoại để thử thao tác mở Clip trong podcast.",
+      "unavailable": "Hiện không thể lắc điện thoại để mở Clip. Hãy dùng nút Clip.",
+      "detected": "Đã phát hiện thao tác lắc.",
+      "gentle": "Nhẹ",
+      "default": "Mặc định",
+      "firm": "Mạnh"
+    },
     "proxyAudio": "Dùng Máy chủ cho Âm thanh Podcast",
     "cache": {
       "title": "Bộ nhớ đệm Phát lại",
@@ -551,7 +627,7 @@
     "uiTitle": "Ngôn ngữ ứng dụng",
     "uiDescription": "Chọn ngôn ngữ dùng cho trình đơn, nút điều khiển và thông báo.",
     "explanationTitle": "Ngôn ngữ giải thích",
-    "explanationDescription": "Ngôn ngữ cho phần giải thích chi tiết.",
+    "explanationDescription": "Dùng cho lời giải thích chi tiết của AI. Ngôn ngữ giao diện không thay đổi.",
     "options": {
       "system": "Theo ngôn ngữ hệ thống",
       "enUS": "English (United States)",

@@ -5,7 +5,7 @@ import { authService, type PodcastFeed } from "@lumoralingo/api";
 import { usePodcastMutations } from "@lumoralingo/shared";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { Plus } from "lucide-react-native";
+import { Plus, RefreshCw } from "lucide-react-native";
 
 import { IconButton } from "../../components/ui/IconButton";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
@@ -17,6 +17,8 @@ import { getPodcastSubscriptionErrorMessage } from "./podcastSubscriptionFeedbac
 interface Props {
   feed: Pick<PodcastFeed, "title" | "rss_url">;
   isSubscribed: boolean | null | undefined;
+  onSubscribed?: (feed: PodcastFeed) => void;
+  refreshAction?: { onPress: () => void; busy: boolean; disabled: boolean };
 }
 
 const styles = StyleSheet.create({
@@ -26,7 +28,12 @@ const styles = StyleSheet.create({
   },
 });
 
-export function PodcastSubscribeButton({ feed, isSubscribed }: Props) {
+export function PodcastSubscribeButton({
+  feed,
+  isSubscribed,
+  onSubscribed,
+  refreshAction,
+}: Props) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const scopeKey = useActiveMobilePersistenceScopeKey();
@@ -51,17 +58,37 @@ export function PodcastSubscribeButton({ feed, isSubscribed }: Props) {
     };
   }, []);
 
-  if (
-    isSubscribed !== false ||
-    !scopeKey ||
-    !rssUrl ||
-    subscribedIdentity === identity
-  ) {
+  const confirmed = isSubscribed === true || subscribedIdentity === identity;
+  if (!scopeKey || (!confirmed && (isSubscribed !== false || !rssUrl))) {
     return null;
   }
 
+  if (confirmed) {
+    if (!refreshAction) return null;
+    return (
+      <IconButton
+        accessibilityLabel={t(
+          refreshAction.busy
+            ? "podcast:feed.refreshing"
+            : "podcast:feed.refresh",
+        )}
+        busy={refreshAction.busy}
+        disabled={refreshAction.disabled || refreshAction.busy}
+        onPress={refreshAction.onPress}
+        style={styles.button}
+        icon={
+          refreshAction.busy ? (
+            <ActivityIndicator size="small" color={colors.text.secondary} />
+          ) : (
+            <RefreshCw size={15} color={colors.text.secondary} />
+          )
+        }
+      />
+    );
+  }
+
   const handleSubscribe = async () => {
-    if (inFlight.current || isSubscribing) return;
+    if (!rssUrl || inFlight.current || isSubscribing) return;
     const runtimeCurrent = authService.captureRuntimeGuard();
     const isCurrent = () =>
       mounted.current &&
@@ -71,10 +98,11 @@ export function PodcastSubscribeButton({ feed, isSubscribed }: Props) {
 
     inFlight.current = true;
     try {
-      await subscribe(rssUrl);
+      const savedFeed = await subscribe(rssUrl, feed.title);
       if (!isCurrent()) return;
       playMobileHaptic("selection", isCurrent);
       setSubscribedIdentity(identity);
+      onSubscribed?.(savedFeed);
       showNativeNotice({
         message: message("podcast:feed.subscribed"),
         tone: "success",

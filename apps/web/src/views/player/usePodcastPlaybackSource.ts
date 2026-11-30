@@ -3,6 +3,7 @@ import { podcastApi, runWithRequestDeadline } from "@lumoralingo/api";
 import { cacheReadErrorForStatus } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { InsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { onDesktopPodcastMediaFailure } from "../../utils/desktopBridge";
 import {
   resolvePodcastAudioSource,
@@ -20,6 +21,9 @@ export function usePodcastPlaybackSource({
   proxyPlaybackEnabled?: boolean;
   reloadVersion?: number;
 }) {
+  const desktopRuntime = useOptionalDesktopRuntime();
+  const preferBackendAudioProxy =
+    desktopRuntime?.desktopRuntimeMode !== "local-only" && proxyPlaybackEnabled;
   const cache = getWebClientCache();
   const subscribe = useCallback(
     (listener: () => void) => cache.subscribe(listener),
@@ -94,7 +98,7 @@ export function usePodcastPlaybackSource({
           resolved = await resolvePodcastAudioSource(
             episodeId,
             episode.audio_url,
-            { proxyPlaybackEnabled },
+            { proxyPlaybackEnabled: preferBackendAudioProxy },
           );
           if (!adopt(resolved)) return;
         }
@@ -124,7 +128,7 @@ export function usePodcastPlaybackSource({
     scope,
     identity,
     episodeId,
-    proxyPlaybackEnabled,
+    preferBackendAudioProxy,
     reloadVersion,
   ]);
   const currentAudio =

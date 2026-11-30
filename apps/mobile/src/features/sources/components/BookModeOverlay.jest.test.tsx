@@ -32,7 +32,6 @@ jest.mock("lucide-react-native", () => ({
   BookOpen: () => null,
   Headphones: () => null,
   Images: () => null,
-  Target: () => null,
 }));
 
 const book = {
@@ -81,6 +80,12 @@ it("opens supported modes before cover readiness and shows only the selected bus
   const initial = props();
   const view = render(<BookModeOverlay {...initial} />);
   await waitFor(() => expect(screen.getByText(book.title)).toBeVisible());
+  // The test renderer never sends the native cover-row measurement.
+  fireEvent(
+    screen.getByTestId("book-mode-cover-row", { includeHiddenElements: true }),
+    "layout",
+    { nativeEvent: { layout: { y: 56 } } },
+  );
   expect(screen.getByTestId("book-mode-lower-panel")).toBeVisible();
   expect(screen.queryByText("On this shelf")).toBeNull();
   expect(

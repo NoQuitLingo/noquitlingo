@@ -31,7 +31,7 @@
       "reading": "本",
       "podcast": "ポッドキャスト",
       "visualReading": "コミック",
-      "audiobook": "音声",
+      "audiobook": "オーディオブック",
       "other": "項目"
     },
     "itemCount_one": "{{formattedCount}}項目",
@@ -161,10 +161,14 @@
   },
   "uploads": {
     "destination": {
-      "title": "ライブラリを選択",
-      "message": "各ファイルの追加先を選んでください。確認するまでアップロードされません。",
+      "title": "カテゴリを選択",
+      "message": "「追加」を選ぶまで、ファイルはアップロードされません。",
       "dropMessage": "本、漫画、オーディオブックをライブラリに追加します。",
+      "dropMessageWithoutComics": "本やオーディオブックをライブラリに追加します。",
       "unsupported": "対応している本、漫画、オーディオブックのファイルを選んでください。",
+      "unsupportedNotice": "本・漫画・オーディオブックを選択",
+      "unsupportedWithoutComicsNotice": "本またはオーディオブックを選択",
+      "unsupportedSkipped_other": "未対応のファイルを{{formattedCount}}件スキップしました",
       "formats": "漫画：CBZ、CBR、ZIP、RAR、または画像ページの EPUB。",
       "storage": "このファイルを保存できませんでした。ライブラリは変更されていません。もう一度選ぶか、後でお試しください。"
     },
@@ -219,6 +223,7 @@
       "title": "ファイルを追加できませんでした",
       "defaultMessage": "このファイルを追加できませんでした。ライブラリは変更されていません。再試行してください。",
       "invalidFile": "このファイルを読み取れませんでした。対応する DRM フリーの別のファイルを選んでください。",
+      "unsupportedFormat": "未対応のファイル形式",
       "protectedFile": "このファイルは保護されています。DRM フリーのファイルを選んでください。",
       "unavailable": "このサーバーではアップロードを利用できません。後でもう一度試すか、管理者に確認してください。",
       "removed": "このファイルはサーバー管理者によって削除されました。別のファイルを選んでください。",
@@ -227,8 +232,9 @@
       "expired": "アップロードの期限が切れました。ファイルを再選択してください。"
     },
     "mobile": {
-      "tabUploading": "ライブラリ、アップロード中",
-      "tabAttention": "ライブラリ、アップロードの確認が必要"
+      "retryFile": "{{name}} を再アップロード",
+      "tabUploading": "ライブラリ、ファイルを追加中",
+      "tabAttention": "ライブラリ、対応が必要なファイルがあります"
     }
   },
   "organizer": {
@@ -306,7 +312,7 @@
       "preview": "整理内容をプレビュー"
     },
     "loading": {
-      "creating": "提案を作成して確認中…",
+      "creating": "コレクションを更新中",
       "creatingMessage": "結果を確認して適用するまで、変更は行われません。",
       "applying": "確認済みのコレクションを適用中…"
     },
@@ -331,7 +337,7 @@
       "reviewNew": "新しい{{formattedCount}}件を確認",
       "reorganize": "AIで再整理",
       "organize": "AIで整理",
-      "pendingTitle": "{{shelf}}：新しい項目を確認",
+      "pendingTitle": "コレクションを更新",
       "reorganizeTitle": "{{shelf}}：AIで再整理",
       "organizeTitle": "{{shelf}}：AIで整理",
       "limit": "AIによる整理では、1回のプレビューで最大{{formattedCount}}件まで対応できます。"

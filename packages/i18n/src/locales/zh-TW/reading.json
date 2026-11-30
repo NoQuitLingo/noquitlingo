@@ -23,6 +23,7 @@
     "shortcut": "連按兩次 Ctrl/⌘ 切換 WordWise。按住 Ctrl/⌘ 點擊可標示並顯示提示。",
     "unavailable": "此語境暫無簡短釋義",
     "failed": "提示暫時無法使用。你的標示未受影響。",
+    "hintUnavailable": "提示暫時無法使用",
     "automaticPaused": "{{reason}}已暫停自動解釋，你可以繼續閱讀。"
   },
   "title": "閱讀",
@@ -98,7 +99,7 @@
       "booksTitle": "書籍暫不可用",
       "booksMessage": "無法載入你的書籍，請重試。",
       "bookTitle": "無法開啟這本書",
-      "chaptersMessage": "無法載入章節，請重試。",
+      "chaptersMessage": "無法載入章節。",
       "drmMessage": "這本書似乎受 DRM 保護。請匯入不含 DRM 的 EPUB 後重試。",
       "prepareMessage": "無法準備這本書用於閱讀。請匯入不含 DRM 的 EPUB 後重試。",
       "markReadTitle": "章節尚未標記為已讀",
@@ -174,13 +175,13 @@
     "previousSection": "上一節",
     "scrollNext": "滾動前往下一節",
     "keepScrolling": "繼續滾動以進入下一節",
-    "continueHint": "繼續滾過這段阻尼區域即可開啟下一節。"
+    "continueHint": "繼續向下捲動，開啟下一節。"
   },
   "continuation": {
     "openingA11y": "正在開啟下一節：{{title}}",
     "errorA11y": "無法開啟下一節：{{title}}。請上滑或雙擊重試。",
     "continueA11y": "繼續到下一節：{{title}}。請在末尾上滑或雙擊。",
-    "hint": "請在頁面末尾再次上滑，或雙擊以開啟下一節。",
+    "hint": "在頁尾再往上滑一下，或點兩下開啟下一節。",
     "opening": "正在開啟下一節…",
     "failed": "無法開啟下一節",
     "pull": "上拉繼續",

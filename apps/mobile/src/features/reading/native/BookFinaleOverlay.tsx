@@ -17,6 +17,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import Animated, {
   cancelAnimation,
@@ -107,6 +108,7 @@ export function BookFinaleOverlay({
   const { colors } = useMobileTheme();
   const { t } = useI18n();
   const dimensions = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
   const [size, setSize] = useState({
     width: dimensions.width,
     height: dimensions.height,
@@ -138,9 +140,16 @@ export function BookFinaleOverlay({
     height,
     fontScale: dimensions.fontScale,
   }).bookWidth;
-  const coverHeight = coverWidth * 1.5,
-    centerY = height * 0.6,
-    waveHeight = Math.min(width * 0.12, 48);
+  const coverHeight = coverWidth * 1.5;
+  const titleGap = 16;
+  // Leave room for all three scaled title lines above the bottom safe area.
+  const titleBudget = titleGap + 3 * 24 * dimensions.fontScale + bottom + 12;
+  const centerY = Math.min(
+    height * 0.73,
+    height - coverHeight / 2 - titleBudget,
+  );
+  const bookTravel = centerY - height / 2;
+  const waveHeight = Math.min(width * 0.12, 48);
   useEffect(() => {
     let current = true,
       eventReceived = false;
@@ -229,9 +238,9 @@ export function BookFinaleOverlay({
   }, [fold, reveal]);
   const bookMotion = useAnimatedStyle((): ViewStyle => ({
     transform: reduced
-      ? [{ translateY: height * 0.1 }]
+      ? [{ translateY: bookTravel }]
       : [
-          { translateY: height * 0.1 * fold.value },
+          { translateY: bookTravel * fold.value },
           { scale: interpolate(fold.value, [0, 1], [height / coverHeight, 1]) },
         ],
   }));
@@ -394,7 +403,7 @@ export function BookFinaleOverlay({
             }
             style={[
               styles.title,
-              { top: centerY + coverHeight / 2 + 24 },
+              { top: centerY + coverHeight / 2 + titleGap },
               titleMotion,
             ]}
           >
@@ -419,5 +428,10 @@ const styles = StyleSheet.create({
   book: { position: "absolute" },
   sheet: { position: "absolute", left: 0, right: 0, bottom: 0 },
   title: { position: "absolute", left: 24, right: 24, alignItems: "center" },
-  titleText: { fontSize: 20, fontWeight: "700", textAlign: "center" },
+  titleText: {
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: "700",
+    textAlign: "center",
+  },
 });

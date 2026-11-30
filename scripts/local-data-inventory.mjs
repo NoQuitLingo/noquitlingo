@@ -166,10 +166,6 @@ export const transportSymbols = new Set([
 ]);
 // Exact existing synchronization owners, not permissions for consumers/helpers.
 export const transportOwners = {
-  // Legacy live Clip playback only; the installed local port never uses it.
-  "apps/mobile/src/features/review/screens/PodcastClipReviewScreen.tsx": [
-    "authService.getAccessToken",
-  ],
   "packages/shared/src/localData/features/statistics.ts": [
     "apiGet",
     "apiPost",
@@ -254,6 +250,10 @@ export const delegatedSeams = {
     "Mobile composition",
     "Selects native drivers/private roots; absent native storage is not browser fallback.",
   ),
+  "apps/mobile/src/lib/mobileImageResource.ts": seam(
+    "Mobile image transport",
+    "Existing origin-checked image acquisition for the media cache; review artwork consumes its lease, not credentials.",
+  ),
   "apps/mobile/src/lib/mobileChapterDelivery.ts": seam(
     "chapter transport",
     "Existing authenticated/digest-verified native transport.",
@@ -282,14 +282,6 @@ export const delegatedSeams = {
 
 export const legacyExceptions = [
   {
-    file: "apps/mobile/src/features/review/screens/PodcastClipReviewScreen.tsx",
-    owner: "Clip playback",
-    reason:
-      "Exact getAccessToken use remains only in the pre-local-port live audio fallback; normal retained playback uses local.audio and never reads credentials.",
-    removal:
-      "Remove the legacy live source fallback when all supported shells install the Clip port; every other raw consumer transport stays forbidden.",
-  },
-  {
     file: "apps/web/src/components/reading/ReadingMode.tsx",
     owner: "Reading workspace",
     reason:
@@ -300,7 +292,8 @@ export const legacyExceptions = [
   {
     file: "apps/web/src/components/sentence-study/SentenceStudy.tsx",
     owner: "Sentence Study workspace",
-    reason: "Mixed workspace still owns live simplification/TTS orchestration.",
+    reason:
+      "Mixed workspace still composes live lookup and collocation requests alongside the local Study owner.",
     removal:
       "Extract live orchestration before strict whole-route coverage; loadSentenceStudyContent and its helper graph are guarded now.",
   },

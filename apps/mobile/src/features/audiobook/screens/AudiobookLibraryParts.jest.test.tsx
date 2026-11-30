@@ -249,8 +249,11 @@ describe("AudiobookLibraryContent", () => {
     fireEvent.press(actions[0]!);
     fireEvent.press(actions[1]!);
     expect(addAudiobook).toHaveBeenCalledTimes(2);
-    expect(screen.getByLabelText("Search audio")).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Search audio"), "new book");
+    expect(screen.getByLabelText("Search audiobooks")).toBeTruthy();
+    fireEvent.changeText(
+      screen.getByLabelText("Search audiobooks"),
+      "new book",
+    );
     expect(onSearchQueryChange).toHaveBeenCalledWith("new book");
     expect(screen.queryByText("0 items")).toBeNull();
     expect(screen.getByText("Add")).toBeTruthy();
@@ -268,7 +271,10 @@ describe("AudiobookLibraryContent", () => {
 
     expect(screen.getByText("Collection filters")).toBeTruthy();
     expect(screen.queryByText("1 item")).toBeNull();
-    fireEvent.changeText(screen.getByLabelText("Search audio"), "practice");
+    fireEvent.changeText(
+      screen.getByLabelText("Search audiobooks"),
+      "practice",
+    );
     fireEvent.press(screen.getByLabelText("Clear library search"));
 
     expect(onSearchQueryChange.mock.calls).toEqual([["practice"], [""]]);
@@ -288,7 +294,7 @@ describe("AudiobookLibraryContent", () => {
       />,
     );
 
-    expect(screen.getByText("No matching audio")).toBeTruthy();
+    expect(screen.getByText("No matching audiobooks")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Show all items" }));
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });

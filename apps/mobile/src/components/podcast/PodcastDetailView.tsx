@@ -25,7 +25,6 @@ import {
   CheckCheck,
   RotateCcw,
   BookOpen,
-  RefreshCw,
 } from "lucide-react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -64,12 +63,11 @@ import {
 interface Props {
   data: FeedDetailResponse;
   channelAction?: ReactNode;
-  isRefreshing?: boolean;
   isUpdating?: boolean;
   updateFailed?: boolean;
   onRetryUpdate?: () => void;
-  isRefreshDisabled?: boolean;
-  onRefresh?: () => void;
+  onRetryEpisodeImport?: () => void;
+  isRetryingEpisodeImport?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
   onDownloadEpisode?: (episode: PodcastEpisode) => void;
   onIntensiveEpisode?: (episode: PodcastEpisode) => void;
@@ -87,6 +85,7 @@ interface Props {
   loadMoreFailed?: boolean;
   onLoadMore?: () => void;
   transcriptStatus?: Record<number, string>;
+  preparingTranscriptEpisodeIds?: ReadonlySet<number>;
   currentEpisodeId?: number | null;
   isCurrentEpisodePlaying?: boolean;
   isCurrentEpisodeBuffering?: boolean;
@@ -100,6 +99,7 @@ interface SwipeActionItem {
   icon: ReactNode;
   onPress: () => void;
   disabled?: boolean;
+  busy?: boolean;
 }
 
 interface EpisodeDownloadState {
@@ -112,6 +112,7 @@ interface PodcastEpisodeRowProps {
   feedImageUrl?: string;
   feedImageSourceUrl?: string;
   transcriptStatus?: string;
+  isPreparingTranscript?: boolean;
   isCurrentEpisode: boolean;
   isCurrentEpisodePlaying: boolean;
   isCurrentEpisodeBuffering: boolean;
@@ -233,7 +234,6 @@ const styles = createThemedStyles(({ colors }) => ({
   channelActions: {
     alignItems: "center",
     end: 12,
-    gap: 8,
     position: "absolute",
     top: 12,
     zIndex: 1,
@@ -374,6 +374,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   feedImageUrl,
   feedImageSourceUrl,
   transcriptStatus,
+  isPreparingTranscript = false,
   isCurrentEpisode,
   isCurrentEpisodePlaying,
   isCurrentEpisodeBuffering,
@@ -405,6 +406,10 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   );
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
+  const isTranscriptBusy =
+    isPreparingTranscript ||
+    mergedTranscriptStatus === "pending" ||
+    mergedTranscriptStatus === "processing";
   const { effectivePosition, progressPercent, isFinished } =
     resolvePodcastEpisodeProgress({
       episode: item,
@@ -454,13 +459,10 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     ],
     [formatter, item.duration_seconds, item.published_at],
   );
-  const metadataParts = [...staticMetadataLabels, episodeStateLabel].filter(
-    Boolean,
-  );
-  const metadataLabel = formatter.formatList(metadataParts, {
-    style: "short",
-    type: "unit",
-  });
+  // Keep fields distinct even in locales where unit lists have no separator.
+  const metadataLabel = [...staticMetadataLabels, episodeStateLabel]
+    .filter(Boolean)
+    .join(" · ");
   const rowTestID = `podcast-detail-episode-row-${item.id}`;
   const actions: SwipeActionItem[] = [];
 
@@ -521,26 +523,27 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       accessibilityLabel: t("podcast:actions.openNamedIntensive", {
         title: item.title,
       }),
-      icon:
-        mergedTranscriptStatus === "pending" ||
-        mergedTranscriptStatus === "processing" ? (
-          <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
-        ) : (
-          <BookOpen
-            size={15}
-            color={
-              transcriptAction.kind === "open"
-                ? colors.status.success
-                : transcriptAction.kind === "retry"
-                  ? colors.status.error
-                  : colors.text.muted
-            }
-          />
-        ),
+      icon: isTranscriptBusy ? (
+        <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
+      ) : (
+        <BookOpen
+          size={15}
+          color={
+            transcriptAction.kind === "open"
+              ? colors.status.success
+              : transcriptAction.kind === "retry"
+                ? colors.status.error
+                : colors.text.muted
+          }
+        />
+      ),
       onPress: () => {
         onIntensiveEpisode(item);
       },
-      disabled: isPodcastTranscriptActionPressDisabled(transcriptAction),
+      busy: isTranscriptBusy,
+      disabled:
+        isPreparingTranscript ||
+        isPodcastTranscriptActionPressDisabled(transcriptAction),
     });
   }
 
@@ -655,7 +658,10 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
                 key={action.key}
                 accessibilityLabel={action.accessibilityLabel}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: Boolean(action.disabled) }}
+                accessibilityState={{
+                  busy: action.busy,
+                  disabled: Boolean(action.disabled),
+                }}
                 android_ripple={episodePressRipple}
                 disabled={action.disabled}
                 hitSlop={EPISODE_ACTION_HIT_SLOP}
@@ -692,6 +698,7 @@ function areEpisodeRowsEqual(
     prev.feedImageUrl === next.feedImageUrl &&
     prev.feedImageSourceUrl === next.feedImageSourceUrl &&
     prev.transcriptStatus === next.transcriptStatus &&
+    prev.isPreparingTranscript === next.isPreparingTranscript &&
     prev.isCurrentEpisode === next.isCurrentEpisode &&
     prev.isCurrentEpisodePlaying === next.isCurrentEpisodePlaying &&
     prev.isCurrentEpisodeBuffering === next.isCurrentEpisodeBuffering &&
@@ -713,12 +720,11 @@ function areEpisodeRowsEqual(
 export const PodcastDetailView = ({
   data,
   channelAction,
-  isRefreshing,
   isUpdating = false,
   updateFailed = false,
   onRetryUpdate,
-  isRefreshDisabled,
-  onRefresh,
+  onRetryEpisodeImport,
+  isRetryingEpisodeImport,
   onPlayEpisode,
   onDownloadEpisode,
   onIntensiveEpisode,
@@ -735,6 +741,7 @@ export const PodcastDetailView = ({
   loadMoreFailed,
   onLoadMore,
   transcriptStatus,
+  preparingTranscriptEpisodeIds,
   currentEpisodeId,
   isCurrentEpisodePlaying,
   isCurrentEpisodeBuffering,
@@ -743,12 +750,8 @@ export const PodcastDetailView = ({
 }: Props) => {
   const { colors } = useMobileTheme();
   const { t } = useI18n();
-  const {
-    STYLE_BORDER_DEFAULT,
-    STYLE_BORDER_PRIMARY,
-    STYLE_BORDER_SUBTLE,
-    STYLE_TINT_PRIMARY,
-  } = usePodcastStyles();
+  const { STYLE_BORDER_DEFAULT, STYLE_BORDER_PRIMARY, STYLE_TINT_PRIMARY } =
+    usePodcastStyles();
   const themedStyles = useThemedStyles(styles);
   const { feed, episodes } = data;
   const feedArtworkUrl = resolvePodcastArtworkImageUrl(feed, resolveAssetUrl);
@@ -788,13 +791,19 @@ export const PodcastDetailView = ({
     });
   }, [episodes, normalizedQuery, onQueryChange]);
 
-  const emptyMessage = normalizedQuery
-    ? t("podcast:feed.empty.search")
-    : progressFilter === "unfinished"
-      ? t("podcast:feed.empty.unfinished")
-      : progressFilter === "finished"
-        ? t("podcast:feed.empty.finished")
-        : t("podcast:feed.empty.all");
+  const importStatus = data.feed.episode_import_status;
+  const emptyMessage =
+    importStatus === "pending"
+      ? t("podcast:feed.episodeImportPending")
+      : importStatus === "failed"
+        ? t("podcast:feed.episodeImportFailed")
+        : normalizedQuery
+          ? t("podcast:feed.empty.search")
+          : progressFilter === "unfinished"
+            ? t("podcast:feed.empty.unfinished")
+            : progressFilter === "finished"
+              ? t("podcast:feed.empty.finished")
+              : t("podcast:feed.empty.all");
 
   const renderHeader = () => (
     <View className="p-3 pb-2">
@@ -803,33 +812,12 @@ export const PodcastDetailView = ({
         className="relative mb-3 rounded-2xl border bg-surface-card p-3"
         style={STYLE_BORDER_DEFAULT}
       >
-        {channelAction || onRefresh ? (
+        {channelAction ? (
           <View
             testID="podcast-channel-actions"
             style={themedStyles.channelActions}
           >
             {channelAction}
-            {onRefresh ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={onRefresh}
-                disabled={!!isRefreshDisabled || !!isRefreshing}
-                hitSlop={4}
-                className="h-9 w-9 items-center justify-center rounded-full border bg-surface-raised"
-                style={STYLE_BORDER_DEFAULT}
-                accessibilityLabel={t(
-                  isRefreshing
-                    ? "podcast:feed.refreshing"
-                    : "podcast:feed.refresh",
-                )}
-              >
-                {isRefreshing ? (
-                  <ActivityIndicator size="small" color={colors.text.muted} />
-                ) : (
-                  <RefreshCw size={15} color={colors.text.muted} />
-                )}
-              </TouchableOpacity>
-            ) : null}
           </View>
         ) : null}
 
@@ -842,9 +830,7 @@ export const PodcastDetailView = ({
           <View
             className="ms-3 flex-1 justify-center"
             style={
-              channelAction || onRefresh
-                ? themedStyles.channelInfoWithActions
-                : undefined
+              channelAction ? themedStyles.channelInfoWithActions : undefined
             }
           >
             <Text
@@ -912,15 +898,6 @@ export const PodcastDetailView = ({
             ) : null}
           </View>
         ) : null}
-      </View>
-
-      <View
-        className="mb-2 flex-row items-center justify-between border-b pb-2"
-        style={STYLE_BORDER_SUBTLE}
-      >
-        <Text className="text-text-primary font-bold uppercase text-xs tracking-wider">
-          {t("podcast:feed.episodesTitle")}
-        </Text>
       </View>
 
       <View
@@ -1022,6 +999,7 @@ export const PodcastDetailView = ({
       activeDownloads,
       favoriteEpisodeIds,
       favoriteLoading,
+      preparingTranscriptEpisodeIds,
     }),
     [
       activeDownloads,
@@ -1032,6 +1010,7 @@ export const PodcastDetailView = ({
       isCurrentEpisodeBuffering,
       isCurrentEpisodePlaying,
       offlineEpisodeIds,
+      preparingTranscriptEpisodeIds,
     ],
   );
 
@@ -1051,6 +1030,7 @@ export const PodcastDetailView = ({
             feedImageUrl={feedArtworkUrl}
             feedImageSourceUrl={feedImageSourceUrl}
             transcriptStatus={transcriptStatus?.[item.id]}
+            isPreparingTranscript={preparingTranscriptEpisodeIds?.has(item.id)}
             isCurrentEpisode={isCurrentEpisode}
             isCurrentEpisodePlaying={
               isCurrentEpisode && Boolean(isCurrentEpisodePlaying)
@@ -1096,6 +1076,7 @@ export const PodcastDetailView = ({
       onDownloadEpisode,
       onPlayEpisode,
       onToggleFavorite,
+      preparingTranscriptEpisodeIds,
       transcriptStatus,
     ],
   );
@@ -1115,10 +1096,26 @@ export const PodcastDetailView = ({
       drawDistance={50}
       estimatedItemSize={88}
       ListEmptyComponent={
-        <View className="px-6 py-8">
-          <Text className="text-center text-text-muted text-sm">
+        <View className="items-center px-6 py-8">
+          <Text
+            accessibilityLiveRegion={importStatus ? "polite" : undefined}
+            className="text-center text-text-muted text-sm"
+          >
             {emptyMessage}
           </Text>
+          {importStatus === "failed" && onRetryEpisodeImport ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ busy: isRetryingEpisodeImport }}
+              disabled={isRetryingEpisodeImport}
+              onPress={onRetryEpisodeImport}
+              className="min-h-12 justify-center px-4"
+            >
+              <Text className="text-action-primary-bg text-sm font-semibold">
+                {t("common:actions.retry")}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       }
       ListFooterComponent={

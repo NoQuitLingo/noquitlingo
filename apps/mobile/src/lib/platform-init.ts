@@ -53,7 +53,7 @@ import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import { getMobileClientCache } from "./mobileClientCache";
-import { bindMedia3PlaybackCacheOwner } from "../features/podcast/media3Audio";
+import { bindPodcastPlaybackCacheOwner } from "../features/podcast/podcastPlaybackCache";
 import {
   markStartupPhase,
   STARTUP_TIMELINE_ENABLED,
@@ -425,7 +425,7 @@ async function syncApiBaseUrlFromRuntime(
   settings: BackendOverrideSettingsLike = useSettingsStore.getState(),
 ): Promise<string> {
   const generation = ++runtime.runtimeBindingGeneration;
-  const fallbackApiBaseUrl = detectApiUrl();
+  const fallbackApiBaseUrl = detectExpoApiBaseUrl();
   const registry = await readMobileAccountRegistry();
   if (runtime.disposed || generation !== runtime.runtimeBindingGeneration)
     return runtime.currentApiBaseUrl;
@@ -438,7 +438,7 @@ async function syncApiBaseUrlFromRuntime(
   }
   const scope = active ? createCacheScope(resolvedApiBaseUrl, active.id) : null;
   authService.setSessionScope(scope);
-  bindMedia3PlaybackCacheOwner(scope);
+  bindPodcastPlaybackCacheOwner(scope);
   useAuthStore.getState()._bindSession(scope);
   return resolvedApiBaseUrl;
 }
@@ -457,7 +457,7 @@ async function suspendMobileAuthRuntime() {
       .then(() => getActiveMobilePersistenceScope())
       .catch(() => null);
     const stopActivePromise = mobileAudioOwnership.stopActive();
-    bindMedia3PlaybackCacheOwner(null);
+    bindPodcastPlaybackCacheOwner(null);
     getMobileClientCache().setScope(null);
     useAuthStore.getState()._bindSession(null);
 
@@ -479,7 +479,7 @@ async function suspendMobileAuthRuntime() {
 }
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
-  const fallbackApiBaseUrl = detectApiUrl();
+  const fallbackApiBaseUrl = detectExpoApiBaseUrl();
   await migrateLegacySingleAccount(mobileStorageAdapter, {
     defaultBackendOrigin: fallbackApiBaseUrl,
     resolveLegacyBackendOrigin: () =>
@@ -640,7 +640,7 @@ export function initializePlatformAdapters() {
         invalidateMobilePersistenceScopeCache();
         invalidateAuthenticatedSseHeader();
         getMobileClientCache().setScope(null);
-        bindMedia3PlaybackCacheOwner(resolvedScope);
+        bindPodcastPlaybackCacheOwner(resolvedScope);
         runtime.pendingVerifiedOwnerScope = resolvedScope;
         useAuthStore.getState()._bindSession(resolvedScope);
       },
@@ -659,7 +659,7 @@ export function initializePlatformAdapters() {
       // already-bound native owner. Explicit account transitions call
       // suspendMobileAuthRuntime(), which revokes playback synchronously.
       if (state.user && state.sessionScope) {
-        bindMedia3PlaybackCacheOwner(state.sessionScope);
+        bindPodcastPlaybackCacheOwner(state.sessionScope);
       }
       const admittedScope =
         state.user &&
@@ -703,7 +703,7 @@ export function initializePlatformAdapters() {
       }
       const scope = authService.getSessionScope();
       void mobileAudioOwnership.stopActive();
-      bindMedia3PlaybackCacheOwner(null);
+      bindPodcastPlaybackCacheOwner(null);
       useAuthStore.getState()._clearSession();
       if (scope) void getMobileClientCache().invalidateScope(scope);
     }),
@@ -812,7 +812,7 @@ export function setApiBaseUrl(url: string) {
   if (changed) refreshNativeLookupProjection();
 }
 
-function detectApiUrl() {
+export function detectExpoApiBaseUrl() {
   // 1. Use explicit env override when provided
   const configuredUrl =
     process.env.EXPO_PUBLIC_API_BASE_URL ||

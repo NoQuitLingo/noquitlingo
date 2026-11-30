@@ -17,14 +17,14 @@ type MockSeekGesture = {
   __handlers: {
     onStart: (event: { x: number }) => void;
     onUpdate: (event: { x: number }) => void;
-    onEnd: (event: { x: number }) => void;
+    onEnd: (event: { x: number }, success: boolean) => void;
     onFinalize?: (event: unknown, success: boolean) => void;
   };
 };
 
 describe("PodcastSeekBar under Jest", () => {
   it.each(["light", "dark"] as const)(
-    "uses the selected subtle track with a foreground handle in %s mode",
+    "uses a distinct track and foreground handle in %s mode",
     (theme) => {
       render(
         <MobileThemeScope theme={theme}>
@@ -45,7 +45,7 @@ describe("PodcastSeekBar under Jest", () => {
       const thumb = StyleSheet.flatten(
         screen.getByTestId("podcast-seek-bar-thumb").props.style,
       );
-      expect(track.backgroundColor).toBe(colors.surface.subtle);
+      expect(track.backgroundColor).toBe(colors.border.strong);
       expect(track.backgroundColor).not.toBe(colors.text.muted);
       expect(fill.backgroundColor).toBe(colors.action.primaryBg);
       expect(thumb.backgroundColor).toBe(colors.text.primary);
@@ -77,18 +77,18 @@ describe("PodcastSeekBar under Jest", () => {
       target.props.onLayout(layoutEvent(200));
     });
 
-    const gesture = target.props.gesture as MockSeekGesture;
+    const pan = target.props.gesture.__gestures[0] as MockSeekGesture;
 
     act(() => {
-      gesture.__handlers.onStart({ x: 40 });
-      gesture.__handlers.onUpdate({ x: 100 });
-      gesture.__handlers.onUpdate({ x: 150 });
+      pan.__handlers.onStart({ x: 40 });
+      pan.__handlers.onUpdate({ x: 100 });
+      pan.__handlers.onUpdate({ x: 150 });
     });
     expect(onSeek).not.toHaveBeenCalled();
 
     act(() => {
-      gesture.__handlers.onEnd({ x: 150 });
-      gesture.__handlers.onFinalize?.({}, true);
+      pan.__handlers.onEnd({ x: 150 }, true);
+      pan.__handlers.onFinalize?.({}, true);
     });
 
     expect(onSeek).toHaveBeenCalledTimes(1);

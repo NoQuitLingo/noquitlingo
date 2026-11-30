@@ -31,7 +31,7 @@
       "reading": "books",
       "podcast": "podcasts",
       "visualReading": "comics",
-      "audiobook": "audio",
+      "audiobook": "audiobooks",
       "other": "items"
     },
     "itemCount_one": "{{formattedCount}} item",
@@ -161,10 +161,15 @@
   },
   "uploads": {
     "destination": {
-      "title": "Choose a library",
-      "message": "Choose where to add each file. Nothing uploads until you confirm.",
+      "title": "Choose a category",
+      "message": "Nothing uploads until you select Add.",
       "dropMessage": "Add books, comics, or audiobooks to your library.",
+      "dropMessageWithoutComics": "Add books or audiobooks to your library.",
       "unsupported": "Choose a supported book, comic, or audiobook file.",
+      "unsupportedNotice": "Pick a book, comic, or audiobook",
+      "unsupportedWithoutComicsNotice": "Pick a book or audiobook",
+      "unsupportedSkipped_one": "{{formattedCount}} unsupported file skipped",
+      "unsupportedSkipped_other": "{{formattedCount}} unsupported files skipped",
       "formats": "Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB.",
       "storage": "We couldn't store this file. Your library is unchanged. Select it again or try later."
     },
@@ -219,6 +224,7 @@
       "title": "File not added",
       "defaultMessage": "We couldn't add this file. Your library was not changed. Try again.",
       "invalidFile": "This file couldn't be read. Choose another supported, DRM-free file.",
+      "unsupportedFormat": "Unsupported file format",
       "protectedFile": "This file is protected. Choose a DRM-free file.",
       "unavailable": "Uploads aren't available on this server. Try again later or ask its administrator.",
       "removed": "This file was removed by the server administrator. Choose another file.",
@@ -227,8 +233,9 @@
       "expired": "This upload expired. Select the files again."
     },
     "mobile": {
-      "tabUploading": "Library, upload in progress",
-      "tabAttention": "Library, uploads need attention"
+      "retryFile": "Retry uploading {{name}}",
+      "tabUploading": "Library, adding files",
+      "tabAttention": "Library, files need attention"
     }
   },
   "organizer": {
@@ -306,7 +313,7 @@
       "preview": "Preview organization"
     },
     "loading": {
-      "creating": "Creating and checking suggestions…",
+      "creating": "Updating collections",
       "creatingMessage": "Nothing changes until you review and apply the result.",
       "applying": "Applying the reviewed collections…"
     },
@@ -331,7 +338,7 @@
       "reviewNew": "Review {{formattedCount}} new",
       "reorganize": "Reorganize with AI",
       "organize": "Organize with AI",
-      "pendingTitle": "{{shelf}}: review new items",
+      "pendingTitle": "Update collections",
       "reorganizeTitle": "{{shelf}}: reorganize with AI",
       "organizeTitle": "{{shelf}}: organize with AI",
       "limit": "AI organization supports up to {{formattedCount}} items per preview."

@@ -4,7 +4,7 @@ import type { SourceShelfItem } from "@lumoralingo/api";
 import { MobileLibraryToolbar } from "../../components/library/MobileLibraryToolbar";
 import { SourceShelfGrid } from "../../features/sources/screens/SourceShelfGrid";
 import {
-  EmptySourcesPrompt,
+  BooksLibraryEmptyState,
   LoadingSourcesCard,
   SourcesMessageBanner,
 } from "../../features/sources/screens/SourcesScreenParts";
@@ -126,7 +126,7 @@ export const LoadingAndEmptyStates = {
       <View className="h-64 overflow-hidden rounded-2xl">
         <LoadingSourcesCard />
       </View>
-      <EmptySourcesPrompt />
+      <BooksLibraryEmptyState onAddBook={noop} />
       <View className="h-72">
         <SourceShelfGrid
           activeSourceType="reading"

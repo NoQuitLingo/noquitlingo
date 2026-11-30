@@ -1,4 +1,6 @@
 export * from "./auth";
+export * from "./socialLogin";
+export * from "./legalDocuments";
 export * from "./registrationChallenge";
 export * from "./usageErrors";
 export * from "./requestDeadline";

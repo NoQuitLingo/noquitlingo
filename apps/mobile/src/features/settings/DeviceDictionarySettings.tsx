@@ -19,6 +19,8 @@ import Sortable, {
   type SortableGridRenderItem,
 } from "react-native-sortables";
 import { StyledPressable } from "../../components/ui/StyledPressable";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
+import { message } from "@lumoralingo/i18n";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -79,8 +81,38 @@ export function DeviceDictionarySettings({
   const model = useDeviceDictionaryCatalog(
     isLocalDictionaryAvailable() ? localDictionaryPort : undefined,
   );
-  const { catalog, busy, code } = model.data;
+  const { catalog, busy, code, pickingFolder } = model.data;
   const { perform } = model.actions;
+  const folderPicker = useRef(false);
+  const chooseFolder = (folderId?: string) => {
+    if (busy || folderPicker.current) return;
+    folderPicker.current = true;
+    const requestId = dictionaryRequestId();
+    void perform(
+      folderId
+        ? { operation: "reconnect", folderId, requestId }
+        : { operation: "link", requestId },
+      (result) => {
+        const scan = result.operation;
+        if (
+          scan?.requestId === requestId &&
+          scan.phase === "complete" &&
+          scan.folderId &&
+          !scan.partial &&
+          !result.sources.some(
+            (source) =>
+              source.folderId === scan.folderId && source.status !== "missing",
+          )
+        ) {
+          showNativeNotice({
+            message: message("dictionary:linked.noDictionaries"),
+          });
+        }
+      },
+    ).finally(() => {
+      folderPicker.current = false;
+    });
+  };
   const sources = useMemo(
     () => [...(catalog?.sources ?? [])].sort((a, b) => a.order - b.order),
     [catalog?.sources],
@@ -369,12 +401,7 @@ export function DeviceDictionarySettings({
               hitSlop={4}
               accessibilityState={{ disabled: busy }}
               disabled={busy}
-              onPress={() =>
-                void perform({
-                  operation: "link",
-                  requestId: dictionaryRequestId(),
-                })
-              }
+              onPress={() => chooseFolder()}
               style={({ pressed }) => [
                 styles.button,
                 styles.row,
@@ -409,7 +436,7 @@ export function DeviceDictionarySettings({
             </StyledPressable>
           )}
         </View>
-        {busy && (
+        {busy && !pickingFolder && (
           <View testID="dictionary-operation-progress" style={styles.row}>
             <Text
               accessibilityLiveRegion="polite"
@@ -474,23 +501,12 @@ export function DeviceDictionarySettings({
                 )}
               </View>
               {folder.status !== "ready" &&
-                button(
-                  t("dictionary:linked.reconnect"),
-                  () =>
-                    void perform({
-                      operation: "reconnect",
-                      folderId: folder.folderId,
-                      requestId: dictionaryRequestId(),
-                    }),
+                button(t("dictionary:linked.reconnect"), () =>
+                  chooseFolder(folder.folderId),
                 )}
               {options("folder", folder.folderId, folder.label)}
             </View>
           ))}
-        {catalog?.folders.length && !sources.length ? (
-          <Text style={[styles.caption, { color: colors.text.muted }]}>
-            {t("dictionary:linked.noDictionaries")}
-          </Text>
-        ) : null}
         {(sources.length > 0 || onlineSources) && (
           <View testID="dictionary-source-list">
             {sources.length > 0 && (

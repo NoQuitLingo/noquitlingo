@@ -27,7 +27,6 @@ import {
   PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
   PODCAST_SUBSCRIPTION_IMPORT_INTERRUPTED_FEEDBACK,
   PODCAST_SUBSCRIPTION_REFRESH_AFTER_IMPORT_NOTICE,
-  type PodcastSubscriptionImportReport,
 } from "./podcastSubscriptionImportFlow";
 
 const subscriptionFileTypes = new Set([
@@ -38,20 +37,19 @@ const subscriptionFileTypes = new Set([
   "application/x-opml+xml",
 ]);
 
-type ImportAlert = Pick<NativeAlertOptions, "scrollableDetails"> & {
+export type PodcastSubscriptionImportAlert = Pick<
+  NativeAlertOptions,
+  "scrollableDetails"
+> & {
   title: MessageDescriptor;
   message: NonNullable<NativeAlertOptions["message"]>;
 };
 
 const NATIVE_ALERT_DETAIL_LIMIT = 2;
 
-export type PodcastSubscriptionImportResult =
-  | { kind: "report"; report: PodcastSubscriptionImportReport }
-  | { kind: "alert"; alert: ImportAlert };
-
 type ImportState = { runtimeCurrent: () => boolean } & (
   | { phase: "picking" | "importing" }
-  | { phase: "reported"; result: PodcastSubscriptionImportResult }
+  | { phase: "reported"; result: PodcastSubscriptionImportAlert }
 );
 
 const chooseSubscriptionFileFeedback = {
@@ -90,10 +88,10 @@ export function usePodcastSubscriptionFileImport({
     inFlight.current = isCurrent;
     setState({ phase: "picking", runtimeCurrent });
 
-    const showResult = (result: PodcastSubscriptionImportResult) =>
+    const showResult = (result: PodcastSubscriptionImportAlert) =>
       setState({ phase: "reported", runtimeCurrent, result });
-    const showWarning = (alert: ImportAlert) => {
-      if (presentation === "onboarding") showResult({ kind: "alert", alert });
+    const showWarning = (alert: PodcastSubscriptionImportAlert) => {
+      if (presentation === "onboarding") showResult(alert);
       else showNativeNotice({ ...alert, tone: "warning" });
     };
     const showFailure = (
@@ -104,7 +102,15 @@ export function usePodcastSubscriptionFileImport({
         getMobileActionFailureFeedback(failure, fallback, {
           operation: "podcast.subscriptions.import",
         });
-      showWarning({ title: titleDescriptor, message: messageDescriptor });
+      if (presentation === "onboarding") {
+        showResult({ title: titleDescriptor, message: messageDescriptor });
+      } else {
+        showNativeNotice({
+          message: titleDescriptor,
+          singleLine: true,
+          tone: "warning",
+        });
+      }
     };
 
     let asset: DocumentPickerAsset | undefined;
@@ -170,9 +176,7 @@ export function usePodcastSubscriptionFileImport({
         total: report.total,
       });
       if (report.imported > 0) onImported?.();
-      if (presentation === "library") {
-        showResult({ kind: "report", report });
-      } else if (report.failed > 0) {
+      if (report.failed > 0) {
         const summary = message("podcast:import.partialAlertMessage", {
           imported: formatter.formatNumber(report.imported),
           failed: formatter.formatNumber(report.failed),
@@ -196,7 +200,7 @@ export function usePodcastSubscriptionFileImport({
         }
         const title = message("podcast:transfer.importTitle");
         if (details.length > NATIVE_ALERT_DETAIL_LIMIT) {
-          showWarning({
+          showResult({
             title,
             message: summary,
             scrollableDetails: {
@@ -206,7 +210,7 @@ export function usePodcastSubscriptionFileImport({
             },
           });
         } else {
-          showWarning({
+          showResult({
             title,
             message: details.length
               ? `${formatMessage(summary)}\n\n${details.join("\n")}`

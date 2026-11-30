@@ -65,7 +65,7 @@ type MockSeekGesture = {
   __handlers: {
     onStart: (event: { x: number }) => void;
     onUpdate: (event: { x: number }) => void;
-    onEnd: (event: { x: number }) => void;
+    onEnd: (event: { x: number }, success: boolean) => void;
     onFinalize: (event: unknown, success: boolean) => void;
   };
 };
@@ -270,6 +270,34 @@ describe("PlaybackSeekBar under Jest", () => {
     expect(readFillTranslateX()).toBeCloseTo(-50);
   });
 
+  it("restores the playhead without seeking when a drag is canceled", () => {
+    const onSeek = jest.fn();
+    render(
+      <PlaybackSeekBar
+        accessibilityLabel="Seek test audio"
+        durationMillis={120_000}
+        onSeek={onSeek}
+        positionMillis={30_000}
+        testIDPrefix="test-seek-bar"
+      />,
+    );
+    const target = screen.getByTestId("test-seek-bar-touch-target");
+    const pan = target.props.gesture.__gestures[0] as MockSeekGesture;
+    act(() => {
+      target.props.onLayout(layoutEvent(200));
+      pan.__handlers.onStart({ x: 50 });
+      pan.__handlers.onUpdate({ x: 150 });
+    });
+    expect(readFillTranslateX()).toBeCloseTo(-50);
+
+    act(() => {
+      pan.__handlers.onEnd({ x: 150 }, false);
+      pan.__handlers.onFinalize({}, false);
+    });
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(readFillTranslateX()).toBeCloseTo(-150);
+  });
+
   it("holds the released preview while the native seek is pending", async () => {
     let resolveSeek: (() => void) | undefined;
     const onSeek = jest.fn(
@@ -292,13 +320,13 @@ describe("PlaybackSeekBar under Jest", () => {
     act(() => {
       target.props.onLayout(layoutEvent(200));
     });
-    const gesture = target.props.gesture as MockSeekGesture;
+    const pan = target.props.gesture.__gestures[0] as MockSeekGesture;
 
     act(() => {
-      gesture.__handlers.onStart({ x: 40 });
-      gesture.__handlers.onUpdate({ x: 150 });
-      gesture.__handlers.onEnd({ x: 150 });
-      gesture.__handlers.onFinalize({}, true);
+      pan.__handlers.onStart({ x: 40 });
+      pan.__handlers.onUpdate({ x: 150 });
+      pan.__handlers.onEnd({ x: 150 }, true);
+      pan.__handlers.onFinalize({}, true);
     });
 
     expect(onSeek).toHaveBeenCalledTimes(1);
@@ -359,13 +387,13 @@ describe("PlaybackSeekBar under Jest", () => {
     act(() => {
       target.props.onLayout(layoutEvent(200));
     });
-    const gesture = target.props.gesture as MockSeekGesture;
+    const pan = target.props.gesture.__gestures[0] as MockSeekGesture;
 
     await act(async () => {
-      gesture.__handlers.onStart({ x: 50 });
-      gesture.__handlers.onUpdate({ x: 150 });
-      gesture.__handlers.onEnd({ x: 150 });
-      gesture.__handlers.onFinalize({}, true);
+      pan.__handlers.onStart({ x: 50 });
+      pan.__handlers.onUpdate({ x: 150 });
+      pan.__handlers.onEnd({ x: 150 }, true);
+      pan.__handlers.onFinalize({}, true);
       await Promise.resolve();
     });
 
@@ -415,13 +443,13 @@ describe("PlaybackSeekBar under Jest", () => {
     act(() => {
       target.props.onLayout(layoutEvent(200));
     });
-    const gesture = target.props.gesture as MockSeekGesture;
+    const pan = target.props.gesture.__gestures[0] as MockSeekGesture;
 
     await act(async () => {
-      gesture.__handlers.onStart({ x: 50 });
-      gesture.__handlers.onUpdate({ x: 150 });
-      gesture.__handlers.onEnd({ x: 150 });
-      gesture.__handlers.onFinalize({}, true);
+      pan.__handlers.onStart({ x: 50 });
+      pan.__handlers.onUpdate({ x: 150 });
+      pan.__handlers.onEnd({ x: 150 }, true);
+      pan.__handlers.onFinalize({}, true);
       await Promise.resolve();
     });
 
@@ -439,10 +467,10 @@ describe("PlaybackSeekBar under Jest", () => {
     );
 
     await act(async () => {
-      gesture.__handlers.onStart({ x: 150 });
-      gesture.__handlers.onUpdate({ x: 50 });
-      gesture.__handlers.onEnd({ x: 50 });
-      gesture.__handlers.onFinalize({}, true);
+      pan.__handlers.onStart({ x: 150 });
+      pan.__handlers.onUpdate({ x: 50 });
+      pan.__handlers.onEnd({ x: 50 }, true);
+      pan.__handlers.onFinalize({}, true);
       await Promise.resolve();
     });
 

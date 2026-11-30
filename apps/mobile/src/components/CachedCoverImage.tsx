@@ -16,6 +16,8 @@ type Props = ImageProps & {
   version?: string | number;
   /** Hidden neighboring cards may restore files, never download/fallback. */
   cacheOnly?: boolean;
+  /** A prior onDisplay receipt is no longer valid for the current image material. */
+  onDisplayReset?: () => void;
   /** Native display or terminal unavailability; not a provider-fallback signal. */
   onSettled?: () => void;
   /** Withdrawn/missing artwork; show a local placeholder, never a provider fallback. */
@@ -55,6 +57,7 @@ export function CachedCoverImageView({
   version,
   onError,
   onDisplay,
+  onDisplayReset,
   onSettled,
   onUnavailable,
   onMaterialArtwork,
@@ -82,6 +85,9 @@ export function CachedCoverImageView({
   const transient = model.data.transient === true;
   const identity = JSON.stringify([model.scope, source.uri, version ?? null]);
   const materialIdentity = JSON.stringify([identity, uri, model.displayEpoch]);
+  useLayoutEffect(() => {
+    onDisplayReset?.();
+  }, [materialIdentity, onDisplayReset]);
   useLayoutEffect(() => {
     if (!onMaterialArtwork) return;
     onMaterialArtwork(miniPlayerArtworkFromLease(uri, materialIdentity));
@@ -139,6 +145,7 @@ export function CachedCoverImage({
   cacheOnly,
   onSettled,
   onUnavailable,
+  onDisplayReset,
   onDisplay,
   onError,
   onMaterialArtwork,
@@ -154,6 +161,9 @@ export function CachedCoverImage({
     !/^https?:\/\//i.test(image.uri)
       ? image.uri
       : null;
+  useLayoutEffect(() => {
+    if (directUri) onDisplayReset?.();
+  }, [directUri, onDisplayReset]);
   useLayoutEffect(() => {
     if (!directUri || !onMaterialArtwork) return;
     onMaterialArtwork(miniPlayerArtworkFromLease(directUri, directUri));
@@ -174,6 +184,7 @@ export function CachedCoverImage({
         version={version}
         cacheOnly={cacheOnly}
         onDisplay={onDisplay}
+        onDisplayReset={onDisplayReset}
         onError={onError}
         onSettled={onSettled}
         onUnavailable={onUnavailable}

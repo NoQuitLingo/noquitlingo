@@ -28,6 +28,7 @@ export function useReadingWordWise({
   paused = false,
   client = requestReadingWordWise,
   onUsageDenied,
+  onFailure,
 }: {
   scopeKey: string;
   autoEnabled: boolean;
@@ -36,15 +37,20 @@ export function useReadingWordWise({
   paused?: boolean;
   client?: WordWiseClient;
   onUsageDenied?: (error: unknown, automatic: boolean) => void;
+  /** At most one non-denial failure for the current source/account. */
+  onFailure?: () => void;
 }) {
-  const onDenied = useRef(onUsageDenied);
+  const callbacks = useRef({ onUsageDenied, onFailure });
   useLayoutEffect(() => {
-    onDenied.current = onUsageDenied;
-  }, [onUsageDenied]);
+    callbacks.current = { onUsageDenied, onFailure };
+  }, [onUsageDenied, onFailure]);
   const controller = useMemo(
     () =>
-      createReadingWordWise(client, (error, automatic) =>
-        onDenied.current?.(error, automatic),
+      createReadingWordWise(
+        client,
+        (error, automatic) =>
+          callbacks.current.onUsageDenied?.(error, automatic),
+        () => callbacks.current.onFailure?.(),
       ),
     [client, scopeKey],
   );

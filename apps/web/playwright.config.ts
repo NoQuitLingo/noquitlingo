@@ -8,7 +8,8 @@ if (
 ) {
   throw new Error("LUMORALINGO_WEB_E2E_PORT must be a valid TCP port");
 }
-const webBaseUrl = `http://127.0.0.1:${configuredPort}`;
+const https = process.env.HTTPS === "true";
+const webBaseUrl = `${https ? "https" : "http"}://127.0.0.1:${configuredPort}`;
 const isolatedPortConfigured =
   process.env.LUMORALINGO_WEB_E2E_PORT !== undefined;
 const reuseConfiguredServer =
@@ -22,6 +23,7 @@ export default defineConfig({
   retries: 1,
   use: {
     baseURL: webBaseUrl,
+    ignoreHTTPSErrors: https, // The owned loopback Vite server uses a self-signed cert.
     screenshot: "only-on-failure",
     trace: "on-first-retry",
     video: "retain-on-failure",
@@ -29,6 +31,7 @@ export default defineConfig({
   webServer: {
     command: `node ./scripts/playwright-vite.mjs ${configuredPort}`,
     url: `${webBaseUrl}/__playwright-ready`,
+    ignoreHTTPSErrors: https,
     reuseExistingServer:
       !process.env.CI && (!isolatedPortConfigured || reuseConfiguredServer),
   },

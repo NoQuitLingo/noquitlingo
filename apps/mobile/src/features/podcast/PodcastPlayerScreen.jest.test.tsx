@@ -8,17 +8,23 @@ import {
 } from "@tanstack/react-query";
 import {
   act,
-  cleanup,
+  cleanupAsync,
   fireEvent,
+  fireEventAsync,
   screen,
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import {
+  aiConsentApi,
+  podcastApi,
+  type PodcastEpisode,
+} from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
+import { mobileStorage } from "../../lib/mmkvStorage";
 import { downloadService } from "../../services/DownloadService";
 import {
   confirmNativeDialog,
@@ -32,6 +38,7 @@ import {
   setupUser,
 } from "../../test/renderWithProviders";
 import { MobileLiveCaptionController } from "./mobileLiveCaptionController";
+import { saveRecentPodcastClip } from "./podcastClipUploadQueue";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -113,7 +120,9 @@ jest.mock("@lumoralingo/api", () => ({
   authService: {
     captureRuntimeGuard: () => () => true,
     getSessionScope: () => mockScopeKey,
+    subscribeAccessToken: () => () => undefined,
   },
+  aiConsentApi: { read: jest.fn() },
   podcastApi: {
     getEpisode: jest.fn(),
     recentTranscriptionCapability: jest.fn(),
@@ -122,6 +131,9 @@ jest.mock("@lumoralingo/api", () => ({
   buildPodcastEpisodeArtworkPath: (id: number, variant: string) =>
     `/api/podcast/episode/${id}/artwork?variant=${variant}`,
 }));
+jest.mock("react-native-gesture-handler", () =>
+  require("../../test/reactNativeGestureHandlerMock"),
+);
 jest.mock("expo-sensors", () => ({
   Accelerometer: {
     isAvailableAsync: jest.fn().mockResolvedValue(false),
@@ -180,6 +192,8 @@ jest.mock("@lumoralingo/store", () => ({
     .create((set: (state: object) => void) => ({
       podcastLiveCaptionLookaheadSeconds: 4,
       podcastClipShakeEnabled: true,
+      podcastClipShakeStrength: 3,
+      enabledDictionarySourceIds: [],
       setPodcastLiveCaptionLookaheadSeconds: jest.fn((seconds: number) =>
         set({ podcastLiveCaptionLookaheadSeconds: seconds }),
       ),
@@ -193,6 +207,7 @@ jest.mock("lucide-react-native", () => {
     ...Object.fromEntries(
       [
         "Headphones",
+        "Info",
         "ChevronDown",
         "SkipBack",
         "SkipForward",
@@ -209,7 +224,9 @@ jest.mock("lucide-react-native", () => {
         "BookOpen",
         "AudioLines",
         "Check",
+        "Mic",
         "Scissors",
+        "Send",
         "X",
       ].map((name) => [name, Icon]),
     ),
@@ -243,9 +260,31 @@ jest.mock("../../utils/mobileActionFailure", () => ({
 jest.mock("../../components/ui/nativeDialog", () => ({
   showNativeAlert: jest.fn(),
   confirmNativeDialog: jest.fn(),
+  getActiveNativeDialog: () => null,
 }));
 jest.mock("../../components/ui/nativeNotice", () => ({
+  ...jest.requireActual("../../components/ui/nativeNotice"),
   showNativeNotice: jest.fn(),
+}));
+jest.mock("../contextualLookup/useLookupDictation", () => ({
+  useLookupDictation: () => ({
+    available: true,
+    canStart: true,
+    phase: "idle",
+  }),
+}));
+jest.mock("./podcastClipUploadQueue", () => ({
+  ...jest.requireActual("./podcastClipUploadQueue"),
+  saveRecentPodcastClip: jest.fn(),
+}));
+jest.mock("./useRecentClipReplay", () => ({
+  useRecentClipReplay: (clip: unknown) => ({
+    ready: Boolean(clip),
+    playing: false,
+    failed: false,
+    pause: jest.fn(),
+    toggle: jest.fn(),
+  }),
 }));
 jest.mock("../../lib/queryLifecycle", () => ({
   refreshMobileQueryConnectivity: jest.fn(),
@@ -390,6 +429,23 @@ function renderPlayer(client = createClient()) {
   return { ...view, client };
 }
 
+const clipChoice = (enabled: boolean, liveCC = true) => ({
+  choices: [
+    {
+      feature: "clip" as const,
+      enabled,
+      disclosure_version: "clip-v1",
+      recipients: ["Fixture ASR"],
+    },
+    {
+      feature: "live_cc" as const,
+      enabled: liveCC,
+      disclosure_version: "live-cc-v1",
+      recipients: ["Fixture ASR"],
+    },
+  ],
+});
+
 describe("PodcastPlayerScreen", () => {
   beforeEach(async () => {
     mockCache = new ClientReadCache(createMemoryCacheStorage());
@@ -418,6 +474,10 @@ describe("PodcastPlayerScreen", () => {
     const route = mapBackendRouteToMobile("/podcast/feed/7?resume_episode=42");
     mockParams = Object.fromEntries(new URLSearchParams(route.split("?")[1]));
     jest.mocked(podcastApi.getEpisode).mockResolvedValue(episode);
+    jest
+      .mocked(aiConsentApi.read)
+      .mockReset()
+      .mockResolvedValue(clipChoice(true));
     jest.mocked(podcastApi.recentTranscriptionCapability).mockResolvedValue({
       available: true,
       window_seconds: 15,
@@ -426,12 +486,83 @@ describe("PodcastPlayerScreen", () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanupAsync();
     fixture.dispose();
     mockCache.dispose();
     jest.useRealTimers();
     onlineManager.setOnline(true);
+  });
+
+  it("offers neither Clip nor shake capture while permission loads or is Off", async () => {
+    let finish!: (snapshot: ReturnType<typeof clipChoice>) => void;
+    jest.mocked(aiConsentApi.read).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    mockPodcastState.currentEpisode = episode;
+    const previousAppState = AppState.currentState;
+    AppState.currentState = "active";
+    jest.mocked(Accelerometer.isAvailableAsync).mockResolvedValueOnce(true);
+    try {
+      const { client } = renderPlayer();
+      expect(await screen.findByText(episode.title)).toBeTruthy();
+      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+      expect(Accelerometer.isAvailableAsync).not.toHaveBeenCalled();
+      await act(async () => finish(clipChoice(false)));
+      await waitFor(() =>
+        expect(
+          client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
+        ).toEqual(clipChoice(false)),
+      );
+      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+      expect(Accelerometer.isAvailableAsync).not.toHaveBeenCalled();
+      expect(podcastApi.recentTranscriptionCapability).not.toHaveBeenCalled();
+      expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
+      expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
+    } finally {
+      jest
+        .mocked(Accelerometer.isAvailableAsync)
+        .mockReset()
+        .mockResolvedValue(false);
+      AppState.currentState = previousAppState;
+    }
+  });
+
+  it("does not upload the window when the pre-upload permission read discovers a revocation", async () => {
+    jest
+      .mocked(aiConsentApi.read)
+      .mockResolvedValueOnce(clipChoice(true))
+      .mockResolvedValue(clipChoice(false));
+    jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce({
+      pcmBase64: "synthetic-pcm",
+      mediaStartSeconds: 10,
+      mediaEndSeconds: 25,
+      isCurrent: () => true,
+      captureStage: "pre_speed",
+      playbackRate: 1,
+    });
+    mockPodcastState.currentEpisode = episode;
+    const { client } = renderPlayer();
+    const action = await screen.findByRole("button", {
+      name: "Capture and transcribe the last 15 seconds",
+    });
+    await waitFor(() =>
+      expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
+    );
+    await act(async () => fireEvent.press(action));
+    expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
+    expect(aiConsentApi.read).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(
+        client.getQueriesData({ queryKey: ["ai-permissions"] })[0]?.[1],
+      ).toEqual(clipChoice(false));
+      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+    });
+    expect(audioService.pause).not.toHaveBeenCalled();
+    expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
   });
 
   it("offers recent capture without transcribing ordinary playback automatically", async () => {
@@ -448,6 +579,169 @@ describe("PodcastPlayerScreen", () => {
     expect(screen.queryByTestId("podcast-recent-clip-sheet")).toBeNull();
     expect(audioService.snapshotRecentAudio).not.toHaveBeenCalled();
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
+  });
+
+  it("offers Clip dictation and keeps Save Clip compact after the first press", async () => {
+    const { choices } = clipChoice(true);
+    jest.mocked(aiConsentApi.read).mockResolvedValue({
+      choices: [...choices, { ...choices[0]!, feature: "phrase" }],
+    });
+    mockPodcastState.currentEpisode = episode;
+    const pcmBase64 = Buffer.alloc(15 * 16_000 * 2).toString("base64");
+    const openClip = async () => {
+      jest.mocked(podcastApi.recentTranscriptionCapability).mockClear();
+      jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce({
+        pcmBase64,
+        mediaStartSeconds: 10,
+        mediaEndSeconds: 25,
+        isCurrent: () => true,
+        captureStage: "pre_speed",
+        playbackRate: 1,
+      });
+      jest.mocked(podcastApi.transcribeRecent).mockResolvedValueOnce({
+        text: "One more example.",
+        media_start_seconds: 10,
+        media_end_seconds: 25,
+        prepared_audio: {
+          pcm_base64: pcmBase64,
+          duration_seconds: 15,
+          sample_rate_hz: 16_000,
+          channels: 1,
+          encoding: "pcm_s16le",
+        },
+      });
+      const player = renderPlayer();
+      const capture = await screen.findByRole("button", {
+        name: "Capture and transcribe the last 15 seconds",
+      });
+      // Native Send taps from Clip's nested lookup must reach the composer.
+      expect(screen.getByTestId("normal-player-action-rail")).toHaveProp(
+        "keyboardShouldPersistTaps",
+        "handled",
+      );
+      await waitFor(() =>
+        expect(podcastApi.recentTranscriptionCapability).toHaveBeenCalled(),
+      );
+      await fireEventAsync.press(capture);
+      await screen.findByPlaceholderText("Ask about this Clip…");
+      return player;
+    };
+
+    const player = await openClip();
+    expect(
+      screen.getByRole("button", { name: "Start voice input" }),
+    ).toBeEnabled();
+    const firstSave = screen.getByRole("button", { name: "Save Clip" });
+    expect(within(firstSave).getByText("Save Clip")).toBeTruthy();
+    jest
+      .mocked(saveRecentPodcastClip)
+      .mockRejectedValueOnce(new Error("Save failed"));
+    await fireEventAsync.press(firstSave);
+    expect(
+      await screen.findByText("Couldn't save this Clip. Try again."),
+    ).toBeTruthy();
+    await cleanupAsync();
+    player.client.clear();
+
+    await openClip();
+    const compactSave = screen.getByRole("button", { name: "Save Clip" });
+    expect(within(compactSave).queryByText("Save Clip")).toBeNull();
+    jest
+      .mocked(saveRecentPodcastClip)
+      .mockResolvedValueOnce({ status: "saved" });
+    await fireEventAsync.press(compactSave);
+    expect(await screen.findByRole("button", { name: "Saved" })).toBeDisabled();
+  });
+
+  it("teaches the measured wait only on a presented shake-opened Clip, once across player mounts", async () => {
+    jest.useFakeTimers();
+    const previous = AppState.currentState;
+    const key = "podcast-clip-shake-delay-notice-shown";
+    const copy =
+      "Motion data arrived in 4s\nYou can tap Clip to capture immediately next time";
+    mobileStorage.removeItem(key);
+    mockPodcastState.currentEpisode = episode;
+    const available = jest
+      .mocked(Accelerometer.isAvailableAsync)
+      .mockResolvedValue(true);
+    const add = jest
+      .mocked(Accelerometer.addListener)
+      .mockReturnValue({ remove: jest.fn() });
+    try {
+      // Hold ASR open: snapshot acceptance and sheet presentation own the hint.
+      jest
+        .mocked(podcastApi.transcribeRecent)
+        .mockImplementation(() => new Promise(() => {}));
+      for (const trigger of ["tap", "failed", "shake", "seen"] as const) {
+        AppState.currentState = "active";
+        add.mockClear();
+        jest.mocked(AppState.addEventListener).mockClear();
+        jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce({
+          pcmBase64: "fixture",
+          mediaStartSeconds: 10,
+          mediaEndSeconds: 25,
+          // A snapshot missing capture-stage metadata opens the unavailable sheet.
+          captureStage: trigger === "failed" ? undefined : "pre_speed",
+          playbackRate: 1,
+          isCurrent: () => true,
+        });
+        const view = renderPlayer();
+        await waitFor(() => expect(add).toHaveBeenCalled());
+        for (const next of ["background", "active"] as const) {
+          await act(async () => {
+            AppState.currentState = next;
+            for (const [type, notify] of [
+              ...jest.mocked(AppState.addEventListener).mock.calls,
+            ]) {
+              if (type === "change") notify(next);
+            }
+          });
+        }
+        await act(async () => jest.advanceTimersByTimeAsync(4200));
+        const listen = add.mock.calls.at(-1)![0];
+        act(() => listen({ x: 0, y: 0, z: 1, timestamp: 41 }));
+        expect(screen.queryByTestId("podcast-recent-clip")).toBeNull();
+        await act(async () => jest.advanceTimersByTimeAsync(1100));
+        if (trigger === "tap")
+          await fireEventAsync.press(
+            screen.getByTestId("podcast-recent-clip-action"),
+          );
+        else {
+          await act(async () => {
+            [0, 3, 3, -3, -3].forEach((x, i) =>
+              listen({ x, y: 0, z: 1, timestamp: 42 + i * 0.02 }),
+            );
+          });
+        }
+        const sheet = await screen.findByTestId("podcast-recent-clip");
+        expect(screen.queryByTestId("native-notice")).toBeNull();
+        await act(async () => fireEvent(sheet, "show"));
+        if (trigger === "shake") {
+          const notice = within(await screen.findByTestId("native-notice"));
+          expect(
+            notice.getByText(copy, { normalizer: (text) => text }),
+          ).toBeTruthy();
+          expect(mobileStorage.getItem(key)).toBeNull();
+          fireEvent(screen.getByTestId("native-notice-root"), "layout", {
+            nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 48 } },
+          });
+          expect(mobileStorage.getItem(key)).toBe("true");
+        } else {
+          expect(screen.queryByTestId("native-notice")).toBeNull();
+          expect(mobileStorage.getItem(key)).toBe(
+            trigger === "seen" ? "true" : null,
+          );
+        }
+        await cleanupAsync();
+        view.client.clear();
+      }
+    } finally {
+      mobileStorage.removeItem(key);
+      AppState.currentState = previous;
+      available.mockReset().mockResolvedValue(false);
+      add.mockReset();
+      jest.mocked(podcastApi.transcribeRecent).mockReset();
+    }
   });
 
   it("stops listening for shakes when disabled and keeps the Clip button working", async () => {
@@ -474,6 +768,84 @@ describe("PodcastPlayerScreen", () => {
         );
       });
       expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
+    } finally {
+      AppState.currentState = previousAppState;
+    }
+  });
+
+  it("explains unavailable motion once and still allows a manual Clip", async () => {
+    jest.useFakeTimers();
+    mockPodcastState.currentEpisode = episode;
+    const previous = AppState.currentState;
+    AppState.currentState = "active";
+    try {
+      renderPlayer();
+      const notice = { id: "player:recentTranscription.shakeUnavailable" };
+      await waitFor(() =>
+        expect(showNativeNotice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: notice,
+            singleLine: true,
+          }),
+        ),
+      );
+      act(() => useSettingsStore.setState({ podcastClipShakeEnabled: false }));
+      jest.mocked(Accelerometer.isAvailableAsync).mockClear();
+      act(() => useSettingsStore.setState({ podcastClipShakeEnabled: true }));
+      // Let the new activation exhaust its startup retry before counting notices.
+      await act(async () => jest.advanceTimersByTimeAsync(3000));
+      expect(Accelerometer.isAvailableAsync).toHaveBeenCalled();
+      expect(
+        jest
+          .mocked(showNativeNotice)
+          .mock.calls.filter(
+            ([n]) =>
+              typeof n.message !== "string" && n.message.id === notice.id,
+          ),
+      ).toHaveLength(1);
+      await fireEventAsync.press(
+        screen.getByTestId("podcast-recent-clip-action"),
+      );
+      expect(audioService.snapshotRecentAudio).toHaveBeenCalledWith(15);
+    } finally {
+      AppState.currentState = previous;
+    }
+  });
+
+  it("retires the shake listener and Clip action when the account revokes permission in a retained player", async () => {
+    mockPodcastState.currentEpisode = episode;
+    const previousAppState = AppState.currentState;
+    AppState.currentState = "active";
+    const remove = jest.fn();
+    jest.mocked(Accelerometer.isAvailableAsync).mockResolvedValueOnce(true);
+    jest.mocked(Accelerometer.addListener).mockReturnValueOnce({ remove });
+    jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce(null);
+    try {
+      const { client } = renderPlayer();
+      await waitFor(() =>
+        expect(Accelerometer.addListener).toHaveBeenCalledTimes(1),
+      );
+      const listen = jest.mocked(Accelerometer.addListener).mock.calls[0][0];
+      const shake = () => {
+        [0, 3, 3, -3, -3, 0].forEach((x, index) =>
+          listen({ x, y: 0, z: 1, timestamp: index * 0.02 }),
+        );
+      };
+      expect(screen.getByTestId("podcast-recent-clip-action")).toBeTruthy();
+      await act(async () => shake());
+      expect(audioService.snapshotRecentAudio).toHaveBeenCalledTimes(1);
+      act(() =>
+        client.setQueriesData(
+          { queryKey: ["ai-permissions"] },
+          clipChoice(false),
+        ),
+      );
+      await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId("podcast-recent-clip-action")).toBeNull();
+      await act(async () => shake());
+      expect(audioService.snapshotRecentAudio).toHaveBeenCalledTimes(1);
+      expect(audioService.pause).not.toHaveBeenCalled();
+      expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
     } finally {
       AppState.currentState = previousAppState;
     }
@@ -558,6 +930,48 @@ describe("PodcastPlayerScreen", () => {
     });
   });
 
+  it("requires its own Live CC permission and stops only captioning when it is withdrawn", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    jest.mocked(aiConsentApi.read).mockResolvedValue(clipChoice(true, false));
+    mockPodcastState.currentEpisode = episode;
+    const user = setupUser();
+    const { client } = renderPlayer();
+    const control = await screen.findByRole("button", { name: "Live CC" });
+    await user.press(control);
+    expect(mockCaptionStart).not.toHaveBeenCalled();
+    expect(showNativeNotice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: { id: "settings:aiConsent.permissionRequired" },
+        dedupeKey: "live-cc-permission",
+      }),
+    );
+
+    jest.mocked(aiConsentApi.read).mockResolvedValue(clipChoice(true));
+    const [permissionQuery] = client.getQueriesData({
+      queryKey: ["ai-permissions"],
+    });
+    await act(async () =>
+      client.setQueryData(permissionQuery[0], clipChoice(true)),
+    );
+    await user.press(screen.getByRole("button", { name: "Live CC" }));
+    expect(
+      await screen.findByRole("button", { name: "Turn off Live CC" }),
+    ).toBeTruthy();
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+
+    await act(async () =>
+      client.setQueryData(permissionQuery[0], clipChoice(true, false)),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Live CC" }),
+    ).not.toBeSelected();
+    expect(mockCaptionStart.mock.calls[0][0].canUse?.()).toBe(false);
+    expect(audioService.pause).not.toHaveBeenCalled();
+    expect(screen.getByTestId("podcast-recent-clip-action")).toBeTruthy();
+  });
+
   it("enables and expands Live CC with a stop icon and no background fill", async () => {
     jest
       .mocked(audioService.isLiveCaptionSamplingAvailable)
@@ -637,7 +1051,7 @@ describe("PodcastPlayerScreen", () => {
     ).toBeNull();
     expect(
       screen.getByRole("button", {
-        name: "Adjust Live CC offset",
+        name: "Adjust Live CC timing",
         selected: true,
         expanded: false,
       }),
@@ -645,7 +1059,7 @@ describe("PodcastPlayerScreen", () => {
     await user.press(screen.getByTestId("playback-speed-inline-increase"));
     expect(audioService.setRate).toHaveBeenCalledWith(1.1);
     await user.press(
-      screen.getByRole("button", { name: "Adjust Live CC offset" }),
+      screen.getByRole("button", { name: "Adjust Live CC timing" }),
     );
     expect(screen.queryByTestId("playback-speed-inline-control")).toBeNull();
     expect(
@@ -792,7 +1206,7 @@ describe("PodcastPlayerScreen", () => {
 
       if (mode === "captions") {
         const folded = screen.getByRole("button", {
-          name: "Adjust Live CC offset",
+          name: "Adjust Live CC timing",
           selected: true,
           expanded: false,
         });
@@ -874,7 +1288,7 @@ describe("PodcastPlayerScreen", () => {
           useSettingsStore.getState().setPodcastLiveCaptionLookaheadSeconds,
         ).toHaveBeenNthCalledWith(2, 4);
         expect(
-          screen.getByRole("button", { name: "Adjust Live CC offset" }),
+          screen.getByRole("button", { name: "Adjust Live CC timing" }),
         ).toBeSelected();
       }
     },
@@ -903,7 +1317,7 @@ describe("PodcastPlayerScreen", () => {
       jest.advanceTimersByTime(1);
     });
     expect(
-      screen.getByRole("button", { name: "Adjust Live CC offset" }),
+      screen.getByRole("button", { name: "Adjust Live CC timing" }),
     ).toBeSelected();
   });
 
@@ -925,6 +1339,42 @@ describe("PodcastPlayerScreen", () => {
     });
     expect(mockCaptionStart).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Live CC" })).toBeTruthy();
+  });
+
+  it("does not revive a pending timing restart after withdrawing and granting Live CC again", async () => {
+    jest
+      .mocked(audioService.isLiveCaptionSamplingAvailable)
+      .mockReturnValue(true);
+    const user = setupUser();
+    const { client } = renderPlayer();
+    await user.press(await screen.findByRole("button", { name: "Live CC" }));
+    const controller = jest.mocked(MobileLiveCaptionController).mock.results[0]
+      .value;
+    let disposed!: () => void;
+    controller.dispose.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          disposed = resolve;
+        }),
+    );
+    jest.useFakeTimers();
+    await user.press(
+      screen.getByRole("button", { name: "Move captions earlier" }),
+    );
+    await act(async () => jest.advanceTimersByTime(220));
+    expect(controller.dispose).toHaveBeenCalledTimes(1);
+    const [permissionQuery] = client.getQueriesData({
+      queryKey: ["ai-permissions"],
+    });
+    await act(async () => {
+      client.setQueryData(permissionQuery[0], clipChoice(true, false));
+      client.setQueryData(permissionQuery[0], clipChoice(true));
+      disposed();
+    });
+
+    expect(mockCaptionStart).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Live CC" })).not.toBeSelected();
+    expect(audioService.pause).not.toHaveBeenCalled();
   });
 
   it("returns to the collapsed enable action after a stream failure", async () => {
@@ -1182,7 +1632,7 @@ describe("PodcastPlayerScreen", () => {
       ).toBeNull();
       expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
       expect(showNativeNotice).toHaveBeenCalledWith({
-        message: { id: "podcast:player.episodeUnavailableMessage" },
+        message: { id: "podcast:player.episodeUnavailableNotice" },
         tone: "warning",
         placement: "top",
         dedupeKey: "podcast-missing-audio:scope-a:584",
@@ -1237,7 +1687,7 @@ describe("PodcastPlayerScreen", () => {
       liveEpisode,
       undefined,
       "normal",
-      { mode: "single", sourceName: "Library", entryPoint: "library" },
+      { mode: "single", sourceName: "Listen", entryPoint: "library" },
     );
     expect(
       client.getQueryState(["podcast", "scope-a", "episode", 584])?.fetchStatus,
@@ -1326,7 +1776,7 @@ describe("PodcastPlayerScreen", () => {
           metadataEpisode,
           undefined,
           "normal",
-          { mode: "single", sourceName: "Library", entryPoint: "library" },
+          { mode: "single", sourceName: "Listen", entryPoint: "library" },
         );
       }
     },
@@ -1434,8 +1884,35 @@ describe("PodcastPlayerScreen", () => {
     expect(screen.getByRole("progressbar", { name: "Loading" })).toBeTruthy();
     expect(audioService.playEpisode).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Go Back" })).toBeTruthy();
+    await waitFor(() => expect(podcastApi.getEpisode).toHaveBeenCalledTimes(1));
     await act(async () => resolveEpisode(episode));
     await screen.findByText("Resume episode");
+    expect(audioService.playEpisode).toHaveBeenCalledWith(
+      episode,
+      undefined,
+      "normal",
+      undefined,
+    );
+  });
+
+  it("does not autoplay from stale progress when the Home resume refresh fails", async () => {
+    jest.mocked(podcastApi.getEpisode).mockRejectedValue(new Error("offline"));
+    const client = createClient();
+    client.setQueryData(["podcast", "scope-a", "episode", 42], {
+      ...episode,
+      position_seconds: 10,
+    });
+    renderPlayer(client);
+
+    await screen.findByRole("button", { name: "Try Again" });
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(podcastApi.getEpisode).toHaveBeenCalledTimes(1);
+
+    jest.mocked(podcastApi.getEpisode).mockResolvedValue(episode);
+    fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+    await waitFor(() =>
+      expect(audioService.playEpisode).toHaveBeenCalledTimes(1),
+    );
     expect(audioService.playEpisode).toHaveBeenCalledWith(
       episode,
       undefined,
@@ -1567,12 +2044,18 @@ describe("PodcastPlayerScreen", () => {
     await act(async () => resolveRefresh(episode));
   });
 
-  it("shows a safe exit when the initial request is paused offline", () => {
+  it("shows a safe exit instead of using cached progress while paused offline", () => {
     onlineManager.setOnline(false);
-    renderPlayer();
+    const client = createClient();
+    client.setQueryData(["podcast", "scope-a", "episode", 42], {
+      ...episode,
+      position_seconds: 10,
+    });
+    renderPlayer(client);
 
     expect(screen.getByText("Episode unavailable")).toBeTruthy();
     expect(podcastApi.getEpisode).not.toHaveBeenCalled();
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
     fireEvent.press(screen.getByRole("button", { name: "Go Back" }));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
@@ -1607,6 +2090,19 @@ describe("PodcastPlayerScreen", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith("/nav");
   });
 
+  it("keeps the episode title separate from the pinned playback controls", async () => {
+    mockPodcastState.currentEpisode = episode;
+    renderPlayer();
+
+    expect(await screen.findByText("Resume episode")).toBeTruthy();
+    expect(screen.queryByText("Podcast Episode")).toBeNull();
+    expect(
+      within(screen.getByTestId("normal-player-footer")).getByRole("button", {
+        name: "Pause podcast",
+      }),
+    ).toBeTruthy();
+  });
+
   it("keeps a matching active episode visible when metadata fails", async () => {
     mockPodcastState.currentEpisode = episode;
     jest
@@ -1625,7 +2121,20 @@ describe("PodcastPlayerScreen", () => {
     expect(audioService.playEpisode).not.toHaveBeenCalled();
   });
 
+  it("resumes the matching paused player once on Home entry without restarting on revalidation", async () => {
+    mockPodcastState.currentEpisode = episode;
+    mockPodcastState.isPlaying = false;
+    const { client } = renderPlayer();
+    await screen.findByText("Resume episode");
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    expect(audioService.resume).toHaveBeenCalledTimes(1);
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+  });
+
   it("leaves an initialized player when playback was dismissed on another screen", async () => {
+    mockParams = { episodeId: "42" };
     mockPodcastState.currentEpisode = episode;
     mockPodcastState.isPlaying = false;
     const view = renderPlayer();

@@ -1,6 +1,6 @@
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { StyledPressable } from "../../components/ui/StyledPressable";
-import { Pause, Play } from "lucide-react-native";
+import { Pause, Play, RefreshCw } from "lucide-react-native";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { useMobileTheme } from "../../theme";
 import { StateTransition } from "../../components/ui/StateTransition";
@@ -8,18 +8,27 @@ import { StateTransition } from "../../components/ui/StateTransition";
 export function PodcastPlayButtonSurface({
   isPlaying,
   isBuffering = false,
+  showRetry = false,
   disabled = false,
+  size = 80,
+  appearance = "disc",
   label,
   onPress,
 }: {
   isPlaying: boolean;
   isBuffering?: boolean;
+  showRetry?: boolean;
   disabled?: boolean;
+  size?: number;
+  appearance?: "disc" | "bare";
   label: string;
   onPress: () => void;
 }) {
   const { colors } = useMobileTheme();
   const { STYLE_PLAYER_PRIMARY_BUTTON } = usePodcastStyles();
+  const bare = appearance === "bare";
+  const ink = bare ? colors.text.primary : colors.text.inverse;
+  const iconSize = Math.round(size * (bare ? 0.63 : 0.4));
   return (
     <StyledPressable
       onPress={onPress}
@@ -29,33 +38,43 @@ export function PodcastPlayButtonSurface({
       accessibilityState={{ disabled, busy: isBuffering }}
       style={({ pressed }) => [
         styles.button,
-        STYLE_PLAYER_PRIMARY_BUTTON,
-        pressed && !disabled
-          ? { backgroundColor: colors.action.primaryBgPressed }
-          : null,
+        { width: size, height: size },
+        !bare && { borderRadius: size / 2 },
+        !bare && STYLE_PLAYER_PRIMARY_BUTTON,
+        pressed &&
+          !disabled &&
+          (bare
+            ? styles.barePressed
+            : { backgroundColor: colors.action.primaryBgPressed }),
         // Initializing and native buffering share one visual loading state.
         // Keep the tap/accessibility guard without a grey-to-black flash.
         disabled && !isBuffering ? { opacity: 0.5 } : null,
       ]}
     >
       <StateTransition
-        stateKey={isBuffering ? "buffering" : isPlaying ? "playing" : "paused"}
+        stateKey={
+          isBuffering
+            ? "buffering"
+            : showRetry
+              ? "retry"
+              : isPlaying
+                ? "playing"
+                : "paused"
+        }
         animate={!isBuffering}
       >
         {isBuffering ? (
-          <ActivityIndicator color={colors.text.inverse} />
+          <ActivityIndicator color={ink} />
+        ) : showRetry ? (
+          <RefreshCw color={ink} size={iconSize} />
         ) : isPlaying ? (
-          <Pause
-            color={colors.text.inverse}
-            size={32}
-            fill={colors.text.inverse}
-          />
+          <Pause color={ink} size={iconSize} fill={ink} />
         ) : (
           <Play
-            color={colors.text.inverse}
-            size={32}
-            fill={colors.text.inverse}
-            className="ml-1"
+            color={ink}
+            size={iconSize}
+            fill={ink}
+            className={bare ? undefined : "ml-1"}
           />
         )}
       </StateTransition>
@@ -64,10 +83,8 @@ export function PodcastPlayButtonSurface({
 }
 
 const styles = StyleSheet.create({
+  barePressed: { opacity: 0.55 },
   button: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
     alignItems: "center",
     justifyContent: "center",
   },

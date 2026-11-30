@@ -16,9 +16,8 @@ appId: com.lumoralingo.practice
 - tapOn:
     id: "settings-account-logout"
 - extendedWaitUntil:
-    visible: "Welcome back|Sign in|Sign-in options"
+    visible:
+      id: "login-normal-heading"
     timeout: 30000
 - assertVisible:
-    text: "Welcome back"
-- assertVisible:
-    text: "Sign in"
+    id: "login-submit-button"

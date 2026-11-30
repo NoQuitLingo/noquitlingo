@@ -13,8 +13,10 @@ import {
   type FeedDetailResponse,
   type PodcastCategory,
   type PodcastDiscoveryEntry,
+  type PodcastFeed,
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
+import { unsubscribePodcastFeed } from "@lumoralingo/shared/local-data";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";
 
@@ -301,10 +303,13 @@ export async function previewPodcast(
 export async function subscribeToPodcast(
   rssUrl: string,
   target?: { id?: number | string; title?: string },
-) {
+): Promise<PodcastFeed> {
+  const isCurrent = authService.captureRuntimeGuard();
   const result = (await apiPost(`${BASE_URL}/subscribe`, {
     rss_url: rssUrl,
-  })) as { id?: number | string; title?: string };
+    ...(target?.title ? { title: target.title.slice(0, 300) } : {}),
+  })) as PodcastFeed;
+  if (!isCurrent()) throw new AuthRuntimeChangedError();
   podcastActivity.feedSubscribed({
     sourceId: "web:podcast-subscriptions",
     resource: {
@@ -322,7 +327,13 @@ export async function subscribeToPodcast(
 }
 
 export async function unsubscribeFromPodcast(feedId: number, title?: string) {
-  const result = await apiDelete(`${BASE_URL}/feed/${feedId}`);
+  const isCurrent = authService.captureLocalAdmissionGuard();
+  const result = await unsubscribePodcastFeed(
+    feedId,
+    (id) => apiDelete(`${BASE_URL}/feed/${id}`),
+    authFetch,
+  );
+  if (!isCurrent()) return result;
   podcastActivity.feedUnsubscribed({
     sourceId: "web:podcast-subscriptions",
     resource: {

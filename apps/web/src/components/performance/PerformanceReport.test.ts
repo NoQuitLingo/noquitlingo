@@ -35,13 +35,13 @@ describe("PerformanceReport", () => {
         "Sentence (min)",
         "Voice (min)",
         "Review (min)",
-        "Podcast Normal (min)",
-        "Podcast Intensive (min)",
+        "Podcast Playback (min)",
+        "Podcast Intensive Listening (min)",
       ],
     );
 
     expect(csv.split("\n")).toEqual([
-      "Period,Total (min),Reading (min),Visual Reading (min),YouTube (min),Sentence (min),Voice (min),Review (min),Podcast Normal (min),Podcast Intensive (min)",
+      "Period,Total (min),Reading (min),Visual Reading (min),YouTube (min),Sentence (min),Voice (min),Review (min),Podcast Playback (min),Podcast Intensive Listening (min)",
       "2026-07-25,11,1,2,3,1,1,1,1,1",
       "2026-07-26,1,1,0,0,0,0,0,0,0",
     ]);

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet } from "react-native";
 import { cssInterop } from "nativewind";
 
 import { DictionaryConversationComposer } from "./DictionaryConversationSection";
+import { NativeNoticeCard } from "./ui/NativeNoticeHost";
 import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
@@ -29,6 +30,7 @@ jest.mock("../features/contextualLookup/useLookupDictation", () => ({
 }));
 
 jest.mock("lucide-react-native", () => ({
+  AlertTriangle: () => null,
   Mic: () => null,
   RefreshCw: () => null,
   Send: () => null,
@@ -139,7 +141,7 @@ describe("DictionaryConversationComposer dictation", () => {
     expect(input).toHaveDisplayValue("");
   });
 
-  it("shows a dictation failure as a notice, not small text below the input", () => {
+  it("shows a backend voice failure notice and keeps the draft", () => {
     const props = { conversation, sessionKey: "lookup-1" };
     const screen = render(<DictionaryConversationComposer {...props} />);
     fireEvent.changeText(
@@ -147,7 +149,7 @@ describe("DictionaryConversationComposer dictation", () => {
       "Keep this question",
     );
     mockDictation.phase = "error";
-    mockDictation.error = "Voice input is temporarily unavailable. Try again.";
+    mockDictation.error = "Voice input failed. Try again.";
     screen.rerender(
       <DictionaryConversationComposer
         {...props}
@@ -156,10 +158,11 @@ describe("DictionaryConversationComposer dictation", () => {
     );
 
     expect(screen.queryByText(mockDictation.error)).toBeNull();
-    expect(getActiveNativeNotice()).toMatchObject({
-      message: mockDictation.error,
-      tone: "warning",
-    });
+    const notice = getActiveNativeNotice();
+    if (!notice)
+      throw new Error("Voice input failure did not enqueue a notice");
+    const feedback = render(<NativeNoticeCard notice={notice} />);
+    expect(feedback.getByText(mockDictation.error)).toBeVisible();
     expect(
       screen.getByLabelText("Ask a follow-up question"),
     ).toHaveDisplayValue("Keep this question");

@@ -24,6 +24,27 @@ from websockets.asyncio.client import connect
 
 ROOT = Path(__file__).resolve().parents[2]
 ENTRYPOINT = ROOT / "tests/helpers/usage_process_backend.py"
+EXPLAIN_WORD_PATH = "/api/sentence-study/explain-word"
+
+
+def _explanation_error(response: httpx.Response) -> dict | None:
+    # Admission can fail after HTTP 200; check the complete SSE body.
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert events[-1:] == [{"type": "done"}], events
+    body = events[:-1]
+    if len(body) == 1 and body[0]["type"] == "error":
+        return body[0]
+    assert all(event["type"] == "chunk" for event in body), events
+    assert "".join(event["content"] for event in body) == "A synthetic explanation.", (
+        events
+    )
+    return None
 
 
 def _port():
@@ -161,13 +182,44 @@ class ProcessAcceptance:
             self.vendor + "/__test/control", json=values
         ).raise_for_status()
 
-    def explain(self, word, **kwargs):
+    def opt_in(self, feature, *, user="1"):
+        path = "/api/settings/ai-consent"
+        response = self.request("GET", path, user=user)
+        assert response.status_code == 200, response.text
+        choice = next(
+            row for row in response.json()["choices"] if row["feature"] == feature
+        )
+        saved = self.request(
+            "PATCH",
+            path,
+            user=user,
+            json={
+                "feature": feature,
+                "enabled": True,
+                "disclosure_version": choice["disclosure_version"],
+            },
+        )
+        assert saved.status_code == 200, saved.text
+
+    def clip(self):
         return self.request(
             "POST",
-            "/api/sentence-study/explain-word-sync",
+            "/api/podcast/episode/9/transcribe-recent",
+            json={
+                "pcm_base64": base64.b64encode(b"\0\0" * 240000).decode(),
+                "media_start_seconds": 0,
+                "media_end_seconds": 15,
+            },
+        )
+
+    def explain(self, word, *, style="default", **kwargs):
+        return self.request(
+            "POST",
+            EXPLAIN_WORD_PATH,
             json={
                 "text": word,
                 "sentence": f"Explain {word} in this sentence.",
+                "style": style,
                 "learning_language": "en",
                 "explanation_locale": "en-US",
             },
@@ -312,17 +364,36 @@ def test_hosted_usage_process_acceptance(tmp_path):
             }
             with case.process("backend"):
                 assert case.request("GET", "/api/usage").status_code == 404
-                assert case.explain("unverified", user="3").status_code == 403
+                missing = case.explain("not-opted-in")
+                assert (
+                    missing.status_code == 403
+                    and missing.json()["error"] == "ai.consent.required"
+                )
+                for user in ("1", "2", "3"):
+                    case.opt_in("phrase", user=user)
+                unverified = _explanation_error(case.explain("unverified", user="3"))
+                assert (
+                    unverified
+                    and unverified["code"] == "usage.email_verification_required"
+                ), unverified
+                retired = case.request("POST", "/api/sentence-study/explain-word-sync")
+                assert retired.status_code in {404, 405}, retired.text
+                brief = case.explain("retired-brief", style="brief")
+                assert brief.status_code == 422, brief.text
+                assert brief.json()["params"]["fields"] == ["body.style"]
                 assert case.calls().get("text_ai", 0) == 0
                 case.record(
                     "No usage snapshot endpoint; business requests enforce verified-account admission"
                 )
 
-                response = case.explain("replay", key="explain-replay")
-                assert response.status_code == 200, response.text
                 assert (
-                    case.explain("replay", key="explain-replay").status_code == 200
-                )  # durable cached explanation
+                    _explanation_error(case.explain("replay", key="explain-replay"))
+                    is None
+                )
+                assert (
+                    _explanation_error(case.explain("replay", key="explain-replay"))
+                    is None
+                )
                 assert case.calls()["text_ai"] == 1
                 stream = case.request(
                     "POST",
@@ -341,7 +412,7 @@ def test_hosted_usage_process_acceptance(tmp_path):
                     stream.status_code == 200 and "synthetic explanation" in stream.text
                 ), stream.text
                 case.record(
-                    "HTTP and SSE vendor receipts settle; saved explanation avoids second submission"
+                    "Word explanation and sentence simplification SSE receipts settle; saved explanation avoids second submission"
                 )
 
                 speech = case.request(
@@ -405,20 +476,19 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 assert job.status_code == 200, job.text
                 finished = case.wait_job(job.json()["job_id"])
                 assert finished["status"] == "completed", finished
-                align = case.request(
-                    "POST",
-                    "/api/podcast/episode/9/align-transcript",
-                    json={
-                        "transcript_revision": "fixture-revision",
-                        "pcm_base64": base64.b64encode(b"\0\0" * 240000).decode(),
-                        "media_start_seconds": 0,
-                        "media_end_seconds": 15,
-                    },
+                calls_before_clip = case.calls()
+                capability = case.request(
+                    "GET", "/api/podcast/recent-transcription/capability"
                 )
-                assert align.status_code == 200, align.text
-                assert case.calls()["alignment"] == 1
+                assert (
+                    capability.status_code == 200 and not capability.json()["available"]
+                )
+                denied_clip = case.clip()
+                assert denied_clip.status_code == 403, denied_clip.text
+                assert denied_clip.json()["error"] == "ai.consent.unavailable"
+                assert case.calls() == calls_before_clip
                 case.record(
-                    "Podcast file transcription decodes real WAV duration; alignment uses actual local Fun-ASR socket"
+                    "Podcast file transcription decodes real WAV duration; configured Qwen3 Clip fails closed under hosted metering"
                 )
 
                 for kind in ("caption", "conversation", "interactive"):
@@ -448,7 +518,7 @@ def test_hosted_usage_process_acceptance(tmp_path):
                         requests = [
                             asyncio.create_task(
                                 client.post(
-                                    case.base + "/api/sentence-study/explain-word-sync",
+                                    case.base + EXPLAIN_WORD_PATH,
                                     headers=case.headers(user, key=f"{prefix}-{i}"),
                                     json={
                                         "text": f"{prefix}-{i}",
@@ -474,23 +544,28 @@ def test_hosted_usage_process_acceptance(tmp_path):
                             assert len(done) == 1 and len(pending) == count - 1, [
                                 (r.status_code, r.text) for r in responses
                             ]
-                            first = next(iter(done)).result()
-                            assert first.status_code == 429, first.text
-                            return responses
-                        return await asyncio.gather(*requests)
+                            first = _explanation_error(next(iter(done)).result())
+                            assert first and first["code"] == "usage.quota_exhausted", (
+                                first
+                            )
+                        else:
+                            responses = await asyncio.gather(*requests)
+                        return [_explanation_error(response) for response in responses]
 
-                responses = asyncio.run(race())
-                assert sorted(r.status_code for r in responses) == [200, 200, 429], [
-                    (r.status_code, r.text) for r in responses
-                ]
+                outcomes = asyncio.run(race())
+                assert outcomes.count(None) == 2, outcomes
+                assert [error["code"] for error in outcomes if error] == [
+                    "usage.concurrency_limited"
+                ], outcomes
                 case.record(
-                    "Three concurrent HTTP operations compete atomically for two user slots"
+                    "Three concurrent SSE operations compete atomically for two user slots"
                 )
                 before_replay_race = case.calls()["text_ai"]
-                responses = asyncio.run(race(2, prefix="same-action", same_action=True))
-                assert sorted(r.status_code for r in responses) == [200, 409], [
-                    (r.status_code, r.text) for r in responses
-                ]
+                outcomes = asyncio.run(race(2, prefix="same-action", same_action=True))
+                assert outcomes.count(None) == 1, outcomes
+                assert [error["code"] for error in outcomes if error] == [
+                    "usage.operation_conflict"
+                ], outcomes
                 assert case.calls()["text_ai"] == before_replay_race + 1
                 case.control(text_ai="normal")
                 case.record(
@@ -526,8 +601,11 @@ def test_hosted_usage_process_acceptance(tmp_path):
             with case.process("backend", "disabled"):
                 case.wait_idle("recovered remote work")
                 counts = case.calls()
-                assert case.explain("replay").status_code == 200
-                assert case.explain("disabled-new").status_code == 503
+                assert _explanation_error(case.explain("replay")) is None
+                disabled = _explanation_error(case.explain("disabled-new"))
+                assert (
+                    disabled and disabled["code"] == "usage.temporarily_unavailable"
+                ), disabled
                 assert (
                     case.request(
                         "POST",
@@ -555,17 +633,6 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 )
                 assert blocked_job.status_code == 200, blocked_job.text
                 assert case.wait_job(blocked_job.json()["job_id"])["status"] == "failed"
-                blocked_align = case.request(
-                    "POST",
-                    "/api/podcast/episode/9/align-transcript",
-                    json={
-                        "transcript_revision": "fixture-revision",
-                        "pcm_base64": base64.b64encode(b"\0\0" * 240000).decode(),
-                        "media_start_seconds": 0,
-                        "media_end_seconds": 15,
-                    },
-                )
-                assert blocked_align.status_code == 503, blocked_align.text
                 assert (
                     case.request(
                         "POST", "/api/generated-images/generate", json=image
@@ -591,7 +658,10 @@ def test_hosted_usage_process_acceptance(tmp_path):
 
             with case.process("backend", "mismatch"):
                 counts = case.calls()
-                assert case.explain("wrong-account").status_code == 503
+                mismatch = _explanation_error(case.explain("wrong-account"))
+                assert (
+                    mismatch and mismatch["code"] == "usage.temporarily_unavailable"
+                ), mismatch
                 assert case.calls() == counts
                 case.record(
                     "Changing provider account invalidates approved binding before submission"
@@ -604,14 +674,12 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 # 2,000-token output bound. The 4,000-micro-USD shared budget
                 # admits one such hold; the fake vendor keeps it unsettled until
                 # the competing request receives its denial.
-                responses = asyncio.run(
+                outcomes = asyncio.run(
                     race(2, "2", "last-budget", style="deep", hold=True)
                 )
-                assert sorted(r.status_code for r in responses) == [200, 429], [
-                    (r.status_code, r.text) for r in responses
-                ]
-                denial = next(r for r in responses if r.status_code == 429).json()
-                assert denial["error"] == "usage.quota_exhausted", denial
+                assert outcomes.count(None) == 1, outcomes
+                denial = next(error for error in outcomes if error)
+                assert denial["code"] == "usage.quota_exhausted", denial
                 assert "reset_at" not in denial["params"], denial
                 assert case.calls()["text_ai"] == calls_before + 1
                 case.control(text_ai="normal")
@@ -625,8 +693,7 @@ def test_hosted_usage_process_acceptance(tmp_path):
 
             with case.process("backend", "self_hosted"):
                 calls_before = case.calls()["text_ai"]
-                response = case.explain("self-hosted")
-                assert response.status_code == 200, response.text
+                assert _explanation_error(case.explain("self-hosted")) is None
                 assert case.calls()["text_ai"] == calls_before + 1
                 case.record(
                     "Self-hosted mode retains ordinary provider behavior with no hosted allowance dependency"

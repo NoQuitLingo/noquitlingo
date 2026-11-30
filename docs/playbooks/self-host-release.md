@@ -59,9 +59,14 @@ replace the Runtime. A Release manifest declares its minimum compatible Runtime
 version. Bump `deploy/self-host/runtime-version` whenever installed Runtime
 files or lifecycle behavior change; an existing Runtime version is immutable.
 Runtime text files are compared and installed with canonical LF line endings so
-a Windows CRLF checkout does not create false content drift. Substantive
-content changes under an existing version are still refused, and the installer
-reports the differing file. Runtime versions are stable numeric
+a Windows CRLF checkout does not create false content drift. The pre-commit
+hook compares installed Runtime files in the Git index with `HEAD` and requires
+an increased `runtime-version` for content changes. Stage the version bump with
+the changed Runtime files.
+
+The deploy helper compares the committed Runtime with the target's installed
+copy before building or uploading and reports the differing file. The installer
+checks again before activation. Runtime versions are stable numeric
 `MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
 over a newer one.
 
@@ -89,8 +94,12 @@ To add a target:
    `BatchMode=yes`, so SSH key authentication must work without a password prompt.
 2. Add a named entry under `targets` with `host` (SSH alias, hostname or
    `user@hostname`), `remote_dir` (absolute upload staging path writable by the SSH
-   user), and optional boolean `use_sudo` (default `false`). These are the only
-   accepted fields. Put custom ports and keys in OpenSSH configuration. Staging
+   user), and optional boolean `use_sudo` (default `false`). The
+   [public website](../../deploy/landing/README.md) uses the same `host` and
+   `use_sudo` unless `website_host` selects an unprivileged website login. Set
+   `website_domain` for each website target and set up its gateway mount and
+   virtual host once. The publisher verifies the configured origin.
+   Put custom ports and keys in OpenSSH configuration. Staging
    paths allow letters, digits, `_`, `.`, `/` and `-`, without `.` or `..` path
    components; staging does not change the Runtime root `/opt/lumoralingo`.
 3. Optionally set `default_target` or add `aliases` mapping directly to existing
@@ -118,16 +127,17 @@ The helper discovers the website from the selected host's ingress settings;
 ## Backend blue/green updates
 
 Runtime 2.5.0 adds `lumora update --blue-green` and
-`lumora drain [--timeout SECONDS]`. This path requires both images to implement deployment
-protocol 1, identical Gateway image IDs, unchanged Alembic revision, and
-operator-verified compatible persisted content formats. The first protocol-aware
+`lumora drain [--timeout SECONDS]`. This path requires deployment protocol 1
+in both App images, identical Gateway image IDs, and compatible persisted content
+formats. Runtime 2.5.11 supports both unchanged schemas and reviewed online
+Alembic expansions. The first protocol-aware
 Release must be installed through the existing maintenance path. Subsequent
 backend-only Releases use the tracked local helper with
 [operator-owned target configuration](#deployment-targets):
 
 ```bash
 uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --blue-green
-# Drain timed out (new App remains selected); continue on the same target:
+# Resume the same deployment after a migration failure, startup failure, or drain timeout.
 uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
 ```
 
@@ -135,9 +145,21 @@ uv run python scripts/deploy_prod.py --config /private/deployment.json --target 
 reference. The image archive carries only the new App; the verified Gateway
 image already exists on the host. The shared builder exposes this as
 `-ReuseGateway -PreviousManifest <manifest>`. Web/Gateway source changes are not
-part of such a Release. Ordinary `lumora update` automatically selects
-blue/green when its source supports protocol 1 and its schema/Gateway IDs are unchanged;
-`--blue-green` requires that strategy and never falls back to maintenance.
+part of such a Release. Ordinary `lumora update` automatically selects blue/green
+for an eligible candidate. `--blue-green` makes eligibility mandatory.
+
+Declare `online_expand = True` at module level in each Alembic revision that has
+passed development and review for online expansion. Check that the serving App
+can keep reading and writing during the migration and after the new App has
+written data. Review DDL lock duration on representative data and keep failed
+upgrades safe to retry from the starting revision. The host reads
+the exact observed-to-target revision interval from the candidate image and
+requires the Boolean marker on every revision for blue/green.
+
+The host records the starting and target revisions before upgrading the schema
+while the old App serves. The candidate starts after PostgreSQL reports the
+target revision, then follows the normal readiness, cutover, and drain steps.
+Backups run independently of this deployment.
 
 Runtime 2.5.3 also selects Gateway's Compose dependency from the active backend
 slot. Starting Gateway after a blue/green cutover waits for that slot's health,
@@ -171,10 +193,10 @@ Blue/green requires Python 3.10 or newer (`python3`) on the host and additional 
 preflight requires 1024 MiB available; `BLUE_GREEN_MIN_AVAILABLE_MB` can set an
 operator-measured startup budget. Runtime 2.5.1 also accepts
 `--blue-green --min-available-mb <MiB>` on `lumora update` and the local helper
-as a per-deployment override, without modifying host configuration. This is an admission policy, not a peak-memory
-guarantee. Migrations, Gateway/Web changes and content-format migrations retain
-the maintenance flow. Rollback, restore, backup and ordinary lifecycle changes
-are blocked while a blue/green transaction is unfinished.
+as a per-deployment override, without modifying host configuration. The memory
+check gates candidate startup. Gateway/Web changes and ineligible schema or
+content changes use the maintenance flow. Rollback, restore, backup and ordinary
+lifecycle changes are blocked while a blue/green transaction is unfinished.
 
 The opt-in regression uses an existing local App image as the dependency base
 and creates disposable PostgreSQL/App/Gateway containers and volumes:
@@ -185,8 +207,9 @@ LUMORA_BLUEGREEN_TEST_APP_IMAGE=lumoralingo/app:<local-release>-amd64 \
 ```
 
 It checks uninterrupted HTTP probes, held SSE/download/WebSocket connections,
-physical background work, retained timeout/resume, repeated slot reuse and a
-solo restart. Its synthetic routes exist only in the disposable test image.
+physical background work, retained timeout/resume, repeated slot reuse, online
+schema expansion, App-only rollback and a solo restart. Synthetic routes and
+migration fixtures are scoped to the disposable test image.
 PRD acceptance can use an authenticated product WebSocket such as Voice Lab
 `/api/voice-lab/live/echo`, continuous readiness/authenticated HTTP probes, and
 `--drain-timeout 5` to prove retention before closing the connection and running
@@ -246,7 +269,13 @@ shared reports.
 
 ## Build
 
-Build from the current workspace:
+`scripts/deploy_prod.py` (including `--build-only`) pins the local `HEAD` commit
+and exports a temporary snapshot. The builder, Docker contexts, Alembic checks,
+and staged Runtime files all come from that snapshot. Commit the updated builder
+and migration tools before first use. Staged, unstaged, and untracked changes are
+left untouched. Operator configuration and credentials remain outside the snapshot.
+
+For manual packaging, the standalone builder can still build the workspace:
 
 ```powershell
 ./scripts/build-self-host-release.ps1 `
@@ -255,24 +284,29 @@ Build from the current workspace:
   -PreviousManifest previous-release-manifest.json
 ```
 
-The Web image's dependency-install layer must copy every workspace manifest
-required by its included apps/packages **before** `pnpm install --frozen-lockfile`.
-When adding a shared package, update that manifest layer as well as the later
-source copy; copying source afterward cannot repair a missing workspace during
-installation. Copy the root `tsconfig.json` too when workspace TypeScript configs
-extend it; a local Vite build cannot detect a file absent only inside Docker.
-`tests/test_dockerfile_runtime_layout.py` guards these boundaries. Keep root and
-nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out of Docker build
-contexts; operator S3/Cloudflare credentials are runtime inputs, never image inputs.
+App and Gateway share one Web builder. Its prune stage uses the pinned Turbo
+version to generate a Web-only lockfile, workspace manifests, and patches.
+Copy those inputs **before** `pnpm install --frozen-lockfile` so an unrelated
+workspace change does not reinstall Web dependencies. When adding a Web workspace
+dependency, include its directory in the Web source copy after installation.
+Keep the shared `tsconfig.json` platform-neutral and available to the workspace
+TypeScript configs that extend it. Mobile's Expo base config belongs under
+`apps/mobile/`. `tests/test_dockerfile_runtime_layout.py` guards the Docker layout.
+Keep root and nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out
+of Docker build contexts; operator S3/Cloudflare credentials are runtime inputs,
+never image inputs.
 
 The production image installs Debian `p7zip-full` alongside official `7zz` for
 Comic CBR/RAR support. Prefer official `7zz`: Debian `p7zip-full` alone can report
 Rar/Rar5 support while failing newer RAR5 compression methods. Preserve final-image capability probes for both `Rar` and `Rar5`, and
 verify representative archive extraction when changing this tooling.
 
-The builder does not require a clean worktree. It records the exact `HEAD` and
-`release.source_dirty` in the manifest. It builds App and Gateway, preserves the
-previous PostgreSQL metadata, and writes:
+The builder records the source commit and `release.source_dirty` in the
+manifest. The production helper builds from committed source and records
+`source_dirty=false`. The builder creates App and Gateway and keeps the supplied
+PostgreSQL binding. For production builds, the helper takes the binding from the
+selected host's `lumora status` (the Runtime pin must match the running image),
+not from an older Release manifest. The builder writes:
 
 ```text
 dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
@@ -289,10 +323,40 @@ A local Release directory without a manifest is an interrupted build artifact;
 deployment automation may discard and rebuild that incomplete directory. A
 manifest-backed Release is never overwritten automatically.
 
-An existing dirty-worktree version is never auto-reused because `HEAD` alone
-cannot identify uncommitted content. Retain and retry the exact generated
-manifest, bootstrap, and image archive. If the workspace changed, choose a new
-Release version rather than rebuilding the old version number.
+An ordinary deployment reuses the last full App/Gateway archive if this helper
+built and verified it, it matches the current Git commit exactly, all bundle
+files are valid, and its version is newer than the selected host's. If the
+retained descriptor lists a different PostgreSQL 17 image, the helper writes a
+temporary manifest/bootstrap pair with the selected host's verified Runtime pin.
+It uses the same App/Gateway archive without rebuilding or changing PostgreSQL
+or the original bundle. `--s3` changes only how the archive is uploaded.
+
+If there is no eligible local archive, the helper prints why and builds from the
+current commit, skipping completed local bundles. An explicit version, `--bump`,
+`--build-only`, or `--blue-green` does not auto-reuse the archive.
+
+Use `--manifest` to select an exact trusted descriptor explicitly. Keep the
+matching bootstrap and archive beside it. An explicit manifest must match the
+target's PostgreSQL image identity; it is not rewritten. The helper rejects
+dirty-source manifests, uses the manifest's Git commit for Runtime files, and
+rehearses changed migrations in its exact App image, even if `HEAD` has moved.
+A legacy manifest marked clean is not proof it was built from an export.
+
+### Migration rehearsal
+
+The builder reads the Alembic head from the built App image. If the head differs
+from the target's revision, it runs the migration round trip in that same image
+against disposable local PostgreSQL before saving or uploading the bundle.
+Reuse repeats the check for the selected target when its revision differs;
+if the exact image isn't local, the gate loads it from the retained archive.
+
+Validate old and new App compatibility during development and review before
+adding the `online_expand` marker. For destructive migrations or changes that
+reinterpret existing data, follow the [Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate).
+Restore a recent verified production backup into a disposable database, upgrade
+to the exact candidate revision, compare affected user-visible state before and
+after, and exercise affected cross-client flows. Intentional data loss requires
+owner approval and a tested recovery path before `lumora update`.
 
 ### Local Docker readiness
 
@@ -307,45 +371,40 @@ does not install software, change Docker contexts, or bypass migration checks.
 Run only the readiness check, without building images or deploying:
 
 ```bash
-uv run python scripts/self_host_docker.py
+uv run --no-project python scripts/self_host_docker.py
 ```
 
 If startup times out, open Docker Desktop and resolve any WSL/startup prompts
 before retrying. `--timeout-seconds` adjusts the standalone check's wait budget.
-Migration `--check-only` validates the revision graph without starting Docker.
+The migration gate's `--check-only` needs Docker and the exact local
+`--app-image` but checks only its revision graph, without starting PostgreSQL.
 
 ### Local artifact cleanup
 
-After a successful internal production deployment, local transport artifacts
-are no longer needed: the production host owns its `current` and `previous`
-Release descriptors and images for rollback. Cleanup therefore removes all
-exactly matched local production Release directories and all versioned
-`lumoralingo/app` and `lumoralingo/gateway` amd64 tags, including the just-
-deployed version. It runs only after remote status, public health, and Web-root
-verification pass. It also bounds the active BuildKit builder cache at 20 GB. A
-cleanup failure is reported separately because production may already have
-switched successfully.
+After a verified deployment or completed drain, cleanup keeps the just-deployed
+local bundle and its versioned App/Gateway amd64 tags, if present. It removes other
+matched Release artifacts and bounds the active BuildKit cache at 20 GB. Keep
+the manifest, bootstrap, and archive together under `dist/self-host`. Select the
+second host with `--target`; the helper checks it before reusing the bundle. It
+does not deploy to a second host automatically.
+
+The host keeps its own `current` and `previous` Releases for rollback. A local
+cleanup failure is reported separately from deployment success.
 
 Preview the scoped policy manually (the default is read-only):
 
 ```powershell
-uv run python scripts/cleanup_local_self_host_artifacts.py
+uv run python scripts/cleanup_local_self_host_artifacts.py --keep-version v0.2.0
 ```
 
-Add `--apply` after reviewing the plan. The script considers only exact-name
-direct children under `dist/self-host`; malformed manifests, links, and
-unrelated directories are retained with a warning. It removes only matching
-App/Gateway image tags and never invokes global Docker prune or removes
-containers, volumes, PostgreSQL images, or unrelated images. BuildKit cache is
-shared across local builds, so its 20 GB cap applies to the active builder, not
-only Lumora layers. An explicit, repeatable `--keep-version` remains available
-for exceptional manual runs; routine deployment supplies none.
-
-If Alembic head changes from the previous manifest, the builder still runs the
-PostgreSQL migration round-trip gate. That gate proves migration mechanics, not
-continuity of real user data. Before the first production deployment of any
-revision in the observed-to-target interval, follow the
-[Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate): restore a recent verified production backup into a disposable PostgreSQL database, upgrade it to the exact candidate revision, compare user-visible before/after invariants, and run any cross-client state journey affected by the interval. Intentional data loss requires explicit owner approval and a tested recovery path before `lumora update`.
+Substitute the Release you want to keep. Add `--apply` after reviewing the plan.
+Without `--keep-version`, a manual apply removes all matching local Releases.
+The script considers only exact-name direct children under `dist/self-host`;
+malformed manifests, links, and unrelated directories are retained with a
+warning. It removes only matching App/Gateway image tags and never invokes
+global Docker prune or removes containers, volumes, PostgreSQL images, or
+unrelated images. BuildKit cache is shared across local builds, so its 20 GB
+cap applies to the active builder, not only Lumora layers.
 
 ## Transfer
 
@@ -379,16 +438,27 @@ uv run python scripts/deploy_prod.py --config /private/deployment.json --target 
 
 The deployment helper loads the configuration locally. It uses a unique key under
 `deploy-transfers/` and sends a 30-minute presigned download link over SSH stdin.
-The SSH user needs `curl` and `sha256sum` on the target. The helper transfers the
-manifest, bootstrap and Runtime files over SSH, then downloads the archive into
-staging and checks its SHA-256 before installing or switching the Release.
+Archives larger than 64 MiB use multipart upload with 64 MiB parts and at most four
+concurrent uploads; smaller archives use a single PUT. The completed upload is
+still one private object, not a collection of chunk objects.
 
-The bucket must accept private single-object uploads up to 5 GiB. Grant the local
-S3 credentials write, read and delete access under `deploy-transfers/`, including
-version-specific read and delete on a versioned bucket. The helper removes the
-object at the end of deployment and attempts removal when the run unwinds after an
-error. For an interrupted cleanup, use the exact printed `deploy-transfers/` key
-to locate and remove the leftover object version in the configured bucket.
+The SSH user needs Python 3.10 or newer (`python3`) on the target; no remote S3 SDK
+or credentials are needed. The helper transfers the manifest, bootstrap, Runtime
+files and a standalone downloader over SSH. The downloader fetches 64 MiB byte
+ranges with at most four workers into a temporary archive, validates each range
+and checks the complete SHA-256 before atomically publishing it in staging. Only
+then can the helper install or switch the Release.
+
+The archive limit remains 5 GiB. Grant the local S3 credentials write, read, delete
+and multipart-abort access under `deploy-transfers/`, including version-specific
+read and delete on a versioned bucket. Completing a multipart upload consumes its
+parts; the helper removes the resulting exact object version at the end of
+deployment and attempts removal when the run unwinds after an error. Failed
+multipart uploads are aborted, and temporary remote download files are removed.
+For an interrupted or failed cleanup, use the exact printed `deploy-transfers/`
+key to remove leftover object versions or abort its incomplete multipart upload.
+Configure a bucket lifecycle rule to abort abandoned multipart uploads as a
+backstop for forced termination or a lost upload-creation response.
 
 ## Install And Update
 
@@ -411,19 +481,35 @@ When exact images already exist or manifest refs are pullable, omit
 `--image-archive`. `lumora` verifies image ID and platform, pulling a missing ref
 when possible.
 
-Updates accept only greater SemVer. Compatible unchanged-schema/Gateway updates
-use the [blue/green path](#backend-bluegreen-updates). Other updates enter
-maintenance. With unchanged Alembic revision, update switches the descriptor and
-recreates dictionary-service, App and Gateway, retires the old container
-scheduler, and refreshes host cron. It does not create a deployment backup or
-restart PostgreSQL; Gateway replacement can interrupt connections.
+Updates accept only greater SemVer. Eligible updates use the
+[blue/green path](#backend-bluegreen-updates). Before a maintenance update
+interrupts traffic, the CLI asks for confirmation. The local deployment helper
+may build and stage the Release first, then prompts when the host reports that
+maintenance is required. Declining or closing stdin cancels the update.
+`--non-interactive` rejects maintenance updates in the helper. When both the
+active and supplied Runtimes predate 2.5.11, the helper confirms ordinary updates
+before invoking them, since the older CLI asks for confirmation before choosing
+a strategy. Direct `lumora update --yes` records operator approval for scripts
+running on the host.
 
-When Alembic revision changes, update enters maintenance, stops writers, creates
-a verified safety backup, upgrades to the exact target revision, starts the
-application services, and exits maintenance only after health passes.
+A same-schema maintenance update switches the descriptor and recreates
+application services, retires the old container scheduler, and refreshes host
+cron. PostgreSQL keeps running. A maintenance update that changes the schema
+stops writers, creates a verified safety backup, upgrades to the exact target
+revision, starts application services, and exits maintenance after health passes.
 The backup keeps the source Release and Alembic identity, while its manifest is
 validated by the target App image so a newly installed Runtime can introduce a
 backward-compatible backup-manifest schema during the same update.
+
+With Runtime 2.5.10+, an ordinary maintenance update that started with ingress
+open attempts to recover the source Release if the update fails before a
+schema-changing upgrade succeeds. Recovery verifies the source Alembic revision
+and, after a failed migration, checks that writer containers and database clients
+have stopped. It restores the Release links, starts the source services, and
+checks readiness, image identities, and ingress. The failed update still exits
+with an error. The candidate descriptor and any completed safety backup remain
+available. Follow [Failed Update](self-host-recovery.md#failed-update) if
+maintenance remains enabled.
 
 `install` is only for an empty host. It writes `shared/.env` once, records the
 PostgreSQL ref and image ID in `shared/runtime.env`, initializes PostgreSQL and
@@ -485,14 +571,17 @@ sudo lumora backup
 sudo lumora restore <backup.sql.gz>
 ```
 
-Rollback uses only local `previous`. If revisions differ, it creates a safety
-backup and runs Alembic downgrade before swapping Releases. PostgreSQL is never
-downgraded.
+Rollback uses only local `previous` and keeps the current PostgreSQL version.
+If the previous App matches the active schema or has a recorded online expansion
+that proves compatibility, rollback keeps the schema and all its data. With an
+online expansion, healthy ingress and the same Gateway, it uses blue/green
+cutover and drain. Status shows the App's declared Alembic revision and the actual
+compatible revision separately.
 
-When current and previous Releases use the same Alembic revision, rollback
-switches App images directly without a database backup or PostgreSQL restart.
-Cross-revision downgrade may remove data introduced by the newer Release; its
-verified pre-rollback backup preserves the newer state for explicit recovery.
+For other cross-revision rollbacks, the CLI creates a safety backup and runs
+Alembic downgrade before swapping Releases. The downgrade may remove data
+introduced by the newer Release. The verified backup preserves the newer state
+for explicit recovery.
 
 If restore needs a cleaned Release, provide its descriptor and optional image
 archive:
@@ -664,6 +753,7 @@ uv run pytest \
 uv run ruff check \
   scripts/self_host_docker.py \
   scripts/self_host_migration_gate.py \
+  scripts/self_host_migration_rehearsal.py \
   scripts/self_host_metadata.py \
   scripts/cleanup_local_self_host_artifacts.py \
   tests/test_self_host_docker.py \

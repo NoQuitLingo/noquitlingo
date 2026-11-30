@@ -13,9 +13,7 @@ import {
   getMobileUnifiedInitialTranscriptVisibility,
   getMobileUnifiedPlayerLayout,
   getMobileUnifiedReplayTransitionCompletion,
-  getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptVisualActiveIndex,
-  getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
   isMobileUnifiedTranscriptCollocationPreviewRow,
   shouldSelectMobileUnifiedSegmentForLookup,
@@ -60,7 +58,6 @@ describe("mobile unified player layout", () => {
       "sessionControls",
     ]);
     expect(layout.headerControlRows).not.toContain("modeSwitch");
-    expect(layout.footerStatusKind).toBe("playbackOnly");
     expect(layout.footerControlRows).toEqual(["loopControls"]);
   });
 
@@ -68,7 +65,6 @@ describe("mobile unified player layout", () => {
     const layout = getMobileUnifiedPlayerLayout({ sourceType: "audiobook" });
 
     expect(layout.headerControlRows).toEqual(["sessionControls"]);
-    expect(layout.footerStatusKind).toBe("statusAndPlayback");
   });
 
   it("keeps the Study Basket sheet header and body on the Web card surface", () => {
@@ -170,19 +166,19 @@ describe("mobile unified player layout", () => {
     });
   });
 
-  it("keeps remote audio controls visible while reporting transient load state separately", () => {
+  it("distinguishes pending media access, a missing URL, and a failed native load", () => {
     expect(
       getMobileUnifiedAudioFallbackMessage({
         audioLoadFailed: false,
-        contentLoading: true,
+        playbackAccessPending: true,
         hasPlaybackUrl: false,
       }),
-    ).toBe("loading");
+    ).toBeNull();
 
     expect(
       getMobileUnifiedAudioFallbackMessage({
         audioLoadFailed: true,
-        contentLoading: false,
+        playbackAccessPending: false,
         hasPlaybackUrl: true,
       }),
     ).toBe("load_failed");
@@ -190,7 +186,7 @@ describe("mobile unified player layout", () => {
     expect(
       getMobileUnifiedAudioFallbackMessage({
         audioLoadFailed: false,
-        contentLoading: false,
+        playbackAccessPending: false,
         hasPlaybackUrl: true,
       }),
     ).toBeNull();
@@ -198,7 +194,7 @@ describe("mobile unified player layout", () => {
     expect(
       getMobileUnifiedAudioFallbackMessage({
         audioLoadFailed: false,
-        contentLoading: false,
+        playbackAccessPending: false,
         hasPlaybackUrl: false,
       }),
     ).toBe("missing");
@@ -281,21 +277,6 @@ describe("mobile unified player layout", () => {
         userScrollSuppressed: false,
       }),
     ).toBe(false);
-  });
-
-  it("falls back to the highest measured transcript row when the target is not measured", () => {
-    expect(
-      getMobileUnifiedTranscriptFallbackIndex({
-        highestMeasuredFrameIndex: 4,
-        targetIndex: 12,
-      }),
-    ).toBe(4);
-    expect(
-      getMobileUnifiedTranscriptFallbackIndex({
-        highestMeasuredFrameIndex: -1,
-        targetIndex: 12,
-      }),
-    ).toBeNull();
   });
 
   it("loads collocations around the currently visible transcript window", () => {
@@ -481,15 +462,5 @@ describe("mobile unified player layout", () => {
         segmentSelected: false,
       }),
     ).toBe(true);
-  });
-
-  it("uses bounded transcript list rendering batches on mobile", () => {
-    expect(getMobileUnifiedTranscriptListPerformanceProps()).toEqual({
-      initialNumToRender: 8,
-      maxToRenderPerBatch: 6,
-      updateCellsBatchingPeriod: 80,
-      windowSize: 7,
-      removeClippedSubviews: true,
-    });
   });
 });

@@ -84,6 +84,7 @@ vi.mock("@lumoralingo/store", () => ({
   selectIsPlaying: (state: { isPlaying: false }) => state.isPlaying,
 }));
 vi.mock("expo-router", () => ({
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({ id: "7" }),
   useRouter: () => ({
     push: fixture.push,
@@ -93,7 +94,10 @@ vi.mock("expo-router", () => ({
   }),
   Stack: { Screen: () => null },
 }));
-vi.mock("lucide-react-native", () => ({ ChevronLeft: () => null }));
+vi.mock("lucide-react-native", () => ({
+  ChevronLeft: () => null,
+  RefreshCw: () => null,
+}));
 vi.mock("../../services/AudioService", () => ({
   audioService: { playEpisode: fixture.play },
 }));
@@ -160,13 +164,7 @@ vi.mock("../../components/podcast/PodcastDetailView", async () => {
               <Text>Retry filter</Text>
             </TouchableOpacity>
           ) : null}
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Refresh podcast"
-            onPress={props.onRefresh}
-          >
-            <Text>Refresh</Text>
-          </TouchableOpacity>
+          {props.channelAction}
           {props.data.episodes.map((episode: any) => (
             <View key={episode.id}>
               <Text>{episode.title}</Text>
@@ -186,8 +184,14 @@ vi.mock("../../components/podcast/PodcastDetailView", async () => {
                 <Text>Download</Text>
               </TouchableOpacity>
               <TouchableOpacity
+                accessible
                 accessibilityRole="button"
                 accessibilityLabel={`Intensive ${episode.id}`}
+                accessibilityState={{
+                  busy: Boolean(
+                    props.preparingTranscriptEpisodeIds?.has(episode.id),
+                  ),
+                }}
                 onPress={() => props.onIntensiveEpisode(episode)}
               >
                 <Text>Intensive</Text>
@@ -227,7 +231,7 @@ const body = () => ({
     rss_url: "https://feed.test/rss?token=private",
   },
   total_episodes: 1,
-  is_subscribed: false,
+  is_subscribed: true,
   episodes: [{ ...current, position_seconds: 12 }],
 });
 const clients: QueryClient[] = [];
@@ -408,23 +412,37 @@ describe("mobile podcast feed read-cache integration", () => {
     expect(fixture.download).not.toHaveBeenCalled();
     expect(fixture.alert).not.toHaveBeenCalled();
   });
-  it("resolves current episode data before an incomplete transcript command", async () => {
+  it("acknowledges an incomplete transcript tap before resolving episode data", async () => {
+    const untranscribed = { ...current, transcript_status: "none" };
+    const metadata = Promise.withResolvers<typeof untranscribed>();
+    const start = Promise.withResolvers<void>();
+    fixture.resolve.mockReturnValueOnce(metadata.promise);
+    fixture.intensive.mockReturnValueOnce(start.promise);
     fixture.request.mockImplementation(async (path) =>
       Response.json(
         path.includes("transcription-jobs/batch")
           ? { jobs: {} }
           : {
               ...body(),
-              episodes: [{ ...current, transcript_status: "none" }],
+              episodes: [untranscribed],
             },
       ),
     );
     mount();
     await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
-    fireEvent.press(screen.getByLabelText("Intensive 1"));
-    await waitFor(() =>
-      expect(fixture.intensive).toHaveBeenCalledWith(current),
-    );
+    const action = (busy: boolean) =>
+      screen.getByRole("button", { name: "Intensive 1", busy });
+    fireEvent.press(action(false));
+    expect(fixture.intensive).not.toHaveBeenCalled();
+    fireEvent.press(action(true));
+    expect(fixture.resolve).toHaveBeenCalledTimes(1);
+
+    await act(async () => metadata.resolve(untranscribed));
+    expect(fixture.intensive).toHaveBeenCalledWith(untranscribed);
+    expect(action(true)).toBeTruthy();
+
+    await act(async () => start.resolve());
+    expect(action(false)).toBeTruthy();
     expect(fixture.resolve).toHaveBeenCalledWith(
       1,
       expect.objectContaining({

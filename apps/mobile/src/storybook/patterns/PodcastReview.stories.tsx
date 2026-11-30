@@ -15,7 +15,8 @@ export default meta;
 const noop = () => {};
 
 const signal = {
-  sentence_text: "I could not quite make out the phrase because the speaker lowered her voice.",
+  sentence_text:
+    "I could not quite make out the phrase because the speaker lowered her voice.",
   start_time_seconds: 184,
   end_time_seconds: 191,
 };

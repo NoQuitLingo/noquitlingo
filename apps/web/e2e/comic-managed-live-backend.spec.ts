@@ -212,7 +212,7 @@ async function getJson(
 }
 
 const destinationDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Choose a library", exact: true });
+  page.getByRole("dialog", { name: "Choose a category", exact: true });
 const comicCard = (page: Page, title: string) =>
   page
     .getByRole("button")

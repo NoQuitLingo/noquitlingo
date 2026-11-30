@@ -19,6 +19,20 @@
     "learnerFallback": "Apprenant"
   },
   "dashboard": {
+    "tour": {
+      "library": "Livres et podcasts pour apprendre l’anglais",
+      "reading": "Comprenez mieux grâce au contexte",
+      "listening": "Écoutez chaque phrase avec sa transcription",
+      "progress": "Suivez vos temps de lecture et d’écoute",
+      "books": "Livres",
+      "podcasts": "Bibliothèque de podcasts",
+      "reader": "Liseuse",
+      "lookup": "Expressions en contexte",
+      "listen": "Écouter",
+      "intensive": "Écoute intensive",
+      "studyTime": "Temps d’étude",
+      "ranking": "Classement d’écoute"
+    },
     "setup": {
       "title": "Guide de configuration",
       "progress": "{{completed}} étapes sur 2 terminées",
@@ -92,9 +106,9 @@
       }
     },
     "home": {
-      "continueTitle": "Reprenez là où vous vous êtes arrêté.",
-      "allEmptyTitle": "Ajoutez du contenu pour commencer à apprendre",
-      "allEmptyDescription": "Choisissez un livre, un podcast, un livre audio ou une bande dessinée. Vos sessions apparaîtront ici après leur démarrage.",
+      "continueTitle": "Reprendre l’apprentissage",
+      "allEmptyTitle": "Commencer à apprendre",
+      "allEmptyDescription": "La prochaine fois, vous pourrez reprendre votre lecture ou votre écoute ici.",
       "firstSessionTitle": "Commencez votre première session de 5 minutes",
       "firstSessionDescription": "Choisissez un élément et LumoraLingo mémorisera votre progression ici.",
       "oneTapDescription": "Un toucher ouvre l’espace d’apprentissage.",
@@ -143,6 +157,7 @@
       "homeReadFailed": "Impossible de charger l’accueil.",
       "recentActivityReadFailed": "Impossible de charger l’activité récente.",
       "homeMessage": "Impossible de charger votre écran d’accueil. Réessayez.",
+      "homeNotice": "Accueil impossible à charger",
       "dashboardTitle": "Tableau de bord indisponible",
       "dashboardMessage": "Impossible de charger le tableau de bord. Réessayez.",
       "sourcesTitle": "Bibliothèque indisponible",

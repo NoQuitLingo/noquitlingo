@@ -1,12 +1,13 @@
 import { memo, useState, useMemo, useEffect, useRef, useCallback } from "react";
 import type { ReactElement, ReactNode } from "react";
+import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Volume2,
   Download,
   RefreshCw,
   X,
-  Bookmark,
+  Plus,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -26,9 +27,12 @@ import type {
   DictionarySourceRef,
 } from "@lumoralingo/shared/local-dictionaries";
 import {
+  useLookupReviewToggle,
   type ContextualLookupConversationViewModel,
   type LookupObservationDetail,
   type LookupOrigin,
+  type LookupReviewAction,
+  type useSentenceHelp,
 } from "@lumoralingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
 import { WORD_INSPECTOR_Z_CLASS } from "./reviewState";
@@ -43,9 +47,14 @@ import {
 } from "./ContextualLookupConversation";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useProtectedGeneratedImageUrl } from "../../hooks/useProtectedGeneratedImageUrl";
-import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
+import { useOptionalToast } from "../ui/Toast";
 import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
 import {
   isNanoPreparing,
@@ -151,8 +160,8 @@ interface WordInspectorProps {
   ) => Promise<boolean>;
   autoPronounce?: boolean;
   onPronunciationStarted?: (text: string, trigger: "explicit" | "auto") => void;
-  onMarkAsKnown: (word: string) => void | Promise<void>;
-  onAddToReview?: (word: string) => void | Promise<void>;
+  onMarkAsKnown: LookupReviewAction;
+  onAddToReview?: LookupReviewAction;
   onLookupInteraction?: (
     detail: Extract<
       LookupObservationDetail,
@@ -170,7 +179,6 @@ interface WordInspectorProps {
   isGeneratingImage?: boolean;
   canGenerateImage?: boolean;
   onGenerateImage?: () => void;
-  isWordKnown?: boolean;
   onUserActivity?: () => void;
   lookupSourceMeta?: {
     sourceType?: string;
@@ -221,6 +229,216 @@ const markdownComponents: Record<
   ),
 };
 
+function WordInspectorFrame({
+  label,
+  closeLabel,
+  header,
+  onClose,
+  onUserActivity,
+  reserveReviewSidebarSpace,
+  htmlActive,
+  children,
+}: {
+  label: string;
+  closeLabel: string;
+  header: ReactNode;
+  onClose: () => void;
+  onUserActivity?: () => void;
+  reserveReviewSidebarSpace?: boolean;
+  htmlActive?: boolean;
+  children: ReactNode;
+}) {
+  const cardRef = useModalFocus<HTMLDivElement>({
+    open: true,
+    onClose,
+    focusContainerOnOpen: true,
+  });
+  return (
+    <div
+      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pe-8 ${
+        reserveReviewSidebarSpace ? "lg:ps-[calc(18rem+2rem)]" : ""
+      }`}
+    >
+      {/* Backdrop for mobile only - blurred */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent md:backdrop-blur-none"
+        onClick={onClose}
+      ></div>
+
+      {/* Card - Glassmorphism & Cyber-Noir Style */}
+      <div
+        ref={cardRef}
+        data-word-inspector
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        style={
+          htmlActive
+            ? {
+                height:
+                  "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
+              }
+            : undefined
+        }
+        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:pb-0 md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
+        onPointerDown={onUserActivity}
+        onClick={onUserActivity}
+        onKeyDown={onUserActivity}
+      >
+        {/* Glow Effects */}
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />
+        <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
+
+        {/* Header */}
+        <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-raised/60 p-5">
+          {header}
+          <button
+            type="button"
+            aria-label={closeLabel}
+            onClick={onClose}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function WordInspectorReviewToggle({
+  term,
+  onAddToReview,
+  onMarkAsKnown,
+}: {
+  term: string;
+  onAddToReview: LookupReviewAction;
+  onMarkAsKnown: LookupReviewAction;
+}) {
+  const { t, formatMessage } = useI18n();
+  const toast = useOptionalToast();
+  const highlights = useHighlightState();
+  const { action, pending, press } = useLookupReviewToggle({
+    term,
+    highlights,
+    onAddToReview,
+    onMarkAsKnown,
+    onError: (error, attemptedAction) => {
+      const adding = attemptedAction === "add";
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          messageDescriptor: message(
+            adding
+              ? "learning:sentenceStudy.errors.wordNotAddedMessage"
+              : "reading:feedback.wordNotKnownMessage",
+          ),
+        },
+        {
+          operation: adding ? "lookup.review.add" : "lookup.review.mark_known",
+        },
+      );
+      toast?.addToast(formatMessage(feedback.messageDescriptor), "error");
+    },
+  });
+  const markKnown = action === "mark-known";
+  const label = t(
+    markKnown
+      ? "dictionary:actions.markKnown"
+      : "dictionary:actions.addToReview",
+  );
+  const Icon = pending ? Loader2 : markKnown ? Check : Plus;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-busy={pending}
+      aria-disabled={pending}
+      onClick={() => {
+        if (!pending) void press();
+      }}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-raisedHover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary-bg aria-disabled:cursor-wait aria-disabled:opacity-60 ${markKnown ? "text-action-primary-bg" : "text-text-secondary"}`}
+    >
+      <Icon
+        aria-hidden="true"
+        className={
+          pending
+            ? "size-5 animate-spin motion-reduce:animate-none"
+            : markKnown
+              ? "size-[18px]"
+              : "size-5"
+        }
+      />
+    </button>
+  );
+}
+
+function LookupExplanationCard({
+  text,
+  isStreaming,
+  revealKey,
+  currentStyle,
+  onExplainStyle,
+  children,
+}: {
+  text: string;
+  isStreaming: boolean;
+  revealKey: string;
+  currentStyle: string;
+  onExplainStyle: (style: "simple" | "deep") => void;
+  children?: ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-surface-raised/40 p-4">
+      <div className="text-sm leading-relaxed text-text-secondary font-sans">
+        {text ? (
+          <StreamingMarkdown
+            components={markdownComponents}
+            isStreaming={isStreaming}
+            revealKey={revealKey}
+          >
+            {text}
+          </StreamingMarkdown>
+        ) : (
+          t("dictionary:status.analyzing")
+        )}
+      </div>
+      {children}
+      {/* Only explicit questions create conversation turns. */}
+      {!isStreaming && text && (
+        <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
+          {currentStyle !== "simple" && (
+            <button
+              type="button"
+              onClick={() => onExplainStyle("simple")}
+              className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raisedHover/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <BookOpen className="h-3 w-3" />
+              <span>{t("learning:dictionary.actions.simpler")}</span>
+            </button>
+          )}
+          {currentStyle !== "deep" && (
+            <button
+              type="button"
+              onClick={() => onExplainStyle("deep")}
+              className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Languages className="h-3 w-3" />
+              <span>{t("learning:dictionary.actions.goDeeper")}</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Streaming explanation chunks should not repeatedly rebuild the much larger
 // static dictionary result tree.
 const MemoizedDictionaryResults = memo(DictionaryResults);
@@ -229,7 +447,7 @@ const MemoizedDictionaryResults = memo(DictionaryResults);
  * Word Inspector Panel - Shows dictionary definition for selected word
  * Optionally shows streaming LLM context explanation
  */
-const WordInspector = ({
+const LexicalWordInspector = ({
   selectedWord,
   inspectorData,
   isInspecting,
@@ -256,7 +474,6 @@ const WordInspector = ({
   isGeneratingImage = false,
   canGenerateImage = false,
   onGenerateImage = () => {},
-  isWordKnown = false,
   onUserActivity,
   lookupSourceMeta,
   reserveReviewSidebarSpace = false,
@@ -307,11 +524,6 @@ const WordInspector = ({
   const protectedImage = useProtectedGeneratedImageUrl(
     !localOnly && selectedWord && !isGeneratingImage ? generatedImage : null,
   );
-  const cardRef = useModalFocus<HTMLDivElement>({
-    open: Boolean(selectedWord),
-    onClose,
-    focusContainerOnOpen: true,
-  });
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const conversationAnchorRef = useRef<HTMLDivElement>(null);
   const conversationHandleRef =
@@ -691,49 +903,17 @@ const WordInspector = ({
   if (!selectedWord) return null;
 
   return (
-    <div
-      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pe-8 ${
-        reserveReviewSidebarSpace ? "lg:ps-[calc(18rem+2rem)]" : ""
-      }`}
-    >
-      {/* Backdrop for mobile only - blurred */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent md:backdrop-blur-none"
-        onClick={onClose}
-      ></div>
-
-      {/* Card - Glassmorphism & Cyber-Noir Style */}
-      <div
-        ref={cardRef}
-        data-word-inspector
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("dictionary:actions.lookupDialog", {
-          term: selectedWord,
-        })}
-        tabIndex={-1}
-        style={
-          htmlActive
-            ? {
-                height:
-                  "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
-              }
-            : undefined
-        }
-        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
-        onPointerDown={onUserActivity}
-        onClick={onUserActivity}
-        onKeyDown={onUserActivity}
-      >
-        {/* Glow Effects */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />
-        <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
-
-        {/* Header */}
-        <div className="relative z-10 flex shrink-0 items-center justify-between border-b border-border-default bg-surface-raised/60 p-5">
-          <div className="flex items-center gap-4">
-            <span className="text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
+    <WordInspectorFrame
+      label={t("dictionary:actions.lookupDialog", { term: selectedWord })}
+      closeLabel={t("dictionary:actions.closeDictionary")}
+      onClose={onClose}
+      onUserActivity={onUserActivity}
+      reserveReviewSidebarSpace={reserveReviewSidebarSpace}
+      htmlActive={htmlActive}
+      header={
+        <>
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+            <span className="line-clamp-2 min-w-0 break-words text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
               {typedInspectorData?.word || selectedWord}
             </span>
             {!localOnly && (
@@ -743,7 +923,7 @@ const WordInspector = ({
                     onLookupInteraction?.({ type: "pronunciation_requested" });
                   pronunciation.play();
                 }}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
                 aria-busy={pronunciation.isPlaying || preparingNano}
                 disabled={preparingNano}
                 aria-label={
@@ -771,466 +951,403 @@ const WordInspector = ({
               </button>
             )}
           </div>
-          <button
-            aria-label={t("dictionary:actions.closeDictionary")}
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
+          {showVocabularyActions && onAddToReview ? (
+            <WordInspectorReviewToggle
+              key={JSON.stringify([disclosureIdentity, lookupSourceKey])}
+              term={selectedWord}
+              onAddToReview={onAddToReview}
+              onMarkAsKnown={onMarkAsKnown}
+            />
+          ) : null}
+        </>
+      }
+    >
+      {pronunciation.failed && (
+        <p role="alert" className="px-5 py-2 text-sm text-status-error-fg">
+          {pronunciation.failureDescriptor
+            ? formatMessage(pronunciation.failureDescriptor)
+            : t("reading:feedback.audioUnavailableMessage")}
+        </p>
+      )}
+
+      {/* Content - Using DictionaryResults */}
+      <div
+        ref={contentScrollRef}
+        className={`relative z-10 min-h-0 flex-1 overscroll-y-contain custom-scrollbar p-1 ${htmlActive ? "flex flex-col overflow-hidden" : "overflow-y-auto"}`}
+        style={{ contain: "layout paint", scrollbarGutter: "stable" }}
+        onScroll={onUserActivity}
+      >
+        {/* Streaming Context Explanation Section */}
+        {!localOnly && !htmlActive && (contextExplanation || isExplaining) && (
+          <ReviewHelpDisclosure
+            identity={explanationIdentity}
+            available={Boolean(contextExplanation.trim() || generatedImage)}
+            onExpose={onMeaningExposure ? beforeMeaning : undefined}
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {pronunciation.failed && (
-          <p role="alert" className="px-5 py-2 text-sm text-status-error-fg">
-            {pronunciation.failureDescriptor
-              ? formatMessage(pronunciation.failureDescriptor)
-              : t("reading:feedback.audioUnavailableMessage")}
-          </p>
-        )}
-
-        {/* Content - Using DictionaryResults */}
-        <div
-          ref={contentScrollRef}
-          className={`relative z-10 min-h-0 flex-1 overscroll-y-contain custom-scrollbar p-1 ${htmlActive ? "flex flex-col overflow-hidden" : "overflow-y-auto"}`}
-          style={{ contain: "layout paint", scrollbarGutter: "stable" }}
-          onScroll={onUserActivity}
-        >
-          {/* Streaming Context Explanation Section */}
-          {!localOnly &&
-            !htmlActive &&
-            (contextExplanation || isExplaining) && (
-              <ReviewHelpDisclosure
-                identity={explanationIdentity}
-                available={Boolean(contextExplanation.trim() || generatedImage)}
-                onExpose={onMeaningExposure ? beforeMeaning : undefined}
-              >
-                <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-surface-raised/40 p-4">
-                  <div className="text-sm leading-relaxed text-text-secondary font-sans">
-                    {contextExplanation ? (
-                      <StreamingMarkdown
-                        components={markdownComponents}
-                        isStreaming={isExplaining}
-                        revealKey={
-                          explanationIdentity ||
-                          `${selectedWord}:${currentSentenceContext}:${currentStyle}`
-                        }
-                      >
-                        {contextExplanation}
-                      </StreamingMarkdown>
-                    ) : (
-                      t("dictionary:status.analyzing")
-                    )}
+            <LookupExplanationCard
+              text={contextExplanation}
+              isStreaming={isExplaining}
+              revealKey={
+                explanationIdentity ||
+                `${selectedWord}:${currentSentenceContext}:${currentStyle}`
+              }
+              currentStyle={currentStyle}
+              onExplainStyle={(style) => {
+                onExplainStyle(style);
+                scrollContentToTop();
+              }}
+            >
+              {/* Generated Image Section */}
+              {(isGeneratingImage || generatedImage || canGenerateImage) && (
+                <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <ImageIcon className="w-3 h-3 text-status-warning-fg" />
+                    <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
+                      {t("dictionary:media.visualizationTitle")}
+                    </span>
                   </div>
 
-                  {/* Generated Image Section */}
-                  {(isGeneratingImage ||
-                    generatedImage ||
-                    canGenerateImage) && (
-                    <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
-                      <div className="flex items-center gap-2 mb-2">
-                        <ImageIcon className="w-3 h-3 text-status-warning-fg" />
-                        <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
-                          {t("dictionary:media.visualizationTitle")}
-                        </span>
-                      </div>
-
-                      {isGeneratingImage || protectedImage.isLoading ? (
-                        <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
-                          <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
-                          <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
-                            {t("dictionary:status.generatingImage")}
-                          </span>
-                        </div>
-                      ) : protectedImage.url ? (
-                        <div className="relative group overflow-hidden rounded border border-border">
-                          <img
-                            src={protectedImage.url}
-                            onError={protectedImage.onError}
-                            alt={t("dictionary:media.visualizationAlt", {
-                              term: selectedWord,
-                            })}
-                            className="w-full h-auto object-cover max-h-[200px]"
-                          />
-                        </div>
-                      ) : (
-                        <button
-                          onClick={
-                            generatedImage
-                              ? protectedImage.retry
-                              : onGenerateImage
-                          }
-                          className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
-                        >
-                          <ImageIcon className="w-3 h-3" />
-                          {t("dictionary:actions.generateVisualization")}
-                        </button>
-                      )}
+                  {isGeneratingImage || protectedImage.isLoading ? (
+                    <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
+                      <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
+                      <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
+                        {t("dictionary:status.generatingImage")}
+                      </span>
                     </div>
-                  )}
-
-                  {/* Explanation styles rerender this inline result; typed questions alone create chat turns. */}
-                  {!isExplaining && contextExplanation && (
-                    <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
-                      {currentStyle !== "simple" && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onExplainStyle("simple");
-                            scrollContentToTop();
-                          }}
-                          className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raisedHover/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <BookOpen className="h-3 w-3" />
-                          <span>
-                            {t("learning:dictionary.actions.simpler")}
-                          </span>
-                        </button>
-                      )}
-                      {currentStyle !== "deep" && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onExplainStyle("deep");
-                            scrollContentToTop();
-                          }}
-                          className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <Languages className="h-3 w-3" />
-                          <span>
-                            {t("learning:dictionary.actions.goDeeper")}
-                          </span>
-                        </button>
-                      )}
+                  ) : protectedImage.url ? (
+                    <div className="relative group overflow-hidden rounded border border-border">
+                      <img
+                        src={protectedImage.url}
+                        onError={protectedImage.onError}
+                        alt={t("dictionary:media.visualizationAlt", {
+                          term: selectedWord,
+                        })}
+                        className="w-full h-auto object-cover max-h-[200px]"
+                      />
                     </div>
-                  )}
-                </div>
-              </ReviewHelpDisclosure>
-            )}
-
-          {!htmlActive && conversation ? (
-            <div
-              ref={conversationAnchorRef}
-              data-testid="contextual-conversation-scroll-anchor"
-            >
-              <ContextualLookupConversation
-                ref={conversationHandleRef}
-                conversation={conversation}
-                onBeforeResponse={
-                  onMeaningExposure ? beforeFollowUp : undefined
-                }
-                disclosureIdentity={disclosureIdentity}
-              />
-            </div>
-          ) : null}
-
-          {/* Dictionary section - show for both single words and phrases */}
-          <>
-            {!isInspecting &&
-            typedInspectorData?.dictionaryState === "unavailable" &&
-            onRetryDictionary ? (
-              <DictionaryReadFailure onRetry={onRetryDictionary} />
-            ) : null}
-            {isInspecting &&
-            !typedInspectorData?.found &&
-            !typedInspectorData?.sources?.length ? (
-              <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">
-                <div className="relative">
-                  <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />
-                  <Loader2 className="relative w-8 h-8 animate-spin text-action-primary-bg" />
-                </div>
-                <span className="text-[10px] uppercase tracking-[0.2em] font-mono">
-                  {t("dictionary:status.retrieving")}
-                </span>
-              </div>
-            ) : dictionaryTabs.length > 0 ||
-              typedInspectorData?.found ||
-              history.length > 0 ||
-              usages.length > 0 ? (
-              <div className="flex min-h-0 flex-1 flex-col h-full">
-                {/* Dictionary Tabs */}
-                <div className="shrink-0 z-10 sticky top-0 bg-surface-canvas/95 px-4 pt-2 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
-                  <div className="flex items-stretch gap-2">
-                    {hasDictionaryTabs ? (
-                      <div className="reading-dictionary-tab-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain border-e border-border-subtle pb-1">
-                        {orderedDictionaryTabs.map((tab) => (
-                          <button
-                            key={tab.key}
-                            onClick={() => selectTab(tab.key)}
-                            className={`min-w-[7.5rem] max-w-[10rem] flex-none py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
-                              effectiveTab === tab.key
-                                ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                                : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
-                            }`}
-                            title={tab.label}
-                          >
-                            <span className="block truncate px-2">
-                              {tab.label}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                    <div
-                      className={`flex gap-2 ${hasDictionaryTabs ? "flex-none" : "flex-1"}`}
+                  ) : (
+                    <button
+                      onClick={
+                        generatedImage ? protectedImage.retry : onGenerateImage
+                      }
+                      className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
                     >
-                      {showUsagesTab ? (
+                      <ImageIcon className="w-3 h-3" />
+                      {t("dictionary:actions.generateVisualization")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </LookupExplanationCard>
+          </ReviewHelpDisclosure>
+        )}
+
+        {!htmlActive && conversation ? (
+          <div
+            ref={conversationAnchorRef}
+            data-testid="contextual-conversation-scroll-anchor"
+          >
+            <ContextualLookupConversation
+              ref={conversationHandleRef}
+              conversation={conversation}
+              onBeforeResponse={onMeaningExposure ? beforeFollowUp : undefined}
+              disclosureIdentity={disclosureIdentity}
+            />
+          </div>
+        ) : null}
+
+        {/* Dictionary section - show for both single words and phrases */}
+        <>
+          {!isInspecting &&
+          typedInspectorData?.dictionaryState === "unavailable" &&
+          onRetryDictionary ? (
+            <DictionaryReadFailure onRetry={onRetryDictionary} />
+          ) : null}
+          {isInspecting &&
+          !typedInspectorData?.found &&
+          !typedInspectorData?.sources?.length ? (
+            <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">
+              <div className="relative">
+                <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />
+                <Loader2 className="relative w-8 h-8 animate-spin text-action-primary-bg" />
+              </div>
+              <span className="text-[10px] uppercase tracking-[0.2em] font-mono">
+                {t("dictionary:status.retrieving")}
+              </span>
+            </div>
+          ) : dictionaryTabs.length > 0 ||
+            typedInspectorData?.found ||
+            history.length > 0 ||
+            usages.length > 0 ? (
+            <div className="flex min-h-0 flex-1 flex-col h-full">
+              {/* Dictionary Tabs */}
+              <div className="shrink-0 z-10 sticky top-0 bg-surface-canvas/95 px-4 pt-2 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
+                <div className="flex items-stretch gap-2">
+                  {hasDictionaryTabs ? (
+                    <div className="reading-dictionary-tab-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain border-e border-border-subtle pb-1">
+                      {orderedDictionaryTabs.map((tab) => (
                         <button
-                          onClick={() => selectTab("USAGES")}
-                          className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
-                            effectiveTab === "USAGES"
+                          key={tab.key}
+                          onClick={() => selectTab(tab.key)}
+                          className={`min-w-[7.5rem] max-w-[10rem] flex-none py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
+                            effectiveTab === tab.key
                               ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
                               : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
                           }`}
+                          title={tab.label}
                         >
-                          {t("dictionary:tabs.usages", {
-                            formattedCount: formatter.formatNumber(
-                              usages.length,
-                            ),
-                          })}
+                          <span className="block truncate px-2">
+                            {tab.label}
+                          </span>
                         </button>
-                      ) : null}
+                      ))}
+                    </div>
+                  ) : null}
+                  <div
+                    className={`flex gap-2 ${hasDictionaryTabs ? "flex-none" : "flex-1"}`}
+                  >
+                    {showUsagesTab ? (
                       <button
-                        disabled={localOnly}
-                        onClick={() => selectTab("HISTORY")}
-                        className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
-                          effectiveTab === "HISTORY"
+                        onClick={() => selectTab("USAGES")}
+                        className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
+                          effectiveTab === "USAGES"
                             ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
                             : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
                         }`}
                       >
-                        {t("dictionary:tabs.history", {
-                          formattedCount: formatter.formatNumber(
-                            history.length,
-                          ),
+                        {t("dictionary:tabs.usages", {
+                          formattedCount: formatter.formatNumber(usages.length),
                         })}
                       </button>
-                    </div>
+                    ) : null}
+                    <button
+                      disabled={localOnly}
+                      onClick={() => selectTab("HISTORY")}
+                      className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
+                        effectiveTab === "HISTORY"
+                          ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
+                          : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
+                      }`}
+                    >
+                      {t("dictionary:tabs.history", {
+                        formattedCount: formatter.formatNumber(history.length),
+                      })}
+                    </button>
                   </div>
                 </div>
+              </div>
 
-                {/* Results */}
-                <div
-                  className={`min-h-0 flex-1 ${htmlActive ? "flex flex-col" : "p-4 mt-2"}`}
-                >
-                  {localOnly &&
-                    (effectiveTab === "USAGES" ||
-                      effectiveTab === "HISTORY") && (
-                      <p className="p-4 text-sm text-text-secondary">
-                        {t("dictionary:linked.localOnlyHint")}
-                      </p>
-                    )}
-                  {dictionaryUnavailable &&
-                  effectiveTab !== "USAGES" &&
-                  effectiveTab !== "HISTORY" ? (
-                    <div className="flex flex-col items-center justify-center p-8 text-center text-text-muted">
-                      <BookOpen className="mb-4 h-8 w-8 opacity-50" />
-                      <p className="mb-2 text-lg font-serif text-text-secondary">
-                        {t("dictionary:unavailable.title")}
-                      </p>
-                      <p className="max-w-[260px] text-xs leading-5">
-                        {t("dictionary:unavailable.description")}
-                      </p>
-                    </div>
-                  ) : null}
-                  {!localOnly &&
-                    (effectiveTab === "USAGES" ||
-                      effectiveTab === "HISTORY") && (
-                      <div className="space-y-4 animate-in slide-in-from-right-4 px-2 duration-300 rtl:slide-in-from-left-4">
-                        {effectiveTab === "USAGES" ? (
-                          <div className="mb-4 flex items-center justify-between">
-                            <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
-                              <span>{t("dictionary:context.otherUsages")}</span>
-                            </div>
-                            <span className="font-mono text-[9px] text-text-muted">
-                              {t("dictionary:context.usageCapacity", {
-                                count: usages.length,
-                                formattedCount: formatter.formatNumber(
-                                  usages.length,
-                                ),
-                                formattedMaximum: formatter.formatNumber(10),
-                              })}
-                            </span>
+              {/* Results */}
+              <div
+                className={`min-h-0 flex-1 ${htmlActive ? "flex flex-col" : "p-4 mt-2"}`}
+              >
+                {localOnly &&
+                  (effectiveTab === "USAGES" || effectiveTab === "HISTORY") && (
+                    <p className="p-4 text-sm text-text-secondary">
+                      {t("dictionary:linked.localOnlyHint")}
+                    </p>
+                  )}
+                {dictionaryUnavailable &&
+                effectiveTab !== "USAGES" &&
+                effectiveTab !== "HISTORY" ? (
+                  <div className="flex flex-col items-center justify-center p-8 text-center text-text-muted">
+                    <BookOpen className="mb-4 h-8 w-8 opacity-50" />
+                    <p className="mb-2 text-lg font-serif text-text-secondary">
+                      {t("dictionary:unavailable.title")}
+                    </p>
+                    <p className="max-w-[260px] text-xs leading-5">
+                      {t("dictionary:unavailable.description")}
+                    </p>
+                  </div>
+                ) : null}
+                {!localOnly &&
+                  (effectiveTab === "USAGES" || effectiveTab === "HISTORY") && (
+                    <div className="space-y-4 animate-in slide-in-from-right-4 px-2 duration-300 rtl:slide-in-from-left-4">
+                      {effectiveTab === "USAGES" ? (
+                        <div className="mb-4 flex items-center justify-between">
+                          <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
+                            <span>{t("dictionary:context.otherUsages")}</span>
                           </div>
-                        ) : null}
+                          <span className="font-mono text-[9px] text-text-muted">
+                            {t("dictionary:context.usageCapacity", {
+                              count: usages.length,
+                              formattedCount: formatter.formatNumber(
+                                usages.length,
+                              ),
+                              formattedMaximum: formatter.formatNumber(10),
+                            })}
+                          </span>
+                        </div>
+                      ) : null}
 
-                        {effectiveTab === "USAGES" &&
-                          sourceBuckets.length > 0 && (
-                            <div className="mb-4 rounded-xl border border-border-default bg-surface-raised/30 p-3">
-                              <div className="mb-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">
-                                {t("dictionary:context.sources", {
-                                  count: sourceBuckets.length,
-                                  formattedCount: formatter.formatNumber(
-                                    sourceBuckets.length,
-                                  ),
-                                })}
-                              </div>
-                              <div className="flex flex-wrap gap-2">
-                                {sourceBuckets.map((bucket, idx) => (
-                                  <span
-                                    key={`${bucket.label}-${idx}`}
-                                    className="inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-card px-2 py-1 text-[10px] text-text-secondary"
-                                    title={bucket.label}
-                                  >
-                                    <span className="max-w-[220px] truncate">
-                                      {bucket.label}
+                      {effectiveTab === "USAGES" &&
+                        sourceBuckets.length > 0 && (
+                          <div className="mb-4 rounded-xl border border-border-default bg-surface-raised/30 p-3">
+                            <div className="mb-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">
+                              {t("dictionary:context.sources", {
+                                count: sourceBuckets.length,
+                                formattedCount: formatter.formatNumber(
+                                  sourceBuckets.length,
+                                ),
+                              })}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {sourceBuckets.map((bucket, idx) => (
+                                <span
+                                  key={`${bucket.label}-${idx}`}
+                                  className="inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-card px-2 py-1 text-[10px] text-text-secondary"
+                                  title={bucket.label}
+                                >
+                                  <span className="max-w-[220px] truncate">
+                                    {bucket.label}
+                                  </span>
+                                  <span className="opacity-70">
+                                    {t("dictionary:context.sourceOccurrences", {
+                                      formattedCount: formatter.formatNumber(
+                                        bucket.count,
+                                      ),
+                                    })}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                      {effectiveTab === "USAGES" && isUsagesLoading && (
+                        <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                          {t("dictionary:context.loadingUsages")}
+                        </div>
+                      )}
+
+                      {effectiveTab === "USAGES" &&
+                        !isUsagesLoading &&
+                        usages.length === 0 && (
+                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                            {t("dictionary:context.emptyUsages")}
+                          </div>
+                        )}
+
+                      {effectiveTab === "HISTORY" && isHistoryLoading && (
+                        <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                          {t("dictionary:context.loadingHistory")}
+                        </div>
+                      )}
+
+                      {effectiveTab === "HISTORY" &&
+                        !isHistoryLoading &&
+                        history.length === 0 && (
+                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                            {t("dictionary:context.emptyHistory")}
+                          </div>
+                        )}
+
+                      <div className="space-y-3">
+                        {(effectiveTab === "USAGES"
+                          ? groupedUsages.map((group, groupIdx) => ({
+                              source_type: group.sourceType,
+                              source_title: group.sourceLabel,
+                              chapter_title: null,
+                              source_label: group.sourceLabel,
+                              source_id: null,
+                              created_at: group.createdAt,
+                              context_sentence: "",
+                              __group: group,
+                              __idx: groupIdx,
+                            }))
+                          : history
+                        ).map((item, idx) => {
+                          const usageGroup =
+                            effectiveTab === "USAGES"
+                              ? (
+                                  item as HistoryItem & {
+                                    __group: {
+                                      sourceLabel: string;
+                                      sourceType: string;
+                                      createdAt: string;
+                                      items: HistoryItem[];
+                                    };
+                                    __idx: number;
+                                  }
+                                ).__group
+                              : null;
+                          const date = new Date(item.created_at);
+                          const isRecent = now - date.getTime() < 86400000; // 24h
+                          const SourceIcon = getHistorySourceIcon(
+                            item.source_type,
+                          );
+                          const { primaryTitle, secondaryTitle } =
+                            getHistorySourceTitles(
+                              item,
+                              t("dictionary:sources.unknown"),
+                              formatter.compare,
+                            );
+
+                          return (
+                            <div
+                              key={idx}
+                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-border-hover hover:bg-surface-raisedHover md:bg-surface-raised md:backdrop-blur-none"
+                            >
+                              <div className="p-4">
+                                {/* Header */}
+                                <div className="flex items-center justify-between mb-3">
+                                  <div className="flex items-center gap-2">
+                                    <div className="rounded bg-surface-raised p-1 text-text-muted transition-colors group-hover:bg-surface-cardHover group-hover:text-text-secondary">
+                                      <SourceIcon className="h-3 w-3" />
+                                    </div>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
+                                      {item.source_type.replace(/_/g, " ")}
                                     </span>
-                                    <span className="opacity-70">
-                                      {t(
-                                        "dictionary:context.sourceOccurrences",
-                                        {
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono">
+                                    <Calendar className="w-2.5 h-2.5 opacity-50" />
+                                    <span>
+                                      {formatter.formatInstant(date, {
+                                        month: "short",
+                                        day: "numeric",
+                                      }) || t("dictionary:context.dateUnknown")}
+                                    </span>
+                                    {isRecent && (
+                                      <span className="ms-1 rounded bg-surface-card px-1.5 py-0.5 text-[9px] text-text-muted">
+                                        {t("dictionary:context.new")}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="mb-3 min-w-0">
+                                  <div
+                                    className="truncate text-xs font-medium text-text-secondary"
+                                    title={primaryTitle}
+                                  >
+                                    {primaryTitle}
+                                    {usageGroup ? (
+                                      <span className="ms-2 text-[10px] text-text-muted">
+                                        {t("dictionary:context.contextCount", {
+                                          count: usageGroup.items.length,
                                           formattedCount:
                                             formatter.formatNumber(
-                                              bucket.count,
+                                              usageGroup.items.length,
                                             ),
-                                        },
-                                      )}
-                                    </span>
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                        {effectiveTab === "USAGES" && isUsagesLoading && (
-                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                            {t("dictionary:context.loadingUsages")}
-                          </div>
-                        )}
-
-                        {effectiveTab === "USAGES" &&
-                          !isUsagesLoading &&
-                          usages.length === 0 && (
-                            <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                              {t("dictionary:context.emptyUsages")}
-                            </div>
-                          )}
-
-                        {effectiveTab === "HISTORY" && isHistoryLoading && (
-                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                            {t("dictionary:context.loadingHistory")}
-                          </div>
-                        )}
-
-                        {effectiveTab === "HISTORY" &&
-                          !isHistoryLoading &&
-                          history.length === 0 && (
-                            <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                              {t("dictionary:context.emptyHistory")}
-                            </div>
-                          )}
-
-                        <div className="space-y-3">
-                          {(effectiveTab === "USAGES"
-                            ? groupedUsages.map((group, groupIdx) => ({
-                                source_type: group.sourceType,
-                                source_title: group.sourceLabel,
-                                chapter_title: null,
-                                source_label: group.sourceLabel,
-                                source_id: null,
-                                created_at: group.createdAt,
-                                context_sentence: "",
-                                __group: group,
-                                __idx: groupIdx,
-                              }))
-                            : history
-                          ).map((item, idx) => {
-                            const usageGroup =
-                              effectiveTab === "USAGES"
-                                ? (
-                                    item as HistoryItem & {
-                                      __group: {
-                                        sourceLabel: string;
-                                        sourceType: string;
-                                        createdAt: string;
-                                        items: HistoryItem[];
-                                      };
-                                      __idx: number;
-                                    }
-                                  ).__group
-                                : null;
-                            const date = new Date(item.created_at);
-                            const isRecent = now - date.getTime() < 86400000; // 24h
-                            const SourceIcon = getHistorySourceIcon(
-                              item.source_type,
-                            );
-                            const { primaryTitle, secondaryTitle } =
-                              getHistorySourceTitles(
-                                item,
-                                t("dictionary:sources.unknown"),
-                                formatter.compare,
-                              );
-
-                            return (
-                              <div
-                                key={idx}
-                                className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-border-hover hover:bg-surface-raisedHover md:bg-surface-raised md:backdrop-blur-none"
-                              >
-                                <div className="p-4">
-                                  {/* Header */}
-                                  <div className="flex items-center justify-between mb-3">
-                                    <div className="flex items-center gap-2">
-                                      <div className="rounded bg-surface-raised p-1 text-text-muted transition-colors group-hover:bg-surface-cardHover group-hover:text-text-secondary">
-                                        <SourceIcon className="h-3 w-3" />
-                                      </div>
-                                      <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
-                                        {item.source_type.replace(/_/g, " ")}
+                                        })}
                                       </span>
-                                    </div>
-
-                                    <div className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono">
-                                      <Calendar className="w-2.5 h-2.5 opacity-50" />
-                                      <span>
-                                        {formatter.formatInstant(date, {
-                                          month: "short",
-                                          day: "numeric",
-                                        }) ||
-                                          t("dictionary:context.dateUnknown")}
-                                      </span>
-                                      {isRecent && (
-                                        <span className="ms-1 rounded bg-surface-card px-1.5 py-0.5 text-[9px] text-text-muted">
-                                          {t("dictionary:context.new")}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  <div className="mb-3 min-w-0">
-                                    <div
-                                      className="truncate text-xs font-medium text-text-secondary"
-                                      title={primaryTitle}
-                                    >
-                                      {primaryTitle}
-                                      {usageGroup ? (
-                                        <span className="ms-2 text-[10px] text-text-muted">
-                                          {t(
-                                            "dictionary:context.contextCount",
-                                            {
-                                              count: usageGroup.items.length,
-                                              formattedCount:
-                                                formatter.formatNumber(
-                                                  usageGroup.items.length,
-                                                ),
-                                            },
-                                          )}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                    {secondaryTitle ? (
-                                      <div
-                                        className="mt-0.5 truncate text-[10px] text-text-muted"
-                                        title={secondaryTitle}
-                                      >
-                                        {secondaryTitle}
-                                      </div>
                                     ) : null}
                                   </div>
+                                  {secondaryTitle ? (
+                                    <div
+                                      className="mt-0.5 truncate text-[10px] text-text-muted"
+                                      title={secondaryTitle}
+                                    >
+                                      {secondaryTitle}
+                                    </div>
+                                  ) : null}
+                                </div>
 
-                                  {/* Content */}
-                                  <div className="relative space-y-2">
-                                    {(usageGroup
-                                      ? usageGroup.items
-                                      : [item]
-                                    ).map((usageItem, usageIdx) => (
+                                {/* Content */}
+                                <div className="relative space-y-2">
+                                  {(usageGroup ? usageGroup.items : [item]).map(
+                                    (usageItem, usageIdx) => (
                                       <div
                                         key={`${idx}-${usageIdx}`}
                                         className="border-s border-border-default ps-2 font-serif text-sm leading-relaxed text-text-secondary transition-colors group-hover:border-border-hover"
@@ -1246,183 +1363,251 @@ const WordInspector = ({
                                           )}
                                         />
                                       </div>
-                                    ))}
-                                  </div>
+                                    ),
+                                  )}
                                 </div>
                               </div>
-                            );
-                          })}
-                        </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    )}
-
-                  {dictionaryTabs.map((tab) =>
-                    effectiveTab === tab.key ? (
-                      tab.payload.body?.kind === "html" &&
-                      tab.payload.source?.origin === "device" &&
-                      tab.payload.revision ? (
-                        <DeviceDictionaryBody
-                          key={`${tab.key}:${tab.payload.revision}:${typedInspectorData?.word}:${meaningExposureKey}`}
-                          onBeforeExpose={
-                            onMeaningExposure ? beforeMeaning : undefined
-                          }
-                          disclosureIdentity={disclosureIdentity}
-                          installationId={tab.payload.source.installationId}
-                          revision={tab.payload.revision}
-                          body={tab.payload.body}
-                          query={typedInspectorData?.word || selectedWord}
-                          onLookupTerm={onLookupTerm}
-                          onClose={onClose}
-                          scrollOffsets={dictionaryScrollOffsets}
-                        />
-                      ) : tab.entries.length > 0 ? (
-                        <ReviewHelpDisclosure
-                          key={tab.key}
-                          identity={JSON.stringify([
-                            disclosureIdentity,
-                            "dictionary",
-                            tab.key,
-                            tab.payload.revision,
-                            tab.entries,
-                          ])}
-                          onExpose={
-                            onMeaningExposure ? beforeMeaning : undefined
-                          }
-                        >
-                          <MemoizedDictionaryResults
-                            word={selectedWord}
-                            source={tab.label}
-                            entries={tab.entries}
-                            onLookupTerm={onLookupTerm}
-                          />
-                        </ReviewHelpDisclosure>
-                      ) : (
-                        <div
-                          key={tab.key}
-                          role="status"
-                          className="p-4 text-sm text-text-secondary"
-                        >
-                          <p>
-                            {t(
-                              tab.payload.status === "pending"
-                                ? "dictionary:status.preparing"
-                                : tab.payload.status === "not-found"
-                                  ? "dictionary:notFound.title"
-                                  : "dictionary:linked.sourceUnavailable",
-                            )}
-                          </p>
-                          {tab.payload.status !== "pending" &&
-                            tab.payload.status !== "not-found" &&
-                            onRetryDictionary && (
-                              <button
-                                type="button"
-                                className="p-2 text-action-primary-bg"
-                                onClick={onRetryDictionary}
-                              >
-                                {t("common:actions.retry")}
-                              </button>
-                            )}
-                          {tab.payload.source?.origin === "device" &&
-                            tab.payload.status !== "pending" && (
-                              <a
-                                href="/settings/device-dictionaries"
-                                onClick={onClose}
-                                className="block p-2 text-action-primary-bg"
-                              >
-                                {t("common:actions.openSettings")}
-                              </a>
-                            )}
-                        </div>
-                      )
-                    ) : null,
+                    </div>
                   )}
-                </div>
-              </div>
-            ) : typedInspectorData?.dictionaryState === "unavailable" ? (
-              onRetryDictionary ? null : (
-                <p className="p-4 text-sm text-text-secondary">
-                  {t("dictionary:cache.readFailed")}
-                </p>
-              )
-            ) : dictionaryUnavailable ? (
-              <div className="flex flex-col items-center justify-center p-12 text-center text-text-muted">
-                <div className="mb-4 rounded-full bg-surface-raised p-4">
-                  <BookOpen className="h-8 w-8 opacity-50" />
-                </div>
-                <p className="mb-2 text-lg font-serif text-text-secondary">
-                  {t("dictionary:unavailable.title")}
-                </p>
-                <p className="max-w-[260px] text-xs leading-5">
-                  {t("dictionary:unavailable.description")}
-                </p>
-              </div>
-            ) : typedInspectorData?.found === false ? (
-              <div className="flex flex-col items-center justify-center p-12 text-text-muted">
-                <div className="mb-4 rounded-full bg-surface-raised p-4">
-                  <X className="w-8 h-8 opacity-50" />
-                </div>
-                <p className="mb-2 text-lg font-serif text-text-secondary">
-                  {t("dictionary:notFound.title")}
-                </p>
-                <p className="text-xs font-mono text-center max-w-[200px]">
-                  {t("dictionary:notFound.description", {
-                    term: selectedWord,
-                  })}
-                </p>
-              </div>
-            ) : typedInspectorData == null ? (
-              <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">
-                <div className="relative">
-                  <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />
-                  <Loader2 className="relative w-8 h-8 animate-spin text-action-primary-bg" />
-                </div>
-                <span className="text-[10px] uppercase tracking-[0.2em] font-mono">
-                  {t("dictionary:status.preparing")}
-                </span>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center p-12 text-status-error-fg/70">
-                <AlertTriangle className="w-8 h-8 mb-4 opacity-50" />
-                <span className="text-xs font-mono uppercase tracking-widest">
-                  {t("dictionary:status.connectionError")}
-                </span>
-              </div>
-            )}
-          </>
-        </div>
 
-        {!htmlActive && conversation && contextualLookupSessionKey ? (
-          <ContextualLookupComposer
-            conversation={conversation}
-            sessionKey={contextualLookupSessionKey}
-          />
-        ) : null}
-
-        {showVocabularyActions ? (
-          <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-canvas/95 p-4 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
-            <button
-              onClick={() => onMarkAsKnown(selectedWord)}
-              className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary active:scale-95"
-            >
-              <Check className="w-4 h-4 text-action-primary-bg opacity-50 group-hover:opacity-100" />
-              {isWordKnown
-                ? t("dictionary:actions.unmarkKnown")
-                : t("dictionary:actions.markKnown")}
-            </button>
-            <button
-              type="button"
-              onClick={() => onAddToReview?.(selectedWord)}
-              disabled={!onAddToReview}
-              className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-action-primary-bg py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-action-primary-bg/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Bookmark className="w-4 h-4 fill-current" />
-              {t("dictionary:actions.addToReview")}
-            </button>
-          </div>
-        ) : null}
+                {dictionaryTabs.map((tab) =>
+                  effectiveTab === tab.key ? (
+                    tab.payload.body?.kind === "html" &&
+                    tab.payload.source?.origin === "device" &&
+                    tab.payload.revision ? (
+                      <DeviceDictionaryBody
+                        key={`${tab.key}:${tab.payload.revision}:${typedInspectorData?.word}:${meaningExposureKey}`}
+                        onBeforeExpose={
+                          onMeaningExposure ? beforeMeaning : undefined
+                        }
+                        disclosureIdentity={disclosureIdentity}
+                        installationId={tab.payload.source.installationId}
+                        revision={tab.payload.revision}
+                        body={tab.payload.body}
+                        query={typedInspectorData?.word || selectedWord}
+                        onLookupTerm={onLookupTerm}
+                        onClose={onClose}
+                        scrollOffsets={dictionaryScrollOffsets}
+                      />
+                    ) : tab.entries.length > 0 ? (
+                      <ReviewHelpDisclosure
+                        key={tab.key}
+                        identity={JSON.stringify([
+                          disclosureIdentity,
+                          "dictionary",
+                          tab.key,
+                          tab.payload.revision,
+                          tab.entries,
+                        ])}
+                        onExpose={onMeaningExposure ? beforeMeaning : undefined}
+                      >
+                        <MemoizedDictionaryResults
+                          word={selectedWord}
+                          source={tab.label}
+                          entries={tab.entries}
+                          onLookupTerm={onLookupTerm}
+                        />
+                      </ReviewHelpDisclosure>
+                    ) : (
+                      <div
+                        key={tab.key}
+                        role="status"
+                        className="p-4 text-sm text-text-secondary"
+                      >
+                        <p>
+                          {t(
+                            tab.payload.status === "pending"
+                              ? "dictionary:status.preparing"
+                              : tab.payload.status === "not-found"
+                                ? "dictionary:notFound.title"
+                                : "dictionary:linked.sourceUnavailable",
+                          )}
+                        </p>
+                        {tab.payload.status !== "pending" &&
+                          tab.payload.status !== "not-found" &&
+                          onRetryDictionary && (
+                            <button
+                              type="button"
+                              className="p-2 text-action-primary-bg"
+                              onClick={onRetryDictionary}
+                            >
+                              {t("common:actions.retry")}
+                            </button>
+                          )}
+                        {tab.payload.source?.origin === "device" &&
+                          tab.payload.status !== "pending" && (
+                            <a
+                              href="/settings/device-dictionaries"
+                              onClick={onClose}
+                              className="block p-2 text-action-primary-bg"
+                            >
+                              {t("common:actions.openSettings")}
+                            </a>
+                          )}
+                      </div>
+                    )
+                  ) : null,
+                )}
+              </div>
+            </div>
+          ) : typedInspectorData?.dictionaryState === "unavailable" ? (
+            onRetryDictionary ? null : (
+              <p className="p-4 text-sm text-text-secondary">
+                {t("dictionary:cache.readFailed")}
+              </p>
+            )
+          ) : dictionaryUnavailable ? (
+            <div className="flex flex-col items-center justify-center p-12 text-center text-text-muted">
+              <div className="mb-4 rounded-full bg-surface-raised p-4">
+                <BookOpen className="h-8 w-8 opacity-50" />
+              </div>
+              <p className="mb-2 text-lg font-serif text-text-secondary">
+                {t("dictionary:unavailable.title")}
+              </p>
+              <p className="max-w-[260px] text-xs leading-5">
+                {t("dictionary:unavailable.description")}
+              </p>
+            </div>
+          ) : typedInspectorData?.found === false ? (
+            <div className="flex flex-col items-center justify-center p-12 text-text-muted">
+              <div className="mb-4 rounded-full bg-surface-raised p-4">
+                <X className="w-8 h-8 opacity-50" />
+              </div>
+              <p className="mb-2 text-lg font-serif text-text-secondary">
+                {t("dictionary:notFound.title")}
+              </p>
+              <p className="text-xs font-mono text-center max-w-[200px]">
+                {t("dictionary:notFound.description", {
+                  term: selectedWord,
+                })}
+              </p>
+            </div>
+          ) : typedInspectorData == null ? (
+            <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">
+              <div className="relative">
+                <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />
+                <Loader2 className="relative w-8 h-8 animate-spin text-action-primary-bg" />
+              </div>
+              <span className="text-[10px] uppercase tracking-[0.2em] font-mono">
+                {t("dictionary:status.preparing")}
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center p-12 text-status-error-fg/70">
+              <AlertTriangle className="w-8 h-8 mb-4 opacity-50" />
+              <span className="text-xs font-mono uppercase tracking-widest">
+                {t("dictionary:status.connectionError")}
+              </span>
+            </div>
+          )}
+        </>
       </div>
-    </div>
+
+      {!htmlActive && conversation && contextualLookupSessionKey ? (
+        <ContextualLookupComposer
+          conversation={conversation}
+          sessionKey={contextualLookupSessionKey}
+        />
+      ) : null}
+    </WordInspectorFrame>
   );
 };
 
-export default WordInspector;
+interface SentenceWordInspectorProps {
+  sentence: string;
+  sentenceHelp: ReturnType<typeof useSentenceHelp>;
+  onClose: () => void;
+}
+
+function SentenceWordInspector({
+  sentence,
+  sentenceHelp: help,
+  onClose,
+}: SentenceWordInspectorProps) {
+  const { t } = useI18n();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const title = t("learning:reviewWorkspace.help");
+  return (
+    <WordInspectorFrame
+      label={title}
+      closeLabel={t("common:actions.close")}
+      header={<h2 className="font-semibold text-text-primary">{title}</h2>}
+      onClose={onClose}
+      reserveReviewSidebarSpace={help.sceneKind === "review"}
+    >
+      <div
+        ref={scrollRef}
+        className="relative z-10 min-h-0 flex-1 overscroll-y-contain custom-scrollbar overflow-y-auto p-1"
+      >
+        <blockquote
+          dir="auto"
+          className="m-4 border-s-2 border-action-primary-bg ps-3 font-serif text-base leading-7 text-text-primary"
+        >
+          {sentence}
+        </blockquote>
+        {help.explanation || help.loading || help.gating ? (
+          <LookupExplanationCard
+            text={help.explanation}
+            isStreaming={help.loading}
+            revealKey={`${help.sessionKey}:${help.mode}`}
+            currentStyle={help.mode}
+            onExplainStyle={(style) => {
+              void help.requestMode(style);
+              scrollRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
+            }}
+          />
+        ) : null}
+        {help.error ? (
+          <div role="alert" className="mx-5 my-3 text-sm text-status-error-fg">
+            <p>{t("learning:sentenceAssistance.errors.message")}</p>
+            <button
+              type="button"
+              className="min-h-10 text-action-primary-bg underline"
+              onClick={() =>
+                void (help.unclearError
+                  ? help.reportStillUnclear()
+                  : help.requestMode(help.mode))
+              }
+            >
+              {t("common:actions.retry")}
+            </button>
+          </div>
+        ) : null}
+        {help.showStillUnclear ? (
+          <button
+            type="button"
+            data-testid="review-target-still-unclear"
+            aria-pressed={help.reportedUnclear}
+            disabled={!help.canReportStillUnclear}
+            onClick={() => void help.reportStillUnclear()}
+            className={`mx-4 my-2 min-h-11 w-[calc(100%-2rem)] rounded-lg border border-border-default px-3 text-sm ${help.reportedUnclear ? "bg-action-primary-bg text-text-inverse" : "bg-surface-raised text-text-secondary disabled:opacity-50"}`}
+          >
+            {t("learning:sentenceReview.stillUnclear")}
+          </button>
+        ) : null}
+        {help.followUpEnabled ? (
+          <ContextualLookupConversation conversation={help.conversation} />
+        ) : null}
+      </div>
+      {help.followUpEnabled ? (
+        <ContextualLookupComposer
+          conversation={help.conversation}
+          sessionKey={help.sessionKey}
+          placeholder={t("dictionary:conversation.askLabel")}
+        />
+      ) : null}
+    </WordInspectorFrame>
+  );
+}
+
+export default function WordInspector(
+  props: WordInspectorProps | SentenceWordInspectorProps,
+) {
+  // Sentence mode never mounts lexical history, usage, or pronunciation owners.
+  if ("sentenceHelp" in props) return <SentenceWordInspector {...props} />;
+  return <LexicalWordInspector {...props} />;
+}

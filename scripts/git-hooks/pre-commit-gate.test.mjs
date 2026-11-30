@@ -272,6 +272,20 @@ describe("pre-commit gate planner", () => {
     );
   });
 
+  it("checks staged Runtime versions before other commit checks", async () => {
+    const commands = planPreCommitCommands([
+      "deploy/self-host/.env.example",
+      "README.md",
+    ]);
+    const started = [];
+    await runPlannedCommands(commands, (plannedCommand) => {
+      started.push(plannedCommand.id);
+      return { status: 1 };
+    });
+
+    assert.deepEqual(started, ["runtime:version"]);
+  });
+
   it("falls back to the full frontend gate for root JavaScript config", () => {
     assert.deepEqual(ids(planPreCommitCommands(["package.json"])), [
       "format:staged",

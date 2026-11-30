@@ -1,9 +1,10 @@
 """Typed seam for live speech recognition providers."""
 
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol, TypeAlias
 
+from app.realtime_asr_config import FUN_ASR_REALTIME_WS_URL
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 
 CaptionMode = Literal["dictation", "continuous"]
@@ -19,11 +20,23 @@ class VoxtralCaptionSettings:
 
 @dataclass(frozen=True)
 class FunAsrCaptionSettings:
-    api_key: str
+    api_key: str = field(repr=False)
     model: str
     audio_format: str
     sample_rate_hz: int
-    proxy: str | bool | None
+    proxy: str | bool | None = field(repr=False)
+    upstream_url: str = FUN_ASR_REALTIME_WS_URL
+
+    @property
+    def destination(self) -> tuple[str, str]:
+        return self.upstream_url, self.model
+
+
+@dataclass(frozen=True)
+class ResolvedFunAsrRoute:
+    id: str
+    secret_ref: str
+    settings: FunAsrCaptionSettings
 
 
 @dataclass(frozen=True)
@@ -51,6 +64,7 @@ class ResolvedCaptionProfile:
     settings: CaptionProviderSettings
     dictation_max_seconds: int
     continuous_max_seconds: int
+    uses_named_profile: bool = False
 
     def max_seconds_for(self, mode: CaptionMode) -> int:
         return (
@@ -61,7 +75,7 @@ class ResolvedCaptionProfile:
 
 
 class CaptionProfileResolver(Protocol):
-    def resolve(self, user_id: str) -> ResolvedCaptionProfile: ...
+    def resolve(self, user_id: str, mode: CaptionMode) -> ResolvedCaptionProfile: ...
 
 
 @dataclass(frozen=True)

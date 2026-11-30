@@ -405,22 +405,21 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
             allow_explicit=False,
         )
 
-    async def fake_subscribe(db, user_id, rss_url):
+    async def fake_accept_subscription(db, user_id, rss_url, *, title):
         if rss_url == "bad":
             raise ValueError("invalid")
         feed = SimpleNamespace(
             id=7,
-            title="S",
+            title=title,
             description=None,
             author=None,
             image_url=None,
             rss_url=rss_url,
             category=None,
+            episode_count=0,
+            episode_import_status="pending",
         )
         return feed, True
-
-    async def fake_episode_count(db, feed_id):
-        return 9
 
     async def fake_unsubscribe(db, user_id, feed_id):
         return feed_id != 404
@@ -449,9 +448,8 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
     monkeypatch.setattr(
         router.podcast_service, "get_feed_with_episodes", fake_feed_with_episodes
     )
-    monkeypatch.setattr(router.podcast_service, "subscribe", fake_subscribe)
     monkeypatch.setattr(
-        router.podcast_service, "get_feed_episode_count", fake_episode_count
+        router.podcast_service, "accept_subscription", fake_accept_subscription
     )
     monkeypatch.setattr(router.podcast_service, "unsubscribe", fake_unsubscribe)
 
@@ -480,14 +478,32 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
     )
     assert trending[0].artwork.image_url == "https://img.example.com/trending.jpg"
 
+    subscription_events = []
+
+    async def commit():
+        subscription_events.append("commit")
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                podcast_episode_importer=SimpleNamespace(
+                    wake=lambda: subscription_events.append("wake")
+                )
+            )
+        )
+    )
     with pytest.raises(HTTPException):
         await router.subscribe_to_podcast(
-            router.SubscribeRequest(rss_url="bad"), user_id="u1", db=object()
+            router.SubscribeRequest(rss_url="bad"), request, user_id="u1", db=object()
         )
     subbed = await router.subscribe_to_podcast(
-        router.SubscribeRequest(rss_url="https://ok"), user_id="u1", db=object()
+        router.SubscribeRequest(rss_url="https://ok", title="S"),
+        request,
+        user_id="u1",
+        db=SimpleNamespace(commit=commit),
     )
-    assert subbed.id == 7
+    assert (subbed.id, subbed.episode_import_status) == (7, "pending")
+    assert subscription_events == ["commit", "wake"]
 
     with pytest.raises(HTTPException):
         await router.unsubscribe_from_podcast(404, user_id="u1", db=object())

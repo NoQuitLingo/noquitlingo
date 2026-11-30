@@ -338,18 +338,38 @@ export function createPodcastClipAudioOwner(
       }
       leases.set(value.key, (leases.get(value.key) ?? 0) + 1);
       let released = false;
+      let reading: Promise<Uint8Array | null> | undefined;
+      const retire = () => {
+        try {
+          file.release();
+        } finally {
+          const count = (leases.get(value.key) ?? 1) - 1;
+          if (count) leases.set(value.key, count);
+          else leases.delete(value.key);
+        }
+      };
       return {
         uri: file.uri,
+        waveform:
+          file.waveform &&
+          (() => {
+            if (released || context.signal.aborted)
+              return Promise.resolve(null);
+            return (reading ??= file.waveform!()
+              .then((peaks) =>
+                released || context.signal.aborted ? null : peaks,
+              )
+              .finally(() => {
+                reading = undefined;
+                if (released) retire();
+              }));
+          }),
         release() {
           if (released) return;
           released = true;
-          try {
-            file.release();
-          } finally {
-            const count = (leases.get(value.key) ?? 1) - 1;
-            if (count) leases.set(value.key, count);
-            else leases.delete(value.key);
-          }
+          // A decoder already using this file finishes without publishing to the
+          // retired screen; eviction can unlink it once both readers are done.
+          if (!reading) retire();
         },
       };
     });

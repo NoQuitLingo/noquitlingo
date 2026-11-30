@@ -74,7 +74,7 @@ import {
   libraryCollectionMatchesItem,
 } from "./SourcesScreen.helpers";
 import {
-  EmptySourcesPrompt,
+  BooksLibraryEmptyState,
   SourcesBackButton,
   SourcesMessageBanner,
 } from "./SourcesScreenParts";
@@ -1086,13 +1086,15 @@ export function BooksLibraryScreen({
     />
   );
 
+  const handleAddBook = () => void chooseContentUploadFiles("reading");
+  const hasShelfSearch = Boolean(shelfSearchQuery.trim());
   const header = (
     <>
       {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
       <MobileLibraryToolbar
         addAction={{
           accessibilityLabel: t("sources:uploads.actions.chooseFiles"),
-          onPress: () => void chooseContentUploadFiles("reading"),
+          onPress: handleAddBook,
         }}
         isRefreshPending={refreshing}
         onRefresh={() => void handleRefreshShelf()}
@@ -1169,12 +1171,12 @@ export function BooksLibraryScreen({
               cacheMessage ||
               shelfSearch.data.error ? (
                 <></>
-              ) : !activeSource ? (
-                <EmptySourcesPrompt />
+              ) : !hasShelfSearch && !activeLibraryCollectionKey ? (
+                <BooksLibraryEmptyState onAddBook={handleAddBook} />
               ) : undefined
             }
             emptyMessage={
-              shelfSearchQuery.trim()
+              hasShelfSearch
                 ? `${t("sources:library.search.noneTitle", {
                     noun: formatShelfSearchNoun(activeSource?.source_type, t),
                   })}. ${t("sources:library.search.noneMessage")}`

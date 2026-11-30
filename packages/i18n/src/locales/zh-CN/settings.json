@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "点按高亮短语，查看它在这里的意思。",
+      "libraryHint": "点按魔法棒，试着整理这些示例图书。",
+      "libraryFilterHint": "点按分组，查看其中的图书。",
+      "clipHint": "点按「片段」，阅读刚播放的 15 秒。",
+      "shakeHint": "开启摇一摇截取片段后，收听时摇动手机。",
+      "shakeDone": "摇动手机也能打开同一段转录文本。"
+    },
+    "title": "AI 权限",
+    "welcome": "选择要开启的 AI 功能",
+    "step": "第 {{current}} 步，共 {{total}} 步",
+    "intro": "点功能名称可查看示例。",
+    "footer": "你可以随时在设置中开启或关闭这些功能。",
+    "skip": "暂时跳过",
+    "backToFeatures": "返回功能列表",
+    "sharing": "共享内容：",
+    "sharingFor": "{{title}}。共享内容",
+    "open": "{{title}}。打开示例",
+    "disclosureFirst": "开启前会显示哪些信息会被共享",
+    "loadFailed": "无法加载你的 AI 权限。",
+    "unavailable": "此服务器没有可选的 AI 功能。",
+    "saveFailed": "无法保存你的选择，请重试。",
+    "disclosureChanged": "共享详情已变更，开启前请重新查看。",
+    "permissionRequired": "请在「设置 → AI 权限」中开启此功能后再使用。",
+    "phrase": {
+      "title": "解释短语",
+      "enableNotice": "请在设置中开启 AI 解释。",
+      "summary": "理解不熟悉的表达。",
+      "disclosure": "为了讲解短语和回答问题，我们会将你选中的文本、相关上下文和对话发送给 {{recipients}}。针对播客片段提问时，也会发送该片段的转录文本、时间范围和单集标题。我们还会发送文本，用于简化句子和自动识别短语。"
+    },
+    "library": {
+      "title": "整理书库",
+      "summary": "获取图书分组建议。",
+      "disclosure": "为了提供分组建议，我们会将你的指示、图书信息（如书名、作者和简介）以及现有分组发送给 {{recipients}}，不会发送图书文件。"
+    },
+    "clip": {
+      "title": "播客 Clip",
+      "summary": "查看刚刚播放的 15 秒内容。",
+      "disclosure": "我们会把刚听过的一小段播客音频发给 {{recipients}}，用来生成文字。此功能不会使用你的麦克风。"
+    },
+    "dictation": {
+      "title": "语音输入",
+      "summary": "用说话代替打字，给词典提问。",
+      "disclosure": "语音输入会使用麦克风。根据你的设备，{{recipients}} 可能会处理你的音频，将语音转换为文字。"
+    },
+    "live_cc": {
+      "title": "实时字幕",
+      "summary": "在播客播放时看字幕。",
+      "disclosure": "开启实时字幕时，我们会把正在播放的播客音频发送给 {{recipients}} 来生成字幕，不会使用你的麦克风。"
+    }
+  },
   "about": {
     "copyVersion": "复制版本信息",
     "copied": "已复制",
@@ -15,6 +67,12 @@
     "privacyPolicy": "隐私政策"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "无法加载反馈表单。",
+      "reload": "重新加载反馈表单",
+      "sendFailed": "反馈发送失败",
+      "limits": "上限：{{characters}} 字符 · {{screenshots}} 张截图 · 每张 {{megabytes}} MB"
+    },
     "title": "发送反馈",
     "message": "反馈内容",
     "placeholder": "发生了什么，或有哪些地方可以改进？",
@@ -27,7 +85,8 @@
     "unavailable": "此服务器目前无法接收反馈。",
     "imageError": "请选择最多 3 张 PNG、JPEG、WebP 或 HEIC/HEIF 图片，每张不超过 5 MB。",
     "privacy": "你的账号标识、应用及系统信息、反馈内容和所选截图将发送至 LumoraLingo，并私密保存 30 天。发送前请移除截图中的敏感信息。",
-    "permission": "无法访问照片。请检查系统设置中的照片权限后重试。",
+    "permission": "请在设置中开启照片权限",
+    "attachFailedNotice": "无法添加截图",
     "limits": "最多 5,000 个字符，可选最多 3 张截图，每张不超过 5 MB。"
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "听写语言",
     "unavailable": "{{language}}（不可用）",
     "followExplanation": "跟随讲解语言",
-    "loadFailed": "无法加载听写语言，请重新打开此设置页面以重试。"
+    "loadFailed": "请重新打开听写语言设置"
   },
   "lookupPronunciation": {
     "sourceTitle": "查词发音",
@@ -210,6 +269,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "无法加载词书。",
+      "refreshFailed": "无法刷新词书。"
+    },
     "title": "共享词书",
     "count_other": "{{formattedCount}} 本词书",
     "entries_other": "{{formattedCount}} 个词条",
@@ -218,6 +281,8 @@
     "empty": "还没有词书，请导入文件来创建一本。",
     "importedFileName": "导入的词书.txt",
     "importSummary": "“{{name}}”导入完成：新增 {{importedCount}} 个词条；跳过 {{duplicateCount}} 个重复项和 {{skippedCount}} 行无效数据。",
+    "importedNotice_other": "已导入 {{formattedCount}} 个词条",
+    "importWithSkippedNotice": "新增 {{importedCount}} 条，跳过 {{skippedCount}} 条",
     "deleteTitle": "删除《{{name}}》？",
     "deleteNamed": "删除 {{name}}",
     "label": "词书“{{name}}”",
@@ -231,7 +296,8 @@
     "updateErrorTitle": "未能更新词书",
     "updateErrorMessage": "无法保存此更改，已恢复之前的设置。",
     "deleteErrorTitle": "未能删除词书",
-    "deleteErrorMessage": "无法删除此词书，它仍然可用。"
+    "deleteErrorMessage": "无法删除此词书，它仍然可用。",
+    "deleteErrorNotice": "无法删除，请稍后再试"
   },
   "dictionaries": {
     "title": "词典",
@@ -254,6 +320,7 @@
     "customToggle": "使用自定义服务器",
     "address": "服务器地址",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "示例：https://your-domain.com，末尾不要添加 /api。",
     "addressHelp": "请输入服务器源地址，例如 https://your-domain.com；末尾不要添加 /api。",
     "customEnabled": "已启用自定义服务器",
     "default": "默认服务器"
@@ -263,6 +330,15 @@
     "speed": "默认播客速度",
     "speedSummary": "{{speed}} 倍速播放",
     "shakeToClip": "摇一摇触发 Clip",
+    "shakeCalibration": {
+      "title": "摇动强度",
+      "hint": "摇一摇手机，测试触发播客 Clip 的手势。",
+      "unavailable": "暂时无法通过摇动手机打开 Clip，请使用 Clip 按钮。",
+      "detected": "已检测到摇动。",
+      "gentle": "轻摇",
+      "default": "默认",
+      "firm": "用力摇"
+    },
     "proxyAudio": "通过服务器播放播客音频",
     "cache": {
       "title": "播放缓存",
@@ -550,8 +626,8 @@
     "sectionTitle": "语言",
     "uiTitle": "界面语言",
     "uiDescription": "选择菜单、控件和提示信息所使用的语言。",
-    "explanationTitle": "辅助讲解语言",
-    "explanationDescription": "详细解释使用的语言。",
+    "explanationTitle": "解释语言",
+    "explanationDescription": "用于详细 AI 解释，不改变界面语言。",
     "options": {
       "system": "跟随系统",
       "enUS": "English (United States)",

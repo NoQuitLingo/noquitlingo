@@ -499,8 +499,8 @@ describe("Activity domain capabilities", () => {
       sentenceIndex: 2,
       totalSentences: 10,
       response: "got_it",
-      helpStage: 2,
-      advances: true,
+      initialResponse: "unclear",
+      helpMode: "deep",
     } satisfies SentenceStudyObservation;
 
     const event = buildSentenceStudyObservationAnalyticsEvent(
@@ -516,8 +516,8 @@ describe("Activity domain capabilities", () => {
         sentence_index: 2,
         total_sentences: 10,
         response: "got_it",
-        help_stage: 2,
-        advances: true,
+        initial_response: "unclear",
+        help_mode: "deep",
       },
     });
     expect(JSON.stringify(event)).not.toContain("Private article title");

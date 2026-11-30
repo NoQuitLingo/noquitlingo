@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
 import { expect, type Page, type Route } from "@playwright/test";
-import { fulfillJson, readJsonBody, type ApiRouteHandler } from "./apiMock";
+import {
+  fulfillClientPolicyRoute,
+  fulfillJson,
+  readJsonBody,
+  type ApiRouteHandler,
+} from "./apiMock";
 
 export const interactionIdleGetPaths = [
+  "/api/client-policy",
   "/api/podcast-review/local/prepare/new",
   "/api/podcast-review/local/prepare/due",
   "/api/podcast/playlists",
@@ -351,12 +357,26 @@ export function learningProtocol(subjects: SubjectFixture[]) {
         data.highlights.unclear_sentences.filter(
           (row) => row.sentence_index !== index,
         );
-      if (value.initial_response === "unclear")
+      if (value.initial_response === "unclear") {
+        const observations = (value.interaction_events ?? []) as Array<{
+          action?: string;
+          stage?: number;
+        }>;
         data.highlights.unclear_sentences.push({
           sentence_index: index,
           unclear_choice: value.unclear_choice,
-          max_simplify_stage: value.max_simplify_stage,
+          max_simplify_stage: Math.max(
+            0,
+            ...observations.flatMap(({ action, stage }) =>
+              action === "simplify_stage" &&
+              typeof stage === "number" &&
+              Number.isInteger(stage)
+                ? [stage]
+                : [],
+            ),
+          ),
         });
+      }
       result = {
         progress: data.progress,
         studied_indexes: data.studied_indexes,
@@ -388,9 +408,10 @@ export function learningProtocol(subjects: SubjectFixture[]) {
   return { handler, events, receipts };
 }
 
-/** Empty unrelated preparation is explicitly enumerated, never fallback 200. */
+/** Unrelated reads are explicitly enumerated, never fallback 200. */
 export async function fulfillIdleInteractionRoute(route: Route, url: URL) {
   if (route.request().method() !== "GET") return false;
+  if (await fulfillClientPolicyRoute(route, url)) return true;
   if (
     [
       "/api/podcast-review/local/prepare/new",

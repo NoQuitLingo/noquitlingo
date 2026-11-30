@@ -33,6 +33,7 @@ async def send_pinned_podcast_request(
     proxy_url: str | None = None,
     trusted_dns_cidrs: Sequence[PodcastDnsNetwork] = (),
     request_extensions: dict[str, object] | None = None,
+    max_targets: int | None = None,
 ) -> PinnedPodcastResponse:
     """Send one request to a DNS-pinned target and leave its body open.
 
@@ -55,7 +56,7 @@ async def send_pinned_podcast_request(
     request_headers["Connection"] = "close"
 
     last_transport_error: httpx.TransportError | None = None
-    for target in resolved.targets:
+    for target in resolved.targets[:max_targets]:
         request_headers["Host"] = target.host_header
         request = client.build_request(
             method, target.connect_url, headers=request_headers

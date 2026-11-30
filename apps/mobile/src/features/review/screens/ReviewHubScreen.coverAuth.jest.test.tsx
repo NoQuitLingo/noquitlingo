@@ -43,6 +43,7 @@ import {
 
 const mockHub = {
   request: jest.fn(),
+  push: jest.fn(),
   focused: true,
   host: "https://account-a.example",
 };
@@ -66,7 +67,7 @@ jest.mock("expo-router", () => {
         if (mockHub.focused) return callback();
       }, [callback, mockHub.focused]),
     useLocalSearchParams: () => ({ tab: "reading" }),
-    useRouter: () => ({ push: jest.fn() }),
+    useRouter: () => ({ push: mockHub.push }),
   };
 });
 jest.mock("../../../utils/analyticsTracker", () => ({
@@ -74,6 +75,7 @@ jest.mock("../../../utils/analyticsTracker", () => ({
 }));
 jest.mock("../ReviewPodcastUploadStatus", () => ({
   ReviewPodcastUploadStatus: () => null,
+  usePodcastClipUploadStatus: () => null,
 }));
 // CachedCoverImage's byte authorization has dedicated isolation tests. This
 // integration verifies the workspace supplies the current deployment URL.
@@ -91,6 +93,7 @@ jest.mock("lucide-react-native", () => {
     List: Icon,
     ChevronDown: Icon,
     ChevronRight: Icon,
+    RefreshCw: Icon,
     X: Icon,
   };
 });
@@ -114,8 +117,13 @@ const list = (category = "reading") =>
   within(screen.getByTestId(`review-tab-page-${category}`)).UNSAFE_getByType(
     FlatList,
   );
+let clockAdvance = 0;
 beforeEach(async () => {
+  clockAdvance = 0;
+  const now = Date.now;
+  jest.spyOn(Date, "now").mockImplementation(() => now() + clockAdvance);
   mockHub.focused = true;
+  mockHub.push.mockClear();
   mockHub.host = "https://account-a.example";
   mockHub.request
     .mockReset()
@@ -137,6 +145,79 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
+function swipe(
+  translationX: number,
+  state: typeof State.END | typeof State.CANCELLED = State.END,
+) {
+  act(() => {
+    fireGestureHandler<PanGesture>(getByGestureTestId("review-page-swipe"), [
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationX: 0 },
+      { state: State.ACTIVE, translationX },
+      { state, translationX, velocityX: 0 },
+    ]);
+  });
+}
+
+it("keeps the empty Reading message visible on swipe-back during refresh", async () => {
+  const books = reviewWorkspaceResource(
+    undefined,
+    "books",
+    { category: "reading" },
+    6,
+  );
+  const message = "Look up a word while reading to add it to your review list.";
+  const release = Promise.withResolvers<void>();
+  const refreshStarted = jest.fn();
+  let returningNewBooks = false;
+  mockHub.request.mockImplementation(async (path: string) => {
+    const url = new URL(path, mockHub.host);
+    if (
+      !url.pathname.endsWith("/books") ||
+      url.searchParams.get("category") !== "reading"
+    ) {
+      return reviewWorkspaceReply(path);
+    }
+    if (returningNewBooks) {
+      refreshStarted();
+      await release.promise;
+      return reviewWorkspaceReply(path);
+    }
+    return Response.json({
+      ...reviewWorkspaceFixture(path),
+      items: [],
+      total_count: 0,
+      entry_count: 0,
+      eligible_task_count: 0,
+      version: "fixture:empty-reading",
+    });
+  });
+
+  await render(tree());
+  fireEvent(screen.getByTestId("review-tab-viewport"), "layout", {
+    nativeEvent: { layout: { width: 360 } },
+  });
+  await screen.findByText(message);
+  await waitFor(() =>
+    expect(local.runtime.refreshState(books.id)).toBe("idle"),
+  );
+  swipe(-180);
+  await screen.findByRole("button", { name: "Book podcast" });
+  // Let the saved Reading result become stale while Podcasts is visible.
+  clockAdvance = 31_000;
+  returningNewBooks = true;
+  try {
+    swipe(180);
+    expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
+    await waitFor(() => expect(refreshStarted).toHaveBeenCalled());
+    expect(screen.getByText(message)).toBeTruthy();
+  } finally {
+    await act(async () => release.resolve());
+  }
+  await screen.findByRole("button", { name: "Book one" });
+  expect(screen.queryByText(message)).toBeNull();
+});
+
 it("settles swipes on the matching Review category and resets a departed list", async () => {
   render(tree());
   fireEvent(screen.getByTestId("review-tab-viewport"), "layout", {
@@ -144,20 +225,6 @@ it("settles swipes on the matching Review category and resets a departed list", 
   });
   fireEvent.press(await screen.findByRole("button", { name: "Book one" }));
   await screen.findByText("Chapter one");
-  const swipe = (
-    translationX: number,
-    state: typeof State.END | typeof State.CANCELLED = State.END,
-  ) => {
-    act(() => {
-      fireGestureHandler<PanGesture>(getByGestureTestId("review-page-swipe"), [
-        { state: State.BEGAN },
-        { state: State.ACTIVE, translationX: 0 },
-        { state: State.ACTIVE, translationX },
-        { state, translationX, velocityX: 0 },
-      ]);
-    });
-  };
-
   swipe(-36);
   expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
   expect(screen.getByText("Chapter one")).toBeTruthy();
@@ -172,6 +239,19 @@ it("settles swipes on the matching Review category and resets a departed list", 
   swipe(180);
   expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
   await screen.findByRole("button", { name: "Book one", expanded: false });
+});
+
+it("starts the eligible podcast selection from a collapsed catalogue with saved, not due, counts", async () => {
+  await render(tree());
+  await fireEvent.press(screen.getByRole("tab", { name: "Podcasts" }));
+  await screen.findByText("2 saved");
+  expect(screen.queryByText("curious")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Start review" }));
+  await waitFor(() => expect(mockHub.push).toHaveBeenCalledTimes(1));
+  const destination = String(mockHub.push.mock.calls[0][0]);
+  expect(destination).toContain("episode=81");
+  expect(destination).toContain("clip=12");
+  expect(destination).toContain("review_scope=selection");
 });
 
 it.each(["button", "automatic"])(
@@ -304,7 +384,7 @@ it("keeps long titles and large item counts compact with full accessible details
   });
 });
 
-it("retains the chapter and cover through blur, background refresh failure and retry", async () => {
+it("retains the chapter and cover through blur and a quiet background refresh failure", async () => {
   const view = render(tree());
   fireEvent.press(await screen.findByRole("button", { name: "Book one" }));
   await screen.findByText("Chapter one");
@@ -329,16 +409,10 @@ it("retains the chapter and cover through blur, background refresh failure and r
       )
       .catch(() => undefined);
   });
-  await screen.findByText("Try again");
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(images()[0]).toBe(cover);
   expect(screen.getByText("Chapter one")).toBeTruthy();
   expect(screen.queryByText("private network error")).toBeNull();
-  mockHub.request.mockImplementation(async (path: string) =>
-    reviewWorkspaceReply(path),
-  );
-  fireEvent.press(screen.getByText("Try again"));
-  await waitFor(() => expect(screen.queryByText("Try again")).toBeNull());
-  expect(images()[0]).toBe(cover);
 });
 
 it("totals matching chapter items on the cover and keeps chapter disclosure counts", async () => {

@@ -29,11 +29,14 @@ private struct DictionaryReference {
 }
 final class DictionaryReadEngine {
   private weak var backing: DictionaryReadBacking?
+  private let includeDisabledSources: Bool
   private let lock = NSRecursiveLock()
   private var generation = 0
   private var references: [String: DictionaryReference] = [:]
   private var referenceOrder: [String] = []
-  init(backing: DictionaryReadBacking) { self.backing = backing }
+  init(backing: DictionaryReadBacking, includeDisabledSources: Bool = false) {
+    self.backing = backing; self.includeDisabledSources = includeDisabledSources
+  }
   private func requireBacking() throws -> DictionaryReadBacking {
     guard let backing = backing else { throw DictionaryFailure("cancelled") }; return backing
   }
@@ -59,7 +62,7 @@ final class DictionaryReadEngine {
   func read(_ r: DictionaryJSON, work: DictionaryWork) throws -> DictionaryJSON {
     let backing = try requireBacking(), ticket = locked { generation }
     let s = try backing.source(dictionaryString(r, "installationId"))
-    guard s.enabled, s.status == "ready" else { throw DictionaryFailure(s.code ?? "unsupported") }
+    guard (s.enabled || includeDisabledSources), s.status == "ready" else { throw DictionaryFailure(s.code ?? "unsupported") }
     let op = try dictionaryString(r, "operation")
     var command: DictionaryJSON = ["operation": op]
     if let index = backing.indexURL(s) { command["index"] = index.path }

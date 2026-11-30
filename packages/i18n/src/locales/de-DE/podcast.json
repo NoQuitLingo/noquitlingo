@@ -8,6 +8,7 @@
   "subtitle": "Audio-Lernen",
   "tabs": {
     "library": "Bibliothek",
+    "listen": "Hören",
     "search": "Suchen",
     "downloads": "Downloads",
     "favorites": "Favoriten",
@@ -87,9 +88,14 @@
     "loading": "Podcast-Abonnements werden geladen",
     "unavailableTitle": "Podcast-Bibliothek nicht verfügbar",
     "unavailableMessage": "Ihre Podcast-Abonnements konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-    "emptyTitle": "Noch keine Podcasts",
-    "emptyMessage": "Suchen Sie nach Ihren Lieblingspodcasts oder importieren Sie vorhandene Abonnements.",
-    "emptyWebMessage": "Suchen Sie nach Ihren Lieblingspodcasts oder importieren Sie eine vorhandene OPML-Abonnementdatei."
+    "emptyTitle": "Noch keine Abos",
+    "emptyMessage": "Podcasts, denen du folgst, werden hier angezeigt.",
+    "emptyWebMessage": "Du kannst eine OPML-Datei verwenden, die du aus einer anderen Podcast-App exportiert hast.",
+    "mobile": {
+      "loadFailed": "Deine Podcast-Abos konnten nicht geladen werden.",
+      "reload": "Podcast-Abos neu laden",
+      "refreshFailed": "Abos nicht aktualisiert"
+    }
   },
   "discovery": {
     "searchPlaceholder": "Podcasts suchen oder Feed-Link einfügen…",
@@ -126,9 +132,20 @@
     "noResults": "Keine Podcasts gefunden",
     "noResultsFor": "Keine Podcasts für „{{query}}“ gefunden.",
     "emptyTitle": "Keine Suchergebnisse",
-    "emptyMessage": "Versuchen Sie einen anderen Titel, Moderator oder ein anderes Thema."
+    "emptyMessage": "Versuchen Sie einen anderen Titel, Moderator oder ein anderes Thema.",
+    "mobile": {
+      "trendingFailed": "Beliebte Podcasts konnten nicht geladen werden.",
+      "reloadTrending": "Beliebte Podcasts neu laden",
+      "searchFailed": "Die Podcast-Suchergebnisse konnten nicht geladen werden.",
+      "reloadSearch": "Podcast-Suchergebnisse neu laden",
+      "rateLimited": "Die Podcast-Suche ist vorübergehend ausgelastet."
+    }
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "Die aktuelle Podcast-Liste konnte nicht geladen werden.",
+      "reload": "Aktuelle Podcast-Liste neu laden"
+    },
     "title": "Aktuelle Podcast-Liste",
     "close": "Aktuelle Podcast-Liste schließen",
     "loading": "Aktuelle Podcast-Liste wird geladen…",
@@ -176,7 +193,11 @@
     "favoritedOn": "Am {{date}} favorisiert",
     "publishedOn": "Am {{date}} veröffentlicht",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "Dieser Favorit konnte nicht entfernt werden. Er befindet sich weiterhin in Ihren Favoriten."
+    "removeFailed": "Dieser Favorit konnte nicht entfernt werden. Er befindet sich weiterhin in Ihren Favoriten.",
+    "mobile": {
+      "loadFailed": "Deine Lieblingsepisoden konnten nicht geladen werden.",
+      "reload": "Lieblingsepisoden neu laden"
+    }
   },
   "playlists": {
     "activityTitle": "Podcast-Playlists",
@@ -187,10 +208,8 @@
     "addTitle": "Zur Playlist hinzufügen",
     "firstTitle": "Erste Playlist erstellen",
     "addDescription": "Wählen Sie eine Playlist aus oder erstellen Sie für diese Folge eine neue.",
-    "firstDescription": "Benennen Sie jetzt eine Playlist. Diese Folge wird automatisch hinzugefügt.",
+    "firstDescription": "Diese Folge wird automatisch hinzugefügt.",
     "closeChooser": "Playlist-Auswahl schließen",
-    "startWithEpisode": "Mit dieser Folge beginnen",
-    "startWithEpisodeDescription": "Erstellen Sie hier eine Playlist, ohne den Player zu verlassen.",
     "newPlaylist": "Neue Playlist",
     "createNew": "Neue Playlist erstellen",
     "existing": "Vorhandene Playlists",
@@ -219,6 +238,8 @@
     "notCreatedTitle": "Playlist nicht erstellt",
     "notCreatedMessage": "Die Playlist wurde nicht erstellt. Versuchen Sie es erneut.",
     "createAndAddFailedMessage": "Diese Playlist konnte nicht erstellt werden. Versuchen Sie einen anderen Namen.",
+    "addAfterCreateFailedNotice": "Folge nicht hinzugefügt. Versuche es später erneut.",
+    "addAfterCreateUnknownNotice": "Schau nach, ob die Folge in der Playlist ist.",
     "notDeletedTitle": "Playlist nicht gelöscht",
     "notDeletedMessage": "Die Playlist wurde nicht gelöscht. Versuchen Sie es erneut.",
     "created": "Playlist erstellt",
@@ -269,7 +290,17 @@
       "moveDown": "Nach unten",
       "dragHint": "Zum Neuanordnen ziehen",
       "reorder": "{{title}} neu anordnen",
-      "removeEpisode": "{{title}} entfernen"
+      "removeEpisode": "{{title}} entfernen",
+      "mobile": {
+        "loadFailed": "Diese Playlist konnte nicht geladen werden.",
+        "reload": "Playlist neu laden",
+        "episodesFailed": "Die Episoden dieser Playlist konnten nicht geladen werden.",
+        "reloadEpisodes": "Playlist-Episoden neu laden"
+      }
+    },
+    "mobile": {
+      "loadFailed": "Deine Playlists konnten nicht geladen werden.",
+      "reload": "Playlists neu laden"
     }
   },
   "subscription": {
@@ -316,7 +347,7 @@
     "interruptedTitle": "Import unterbrochen",
     "interruptedMessage": "Der Import konnte nicht abgeschlossen werden. Aktualisieren Sie Ihre Bibliothek, bevor Sie es erneut versuchen.",
     "refreshTitle": "Abonnements importiert",
-    "refreshMessage": "Aktualisieren Sie die Podcast-Bibliothek, um alle Änderungen zu sehen.",
+    "refreshMessage": "Aktualisiere die Abo-Liste, um die importierten Abos zu sehen.",
     "dialogTitle": "Podcast-Abonnements importieren",
     "fileFilter": "OPML-/XML-Dateien",
     "chooseFile": "Podcast-Abonnementdatei auswählen",
@@ -380,6 +411,7 @@
   "player": {
     "episodeUnavailableTitle": "Folge nicht verfügbar",
     "episodeUnavailableMessage": "Diese Folge konnte nicht geladen werden. Deine gespeicherte Wiedergabeposition ist unverändert. Prüfe deine Verbindung und versuche es erneut.",
+    "episodeUnavailableNotice": "Folge konnte nicht geladen werden",
     "episode": "Podcast-Folge",
     "episodeTitleA11y": "Titel der Podcast-Folge",
     "activityTitle": "Podcast-Player",
@@ -412,8 +444,7 @@
     "expandMiniPlayer": "Miniplayer erweitern: {{title}}",
     "closeMiniPlayer": "Podcast-Mini-Player schließen",
     "seek": "Podcast durchsuchen",
-    "nextUnavailableTitle": "Nächste Folge nicht verfügbar",
-    "nextUnavailableMessage": "Wählen Sie eine Folge aus der aktuellen Liste aus oder versuchen Sie es erneut.",
+    "nextUnavailableNotice": "Nächste Folge nicht verfügbar",
     "playlist": "Playlist",
     "addToPlaylist": "Podcast-Folge zu Playlist hinzufügen",
     "skipBack": "{{time}} zurück",
@@ -438,6 +469,8 @@
       "downloaded": "Heruntergeladen",
       "savingA11y": "Download der Podcast-Folge läuft",
       "saving": "Wird gespeichert",
+      "queued": "Download ausstehend",
+      "downloading": "Wird heruntergeladen",
       "addA11y": "Podcast-Folge herunterladen",
       "add": "Herunterladen",
       "deleteTitle": "Download löschen?",
@@ -446,6 +479,7 @@
       "missingDetailsMessage": "Folgendetails fehlen. Aktualisieren Sie Downloads und versuchen Sie es erneut.",
       "failedTitle": "Download fehlgeschlagen",
       "failedMessage": "Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "failedNotice": "Download fehlgeschlagen. Versuche es später erneut.",
       "notRemovedTitle": "Download nicht entfernt",
       "notRemovedMessage": "Die heruntergeladene Folge befindet sich noch auf diesem Gerät. Versuchen Sie es erneut."
     },
@@ -471,7 +505,7 @@
       },
       "listening": "Sprache wird erfasst…",
       "turnOff": "Live-Untertitel ausschalten",
-      "adjustOffset": "Versatz der Live-Untertitel anpassen",
+      "adjustOffset": "Zeitpunkt der Live-Untertitel anpassen",
       "requiresSourceMessage": "Live-Untertitel erfordern eine abspielbare Audioquelle.",
       "unavailableMessage": "Live-Untertitel sind auf diesem Gerät nicht verfügbar.",
       "stoppedTitle": "Live-Untertitel beendet",
@@ -547,6 +581,8 @@
   "transcription": {
     "inProgressTitle": "Transkription läuft",
     "inProgressMessage": "Warten Sie, bis die Transkription abgeschlossen ist.",
+    "startedNotice": "Transkription gestartet. Bitte warten.",
+    "processingNotice": "Transkription läuft. Bitte warten.",
     "preparingAccountTitle": "Konto wird vorbereitet",
     "preparingAccountMessage": "Podcast-Downloads werden noch geladen.",
     "downloadInProgressTitle": "Download läuft",
@@ -555,7 +591,6 @@
     "downloadingMessage": "Die heruntergeladene Datei hält die Zeitangaben des Transkripts mit der Wiedergabe synchron.",
     "retryQueuedTitle": "Neuer Versuch vorgemerkt",
     "queuedTitle": "Transkription vorgemerkt",
-    "queuedMessage": "Das intensive Hören wird geöffnet, sobald das Transkript bereit ist.",
     "action": {
       "label": "Transkript",
       "open": "Intensives Hören öffnen",
@@ -599,6 +634,8 @@
     "showLess": "Weniger anzeigen",
     "showMore": "Mehr anzeigen",
     "episodesTitle": "Folgen",
+    "episodeImportPending": "Folgen werden geladen …",
+    "episodeImportFailed": "Folgen konnten nicht geladen werden",
     "episodePosition": "Folgen ({{visible}}/{{total}})",
     "feedLimit": "Feed-Limit",
     "archiveLimit": "Limit des Feed-Archivs",
@@ -681,6 +718,34 @@
     "openFailedMessage": "Dieser Podcast-Feed konnte nicht gelesen werden. Prüfen Sie den Link und versuchen Sie es erneut."
   },
   "review": {
+    "activity": {
+      "title": "Clips wiederholen",
+      "savedCount": "Gespeichert: {{number}}",
+      "start": "Wiederholung starten",
+      "continue": "Wiederholung fortsetzen",
+      "retryReview": "Wiederholung erneut laden",
+      "episodeDone": "Folge wiederholt.",
+      "sourceTime": "{{show}} · {{time}} in der Folge",
+      "accepted": "Antwort für Clip {{number}} gespeichert.",
+      "verifyAnswer": "Die Antwort konnte nicht bestätigt werden. Lade den Clip neu, bevor du erneut antwortest."
+    },
+    "mobile": {
+      "clipGone": "Dieser Clip ist nicht mehr verfügbar. Wähle in der Wiederholung einen anderen.",
+      "openFailed": "Der Clip konnte nicht geöffnet werden. Versuche es in der Wiederholung noch einmal.",
+      "entriesUnavailable": "Die Clips dieser Folge konnten nicht geladen werden.",
+      "continuationUnavailable": "Der nächste Clip zur Wiederholung konnte nicht geladen werden.",
+      "queueUnavailable": "Diese Clip-Wiederholung konnte nicht aktualisiert werden.",
+      "reloadEntries": "Clips dieser Folge neu laden",
+      "reloadQueue": "Clip-Wiederholung neu laden",
+      "audioUnavailable": "Der Ton dieses Clips konnte nicht abgespielt werden.",
+      "transcriptUnavailable": "Das Transkript konnte nicht geladen werden.",
+      "retryTranscript": "Transkript neu laden",
+      "setUpLoop": "A–B-Schleife einrichten",
+      "closeLoop": "A–B-Schleife schließen",
+      "loopMoveBack": "Lass vor dem Ende mindestens {{time}} frei.",
+      "loopMoveForward": "Setze B mindestens {{time}} nach A.",
+      "reloadAudio": "Clip-Audio neu laden"
+    },
     "title": "Podcast-Wiederholung",
     "loading": "Podcast-Wiederholung wird geladen",
     "loadingClips": "Clips werden geladen…",

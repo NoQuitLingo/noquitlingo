@@ -193,6 +193,8 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     work: (check: () => void) => Promise<unknown>,
     failure: string,
     preserveLocalAccess = false,
+    requiredSubject?: string,
+    beforePublish?: (verifiedScope: string) => void,
   ) {
     // Retire older verification/restore work, not the displayed local owner.
     cancelSessionWork();
@@ -221,6 +223,9 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         await restoreRetained(generation, admission.scope);
         throw new AuthSessionExpiredError();
       }
+      if (requiredSubject && admission.user?.id !== requiredSubject)
+        throw new AuthSessionExpiredError();
+      if (admission.user && admission.scope) beforePublish?.(admission.scope);
       publishVerified(admission);
     } catch (error) {
       if (current(epoch, scope)) {
@@ -254,6 +259,23 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
     login: (email, password) =>
       authenticate(() => authService.login(email, password), "Login failed"),
+    loginWithProvider: async (session, expectedScope, beforePublish) => {
+      const subject = String(session.user_id);
+      if (
+        expectedScope &&
+        (get().sessionScope !== expectedScope ||
+          authService.getSessionScope() !== expectedScope ||
+          get().user?.id !== subject)
+      )
+        throw new AuthRuntimeChangedError();
+      await authenticate(
+        () => authService.loginWithProvider(session),
+        "Login failed",
+        Boolean(expectedScope),
+        subject,
+        beforePublish,
+      );
+    },
     reauthenticate: async (password, expectedScope) => {
       const { user, sessionScope } = get();
       if (
@@ -270,16 +292,11 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         true,
       );
     },
-    register: (email, password, username, turnstileToken) =>
+    register: (payload) =>
       authenticate(async (check) => {
-        await authService.register(
-          email,
-          password,
-          username || null,
-          turnstileToken,
-        );
+        await authService.register(payload);
         check();
-        await authService.login(email, password);
+        await authService.login(payload.email, payload.password);
       }, "Registration failed"),
     logout: async () => {
       // Do not let slow remote logout retain protected UI or clear a new account.

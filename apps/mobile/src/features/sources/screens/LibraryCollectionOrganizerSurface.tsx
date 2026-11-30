@@ -1,11 +1,9 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -26,19 +24,19 @@ import {
 import {
   ChevronDown,
   ChevronUp,
-  Info,
   Send,
   Settings,
   WandSparkles,
   X,
 } from "lucide-react-native";
 
-import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   AI_ICON_SHEEN_WIDTH,
   organizerStyles,
 } from "./LibraryCollectionOrganizer.styles";
+import { LibraryCollectionOrganizerSheet } from "./LibraryCollectionOrganizerSheet";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -102,6 +100,13 @@ export type LibraryCollectionOrganizerSurfaceProps = {
   state: LibraryCollectionOrganizerSurfaceState;
   trigger: LibraryCollectionOrganizerTrigger;
   sourceType?: string;
+  /** A bounded preview can place the trigger and sheet in separate containers. */
+  renderPresentation?: (presentation: OrganizerPresentation) => ReactNode;
+};
+
+type OrganizerPresentation = {
+  trigger: ReactNode;
+  sheet: NativeBottomSheetProps;
 };
 
 type PreviewRow = {
@@ -389,26 +394,9 @@ function PreviewCollectionList({
   );
 }
 
-function PreviewOverview({
-  description,
-  meta,
-  title,
-}: {
-  description: string;
-  meta: string[];
-  title: string;
-}) {
+function PreviewOverview({ meta }: { meta: string[] }) {
   const themedStyles = useThemedStyles(organizerStyles);
-  return (
-    <View
-      style={themedStyles.previewHeader}
-      testID="library-collection-preview-overview"
-    >
-      <Text style={themedStyles.previewHeadline}>{title}</Text>
-      <Text style={themedStyles.previewMeta}>{meta.join("  ·  ")}</Text>
-      <Text style={themedStyles.previewDescription}>{description}</Text>
-    </View>
-  );
+  return <Text style={themedStyles.previewMeta}>{meta.join("  ·  ")}</Text>;
 }
 
 function InitialPreview({
@@ -429,7 +417,6 @@ function InitialPreview({
       itemCount: collection.item_count,
       items: collection.items ?? [],
       key: collection.candidate_key,
-      summary: collection.summary,
       title: collection.title,
     })),
     {
@@ -444,7 +431,6 @@ function InitialPreview({
   return (
     <View>
       <PreviewOverview
-        description={t("sources:organizer.initial.mobileDescription")}
         meta={[
           t("sources:organizer.counts.collection", {
             count: collections.length,
@@ -457,7 +443,6 @@ function InitialPreview({
             formattedCount: formatter.formatNumber(unclassifiedItems.length),
           }),
         ]}
-        title={t("sources:organizer.initial.title")}
       />
       <PreviewCollectionList fallbackItemIds={fallbackItemIds} rows={rows} />
     </View>
@@ -483,7 +468,6 @@ function PendingPreview({
       itemCount: collection.item_count,
       items: collection.items ?? [],
       key: collection.collection_key,
-      summary: collection.summary,
       title: collection.title,
     })),
     ...proposed.map((collection) => ({
@@ -491,7 +475,6 @@ function PendingPreview({
       itemCount: collection.item_count,
       items: collection.items ?? [],
       key: collection.candidate_key,
-      summary: collection.summary,
       title: collection.title,
     })),
     ...(unclassifiedItems.length > 0
@@ -511,7 +494,6 @@ function PendingPreview({
   return (
     <View>
       <PreviewOverview
-        description={t("sources:organizer.pending.description")}
         meta={[
           t("sources:organizer.counts.newBook", {
             count: preview.pending_item_count,
@@ -528,7 +510,6 @@ function PendingPreview({
             formattedCount: formatter.formatNumber(unclassifiedItems.length),
           }),
         ]}
-        title={t("sources:organizer.pending.title")}
       />
       <PreviewCollectionList fallbackItemIds={fallbackItemIds} rows={rows} />
     </View>
@@ -573,15 +554,14 @@ export function LibraryCollectionOrganizerSurface({
   state,
   trigger,
   sourceType = "reading",
+  renderPresentation,
 }: LibraryCollectionOrganizerSurfaceProps) {
   const { formatter, t } = useI18n();
   const instructionExamples = libraryCollectionOrganizerExamples(sourceType, t);
   const themedStyles = useThemedStyles(organizerStyles);
   const { colors } = useMobileTheme();
   const isOpen = state.phase !== "closed";
-  const isReviewingPreview =
-    state.phase === "initial-preview" || state.phase === "pending-preview";
-  const locksSheetDismissal = isReviewingPreview || state.phase === "applying";
+  const locksSheetDismissal = state.phase === "applying";
   const dialogTitle = isOpen ? state.title : trigger.label;
 
   const footer = (() => {
@@ -652,8 +632,8 @@ export function LibraryCollectionOrganizerSurface({
     }
   })();
 
-  return (
-    <>
+  const presentation = {
+    trigger: (
       <StyledPressable
         accessibilityHint={
           trigger.disabled
@@ -674,22 +654,22 @@ export function LibraryCollectionOrganizerSurface({
       >
         <GlossyWandIcon />
       </StyledPressable>
-
-      <NativeBottomSheet
-        backgroundColor={colors.surface.card}
-        backdropTestID="library-collection-organizer-backdrop"
-        dismissible={!locksSheetDismissal}
-        maxDynamicHeightRatio={0.85}
-        onDismiss={actions.close}
-        showDragIndicator={!locksSheetDismissal}
-        testID="library-collection-organizer-sheet"
-        visible={isOpen}
-      >
-        <SafeAreaView edges={["bottom"]} style={themedStyles.sheetPanel}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={themedStyles.sheetPanel}
-          >
+    ),
+    sheet: {
+      backgroundColor: colors.surface.card,
+      backdropTestID: "library-collection-organizer-backdrop",
+      dismissible: !locksSheetDismissal,
+      maxDynamicHeightRatio: 0.85,
+      onDismiss: actions.close,
+      showDragIndicator: !locksSheetDismissal,
+      testID: "library-collection-organizer-sheet",
+      visible: isOpen,
+      children: (
+        <SafeAreaView
+          edges={renderPresentation ? [] : ["bottom"]}
+          style={themedStyles.sheetPanel}
+        >
+          <View style={themedStyles.sheetPanel}>
             <View style={themedStyles.header}>
               <Text numberOfLines={2} style={themedStyles.headerTitle}>
                 {dialogTitle}
@@ -754,9 +734,6 @@ export function LibraryCollectionOrganizerSurface({
                       onOpenSettings={actions.openSettings}
                     />
                   ) : null}
-                  <Text style={themedStyles.fieldLabel}>
-                    {t("sources:organizer.prompt.label")}
-                  </Text>
                   <View style={themedStyles.inputShell}>
                     <TextInput
                       accessibilityLabel={t("sources:organizer.prompt.label")}
@@ -774,11 +751,7 @@ export function LibraryCollectionOrganizerSurface({
                       value={state.instruction}
                     />
                     <View style={themedStyles.inputActionRow}>
-                      <Text
-                        numberOfLines={1}
-                        style={[themedStyles.fieldHint, themedStyles.inputHint]}
-                      >
-                        {t("sources:organizer.prompt.hint")} ·{" "}
+                      <Text numberOfLines={1} style={themedStyles.inputCount}>
                         {formatter.formatNumber(state.instruction.length)}/
                         {formatter.formatNumber(INSTRUCTION_MAX_LENGTH)}
                       </Text>
@@ -847,13 +820,6 @@ export function LibraryCollectionOrganizerSurface({
                       );
                     })}
                   </View>
-
-                  <View style={themedStyles.privacy}>
-                    <Info color={colors.text.muted} size={17} />
-                    <Text style={themedStyles.privacyText}>
-                      {t("sources:organizer.prompt.privacy")}
-                    </Text>
-                  </View>
                 </View>
               ) : null}
             </ScrollView>
@@ -866,9 +832,17 @@ export function LibraryCollectionOrganizerSurface({
                 {footer}
               </View>
             ) : null}
-          </KeyboardAvoidingView>
+          </View>
         </SafeAreaView>
-      </NativeBottomSheet>
+      ),
+    },
+  } satisfies OrganizerPresentation;
+
+  if (renderPresentation) return renderPresentation(presentation);
+  return (
+    <>
+      {presentation.trigger}
+      <LibraryCollectionOrganizerSheet {...presentation.sheet} />
     </>
   );
 }

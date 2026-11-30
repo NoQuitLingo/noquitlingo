@@ -14,27 +14,44 @@ def test_build_context_excludes_operator_environment_files() -> None:
     )
 
 
-def test_web_image_copies_workspace_dependencies_before_frozen_install() -> None:
+def test_web_image_installs_pruned_dependencies_before_copying_source() -> None:
     dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
-    install_layer = dockerfile.split("pnpm install --frozen-lockfile", 1)[0]
-    copied_manifests = set(
-        re.findall(r"^COPY ((?:apps|packages)/\S+/package\.json) ", install_layer, re.M)
+    builder = dockerfile.split(" AS web-builder\n", 1)[1].split("\nFROM ", 1)[0]
+    assert (
+        builder.index("COPY --from=web-pruner /app/out/json/ ./")
+        < builder.index("pnpm install --frozen-lockfile")
+        < builder.index("COPY --parents apps/web ")
     )
-    assert "apps/web/package.json" in copied_manifests
+
+
+def test_web_image_copies_only_required_workspace_source() -> None:
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    source_copy = re.search(r"^COPY --parents (apps/web .+) \./$", dockerfile, re.M)
+    assert source_copy is not None
+
     workspace_manifests = {
-        json.loads(path.read_text(encoding="utf-8"))["name"]: path.as_posix()
+        json.loads(path.read_text(encoding="utf-8"))["name"]: path
         for pattern in ("apps/*/package.json", "packages/*/package.json")
         for path in Path(".").glob(pattern)
     }
-    for manifest_path in copied_manifests:
-        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    required_sources = set()
+    pending = ["@lumoralingo/web"]
+    while pending:
+        manifest_path = workspace_manifests[pending.pop()]
+        source = manifest_path.parent.as_posix()
+        if source in required_sources:
+            continue
+        required_sources.add(source)
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         for section in ("dependencies", "devDependencies", "optionalDependencies"):
-            for name, version in manifest.get(section, {}).items():
-                if version.startswith("workspace:"):
-                    required = workspace_manifests[name]
-                    assert required in copied_manifests, (
-                        f"{manifest_path} requires {required} before frozen install"
-                    )
+            pending.extend(
+                name
+                for name, version in manifest.get(section, {}).items()
+                if version.startswith("workspace:")
+            )
+
+    assert set(source_copy[1].split()) == required_sources
 
 
 def test_web_image_copies_root_typescript_config_before_build() -> None:

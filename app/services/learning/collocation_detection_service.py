@@ -9,6 +9,7 @@ from typing import Any
 
 from app.config import settings
 from app.core.db import AsyncSessionFactory, open_async_session
+from app.services.core.ai_consent import consent_required
 from app.services.core.runtime_metrics import runtime_metrics
 from app.services.learning.sentence_study_service import (
     SentenceStudyService,
@@ -224,6 +225,8 @@ class CollocationDetectionCoordinator:
         self,
         sentence: str,
         session_factory: AsyncSessionFactory,
+        *,
+        cache_only: bool = False,
     ) -> list[dict[str, Any]]:
         cached = self._service.get_collocations_from_memory(sentence)
         if cached is not None:
@@ -233,6 +236,9 @@ class CollocationDetectionCoordinator:
             cached = await self._service.load_collocations_from_db(db, sentence)
         if cached is not None:
             return cached
+
+        if cache_only:
+            raise consent_required()
 
         flight = self._get_or_start_flight(
             sentence,

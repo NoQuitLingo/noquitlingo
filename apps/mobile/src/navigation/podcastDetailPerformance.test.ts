@@ -65,8 +65,9 @@ describe("Podcast detail performance contracts", () => {
     );
     expect(routeSource).toContain("<PodcastListenBody");
     expect(routeSource).toContain("actions={");
-    expect(layoutSource).toContain("contentContainerStyle={s.actionRow}");
-    expect(layoutSource).toContain("{actions}");
+    expect(layoutSource).toMatch(
+      /<ScrollView\b[^>]*\bhorizontal\b[^>]*>\s*\{actions\}\s*<\/ScrollView>/,
+    );
     expect(layoutSource).not.toContain("InteractionManager");
     expect(layoutSource).not.toContain("isSecondaryPlayerUiReady");
     expect(routeSource).toContain("visible={playlistModalOpen}");

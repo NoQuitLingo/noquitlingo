@@ -1,5 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { AuthPanel } from "../../components/layout/AuthPageFrame";
 import { BackIconButton } from "../../components/ui";
 
 export interface RegistrationClosedPanelProps {
@@ -12,22 +13,22 @@ export function RegistrationClosedPanel({
   const { t } = useI18n();
 
   return (
-    <section className="relative w-full overflow-hidden rounded-3xl border border-border bg-surface-card/90 p-6 shadow-2xl backdrop-blur-2xl sm:p-8">
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-surface-card/40 to-transparent" />
-      <header className="relative z-10 text-start">
-        <div className="flex flex-col items-start gap-2 sm:grid sm:grid-cols-[2.5rem_minmax(0,1fr)] sm:items-start sm:gap-4">
+    <AuthPanel>
+      <header className="space-y-4 text-start">
+        <div className="flex items-center gap-3">
           <BackIconButton
             label={t("auth:registrationClosed.back")}
             onClick={onBackToLogin}
+            className="-ms-2 min-h-11 min-w-11"
           />
-          <h1 className="min-w-0 whitespace-nowrap text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
+          <h1 className="min-w-0 break-words text-2xl font-bold leading-tight text-text-primary">
             {t("auth:registrationClosed.title")}
           </h1>
         </div>
-        <p className="mt-4 text-sm font-light leading-relaxed text-text-muted">
+        <p className="text-base leading-relaxed text-text-secondary">
           {t("auth:registrationClosed.message")}
         </p>
       </header>
-    </section>
+    </AuthPanel>
   );
 }

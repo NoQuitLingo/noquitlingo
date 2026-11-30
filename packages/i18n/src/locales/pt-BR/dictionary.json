@@ -95,7 +95,7 @@
     "example": "áudio do exemplo",
     "numbered": "Áudio {{formattedNumber}}",
     "forForm": "áudio de {{form}}",
-    "playbackError": "Não foi possível reproduzir o áudio da pronúncia."
+    "playbackError": "Falha ao reproduzir a pronúncia"
   },
   "sections": {
     "crossReferences": "Referências cruzadas",
@@ -190,6 +190,10 @@
     "emptyHistory": "Ainda não há histórico. Selecione palavras ou colocações durante a leitura e reabra esta guia."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Resposta interrompida.",
+      "answerUnavailable": "Não foi possível carregar a resposta à pergunta adicional."
+    },
     "limitTitle": "Limite de perguntas adicionais atingido",
     "limitMessage": "Esta consulta atingiu o limite de {{maxTurns}} perguntas.",
     "label": "Conversa de acompanhamento",
@@ -240,17 +244,21 @@
   },
   "lookup": {
     "selectionUnavailable": "Esta seleção não está mais disponível. Selecione novamente ou digite o texto.",
+    "selectionUnavailableNotice": "Selecione o texto novamente",
     "title": "Consultar",
     "placeholder": "Palavra, expressão ou frase",
     "dictionary": "Dicionário",
-    "explain": "Explicar",
+    "explain": "Explicar com IA",
     "moreDetail": "Mais detalhes",
     "explainIn": "Explicar em {{language}}",
     "tooLong": "Use no máximo {{limit}} caracteres. Edite a seleção para continuar.",
     "empty": "Digite uma palavra ou expressão para consultar.",
     "localFallback": "A IA requer uma sessão iniciada. Exibindo os resultados do dicionário local.",
+    "signInForExplanationNotice": "Entre para usar as explicações com IA",
     "offlineFallback": "A IA requer conexão. Exibindo os resultados do dicionário local.",
     "explainFailed": "Não foi possível explicar. Os resultados do dicionário continuam disponíveis.",
+    "briefExplainFailed": "Não foi possível gerar uma explicação com IA",
+    "detailExplainFailed": "Não foi possível gerar a explicação detalhada",
     "sourceFailed": "Alguns dicionários não carregaram. Os outros resultados continuam disponíveis.",
     "noLocal": "Nenhum dicionário local disponível. Vincule uma pasta de dicionários nas Configurações.",
     "noMatch": "Nenhuma correspondência para esta expressão.",

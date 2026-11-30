@@ -299,7 +299,12 @@ export const buildSourceSummaryPreviewSources = (
             ? t("content:pdf.title")
             : t("navigation:dashboard.source.untitled"),
         ),
-        subtitle: safeTitle(item.subtitle, collectionLabels[collectionId]),
+        subtitle: safeTitle(
+          item.subtitle,
+          collectionId === "reading" || collectionId === "audiobook"
+            ? ""
+            : collectionLabels[collectionId],
+        ),
         summary:
           problemCopy?.detail || item.summary || collectionLabels[collectionId],
         stat:

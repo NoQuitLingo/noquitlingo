@@ -26,6 +26,10 @@ RESOLVED_MANIFEST=
 RESOLVED_BOOTSTRAP=
 LAST_BACKUP=
 LAST_BACKUP_RESTORABLE=true
+UPDATE_RECOVERY_SOURCE=
+UPDATE_RECOVERY_PREVIOUS=
+UPDATE_RECOVERY_REVISION=
+UPDATE_MIGRATING=false
 
 cleanup_temporary_files() {
   if [[ -n "$STAGE_PARENT" && -d "$STAGE_PARENT" ]]; then
@@ -34,8 +38,18 @@ cleanup_temporary_files() {
 }
 
 finish() {
-  local status=$?
+  local status=$? recovery_status
   trap - EXIT
+  if (( status > 0 && status < 128 )) && \
+     [[ -n "$UPDATE_RECOVERY_SOURCE" && -f "$MAINTENANCE_ROOT/enabled" ]]; then
+    # Capture recovery failure without disabling errexit inside its commands.
+    set +e
+    ( set -e; recover_failed_update "$UPDATE_RECOVERY_SOURCE" "$UPDATE_RECOVERY_PREVIOUS" )
+    recovery_status=$?
+    if (( recovery_status != 0 )); then
+      warn "Automatic update recovery did not restore the source Release (exit $recovery_status)."
+    fi
+  fi
   cleanup_temporary_files
   if (( status != 0 )) && [[ -f "$MAINTENANCE_ROOT/enabled" ]]; then
     echo "LumoraLingo remains in maintenance." >&2
@@ -534,7 +548,7 @@ observed_revision() {
   # Variables expand inside the PostgreSQL container.
   # shellcheck disable=SC2016
   compose_for "$release" exec -T postgres sh -c \
-    'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT version_num FROM alembic_version LIMIT 1"'
+    'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT version_num FROM alembic_version"'
 }
 
 observed_postgres_version() {
@@ -565,7 +579,21 @@ release_for_revision() {
     printf '%s\n' "$previous"
     return
   fi
-  return 1
+  [[ -f "$ROUTING_ROOT/expansion.json" ]] || return 1
+  run_bluegreen --schema-release "$revision"
+}
+
+run_bluegreen() {
+  require_command python3
+  python3 "$RUNTIME_ROOT/scripts/bluegreen.py" --root "$LUMORA_ROOT" --runtime "$RUNTIME_ROOT" "$@"
+}
+
+revision_is_compatible() {
+  local release=$1 expected=$2 actual=$3
+  [[ -n "$actual" ]] || return 1
+  [[ "$actual" != "$expected" ]] || return 0
+  [[ -f "$ROUTING_ROOT/expansion.json" || -f "$ROUTING_ROOT/pending.json" ]] || return 1
+  run_bluegreen --compatible-revision "$release" "$actual"
 }
 
 health_internal() {
@@ -578,7 +606,7 @@ health_internal() {
   local expected_revision actual_revision
   expected_revision=$(bootstrap_value "$release" ALEMBIC_REVISION)
   actual_revision=$(observed_revision "$release")
-  [[ "$actual_revision" == "$expected_revision" ]] || fail \
+  revision_is_compatible "$release" "$expected_revision" "$actual_revision" || fail \
     "Alembic revision mismatch: $actual_revision != $expected_revision"
 
   local app_readiness dictionary_readiness
@@ -647,7 +675,9 @@ complete_health() {
 
 verify_writers_stopped() {
   local release=$1 containers container running
-  containers=$(compose_for "$release" ps --all --quiet app dictionary-service backup-cron content-export content-restore) \
+  shift
+  local -a writer_services=(app dictionary-service backup-cron content-export content-restore "$@")
+  containers=$(compose_for "$release" ps --all --quiet "${writer_services[@]}") \
     || fail "Unable to inspect writer containers."
   for container in $containers; do
     running=$(docker inspect --format '{{.State.Running}}' "$container") \
@@ -1068,6 +1098,40 @@ cmd_install() {
   echo "Installed LumoraLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
 }
 
+recover_failed_update() {
+  local release=$1 previous=$2 selected expected actual version
+  selected=$(current_release) || fail "Unable to determine the selected Release for automatic recovery."
+  [[ "$selected" == "$release" || "$selected" == "$(readlink -f -- "$INSTALLED_RELEASE")" ]] \
+    || fail "The selected Release changed during the update."
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete."
+
+  if [[ "$UPDATE_MIGRATING" == true ]]; then
+    verify_writers_stopped "$release" migrator db-admin
+    verify_database_quiescent "$release"
+  fi
+  expected=$UPDATE_RECOVERY_REVISION
+  actual=$(observed_revision "$release") || fail "Unable to read the Alembic revision for automatic recovery."
+  [[ -n "$expected" && "$actual" == "$expected" ]] || fail \
+    "Automatic recovery requires Alembic revision $expected. Observed ${actual:-none}."
+  verify_release_images_present "$release"
+  version=$(bootstrap_value "$release" RELEASE_VERSION)
+
+  echo "Recovering LumoraLingo $version after failed update." >&2
+  if [[ "$selected" != "$release" ]]; then
+    set_release_link "$CURRENT_LINK" "$release"
+  fi
+  if [[ "$(previous_release || true)" != "$previous" ]]; then
+    if [[ -n "$previous" ]]; then
+      set_release_link "$PREVIOUS_LINK" "$previous"
+    else
+      rm -f -- "$PREVIOUS_LINK"
+    fi
+  fi
+  start_application_services "$release"
+  complete_health "$release"
+  echo "Automatically restored LumoraLingo $version after the failed update." >&2
+}
+
 cmd_update() {
   local manifest='' image_archive='' auto_yes=false keep_maintenance=false defer_start=false
   local blue_green=auto drain_timeout=300 min_available_mb=''
@@ -1132,41 +1196,59 @@ cmd_update() {
   [[ "$active_postgres_major" == "$target_pg_major" ]] || fail \
     "Active PostgreSQL major $active_postgres_major does not match Release major $target_pg_major."
   actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
-  [[ "$actual_revision" == "$source_revision" ]] || fail \
+  revision_is_compatible "$source" "$source_revision" "$actual_revision" || fail \
     "Active Alembic revision $actual_revision does not match current Release $source_revision."
   compose_for "$STAGED_RELEASE" config --quiet
 
   echo "Update: $source_version -> $target_version"
-  echo "Alembic: $source_revision -> $target_revision"
+  echo "Alembic: $actual_revision -> $target_revision"
   echo "PostgreSQL major: $source_pg_major"
-  install_staged_release
-  local target=$INSTALLED_RELEASE
-  confirm_operation "$auto_yes" "Continue with update to $target_version?"
 
-  local capable=false protocol=''
-  if [[ "$keep_maintenance" != true && "$source_revision" == "$target_revision" && \
-        "$(bootstrap_value "$source" GATEWAY_IMAGE_ID)" == "$(bootstrap_value "$target" GATEWAY_IMAGE_ID)" ]]; then
+  local capable=false protocol='' result target
+  if [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" && \
+        "$(bootstrap_value "$source" GATEWAY_IMAGE_ID)" == "$(bootstrap_value "$STAGED_RELEASE" GATEWAY_IMAGE_ID)" ]]; then
     protocol=$(compose_for "$source" exec -T app python -m app.services.core.deployment_control protocol 2>/dev/null || true)
     [[ "$protocol" != 1 ]] || capable=true
   fi
   if [[ "$blue_green" == required || "$capable" == true ]]; then
-    [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" ]] || fail "Blue/green cannot run in maintenance."
-    require_command python3
+    [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" && ! -f "$RECOVERY_INCOMPLETE" ]] || \
+      fail "Blue/green requires open ingress and a complete recovery state."
+    install_staged_release
+    target=$INSTALLED_RELEASE
     [[ -n "$min_available_mb" ]] || min_available_mb=$(env_value "$USER_ENV" BLUE_GREEN_MIN_AVAILABLE_MB || echo 1024)
-    python3 "$RUNTIME_ROOT/scripts/bluegreen.py" --root "$LUMORA_ROOT" --runtime "$RUNTIME_ROOT" \
-      --source "$source" --target "$target" --timeout "$drain_timeout" \
-      --min-available-mb "$min_available_mb"
-    health_internal "$target"
-    health_ingress "$target"
-    cleanup_releases
-    echo "Updated LumoraLingo to $target_version with backend blue/green."
-    return
+    if run_bluegreen --source "$source" --target "$target" --timeout "$drain_timeout" \
+        --min-available-mb "$min_available_mb"; then
+      health_internal "$target"
+      health_ingress "$target"
+      cleanup_releases
+      echo "Updated LumoraLingo to $target_version with backend blue/green."
+      return
+    else
+      result=$?
+      # Only a missing marker allows an automatic update to offer maintenance.
+      [[ "$blue_green" != required && "$result" == 5 ]] || return "$result"
+    fi
   fi
 
-  # Protocol adoption, Gateway/Web replacement and migrations use maintenance.
-  # Backend-only normal deployments returned through the blue/green path above.
+  if [[ "$auto_yes" != true && ! -t 0 ]]; then
+    echo "Maintenance update requires confirmation before interrupting traffic." >&2
+    return 4
+  fi
+  confirm_operation "$auto_yes" "Update to $target_version in maintenance mode and interrupt traffic?"
+  [[ -n "$INSTALLED_RELEASE" ]] || install_staged_release
+  target=$INSTALLED_RELEASE
+  if [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" ]]; then
+    UPDATE_RECOVERY_PREVIOUS=$(previous_release || true)
+    UPDATE_RECOVERY_REVISION=$actual_revision
+    UPDATE_RECOVERY_SOURCE=$source
+  fi
+  local backup_identity
+  if [[ "$actual_revision" != "$target_revision" ]]; then
+    backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
+      "No Release descriptor matches active Alembic revision $actual_revision."
+  fi
   enable_maintenance
-  if [[ "$source_revision" == "$target_revision" ]]; then
+  if [[ "$actual_revision" == "$target_revision" ]]; then
     if [[ "$defer_start" == true ]]; then
       stop_writers "$source"
     fi
@@ -1174,11 +1256,14 @@ cmd_update() {
   else
     echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
     stop_writers "$source"
-    create_backup "$source" "pre-update-$target_version" "$source" "$target"
+    create_backup "$source" "pre-update-$target_version" "$backup_identity" "$target"
     echo "Safety backup: $LAST_BACKUP"
     select_target_release "$target"
+    UPDATE_MIGRATING=true
     run_migrations "$target" upgrade "$target_revision" \
       || fail "Alembic upgrade failed. Safety backup: $LAST_BACKUP"
+    UPDATE_RECOVERY_SOURCE=
+    rm -f -- "$ROUTING_ROOT/expansion.json"
   fi
   if [[ "$defer_start" == true ]]; then
     echo "Staged LumoraLingo $target_version; application startup is deferred."
@@ -1193,6 +1278,7 @@ cmd_update() {
   else
     complete_health "$target"
   fi
+  UPDATE_RECOVERY_SOURCE=
   cleanup_releases
   if [[ "$keep_maintenance" == true ]]; then
     echo "Updated LumoraLingo to $target_version; maintenance remains enabled."
@@ -1209,8 +1295,7 @@ cmd_drain() {
     [[ $# -eq 2 && "$1" == --timeout && "$2" =~ ^[1-9][0-9]*$ ]] || fail "Usage: lumora drain [--timeout SECONDS]"
     timeout=$2
   fi
-  require_command python3
-  python3 "$RUNTIME_ROOT/scripts/bluegreen.py" --root "$LUMORA_ROOT" --runtime "$RUNTIME_ROOT" --timeout "$timeout"
+  run_bluegreen --timeout "$timeout"
 }
 
 cmd_resume() {
@@ -1243,7 +1328,7 @@ cmd_rollback() {
   if [[ "$dry_run" != true ]]; then
     ensure_runtime_postgres_identity
   fi
-  local source target source_version target_version source_revision target_revision
+  local source target source_version target_version target_revision
   source=$(current_release) || fail "No current Release is selected."
   target=$(previous_release) || fail "No previous Release is available."
   validate_release_path "$source"
@@ -1254,9 +1339,8 @@ cmd_rollback() {
   compose_for "$target" config --quiet
   source_version=$(bootstrap_value "$source" RELEASE_VERSION)
   target_version=$(bootstrap_value "$target" RELEASE_VERSION)
-  source_revision=$(bootstrap_value "$source" ALEMBIC_REVISION)
   target_revision=$(bootstrap_value "$target" ALEMBIC_REVISION)
-  local active_major target_major actual_revision backup_identity
+  local active_major target_major actual_revision backup_identity preserve_schema=false
   active_major=$(observed_postgres_version "$source")
   active_major=${active_major%%.*}
   target_major=$(bootstrap_value "$target" POSTGRES_MAJOR)
@@ -1264,11 +1348,16 @@ cmd_rollback() {
   version_is_greater "$target_version" "$source_version" || fail "previous must be lower than current: $source_version -> $target_version"
   actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
   backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
-    "Active Alembic revision $actual_revision does not match current or previous Release."
+    "No Release descriptor matches active Alembic revision $actual_revision."
   echo "Rollback: $source_version -> $target_version"
-  echo "Alembic: $source_revision -> $target_revision"
   echo "PostgreSQL image remains: $(env_value "$RUNTIME_ENV" POSTGRES_IMAGE)"
-  echo "Data introduced by the newer Release may be discarded."
+  if revision_is_compatible "$target" "$target_revision" "$actual_revision"; then
+    preserve_schema=true
+    echo "Keeping Alembic revision $actual_revision and its data."
+  else
+    echo "Alembic: $actual_revision -> $target_revision"
+    echo "Data introduced by the newer Release may be discarded."
+  fi
   if [[ "$dry_run" == true ]]; then
     echo "Dry run complete; no runtime state was changed."
     return
@@ -1277,10 +1366,20 @@ cmd_rollback() {
   ensure_release_images "$target"
   confirm_operation "$auto_yes" "Continue with rollback to $target_version?"
 
-  if [[ "$actual_revision" == "$target_revision" ]]; then
-    swap_release_links
-    start_application_services "$target"
-    complete_health "$target"
+  if [[ "$preserve_schema" == true ]]; then
+    if [[ "$actual_revision" != "$target_revision" && ! -f "$MAINTENANCE_ROOT/enabled" && \
+          "$(bootstrap_value "$source" GATEWAY_IMAGE_ID)" == "$(bootstrap_value "$target" GATEWAY_IMAGE_ID)" ]] && \
+        health_ingress "$source" >/dev/null 2>&1; then
+      local min_available_mb
+      min_available_mb=$(env_value "$USER_ENV" BLUE_GREEN_MIN_AVAILABLE_MB || echo 1024)
+      run_bluegreen --source "$source" --target "$target" --min-available-mb "$min_available_mb"
+      health_internal "$target"
+      health_ingress "$target"
+    else
+      swap_release_links
+      start_application_services "$target"
+      complete_health "$target"
+    fi
     echo "Rolled back LumoraLingo to $target_version."
     return
   fi
@@ -1291,6 +1390,7 @@ cmd_rollback() {
   echo "Safety backup: $LAST_BACKUP"
   run_migrations "$source" downgrade "$target_revision" \
     || fail "Alembic downgrade failed. Safety backup: $LAST_BACKUP"
+  rm -f -- "$ROUTING_ROOT/expansion.json"
   swap_release_links
   start_application_services "$target"
   complete_health "$target"
@@ -1312,7 +1412,7 @@ cmd_backup() {
   release=$(current_release) || fail "No current Release is selected."
   actual_revision=$(observed_revision "$release") || fail "Unable to read the active Alembic revision."
   identity_release=$(release_for_revision "$release" "$actual_revision") || fail \
-    "Active Alembic revision $actual_revision does not match current or previous Release."
+    "No Release descriptor matches active Alembic revision $actual_revision."
   ensure_release_images "$identity_release"
   local running
   running=$(compose_for "$release" ps --status running --services app dictionary-service) \
@@ -1446,7 +1546,7 @@ cmd_restore() {
   else
     actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
     backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
-      "Active Alembic revision $actual_revision does not match current or previous Release."
+      "No Release descriptor matches active Alembic revision $actual_revision."
   fi
   ensure_release_images "$backup_identity"
   backup_manifest_version=$(backup_field "$source" "$backup" manifest_version)
@@ -1514,6 +1614,7 @@ cmd_restore() {
   if [[ "$(readlink -f -- "$source")" != "$(readlink -f -- "$target")" ]]; then
     select_target_release "$target"
   fi
+  rm -f -- "$ROUTING_ROOT/expansion.json"
   # Variables expand inside the PostgreSQL container.
   # shellcheck disable=SC2016
   compose_for "$target" exec -T postgres sh -c \
@@ -1641,8 +1742,9 @@ cmd_status() {
   [[ -z "$backup_root" ]] || latest_backup=$(latest_complete_backup "$backup_root")
   services=$(compose_for "$current" ps --format json 2>/dev/null || true)
   services=$(normalize_json_objects "$services")
-  local maintenance=false
+  local maintenance=false compatible=false
   [[ ! -f "$MAINTENANCE_ROOT/enabled" ]] || maintenance=true
+  if revision_is_compatible "$current" "$expected_revision" "$observed"; then compatible=true; fi
   if [[ "$json" == true ]]; then
     printf '{\n'
     printf '  "status_version": 1,\n'
@@ -1669,6 +1771,7 @@ cmd_status() {
     printf '  "observed_postgres_image_id": "%s",\n' "$(json_escape "$observed_postgres_id")"
     printf '  "expected_alembic_revision": "%s",\n' "$(json_escape "$expected_revision")"
     printf '  "observed_alembic_revision": "%s",\n' "$(json_escape "$observed")"
+    printf '  "alembic_compatible": %s,\n' "$compatible"
     printf '  "postgres_image": "%s",\n' "$(json_escape "$postgres_image")"
     printf '  "postgres_version": "%s",\n' "$(json_escape "$postgres_version")"
     printf '  "postgres_major": "%s",\n' "$(json_escape "$postgres_major")"
@@ -1701,6 +1804,9 @@ cmd_status() {
     echo "Postgres image ID: ${observed_postgres_id:-unavailable} (expected ${expected_postgres_id:-unavailable})"
     echo "Alembic expected: $expected_revision"
     echo "Alembic observed: ${observed:-unavailable}"
+    if [[ "$observed" != "$expected_revision" && "$compatible" == true ]]; then
+      echo "The observed schema is a verified online expansion compatible with the current App."
+    fi
     echo "PostgreSQL image: ${postgres_image:-unavailable}"
     echo "PostgreSQL:       ${postgres_version:-unavailable}"
     echo "Ingress healthy:  $ingress_healthy"

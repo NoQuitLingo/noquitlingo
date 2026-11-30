@@ -108,7 +108,7 @@
       "stoppingResponse": "正在停止回復，你可以繼續說話。"
     },
     "errors": {
-      "microphoneDenied": "麥克風權限已關閉。請在裝置設定中啟用後重試。",
+      "microphoneDenied": "請在系統設定中允許使用麥克風，再開始對話。",
       "microphoneUnavailableTitle": "麥克風不可用",
       "microphoneUnavailableMessage": "無法檢查麥克風權限，請重試或前往裝置設定檢查。",
       "audioStoppedTitle": "對話音訊已停止",

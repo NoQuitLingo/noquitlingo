@@ -8,6 +8,7 @@
   "subtitle": "التعلّم بالصوت",
   "tabs": {
     "library": "المكتبة",
+    "listen": "استماع",
     "search": "البحث",
     "downloads": "التنزيلات",
     "favorites": "المفضلة",
@@ -103,9 +104,14 @@
     "loading": "جارٍ تحميل اشتراكات البودكاست",
     "unavailableTitle": "مكتبة البودكاست غير متاحة",
     "unavailableMessage": "تعذّر تحميل اشتراكات البودكاست. تحقق من اتصالك وحاول مرة أخرى.",
-    "emptyTitle": "لا يوجد بودكاست بعد",
-    "emptyMessage": "ابحث عن برامج البودكاست المفضلة لديك أو استورد اشتراكاتك الحالية.",
-    "emptyWebMessage": "ابحث عن برامج البودكاست المفضلة لديك أو استورد ملف اشتراكات OPML حاليًا."
+    "emptyTitle": "لا اشتراكات بعد",
+    "emptyMessage": "ستظهر هنا برامج البودكاست التي تتابعها.",
+    "emptyWebMessage": "يمكنك استخدام ملف OPML صُدّر من تطبيق بودكاست آخر.",
+    "mobile": {
+      "loadFailed": "تعذّر تحميل اشتراكات البودكاست.",
+      "reload": "إعادة تحميل اشتراكات البودكاست",
+      "refreshFailed": "تعذّر تحديث الاشتراكات"
+    }
   },
   "discovery": {
     "searchPlaceholder": "ابحث عن بودكاست أو الصق رابط خلاصة…",
@@ -142,9 +148,20 @@
     "noResults": "لم يُعثر على بودكاست",
     "noResultsFor": "لم يُعثر على بودكاست لـ «{{query}}».",
     "emptyTitle": "لا توجد نتائج بحث",
-    "emptyMessage": "جرّب عنوانًا أو مقدمًا أو موضوعًا آخر."
+    "emptyMessage": "جرّب عنوانًا أو مقدمًا أو موضوعًا آخر.",
+    "mobile": {
+      "trendingFailed": "تعذّر تحميل البودكاست الرائج.",
+      "reloadTrending": "إعادة تحميل البودكاست الرائج",
+      "searchFailed": "تعذّر تحميل نتائج البحث عن البودكاست.",
+      "reloadSearch": "إعادة تحميل نتائج البحث عن البودكاست",
+      "rateLimited": "البحث عن البودكاست مشغول مؤقتًا."
+    }
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "تعذّر تحميل قائمة البودكاست الحالية.",
+      "reload": "إعادة تحميل قائمة البودكاست الحالية"
+    },
     "title": "قائمة البودكاست الحالية",
     "close": "إغلاق قائمة البودكاست الحالية",
     "loading": "جارٍ تحميل قائمة البودكاست الحالية…",
@@ -192,7 +209,11 @@
     "favoritedOn": "أُضيف إلى المفضلة في {{date}}",
     "publishedOn": "نُشر في {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "تعذّرت إزالة هذه الحلقة من المفضلة. لا تزال في مفضلتك."
+    "removeFailed": "تعذّرت إزالة هذه الحلقة من المفضلة. لا تزال في مفضلتك.",
+    "mobile": {
+      "loadFailed": "تعذّر تحميل حلقاتك المفضلة.",
+      "reload": "إعادة تحميل الحلقات المفضلة"
+    }
   },
   "playlists": {
     "activityTitle": "قوائم تشغيل البودكاست",
@@ -203,10 +224,8 @@
     "addTitle": "إضافة إلى قائمة تشغيل",
     "firstTitle": "أنشئ قائمة التشغيل الأولى",
     "addDescription": "اختر قائمة تشغيل أو أنشئ قائمة جديدة لهذه الحلقة.",
-    "firstDescription": "سمِّ قائمة تشغيل الآن. ستُضاف هذه الحلقة تلقائيًا.",
+    "firstDescription": "ستُضاف هذه الحلقة تلقائيًا.",
     "closeChooser": "إغلاق محدد قائمة التشغيل",
-    "startWithEpisode": "البدء بهذه الحلقة",
-    "startWithEpisodeDescription": "أنشئ قائمة تشغيل هنا بدلًا من مغادرة المشغّل.",
     "newPlaylist": "قائمة تشغيل جديدة",
     "createNew": "إنشاء قائمة تشغيل جديدة",
     "existing": "قوائم التشغيل الحالية",
@@ -235,6 +254,8 @@
     "notCreatedTitle": "لم تُنشأ قائمة التشغيل",
     "notCreatedMessage": "لم تُنشأ قائمة التشغيل. حاول مرة أخرى.",
     "createAndAddFailedMessage": "تعذّر إنشاء قائمة التشغيل هذه. جرّب اسمًا آخر.",
+    "addAfterCreateFailedNotice": "تعذّرت إضافة الحلقة. حاول مجددًا لاحقًا.",
+    "addAfterCreateUnknownNotice": "تحقّق من وجود هذه الحلقة في قائمة التشغيل.",
     "notDeletedTitle": "لم تُحذف قائمة التشغيل",
     "notDeletedMessage": "لم تُحذف قائمة التشغيل. حاول مرة أخرى.",
     "created": "تم إنشاء قائمة التشغيل",
@@ -293,7 +314,17 @@
       "moveDown": "نقل إلى الأسفل",
       "dragHint": "اسحب لتغيير الترتيب",
       "reorder": "تغيير ترتيب {{title}}",
-      "removeEpisode": "إزالة {{title}}"
+      "removeEpisode": "إزالة {{title}}",
+      "mobile": {
+        "loadFailed": "تعذّر تحميل قائمة التشغيل هذه.",
+        "reload": "إعادة تحميل قائمة التشغيل هذه",
+        "episodesFailed": "تعذّر تحميل حلقات قائمة التشغيل هذه.",
+        "reloadEpisodes": "إعادة تحميل حلقات قائمة التشغيل"
+      }
+    },
+    "mobile": {
+      "loadFailed": "تعذّر تحميل قوائم التشغيل.",
+      "reload": "إعادة تحميل قوائم التشغيل"
     }
   },
   "subscription": {
@@ -340,7 +371,7 @@
     "interruptedTitle": "انقطع الاستيراد",
     "interruptedMessage": "تعذّر إكمال الاستيراد. حدّث مكتبتك قبل المحاولة مرة أخرى.",
     "refreshTitle": "تم استيراد الاشتراكات",
-    "refreshMessage": "حدّث مكتبة البودكاست لرؤية كل التغييرات.",
+    "refreshMessage": "حدّث قائمة الاشتراكات لتطّلع على ما تم استيراده.",
     "dialogTitle": "استيراد اشتراكات البودكاست",
     "fileFilter": "ملفات OPML/XML",
     "chooseFile": "اختيار ملف اشتراكات بودكاست",
@@ -416,6 +447,7 @@
   "player": {
     "episodeUnavailableTitle": "الحلقة غير متاحة",
     "episodeUnavailableMessage": "تعذّر تحميل هذه الحلقة. لم يتغير موضع التشغيل المحفوظ. تحقّق من اتصالك وحاول مرة أخرى.",
+    "episodeUnavailableNotice": "تعذّر تحميل الحلقة",
     "episode": "حلقة بودكاست",
     "episodeTitleA11y": "عنوان حلقة البودكاست",
     "activityTitle": "مشغّل البودكاست",
@@ -448,8 +480,7 @@
     "expandMiniPlayer": "توسيع المشغّل المصغّر: {{title}}",
     "closeMiniPlayer": "إغلاق مشغّل البودكاست المصغّر",
     "seek": "الانتقال في البودكاست",
-    "nextUnavailableTitle": "الحلقة التالية غير متاحة",
-    "nextUnavailableMessage": "اختر حلقة من القائمة الحالية أو حاول مرة أخرى.",
+    "nextUnavailableNotice": "الحلقة التالية غير متاحة",
     "playlist": "قائمة التشغيل",
     "addToPlaylist": "إضافة حلقة البودكاست إلى قائمة تشغيل",
     "skipBack": "الرجوع {{time}}",
@@ -474,6 +505,8 @@
       "downloaded": "تم التنزيل",
       "savingA11y": "جارٍ تنزيل حلقة البودكاست",
       "saving": "جارٍ الحفظ",
+      "queued": "بانتظار التنزيل",
+      "downloading": "جارٍ التنزيل",
       "addA11y": "تنزيل حلقة البودكاست",
       "add": "تنزيل",
       "deleteTitle": "حذف التنزيل؟",
@@ -482,6 +515,7 @@
       "missingDetailsMessage": "تفاصيل الحلقة مفقودة. حدّث «التنزيلات» وحاول مرة أخرى.",
       "failedTitle": "فشل التنزيل",
       "failedMessage": "تحقق من اتصالك وحاول مرة أخرى.",
+      "failedNotice": "تعذّر التنزيل. حاول مجددًا لاحقًا.",
       "notRemovedTitle": "لم يُزل التنزيل",
       "notRemovedMessage": "لا تزال الحلقة المنزّلة على هذا الجهاز. حاول مرة أخرى."
     },
@@ -507,7 +541,7 @@
       },
       "listening": "جارٍ الاستماع إلى الكلام…",
       "turnOff": "إيقاف الترجمة النصية المباشرة",
-      "adjustOffset": "ضبط إزاحة الترجمة النصية المباشرة",
+      "adjustOffset": "ضبط توقيت الترجمة النصية المباشرة",
       "requiresSourceMessage": "تتطلب الترجمة النصية المباشرة مصدر صوت قابلًا للتشغيل.",
       "unavailableMessage": "الترجمة النصية المباشرة غير متاحة على هذا الجهاز.",
       "stoppedTitle": "توقفت الترجمة النصية المباشرة",
@@ -587,6 +621,8 @@
   "transcription": {
     "inProgressTitle": "النسخ قيد التنفيذ",
     "inProgressMessage": "انتظر حتى يكتمل النص.",
+    "startedNotice": "بدأ النسخ. يُرجى الانتظار.",
+    "processingNotice": "جارٍ النسخ. يُرجى الانتظار.",
     "preparingAccountTitle": "جارٍ إعداد الحساب",
     "preparingAccountMessage": "لا تزال تنزيلات البودكاست قيد التحميل.",
     "downloadInProgressTitle": "التنزيل قيد التنفيذ",
@@ -595,7 +631,6 @@
     "downloadingMessage": "يحافظ الملف المنزّل على مزامنة توقيت النص مع التشغيل.",
     "retryQueuedTitle": "إعادة المحاولة في قائمة الانتظار",
     "queuedTitle": "النسخ في قائمة الانتظار",
-    "queuedMessage": "سنفتح الاستماع المكثف عندما يصبح النص جاهزًا.",
     "action": {
       "label": "النص",
       "open": "فتح الاستماع المكثف",
@@ -643,6 +678,8 @@
     "showLess": "إظهار أقل",
     "showMore": "إظهار المزيد",
     "episodesTitle": "الحلقات",
+    "episodeImportPending": "جارٍ تحميل الحلقات…",
+    "episodeImportFailed": "تعذّر تحميل الحلقات",
     "episodePosition": "الحلقات ({{visible}}/{{total}})",
     "feedLimit": "حد الخلاصة",
     "archiveLimit": "حد أرشيف الخلاصة",
@@ -729,6 +766,34 @@
     "openFailedMessage": "تعذّرت قراءة خلاصة البودكاست هذه. تحقق من الرابط وحاول مرة أخرى."
   },
   "review": {
+    "activity": {
+      "title": "مراجعة المقاطع",
+      "savedCount": "المقاطع المحفوظة: {{number}}",
+      "start": "بدء المراجعة",
+      "continue": "متابعة المراجعة",
+      "retryReview": "إعادة محاولة تحميل المراجعة",
+      "episodeDone": "تمت مراجعة الحلقة.",
+      "sourceTime": "{{show}} · عند {{time}} من الحلقة",
+      "accepted": "حُفظت إجابتك عن المقطع {{number}}.",
+      "verifyAnswer": "تعذّر تأكيد حفظ إجابتك. أعد تحميل المقطع قبل أن تجيب مجددًا."
+    },
+    "mobile": {
+      "clipGone": "لم يعد هذا المقطع متاحًا. اختر مقطعًا آخر من المراجعة.",
+      "openFailed": "تعذّر فتح المقطع. حاول فتحه مجددًا من المراجعة.",
+      "entriesUnavailable": "تعذّر تحميل عناصر Clip لهذه الحلقة.",
+      "continuationUnavailable": "تعذّر تحميل عنصر Clip التالي للمراجعة.",
+      "queueUnavailable": "تعذّر تحديث مراجعة عنصر Clip هذا.",
+      "reloadEntries": "إعادة تحميل عناصر Clip لهذه الحلقة",
+      "reloadQueue": "إعادة تحميل مراجعة Clip",
+      "audioUnavailable": "تعذّر تشغيل صوت عنصر Clip هذا.",
+      "transcriptUnavailable": "تعذّر تحميل النص.",
+      "retryTranscript": "إعادة تحميل النص",
+      "setUpLoop": "إعداد حلقة A–B",
+      "closeLoop": "إغلاق حلقة A–B",
+      "loopMoveBack": "اترك {{time}} على الأقل قبل النهاية.",
+      "loopMoveForward": "حدّد B بعد A بـ {{time}} على الأقل.",
+      "reloadAudio": "إعادة تحميل صوت Clip"
+    },
     "title": "مراجعة البودكاست",
     "loading": "جارٍ تحميل مراجعة البودكاست",
     "loadingClips": "جارٍ تحميل عناصر Clip…",

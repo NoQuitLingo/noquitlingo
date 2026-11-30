@@ -8,13 +8,13 @@ import {
   MobileReviewChapterDock,
   useMobileReviewChapter,
 } from "../../src/features/review/ReviewChapterWorkspace";
-import { MobileReviewSentenceHelpPanel } from "../../src/features/review/ReviewSentenceHelpPanel";
+import { MobileSentenceHelpPanel } from "../../src/features/reading/SentenceHelpPanel";
 import {
   parseReviewChapterLocation,
   canonicalizeLexicalText,
   normalizeContextualLookupSentence,
   resolveReadingReviewTarget,
-  type ReviewSentenceHelpTarget,
+  type SentenceHelpTarget,
 } from "@lumoralingo/shared";
 import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
@@ -65,6 +65,7 @@ import {
   recordMobileReadingLookupActivity,
 } from "../../src/currentActivity/mobileReadingActivity";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
+import { useAiFeaturePermission } from "../../src/features/ai-consent/useAiPermissions";
 import { vocabularyApi } from "@lumoralingo/api";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
@@ -455,7 +456,7 @@ function ScopedReadingScreen() {
 function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const chapter = useMobileReviewChapter();
   const [selectedHelpSentence, setSelectedHelpSentence] =
-    useState<ReviewSentenceHelpTarget | null>(null);
+    useState<SentenceHelpTarget | null>(null);
   const [reviewHelpOpen, setReviewHelpOpen] = useState(false);
   const closeReviewHelp = useCallback(() => setReviewHelpOpen(false), []);
   const currentReviewEntry = chapter?.session.data.current;
@@ -659,6 +660,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   );
   const highlightState = useEffectiveHighlightSets();
   const activeWordbookPhraseSet = highlightState.wordbookPhraseSet;
+  const phrasePermission = useAiFeaturePermission("phrase", !!article);
   const {
     collocationStore,
     loadCollocations,
@@ -666,6 +668,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     diagnostics: collocationLoaderDiagnostics,
   } = useCollocationLoader({
     enabled: !!article,
+    generationPermission: phrasePermission,
     prefetchAhead: 24,
     foregroundDemandPolicy: "serialize",
     publishBatchSize: 5,
@@ -792,6 +795,12 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     active: isReaderFocused && wordWiseForeground && !isContentReviewMode,
     paused:
       isReaderScrolling || shouldSuppressAnchorReportForRestore(restorePhase),
+    onFailure: () => {
+      showNativeNotice({
+        message: t("reading:wordWise.hintUnavailable"),
+        tone: "warning",
+      });
+    },
     onUsageDenied: (error, automatic) => {
       const reason = formatMessage(
         getActionFailureFeedback(error).messageDescriptor,
@@ -2985,27 +2994,28 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     };
   }, [articleSourceId]);
   const handleMarkAsKnown = useCallback(
-    async (word: string, haptic: "confirm" | "double-confirm" = "confirm") => {
+    async (word: string, source: "lookup" | "gesture" = "lookup") => {
       const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
-      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return;
-      const runtimeCurrent = authService.captureRuntimeGuard();
+      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return false;
+      const runtimeCurrent = authService.captureLocalAdmissionGuard();
       const owner = masteryOwner.current;
       const isCurrent = () =>
         runtimeCurrent() && masteryOwner.current === owner;
       masteryInFlight.current.add(lowerWord);
       setMasteryFailure(null);
 
-      // Dismiss the modal and stop the explanation stream in an urgent update
-      // before the article-wide highlight rebuild below; batching them into
-      // one commit keeps the modal on screen until the full list re-render
-      // finishes, which reads as the button hanging.
-      setModalVisible(false);
-      closeWordInspector();
+      if (source === "gesture") {
+        setModalVisible(false);
+        closeWordInspector();
+      }
 
       try {
         await lexicalMasteryApi.set({ text: word, mastered: true });
-        if (!isCurrent()) return;
-        playMobileHaptic(haptic, isCurrent);
+        if (!isCurrent()) return false;
+        playMobileHaptic(
+          source === "gesture" ? "double-confirm" : "confirm",
+          isCurrent,
+        );
         locallyMasteredRef.current.add(lowerWord);
         startTransition(() => {
           setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
@@ -3028,8 +3038,10 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           type: "vocabulary_mastery_changed",
           mastered: true,
         });
+        return true;
       } catch (e) {
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
+        if (source === "lookup") throw e;
         const feedback = getMobileActionFailureFeedback(
           e,
           {
@@ -3045,9 +3057,10 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         setMasteryFailure({
           message: formatMessage(feedback.messageDescriptor),
           retry: () => {
-            if (isCurrent()) void handleMarkAsKnown(word, haptic);
+            if (isCurrent()) void handleMarkAsKnown(word, "gesture");
           },
         });
+        return false;
       } finally {
         masteryInFlight.current.delete(lowerWord);
       }
@@ -3064,7 +3077,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const readingLexicalGestures = useMemo(
     () => ({
       markKnown: (word: string) => {
-        void handleMarkAsKnown(word, "double-confirm");
+        void handleMarkAsKnown(word, "gesture");
       },
       lookup: (
         word: string,
@@ -3087,18 +3100,16 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const handleAddToReview = useCallback(
     async (word: string) => {
       const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
-      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return;
-      const runtimeCurrent = authService.captureRuntimeGuard();
+      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return false;
+      const runtimeCurrent = authService.captureLocalAdmissionGuard();
       const owner = masteryOwner.current;
       const isCurrent = () =>
         runtimeCurrent() && masteryOwner.current === owner;
       masteryInFlight.current.add(lowerWord);
       setMasteryFailure(null);
-      setModalVisible(false);
-      closeWordInspector();
       try {
         await explainer.addToReview(word);
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
         // The durable false override cannot beat these earlier screen-local
         // Mark Known overrides until they are released as well.
         locallyMasteredRef.current.delete(lowerWord);
@@ -3110,29 +3121,15 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             removeSuppressedReadingHighlight(prev, lowerWord),
           );
         });
-      } catch (e) {
-        if (!isCurrent()) return;
-        const feedback = getMobileActionFailureFeedback(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "reading:feedback.wordNotAddedTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "reading:feedback.wordNotAddedMessage",
-            ),
-          },
-          { operation: "reading.sentence_review.add_word" },
-        );
-        void showNativeAlert({
-          title: feedback.titleDescriptor,
-          message: feedback.messageDescriptor,
-        });
+        return true;
+      } catch (error) {
+        if (!isCurrent()) return false;
+        throw error;
       } finally {
         masteryInFlight.current.delete(lowerWord);
       }
     },
-    [articleSourceId, closeWordInspector, explainer.addToReview],
+    [explainer.addToReview],
   );
 
   const handleCloseModal = () => {
@@ -3954,7 +3951,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         reviewHelpOpen &&
         sentenceHelpTarget &&
         isCurrentSentenceHelp ? (
-          <MobileReviewSentenceHelpPanel
+          <MobileSentenceHelpPanel
             key={sentenceHelpTarget.key}
             target={sentenceHelpTarget}
             beforeReveal={beforeReviewHelp}
@@ -4078,11 +4075,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             chapterTitle: article?.title || null,
           }}
           contextualLookupSessionKey={explainer.contextualLookupSession?.key}
-          conversation={
-            explainer.contextualLookupSession
-              ? explainer.conversation
-              : undefined
-          }
+          conversation={explainer.aiConversation}
         />
 
         {/* Sentence Inspector Modal */}

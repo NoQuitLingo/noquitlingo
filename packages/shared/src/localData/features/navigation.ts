@@ -18,6 +18,7 @@ import { snapshotLocalResource } from "../snapshot";
 import { localFeaturesForMutation } from "../mutationEffects";
 import {
   cacheDomainsForMutation,
+  isAudiobookProgressMutation,
   isReadingBookmarkMutation,
 } from "../../clientCache/mutationInvalidation";
 import { requestPreparationRefresh } from "../preparation";
@@ -176,6 +177,13 @@ export function registerNavigationPreparation(
         event.scope,
         event.contentProgress!,
       ).catch(() => undefined);
+      return;
+    }
+    if (isAudiobookProgressMutation(event)) {
+      runtime.requestResourceRefresh(continued);
+      void requestStatisticsRefresh(runtime, event.scope).catch(
+        () => undefined,
+      );
       return;
     }
     const features = localFeaturesForMutation(event);

@@ -20,7 +20,8 @@ export function startMobileQueryLifecycle() {
   refreshConnectivity = refresh;
   const verify = () => {
     const state = useAuthStore.getState();
-    if (!state.isInitialized) return;
+    // A sign-in already resolving its owner must publish before a foreground refresh.
+    if (!state.isInitialized || state.isLoading) return;
     const expired =
       state.displayUntil !== null && state.displayUntil <= Date.now();
     if (!expired && Date.now() - lastVerification < 30_000) return;

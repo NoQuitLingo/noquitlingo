@@ -293,6 +293,11 @@ upgrade can restore previously saved Continue entries without an online refill.
 An offline hit never renews validation or the independent authentication lease;
 account changes, denial and authoritative clears still withdraw the projection.
 
+Mobile Podcast Search Trending and categories likewise restore throughout their
+existing seven-day retention window. Their five-minute freshness, authentication
+requirements, and the one-day display limit for other `podcast-catalog` resources
+are unchanged.
+
 Reading preparation retains both Reading and Study variants for the active
 chapter and up to twenty recent roots, with up to three directory neighbors per
 root. That bounded neighborhood can require 168 entries. Its entry allowance

@@ -33,6 +33,7 @@ from app.models.orm import (
     SentenceCollocationCache,
 )
 
+from app.services.core.ai_consent import consent_required, has_bound_consent
 from app.services.core.llm import llm_service
 from app.services.core.observability import (
     ApplicationError,
@@ -46,7 +47,11 @@ from app.services.learning.sentence_study_prompts import (
     SIMPLIFY_PROMPTS,
     REVIEW_ASSISTANCE_PROMPTS,
     REVIEW_ASSISTANCE_PROMPT_VERSION,
+    REVIEW_CONTEXTUAL_ASSISTANCE_PROMPT,
     EXPLAIN_PROMPTS,
+    STAGED_EXPLANATION_MAX_TOKENS,
+    STAGED_EXPLANATION_PROMPT,
+    STAGED_EXPLANATION_STYLE,
     COLLOCATION_PROMPT,
     COLLOCATION_RETRY_PROMPT,
     IMAGE_DETECTION_PROMPT,
@@ -1341,6 +1346,16 @@ class SentenceStudyService:
         learning_language: LearningLanguage,
         explanation_locale: ExplanationLocale,
     ) -> tuple[str, int]:
+        if style == STAGED_EXPLANATION_STYLE:
+            return (
+                STAGED_EXPLANATION_PROMPT.format(
+                    text=text,
+                    context=context,
+                    output_language=language_instruction(explanation_locale),
+                ),
+                STAGED_EXPLANATION_MAX_TOKENS,
+            )
+
         is_phrase = " " in text.strip()
         item_type = "phrase" if is_phrase else "word"
         output_language = language_instruction(
@@ -1353,8 +1368,6 @@ class SentenceStudyService:
             "output_language": output_language,
         }
 
-        if style == "brief":
-            return EXPLAIN_PROMPTS["brief"].format(**template_values), 300
         if style == "simple":
             return EXPLAIN_PROMPTS["simple"].format(**template_values), 500
         if style == "deep":
@@ -1377,6 +1390,8 @@ class SentenceStudyService:
         explanation_locale: ExplanationLocale,
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
+        *,
+        cache_only: bool = False,
     ):
         """Stream workflow-specific sentence assistance with language-safe caching."""
         if workflow not in {"sentence_study", "reading", "review"}:
@@ -1407,6 +1422,9 @@ class SentenceStudyService:
                 }
             )
             return
+        if cache_only:
+            yield json.dumps(usage_error_event(consent_required()))
+            return
 
         # Build context
         context_parts = []
@@ -1417,10 +1435,16 @@ class SentenceStudyService:
             context_parts.append(f'Next sentence: "{next_sentence}"')
         context = "\n".join(context_parts)
 
-        # Review's stages are independent of Reading and Sentence Study.
+        # Keep the contextual opening separate from legacy stage 1 vocabulary
+        # hints: the request type also separates both server and client caches.
         if workflow == "review":
+            template = (
+                REVIEW_CONTEXTUAL_ASSISTANCE_PROMPT
+                if stage == 1 and simplify_type == "contextual"
+                else REVIEW_ASSISTANCE_PROMPTS[stage]
+            )
             prompt = (
-                REVIEW_ASSISTANCE_PROMPTS[stage].format(
+                template.format(
                     learning_language=language_instruction(learning_language),
                     support_language=language_instruction(explanation_locale),
                 )
@@ -1556,8 +1580,10 @@ class SentenceStudyService:
         from app.services.usage.runtime import get_usage_runtime
 
         runtime = get_usage_runtime()
-        if settings.ENABLE_IMAGE_GENERATION and (
-            not runtime.hosted or settings.USAGE_IMAGE_GENERATION_ENABLED
+        if (
+            settings.ENABLE_IMAGE_GENERATION
+            and not has_bound_consent()
+            and (not runtime.hosted or settings.USAGE_IMAGE_GENERATION_ENABLED)
         ):
             image_context = " ".join(
                 part for part in (prev_sentence, sentence, next_sentence) if part
@@ -1719,98 +1745,6 @@ class SentenceStudyService:
                     detect_task.cancel()
                 with suppress(asyncio.CancelledError, Exception):
                     await detect_task
-
-    async def explain_word_sync(
-        self,
-        text: str,
-        sentence: str,
-        style: str,
-        learning_language: LearningLanguage,
-        explanation_locale: ExplanationLocale,
-        prev_sentence: Optional[str] = None,
-        next_sentence: Optional[str] = None,
-        lookup_origin: Optional[Dict[str, str]] = None,
-        identity: ExplanationCacheIdentity | None = None,
-        cached_explanation: str | None = None,
-        persist_complete: Callable[[ExplanationCacheIdentity, str], Awaitable[str]]
-        | None = None,
-    ) -> str:
-        """
-        Non-streaming version of word explanation for mobile/React Native.
-        Returns complete explanation text.
-        """
-        identity = identity or self.build_explanation_cache_identity(
-            text=text,
-            sentence=sentence,
-            style=style,
-            learning_language=learning_language,
-            explanation_locale=explanation_locale,
-            prev_sentence=prev_sentence,
-            next_sentence=next_sentence,
-            lookup_origin=lookup_origin,
-        )
-        cache_key = identity.cache_key
-
-        # Check cache first
-        cached = cached_explanation
-        if cached is None:
-            cached = self.get_explanation_from_memory(cache_key)
-        if cached is not None:
-            return cached
-
-        logger.info("[explain_word_sync] Cache miss, calling LLM...")
-
-        context = self._build_sentence_context(
-            sentence=sentence,
-            prev_sentence=prev_sentence,
-            next_sentence=next_sentence,
-            lookup_origin=lookup_origin,
-        )
-        prompt, max_gen_tokens = self._build_explain_prompt(
-            text=text,
-            context=context,
-            style=identity.style,
-            learning_language=identity.learning_language,
-            explanation_locale=identity.explanation_locale,
-        )
-
-        # Get full response from LLM (non-streaming)
-        try:
-            logger.info(
-                f"[explain_word_sync] Creating LLM request, model={self.llm.model_name}"
-            )
-
-            response = await self.llm.create_primary_chat_completion(
-                model=self.llm.model_name,
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=max_gen_tokens,
-                temperature=0.3,
-            )
-
-            full_text = response.choices[0].message.content or ""
-            logger.info(
-                f"[explain_word_sync] LLM response received, length={len(full_text)}"
-            )
-
-            _explain_cache[cache_key] = full_text
-            if persist_complete is not None:
-                try:
-                    durable_text = await persist_complete(identity, full_text)
-                    _explain_cache[cache_key] = durable_text
-                    return durable_text
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:
-                    logger.warning(
-                        "[explain_word_sync] Cache persistence failed error_type=%s",
-                        type(exc).__name__,
-                    )
-
-            return full_text
-
-        except Exception as e:
-            logger.error("Explain sync error error_type=%s", type(e).__name__)
-            raise
 
     async def detect_image_suitability(
         self, word: str, sentence: str, context: str = ""

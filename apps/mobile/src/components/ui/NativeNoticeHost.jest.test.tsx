@@ -1,6 +1,7 @@
 import React from "react";
 import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Check } from "lucide-react-native";
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
@@ -35,7 +36,7 @@ jest.mock("@lumoralingo/store", () => ({
 import { withTiming } from "react-native-reanimated";
 import { authService } from "@lumoralingo/api";
 import { mobileRoutes } from "../../navigation/routes";
-import { NativeNoticeHost } from "./NativeNoticeHost";
+import { NativeNoticeCard, NativeNoticeHost } from "./NativeNoticeHost";
 import { ReauthenticationNoticeHost } from "../../features/auth/reauthentication-notice-host";
 import {
   resetNativeNoticesForTests,
@@ -192,7 +193,7 @@ describe("NativeNoticeHost", () => {
   });
 
   it.each(["light", "dark"] as const)(
-    "presents concise, icon-free reauthentication feedback in the %s theme",
+    "presents concise reauthentication feedback in the %s theme",
     (themeId) => {
       render(
         <MobileThemeContext.Provider value={getMobileTheme(themeId)}>
@@ -202,7 +203,6 @@ describe("NativeNoticeHost", () => {
 
       expect(screen.getByText("Session expired. Tap to sign in.")).toBeTruthy();
       expect(screen.queryByText("Tap to reconnect your account.")).toBeNull();
-      expect(screen.queryByTestId("native-notice-indicator")).toBeNull();
       const noticeStyle = StyleSheet.flatten(
         screen.getByTestId("native-notice").props.style,
       );
@@ -284,13 +284,57 @@ describe("NativeNoticeHost", () => {
     },
   );
 
-  it("uses an opaque capsule that does not force short notices to full width", () => {
-    render(<NativeNoticeHost />);
-    act(() => showNativeNotice({ message: "Unavailable", tone: "warning" }));
+  it.each(["light", "dark"] as const)(
+    "keeps success feedback text-only in the compact %s theme capsule",
+    (themeId) => {
+      render(
+        <MobileThemeContext.Provider value={getMobileTheme(themeId)}>
+          <NativeNoticeHost />
+        </MobileThemeContext.Provider>,
+      );
+      act(() =>
+        showNativeNotice({ message: "Added to playlist", tone: "success" }),
+      );
 
-    expect(
-      StyleSheet.flatten(screen.getByTestId("native-notice-root").props.style),
-    ).toMatchObject({ top: 64 });
+      const capsule = screen.getByRole("button", { name: "Added to playlist" });
+      const noticeStyle = StyleSheet.flatten(capsule.props.style);
+      expect(noticeStyle).toMatchObject({
+        backgroundColor: colorTokensByTheme[themeId].surface.inverse,
+        borderRadius: radiusTokens.xxl,
+        borderWidth: 0,
+        minHeight: 48,
+        maxWidth: 390,
+      });
+      expect(noticeStyle.width).toBeUndefined();
+      expect(screen.UNSAFE_queryByType(Check)).toBeNull();
+      expect(screen.getAllByRole("button")).toHaveLength(1);
+      fireEvent.press(capsule);
+      expect(screen.queryByText("Added to playlist")).toBeNull();
+    },
+  );
+
+  it("limits the full notice text to one line only on request", () => {
+    const notice = { title: "Download", message: "Please wait" };
+    const view = render(<NativeNoticeCard notice={notice} />);
+    const noticeText = "Download · Please wait";
+
+    expect(screen.getByText(noticeText).props.numberOfLines).toBeUndefined();
+    view.rerender(
+      <NativeNoticeCard notice={{ ...notice, singleLine: true }} />,
+    );
+    expect(screen.getByText(noticeText).props.numberOfLines).toBe(1);
+  });
+
+  it("keeps titled notices in the readable card treatment", () => {
+    render(<NativeNoticeHost />);
+    act(() =>
+      showNativeNotice({
+        title: "Download failed",
+        message: "Check your connection and try again.",
+        tone: "warning",
+      }),
+    );
+
     const noticeStyle = StyleSheet.flatten(
       screen.getByTestId("native-notice").props.style,
     );
@@ -299,9 +343,10 @@ describe("NativeNoticeHost", () => {
       borderColor: colorTokensByTheme.light.border.default,
       borderRadius: radiusTokens.xxl,
       borderWidth: 1,
-      maxWidth: 390,
     });
-    expect(noticeStyle.width).toBeUndefined();
-    expect(noticeStyle.shadowOpacity).toBeGreaterThan(0);
+    expect(screen.getByText("Download failed")).toBeTruthy();
+    expect(
+      screen.getByText("Check your connection and try again."),
+    ).toBeTruthy();
   });
 });

@@ -396,6 +396,19 @@ async def test_run_cache_sweep_periodically_repeats(monkeypatch):
 @pytest.mark.asyncio
 async def test_lifespan_startup_and_shutdown(monkeypatch):
     calls = []
+    monkeypatch.setattr(app_factory.settings, "OUTBOUND_SSL_VERIFY", False)
+    monkeypatch.setattr(
+        app_factory.settings, "AUTH_SOCIAL_PUBLIC_ORIGIN", "https://login.example.test"
+    )
+    monkeypatch.setattr(
+        app_factory,
+        "verified_public_tls_context",
+        lambda: calls.append("auth_tls_ready"),
+    )
+    monkeypatch.setattr(app_factory, "resolve_qwen_flash_clip", lambda _: object())
+    monkeypatch.setattr(
+        app_factory, "verified_env_tls_context", lambda: calls.append("clip_tls_ready")
+    )
 
     from app.services.core import runtime_diagnostics
 
@@ -430,6 +443,8 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
             self, interval_seconds, initial_delay
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
+
+        feed = SimpleNamespace(refresh_runner=object())
 
     class _DiscoveryService:
         async def aclose(self):
@@ -519,6 +534,8 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     )
 
     async with app_factory.lifespan(FastAPI()):
+        assert "auth_tls_ready" in calls
+        assert "clip_tls_ready" in calls
         assert "start_listener" in calls
 
     assert "reconcile_stale_jobs" in calls
@@ -654,6 +671,9 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
             calls.append("dictionary_resource_shutdown")
 
     class _Controller:
+        def should_manage_locally(self):
+            return True
+
         async def start_if_needed(self):
             calls.append("start_if_needed")
 
@@ -661,6 +681,8 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
             calls.append("stop")
 
     class _PodcastService:
+        feed = SimpleNamespace(refresh_runner=object())
+
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
 
@@ -681,6 +703,10 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
     )
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_QUERY_MODE", "remote")
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", True)
+    monkeypatch.setattr(app_factory, "resolve_qwen_flash_clip", lambda _: None)
+    monkeypatch.setattr(
+        app_factory, "verified_env_tls_context", lambda: calls.append("probe_tls_ready")
+    )
     monkeypatch.setitem(
         sys.modules,
         "app.services.aui.aui_input",
@@ -705,7 +731,7 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
     async with app_factory.lifespan(FastAPI()):
         pass
 
-    assert "start_if_needed" in calls
+    assert calls.index("probe_tls_ready") < calls.index("start_if_needed")
     assert "stop" in calls
 
 
@@ -736,6 +762,8 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
+        feed = SimpleNamespace(refresh_runner=object())
+
     def _factory():
         raise AssertionError("controller should not be created")
 
@@ -751,6 +779,10 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
     )
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_QUERY_MODE", "local")
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
+    monkeypatch.setattr(app_factory, "resolve_qwen_flash_clip", lambda _: None)
+    monkeypatch.setattr(
+        app_factory, "verified_env_tls_context", lambda: pytest.fail("no env TLS user")
+    )
     monkeypatch.setattr(app_factory.settings, "AUI_ENABLED", True)
     monkeypatch.setitem(
         sys.modules,
@@ -805,6 +837,8 @@ async def test_lifespan_skips_aui_listener_when_disabled(monkeypatch, caplog):
             self, interval_seconds, initial_delay
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
+
+        feed = SimpleNamespace(refresh_runner=object())
 
     monkeypatch.setattr(
         app_factory,

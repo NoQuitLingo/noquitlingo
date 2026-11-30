@@ -48,6 +48,10 @@ See [Log Bridge — optional backend-only Sentry errors](log-bridge.md#optional-
 for the payload allowlist, disabled SDK features, local checks and separately
 approved live verification. Ordinary logs still use the existing local policy.
 
+## Google and Apple sign-in
+
+See [Google and Apple sign-in](provider-sign-in.md) for backend variables, provider-console callback URLs, native build requirements, and the staging checklist. Both providers are off by default.
+
 ## Public Signup Bot Protection
 
 Enable Turnstile on the hosted service with backend-owned configuration:
@@ -63,8 +67,10 @@ AUTH_CHALLENGE_PAGE_URL='https://app.lumoralingo.com/auth/bot-check'
 Use the actual hostnames configured on that environment's existing widget. Keep
 the secret backend-only; do not compile it into Web, Mobile, or Desktop.
 `GET /api/auth/registration-status` publishes only the public requirements.
-`ALLOW_REGISTRATION=false` still closes signup. Missing or unsafe required
-configuration also closes signup, without blocking existing accounts' login.
+`ALLOW_REGISTRATION=false` closes public signup. Only the separate, explicit
+[invite-only Mobile beta](user-administration.md#invite-only-mobile-beta) policy
+can enable invited signup with that setting off. Missing or unsafe required
+configuration closes email signup without blocking existing accounts' login.
 With `DEBUG=false`, local hostnames and Cloudflare dummy keys cannot enable
 signup. Self-host may explicitly leave `AUTH_TURNSTILE_REQUIRED=false`;
 Desktop Local-Only does not use public signup.
@@ -450,6 +456,82 @@ clients require the configured default profile; the backend never infers one
 from allowlist order. Provider failures do not trigger fallback, and
 interruption never migrates an utterance to another profile.
 
+### Realtime ASR profiles
+
+For Podcast Live CC (`live_cc`) and backend Dictation (`dictation`), add optional
+`REALTIME_ASR` JSON on one line in the **existing backend dotenv** (local
+`.env` or Self-host `shared/.env`). Set the referenced keys separately in the same
+file, or use process environment variables when launching the backend directly.
+Do not put key values in the JSON.
+
+```env
+REALTIME_ASR='{"default_profile":"main","profiles":{"main":{"provider":"fun_asr","model":"fun-asr-realtime","endpoint":"wss://example-workspace.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference","api_key_env":"ASR_MAIN_API_KEY"}},"use_profiles_for":["live_cc","dictation"]}'
+ASR_MAIN_API_KEY='<workspace-api-key>'
+```
+
+- Use the actual workspace hostname and matching workspace API key. Key names
+  must be uppercase `ASR_<NAME>_API_KEY` (letters, digits and underscore-separated
+  words within the name). A process value wins over the dotenv value, even if
+  explicitly blank.
+- Only `fun_asr` is supported in named profiles. Endpoints are exact WSS
+  `/api-ws/v1/inference` URLs on one workspace label under
+  `ap-southeast-1.maas.aliyuncs.com` or `cn-beijing.maas.aliyuncs.com`, or the
+  legacy hosts `dashscope.aliyuncs.com` and `dashscope-intl.aliyuncs.com`. No
+  user info, ports, query, fragments or redirects. Audio stays PCM16 mono at
+  16 kHz, with the existing duration limits and proxy policy.
+- Opt in explicitly in `use_profiles_for`. An optional
+  `"overrides":{"dictation":"other"}` sends an opted-in feature to another
+  named entry in `profiles`. An override alone does not opt in. A selected
+  feature with an unresolved name, unsupported provider, invalid endpoint or
+  missing key is unavailable; neither the default nor the legacy route is a
+  fallback. Invalid JSON or an invalid configuration shape is a startup error.
+- Unselected Live CC and Dictation retain their existing routing and enablement.
+  Hosted routes still require exact provider, endpoint, model, protocol and
+  account matches in the existing usage policy; adding a profile does not change
+  hosted or paid enablement.
+  `USAGE_PROVIDER_ACCOUNT_REF` is global to the App instance: profiles can route
+  to distinct endpoints, but one App cannot attribute them to different hosted
+  provider accounts. Only use profiles consistent with that configured account.
+- Self-host requires Runtime 2.5.6 or later with a compatible App Release. Only
+  referenced ASR keys are forwarded, and only to the private App environment.
+  Before downgrading to an App without profile support, deliberately restore
+  the prior `shared/.env` settings, including removing `REALTIME_ASR` and any
+  profile-only keys. The renderer for the older App rejects non-empty
+  `REALTIME_ASR` rather than silently switching selected features to legacy.
+
+See [Realtime Captions](voice-integrations.md#realtime-captions) for capability
+and consent behavior.
+
+### Podcast Clip transcription
+
+Clip uses only `qwen3-asr-flash` over Alibaba Cloud Model Studio's native HTTPS
+API. Set both backend-only values in the local `.env` or Self-host
+`shared/.env`:
+
+```env
+PODCAST_CLIP_ASR_ENDPOINT='https://example-workspace.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'
+PODCAST_CLIP_ASR_API_KEY='<matching-workspace-api-key>'
+```
+
+Use one workspace label under `cn-beijing.maas.aliyuncs.com` or
+`ap-southeast-1.maas.aliyuncs.com` and the exact path above. The Clip key must be
+authorized for that workspace; a working realtime WebSocket key does not
+qualify an HTTPS route. Do not expose the key to clients. A missing or invalid
+setting disables Clip; neither Fun-ASR nor an LLM credential is a fallback.
+`PODCAST_ALIGNMENT_ENABLED` controls internal timestamped alignment only.
+
+Before starting the upgraded backend, remove `podcast_clip` from both
+`REALTIME_ASR.use_profiles_for` and `REALTIME_ASR.overrides` if present. The
+realtime parser rejects that selector. Leave the Live CC and Dictation profiles,
+keys, selectors and overrides as they are. Restart the local backend, or
+[recreate the App container](#self-host-quoting-and-reload-semantics) on Self-host.
+An account enables Clip once in Step 3 or **Settings → AI permissions**.
+Changing backend settings does not reset the saved choice.
+
+Only operator-funded deployments offer this route today. With
+`USAGE_ENFORCEMENT=on`, Clip stays unavailable until the HTTPS provider has a
+verified hosted metering contract. The realtime tariff does not authorize it.
+
 ### Self-host quoting and reload semantics
 
 The Self-host file is parsed by Docker Compose. Keep CORS/WS JSON arrays inside
@@ -476,6 +558,35 @@ an installed Self-host change with:
 sudo lumora compose up -d --no-build --no-deps --force-recreate app
 sudo lumora status
 ```
+
+## Client Policy: Podcast Audio and Beta Features
+
+These backend settings advertise capabilities to the signed-in client; they do
+not change saved user preferences. Both default to `true` so upgrading the
+backend preserves existing behavior. The user opt-ins still default off.
+
+```env
+PODCAST_AUDIO_RELAY_ALLOWED=true
+BETA_OPT_IN_AVAILABLE=true
+```
+
+- `PODCAST_AUDIO_RELAY_ALLOWED=false` disables new relay playback and downloads,
+  including token issuance and access with previously issued relay tokens.
+  Clients use publisher audio or an existing local copy instead. RSS fetching
+  remains server-side and is unaffected.
+- `BETA_OPT_IN_AVAILABLE=false` hides **Try Beta features** and disables the
+  client Beta experience. It does not change release channels or clear the
+  saved opt-in. This UI policy is not an API authorization mechanism.
+
+Update the backend before rolling out the new clients. Those clients require an
+affirmative policy response; a missing or unavailable response does not grant
+either opt-in. Older clients do not hide their switches based on policy, but the
+server still enforces relay denial for them.
+
+Restart the backend after editing the environment. On installed Self-host, edit
+`/opt/lumoralingo/shared/.env` and [recreate App](#self-host-quoting-and-reload-semantics);
+restarting the existing container is not enough. Reload or relaunch the client
+for an immediate policy refresh.
 
 ## Podcast Discovery and Publisher Chapters
 

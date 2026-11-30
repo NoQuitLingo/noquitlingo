@@ -111,6 +111,7 @@ interface ActivityCell {
   level: LearningActivityLevel;
 }
 
+const DAILY_TREND_PLOT_HEIGHT = 160;
 const DAILY_TREND_SIDE_PADDING_PX = 8;
 const DAILY_TREND_END_PADDING_PX = 2;
 const HEATMAP_END_PADDING_PX = 20;
@@ -155,11 +156,6 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       paddingHorizontal: 10,
       paddingVertical: 8,
     },
-    heatmapLegend: {
-      alignItems: "flex-end",
-      gap: 6,
-      marginTop: 12,
-    },
     heatmapLegendItems: {
       alignItems: "center",
       alignSelf: "flex-end",
@@ -167,6 +163,7 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       flexWrap: "nowrap",
       gap: 4,
       justifyContent: "flex-end",
+      marginTop: 12,
     },
     heatmapLegendSwatch: {
       borderColor: colors.border.subtle,
@@ -281,10 +278,12 @@ const getPodcastIntensiveSeconds = (day: DailyStudyEntry) =>
 const formatStudyDuration = (
   formatter: LocaleFormatter,
   seconds: number,
+  smallestUnit: "minute" | "second" = "second",
 ): string =>
   formatter.formatDuration(Math.max(0, seconds), {
     maxUnits: 2,
     unitDisplay: "narrow",
+    smallestUnit,
   });
 
 const formatStudyPeriod = (
@@ -403,7 +402,7 @@ export const performanceThemeValuesByTheme = createThemedValues(
       },
       {
         key: "podcastIntensive",
-        labelKey: "learning:performance.series.podcastIntensive",
+        labelKey: "learning:performance.series.podcastIntensiveShort",
         color: chartColors.podcastIntensive,
         getSeconds: getPodcastIntensiveSeconds,
       },
@@ -458,9 +457,11 @@ export const SectionCard = ({
 
 export const DailyTrendChart = memo(function DailyTrendChart({
   dailyData,
+  emptyMessage,
   rangeKey,
 }: {
   dailyData: DailyStudyEntry[];
+  emptyMessage?: string;
   /** Reset range-specific interaction without recreating the native chart. */
   rangeKey?: string;
 }) {
@@ -511,17 +512,22 @@ export const DailyTrendChart = memo(function DailyTrendChart({
         ? sortedData.length - 1
         : selectedBarIndex;
 
-  if (sortedData.length === 0) {
-    return (
-      <Text className="text-text-muted font-mono text-sm italic">
-        {t("learning:performance.chart.noData")}
-      </Text>
-    );
-  }
+  const axes = {
+    borderLeftWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: colors.border.default,
+  };
+  const zeroDuration = formatStudyDuration(formatter, 0, "minute");
+  const originLabel = (
+    <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
+      {zeroDuration}
+    </Text>
+  );
 
   const maxTotal = Math.max(...sortedData.map((d) => Number(d.total || 0)), 1);
   const barGap = 3;
   const minBarWidth = 8;
+  const maxBarWidth = 32;
   const chartHorizontalInset =
     DAILY_TREND_SIDE_PADDING_PX * 2 + DAILY_TREND_END_PADDING_PX;
   // Native flex fills short ranges and keeps long ranges scrollable without
@@ -536,17 +542,36 @@ export const DailyTrendChart = memo(function DailyTrendChart({
       ? sortedData[activeBarIndex]
       : null;
 
-  return (
-    <View>
+  const plot =
+    sortedData.length === 0 ? (
+      <View className="relative pl-8">
+        {originLabel}
+        <View
+          {...nativeOnly}
+          testID="daily-trend-plot"
+          style={{
+            ...axes,
+            minHeight: DAILY_TREND_PLOT_HEIGHT,
+            justifyContent: "center",
+            padding: 12,
+          }}
+        >
+          <Text className="text-center text-sm text-text-secondary">
+            {emptyMessage ?? t("learning:performance.chart.noData")}
+          </Text>
+        </View>
+      </View>
+    ) : (
       <View className="relative pl-8">
         <Text className="mb-1 text-[10px] font-mono text-text-muted">
-          {formatStudyDuration(formatter, maxTotal)}
+          {formatStudyDuration(formatter, maxTotal, "minute")}
         </Text>
-        <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
-          {formatStudyDuration(formatter, 0)}
-        </Text>
+        {originLabel}
 
-        <StatsChartRevealPlot testID="daily-trend-plot" reservedHeight={164}>
+        <StatsChartRevealPlot
+          testID="daily-trend-plot"
+          reservedHeight={DAILY_TREND_PLOT_HEIGHT + 4}
+        >
           <ScrollView
             ref={scrollRef}
             horizontal
@@ -577,11 +602,9 @@ export const DailyTrendChart = memo(function DailyTrendChart({
               {...nativeOnly}
               testID="daily-trend-plot"
               style={{
+                ...axes,
                 position: "relative",
-                height: 160,
-                borderLeftWidth: 1,
-                borderBottomWidth: 1,
-                borderColor: colors.border.default,
+                height: DAILY_TREND_PLOT_HEIGHT,
                 flexDirection: "row",
                 alignItems: "flex-end",
                 minWidth: minimumContentWidth,
@@ -626,6 +649,7 @@ export const DailyTrendChart = memo(function DailyTrendChart({
                       testID="daily-trend-segment-stack"
                       style={{
                         width: "100%",
+                        maxWidth: maxBarWidth,
                         overflow: "hidden",
                         borderTopLeftRadius: 2,
                         borderTopRightRadius: 2,
@@ -661,39 +685,78 @@ export const DailyTrendChart = memo(function DailyTrendChart({
           </ScrollView>
         </StatsChartRevealPlot>
       </View>
+    );
 
-      {activeDay ? (
-        <View
-          className="mt-3 border-t border-border-subtle pt-3"
-          style={nativeWindFallbacks.borderTopSubtle}
-        >
+  return (
+    <View>
+      {plot}
+
+      <View
+        className="mt-3 border-t border-border-subtle pt-3"
+        style={nativeWindFallbacks.borderTopSubtle}
+      >
+        {activeDay ? (
           <View className="mb-2 flex-row items-center justify-between">
             <Text className="text-text-primary text-xs font-mono font-bold tracking-wider">
               {formatStudyPeriod(formatter, activeDay)}
             </Text>
             <Text className="text-text-primary text-xs font-mono font-bold">
               {t("learning:performance.chart.total", {
-                duration: formatStudyDuration(formatter, activeDay.total),
+                duration: formatStudyDuration(
+                  formatter,
+                  activeDay.total,
+                  "minute",
+                ),
               })}
             </Text>
           </View>
-          <View className="flex-row flex-wrap justify-between">
-            {studyTimeSeries.map((series) => (
+        ) : null}
+        <View
+          testID="daily-trend-activity-details"
+          className="flex-row flex-wrap justify-between"
+        >
+          {studyTimeSeries.map((series) => (
+            <View
+              key={series.key}
+              className="mb-1 w-[48%] flex-row items-center gap-1"
+            >
               <View
-                key={series.key}
-                className="w-[48%] flex-row items-center justify-between mb-1"
+                {...nativeOnly}
+                testID={`daily-trend-swatch-${series.key}`}
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 2,
+                  flexShrink: 0,
+                  backgroundColor: series.color,
+                }}
+              />
+              <Text
+                className="text-[11px]"
+                style={{ color: series.color, flex: 1, minWidth: 0 }}
               >
-                <Text className="text-[11px]" style={{ color: series.color }}>
-                  {t(series.labelKey)}
-                </Text>
-                <Text className="text-[11px]" style={{ color: series.color }}>
-                  {formatStudyDuration(formatter, series.getSeconds(activeDay))}
-                </Text>
-              </View>
-            ))}
-          </View>
+                {t(series.labelKey)}
+              </Text>
+              <Text
+                className="text-[11px]"
+                style={{
+                  color: series.color,
+                  flexShrink: 0,
+                  maxWidth: "50%",
+                }}
+              >
+                {activeDay
+                  ? formatStudyDuration(
+                      formatter,
+                      series.getSeconds(activeDay),
+                      "minute",
+                    )
+                  : zeroDuration}
+              </Text>
+            </View>
+          ))}
         </View>
-      ) : null}
+      </View>
     </View>
   );
 });
@@ -1148,31 +1211,26 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
         </View>
       ) : null}
 
-      <View style={themedStyles.heatmapLegend}>
+      <View
+        testID="learning-activity-legend-items"
+        accessibilityLabel={t("learning:performance.heatmap.intensity")}
+        style={themedStyles.heatmapLegendItems}
+      >
         <Text className="text-[10px] font-mono text-text-muted">
-          {t("learning:performance.heatmap.comparedActiveDays")}
+          {t("learning:performance.heatmap.less")}
         </Text>
-        <View
-          testID="learning-activity-legend-items"
-          accessibilityLabel={t("learning:performance.heatmap.intensity")}
-          style={themedStyles.heatmapLegendItems}
-        >
-          <Text className="text-[10px] font-mono text-text-muted">
-            {t("learning:performance.heatmap.less")}
-          </Text>
-          {contributionColors.map((color, level) => (
-            <View
-              key={`legend-${level}`}
-              style={[
-                themedStyles.heatmapLegendSwatch,
-                { backgroundColor: color },
-              ]}
-            />
-          ))}
-          <Text className="text-[10px] font-mono text-text-muted">
-            {t("learning:performance.heatmap.more")}
-          </Text>
-        </View>
+        {contributionColors.map((color, level) => (
+          <View
+            key={`legend-${level}`}
+            style={[
+              themedStyles.heatmapLegendSwatch,
+              { backgroundColor: color },
+            ]}
+          />
+        ))}
+        <Text className="text-[10px] font-mono text-text-muted">
+          {t("learning:performance.heatmap.more")}
+        </Text>
       </View>
     </View>
   );

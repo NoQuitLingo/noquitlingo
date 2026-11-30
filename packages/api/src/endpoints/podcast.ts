@@ -120,6 +120,7 @@ export interface PodcastFeed {
   website_url?: string;
   episode_count?: number;
   category?: string;
+  episode_import_status?: components["schemas"]["FeedResponse"]["episode_import_status"];
 }
 
 export interface PodcastEpisode {
@@ -243,7 +244,10 @@ export interface LocalPodcastLists {
   playlists(options?: PodcastListReadOptions): Promise<PodcastPlaylist[]>;
   playlist(id: string): Promise<PodcastPlaylist>;
   create(name: string): Promise<PodcastPlaylist>;
-  edit(command: PodcastListCommand): Promise<PodcastPlaylist | undefined>;
+  edit(
+    command: PodcastListCommand,
+    record?: PodcastRecordInput,
+  ): Promise<PodcastPlaylist | undefined>;
 }
 let localPodcastLists: LocalPodcastLists | undefined;
 export function bindLocalPodcastLists(owner: LocalPodcastLists) {
@@ -289,7 +293,7 @@ export interface PodcastPlaybackTokenBatchResponse {
 }
 
 export interface StartMobileTranscriptionJobOptions {
-  file: Blob;
+  fileUri: string;
   fileName?: string;
   force?: boolean;
   sourceHash?: string;
@@ -593,6 +597,21 @@ function parseApiErrorMessage(text: string, fallback: string) {
   return text;
 }
 
+function syncObservedPosition(
+  episodeId: number,
+  position: Omit<
+    components["schemas"]["PositionSyncRequest"],
+    "is_finished"
+  > & { is_finished?: boolean },
+  options?: RequestInit,
+) {
+  return apiPost(
+    `/api/podcast/episode/${episodeId}/position/sync`,
+    position,
+    options,
+  );
+}
+
 export const podcastApi = {
   streamRecentFollowUp(
     episodeId: number,
@@ -617,7 +636,7 @@ export const podcastApi = {
   transcribeRecent(
     episodeId: number,
     request: PodcastRecentTranscriptionRequest,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; isCurrent?: () => boolean },
   ) {
     return apiPost<PodcastRecentTranscriptionResponse>(
       `/api/podcast/episode/${episodeId}/transcribe-recent`,
@@ -767,10 +786,19 @@ export const podcastApi = {
     }) as Promise<FeedDetailResponse>;
   },
 
-  async subscribe(rssUrl: string) {
+  async subscribe(rssUrl: string, title?: string) {
     return apiPost("/api/podcast/subscribe", {
       rss_url: rssUrl,
-    }) as Promise<PodcastFeed>;
+      ...(title ? { title: title.slice(0, 300) } : {}),
+    } satisfies components["schemas"]["SubscribeRequest"]) as Promise<PodcastFeed>;
+  },
+
+  async retryEpisodeImport(feedId: number, options?: RequestInit) {
+    return apiPost(
+      `/api/podcast/feed/${feedId}/episode-import/retry`,
+      undefined,
+      options,
+    ) as Promise<PodcastFeed>;
   },
 
   async unsubscribe(feedId: number) {
@@ -859,14 +887,17 @@ export const podcastApi = {
     ) as Promise<PodcastFavoriteItem[]>;
   },
 
-  async addFavoriteEpisode(episodeId: number) {
+  async addFavoriteEpisode(episodeId: number, record?: PodcastRecordInput) {
     if (localPodcastLists)
-      return localPodcastLists.edit({
-        kind: "favorite",
-        action: "set",
-        episode_id: episodeId,
-        favorite: true,
-      });
+      return localPodcastLists.edit(
+        {
+          kind: "favorite",
+          action: "set",
+          episode_id: episodeId,
+          favorite: true,
+        },
+        record,
+      );
     return apiPost(`/api/podcast/episode/${episodeId}/favorite`, {});
   },
 
@@ -980,9 +1011,25 @@ export const podcastApi = {
     ) as Promise<PodcastPlaylist>;
   },
 
+  async usesPublisherTranscription() {
+    try {
+      const capability = await apiGet<
+        components["schemas"]["PodcastTranscriptionCapability"]
+      >("/api/podcast/transcription/capability");
+      if (typeof capability.publisher_url !== "boolean") {
+        throw new Error("Invalid podcast transcription capability");
+      }
+      return capability.publisher_url;
+    } catch (error) {
+      // Older self-hosted Apps do not have the capability endpoint.
+      if (error instanceof ApiError && error.status === 404) return false;
+      throw error;
+    }
+  },
+
   async startTranscriptionJob(
     episodeId: number,
-    options: { force?: boolean; executor?: "server" | "desktop_local" } = {},
+    options: Partial<components["schemas"]["StartTranscriptionRequest"]> = {},
   ) {
     return apiPost(`/api/podcast/episode/${episodeId}/transcription-job`, {
       force: options.force ?? false,
@@ -1011,13 +1058,15 @@ export const podcastApi = {
   async startMobileTranscriptionJob(
     episodeId: number,
     options: StartMobileTranscriptionJobOptions,
+    fetchImplementation: FetchImplementation,
   ) {
     const formData = new FormData();
-    formData.append(
-      "file",
-      options.file,
-      options.fileName || `${episodeId}.mp3`,
-    );
+    // This part is a React Native file reference, not an in-memory Blob.
+    formData.append("file", {
+      uri: options.fileUri,
+      name: options.fileName || `${episodeId}.mp3`,
+      type: "audio/mpeg",
+    } as unknown as Blob);
     formData.append("force", String(options.force ?? false));
     if (options.sourceHash) {
       formData.append("source_hash", options.sourceHash);
@@ -1032,6 +1081,7 @@ export const podcastApi = {
         },
         body: formData,
       },
+      fetchImplementation,
     );
 
     if (!response.ok) {
@@ -1059,13 +1109,15 @@ export const podcastApi = {
     }) as Promise<PodcastPlaybackTokenBatchResponse>;
   },
 
+  syncObservedPosition,
+
   async syncPosition(
     episodeId: number,
     position: number,
     deviceId: string,
     deviceType: string = "mobile",
   ) {
-    return apiPost(`/api/podcast/episode/${episodeId}/position/sync`, {
+    return syncObservedPosition(episodeId, {
       position_seconds: position,
       timestamp: Date.now(),
       device_id: deviceId,

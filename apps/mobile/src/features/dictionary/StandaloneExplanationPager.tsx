@@ -246,7 +246,7 @@ export function StandaloneExplanationPager({
       message: message(
         accessNotice === "offline"
           ? "errors:connection.message"
-          : "errors:authentication.message",
+          : "dictionary:lookup.signInForExplanationNotice",
       ),
       tone: "warning",
       dedupeKey: `standalone:explanation-access:${state.epoch}:${accessNotice}`,

@@ -17,6 +17,7 @@ import {
   runWithRequestDeadline,
 } from "@lumoralingo/api";
 import {
+  assertReadRefreshSucceeded,
   usePodcastFeedReadModel,
   usePodcastFeedJobs,
 } from "@lumoralingo/shared";
@@ -45,6 +46,7 @@ import {
   ExternalLink,
   Download,
   AlertCircle,
+  Check,
   CheckCheck,
   HardDrive,
   Plus,
@@ -227,6 +229,10 @@ export default function PodcastFeedDetailView() {
   );
   const [liveSizes, setLiveSizes] = useState<Record<number, number>>({});
   const [subscribing, setSubscribing] = useState(false);
+  const [subscriptionReceipt, setSubscriptionReceipt] = useState<number | null>(
+    null,
+  );
+  const [retryingEpisodeImport, setRetryingEpisodeImport] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
     shouldShowTranscriptLongPressHint,
@@ -268,6 +274,9 @@ export default function PodcastFeedDetailView() {
       : feedModel.data.episodes.map((episode) => episode.id),
   });
   const feed = feedModel.data.feed ?? null;
+  const episodeImportStatus = feed?.episode_import_status;
+  const episodeImportIncomplete =
+    episodeImportStatus === "pending" || episodeImportStatus === "failed";
   const episodes = useMemo<PodcastEpisode[]>(
     () =>
       feedModel.data.episodes.map(
@@ -309,6 +318,7 @@ export default function PodcastFeedDetailView() {
     pageEpoch.current.generation++;
   }
   const renderGeneration = pageEpoch.current.generation;
+  const justSubscribed = subscriptionReceipt === renderGeneration;
   const error = readFailure
     ? t(feed ? "podcast:feed.refreshFailedMessage" : "podcast:errors.feedLoad")
     : null;
@@ -398,6 +408,8 @@ export default function PodcastFeedDetailView() {
           setConfirmAction(null);
           setPlaylistDialogEpisode(null);
           setResolvingEpisodeId(null);
+          setSubscribing(false);
+          setRetryingEpisodeImport(false);
         }
       }),
     [cache],
@@ -462,6 +474,7 @@ export default function PodcastFeedDetailView() {
     setFavoriteLoading({});
     setResolvingEpisodeId(null);
     setSubscribing(false);
+    setRetryingEpisodeImport(false);
     checkedSizeIdsRef.current.clear();
     if (runtimeReady && cacheScope) {
       void loadFavoriteIds();
@@ -674,25 +687,29 @@ export default function PodcastFeedDetailView() {
     }
 
     const isCurrent = capturePageGuard();
+    if (!isCurrent() || subscribing || justSubscribed) return;
     try {
       setSubscribing(true);
-      const latest = await runWithRequestDeadline(
-        (signal) =>
-          domainPodcastApi.getFeed(feedId, 1, 0, "", "all", { signal }),
-        15_000,
-      );
+      // Persisted previews omit credential-bearing URLs. Only recover the URL
+      // over the network when the admitted detail cannot supply it.
+      const rssUrl =
+        feed?.rss_url ||
+        (
+          await runWithRequestDeadline(
+            (signal) =>
+              domainPodcastApi.getFeed(feedId, 1, 0, "", "all", { signal }),
+            15_000,
+          )
+        ).feed.rss_url;
       if (!isCurrent()) return;
-      if (latest.is_subscribed) {
-        await loadFeed();
-        return;
-      }
-      await podcastApi.subscribeToPodcast(latest.feed.rss_url, {
+      await podcastApi.subscribeToPodcast(rssUrl, {
         id: feed?.id,
         title: feed?.title,
       });
       if (!isCurrent()) return;
+      setSubscriptionReceipt(renderGeneration);
       addToast(t("podcast:feed.subscribed"), "success");
-      await loadFeed();
+      void loadFeed().catch(() => undefined);
     } catch (e: unknown) {
       if (!isCurrent()) return;
       addToast(
@@ -705,6 +722,31 @@ export default function PodcastFeedDetailView() {
       );
     } finally {
       if (isCurrent()) setSubscribing(false);
+    }
+  }
+
+  async function handleRetryEpisodeImport() {
+    const isCurrent = capturePageGuard();
+    if (!isCurrent() || retryingEpisodeImport) return;
+    try {
+      setRetryingEpisodeImport(true);
+      await runWithRequestDeadline(
+        (signal) => domainPodcastApi.retryEpisodeImport(feedId, { signal }),
+        15_000,
+      );
+      if (isCurrent()) assertReadRefreshSucceeded(await loadFeed());
+    } catch (error) {
+      if (!isCurrent()) return;
+      addToast(
+        getErrorMessage(
+          error,
+          describeMessage("podcast:feed.episodeImportFailed"),
+          "podcast.feed.episode_import.retry",
+        ),
+        "error",
+      );
+    } finally {
+      if (isCurrent()) setRetryingEpisodeImport(false);
     }
   }
 
@@ -1526,7 +1568,15 @@ export default function PodcastFeedDetailView() {
     );
   }
 
-  const showSubscribeAction = !localOnlyMode && isSubscribed === false;
+  const subscriptionConfirmed = justSubscribed || isSubscribed === true;
+  const showSubscribeAction =
+    subscriptionConfirmed || (!localOnlyMode && isSubscribed === false);
+  const subscribeLabel = t(
+    subscriptionConfirmed
+      ? "podcast:actions.subscribedTo"
+      : "podcast:actions.subscribeTo",
+    { title: feed.title },
+  );
 
   return (
     <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas pb-32 font-sans text-text-primary">
@@ -1585,16 +1635,16 @@ export default function PodcastFeedDetailView() {
             <button
               type="button"
               onClick={handleSubscribe}
-              disabled={subscribing}
-              aria-label={t("podcast:actions.subscribeTo", {
-                title: feed.title,
-              })}
-              title={t("podcast:actions.subscribeTo", { title: feed.title })}
+              disabled={subscribing || subscriptionConfirmed}
+              aria-label={subscribeLabel}
+              title={subscribeLabel}
               aria-busy={subscribing || undefined}
               className="absolute end-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
               {subscribing ? (
                 <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+              ) : subscriptionConfirmed ? (
+                <Check aria-hidden="true" className="h-4 w-4" />
               ) : (
                 <Plus aria-hidden="true" className="h-4 w-4" />
               )}
@@ -1742,7 +1792,31 @@ export default function PodcastFeedDetailView() {
           </div>
 
           <div className="space-y-2">
-            {!hasEpisodeWindow &&
+            {episodeImportIncomplete && (
+              <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-border/60 bg-surface-card/90 p-8 text-sm text-text-secondary">
+                <p role="status">
+                  {t(
+                    episodeImportStatus === "pending"
+                      ? "podcast:feed.episodeImportPending"
+                      : "podcast:feed.episodeImportFailed",
+                  )}
+                </p>
+                {episodeImportStatus === "failed" &&
+                  (isSubscribed || justSubscribed) && (
+                    <button
+                      type="button"
+                      disabled={retryingEpisodeImport}
+                      aria-busy={retryingEpisodeImport || undefined}
+                      onClick={() => void handleRetryEpisodeImport()}
+                      className="font-semibold text-action-primary-bg disabled:opacity-50"
+                    >
+                      {t("common:actions.retry")}
+                    </button>
+                  )}
+              </div>
+            )}
+            {!episodeImportIncomplete &&
+              !hasEpisodeWindow &&
               !error &&
               (loading || feedModel.data.isRefreshing ? (
                 <div
@@ -1767,11 +1841,13 @@ export default function PodcastFeedDetailView() {
                   </button>
                 </div>
               ))}
-            {visibleEpisodes.length === 0 && hasEpisodeWindow && (
-              <div className="bg-surface-card/90 border border-border/60 rounded-2xl p-8 text-center text-text-secondary text-sm">
-                {formatMessage(emptyEpisodeMessage)}
-              </div>
-            )}
+            {!episodeImportIncomplete &&
+              visibleEpisodes.length === 0 &&
+              hasEpisodeWindow && (
+                <div className="bg-surface-card/90 border border-border/60 rounded-2xl p-8 text-center text-text-secondary text-sm">
+                  {formatMessage(emptyEpisodeMessage)}
+                </div>
+              )}
 
             {visibleEpisodes.map((episode) => {
               const isCurrentEpisode = currentEpisode?.id === episode.id;

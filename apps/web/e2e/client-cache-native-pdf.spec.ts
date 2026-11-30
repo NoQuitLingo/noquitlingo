@@ -391,10 +391,20 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   });
   const expectReady = () =>
     expect.poll(nativeMessages).toContainEqual(readyMessage);
+  // In a WebView the native host owns page chrome; its current-page signal
+  // must match the restored or newly selected page.
+  const expectCurrentPage = (pageIndex: number) =>
+    expect
+      .poll(async () =>
+        (await nativeMessages())
+          .filter((m) => m?.type === "PAGE_CHANGED")
+          .at(-1),
+      )
+      .toMatchObject({ sourceId, pageIndex });
   const canvases = page.getByLabel(/PDF page \d+ canvas/);
 
   await page.goto("/mobile-pdf/native-cache");
-  await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+  await expectCurrentPage(1);
   await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
   await expect.poll(nativeMessages).toEqual(
     expect.arrayContaining([
@@ -446,7 +456,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   phase = "warm";
   await page.reload({ waitUntil: "domcontentloaded" });
   await expectReady();
-  await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+  await expectCurrentPage(1);
   await expect
     .poll(() => reads.filter((read) => read.phase === "warm").length)
     .toBe(1);
@@ -470,7 +480,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       0,
     );
     await send({ type: "GO_TO_PAGE", pageIndex: 1 });
-    await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+    await expectCurrentPage(1);
     await page.waitForTimeout(650);
     expect(writes).toEqual([]);
   } finally {
@@ -495,7 +505,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       anchor: { index: 1 },
       document_revision: revision,
     });
-  await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+  await expectCurrentPage(1);
   await send({ type: "RETIRE" });
   await expect(
     page.getByText(

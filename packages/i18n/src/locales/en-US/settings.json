@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Tap the highlighted phrase to see what it means here.",
+      "libraryHint": "Tap the wand to try organizing these sample books.",
+      "libraryFilterHint": "Tap a collection to see its books.",
+      "clipHint": "Tap Clip to read the last 15 seconds.",
+      "shakeHint": "With Shake to Clip enabled, shake while listening.",
+      "shakeDone": "Shake to Clip opens the same transcript."
+    },
+    "title": "AI permissions",
+    "welcome": "Choose which AI features to turn on",
+    "step": "Step {{current}} of {{total}}",
+    "intro": "Tap a feature name to see an example.",
+    "footer": "Manage these features anytime in Settings.",
+    "skip": "Skip for now",
+    "backToFeatures": "Back to features",
+    "sharing": "What’s shared:",
+    "sharingFor": "{{title}}. What’s shared",
+    "open": "{{title}}. Open example",
+    "disclosureFirst": "Shows what’s shared before you can turn this on",
+    "loadFailed": "Couldn’t load your AI permissions.",
+    "unavailable": "No optional AI features are available on this server.",
+    "saveFailed": "Couldn’t save your choice. Try again.",
+    "disclosureChanged": "Sharing details changed. Review them before turning this on.",
+    "permissionRequired": "Enable in Settings → AI permissions.",
+    "phrase": {
+      "title": "Explain a phrase",
+      "enableNotice": "Please turn on AI explanations in Settings.",
+      "summary": "Make sense of an unfamiliar expression.",
+      "disclosure": "We send your selected text, its context, and your conversation to {{recipients}} to explain phrases and answer questions. Clip questions also share the transcript, time range, and episode title. We also send text to simplify sentences and find phrases automatically."
+    },
+    "library": {
+      "title": "Organize your library",
+      "summary": "Get ideas for grouping your books.",
+      "disclosure": "We send your instructions, book details (like titles, authors, and summaries), and existing collections to {{recipients}} to suggest groups. We don’t send book files."
+    },
+    "clip": {
+      "title": "Podcast Clips",
+      "summary": "Read the last 15 seconds of an episode.",
+      "disclosure": "To make a transcript, we send a short excerpt of the podcast audio you just played to {{recipients}}. We don’t use your microphone."
+    },
+    "dictation": {
+      "title": "Dictation",
+      "summary": "Speak instead of typing a dictionary question.",
+      "disclosure": "Dictation uses your microphone. Depending on your device, {{recipients}} may process your audio to turn speech into text."
+    },
+    "live_cc": {
+      "title": "Live CC",
+      "summary": "Read captions while a podcast plays.",
+      "disclosure": "While Live CC is on, we send podcast playback audio to {{recipients}} for captions. We don’t use your microphone."
+    }
+  },
   "about": {
     "copyVersion": "Copy version",
     "copied": "Copied",
@@ -15,6 +67,12 @@
     "privacyPolicy": "Privacy Policy"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Couldn't load the feedback form.",
+      "reload": "Reload feedback form",
+      "sendFailed": "Couldn’t send feedback",
+      "limits": "Max: {{characters}} chars · {{screenshots}} screenshots · {{megabytes}} MB each"
+    },
     "title": "Send feedback",
     "message": "Your feedback",
     "placeholder": "What happened, or what could we improve?",
@@ -27,7 +85,8 @@
     "unavailable": "Feedback isn't available on this server right now.",
     "imageError": "Choose up to 3 PNG, JPEG, WebP, or HEIC/HEIF images, no larger than 5 MB each.",
     "privacy": "Your account reference, app and OS details, message, and selected screenshots are sent to LumoraLingo and kept privately for 30 days. Remove sensitive details from screenshots before sending.",
-    "permission": "Photo access wasn't available. Check photo permissions in system settings, then try again.",
+    "permission": "Allow photo access in Settings",
+    "attachFailedNotice": "Couldn’t add screenshots",
     "limits": "Up to 5,000 characters and 3 optional screenshots, 5 MB each."
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "Dictation language",
     "unavailable": "{{language}} (unavailable)",
     "followExplanation": "Follow explanation language",
-    "loadFailed": "Couldn't load dictation languages. Reopen these settings to try again."
+    "loadFailed": "Reopen dictation settings"
   },
   "lookupPronunciation": {
     "sourceTitle": "Lookup pronunciation",
@@ -212,6 +271,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Couldn't load wordbooks.",
+      "refreshFailed": "Couldn't refresh wordbooks."
+    },
     "title": "Shared Wordbooks",
     "count_one": "{{formattedCount}} wordbook",
     "count_other": "{{formattedCount}} wordbooks",
@@ -222,6 +285,9 @@
     "empty": "No wordbooks yet. Import a file to create one.",
     "importedFileName": "Imported Wordbook.txt",
     "importSummary": "Import complete for \"{{name}}\": added {{importedCount}}; duplicates skipped {{duplicateCount}}; invalid rows skipped {{skippedCount}}.",
+    "importedNotice_one": "{{formattedCount}} entry imported",
+    "importedNotice_other": "{{formattedCount}} entries imported",
+    "importWithSkippedNotice": "{{importedCount}} added, {{skippedCount}} skipped",
     "deleteTitle": "Delete \"{{name}}\"?",
     "deleteNamed": "Delete {{name}}",
     "label": "{{name}} wordbook",
@@ -235,7 +301,8 @@
     "updateErrorTitle": "Wordbook not updated",
     "updateErrorMessage": "We couldn't save this change. The previous setting was restored.",
     "deleteErrorTitle": "Wordbook not deleted",
-    "deleteErrorMessage": "We couldn't delete this wordbook. It is still available."
+    "deleteErrorMessage": "We couldn't delete this wordbook. It is still available.",
+    "deleteErrorNotice": "Couldn’t delete. Try again later."
   },
   "dictionaries": {
     "title": "Dictionaries",
@@ -260,6 +327,7 @@
     "customToggle": "Use a Custom Server",
     "address": "Server Address",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "Example: https://your-domain.com, do not add /api at the end.",
     "addressHelp": "Enter the server origin, such as https://your-domain.com. Do not add /api at the end.",
     "customEnabled": "Custom server enabled",
     "default": "Default server"
@@ -269,6 +337,15 @@
     "speed": "Default Podcast Speed",
     "speedSummary": "{{speed}}× playback",
     "shakeToClip": "Shake to Clip",
+    "shakeCalibration": {
+      "title": "Shake Strength",
+      "hint": "Shake your phone to test the Podcast Clip gesture.",
+      "unavailable": "Shake to Clip is unavailable. Use the Clip button instead.",
+      "detected": "Shake detected.",
+      "gentle": "Gentle",
+      "default": "Default",
+      "firm": "Firm"
+    },
     "proxyAudio": "Use Server for Podcast Audio",
     "cache": {
       "title": "Playback Cache",
@@ -566,7 +643,7 @@
     "uiTitle": "App language",
     "uiDescription": "Choose the language used by menus, controls, and messages.",
     "explanationTitle": "Explanation language",
-    "explanationDescription": "Language for detailed explanations.",
+    "explanationDescription": "Used for detailed AI explanations. App language stays the same.",
     "options": {
       "system": "Follow system",
       "enUS": "English (United States)",

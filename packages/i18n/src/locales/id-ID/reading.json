@@ -23,6 +23,7 @@
     "shortcut": "Tekan Ctrl/⌘ dua kali untuk mengaktifkan atau menonaktifkan WordWise. Gunakan Ctrl/⌘+klik untuk menyorot dan menampilkan petunjuk.",
     "unavailable": "Tidak ada arti singkat untuk konteks ini",
     "failed": "Petunjuk tidak tersedia. Sorotan Anda tidak berubah.",
+    "hintUnavailable": "Petunjuk tidak tersedia",
     "automaticPaused": "{{reason}} Penjelasan otomatis dijeda. Anda dapat melanjutkan membaca."
   },
   "title": "Membaca",
@@ -98,7 +99,7 @@
       "booksTitle": "Buku tidak tersedia",
       "booksMessage": "Kami tidak dapat memuat buku Anda. Coba lagi.",
       "bookTitle": "Tidak dapat membuka buku ini",
-      "chaptersMessage": "Kami tidak dapat memuat bab. Coba lagi.",
+      "chaptersMessage": "Kami tidak dapat memuat bab.",
       "drmMessage": "Buku ini tampaknya dilindungi DRM. Impor EPUB tanpa DRM lalu coba lagi.",
       "prepareMessage": "Buku ini tidak dapat disiapkan untuk dibaca. Impor EPUB tanpa DRM lalu coba lagi.",
       "markReadTitle": "Bab tidak ditandai sudah dibaca",
@@ -174,7 +175,7 @@
     "previousSection": "Bagian sebelumnya",
     "scrollNext": "Gulir ke bagian berikutnya",
     "keepScrolling": "Terus gulir untuk melanjutkan",
-    "continueHint": "Gulir melewati zona hambatan ini untuk membuka bagian berikutnya."
+    "continueHint": "Terus gulir ke bawah untuk membuka bagian berikutnya."
   },
   "continuation": {
     "openingA11y": "Membuka bagian berikutnya: {{title}}",

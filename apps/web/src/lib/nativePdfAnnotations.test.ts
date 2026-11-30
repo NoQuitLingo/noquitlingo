@@ -154,8 +154,10 @@ describe("session-bound native annotation client", () => {
     reply(packet(2).requestId, null);
     await remove;
     const timeout = expect(
-      client.list(owner.sourceId, revision, { localOnly: true }),
-    ).rejects.toThrow("retired");
+      client.create(clientId, input),
+    ).rejects.toMatchObject({
+      code: "storage-unavailable",
+    });
     await vi.advanceTimersByTimeAsync(15_001);
     await timeout;
     expect(vi.getTimerCount()).toBe(0);
@@ -295,7 +297,7 @@ describe("session-bound native annotation client", () => {
       client.list(session.sourceId, revision),
     );
     const failures = requests.map((request) =>
-      expect(request).rejects.toThrow("retired"),
+      expect(request).rejects.toThrow("storage-unavailable"),
     );
     await expect(client.list(session.sourceId, revision)).rejects.toThrow(
       "storage-unavailable",
@@ -345,7 +347,7 @@ describe("session-bound native annotation client", () => {
     vi.useFakeTimers();
     const client = createNativePdfAnnotationsPort(session);
     const first = client.create(clientId, input),
-      timeout = expect(first).rejects.toThrow("retired");
+      timeout = expect(first).rejects.toThrow("storage-unavailable");
     await vi.advanceTimersByTimeAsync(15_001);
     await timeout;
     const retry = client.create(clientId, input);

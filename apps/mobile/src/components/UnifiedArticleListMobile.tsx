@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   BookOpen,
+  Check,
   CheckCircle,
   ChevronDown,
   Settings,
@@ -33,8 +34,10 @@ import {
   type EpubTocItem,
 } from "@lumoralingo/shared";
 import { rgbaToken } from "../styles/tokens";
-import { NativeBottomSheet } from "./ui/NativeBottomSheet";
+import { CompactHeaderButton } from "./ui/CompactHeaderButton";
 import { BackChevronIcon } from "./ui/DirectionalIcons";
+import { NativeBottomSheet } from "./ui/NativeBottomSheet";
+import { RetryIconButton } from "./ui/RetryIconButton";
 import { showNativeNotice } from "./ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
@@ -59,6 +62,7 @@ interface BookItem {
 
 interface ArticleItem {
   source_id?: string;
+  directoryRevision?: string;
   title: string;
   chapter?: string;
   index?: number | string;
@@ -75,7 +79,6 @@ interface ArticleItem {
   } | null;
   capabilities?: { supports_sentence_study?: boolean };
   status?: ArticleStatus;
-  difficulty?: number;
 }
 
 type MetricType = "words" | "sentences";
@@ -378,11 +381,6 @@ const mobileArticleRowStyles = StyleSheet.create({
     gap: 8,
     minWidth: 0,
   },
-  content: {
-    flex: 1,
-    marginEnd: 12,
-    minWidth: 0,
-  },
   markReadAction: {
     alignItems: "center",
     backgroundColor: "transparent",
@@ -476,7 +474,7 @@ export const getMobileArticleStatusLabel = (
 };
 
 interface UnifiedArticleListMobileProps {
-  title: string;
+  title?: string;
   emptyText: string;
   showSettings?: boolean;
   showMarkRead?: boolean;
@@ -736,7 +734,15 @@ export default function UnifiedArticleListMobile({
             const pageUnits = (page.units ||
               page.articles ||
               []) as ArticleItem[];
-            combinedUnits.push(...pageUnits);
+            const revision = page.document_revision;
+            combinedUnits.push(
+              ...(typeof revision === "string" && revision
+                ? pageUnits.map((unit) => ({
+                    ...unit,
+                    directoryRevision: revision,
+                  }))
+                : pageUnits),
+            );
 
             const responseOffset = Number.isFinite(Number(page.offset))
               ? Number(page.offset)
@@ -1004,8 +1010,11 @@ export default function UnifiedArticleListMobile({
           source_type: "epub",
           source_id: sourceId,
           anchor: { kind: anchorKind, index: Math.max(0, total - 1) },
+          ...(item.directoryRevision && item.source_id === sourceId
+            ? { document_revision: item.directoryRevision }
+            : {}),
         });
-        const updatedAt = new Date().toISOString();
+        const updatedAt = response?.updated_at ?? new Date().toISOString();
         setArticles((prev) =>
           prev.map((article) => {
             const articleSourceId = resolveSourceId(article);
@@ -1170,112 +1179,94 @@ export default function UnifiedArticleListMobile({
           style={nativeWindFallbacks.borderDefault}
           onPress={() => onArticlePress(sourceId, currentBook?.title || null)}
         >
-          <View className="flex-row justify-between items-start">
-            <View style={mobileArticleRowStyles.content}>
-              <View
-                style={mobileArticleRowStyles.cardHeader}
-                testID={`article-card-header-${sourceId}`}
-              >
-                <View
-                  style={mobileArticleRowStyles.chapterStatus}
-                  testID={`article-chapter-status-${sourceId}`}
-                >
-                  <Text
-                    className="text-text-secondary text-xs font-mono"
-                    numberOfLines={1}
-                    style={mobileArticleRowStyles.chapterLabel}
-                  >
-                    {item.chapter || fallbackChapterLabel}
-                  </Text>
-                  {isCompleted && shouldGroupArticlesByToc && statusLabel && (
-                    <View style={mobileArticleRowStyles.status}>
-                      <CheckCircle size={12} color={colors.text.primary} />
-                      <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
-                        {statusLabel}
-                      </Text>
-                    </View>
-                  )}
-                  {item.status === "in_progress" && statusLabel && (
-                    <View style={mobileArticleRowStyles.status}>
-                      <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
-                      <Text
-                        className="text-status-warning-fg text-[10px] ml-1 font-mono"
-                        numberOfLines={1}
-                      >
-                        {statusLabel}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                {showMarkRead && !isCompleted && (
-                  <Pressable
-                    testID={`article-mark-read-${sourceId}`}
-                    accessibilityLabel={t("reading:library.a11y.markAsRead", {
-                      title: item.title,
-                    })}
-                    accessibilityRole="button"
-                    style={[
-                      mobileArticleRowStyles.markReadAction,
-                      { opacity: !canMarkRead ? 0.6 : 1 },
-                    ]}
-                    disabled={isMarkingRead || !canMarkRead}
-                    hitSlop={4}
-                    onPress={() => {
-                      void handleMarkArticleRead(item, sourceId);
-                    }}
-                  >
-                    {isMarkingRead ? (
-                      <ActivityIndicator
-                        color={colors.action.primaryBg}
-                        size="small"
-                      />
-                    ) : (
-                      <CheckCircle size={13} color={colors.action.primaryBg} />
-                    )}
-                    <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
-                      {t(
-                        isMarkingRead
-                          ? "reading:library.actions.saving"
-                          : "reading:library.actions.markRead",
-                      )}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-              <Text
-                className="text-text-primary text-lg font-serif mb-2"
-                numberOfLines={2}
-              >
-                {item.title}
-              </Text>
-              <View
-                style={mobileArticleRowStyles.metricRow}
-                testID={`article-metric-${sourceId}`}
-              >
-                <View
-                  className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-muted text-[10px] font-mono">
-                    {getMobileArticleMetricLabel(
-                      item,
-                      metricType,
-                      localization,
-                    )}
-                  </Text>
-                </View>
-              </View>
-            </View>
+          <View
+            style={mobileArticleRowStyles.cardHeader}
+            testID={`article-card-header-${sourceId}`}
+          >
             <View
-              className="w-2 h-full rounded-full"
-              style={{
-                backgroundColor:
-                  (item.difficulty || 0) > 3
-                    ? colors.status.error
-                    : colors.action.primaryBg,
-                opacity: 0.2,
-              }}
-            />
+              style={mobileArticleRowStyles.chapterStatus}
+              testID={`article-chapter-status-${sourceId}`}
+            >
+              <Text
+                className="text-text-secondary text-xs font-mono"
+                numberOfLines={1}
+                style={mobileArticleRowStyles.chapterLabel}
+              >
+                {item.chapter || fallbackChapterLabel}
+              </Text>
+              {isCompleted && shouldGroupArticlesByToc && statusLabel && (
+                <View style={mobileArticleRowStyles.status}>
+                  <CheckCircle size={12} color={colors.text.primary} />
+                  <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
+                    {statusLabel}
+                  </Text>
+                </View>
+              )}
+              {item.status === "in_progress" && statusLabel && (
+                <View style={mobileArticleRowStyles.status}>
+                  <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
+                  <Text
+                    className="text-status-warning-fg text-[10px] ml-1 font-mono"
+                    numberOfLines={1}
+                  >
+                    {statusLabel}
+                  </Text>
+                </View>
+              )}
+            </View>
+            {showMarkRead && !isCompleted && (
+              <Pressable
+                testID={`article-mark-read-${sourceId}`}
+                accessibilityLabel={t("reading:library.a11y.markAsRead", {
+                  title: item.title,
+                })}
+                accessibilityRole="button"
+                style={[
+                  mobileArticleRowStyles.markReadAction,
+                  { opacity: !canMarkRead ? 0.6 : 1 },
+                ]}
+                disabled={isMarkingRead || !canMarkRead}
+                hitSlop={4}
+                onPress={() => {
+                  void handleMarkArticleRead(item, sourceId);
+                }}
+              >
+                {isMarkingRead ? (
+                  <ActivityIndicator
+                    color={colors.action.primaryBg}
+                    size="small"
+                  />
+                ) : (
+                  <CheckCircle size={13} color={colors.action.primaryBg} />
+                )}
+                <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
+                  {t(
+                    isMarkingRead
+                      ? "reading:library.actions.saving"
+                      : "reading:library.actions.markRead",
+                  )}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          <Text
+            className="text-text-primary text-lg font-serif mb-2"
+            numberOfLines={2}
+          >
+            {item.title}
+          </Text>
+          <View
+            style={mobileArticleRowStyles.metricRow}
+            testID={`article-metric-${sourceId}`}
+          >
+            <View
+              className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-text-muted text-[10px] font-mono">
+                {getMobileArticleMetricLabel(item, metricType, localization)}
+              </Text>
+            </View>
           </View>
         </TouchableOpacity>
       );
@@ -1367,30 +1358,36 @@ export default function UnifiedArticleListMobile({
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View className="flex-1 px-4 pt-4">
-        <View className="flex-row items-center justify-between mb-6">
+        <View className="flex-row items-center justify-between gap-2 mb-6">
           {onBackPress ? (
-            <TouchableOpacity
-              className="me-3 flex-row items-center rounded-full border border-border bg-surface-card px-3 py-2"
-              style={nativeWindFallbacks.borderDefault}
+            <CompactHeaderButton
+              accessibilityLabel={t("reading:actions.back")}
               onPress={onBackPress}
+              variant="icon"
             >
-              <BackChevronIcon color={colors.text.secondary} size={16} />
-              <Text className="ms-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                {t("reading:actions.back")}
-              </Text>
-            </TouchableOpacity>
+              <BackChevronIcon color={colors.text.secondary} size={21} />
+            </CompactHeaderButton>
           ) : null}
-          <View className="flex-1">
-            <Text className="text-text-primary text-2xl font-bold font-sans">
-              {title}
-            </Text>
+          <View className="min-w-0 flex-1">
+            {title ? (
+              <Text className="text-text-primary text-2xl font-bold font-sans">
+                {title}
+              </Text>
+            ) : null}
             <TouchableOpacity
-              className="flex-row items-center mt-1"
+              accessibilityRole="button"
+              className={
+                title ? "mt-1 flex-row items-center" : "flex-row items-center"
+              }
               style={mobileBookDropdownStyles.trigger}
               onPress={() => setIsBookModalVisible(true)}
             >
               <Text
-                className="text-text-muted text-sm"
+                className={
+                  title
+                    ? "text-text-muted text-sm"
+                    : "text-text-primary text-base font-semibold"
+                }
                 ellipsizeMode="tail"
                 numberOfLines={1}
                 style={mobileBookDropdownStyles.title}
@@ -1430,16 +1427,12 @@ export default function UnifiedArticleListMobile({
             >
               {formatMessage(articleLoadError)}
             </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              className="mt-5 rounded-lg border border-border-default bg-surface-card px-5 py-3"
-              onPress={() => void loadArticles()}
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-primary text-sm font-semibold">
-                {t("reading:actions.tryAgain")}
-              </Text>
-            </TouchableOpacity>
+            <View className="mt-2">
+              <RetryIconButton
+                accessibilityLabel={t("reading:loadState.retryA11y")}
+                onPress={() => void loadArticles()}
+              />
+            </View>
           </View>
         ) : articles.length === 0 ? (
           <View className="items-center py-20">
@@ -1517,20 +1510,24 @@ export default function UnifiedArticleListMobile({
               );
               return (
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    selected: isSelected,
+                    disabled: isUnavailable,
+                  }}
                   disabled={isUnavailable}
                   style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
                     padding: 16,
                     borderRadius: 12,
                     marginBottom: 8,
                     borderWidth: 1,
-                    borderColor: isSelected
-                      ? colors.action.primaryBg
-                      : colors.border.subtle,
-                    backgroundColor: isSelected
-                      ? rgbaToken(colors.action.primaryBgRgb, 0.1)
-                      : isUnavailable
-                        ? rgbaToken(colors.action.primaryBgRgb, 0.03)
-                        : "transparent",
+                    borderColor: colors.border.subtle,
+                    backgroundColor: isUnavailable
+                      ? rgbaToken(colors.action.primaryBgRgb, 0.03)
+                      : "transparent",
                     opacity: isUnavailable ? 0.65 : 1,
                   }}
                   onPress={() => {
@@ -1539,34 +1536,41 @@ export default function UnifiedArticleListMobile({
                     setIsBookModalVisible(false);
                   }}
                 >
-                  <Text
-                    style={{
-                      fontSize: 18,
-                      fontFamily: "serif",
-                      fontWeight: "bold",
-                      color: isUnavailable
-                        ? colors.text.muted
-                        : isSelected
-                          ? colors.action.primaryBg
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text
+                      style={{
+                        fontSize: 18,
+                        fontFamily: "serif",
+                        fontWeight: "bold",
+                        color: isUnavailable
+                          ? colors.text.muted
                           : colors.text.primary,
-                    }}
-                  >
-                    {item.title}
-                  </Text>
-                  <Text
-                    style={{
-                      color: colors.text.muted,
-                      fontSize: 12,
-                      marginTop: 4,
-                    }}
-                  >
-                    {getMobileBookArticleCountLabel(
-                      item,
-                      articleCountsByBookKey,
-                      metricType,
-                      localization,
-                    )}
-                  </Text>
+                      }}
+                    >
+                      {item.title}
+                    </Text>
+                    <Text
+                      style={{
+                        color: colors.text.muted,
+                        fontSize: 12,
+                        marginTop: 4,
+                      }}
+                    >
+                      {getMobileBookArticleCountLabel(
+                        item,
+                        articleCountsByBookKey,
+                        metricType,
+                        localization,
+                      )}
+                    </Text>
+                  </View>
+                  {isSelected ? (
+                    <Check
+                      size={20}
+                      color={colors.action.primaryBg}
+                      accessible={false}
+                    />
+                  ) : null}
                 </TouchableOpacity>
               );
             }}

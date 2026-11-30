@@ -38,10 +38,63 @@ uv run python scripts/user_admin.py deactivate-user --user-id 2
 uv run python scripts/user_admin.py activate-user --user-id 2
 ```
 
+## Invite-only Mobile beta
+
+For PostgreSQL, use the normal maintenance upgrade through
+`61ea8832dcf0` before issuing codes. Managed local SQLite applies the equivalent
+schema change at startup. The upgrade invalidates pending email-bound invites;
+issue new codes for those testers. Existing accounts are unaffected.
+
+With a compatible Mobile build, configure the tester-facing App with
+`ALLOW_REGISTRATION=false` and `AUTH_INVITE_SIGNUP_ENABLED=true`. For first-time
+Apple/Google signup, also set `AUTH_SOCIAL_ALLOW_REGISTRATION=true` and configure
+the [providers](provider-sign-in.md). Keep existing email verification and bot
+protection settings. Invite mode exposes signup in compatible Mobile builds;
+Web and older clients still see public signup as closed.
+
+On installed Self-host, edit `/opt/lumoralingo/shared/.env` and
+[recreate App](environment-configuration.md#self-host-quoting-and-reload-semantics).
+Keep both signup flags false to pause all new enrollment. Keeping the legacy
+public flag false also prevents opening public signup on rollback. Neither
+flag controls returning sign-in.
+
+From the repository root on a dev backend (use the running App's database and
+`SECRET_KEY`):
+
+```bash
+uv run python scripts/user_admin.py issue-invite
+uv run python scripts/user_admin.py revoke-invite
+```
+
+On installed Self-host:
+
+```bash
+sudo lumora compose exec -T app python /app/scripts/user_admin.py issue-invite
+sudo lumora compose exec app python /app/scripts/user_admin.py revoke-invite
+```
+
+Each issuance prints a new independent code; it doesn't send mail. Codes aren't
+tied to an email: whoever has the code can use it once, so share it privately
+with one tester. It expires after 72 hours by default (`--hours` accepts 1–168).
+Testers paste it into the native invitation popup and stay on the Mobile
+Sign in screen. They can select **Sign in with Apple** (including Hide My
+Email), **Continue with Google**, or **Create account** to sign up by email,
+depending on what the server offers. Going back from the email form keeps the
+code for that server. If testers dismiss the popup or the server rejects the
+code, **Enter your invitation code** opens it again. Returning sign-in never
+spends a code.
+
+The App stores only each code's keyed digest and expiration and deletes it in
+the same transaction as the account and Terms record. `revoke-invite` prompts
+for the original code without echoing it; revoking it doesn't disable an
+account. Changing `SECRET_KEY` invalidates outstanding codes. After restoring
+older SQL, keep signup closed until the database operator clears restored
+pending invites: a snapshot can predate redemption or revocation.
+
 ## Permanent self-service account deletion
 
-Web/Desktop Settings → Account and Mobile Settings → Account expose **Permanently
-delete online account**. This is not logout, saved-profile removal, or Desktop
+Web/Desktop Settings → Account and Mobile Settings → Account expose
+**Delete account**. This is not logout, saved-profile removal, or Desktop
 Local-Only profile deletion. A new command requires a fresh server-verified
 account and its current password. The last active administrator cannot self-delete;
 another administrator must exist first. Password failures use the account's

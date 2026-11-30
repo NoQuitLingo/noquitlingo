@@ -67,8 +67,8 @@
       "previousSentence": "Phrase précédente",
       "noSentence": "Aucune phrase disponible",
       "inspected": "Analysé :",
-      "clear": "Clair",
-      "unclear": "Peu clair"
+      "clear": "J’ai compris",
+      "unclear": "Je n’ai pas compris"
     },
     "completed": {
       "back": "Retour",
@@ -119,9 +119,8 @@
       "wordNotAddedTitle": "Mot non ajouté",
       "wordNotAddedMessage": "Le mot n’a pas été ajouté à la révision. Réessayez.",
       "responseNotSavedTitle": "Réponse non enregistrée",
-      "responseNotSavedMessage": "Votre réponse n’a pas été enregistrée. Restez ici et réessayez.",
-      "invalidHelpResponse": "L’aide sur la phrase a renvoyé une réponse non valide. Réessayez.",
-      "helpUnavailable": "Impossible de charger l’aide sur la phrase. Vérifiez votre connexion et réessayez.",
+      "responseNotSavedMessage": "Non enregistré. Réessayez.",
+      "helpUnavailable": "Aide sur la phrase indisponible",
       "refreshFailed": "Impossible de mettre à jour vos informations d’étude. Vous pouvez continuer à étudier. Réessayez."
     }
   },
@@ -190,11 +189,11 @@
       "voicePractice": "Entraînement oral",
       "openVoiceLab": "Ouvrir le laboratoire vocal",
       "voiceLab": "Laboratoire vocal",
-      "export": "Exporter les tendances d’apprentissage"
+      "export": "Exporter le temps d’étude"
     },
     "errors": {
       "sectionUnavailable": "Indisponible pour le moment.",
-      "detailsTitle": "Certaines tendances sont indisponibles",
+      "detailsTitle": "Impossible de charger les statistiques détaillées",
       "detailsMessage": "Impossible de charger les tendances détaillées du temps d’étude. Votre résumé reste disponible.",
       "unavailableTitle": "Statistiques d’apprentissage indisponibles",
       "unavailableMessage": "Impossible de charger vos statistiques d’apprentissage. Vérifiez votre connexion et réessayez.",
@@ -202,13 +201,11 @@
       "savedCoverage": "Dernière synchronisation : {{date}}. L’historique enregistré et l’activité sur cet appareil sont affichés ; les données de cette période peuvent être incomplètes."
     },
     "export": {
-      "dialogTitle": "Exporter les tendances d’apprentissage",
-      "readyTitle": "Exportation prête",
-      "readyMessage": "Les tendances d’apprentissage sont prêtes dans la feuille de partage.",
+      "dialogTitle": "Exporter le temps d’étude",
       "unavailableTitle": "Partage indisponible",
       "unavailableMessage": "Le fichier CSV a été enregistré temporairement sur cet appareil, mais le partage est indisponible.",
-      "failedTitle": "Exportation non terminée",
-      "failedMessage": "Les tendances d’apprentissage n’ont pas été exportées. Réessayez."
+      "failedTitle": "Impossible d’exporter le temps d’étude",
+      "failedMessage": "Réessayez."
     },
     "kpis": {
       "totalTime": "Temps total",
@@ -217,8 +214,8 @@
       "activeDays": "Jours actifs"
     },
     "sections": {
-      "trends": "Tendances d’apprentissage",
-      "activity": "Activité d’apprentissage",
+      "trends": "Évolution du temps d’étude",
+      "activity": "Calendrier d’étude",
       "podcastRanking": "Classement d’écoute des podcasts"
     },
     "loading": {
@@ -233,11 +230,12 @@
       "youtube": "YouTube",
       "voice": "Voix",
       "review": "Révision",
-      "podcastNormal": "Podcast normal",
-      "podcastIntensive": "Podcast intensif"
+      "podcastNormal": "Lecture de podcasts",
+      "podcastIntensive": "Écoute intensive de podcasts",
+      "podcastIntensiveShort": "Podcast intensif"
     },
     "chart": {
-      "noData": ">> AUCUNE_DONNÉE_DISPONIBLE",
+      "noData": "Pas de détail sur le temps d’étude",
       "totalLabel": "TOTAL",
       "total": "TOTAL {{duration}}",
       "viewDetails": "Afficher le détail des études pour {{period}}",
@@ -245,7 +243,7 @@
       "hideSeries": "Masquer {{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "Comparé à vos jours actifs",
+      "comparedActiveDays": "Les couleurs comparent le temps d’étude de chaque jour à celui de vos autres jours d’étude.",
       "less": "Moins",
       "more": "Plus",
       "intensity": "Intensité de l’activité d’apprentissage",
@@ -256,7 +254,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> AUCUNE_DONNÉE_D’ÉCOUTE_DE_PODCAST",
+      "noData": "Aucune donnée d’écoute de podcasts",
       "topChannels": "Meilleures chaînes",
       "total": "{{duration}} au total",
       "percentOfTotal": "{{percent}} du total",
@@ -293,8 +291,8 @@
       "sentenceMinutes": "Phrases (min)",
       "voiceMinutes": "Voix (min)",
       "reviewMinutes": "Révision (min)",
-      "podcastNormalMinutes": "Podcast normal (min)",
-      "podcastIntensiveMinutes": "Podcast intensif (min)"
+      "podcastNormalMinutes": "Lecture de podcasts (min)",
+      "podcastIntensiveMinutes": "Écoute intensive de podcasts (min)"
     },
     "empty": {
       "title": "Aucune activité d’apprentissage pour le moment",
@@ -430,8 +428,8 @@
     }
   },
   "reviewWorkspace": {
-    "unresolvedTitle": "Trace d’apprentissage passée",
-    "unresolvedMessage": "Cette trace d’apprentissage est conservée, mais son contexte d’origine ne peut pas être retrouvé dans la source canonique. Elle ne peut donc pas être révisée.",
+    "unresolvedTitle": "Ancienne entrée d’apprentissage",
+    "unresolvedMessage": "Vous pouvez consulter l’entrée enregistrée, mais vous avez besoin du texte ou de l’audio d’origine pour la réviser.",
     "complete": "Terminer",
     "reading": "Lecture",
     "podcast": "Podcasts",
@@ -464,7 +462,7 @@
     "openSource": "Ouvrir la source",
     "prepareBatch": "Préparer le lot suivant",
     "scopeConflict": "Cette révision est en cours dans une autre session. Réessayez pour la restaurer.",
-    "scopeConflictSaved": "Cette révision a changé pendant l’enregistrement des réponses sur cet appareil. Vos réponses sont conservées. Revenez à la liste pour réviser d’autres éléments.",
+    "scopeConflictSaved": "Cette révision ne peut pas continuer. Vos réponses enregistrées restent sur cet appareil. Revenez à la liste et choisissez un autre élément.",
     "selectionUnavailable": "Cet élément de révision n’est plus disponible. Revenez à la liste et choisissez un autre élément.",
     "reviewScope": "Réviser cette sélection",
     "chapters": "Chapitres",
@@ -481,8 +479,14 @@
     "loadingShort": "Chargement des files",
     "unavailableTitle": "Révisions indisponibles",
     "unavailableMessage": "Impossible de charger vos révisions. Réessayez.",
+    "unavailableNotice": "Impossible de charger le contenu de révision",
     "mobileUnavailableTitle": "Révision indisponible",
     "mobileUnavailableMessage": "Impossible de charger vos files de révision. Réessayez.",
+    "listLoadFailed": "Impossible de charger vos révisions.",
+    "moreLoadFailed": "Impossible de charger plus de révisions.",
+    "accessRestricted": "Ce compte ne peut pas accéder à ces révisions.",
+    "reloadList": "Recharger les révisions",
+    "loadMoreAfterFailure": "Charger plus de révisions",
     "retry": "Réessayer",
     "coverA11y": "Couverture du premier élément de révision",
     "mockCover": "Fausse couverture de révision",
@@ -551,6 +555,8 @@
       "pendingSync_one": "{{formattedCount}} synchronisation en attente",
       "pendingSync_many": "{{formattedCount}} synchronisations en attente",
       "pendingSync_other": "{{formattedCount}} synchronisations en attente",
+      "uploadPending": "Envoi du Clip en attente",
+      "uploading": "Envoi de l’audio du Clip…",
       "needSync_one": "{{formattedCount}} nécessite une synchronisation",
       "needSync_many": "{{formattedCount}} nécessitent une synchronisation",
       "needSync_other": "{{formattedCount}} nécessitent une synchronisation"
@@ -602,7 +608,9 @@
       "message": "Impossible de charger vos points faibles. Réessayez.",
       "moreTitle": "Points faibles supplémentaires indisponibles",
       "moreMessage": "Impossible de charger plus de points faibles. Réessayez.",
-      "mobileMessage": "Échec du chargement des points faibles."
+      "moreNotice": "Autres points faibles indisponibles",
+      "mobileMessage": "Échec du chargement des points faibles.",
+      "refreshNotice": "Impossible d’actualiser les points faibles"
     },
     "item": {
       "inReviewQueue": "Dans la file de révision",
@@ -631,7 +639,7 @@
     },
     "actions": {
       "close": "Fermer le dictionnaire",
-      "simpler": "Plus simple",
+      "simpler": "Simplifier",
       "goDeeper": "Approfondir",
       "playPronunciation": "Lire la prononciation",
       "markKnown": "Marquer comme connu",

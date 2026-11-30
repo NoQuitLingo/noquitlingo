@@ -5,13 +5,17 @@ from datetime import datetime
 import hashlib
 from typing import Any, Iterable, Mapping
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
-from app.db.upsert import with_for_update_if_supported
+from app.db.upsert import (
+    insert_for_session,
+    on_conflict_do_update_for_session,
+    with_for_update_if_supported,
+)
 from app.models.auth.user_orm import User
 from app.models.content.podcast_orm import PodcastEpisode, PodcastListeningSession
 from app.models.learning.learning_orm import StudyBasketState, UserActionEvent
@@ -182,6 +186,11 @@ def _action_event_evidence(events: Iterable[UserActionEvent]) -> list[dict[str, 
             event.event_name
         )
         attributes = dict(event.attributes or {})
+        if event.event_name == "unified_player_replay_start" and attributes.get(
+            "trigger"
+        ) in {"unclear_auto_replay", "unclear_mark_replay"}:
+            # Mark and its Jump count already describe these playback starts.
+            continue
         if kind == "bookmark" and (
             event.action in {"remove", "bookmark_remove"}
             or attributes.get("bookmark_action") == "remove"
@@ -205,10 +214,13 @@ def _action_event_evidence(events: Iterable[UserActionEvent]) -> list[dict[str, 
             {
                 "evidence_key": f"action:{event.id}",
                 "kind": kind,
+                "observed_at": ensure_utc_datetime(event.occurred_at),
                 "position_seconds": event.position_seconds,
                 "start_seconds": attributes.get("start_time"),
                 "end_seconds": attributes.get("end_time"),
-                "sentence_index": attributes.get("sentence_index"),
+                "sentence_index": attributes.get(
+                    "sentence_index", attributes.get("to_segment_index")
+                ),
                 "occurrence_count": attributes.get("repeat_count") or event.count or 1,
             }
         )
@@ -309,51 +321,49 @@ async def upsert_evidence(
     value = _evidence_values(evidence)
     session_key = str(value["session_key"]).strip()
     evidence_key = str(value["evidence_key"]).strip()
-    statement = with_for_update_if_supported(
-        select(PodcastReviewEvidence).where(
-            PodcastReviewEvidence.user_id == user_id,
-            PodcastReviewEvidence.episode_id == episode_id,
-            PodcastReviewEvidence.session_key == session_key,
-            PodcastReviewEvidence.evidence_key == evidence_key,
-        ),
-        db,
+    table = PodcastReviewEvidence.__table__
+    statement = insert_for_session(db, table).values(
+        user_id=user_id,
+        episode_id=episode_id,
+        session_key=session_key,
+        evidence_key=evidence_key,
+        kind=str(value["kind"]),
+        observed_at=ensure_utc_datetime(value.get("observed_at")) or utc_now(),
+        position_seconds=value.get("position_seconds"),
+        start_seconds=value.get("start_seconds"),
+        end_seconds=value.get("end_seconds"),
+        sentence_index=value.get("sentence_index"),
+        sentence_text=value.get("sentence_text"),
+        occurrence_count=max(1, int(value.get("occurrence_count") or 1)),
+        metadata=dict(value.get("metadata") or {}),
     )
-    row = (await db.execute(statement)).scalar_one_or_none()
-    observed_at = ensure_utc_datetime(value.get("observed_at")) or utc_now()
-    metadata = dict(value.get("metadata") or {})
-    if row is None:
-        row = PodcastReviewEvidence(
-            user_id=user_id,
-            episode_id=episode_id,
-            session_key=session_key,
-            evidence_key=evidence_key,
-            kind=str(value["kind"]),
-            observed_at=observed_at,
-            position_seconds=value.get("position_seconds"),
-            start_seconds=value.get("start_seconds"),
-            end_seconds=value.get("end_seconds"),
-            sentence_index=value.get("sentence_index"),
-            sentence_text=value.get("sentence_text"),
-            occurrence_count=max(1, int(value.get("occurrence_count") or 1)),
-            metadata_json=metadata,
+    incoming = statement.excluded
+    updates = {
+        column: incoming[column]
+        for column in (
+            "kind",
+            "position_seconds",
+            "start_seconds",
+            "end_seconds",
+            "sentence_index",
+            "sentence_text",
+            "metadata",
         )
-        db.add(row)
-    else:
-        row.kind = str(value["kind"])
-        row.observed_at = max(
-            ensure_utc_datetime(row.observed_at) or observed_at, observed_at
+    }
+    for column in ("observed_at", "occurrence_count"):
+        updates[column] = case(
+            (incoming[column] > table.c[column], incoming[column]),
+            else_=table.c[column],
         )
-        row.position_seconds = value.get("position_seconds")
-        row.start_seconds = value.get("start_seconds")
-        row.end_seconds = value.get("end_seconds")
-        row.sentence_index = value.get("sentence_index")
-        row.sentence_text = value.get("sentence_text")
-        row.occurrence_count = max(
-            row.occurrence_count, int(value.get("occurrence_count") or 1)
-        )
-        row.metadata_json = metadata
-    await db.flush()
-    return row
+    statement = on_conflict_do_update_for_session(
+        statement,
+        db,
+        constraint="uq_podcast_review_evidence_key",
+        index_elements=["user_id", "episode_id", "session_key", "evidence_key"],
+        set_={**updates, "updated_at": utc_now()},
+    ).returning(*table.c)
+    query = select(PodcastReviewEvidence).from_statement(statement)
+    return (await db.scalars(query.execution_options(populate_existing=True))).one()
 
 
 async def remove_evidence(
@@ -419,12 +429,13 @@ async def build_plan(
     session_key = session_key.strip()
     if not session_key:
         raise PodcastReviewConflictError("Podcast Clip session key is required")
-    # A short Episode row lock serializes draft creation and confirmation across
-    # devices without keeping a transaction open over any media work.
+    # Serialize Plan changes while allowing the foreign-key check on a
+    # concurrent evidence insert, even when this Plan needs the same evidence.
     await db.execute(
         with_for_update_if_supported(
             select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id),
             db,
+            key_share=True,
         )
     )
     for observation in observations:
@@ -489,6 +500,7 @@ async def build_plan(
             "evidence_key": item.evidence_key,
             "session_key": item.session_key,
             "kind": item.kind,
+            "observed_at": ensure_utc_datetime(item.observed_at),
             "position_seconds": item.position_seconds,
             "start_seconds": item.start_seconds,
             "end_seconds": item.end_seconds,
@@ -498,6 +510,12 @@ async def build_plan(
             "metadata": item.metadata_json,
         }
         for item in persisted
+        if not (
+            item.kind in {"subtitle_reveal", "repeated_replay", "practice_loop"}
+            and item.sentence_index is not None
+            and (revision := (item.metadata_json or {}).get("transcript_revision"))
+            and revision != episode.transcript_revision
+        )
     ]
     # Episode-scoped Plans deliberately retain useful, unmaterialized learning
     # signals across listening visits. Real listening-session keys remain
@@ -673,7 +691,9 @@ async def confirm_plan(
     # another device may have confirmed it while this request was waiting.
     await db.execute(
         with_for_update_if_supported(
-            select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id), db
+            select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id),
+            db,
+            key_share=True,
         )
     )
     statement = with_for_update_if_supported(

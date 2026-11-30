@@ -19,6 +19,20 @@
     "learnerFallback": "متعلّم"
   },
   "dashboard": {
+    "tour": {
+      "library": "تعلّم الإنجليزية من الكتب والبودكاست",
+      "reading": "افهم أكثر من خلال السياق",
+      "listening": "استمع إلى كل جملة مع نصها",
+      "progress": "تابع وقت القراءة والاستماع",
+      "books": "الكتب",
+      "podcasts": "مكتبة البودكاست",
+      "reader": "القارئ",
+      "lookup": "معاني التعابير",
+      "listen": "استماع",
+      "intensive": "الاستماع المكثّف",
+      "studyTime": "وقت الدراسة",
+      "ranking": "ترتيب الاستماع"
+    },
     "setup": {
       "title": "دليل الإعداد",
       "progress": "اكتملت {{completed}} من خطوتين",
@@ -92,9 +106,9 @@
       }
     },
     "home": {
-      "continueTitle": "تابع من حيث توقفت.",
-      "allEmptyTitle": "أضف محتوى لبدء التعلّم",
-      "allEmptyDescription": "اختر كتابًا أو بودكاست أو كتابًا صوتيًا أو قصة مصوّرة. ستظهر جلساتك هنا بعد البدء.",
+      "continueTitle": "متابعة التعلّم",
+      "allEmptyTitle": "ابدأ التعلّم",
+      "allEmptyDescription": "في المرة القادمة، يمكنك متابعة القراءة أو الاستماع من هنا.",
       "firstSessionTitle": "ابدأ جلستك الأولى لمدة 5 دقائق",
       "firstSessionDescription": "اختر عنصرًا وسيتذكر LumoraLingo تقدمك هنا.",
       "oneTapDescription": "نقرة واحدة تفتح مساحة عمل التعلّم.",
@@ -155,6 +169,7 @@
       "homeReadFailed": "تعذّر تحميل الصفحة الرئيسية.",
       "recentActivityReadFailed": "تعذّر تحميل النشاط الأخير.",
       "homeMessage": "تعذّر تحميل الصفحة الرئيسية. حاول مرة أخرى.",
+      "homeNotice": "تعذّر تحميل الصفحة الرئيسية",
       "dashboardTitle": "لوحة المعلومات غير متاحة",
       "dashboardMessage": "تعذّر تحميل لوحة المعلومات. حاول مرة أخرى.",
       "sourcesTitle": "المكتبة غير متاحة",

@@ -41,10 +41,11 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import { BookOpen, Headphones, Images, Target } from "lucide-react-native";
+import { BookOpen, Headphones, Images } from "lucide-react-native";
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { SentenceStudyIcon } from "../../../components/ui/SentenceStudyIcon";
 import { StyledPressable as Pressable } from "../../../components/ui/StyledPressable";
 import { radiusTokens, rgbaToken, spacingTokens } from "../../../styles/tokens";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -66,6 +67,7 @@ import {
   type CoverArtwork,
 } from "./bookModeLayout";
 import { focusBookControl } from "./bookCoverAnchor";
+import { useMobileWindowBottomInset } from "../../../lib/mobileWindowInsets";
 
 export type BookModeOverlayProps = {
   item: SourceShelfItem;
@@ -143,6 +145,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
   const styles = useThemedStyles(overlayStyles);
   const { formatter, formatMessage, t } = useI18n();
   const insets = useSafeAreaInsets();
+  const bottomInset = useMobileWindowBottomInset();
   const dimensions = useWindowDimensions();
   const { reducedMotion, reducedTransparency } = useOverlayAccessibility();
   const identity = getBookCoverIdentity(item, activeSourceType);
@@ -155,19 +158,13 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
     );
   const layout = getBookModeLayout({
     width: dimensions.width - insets.left - insets.right,
-    height: dimensions.height - insets.top - insets.bottom,
+    height: dimensions.height - insets.top - bottomInset,
     fontScale: dimensions.fontScale,
   });
-  const bookTop = Math.max(
-    spacingTokens.md,
-    (dimensions.height - insets.top - insets.bottom) * 0.6 -
-      (layout.bookWidth * 1.5) / 2,
-  );
-  const panelTop = bookTop + (layout.bookWidth * 1.5) / 2;
-  const slideDistance = Math.max(
-    0,
-    dimensions.height - insets.top - bookTop + spacingTokens.md,
-  );
+  const [bookRowTop, setBookRowTop] = useState<number | null>(null);
+  const panelTop =
+    (bookRowTop ?? 0) + spacingTokens.md + (layout.bookWidth * 1.5) / 2;
+  const slideDistance = dimensions.height - insets.top;
   const panelWidth = dimensions.width - insets.left - insets.right;
   const waveHeight = Math.min(panelWidth * 0.12, spacingTokens.xxl * 1.5);
   const compactModeRow =
@@ -321,7 +318,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
     dimensions.height,
     dimensions.fontScale,
     insets.top,
-    insets.bottom,
+    bottomInset,
     insets.left,
     insets.right,
   ].join(":");
@@ -504,6 +501,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
           >
             <ScrollView
               scrollEnabled={!bookDragging}
+              automaticallyAdjustContentInsets={false}
               pointerEvents="box-none"
               showsVerticalScrollIndicator={false}
               onScrollBeginDrag={() => {
@@ -512,7 +510,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
               }}
               contentContainerStyle={[
                 styles.content,
-                { paddingBottom: Math.max(spacingTokens.xxl, insets.bottom) },
+                { paddingBottom: Math.max(bottomInset, spacingTokens.sm) },
               ]}
             >
               <Pressable
@@ -522,7 +520,11 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
               />
               <Animated.View
                 pointerEvents="box-none"
-                style={[styles.panel, { top: panelTop }, panelStyle]}
+                style={[
+                  styles.panel,
+                  { top: panelTop, opacity: bookRowTop === null ? 0 : 1 },
+                  panelStyle,
+                ]}
                 testID="book-mode-lower-panel"
               >
                 <Svg
@@ -549,7 +551,9 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
               <View
                 accessible={false}
                 pointerEvents="box-none"
-                style={[styles.bookRow, { paddingTop: bookTop }]}
+                style={styles.bookRow}
+                testID="book-mode-cover-row"
+                onLayout={(event) => setBookRowTop(event.nativeEvent.layout.y)}
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
               >
@@ -673,7 +677,7 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
                       : null;
                     const Icon =
                       mode === "sentence_study"
-                        ? Target
+                        ? SentenceStudyIcon
                         : mode.startsWith("audiobook")
                           ? Headphones
                           : mode === "pdf" || mode === "visual_reading"
@@ -728,16 +732,6 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
                             {label}
                           </Text>
                         </Pressable>
-                        {pendingMode === mode ? (
-                          <Text
-                            accessibilityLiveRegion="polite"
-                            style={styles.description}
-                          >
-                            {t("sources:library.bookOverlay.opening", {
-                              mode: formatModeLabel(opensPdf ? "pdf" : mode, t),
-                            })}
-                          </Text>
-                        ) : null}
                         {reason ? (
                           <Text style={styles.blocked}>{reason}</Text>
                         ) : null}
@@ -771,7 +765,11 @@ export function BookModeOverlay(props: BookModeOverlayProps) {
 const overlayStyles = createThemedStyles(({ colors }) => ({
   host: { flex: 1 },
   secondaryPressed: { backgroundColor: colors.surface.subtle },
-  content: { paddingHorizontal: spacingTokens.xl, flexGrow: 1 },
+  content: {
+    paddingHorizontal: spacingTokens.xl,
+    flexGrow: 1,
+    justifyContent: "flex-end",
+  },
   panel: { position: "absolute", left: 0, right: 0, bottom: 0 },
   panelFill: {
     position: "absolute",
@@ -785,7 +783,11 @@ const overlayStyles = createThemedStyles(({ colors }) => ({
     bottom: spacingTokens.sm,
     height: spacingTokens.xl,
   },
-  bookRow: { alignItems: "center", paddingBottom: spacingTokens.xxl },
+  bookRow: {
+    alignItems: "center",
+    paddingTop: spacingTokens.md,
+    paddingBottom: spacingTokens.xxl,
+  },
   controls: { gap: spacingTokens.xl },
   heading: {
     alignSelf: "center",

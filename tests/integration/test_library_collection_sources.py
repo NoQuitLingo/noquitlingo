@@ -8,6 +8,8 @@ from sqlalchemy import event, select
 
 from app.core.db import get_async_session_factory
 from app.main import app
+from app.models.core.preferences_orm import UserPreference
+from app.services.core import ai_consent
 from app.models.orm import (
     ContentSource,
     LibraryEntry,
@@ -68,6 +70,24 @@ async def collection_client(client, db_session, monkeypatch):
 
     classifier = MetadataClassifier()
     monkeypatch.setattr(service, "llm_service", classifier)
+    disclosure = ai_consent.Disclosure("library-fixture", ("Fixture provider",), ())
+    monkeypatch.setattr(
+        ai_consent, "current_disclosures", lambda: {"library": disclosure}
+    )
+    db_session.add(
+        UserPreference(
+            user_id="default_user",
+            namespace="ai_consent",
+            preferences_json={
+                "library": {
+                    "enabled": True,
+                    "version": disclosure.version,
+                    "decided_at": "2026-01-01T00:00:00Z",
+                },
+            },
+        )
+    )
+    await db_session.flush()
     app.dependency_overrides[get_async_session_factory] = lambda: sessions
     yield client, classifier
     app.dependency_overrides.pop(get_async_session_factory, None)

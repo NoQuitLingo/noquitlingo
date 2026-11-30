@@ -39,7 +39,15 @@ class PodcastFeed(Base):
     """
 
     __tablename__ = "podcast_feeds"
-    __table_args__ = (Index("idx_podcast_feed_url", "rss_url"),)
+    __table_args__ = (
+        Index("idx_podcast_feed_url", "rss_url"),
+        Index(
+            "idx_podcast_feed_episode_import_due",
+            "episode_import_due_at",
+            sqlite_where=text("episode_import_due_at IS NOT NULL"),
+            postgresql_where=text("episode_import_due_at IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
@@ -57,6 +65,14 @@ class PodcastFeed(Base):
     episode_count: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
+
+    # A new subscription can exist before the feed's first successful RSS import.
+    # Pending rows are due at this timestamp; a worker moves it to the lease expiry.
+    episode_import_status: Mapped[str] = mapped_column(
+        String(16), server_default="ready"
+    )
+    episode_import_due_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime)
+    episode_import_token: Mapped[Optional[str]] = mapped_column(String(32))
 
     # Cache control
 
@@ -129,6 +145,8 @@ class PodcastEpisode(Base):
     audio_url: Mapped[str] = mapped_column(Text)
     file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Bytes
     duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Unlike playback duration, this estimate is written only by RSS ingestion.
+    rss_duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     chapters: Mapped[Optional[List[dict]]] = mapped_column(JSON, nullable=True)
     # Podcasting 2.0 chapter documents are fetched from this RSS-advertised URL
     # and normalized into ``chapters`` by the backend chapter resolver.

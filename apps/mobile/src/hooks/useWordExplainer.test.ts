@@ -48,6 +48,9 @@ const lookupCaptureMocks = vi.hoisted(() => ({
   buildAnalytics: vi.fn(() => null as Record<string, unknown> | null),
   createDictionaryReader: vi.fn(() => ({})),
 }));
+vi.mock("../features/ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({ allowed: true, canUse: () => true }),
+}));
 vi.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => ({}),
 }));
@@ -64,6 +67,7 @@ vi.mock("react", async (importOriginal) => {
   return {
     ...actual,
     useCallback: <T>(callback: T) => callback,
+    useEffect: () => undefined,
     useMemo: <T>(factory: () => T) => factory(),
     useRef: <T>(initialValue: T) => ({ current: initialValue }),
   };

@@ -67,8 +67,8 @@
       "previousSentence": "पिछला वाक्य",
       "noSentence": "कोई वाक्य उपलब्ध नहीं है",
       "inspected": "जाँचा गया:",
-      "clear": "स्पष्ट",
-      "unclear": "अस्पष्ट"
+      "clear": "समझ आया",
+      "unclear": "समझ नहीं आया"
     },
     "completed": {
       "back": "वापस",
@@ -119,9 +119,8 @@
       "wordNotAddedTitle": "शब्द जोड़ा नहीं गया",
       "wordNotAddedMessage": "शब्द समीक्षा में नहीं जोड़ा गया। फिर कोशिश करें।",
       "responseNotSavedTitle": "उत्तर सहेजा नहीं गया",
-      "responseNotSavedMessage": "आपका उत्तर सहेजा नहीं गया। यहीं रहें और फिर कोशिश करें।",
-      "invalidHelpResponse": "वाक्य सहायता से अमान्य उत्तर मिला। फिर कोशिश करें।",
-      "helpUnavailable": "वाक्य सहायता लोड नहीं हो सकी। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+      "responseNotSavedMessage": "सहेजा नहीं गया। फिर कोशिश करें।",
+      "helpUnavailable": "वाक्य सहायता उपलब्ध नहीं है",
       "refreshFailed": "अध्ययन की जानकारी अपडेट नहीं हो सकी। आप अध्ययन जारी रख सकते हैं। फिर कोशिश करें।"
     }
   },
@@ -190,11 +189,11 @@
       "voicePractice": "वॉइस अभ्यास",
       "openVoiceLab": "वॉइस लैब खोलें",
       "voiceLab": "वॉइस लैब",
-      "export": "सीखने के रुझान एक्सपोर्ट करें"
+      "export": "पढ़ाई का समय एक्सपोर्ट करें"
     },
     "errors": {
       "sectionUnavailable": "अभी उपलब्ध नहीं है।",
-      "detailsTitle": "कुछ रुझान उपलब्ध नहीं हैं",
+      "detailsTitle": "विस्तृत आँकड़े लोड नहीं हो सके",
       "detailsMessage": "हम अध्ययन-समय के विस्तृत रुझान लोड नहीं कर पाए। आपका सारांश अभी भी उपलब्ध है।",
       "unavailableTitle": "सीखने की जानकारी उपलब्ध नहीं है",
       "unavailableMessage": "हम आपकी सीखने की जानकारी लोड नहीं कर पाए। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
@@ -202,13 +201,11 @@
       "savedCoverage": "पिछला सिंक: {{date}}। सहेजा गया इतिहास और इस डिवाइस की गतिविधि दिखाई गई है; इस अवधि का डेटा अधूरा हो सकता है।"
     },
     "export": {
-      "dialogTitle": "सीखने के रुझान एक्सपोर्ट करें",
-      "readyTitle": "एक्सपोर्ट तैयार है",
-      "readyMessage": "सीखने के रुझान शेयर शीट में तैयार हैं।",
+      "dialogTitle": "पढ़ाई का समय एक्सपोर्ट करें",
       "unavailableTitle": "शेयर करना उपलब्ध नहीं है",
       "unavailableMessage": "CSV को इस डिवाइस पर अस्थायी रूप से सहेजा गया, लेकिन शेयर करना उपलब्ध नहीं है।",
-      "failedTitle": "एक्सपोर्ट पूरा नहीं हुआ",
-      "failedMessage": "सीखने के रुझान एक्सपोर्ट नहीं हुए। फिर कोशिश करें।"
+      "failedTitle": "पढ़ाई का समय एक्सपोर्ट नहीं हो सका",
+      "failedMessage": "फिर से कोशिश करें।"
     },
     "kpis": {
       "totalTime": "कुल समय",
@@ -217,8 +214,8 @@
       "activeDays": "अध्ययन के दिन"
     },
     "sections": {
-      "trends": "सीखने के रुझान",
-      "activity": "सीखने की गतिविधि",
+      "trends": "पढ़ाई के समय का रुझान",
+      "activity": "पढ़ाई का कैलेंडर",
       "podcastRanking": "पॉडकास्ट सुनने की रैंकिंग"
     },
     "loading": {
@@ -233,11 +230,12 @@
       "youtube": "YouTube",
       "voice": "वॉइस",
       "review": "समीक्षा",
-      "podcastNormal": "सामान्य पॉडकास्ट",
-      "podcastIntensive": "गहन पॉडकास्ट"
+      "podcastNormal": "पॉडकास्ट प्लेबैक",
+      "podcastIntensive": "पॉडकास्ट का गहन श्रवण",
+      "podcastIntensiveShort": "पॉडकास्ट: गहन श्रवण"
     },
     "chart": {
-      "noData": ">> कोई डेटा उपलब्ध नहीं",
+      "noData": "पढ़ाई के समय की विस्तृत जानकारी उपलब्ध नहीं है",
       "totalLabel": "कुल",
       "total": "कुल {{duration}}",
       "viewDetails": "{{period}} के अध्ययन का विवरण देखें",
@@ -245,7 +243,7 @@
       "hideSeries": "{{series}} छिपाएँ"
     },
     "heatmap": {
-      "comparedActiveDays": "आपके सक्रिय दिनों की तुलना में",
+      "comparedActiveDays": "रंग बताते हैं कि आपने हर दिन पढ़ाई के दूसरे दिनों के मुकाबले कितना समय पढ़ाई की।",
       "less": "कम",
       "more": "अधिक",
       "intensity": "सीखने की गतिविधि की तीव्रता",
@@ -255,7 +253,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> पॉडकास्ट सुनने का कोई डेटा नहीं",
+      "noData": "पॉडकास्ट सुनने का कोई डेटा नहीं है",
       "topChannels": "शीर्ष चैनल",
       "total": "कुल {{duration}}",
       "percentOfTotal": "कुल का {{percent}}",
@@ -291,8 +289,8 @@
       "sentenceMinutes": "वाक्य (मिनट)",
       "voiceMinutes": "वॉइस (मिनट)",
       "reviewMinutes": "समीक्षा (मिनट)",
-      "podcastNormalMinutes": "सामान्य पॉडकास्ट (मिनट)",
-      "podcastIntensiveMinutes": "गहन पॉडकास्ट (मिनट)"
+      "podcastNormalMinutes": "पॉडकास्ट प्लेबैक (मिनट)",
+      "podcastIntensiveMinutes": "पॉडकास्ट का गहन श्रवण (मिनट)"
     },
     "empty": {
       "title": "अभी तक कोई सीखने की गतिविधि नहीं",
@@ -427,8 +425,8 @@
     }
   },
   "reviewWorkspace": {
-    "unresolvedTitle": "पुराना अध्ययन रिकॉर्ड",
-    "unresolvedMessage": "यह पुराना अध्ययन रिकॉर्ड सुरक्षित है, लेकिन इसके मूल संदर्भ को प्रामाणिक स्रोत में ढूँढा नहीं जा सकता, इसलिए इसकी समीक्षा नहीं की जा सकती।",
+    "unresolvedTitle": "सीखने का पुराना रिकॉर्ड",
+    "unresolvedMessage": "आप सहेजा गया रिकॉर्ड देख सकते हैं, लेकिन दोहराने के लिए मूल टेक्स्ट या ऑडियो चाहिए।",
     "complete": "पूरा करें",
     "reading": "पठन",
     "podcast": "पॉडकास्ट",
@@ -460,7 +458,7 @@
     "openSource": "स्रोत खोलें",
     "prepareBatch": "अगला समूह तैयार करें",
     "scopeConflict": "यह समीक्षा दूसरे सत्र में चल रही है। उसे बहाल करने के लिए फिर से कोशिश करें।",
-    "scopeConflictSaved": "इस डिवाइस पर जवाब सहेजते समय यह समीक्षा बदल गई। आपके जवाब सुरक्षित हैं। दूसरे आइटम की समीक्षा के लिए सूची में लौटें।",
+    "scopeConflictSaved": "यह रिव्यू जारी नहीं रखा जा सकता। सहेजे गए जवाब इस डिवाइस पर मौजूद हैं। सूची में लौटकर कोई दूसरा आइटम चुनें।",
     "selectionUnavailable": "यह समीक्षा आइटम अब उपलब्ध नहीं है। सूची में लौटें और दूसरा आइटम चुनें।",
     "reviewScope": "चयनित सामग्री दोहराएँ",
     "chapters": "अध्याय",
@@ -477,8 +475,14 @@
     "loadingShort": "कतारें लोड हो रही हैं",
     "unavailableTitle": "समीक्षाएँ उपलब्ध नहीं हैं",
     "unavailableMessage": "हम आपकी समीक्षाएँ लोड नहीं कर पाए। फिर कोशिश करें।",
+    "unavailableNotice": "दोहराने की सामग्री लोड नहीं हुई",
     "mobileUnavailableTitle": "समीक्षा उपलब्ध नहीं है",
     "mobileUnavailableMessage": "हम आपकी समीक्षा कतारें लोड नहीं कर पाए। फिर कोशिश करें।",
+    "listLoadFailed": "हम आपके दोहराव लोड नहीं कर सके।",
+    "moreLoadFailed": "हम और दोहराव लोड नहीं कर सके।",
+    "accessRestricted": "यह खाता इन दोहरावों को ऐक्सेस नहीं कर सकता।",
+    "reloadList": "दोहराव फिर लोड करें",
+    "loadMoreAfterFailure": "और दोहराव लोड करें",
     "retry": "फिर कोशिश करें",
     "coverA11y": "पहला समीक्षा आइटम ढकें",
     "mockCover": "नमूना समीक्षा कवर",
@@ -543,6 +547,8 @@
       "retrySync": "Clip सिंक फिर आज़माएँ",
       "pendingSync_one": "{{formattedCount}} सिंक लंबित",
       "pendingSync_other": "{{formattedCount}} सिंक लंबित",
+      "uploadPending": "Clip अपलोड बाकी है",
+      "uploading": "Clip का ऑडियो अपलोड हो रहा है…",
       "needSync_one": "{{formattedCount}} को सिंक चाहिए",
       "needSync_other": "{{formattedCount}} को सिंक चाहिए"
     }
@@ -592,7 +598,9 @@
       "message": "हम आपके कमज़ोर बिंदु लोड नहीं कर पाए। फिर कोशिश करें।",
       "moreTitle": "और कमज़ोर बिंदु उपलब्ध नहीं हैं",
       "moreMessage": "हम और कमज़ोर बिंदु लोड नहीं कर पाए। फिर कोशिश करें।",
-      "mobileMessage": "कमज़ोर बिंदु लोड नहीं हो सके।"
+      "moreNotice": "और कमज़ोर बिंदु लोड नहीं हुए",
+      "mobileMessage": "कमज़ोर बिंदु लोड नहीं हो सके।",
+      "refreshNotice": "कमज़ोर बिंदु रीफ़्रेश नहीं हुए"
     },
     "item": {
       "inReviewQueue": "समीक्षा कतार में",
@@ -620,7 +628,7 @@
     },
     "actions": {
       "close": "शब्दकोश बंद करें",
-      "simpler": "और सरल",
+      "simpler": "सरल करें",
       "goDeeper": "गहराई में जाएँ",
       "playPronunciation": "उच्चारण चलाएँ",
       "markKnown": "ज्ञात के रूप में चिह्नित करें",

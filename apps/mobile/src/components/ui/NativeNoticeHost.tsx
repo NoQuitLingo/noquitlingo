@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isMessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { AlertTriangle, Check, Info, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -27,6 +27,7 @@ import {
   dismissNativeNotice,
   getActiveNativeNotice,
   subscribeToNativeNotices,
+  type NativeNoticeOptions,
   type NativeNoticeRequest,
 } from "./nativeNotice";
 import { useThemedStyles } from "../../theme/mobileThemeContext";
@@ -38,55 +39,37 @@ export function NativeNoticeCard({
   onPress,
   onDismiss,
 }: {
-  notice: NativeNoticeRequest;
+  notice: NativeNoticeOptions & { id?: number };
   onPress?: () => void;
   onDismiss?: () => void;
 }) {
   const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
-  const themedIndicatorStyles = useThemedStyles(indicatorStyles);
-  const Icon =
-    notice.tone === "success"
-      ? Check
-      : notice.tone === "warning"
-        ? AlertTriangle
-        : Info;
+  const isCompact = Boolean(onPress) && !notice.title && !notice.action;
   const content = (
-    <>
-      {notice.showIcon !== false ? (
-        <View style={themedStyles.indicator} testID="native-notice-indicator">
-          <Icon
-            size={18}
-            strokeWidth={1.8}
-            color={themedIndicatorStyles[notice.tone].color}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        </View>
+    <Text
+      numberOfLines={notice.singleLine ? 1 : undefined}
+      style={[
+        themedStyles.message,
+        isCompact || notice.action ? themedStyles.inverseMessage : null,
+      ]}
+    >
+      {notice.title ? (
+        <>
+          <Text style={themedStyles.title}>
+            {isMessageDescriptor(notice.title)
+              ? formatMessage(notice.title)
+              : notice.title}
+          </Text>
+          {" · "}
+        </>
       ) : null}
-      <Text
-        style={[
-          themedStyles.message,
-          notice.action ? themedStyles.actionMessage : null,
-        ]}
-      >
-        {notice.title ? (
-          <>
-            <Text style={themedStyles.title}>
-              {isMessageDescriptor(notice.title)
-                ? formatMessage(notice.title)
-                : notice.title}
-            </Text>
-            {" · "}
-          </>
-        ) : null}
-        <Text>
-          {isMessageDescriptor(notice.message)
-            ? formatMessage(notice.message)
-            : notice.message}
-        </Text>
+      <Text>
+        {isMessageDescriptor(notice.message)
+          ? formatMessage(notice.message)
+          : notice.message}
       </Text>
-    </>
+    </Text>
   );
 
   if (notice.action) {
@@ -143,7 +126,13 @@ export function NativeNoticeCard({
         onPress ? t("common:a11y.dismissNotification") : undefined
       }
       onPress={onPress}
-      style={themedStyles.notice}
+      style={[
+        themedStyles.notice,
+        isCompact ? themedStyles.compactNotice : null,
+        isCompact && notice.layout === "wide"
+          ? themedStyles.wideCompactNotice
+          : null,
+      ]}
       testID="native-notice"
     >
       {content}
@@ -267,15 +256,21 @@ export function NativeNoticeHost({
   }));
 
   if (!presentedNotice || appState !== "active") return null;
+  const horizontalInset =
+    presentedNotice.layout === "wide"
+      ? Math.max(8, insets.left, insets.right)
+      : 16;
   const dismiss = () => dismissNotice(presentedNotice.id);
 
   return (
     <Animated.View
       collapsable={false}
+      onLayout={active ? presentedNotice.onPresented : undefined}
       needsOffscreenAlphaCompositing
       pointerEvents={active ? "box-none" : "none"}
       style={[
         themedStyles.root,
+        { left: horizontalInset, right: horizontalInset },
         animatedStyle,
         presentedNotice.placement === "bottom"
           ? { bottom: Math.max(insets.bottom + 16, bottomOffset) }
@@ -299,9 +294,7 @@ export function NativeNoticeHost({
 const styles = createThemedStyles(({ colors, shadows }) => ({
   root: {
     alignItems: "center",
-    left: 16,
     position: "absolute",
-    right: 16,
     zIndex: 1000,
   },
   notice: {
@@ -313,10 +306,21 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     borderRadius: radiusTokens.xxl,
     borderWidth: 1,
     flexDirection: "row",
-    gap: 10,
     maxWidth: 390,
     paddingHorizontal: 18,
     paddingVertical: 12,
+  },
+  compactNotice: {
+    alignItems: "center",
+    alignSelf: "center",
+    backgroundColor: colors.surface.inverse,
+    borderWidth: 0,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  wideCompactNotice: {
+    paddingHorizontal: 14,
   },
   actionableNotice: {
     alignItems: "center",
@@ -335,13 +339,8 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     alignItems: "center",
     flexShrink: 1,
     flexDirection: "row",
-    gap: 10,
     minHeight: 48,
     paddingVertical: 12,
-  },
-  actionMessage: {
-    color: colors.text.inverse,
-    lineHeight: 20,
   },
   pressed: {
     opacity: 0.7,
@@ -355,11 +354,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
   dismissIcon: {
     color: colors.text.inverse,
   },
-  indicator: {
-    flexShrink: 0,
-    paddingTop: 2,
-    width: 18,
-  },
   title: {
     fontWeight: "500",
   },
@@ -370,16 +364,8 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     lineHeight: 22,
     minWidth: 0,
   },
-}));
-
-const indicatorStyles = createThemedStyles(({ colors }) => ({
-  info: {
-    color: colors.status.info,
-  },
-  success: {
-    color: colors.status.success,
-  },
-  warning: {
-    color: colors.status.warning,
+  inverseMessage: {
+    color: colors.text.inverse,
+    lineHeight: 20,
   },
 }));

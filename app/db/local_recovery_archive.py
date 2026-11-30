@@ -21,11 +21,10 @@ from typing import Callable
 import zipfile
 import unicodedata
 
-from app.db.reading_target_review_v1 import (
-    TARGET_TABLES,
-    sqlite_account_write_fence_statements,
-)
+from app.db.reading_target_review_v1 import TARGET_TABLES
 from app.db.local_schema import LOCAL_SCHEMA_REVISIONS
+from app.db.social_login_v1 import TABLES as SOCIAL_LOGIN_TABLES
+from app.db.social_login_v1 import sqlite_account_write_fence_statements
 from app.db.sqlite_backup import backup_sqlite_database
 
 FORMAT = "lumoralingo.local-recovery"
@@ -558,6 +557,17 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 45:
+                required.pop("signup_invites")
+            elif revision == 45:
+                required["signup_invites"].add("email_digest")
+            if revision < 44:
+                from app.db.podcast_episode_import_v1 import EPISODE_IMPORT_COLUMNS
+
+                required["podcast_feeds"].difference_update(EPISODE_IMPORT_COLUMNS)
+            if revision < 43:
+                for table in SOCIAL_LOGIN_TABLES:
+                    required.pop(table)
             if revision < 40:
                 for table in TARGET_TABLES:
                     required.pop(table)
@@ -605,7 +615,9 @@ def _validate_database(
                     "SELECT name FROM pragma_table_xinfo(?)", (table,)
                 )
             }
-            if not columns <= actual:
+            if not columns <= actual or (
+                table == "signup_invites" and columns != actual
+            ):
                 raise RecoveryArchiveError("recovery.invalid_database")
         check()
 

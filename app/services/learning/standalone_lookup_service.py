@@ -12,13 +12,24 @@ from app.models.learning.standalone_lookup_schemas import (
 )
 from app.services.core.llm import llm_service
 from app.services.core.observability import ApplicationError
-from app.services.learning.sentence_study_prompts import EXPLAIN_PROMPTS
+from app.services.learning.sentence_study_prompts import (
+    EXPLAIN_PROMPTS,
+    STAGED_EXPLANATION_MAX_TOKENS,
+    STAGED_EXPLANATION_PROMPT,
+)
 from app.services.usage.errors import usage_error_event
 
 
-def _messages(payload: StandaloneLookupExplainRequest) -> list[dict[str, str]]:
+def _messages(
+    payload: StandaloneLookupExplainRequest, *, staged: bool = False
+) -> list[dict[str, str]]:
     brief = payload.stage == "brief"
-    prompt = EXPLAIN_PROMPTS["brief" if brief else "deep"].format(
+    template = (
+        STAGED_EXPLANATION_PROMPT
+        if staged
+        else EXPLAIN_PROMPTS["brief" if brief else "deep"]
+    )
+    prompt = template.format(
         text=payload.text,
         context=(
             "Only the learner's selection is available. No surrounding document "
@@ -27,7 +38,7 @@ def _messages(payload: StandaloneLookupExplainRequest) -> list[dict[str, str]]:
         ),
         item_type="selected text",
         output_language=language_instruction(
-            "en" if brief else payload.explanation_locale
+            "en" if brief and not staged else payload.explanation_locale
         ),
     )
     return [
@@ -93,17 +104,18 @@ async def explain_selection(
 
 
 async def stream_selection(
-    payload: StandaloneLookupExplainRequest,
+    payload: StandaloneLookupExplainRequest, *, staged: bool = False
 ) -> AsyncIterator[dict[str, Any]]:
     """Forward actual provider deltas; cancellation retires the upstream stream."""
     stream = None
+    max_tokens = 300 if payload.stage == "brief" else 2_000
     try:
         _require_client()
         async with asyncio.timeout(65):
             stream = await llm_service.create_primary_chat_completion(
-                messages=_messages(payload),
+                messages=_messages(payload, staged=staged),
                 temperature=0.3,
-                max_tokens=300 if payload.stage == "brief" else 2_000,
+                max_tokens=STAGED_EXPLANATION_MAX_TOKENS if staged else max_tokens,
                 stream=True,
                 empty_content_retries=0,
                 log_message_content=False,

@@ -54,6 +54,10 @@ import type {
 import { dictionaryApi } from "../api/dictionary";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import {
+  useBetaOptInAvailable,
+  usePodcastAudioRelayAllowed,
+} from "@lumoralingo/shared/client-policy";
+import {
   NANO_VOICES,
   DEFAULT_NANO_VOICE,
   isNanoVoice,
@@ -129,6 +133,7 @@ import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
+import { AiPermissionsPanel } from "./settings/AiPermissionsPanel";
 import {
   AboutLegalFooter,
   AboutSettingsContent,
@@ -162,6 +167,7 @@ type MobileSettingsGroup =
 const DESKTOP_SETTINGS_SECTIONS = [
   { id: "account", labelKey: "settings:web.accountSettings" },
   { id: "preferences", labelKey: "settings:screen.groups.appUi" },
+  { id: "ai-permissions", labelKey: "settings:aiConsent.title" },
   { id: "cache", labelKey: "settings:clientCache.title" },
   { id: "learning", labelKey: "settings:screen.groups.learning" },
   { id: "wordbooks", labelKey: "settings:screen.categories.wordbooks" },
@@ -773,6 +779,8 @@ const SettingsPage = () => {
   const { formatMessage, formatter, t } = useI18n();
   const { key: historyKey } = useLocation();
   const { revalidateUserProfile } = useAuth();
+  const betaOptInAvailable = useBetaOptInAvailable();
+  const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
   const profileRevalidationStartedRef = useRef(false);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
@@ -2213,14 +2221,7 @@ const SettingsPage = () => {
           <MobileCategoryRow
             icon={Cloud}
             title={t("settings:screen.categories.server")}
-            summary={
-              settings.backendOverrideEnabled
-                ? getServerHostLabel(
-                    settings.backendBaseUrl,
-                    t("settings:server.customEnabled"),
-                  )
-                : t("settings:server.default")
-            }
+            summary={activeApiOrigin}
             onClick={() => setMobileSettingsGroup("backend")}
           />
           <MobileCategoryRow
@@ -2363,19 +2364,21 @@ const SettingsPage = () => {
                     }}
                   />
                 </SettingsRow>
-                <SettingsRow
-                  title={t("settings:betaFeatures.title")}
-                  description={t("settings:betaFeatures.description")}
-                  layout="inline"
-                >
-                  <Toggle
-                    ariaLabel={t("settings:betaFeatures.title")}
-                    value={settings.betaFeaturesEnabled}
-                    onChange={(value) =>
-                      updateSetting("betaFeaturesEnabled", value)
-                    }
-                  />
-                </SettingsRow>
+                {betaOptInAvailable ? (
+                  <SettingsRow
+                    title={t("settings:betaFeatures.title")}
+                    description={t("settings:betaFeatures.description")}
+                    layout="inline"
+                  >
+                    <Toggle
+                      ariaLabel={t("settings:betaFeatures.title")}
+                      value={settings.betaFeaturesEnabled}
+                      onChange={(value) =>
+                        updateSetting("betaFeaturesEnabled", value)
+                      }
+                    />
+                  </SettingsRow>
+                ) : null}
                 <SettingsRow
                   title={t("settings:preferences.autoPronounce")}
                   description={t(
@@ -2391,6 +2394,7 @@ const SettingsPage = () => {
               </SettingsSection>
             ) : null}
 
+            {showSettingsGroup("preferences") ? <AiPermissionsPanel /> : null}
             {showSettingsGroup("preferences") ? <UsageAnalyticsPanel /> : null}
 
             {showSettingsGroup("preferences") ? (
@@ -2871,18 +2875,20 @@ const SettingsPage = () => {
                   />
                 </SettingsRow>
 
-                <SettingsRow
-                  title={t("settings:podcast.proxyAudio")}
-                  description={t("settings:web.podcast.proxyDescription")}
-                  layout="inline"
-                >
-                  <Toggle
-                    value={settings.podcastProxyPlaybackEnabled ?? false}
-                    onChange={(val) =>
-                      updateSetting("podcastProxyPlaybackEnabled", val)
-                    }
-                  />
-                </SettingsRow>
+                {podcastAudioRelayAllowed ? (
+                  <SettingsRow
+                    title={t("settings:podcast.proxyAudio")}
+                    description={t("settings:web.podcast.proxyDescription")}
+                    layout="inline"
+                  >
+                    <Toggle
+                      value={settings.podcastProxyPlaybackEnabled ?? false}
+                      onChange={(val) =>
+                        updateSetting("podcastProxyPlaybackEnabled", val)
+                      }
+                    />
+                  </SettingsRow>
+                ) : null}
 
                 <SettingsRow
                   title={t("settings:web.podcast.transcriptionTitle")}
@@ -2916,34 +2922,16 @@ const SettingsPage = () => {
                 icon={Cloud}
               >
                 <SettingsRow
-                  title={t("settings:server.customToggle")}
-                  description={t("settings:web.server.customDescription")}
-                  layout="inline"
+                  title={t("settings:server.address")}
+                  contentMode="full"
                 >
-                  <Toggle
-                    value={settings.backendOverrideEnabled ?? false}
-                    onChange={(val) =>
-                      updateSetting("backendOverrideEnabled", val)
-                    }
-                  />
-                </SettingsRow>
-
-                {settings.backendOverrideEnabled ? (
-                  <SettingsRow
-                    title={t("settings:server.address")}
-                    description={t("settings:server.addressHelp")}
+                  <bdi
+                    dir="ltr"
+                    className="break-all font-mono text-sm text-text-primary"
                   >
-                    <input
-                      type="url"
-                      value={settings.backendBaseUrl || ""}
-                      onChange={(e) =>
-                        updateSetting("backendBaseUrl", e.target.value)
-                      }
-                      placeholder={t("settings:server.addressPlaceholder")}
-                      className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
-                    />
-                  </SettingsRow>
-                ) : null}
+                    {activeApiOrigin}
+                  </bdi>
+                </SettingsRow>
 
                 {shouldShowStorybookOpener(import.meta.env) ? (
                   <SettingsRow

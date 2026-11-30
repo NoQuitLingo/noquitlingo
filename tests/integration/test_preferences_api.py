@@ -16,7 +16,12 @@ async def _auth_headers(db_only_client, monkeypatch) -> dict[str, str]:
     password = "abc12345"
     register_response = await db_only_client.post(
         "/api/auth/register",
-        json={"email": email, "password": password, "username": "preferences_user"},
+        json={
+            "email": email,
+            "password": password,
+            "username": "preferences_user",
+            "terms_version": "1.0",
+        },
     )
     assert register_response.status_code == 201
 
@@ -43,6 +48,7 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     assert data["preferences"]["uiLocalePreference"] == "system"
     assert data["preferences"]["autoPronounce"] is True
     assert data["preferences"]["podcastClipShakeEnabled"] is True
+    assert data["preferences"]["podcastClipShakeStrength"] == 3
     assert data["preferences"]["lookupPronunciationSource"] == "client"
     assert data["preferences"]["lookupPronunciationServerProvider"] == "default"
     assert (
@@ -70,6 +76,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
                 "uiLocalePreference": "ar-SA",
                 "explanationLocale": "th-TH",
                 "podcastSpeed": 1.25,
+                "podcastClipShakeStrength": 4,
                 "lookupPronunciationSource": "server",
                 "lookupPronunciationServerProvider": "kitten",
                 "collocationDisplayLevel": "full",
@@ -99,6 +106,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
         subsequent_client.json()["preferences"]["lookupPronunciationServerProvider"]
         == "kitten"
     )
+    assert subsequent_client.json()["preferences"]["podcastClipShakeStrength"] == 4
     assert data["field_updated_at"]["lookupPronunciationSource"]
     assert data["field_updated_at"]["lookupPronunciationServerProvider"]
     assert data["preferences"]["collocationDisplayLevel"] == "full"
@@ -181,6 +189,10 @@ async def test_preferences_reject_unknown_and_local_only_keys(
     [
         {"betaFeaturesEnabled": "true"},
         {"podcastClipShakeEnabled": "false"},
+        {"podcastClipShakeStrength": 0},
+        {"podcastClipShakeStrength": 6},
+        {"podcastClipShakeStrength": 2.5},
+        {"podcastClipShakeStrength": True},
         {"theme": "auto"},
         {"lookupPronunciationSource": "auto"},
         {"lookupPronunciationSource": ["server"]},

@@ -219,7 +219,7 @@ describe("getNativeSentenceTokenStyle", () => {
     );
   });
 
-  it("squares and overlaps connected phrase edges to avoid 1px underline gaps", () => {
+  it("squares and overlaps connected collocation edges to avoid underline gaps", () => {
     expect(
       getNativeSentenceTokenJoinStyle({
         key: "coll-start",
@@ -259,5 +259,44 @@ describe("getNativeSentenceTokenStyle", () => {
         continuesToNext: true,
       }),
     ).toEqual({});
+  });
+
+  it("uses opaque tint over the dark Android Review page and selected row", () => {
+    expect(
+      getNativeSentenceTokenStyleForTheme(
+        "study-phrase",
+        "dark",
+        false,
+        "page",
+      ),
+    ).toMatchObject({ backgroundColor: "rgba(36, 30, 14, 1)" });
+    expect(
+      getNativeSentenceTokenStyleForTheme(
+        "study-phrase",
+        "dark",
+        true,
+        "selected",
+      ),
+    ).toMatchObject({ backgroundColor: "rgba(88, 70, 19, 1)" });
+  });
+
+  it("squares and overlaps study-phrase spacer edges without adding horizontal padding", () => {
+    const spacer = getNativeSentenceTokenJoinStyle({
+      key: "ws-1",
+      text: " ",
+      lookupText: "came in",
+      variant: "study-phrase",
+      continuesFromPrevious: true,
+      continuesToNext: true,
+    });
+
+    expect(spacer).toMatchObject({
+      marginLeft: -1,
+      borderTopLeftRadius: 0,
+      borderBottomLeftRadius: 0,
+      borderTopRightRadius: 0,
+      borderBottomRightRadius: 0,
+      paddingHorizontal: 0,
+    });
   });
 });

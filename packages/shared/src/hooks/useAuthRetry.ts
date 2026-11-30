@@ -16,6 +16,7 @@ export function useRetryCountdown(scope: string, initialSeconds = 0) {
     );
     setNow(instant);
     setUntil(state.current.until);
+    return Math.ceil((state.current.until - instant) / 1000);
   }, []);
   useEffect(() => {
     if (initialSeconds > 0) wait(initialSeconds);
@@ -37,7 +38,7 @@ export function useRetryCountdown(scope: string, initialSeconds = 0) {
         typeof error.params.retry_after_seconds === "number"
           ? error.params.retry_after_seconds
           : [60, 120, 300][state.current.failures - 1]!;
-      wait(seconds);
+      return wait(seconds);
     },
     [wait],
   );
@@ -49,10 +50,14 @@ export function useRetryCountdown(scope: string, initialSeconds = 0) {
 }
 
 /** A widget failure can add a server wait, but can never produce security proof. */
-export function useSecurityRetry(scope: string, attempt: number) {
+export function useSecurityRetry(
+  scope: string,
+  attempt: number,
+  origin?: string,
+) {
   const countdown = useRetryCountdown(scope);
   const [revision, setRevision] = useState(0);
-  const key = `${scope}\u0000${attempt}\u0000${revision}`;
+  const key = `${scope}\u0000${origin ?? ""}\u0000${attempt}\u0000${revision}`;
   const [phase, setPhase] = useState<{
     key: string;
     status: "loading" | "ready" | "failed";
@@ -79,7 +84,7 @@ export function useSecurityRetry(scope: string, attempt: number) {
     };
     active.current = owner;
     setPhase({ key, status: "loading" });
-    void authService.getSecurityRetry(controller.signal).then(
+    void authService.getSecurityRetry(controller.signal, origin).then(
       (result) => {
         if (!owner.current()) return;
         const seconds = result.retry_after_seconds ?? 0;
@@ -93,7 +98,7 @@ export function useSecurityRetry(scope: string, attempt: number) {
       },
     );
     return () => controller.abort();
-  }, [key, wait, fail]);
+  }, [key, origin, wait, fail]);
   const failure = useCallback(() => {
     const owner = active.current;
     if (!owner?.current() || owner.failed) return;
@@ -101,13 +106,15 @@ export function useSecurityRetry(scope: string, attempt: number) {
     setPhase({ key: owner.key, status: "failed" });
     // Hold the UI immediately, even if the failure-report request cannot connect.
     fail();
-    void authService.reportSecurityFailure(owner.controller.signal).then(
-      (result) => {
-        if (owner.current()) wait(result.retry_after_seconds ?? 60);
-      },
-      () => undefined,
-    );
-  }, [fail, wait]);
+    void authService
+      .reportSecurityFailure(owner.controller.signal, origin)
+      .then(
+        (result) => {
+          if (owner.current()) wait(result.retry_after_seconds ?? 60);
+        },
+        () => undefined,
+      );
+  }, [fail, origin, wait]);
   return {
     ready:
       phase.key === key &&

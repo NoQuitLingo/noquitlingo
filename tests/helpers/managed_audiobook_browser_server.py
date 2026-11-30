@@ -6,7 +6,7 @@ shared llm_service singleton (explanation, suitability and reader collocations).
 SentenceStudyService, SSE/API responses, native validation, managed publication,
 SQL, authentication and byte admission remain production code. Provider controls
 require the runner's explicit flag; existing journeys retain their configuration.
-Email verification separately controls only Resend HTTP; codes/auth/SQL stay real.
+Email verification and Google/Apple sign-in control only external provider HTTP; auth/SQL stay real.
 Run through tests/e2e/test_managed_audiobook_browser.py, never against a shared DB.
 """
 
@@ -646,6 +646,15 @@ async def serve(root: Path, port: int) -> None:
     expected = prepare_fixture(root)
     if os.environ.get("LUMORALINGO_MANAGED_EMAIL_PROVIDER") == "1":
         _install_email_provider_seam(root)
+    if os.environ.get("LUMORALINGO_MANAGED_SOCIAL_PROVIDER") == "1":
+        from app.config import settings
+        from app.services.core import social_providers
+        from tests.helpers.social_provider_fixtures import SyntheticProviders
+
+        fake = SyntheticProviders(os.environ["AUTH_SOCIAL_PUBLIC_ORIGIN"])
+        for name, value in fake.settings().items():
+            setattr(settings, name, value)
+        social_providers._http = fake.client
     if os.environ.get("LUMORALINGO_MANAGED_PDF") == "1":
         _install_pdf_stream_observer(root)
     if os.environ.get("LUMORALINGO_MANAGED_ORIGINAL_IMAGES") == "1":

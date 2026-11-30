@@ -303,6 +303,7 @@ describe("Mobile content upload adapter", () => {
         "application/vnd.comicbook-rar",
         "application/vnd.rar",
         "audio/x-wav",
+        "application/x-cbz",
         "application/x-cbr",
         "application/octet-stream",
       ],

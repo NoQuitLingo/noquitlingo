@@ -53,7 +53,7 @@ index 0000000000000000000000000000000000000000..add4ae46dff0903079c79f36e1500bdb
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c246951f98a0c 100644
+index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d125996885c624 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -6,6 +6,7 @@ import android.content.Context
@@ -113,7 +113,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c2469
            )
            player.onPlaybackStateChange = { isPlaying ->
              if (!isPlaying && shouldReleaseFocus()) {
-@@ -531,7 +536,25 @@ class AudioModule : Module() {
+@@ -531,7 +536,32 @@ class AudioModule : Module() {
          }
        }
 
@@ -129,7 +129,14 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c2469
 +            "pcmBase64" to android.util.Base64.encodeToString(it.pcm, android.util.Base64.NO_WRAP),
 +            "mediaStartSeconds" to it.mediaStart,
 +            "mediaEndSeconds" to it.mediaEnd,
-+            "epoch" to it.epoch.toDouble()
++            "epoch" to it.epoch.toDouble(),
++            "replayAudio" to it.replayPcm?.let { pcm ->
++              mapOf(
++                "pcm16Base64" to android.util.Base64.encodeToString(pcm, android.util.Base64.NO_WRAP),
++                "sampleRate" to it.sampleRate,
++                "channelCount" to 1
++              )
++            }
 +          )
 +        }
 +      }
@@ -139,7 +146,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c2469
          player.seekTo(seekTime)
        }.runOnQueue(Queues.MAIN)
 
-@@ -668,7 +691,8 @@ class AudioModule : Module() {
+@@ -668,7 +698,8 @@ class AudioModule : Module() {
              appContext,
              sources,
              updateInterval,
@@ -149,7 +156,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..cb5d5773965442adf7f4462a258c2469
            )
            playlist.loopMode = loop
            playlist.setMediaItemCreator { source ->
-@@ -915,9 +939,57 @@ class AudioModule : Module() {
+@@ -915,9 +946,57 @@ class AudioModule : Module() {
    }
 
    @Suppress("DEPRECATION")
@@ -478,10 +485,10 @@ index 0000000000000000000000000000000000000000..0a1401dafb9672803d87a4cdb9fae449
 +}
 diff --git a/android/src/main/java/expo/modules/audio/RecentPcmRing.java b/android/src/main/java/expo/modules/audio/RecentPcmRing.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..40087388f2672802aadd75a804993346446fa387
+index 0000000000000000000000000000000000000000..bd5b29943f0b87451f1c43d9301cf3f676c58efe
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/audio/RecentPcmRing.java
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,118 @@
 +package expo.modules.audio;
 +
 +import java.nio.ByteBuffer;
@@ -565,7 +572,13 @@ index 0000000000000000000000000000000000000000..40087388f2672802aadd75a804993346
 +    synchronized (this) {
 +      if (epoch != capturedEpoch || storage != pcm || written - first > storage.length) return null;
 +    }
-+    return new Snapshot(resample(copy, rate), startTime, endTime, capturedEpoch);
++    byte[] replay = null;
++    if (seconds == 15) {
++      ByteBuffer original = ByteBuffer.allocate(copy.length * 2).order(ByteOrder.LITTLE_ENDIAN);
++      original.asShortBuffer().put(copy);
++      replay = original.array();
++    }
++    return new Snapshot(resample(copy, rate), replay, rate, startTime, endTime, capturedEpoch);
 +  }
 +
 +  /** Area resampling once per frozen window; no fractional packet-time drift. */
@@ -584,11 +597,13 @@ index 0000000000000000000000000000000000000000..40087388f2672802aadd75a804993346
 +  }
 +
 +  public static final class Snapshot {
-+    public final byte[] pcm;
++    public final byte[] pcm, replayPcm;
++    public final int sampleRate;
 +    public final double mediaStart, mediaEnd;
 +    public final long epoch;
-+    Snapshot(byte[] pcm, double start, double end, long epoch) {
-+      this.pcm = pcm; mediaStart = start; mediaEnd = end; this.epoch = epoch;
++    Snapshot(byte[] pcm, byte[] replayPcm, int sampleRate, double start, double end, long epoch) {
++      this.pcm = pcm; this.replayPcm = replayPcm; this.sampleRate = sampleRate;
++      mediaStart = start; mediaEnd = end; this.epoch = epoch;
 +    }
 +  }
 +}
@@ -636,7 +651,7 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..2724011bd6c23ffcf8b6ed1d98992e44
       * Whether audio recording should continue when the app moves to the background.
       *
 diff --git a/build/AudioModule.types.d.ts b/build/AudioModule.types.d.ts
-index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..8a21b3bf27dcf107755bb9106f05b53b830b3f19 100644
+index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..32fb8a42e0f021c3beb5c89c89e5427d1460b274 100644
 --- a/build/AudioModule.types.d.ts
 +++ b/build/AudioModule.types.d.ts
 @@ -7,6 +7,7 @@ import type { AudioStream } from './AudioStream.types';
@@ -647,7 +662,7 @@ index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..8a21b3bf27dcf107755bb9106f05b53b
      setIsAudioActiveAsync(active: boolean): Promise<void>;
      setAudioModeAsync(category: Partial<AudioMode>): Promise<void>;
      requestRecordingPermissionsAsync(): Promise<PermissionResponse>;
-@@ -26,7 +27,15 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+@@ -26,7 +27,16 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
       * Initializes a new audio player instance with the given source.
       * @hidden
       */
@@ -659,6 +674,7 @@ index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..8a21b3bf27dcf107755bb9106f05b53b
 +    mediaStartSeconds: number;
 +    mediaEndSeconds: number;
 +    epoch: number;
++    replayAudio?: { pcm16Base64: string; sampleRate: number; channelCount: number } | null;
 +  } | null>;
 +
      /**
@@ -828,28 +844,58 @@ index 0000000000000000000000000000000000000000..bb2054de3a35242cb8e96b3084327556
 +  }
 +}
 diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
-index d26560627c2dfa97370440ad28304617f3f9f0f7..f07f8e908d7899eb7d2758c35e1b8852ca3e56c0 100644
+index d26560627c2dfa97370440ad28304617f3f9f0f7..a079662ced6645516260a34087c9ac1d2332b8a3 100644
 --- a/ios/AudioModule.swift
 +++ b/ios/AudioModule.swift
-@@ -18,6 +18,8 @@ public class AudioModule: Module {
+@@ -18,6 +18,34 @@ public class AudioModule: Module {
    public func definition() -> ModuleDefinition {
      Name("ExpoAudio")
 
 +    Constant("supportsRecentAudioSampling") { true }
 +
++    Function("bindPodcastPlaybackCacheOwner") { (scope: String?) in
++      let generation = PodcastPlaybackCache.shared.bindOwner(scope)
++      DispatchQueue.main.async {
++        self.registry.allPlayers.values.forEach { $0.retireStalePodcastTransport() }
++      }
++      return generation
++    }
++
++    AsyncFunction("getPodcastPlaybackCacheInfo") { (promise: Promise) in
++      let cache = PodcastPlaybackCache.shared
++      cache.queue.async {
++        do { promise.resolve(try cache.info()) } catch {
++          promise.reject(Exception(name: "PodcastCacheReadFailed", description: "Could not read playback cache."))
++        }
++      }
++    }
++
++    AsyncFunction("clearPodcastPlaybackCache") { (promise: Promise) in
++      let cache = PodcastPlaybackCache.shared
++      cache.queue.async {
++        do { promise.resolve(try cache.info(clearing: true)) } catch {
++          promise.reject(Exception(name: "PodcastCacheClearFailed", description: "Could not clear playback cache."))
++        }
++      }
++    }
++
      OnCreate {
        #if os(iOS)
        self.appContext?.permissions?.register([
-@@ -119,7 +121,7 @@ public class AudioModule: Module {
+@@ -119,9 +147,10 @@ public class AudioModule: Module {
 
      // swiftlint:disable:next closure_body_length
      Class(AudioPlayer.self) {
 -      Constructor { (source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Bool, preferredForwardBufferDuration: Double) -> AudioPlayer in
 +      Constructor { (source: AudioSource?, updateInterval: Double, keepAudioSessionActive: Bool, preferredForwardBufferDuration: Double, enableRecentAudio: Bool?) -> AudioPlayer in
          let avPlayer: AVPlayer
-         if let uri = source?.uri?.absoluteString, let cachedPlayer = self.registry.removePreloadedPlayer(forKey: uri) {
+-        if let uri = source?.uri?.absoluteString, let cachedPlayer = self.registry.removePreloadedPlayer(forKey: uri) {
++        if source?.podcastCache == nil, let uri = source?.uri?.absoluteString,
++          let cachedPlayer = self.registry.removePreloadedPlayer(forKey: uri) {
            avPlayer = cachedPlayer
-@@ -130,6 +132,7 @@ public class AudioModule: Module {
+         } else {
+           avPlayer = AudioUtils.createAVPlayer(from: source)
+@@ -130,6 +159,7 @@ public class AudioModule: Module {
            }
          }
          let player = AudioPlayer(avPlayer, interval: updateInterval, source: source)
@@ -857,7 +903,19 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..f07f8e908d7899eb7d2758c35e1b8852
          player.owningRegistry = self.registry
          player.keepAudioSessionActive = keepAudioSessionActive
          player.onPlaybackComplete = { [weak self] in
-@@ -252,6 +255,21 @@ public class AudioModule: Module {
+@@ -242,16 +272,32 @@ public class AudioModule: Module {
+       }
+
+       Function("pause") { player in
+-        player.ref.pause()
++        player.pause()
+         if !player.keepAudioSessionActive {
+           deactivateSession()
+         }
+       }
+
+       Function("remove") { player in
++        player.retirePodcastTransport()
          self.registry.remove(player)
        }
 
@@ -879,8 +937,26 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..f07f8e908d7899eb7d2758c35e1b8852
        Function("setAudioSamplingEnabled") { (player, enabled: Bool) in
          if player.samplingEnabled != enabled {
            player.setSamplingEnabled(enabled: enabled)
+@@ -591,7 +637,7 @@ public class AudioModule: Module {
+     playerVolumes.removeAll()
+
+     registry.allPlayables.forEach { playable in
+-      if playable.isPlaying {
++      if playable.isPlaying || (playable as? AudioPlayer)?.isWaitingForPodcastBytes == true {
+         interruptedPlayers.insert(playable.id)
+         switch interruptionMode {
+         case .duckOthers:
+@@ -694,7 +740,7 @@ public class AudioModule: Module {
+
+   private func pauseAllPlayers() {
+     registry.allPlayables.forEach { playable in
+-      if playable.isPlaying {
++      if playable.isPlaying || (playable as? AudioPlayer)?.isWaitingForPodcastBytes == true {
+         playable.wasPlaying = true
+         playable.pause()
+       }
 diff --git a/ios/AudioPlayer.swift b/ios/AudioPlayer.swift
-index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce75844e8880d 100644
+index 074294321e872bb53c0b2d41044dac3c612f14f0..8656d9b0e350ede4a8c1e82e255c5efefa681b08 100644
 --- a/ios/AudioPlayer.swift
 +++ b/ios/AudioPlayer.swift
 @@ -23,6 +23,12 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
@@ -896,16 +972,67 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce758
    var keepAudioSessionActive = false
 
    var isLooping = false {
-@@ -42,6 +48,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -42,6 +48,19 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private var source: AudioSource?
 +  private let actualPlayingTime = ActualPlayingTime()
++  private var podcastCacheRecovering = false
++  private var podcastRecoverySeek: UUID?
++  private var podcastPlaybackRequested = false
++  private var podcastTransportRetired = false
++  private var podcastOwnerIsCurrent: (() -> Bool)?
++  private var lastCachedPosition = 0.0
++  private var pendingCachedSeek: (id: UUID, seconds: Double)?
++
++  var isWaitingForPodcastBytes: Bool {
++    podcastPlaybackRequested && (podcastCacheRecovering ||
++      (!isPlaying && PodcastCacheResourceLoader.forItem(ref.currentItem) != nil))
++  }
 
    // MARK: Observers
    private var timeToken: Any?
-@@ -150,7 +157,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
-       "isBuffering": isBuffering,
+@@ -78,6 +97,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   init(_ ref: AVPlayer, interval: Double, source: AudioSource? = nil) {
+     self.interval = interval
+     self.source = source
++    podcastOwnerIsCurrent = PodcastCacheResourceLoader.forItem(ref.currentItem)?.captureOwnerGuard()
+     super.init(ref)
+
+     setupPublisher()
+@@ -92,7 +112,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
+   var isBuffering: Bool {
+-    ref.isBuffering(isPlaying: isPlaying)
++    isWaitingForPodcastBytes || ref.isBuffering(isPlaying: isPlaying)
+   }
+
+   private var effectiveRate: Float {
+@@ -100,6 +120,12 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
+   func play(at rate: Float) {
++    guard !podcastTransportRetired, podcastOwnerIsCurrent?() != false else { return }
++    podcastPlaybackRequested = true
++    if podcastCacheRecovering {
++      updateStatus(with: [:])
++      return
++    }
+     ref.actionAtItemEnd = isLooping ? .advance : .pause
+     if isLooping {
+       enqueueNextLoopItem()
+@@ -144,13 +170,15 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+       "playing": isPlaying,
+       "loop": isLooping,
+       "didJustFinish": false,
+-      "isLoaded": isLoaded,
++      "isLoaded": isLoaded && !podcastCacheRecovering,
+       "playbackRate": rate,
+       "shouldCorrectPitch": shouldCorrectPitch,
+-      "isBuffering": isBuffering,
++      "isBuffering": podcastCacheRecovering ? podcastPlaybackRequested : isBuffering,
++      "podcastCacheRecovering": podcastCacheRecovering,
        "isLive": isLive,
        "currentOffsetFromLive": currentOffsetFromLive,
 -      "error": nil
@@ -914,7 +1041,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce758
      ]
    }
 
-@@ -177,6 +185,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -177,6 +205,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    func seekTo(seconds: Double, toleranceMillisBefore: Double? = nil, toleranceMillisAfter: Double? = nil) async {
@@ -922,9 +1049,56 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce758
      let time = CMTime(seconds: seconds, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
      let toleranceBefore = toleranceMillisBefore.map {
        CMTime(seconds: $0 / 1000.0, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-@@ -198,12 +207,29 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -186,27 +215,77 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+     } ?? CMTime.positiveInfinity
+
+     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+-      ref.seek(to: time, toleranceBefore: toleranceBefore, toleranceAfter: toleranceAfter) { [weak self] _ in
+-        if let self {
+-          self.updateStatus(with: [
+-            "currentTime": self.currentTime
+-          ])
+-        }
++      seekMedia(to: time, toleranceBefore: toleranceBefore, toleranceAfter: toleranceAfter) {
+         continuation.resume()
+       }
+     }
    }
 
++  func seekFromLockScreen(to time: CMTime, exact: Bool) {
++    let tolerance: CMTime = exact ? .zero : .positiveInfinity
++    seekMedia(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) {}
++  }
++
++  private func seekMedia(to time: CMTime, toleranceBefore: CMTime, toleranceAfter: CMTime,
++    completion: @escaping () -> Void
++  ) {
++    let item = ref.currentItem
++    let id = UUID()
++    if podcastCacheRecovering {
++      podcastRecoverySeek = id
++    } else if PodcastCacheResourceLoader.forItem(item) != nil, time.seconds.isFinite {
++      pendingCachedSeek = (id, max(time.seconds, 0))
++      updatePodcastBufferedTime()
++    }
++    ref.seek(to: time, toleranceBefore: toleranceBefore, toleranceAfter: toleranceAfter) { [weak self, weak item] finished in
++      DispatchQueue.main.async {
++        if let self, self.ref.currentItem === item, !self.podcastTransportRetired {
++          if self.podcastRecoverySeek == id {
++            self.podcastRecoverySeek = nil
++            self.finishPodcastCacheRecoveryIfReady(item)
++          }
++          if finished, self.pendingCachedSeek?.id == id {
++            self.pendingCachedSeek = nil
++            self.lastCachedPosition = self.currentTime
++          }
++          self.updateStatus(with: ["currentTime": self.currentTime])
++        }
++        completion()
++      }
++    }
++  }
++
    private func setupPublisher() {
 +    let observedPlayer = ref
 +    actualPlayingTime.bind(observedPlayer)
@@ -948,28 +1122,205 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce758
            return
          }
          if status == .readyToPlay {
+-          self.updateStatus(with: [
+-            "isLoaded": true
+-          ])
++          if self.podcastCacheRecovering {
++            let item = self.ref.currentItem
++            DispatchQueue.main.async { [weak self, weak item] in
++              self?.finishPodcastCacheRecoveryIfReady(item)
++            }
++          }
 +          self.recentAudio?.install()
++          self.updateStatus(with: [:])
+           if self.isLooping {
+             self.enqueueNextLoopItem()
+           }
+@@ -216,18 +295,36 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+           }
+         }
+         if status == .failed {
++          let item = self.ref.currentItem
++          if let item, PodcastCacheResourceLoader.forItem(item) != nil {
++            DispatchQueue.main.async { [weak self, weak item] in
++              if let item { self?.resumeWithoutPodcastCache(after: item) }
++            }
++            return
++          }
++          self.podcastCacheRecovering = false
++          self.podcastRecoverySeek = nil
            self.updateStatus(with: [
-             "isLoaded": true
+-            "error": self.ref.currentItem?.error?.localizedDescription ?? "Unknown error"
++            "error": item?.error?.localizedDescription ?? "Unknown error"
            ])
-@@ -228,6 +254,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+         }
+       }
+       .store(in: &cancellables)
+
++    // A loader failure after the item is ready need not transition its KVO
++    // status to .failed. The loader also notifies this same one-shot recovery.
+     ref.publisher(for: \.currentItem)
+-      .sink { [weak self] _ in
++      .sink { [weak self] item in
          guard let self else {
            return
          }
++        PodcastCacheResourceLoader.forItem(item)?.onFailure { [weak self, weak item] in
++          DispatchQueue.main.async {
++            if let item { self?.resumeWithoutPodcastCache(after: item) }
++          }
++        }
 +        self.recentAudio?.invalidate()
 +        self.recentAudio?.install()
          if self.isLooping {
            self.enqueueNextLoopItem()
            self.addPlaybackEndNotification()
-@@ -286,6 +314,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -238,9 +335,94 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+         }
+       }
+       .store(in: &cancellables)
++
++    ref.publisher(for: \.currentItem?.loadedTimeRanges, options: [.new])
++      .sink { [weak self] _ in
++        DispatchQueue.main.async { self?.updatePodcastBufferedTime() }
++      }
++      .store(in: &cancellables)
++
++    // Apple delegates buffering decisions to us for custom-loaded media.
++    // Resume a data stall when the buffer refills, never an explicit pause.
++    ref.publisher(for: \.currentItem?.isPlaybackBufferEmpty, options: [.new])
++      .sink { [weak self] empty in
++        guard empty == false else { return }
++        DispatchQueue.main.async {
++          guard let self, let item = self.ref.currentItem,
++            self.podcastPlaybackRequested, !self.podcastCacheRecovering, !self.podcastTransportRetired,
++            self.ref.timeControlStatus == .paused, item.status == .readyToPlay,
++            !item.isPlaybackBufferEmpty,
++            PodcastCacheResourceLoader.forItem(item)?.ownerIsCurrent == true else { return }
++          self.ref.playImmediately(atRate: self.effectiveRate)
++        }
++      }
++      .store(in: &cancellables)
++  }
++
++  private func updatePodcastBufferedTime() {
++    guard let item = ref.currentItem, let loader = PodcastCacheResourceLoader.forItem(item) else { return }
++    loader.updateBufferedTime(for: item, at: pendingCachedSeek?.seconds ?? currentTime)
++  }
++
++  /// Recover once, in the same player, even when JS is suspended. The
++  /// replacement source deliberately has no cache descriptor.
++  private func resumeWithoutPodcastCache(after failed: AVPlayerItem) {
++    guard ref.currentItem === failed, !podcastTransportRetired,
++      let loader = PodcastCacheResourceLoader.forItem(failed), loader.ownerIsCurrent,
++      var plainSource = source, plainSource.podcastCache != nil else { return }
++
++    plainSource.podcastCache = nil
++    // Expo Record fields are reference-backed. Do not overwrite the source URI
++    // used after a media-services reset with a possibly short-lived CDN URL.
++    let handoff = AudioSource()
++    handoff.uri = loader.uncachedPlaybackURL() ?? plainSource.uri
++    guard let item = AudioUtils.createAVPlayerItem(from: handoff) else { return }
++    let position = pendingCachedSeek?.seconds ?? (currentTime > 0 ? currentTime : lastCachedPosition)
++    pendingCachedSeek = nil
++    source = plainSource
++    podcastCacheRecovering = true
++    let needsSeek = position.isFinite && position > 0
++    podcastRecoverySeek = needsSeek ? UUID() : nil
++    ref.pause()
++    item.audioTimePitchAlgorithm = failed.audioTimePitchAlgorithm
++    item.preferredForwardBufferDuration = failed.preferredForwardBufferDuration
++    replacePlayerItem(with: item)
++    updateStatus(with: [:])
++
++    if needsSeek {
++      seekMedia(to: CMTime(seconds: position, preferredTimescale: 600),
++        toleranceBefore: .zero, toleranceAfter: .zero) {}
++    } else {
++      finishPodcastCacheRecoveryIfReady(item)
++    }
++  }
++
++  private func finishPodcastCacheRecoveryIfReady(_ item: AVPlayerItem?) {
++    guard let item, ref.currentItem === item, item.status == .readyToPlay,
++      podcastCacheRecovering, podcastRecoverySeek == nil,
++      !podcastTransportRetired, podcastOwnerIsCurrent?() != false else { return }
++    podcastCacheRecovering = false
++    if podcastPlaybackRequested { play(at: effectiveRate) }
++    updateStatus(with: [:])
++  }
++
++  func retireStalePodcastTransport() {
++    if podcastOwnerIsCurrent?() == false { retirePodcastTransport() }
++  }
++
++  func retirePodcastTransport() {
++    guard podcastOwnerIsCurrent != nil, !podcastTransportRetired else { return }
++    podcastTransportRetired = true
++    podcastCacheRecovering = false
++    podcastRecoverySeek = nil
++    pause()
++    ref.currentItem?.cancelPendingSeeks()
++    replacePlayerItem(with: nil)
    }
 
+   func replaceWithPreloadedItem(_ item: AVPlayerItem?) {
++    guard !podcastTransportRetired else { return }
++    resetPodcastTransport(for: item)
+     let wasPlaying = ref.timeControlStatus == .playing
+     let wasSamplingEnabled = samplingEnabled
+     removeQueuedLoopItems()
+@@ -261,7 +443,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+
+   func replaceCurrentSource(source: AudioSource) {
++    guard !podcastTransportRetired else { return }
+     self.source = source
++    let item = AudioUtils.createAVPlayerItem(from: source)
++    resetPodcastTransport(for: item)
+     let wasPlaying = ref.timeControlStatus == .playing
+     let wasSamplingEnabled = samplingEnabled
+     removeQueuedLoopItems()
+@@ -270,7 +455,6 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+     if samplingEnabled {
+       uninstallTap()
+     }
+-    let item = AudioUtils.createAVPlayerItem(from: source)
+     replacePlayerItem(with: item)
+
+     if wasSamplingEnabled {
+@@ -285,15 +469,28 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+     }
+   }
+
++  private func resetPodcastTransport(for item: AVPlayerItem?) {
++    podcastOwnerIsCurrent = PodcastCacheResourceLoader.forItem(item)?.captureOwnerGuard()
++    podcastCacheRecovering = false
++    podcastRecoverySeek = nil
++    pendingCachedSeek = nil
++    lastCachedPosition = 0
++  }
++
    func handleMediaServicesReset() {
++    guard !podcastTransportRetired, podcastOwnerIsCurrent?() != false else { return }
 +    actualPlayingTime.unbind(ref)
      guard let source else {
        updateStatus(with: ["mediaServicesDidReset": true])
        return
-@@ -308,9 +337,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+     }
+
+     // Store these before we reset
+-    let shouldResume = wasPlaying
+-    let savedTime = currentTime
++    let shouldResume = wasPlaying || (podcastOwnerIsCurrent != nil && podcastPlaybackRequested)
++    let savedTime = pendingCachedSeek?.seconds ?? currentTime
++    podcastCacheRecovering = false
++    podcastRecoverySeek = nil
++    pendingCachedSeek = nil
+     let savedRate = currentRate > 0 ? currentRate : 1.0
+     let wasSamplingEnabled = samplingEnabled
+
+@@ -308,9 +505,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func replacePlayer(with source: AudioSource, restoreSampling: Bool) {
@@ -981,17 +1332,18 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce758
      setupPublisher()
 
      if restoreSampling {
-@@ -319,6 +350,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -319,6 +518,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func teardownPlayer() {
++    PodcastCacheResourceLoader.forItem(ref.currentItem)?.cancel()
 +    actualPlayingTime.unbind(ref)
 +    recentAudio?.invalidate()
 +    recentAudio = nil
      removeQueuedLoopItems()
      if samplingEnabled {
        uninstallTap()
-@@ -358,6 +392,25 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -358,6 +561,25 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
        return
      }
 
@@ -1017,7 +1369,7 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce758
      guard audioProcessor?.isTapInstalled != true else {
        tapInstalled = true
        return
-@@ -399,12 +452,16 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -399,12 +621,22 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    private func uninstallTap() {
@@ -1031,35 +1383,62 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce758
 +    // A source-less media-services reset deliberately detaches measurement.
 +    // Installing a usable item restores it, including the preloaded-item path.
 +    actualPlayingTime.bind(ref)
++    let oldLoader = PodcastCacheResourceLoader.forItem(ref.currentItem)
++    let newLoader = PodcastCacheResourceLoader.forItem(item)
++    if oldLoader !== newLoader {
++      oldLoader?.cancel()
++      ref.automaticallyWaitsToMinimizeStalling = newLoader == nil
++    }
      if let queuePlayer = ref as? AVQueuePlayer {
        queuePlayer.removeAllItems()
        if let item {
-@@ -460,6 +517,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -460,6 +692,9 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
        }
 
        if !self.isLooping {
 +        // Native time-control/rate KVO closes measurement. This potentially late
 +        // item notification must never stop the replacement player's counter.
++        self.podcastPlaybackRequested = false
          let currentTime = finishedItem.duration.seconds
          self.updateStatus(with: [
            "playing": false,
-@@ -496,6 +555,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -484,6 +719,10 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+         return
+       }
+
++      if PodcastCacheResourceLoader.forItem(self.ref.currentItem) != nil, time.seconds.isFinite {
++        self.lastCachedPosition = time.seconds
++        self.updatePodcastBufferedTime()
++      }
+       self.updateStatus(with: [
+         "currentTime": time.seconds
+       ])
+@@ -496,14 +735,23 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
    }
 
    func pause() {
++    podcastPlaybackRequested = false
 +    actualPlayingTime.update(ref) { false }
      ref.pause()
++    if podcastCacheRecovering { updateStatus(with: [:]) }
    }
 
-@@ -504,6 +564,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   func resumePlayback() {
+-    ref.play()
++    if podcastOwnerIsCurrent != nil {
++      play(at: effectiveRate)
++    } else {
++      ref.play()
++    }
    }
 
    public override func sharedObjectWillRelease() {
++    retirePodcastTransport()
 +    actualPlayingTime.retire()
      ref.currentItem?.cancelPendingSeeks()
      owningRegistry?.remove(self)
 
-@@ -513,6 +574,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -513,6 +761,8 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
 
      teardownPlayer()
 
@@ -1068,6 +1447,24 @@ index 074294321e872bb53c0b2d41044dac3c612f14f0..d12c95e48d085358645b19c7114ce758
      audioProcessor?.invalidate()
      audioProcessor = nil
    }
+diff --git a/ios/AudioSource.swift b/ios/AudioSource.swift
+index 0c8c2fede4b079f6d71217bafe07b5de55438821..b7f73a39d186ea985adc1fe048367355eb942c63 100644
+--- a/ios/AudioSource.swift
++++ b/ios/AudioSource.swift
+@@ -10,4 +10,13 @@ struct AudioSource: Record {
+
+   @Field
+   var name: String?
++
++  @Field
++  var podcastCache: PodcastCacheSource?
++}
++
++struct PodcastCacheSource: Record {
++  @Field var episodeId: String
++  @Field var ownerGeneration: String
++  @Field var proxy: Bool = false
+ }
 diff --git a/ios/AudioStream.swift b/ios/AudioStream.swift
 index f938eff05ed5f2f21692fc686e36877b120281fa..7fce708fd88b1c0beb3037b0065a235ebb3acb20 100644
 --- a/ios/AudioStream.swift
@@ -1109,8 +1506,37 @@ index f938eff05ed5f2f21692fc686e36877b120281fa..7fce708fd88b1c0beb3037b0065a235e
 
      let targetSampleRate = requestedSampleRate
      let targetChannels = AVAudioChannelCount(requestedChannels)
+diff --git a/ios/AudioUtils.swift b/ios/AudioUtils.swift
+index 79c7c0b256581a768c42a0291bf84bdff4c4b142..c945e43d3e433ddc4cf05a3331580c37b1249383 100644
+--- a/ios/AudioUtils.swift
++++ b/ios/AudioUtils.swift
+@@ -69,7 +69,11 @@ struct AudioUtils {
+
+   static func createAVPlayer(from source: AudioSource?) -> AVPlayer {
+     if let item = createAVPlayerItem(from: source) {
+-      return AVQueuePlayer(items: [item])
++      let player = AVQueuePlayer(items: [item])
++      if PodcastCacheResourceLoader.forItem(item) != nil {
++        player.automaticallyWaitsToMinimizeStalling = false
++      }
++      return player
+     }
+     return AVQueuePlayer()
+   }
+@@ -78,6 +82,11 @@ struct AudioUtils {
+     guard let source, let url = source.uri else {
+       return nil
+     }
++    if let podcast = source.podcastCache, source.headers?.isEmpty != false,
++      let asset = PodcastCacheResourceLoader.makeAsset(url: url, episodeId: podcast.episodeId,
++        ownerGeneration: podcast.ownerGeneration, proxy: podcast.proxy) {
++      return AVPlayerItem(asset: asset, automaticallyLoadedAssetKeys: [.tracks, .duration])
++    }
+     let finalUrl = if url.isBase64Audio {
+       handleBase64Asset(base64String: url.absoluteString) ?? url
+     } else {
 diff --git a/ios/MediaController.swift b/ios/MediaController.swift
-index e977f577cd2e16b194b56537ad76b423f40d2496..f49d463ed12c35f25b52708b92fd5882a758986c 100644
+index e977f577cd2e16b194b56537ad76b423f40d2496..2764c8d502ec901890dd94ac79edca0eee667eff 100644
 --- a/ios/MediaController.swift
 +++ b/ios/MediaController.swift
 @@ -72,6 +72,10 @@ class MediaController {
@@ -1134,6 +1560,714 @@ index e977f577cd2e16b194b56537ad76b423f40d2496..f49d463ed12c35f25b52708b92fd5882
      activePlayer = nil
      isLiveStream = false
      resetArtworkState()
+@@ -246,7 +253,7 @@ class MediaController {
+         return .commandFailed
+       }
+
+-      player.ref.pause()
++      player.pause()
+       return .success
+     }
+
+@@ -255,8 +262,8 @@ class MediaController {
+         return .commandFailed
+       }
+
+-      if player.isPlaying {
+-        player.ref.pause()
++      if player.isPlaying || player.isWaitingForPodcastBytes {
++        player.pause()
+       } else {
+         player.play(at: Float(player.currentRate > 0 ? player.currentRate : 1.0))
+       }
+@@ -270,7 +277,7 @@ class MediaController {
+       }
+
+       let seekTime = CMTime(seconds: event.positionTime, preferredTimescale: 1)
+-      player.ref.seek(to: seekTime)
++      player.seekFromLockScreen(to: seekTime, exact: false)
+
+       return .success
+     }
+@@ -284,7 +291,7 @@ class MediaController {
+
+       let currentTime = player.ref.currentTime()
+       let seekTime = currentTime + CMTime(seconds: event.interval, preferredTimescale: 1)
+-      player.ref.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
++      player.seekFromLockScreen(to: seekTime, exact: true)
+
+       return .success
+     }
+@@ -298,7 +305,7 @@ class MediaController {
+
+       let currentTime = player.ref.currentTime()
+       let seekTime = currentTime - CMTime(seconds: event.interval, preferredTimescale: 1)
+-      player.ref.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
++      player.seekFromLockScreen(to: seekTime, exact: true)
+
+       return .success
+     }
+diff --git a/ios/PodcastCacheResourceLoader.swift b/ios/PodcastCacheResourceLoader.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d3c4acbd47b4857fdb074366afbcc006e04b77e
+--- /dev/null
++++ b/ios/PodcastCacheResourceLoader.swift
+@@ -0,0 +1,463 @@
++import AVFoundation
++import Foundation
++import ObjectiveC
++import UniformTypeIdentifiers
++
++/// Supplies only the byte ranges AVFoundation requests. Transport, validation,
++/// file access and request cancellation share the cache's serial queue.
++final class PodcastCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
++  private static var association: UInt8 = 0
++  private let url: URL
++  private let proxy: Bool
++  private let source: String
++  private let owner: PodcastPlaybackCache.Owner
++  private let cache: PodcastPlaybackCache
++  private let blockSize: Int64
++  private var storageGeneration: UUID?
++  private var requests: [AVAssetResourceLoadingRequest] = []
++  private var representation: Representation?
++  private var fetch: Fetch?
++  private var lastBlock: (offset: Int64, data: Data)?
++  private var stopped = false
++  private var hasForwardBuffer = false
++  private var continuationDelay: DispatchTimeInterval = .milliseconds(25)
++  private var nextContinuation = DispatchTime.now()
++  private var continuationScheduled = false
++  private var didFail = false
++  private var directHandoffURL: URL?
++  private var failureHandler: (() -> Void)?
++
++  // URLSession retains its delegate. Keep the reverse reference weak so that
++  // replacing the player item releases the loader and cancels outstanding I/O.
++  private var session: URLSession?
++
++  private final class Fetch {
++    let task: URLSessionDataTask
++    let start: Int64
++    let end: Int64
++    let probe: Bool
++    var redirects = 0
++    var response: Representation?
++    var bytes = Data()
++
++    init(task: URLSessionDataTask, start: Int64, end: Int64, probe: Bool) {
++      self.task = task
++      self.start = start
++      self.end = end
++      self.probe = probe
++    }
++  }
++
++  private struct Representation: Equatable {
++    let length: Int64
++    let contentType: String
++    let validator: String
++    let finalUrl: URL
++  }
++
++  private init(url: URL, proxy: Bool, source: String, owner: PodcastPlaybackCache.Owner, cache: PodcastPlaybackCache) {
++    self.url = url
++    self.proxy = proxy
++    self.source = source
++    self.owner = owner
++    self.cache = cache
++    blockSize = proxy ? 1_048_576 : 262_144
++    super.init()
++  }
++
++  deinit {
++    session?.invalidateAndCancel()
++  }
++
++  static func makeAsset(
++    url: URL, episodeId: String, ownerGeneration: String, proxy: Bool,
++    cache: PodcastPlaybackCache = .shared,
++    configuration: URLSessionConfiguration = .ephemeral
++  ) -> AVURLAsset? {
++    guard isSecure(url), !["m3u8", "m3u", "mpd"].contains(url.pathExtension.lowercased()),
++      Int64(episodeId).map({ $0 > 0 }) == true, let owner = cache.admit(ownerGeneration),
++      var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
++    if proxy {
++      let query = parts.queryItems ?? []
++      guard parts.path.hasSuffix("/api/podcast/episode/\(episodeId)/download"),
++        query.count == 1, query[0].name == "media_token", query[0].value?.isEmpty == false else { return nil }
++      parts.query = nil
++    }
++    parts.fragment = nil
++    guard let sourceUrl = parts.string else { return nil }
++    let source = PodcastPlaybackCache.digest("\(owner.scope)\0\(episodeId)\0\(proxy)\0\(sourceUrl)")
++    let loader = PodcastCacheResourceLoader(url: url, proxy: proxy, source: source, owner: owner, cache: cache)
++    loader.openSession(configuration)
++
++    // AVFoundation generally handles https itself. Use an opaque non-HTTP URL
++    // so resource requests go through our delegate without exposing tokens.
++    var local = URLComponents()
++    local.scheme = "lumora-podcast-audio"
++    local.host = "stream"
++    local.path = "/\(UUID().uuidString)"
++    guard let localUrl = local.url else { return nil }
++    let asset = AVURLAsset(url: localUrl)
++    objc_setAssociatedObject(asset, &association, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
++    asset.resourceLoader.setDelegate(loader, queue: cache.queue)
++    return asset
++  }
++
++  static func forItem(_ item: AVPlayerItem?) -> PodcastCacheResourceLoader? {
++    guard let asset = item?.asset else { return nil }
++    return objc_getAssociatedObject(asset, &association) as? PodcastCacheResourceLoader
++  }
++
++  var ownerIsCurrent: Bool { cache.admit(owner.generation) != nil }
++
++  // Both the item-KVO and loader failure paths recover on the main queue.
++  // Use the same request-scoped result regardless of which notification wins.
++  func uncachedPlaybackURL() -> URL? {
++    cache.queue.sync { directHandoffURL }
++  }
++
++  func captureOwnerGuard() -> () -> Bool {
++    let generation = owner.generation
++    return { [cache] in cache.admit(generation) != nil }
++  }
++  private var mayUseDisk: Bool { storageGeneration == cache.storageGeneration && ownerIsCurrent }
++
++  func updateBufferedTime(for item: AVPlayerItem, at position: Double) {
++    let buffered = item.loadedTimeRanges.reduce(0.0) { ahead, value in
++      let range = value.timeRangeValue
++      let start = range.start.seconds
++      let end = CMTimeRangeGetEnd(range).seconds
++      guard start <= position + 0.05, end.isFinite else { return ahead }
++      return max(ahead, end - position)
++    }
++    cache.queue.async {
++      // Loaded-time KVO is coalesced. Once a playable lead exists, give
++      // AVFoundation longer to publish the next range before feeding ahead.
++      self.continuationDelay = .milliseconds(buffered >= 8 ? 125 : 25)
++      if buffered >= 45 {
++        self.hasForwardBuffer = true
++      } else if buffered <= 20, self.hasForwardBuffer {
++        self.hasForwardBuffer = false
++        self.pump()
++      }
++    }
++  }
++
++  func onFailure(_ handler: @escaping () -> Void) {
++    cache.queue.async {
++      if self.didFail { handler() }
++      else if !self.stopped { self.failureHandler = handler }
++    }
++  }
++
++  func cancel() {
++    cache.queue.async { self.stop(notify: false) }
++  }
++
++  func resourceLoader(
++    _ resourceLoader: AVAssetResourceLoader,
++    shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest
++  ) -> Bool {
++    guard !stopped else { return false }
++    if storageGeneration == nil { storageGeneration = cache.storageGeneration }
++    requests.append(request)
++    pump()
++    return true
++  }
++
++  func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel request: AVAssetResourceLoadingRequest) {
++    requests.removeAll { $0 === request }
++    if let fetch, !requests.contains(where: { candidate in
++      guard let data = candidate.dataRequest else { return representation == nil }
++      let offset = max(data.requestedOffset, data.currentOffset)
++      return representation == nil || (offset >= fetch.start && offset <= fetch.end)
++    }) {
++      self.fetch = nil
++      fetch.task.cancel()
++    }
++    pump()
++  }
++
++  private func pump() {
++    guard !stopped, !requests.isEmpty else { return }
++    guard ownerIsCurrent else { stop(); return }
++    guard let representation else {
++      if fetch == nil {
++        let start = aligned(requests[0].dataRequest?.requestedOffset ?? 0)
++        let probe = mayUseDisk && cache.containsBlock(source: source, offset: start)
++        beginFetch(start: probe ? 0 : start, probe: probe)
++      }
++      return
++    }
++
++    var nextMiss: Int64?
++    var madeProgress = false
++    var delayed = false
++    for request in requests {
++      if request.isCancelled { continue }
++      if let info = request.contentInformationRequest {
++        info.contentType = representation.contentType
++        info.contentLength = representation.length
++        info.isByteRangeAccessSupported = true
++      }
++      guard let read = request.dataRequest else {
++        request.finishLoading()
++        continue
++      }
++      let offset = max(read.requestedOffset, read.currentOffset)
++      let (end, overflow) = read.requestedOffset.addingReportingOverflow(Int64(read.requestedLength))
++      let limit = read.requestsAllDataToEndOfResource || overflow
++        ? representation.length : min(representation.length, end)
++      if offset >= limit {
++        request.finishLoading()
++        continue
++      }
++      let start = aligned(offset)
++      if offset > read.requestedOffset, lastBlock?.offset != start, fetch?.start != start {
++        // AVFoundation can request everything to EOF (or an equally large
++        // finite range). Hold that continuation open, not a fake partial EOF.
++        // A fresh request (e.g. a seek or MP4 metadata) can still start now.
++        if hasForwardBuffer { continue }
++        if DispatchTime.now() < nextContinuation {
++          delayed = true
++          continue
++        }
++      }
++      let bytes = block(at: start, length: representation.length, version: representation.validator)
++      let index = Int(offset - start)
++      if let bytes, index >= 0, index < bytes.count {
++        let count = min(Int64(bytes.count - index), limit - offset)
++        read.respond(with: bytes.subdata(in: index..<(index + Int(count))))
++        if offset + count == limit { request.finishLoading() }
++        madeProgress = true
++      } else if nextMiss == nil {
++        nextMiss = start
++      }
++    }
++    requests.removeAll { $0.isFinished || $0.isCancelled }
++    if let nextMiss, fetch == nil { beginFetch(start: nextMiss, probe: false) }
++    if madeProgress, !requests.isEmpty {
++      // Avoid feeding the entire episode from disk before AVFoundation can
++      // publish a decoded buffer update.
++      nextContinuation = .now() + continuationDelay
++      cache.queue.async { self.pump() }
++    } else if delayed, !continuationScheduled {
++      continuationScheduled = true
++      cache.queue.asyncAfter(deadline: nextContinuation) {
++        self.continuationScheduled = false
++        self.pump()
++      }
++    }
++  }
++
++  private func aligned(_ offset: Int64) -> Int64 {
++    max(0, offset) / blockSize * blockSize
++  }
++
++  private func block(at offset: Int64, length: Int64, version: String) -> Data? {
++    if let fetch, !fetch.probe, fetch.start == offset {
++      return fetch.bytes
++    }
++    if lastBlock?.offset == offset { return lastBlock?.data }
++    guard mayUseDisk else { return nil }
++    guard let data = cache.read(source: source, version: version, offset: offset,
++      expectedBytes: Int(min(blockSize, length - offset))) else { return nil }
++    lastBlock = (offset, data)
++    return data
++  }
++
++  private func openSession(_ configuration: URLSessionConfiguration) {
++    configuration.urlCache = nil
++    configuration.httpCookieStorage = nil
++    configuration.httpShouldSetCookies = false
++    configuration.urlCredentialStorage = nil
++    configuration.timeoutIntervalForRequest = 10
++    configuration.timeoutIntervalForResource = 30
++    let operations = OperationQueue()
++    operations.maxConcurrentOperationCount = 1
++    operations.underlyingQueue = cache.queue
++    session = URLSession(configuration: configuration, delegate: Transport(self), delegateQueue: operations)
++  }
++
++  private func beginFetch(start: Int64, probe: Bool) {
++    guard let session else { stop(); return }
++    let requestedEnd = start.addingReportingOverflow(blockSize - 1)
++    let last = probe ? start : min(requestedEnd.overflow ? Int64.max : requestedEnd.partialValue,
++      (representation?.length ?? Int64.max) - 1)
++    guard last >= start else { stop(); return }
++    var request = URLRequest(url: representation?.finalUrl ?? url, cachePolicy: .reloadIgnoringLocalCacheData)
++    request.setValue("bytes=\(start)-\(last)", forHTTPHeaderField: "Range")
++    request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
++    let task = session.dataTask(with: request)
++    fetch = Fetch(task: task, start: start, end: last, probe: probe)
++    task.resume()
++  }
++
++  private func receive(_ response: URLResponse, task: URLSessionDataTask) -> URLSession.ResponseDisposition {
++    guard let fetch, fetch.task === task else { return .cancel }
++    guard ownerIsCurrent, let http = response as? HTTPURLResponse else { stop(); return .cancel }
++    guard let version = validate(http, start: fetch.start, end: fetch.end),
++      representation == nil || representation == version else {
++      // A playable publisher response need not permit retention (e.g. ad-stitched
++      // audio with no-store). Hand this destination to the *same* playback attempt;
++      // never reuse it on a later open, for a proxy token, or after a denial.
++      if !proxy, representation == nil, fetch.redirects > 0, [200, 206].contains(http.statusCode),
++        let finalURL = http.url, Self.isSecure(finalURL), Self.audioType(http.mimeType, url: finalURL) != nil {
++        directHandoffURL = finalURL
++      }
++      stop()
++      return .cancel
++    }
++    fetch.response = version
++    if !fetch.probe { accept(version) }
++    return .allow
++  }
++
++  private func accept(_ version: Representation) {
++    if representation == nil, mayUseDisk {
++      cache.discardOlderVersions(source: source, version: version.validator)
++    }
++    representation = version
++  }
++
++  private func receive(_ data: Data, task: URLSessionDataTask) {
++    guard let fetch, fetch.task === task, let response = fetch.response else { return }
++    guard ownerIsCurrent, data.count <= expectedBytes(fetch, response) - fetch.bytes.count else {
++      stop()
++      return
++    }
++    fetch.bytes.append(data)
++    if !fetch.probe { pump() }
++  }
++
++  private func complete(task: URLSessionTask, error: Error?) {
++    guard let fetch, fetch.task === task else { return }
++    self.fetch = nil
++    guard error == nil, ownerIsCurrent, let response = fetch.response,
++      fetch.bytes.count == expectedBytes(fetch, response) else {
++      stop()
++      return
++    }
++    if fetch.probe {
++      accept(response)
++    } else {
++      lastBlock = (fetch.start, fetch.bytes)
++      if let storageGeneration {
++        cache.write(fetch.bytes, source: source, version: response.validator, offset: fetch.start,
++          admittedOwner: owner, generation: storageGeneration)
++      }
++    }
++    pump()
++  }
++
++  private func expectedBytes(_ fetch: Fetch, _ response: Representation) -> Int {
++    Int(min(fetch.end, response.length - 1) - fetch.start + 1)
++  }
++
++  private func stop(notify: Bool = true) {
++    guard !stopped else { return }
++    stopped = true
++    didFail = notify && ownerIsCurrent
++    if didFail { failureHandler?() }
++    failureHandler = nil
++    session?.invalidateAndCancel()
++    session = nil
++    fetch = nil
++    lastBlock = nil
++    let pending = requests
++    requests.removeAll()
++    let error = NSError(domain: "LumoraPodcastPlaybackCache", code: 1)
++    for request in pending where !request.isCancelled && !request.isFinished {
++      request.finishLoading(with: error)
++    }
++  }
++
++  private func validate(_ response: HTTPURLResponse, start: Int64, end: Int64) -> Representation? {
++    guard response.statusCode == 206, let finalUrl = response.url, Self.isSecure(finalUrl),
++      let range = response.value(forHTTPHeaderField: "Content-Range")?.lowercased(),
++      range.hasPrefix("bytes ") else { return nil }
++    let parts = range.dropFirst(6).split(omittingEmptySubsequences: false, whereSeparator: { $0 == "-" || $0 == "/" })
++    guard parts.count == 3, Int64(parts[0]) == start, let last = Int64(parts[1]),
++      let length = Int64(parts[2]), length > start, last == min(end, length - 1) else { return nil }
++    if let header = response.value(forHTTPHeaderField: "Content-Length"), Int64(header) != last - start + 1 {
++      return nil
++    }
++    if let encoding = response.value(forHTTPHeaderField: "Content-Encoding"), encoding.lowercased() != "identity" {
++      return nil
++    }
++    guard let contentType = Self.audioType(response.mimeType, url: finalUrl) else { return nil }
++    let tag: String
++    if proxy {
++      // Only a same-URL first-party media-token response can opt in to
++      // application-owned storage. Generic HTTP caches still see no-store.
++      guard finalUrl == url, let value = response.value(forHTTPHeaderField: "X-Lumora-Podcast-Device-Cache-Tag"),
++        value.utf8.count == 64, value.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
++      tag = value
++    } else {
++      let directives = response.value(forHTTPHeaderField: "Cache-Control")?.lowercased() ?? ""
++      let vary = response.value(forHTTPHeaderField: "Vary")?.lowercased() ?? ""
++      guard !directives.split(separator: ",").contains(where: {
++        $0.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces) == "no-store"
++      }), vary.split(separator: ",").allSatisfy({ $0.trimmingCharacters(in: .whitespaces) == "accept-encoding" }),
++        let etag = response.value(forHTTPHeaderField: "ETag"), Self.isStrongTag(etag) else { return nil }
++      tag = "\(finalUrl.absoluteString)\0\(etag)"
++    }
++    return Representation(length: length, contentType: contentType,
++      validator: PodcastPlaybackCache.digest("\(tag)\0\(length)\0\(contentType)"), finalUrl: finalUrl)
++  }
++
++  private static func audioType(_ mime: String?, url: URL) -> String? {
++    let type: UTType?
++    switch mime?.lowercased() {
++    case "audio/mp3": type = .mp3
++    case "audio/x-m4a": type = .mpeg4Audio
++    case nil, "application/octet-stream": type = UTType(filenameExtension: url.pathExtension)
++    case let value?: type = UTType(mimeType: value)
++    }
++    guard let type, type.conforms(to: .audio) || type == .mpeg4Movie else { return nil }
++    return type.identifier
++  }
++
++  private static func isStrongTag(_ value: String) -> Bool {
++    let bytes = value.utf8
++    return bytes.count > 2 && bytes.first == 34 && bytes.last == 34 &&
++      bytes.dropFirst().dropLast().allSatisfy { $0 == 33 || (35...126).contains($0) }
++  }
++
++  private static func isSecure(_ url: URL) -> Bool {
++    url.scheme?.lowercased() == "https" && url.host?.isEmpty == false && url.user == nil && url.password == nil
++  }
++
++  private final class Transport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
++    weak var loader: PodcastCacheResourceLoader?
++    init(_ loader: PodcastCacheResourceLoader) { self.loader = loader }
++
++    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
++      newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
++      guard let loader, loader.ownerIsCurrent, !loader.proxy,
++        // Syndicated shows can legitimately chain more than five HTTPS trackers.
++        let fetch = loader.fetch, fetch.task === task, fetch.redirects < 10,
++        let url = request.url, PodcastCacheResourceLoader.isSecure(url) else {
++        completionHandler(nil)
++        return
++      }
++      fetch.redirects += 1
++      var redirected = request
++      redirected.setValue("bytes=\(fetch.start)-\(fetch.end)", forHTTPHeaderField: "Range")
++      redirected.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
++      completionHandler(redirected)
++    }
++
++    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
++      completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
++      completionHandler(loader?.receive(response, task: dataTask) ?? .cancel)
++    }
++
++    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
++      loader?.receive(data, task: dataTask)
++    }
++
++    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
++      loader?.complete(task: task, error: error)
++    }
++  }
++}
+diff --git a/ios/PodcastPlaybackCache.swift b/ios/PodcastPlaybackCache.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac2f340ee068986580eaf78ebc30ff47d099aac9
+--- /dev/null
++++ b/ios/PodcastPlaybackCache.swift
+@@ -0,0 +1,186 @@
++import CryptoKit
++import Foundation
++
++/// One disposable disk cache per installation. File operations and loader
++/// callbacks run on `queue`. Only the final rename is fenced by the owner lock.
++final class PodcastPlaybackCache {
++  struct Owner: Equatable {
++    let scope: String
++    let generation: String
++  }
++
++  static let shared = PodcastPlaybackCache(
++    root: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
++      .appendingPathComponent("LumoraPodcastPlayback-v1", isDirectory: true)
++  )
++  let queue = DispatchQueue(label: "lumora.podcast.playback-cache", qos: .userInitiated)
++  private(set) var storageGeneration = UUID()
++  private let root: URL
++  private let maxSize: Int
++  private let maxBlocks = 4_096
++  private let files = FileManager.default
++  private let ownerLock = NSLock()
++  private var owner: Owner?
++
++  private struct Block {
++    let bytes: Int
++    var lastAccess: Date
++  }
++  private var blocks: [URL: Block]?
++  private var size = 0
++
++  init(root: URL, maxSize: Int = 512 * 1024 * 1024) {
++    self.root = root
++    self.maxSize = maxSize
++  }
++
++  func bindOwner(_ scope: String?) -> String {
++    let generation = UUID().uuidString
++    ownerLock.lock()
++    owner = scope.map { Owner(scope: $0, generation: generation) }
++    ownerLock.unlock()
++    return generation
++  }
++
++  func admit(_ generation: String) -> Owner? {
++    ownerLock.lock()
++    defer { ownerLock.unlock() }
++    return owner?.generation == generation ? owner : nil
++  }
++
++  static func digest(_ value: String) -> String {
++    SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
++  }
++
++  func containsBlock(source: String, offset: Int64) -> Bool {
++    let folder = root.appendingPathComponent(source, isDirectory: true)
++    let prefix = "\(offset)-"
++    return (try? files.contentsOfDirectory(atPath: folder.path).contains {
++      $0.hasPrefix(prefix) && $0.hasSuffix(".block")
++    }) ?? false
++  }
++
++  func read(source: String, version: String, offset: Int64, expectedBytes: Int) -> Data? {
++    let path = blockPath(source: source, version: version, offset: offset)
++    guard let data = try? Data(contentsOf: path), data.count == expectedBytes else {
++      try? removeBlock(path)
++      return nil
++    }
++    let now = Date()
++    try? files.setAttributes([.modificationDate: now], ofItemAtPath: path.path)
++    blocks?[path]?.lastAccess = now
++    return data
++  }
++
++  func write(
++    _ data: Data, source: String, version: String, offset: Int64,
++    admittedOwner: Owner, generation: UUID
++  ) {
++    guard generation == storageGeneration, admit(admittedOwner.generation) != nil,
++      !data.isEmpty, data.count <= maxSize else { return }
++    let path = blockPath(source: source, version: version, offset: offset)
++    do {
++      if blocks == nil { try loadIndex() }
++      // Complete blocks are immutable. Missing files may have been purged by iOS.
++      if blocks?[path] != nil {
++        if files.fileExists(atPath: path.path) { return }
++        try removeBlock(path)
++      }
++      while size > maxSize - data.count || (blocks?.count ?? 0) >= maxBlocks {
++        guard let oldest = blocks?.min(by: { $0.value.lastAccess < $1.value.lastAccess }) else { return }
++        try removeBlock(oldest.key)
++      }
++      let folder = path.deletingLastPathComponent()
++      try files.createDirectory(at: folder, withIntermediateDirectories: true)
++      let pending = folder.appendingPathComponent("\(UUID().uuidString).pending")
++      defer { try? files.removeItem(at: pending) }
++      #if os(iOS)
++      try data.write(to: pending, options: .completeFileProtectionUntilFirstUserAuthentication)
++      #else
++      try data.write(to: pending)
++      #endif
++      try publish(pending, to: path, owner: admittedOwner, bytes: data.count)
++    } catch {
++      // Low storage, a purge, or unavailable protected data is a cache miss.
++      // Reset bookkeeping so the next operation reconciles actual bytes.
++      blocks = nil
++    }
++  }
++
++  private func publish(_ pending: URL, to path: URL, owner: Owner, bytes: Int) throws {
++    ownerLock.lock()
++    defer { ownerLock.unlock() }
++    guard self.owner == owner else { return }
++    // Same directory/volume: no byte copying under the owner lock. Pending
++    // files are never readable cache entries, even if the app is terminated.
++    try files.moveItem(at: pending, to: path)
++    blocks?[path] = Block(bytes: bytes, lastAccess: Date())
++    size += bytes
++  }
++
++  func discardOlderVersions(source: String, version: String) {
++    let folder = root.appendingPathComponent(source, isDirectory: true)
++    let contents = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
++    for path in contents where path.pathExtension == "block" && !path.lastPathComponent.hasSuffix("-\(version).block") {
++      try? removeBlock(path)
++    }
++  }
++
++  func info(clearing: Bool = false) throws -> [String: Any] {
++    if clearing {
++      // Existing players can keep streaming but cannot repopulate cleared data.
++      storageGeneration = UUID()
++      do { try files.removeItem(at: root) } catch where Self.isMissing(error) {}
++    }
++    try loadIndex()
++    return ["available": true, "maxSizeBytes": maxSize, "sizeBytes": size, "cleared": clearing]
++  }
++
++  private func blockPath(source: String, version: String, offset: Int64) -> URL {
++    root.appendingPathComponent(source, isDirectory: true)
++      .appendingPathComponent("\(offset)-\(version).block")
++  }
++
++  private func loadIndex() throws {
++    let folders: [URL]
++    do {
++      folders = try files.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
++    } catch where Self.isMissing(error) {
++      blocks = [:]
++      size = 0
++      return
++    }
++    let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
++    var loaded = [URL: Block]()
++    for folder in folders where (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
++      do {
++        for path in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys)) {
++          if path.pathExtension == "pending" {
++            try? files.removeItem(at: path)
++            continue
++          }
++          guard path.pathExtension == "block", let values = try? path.resourceValues(forKeys: keys),
++            values.isRegularFile == true, let bytes = values.fileSize else { continue }
++          loaded[path] = Block(bytes: bytes, lastAccess: values.contentModificationDate ?? .distantPast)
++        }
++      } catch where Self.isMissing(error) {}
++    }
++    blocks = loaded
++    size = loaded.values.reduce(0) { $0 + $1.bytes }
++  }
++
++  private func removeBlock(_ path: URL) throws {
++    do { try files.removeItem(at: path) } catch where Self.isMissing(error) {}
++    if let block = blocks?.removeValue(forKey: path) { size -= block.bytes }
++    let folder = path.deletingLastPathComponent()
++    if (try? files.contentsOfDirectory(atPath: folder.path).isEmpty) == true {
++      try? files.removeItem(at: folder)
++    }
++  }
++
++  private static func isMissing(_ error: Error) -> Bool {
++    let nsError = error as NSError
++    return nsError.domain == NSCocoaErrorDomain &&
++      [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(nsError.code)
++  }
++}
 diff --git a/ios/RecentAudioTap.h b/ios/RecentAudioTap.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..9ddcc474a48d1d56725877a76e8ca349e3e203d6
@@ -1157,10 +2291,10 @@ index 0000000000000000000000000000000000000000..9ddcc474a48d1d56725877a76e8ca349
 +NS_ASSUME_NONNULL_END
 diff --git a/ios/RecentAudioTap.m b/ios/RecentAudioTap.m
 new file mode 100644
-index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0a9b30bc3
+index 0000000000000000000000000000000000000000..03d95e767361d1fdee41b8bf6c2ff88d699c2b60
 --- /dev/null
 +++ b/ios/RecentAudioTap.m
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,248 @@
 +#import "RecentAudioTap.h"
 +#import <MediaToolbox/MediaToolbox.h>
 +#import <os/lock.h>
@@ -1168,19 +2302,22 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +#include <math.h>
 +
 +#define PCM_CAPACITY (96000 * 35)
++#define STEREO_CAPACITY (96000 * 20)
 +#define BLOCK_CAPACITY 4096
 +
 +typedef struct { uint64_t firstFrame; uint32_t frames; double start, duration; } RecentBlock;
 +typedef struct { AudioStreamBasicDescription format; void *owner; uint64_t source; } RecentTapState;
 +static atomic_uint_fast64_t nextEpoch = 1;
++static int16_t recentPCM16(double value) { return (int16_t)lrint(fmax(-1, fmin(1, value)) * 32767); }
 +
 +@interface RecentAudioTap () {
 +  os_unfair_lock _lock;
 +  _Atomic(int16_t) *_pcm;
++  _Atomic(uint32_t) *_stereoPcm;
 +  RecentBlock _blocks[BLOCK_CAPACITY];
 +  uint64_t _frames, _firstBlock, _nextBlock, _epoch, _source;
 +  double _rate, _latestEnd, _target;
-+  BOOL _awaitingTarget;
++  BOOL _awaitingTarget, _stereo;
 +  __weak AVPlayer *_player;
 +  __weak AVPlayerItem *_item;
 +}
@@ -1207,18 +2344,22 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +- (instancetype)initWithPlayer:(AVPlayer *)player {
 +  self = [super init];
 +  if (self) {
-+    _Static_assert(ATOMIC_SHORT_LOCK_FREE == 2, "Audio snapshots require atomic PCM samples");
++    _Static_assert(ATOMIC_SHORT_LOCK_FREE == 2 && ATOMIC_INT_LOCK_FREE == 2, "Audio snapshots require atomic PCM samples");
 +    _lock = OS_UNFAIR_LOCK_INIT;
 +    _pcm = calloc(PCM_CAPACITY, sizeof(*_pcm));
 +    if (!_pcm) return nil;
 +    for (NSUInteger i = 0; i < PCM_CAPACITY; i++) atomic_init(&_pcm[i], 0);
++    // Preserve the exact existing mono recognition path, with an independent
++    // bounded stereo lane read only for local replay.
++    _stereoPcm = calloc(STEREO_CAPACITY, sizeof(*_stereoPcm));
++    if (_stereoPcm) for (NSUInteger i = 0; i < STEREO_CAPACITY; i++) atomic_init(&_stereoPcm[i], 0);
 +    _player = player;
 +    _latestEnd = NAN;
 +    _epoch = atomic_fetch_add(&nextEpoch, 1);
 +  }
 +  return self;
 +}
-+- (void)dealloc { free(_pcm); }
++- (void)dealloc { free(_pcm); free(_stereoPcm); }
 +- (void)resetLocked:(double)target {
 +  _epoch = atomic_fetch_add(&nextEpoch, 1);
 +  _frames = _firstBlock = _nextBlock = 0;
@@ -1289,28 +2430,38 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +    if (start + duration < _target - .05 || start > _target + 1) { os_unfair_lock_unlock(&_lock); return; }
 +    _awaitingTarget = NO;
 +  }
-+  if (_nextBlock > _firstBlock && (fabs(start - _latestEnd) > 2 / f.mSampleRate || fabs(_rate - f.mSampleRate) > .1)) [self resetLocked:NAN];
++  BOOL stereo = _stereoPcm && f.mChannelsPerFrame == 2;
++  if (_nextBlock > _firstBlock && (fabs(start - _latestEnd) > 2 / f.mSampleRate || fabs(_rate - f.mSampleRate) > .1 || _stereo != stereo)) [self resetLocked:NAN];
 +  _rate = f.mSampleRate;
++  _stereo = stereo;
 +  while (_nextBlock > _firstBlock && (_nextBlock - _firstBlock >= BLOCK_CAPACITY || _frames + frames - _blocks[_firstBlock % BLOCK_CAPACITY].firstFrame > PCM_CAPACITY)) _firstBlock++;
 +  RecentBlock block = {_frames, (uint32_t)frames, start, duration};
 +  void (^callback)(NSData *, double, double) = self.sampleBufferCallback;
 +  NSMutableData *sampleData = callback ? [NSMutableData dataWithLength:(NSUInteger)frames * sizeof(int16_t)] : nil;
 +  int16_t *sampleOutput = sampleData.mutableBytes;
 +  for (CMItemCount frame = 0; frame < frames; frame++) {
-+    double sum = 0; uint32_t channels = 0;
++    double sum = 0, left = 0, right = 0; uint32_t channels = 0;
 +    for (uint32_t b = 0; b < buffers->mNumberBuffers; b++) {
 +      AudioBuffer buffer = buffers->mBuffers[b];
 +      if (!buffer.mData) continue;
 +      for (uint32_t channel = 0; channel < buffer.mNumberChannels; channel++) {
 +        size_t index = (size_t)frame * buffer.mNumberChannels + channel;
 +        if ((index + 1) * (float32 ? 4 : 2) > buffer.mDataByteSize) continue;
-+        sum += float32 ? ((float *)buffer.mData)[index] : ((int16_t *)buffer.mData)[index] / 32768.0;
++        double sample = float32 ? ((float *)buffer.mData)[index] : ((int16_t *)buffer.mData)[index] / 32768.0;
++        if (stereo && channels == 0) left = sample;
++        if (stereo && channels == 1) right = sample;
++        sum += sample;
 +        channels++;
 +      }
 +    }
 +    double value = channels ? sum / channels : 0;
-+    int16_t pcm = (int16_t)lrint(fmax(-1, fmin(1, value)) * 32767);
++    int16_t pcm = recentPCM16(value);
 +    atomic_store_explicit(&_pcm[(_frames + frame) % PCM_CAPACITY], pcm, memory_order_relaxed);
++    if (stereo) {
++      uint32_t a = (uint16_t)(channels == 2 ? recentPCM16(left) : pcm);
++      uint32_t b = (uint16_t)(channels == 2 ? recentPCM16(right) : pcm);
++      atomic_store_explicit(&_stereoPcm[(_frames + frame) % STEREO_CAPACITY], a | (b << 16), memory_order_relaxed);
++    }
 +    if (sampleOutput) sampleOutput[frame] = pcm;
 +  }
 +  _frames += frames;
@@ -1325,14 +2476,19 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +  RecentBlock blocks[BLOCK_CAPACITY]; uint32_t blockCount = 0;
 +  uint64_t epoch, firstNeeded = 0;
 +  double rate, latest;
++  BOOL stereo;
 +  os_unfair_lock_lock(&_lock);
-+  epoch = _epoch; rate = _rate; latest = _latestEnd;
++  epoch = _epoch; rate = _rate; latest = _latestEnd; stereo = _stereo;
 +  for (uint64_t i = _firstBlock; i < _nextBlock; i++) blocks[blockCount++] = _blocks[i % BLOCK_CAPACITY];
 +  os_unfair_lock_unlock(&_lock);
 +  double wantedStart = playhead - seconds;
 +  if (!blockCount || wantedStart < blocks[0].start - 2 / fmax(rate, 1) || playhead > latest + 2 / fmax(rate, 1)) return nil;
 +  int16_t *copy = malloc(PCM_CAPACITY * sizeof(int16_t));
 +  if (!copy) return nil;
++  // Allocate and copy the frozen stereo slice outside the realtime lock.
++  NSUInteger stereoLimit = seconds == 15 && stereo ? (NSUInteger)ceil(rate * seconds) + 8 : 0;
++  NSMutableData *stereoData = stereoLimit ? [NSMutableData dataWithLength:stereoLimit * sizeof(uint32_t)] : nil;
++  uint32_t *stereoCopy = stereoData.mutableBytes;
 +  uint32_t count = 0; double first = NAN, last = NAN, cursor = wantedStart;
 +  BOOL valid = YES;
 +  for (uint32_t index = 0; index < blockCount; index++) {
@@ -1344,12 +2500,19 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +    double a = b.start + lo * step, z = b.start + hi * step;
 +    if (a - cursor > 2.5 * step || count + hi - lo > PCM_CAPACITY) { valid = NO; break; }
 +    if (!isfinite(first)) { first = a; firstNeeded = b.firstFrame + lo; }
-+    for (int i = lo; i < hi; i++) copy[count++] = atomic_load_explicit(&_pcm[(b.firstFrame + i) % PCM_CAPACITY], memory_order_relaxed);
++    if (stereoCopy && count + hi - lo > stereoLimit) stereoCopy = NULL;
++    for (int i = lo; i < hi; i++) {
++      uint64_t frame = b.firstFrame + i;
++      copy[count] = atomic_load_explicit(&_pcm[frame % PCM_CAPACITY], memory_order_relaxed);
++      if (stereoCopy) stereoCopy[count] = CFSwapInt32HostToLittle(atomic_load_explicit(&_stereoPcm[frame % STEREO_CAPACITY], memory_order_relaxed));
++      count++;
++    }
 +    cursor = z; last = z;
 +  }
 +  if (!count || playhead - cursor > 2.5 / fmax(rate, 1)) valid = NO;
 +  os_unfair_lock_lock(&_lock);
 +  if (_epoch != epoch || _frames - firstNeeded > PCM_CAPACITY) valid = NO;
++  if (_frames - firstNeeded > STEREO_CAPACITY) stereoCopy = NULL;
 +  os_unfair_lock_unlock(&_lock);
 +  if (!valid) { free(copy); return nil; }
 +  NSUInteger outputCount = (NSUInteger)floor(count * 16000.0 / rate);
@@ -1361,8 +2524,23 @@ index 0000000000000000000000000000000000000000..3fd7a8f13eedd64c2658697970a451d0
 +    for (NSUInteger frame = (NSUInteger)start; frame < ceil(end) && frame < count; frame++) sum += copy[frame] * (fmin(end, frame + 1.0) - fmax(start, frame));
 +    samples[index] = CFSwapInt16HostToLittle((int16_t)lrint(sum / step));
 +  }
++  NSMutableDictionary *result = [@{ @"pcmBase64": [output base64EncodedStringWithOptions:0], @"mediaStartSeconds": @(first), @"mediaEndSeconds": @(last), @"epoch": @(epoch) } mutableCopy];
++  if (seconds == 15 && (!stereo || stereoCopy)) {
++    NSData *replay;
++    if (stereoCopy) {
++      stereoData.length = count * sizeof(uint32_t);
++      replay = stereoData;
++    } else {
++      // Apple PCM hosts are little endian. The mono lane is already PCM16.
++      replay = [NSData dataWithBytes:copy length:count * sizeof(int16_t)];
++    }
++    result[@"replayAudio"] = @{
++      @"pcm16Base64": [replay base64EncodedStringWithOptions:0],
++      @"sampleRate": @(llround(rate)), @"channelCount": @(stereo ? 2 : 1)
++    };
++  }
 +  free(copy);
-+  return @{ @"pcmBase64": [output base64EncodedStringWithOptions:0], @"mediaStartSeconds": @(first), @"mediaEndSeconds": @(last), @"epoch": @(epoch) };
++  return result;
 +}
 +@end
 diff --git a/ios/Tests/ActualPlayingTimeTests.swift b/ios/Tests/ActualPlayingTimeTests.swift
@@ -1458,7 +2636,7 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..50a7fbd08860ab8a85ff5f2a0e272719
     * Whether audio recording should continue when the app moves to the background.
     *
 diff --git a/src/AudioModule.types.ts b/src/AudioModule.types.ts
-index 7e7537173d067fecef767a03dc0f1860c8aca7ac..381a51367f5e1718512a19aafe351ee4c2e5b1f8 100644
+index 7e7537173d067fecef767a03dc0f1860c8aca7ac..3afecb0c40f22e2480cfab96e9ee88a40212fbd3 100644
 --- a/src/AudioModule.types.ts
 +++ b/src/AudioModule.types.ts
 @@ -23,6 +23,7 @@ import type { AudioStream } from './AudioStream.types';
@@ -1469,7 +2647,7 @@ index 7e7537173d067fecef767a03dc0f1860c8aca7ac..381a51367f5e1718512a19aafe351ee4
    setIsAudioActiveAsync(active: boolean): Promise<void>;
    setAudioModeAsync(category: Partial<AudioMode>): Promise<void>;
    requestRecordingPermissionsAsync(): Promise<PermissionResponse>;
-@@ -48,8 +49,17 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
+@@ -48,8 +49,18 @@ export declare class AudioPlayer extends SharedObject<AudioEvents> {
      source: AudioSource,
      updateInterval: number,
      keepAudioSessionActive: boolean,
@@ -1483,6 +2661,7 @@ index 7e7537173d067fecef767a03dc0f1860c8aca7ac..381a51367f5e1718512a19aafe351ee4
 +    mediaStartSeconds: number;
 +    mediaEndSeconds: number;
 +    epoch: number;
++    replayAudio?: { pcm16Base64: string; sampleRate: number; channelCount: number } | null;
 +  } | null>;
 +
 

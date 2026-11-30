@@ -18,6 +18,7 @@ type PodcastArtworkImageProps = {
   style?: ImageProps["style"];
   contentFit?: "cover" | "contain" | "fill" | "none" | "scale-down";
   fallbackIconSize?: number;
+  showFallbackUntilDisplay?: boolean;
   revealOnDisplay?: boolean;
   onDisplay?: () => void;
   onSourceDisplay?: (uri: string) => void;
@@ -84,6 +85,7 @@ function PodcastArtworkImageContent({
   style,
   contentFit = "cover",
   fallbackIconSize = 24,
+  showFallbackUntilDisplay = false,
   revealOnDisplay = false,
   onDisplay,
   onSourceDisplay,
@@ -103,7 +105,11 @@ function PodcastArtworkImageContent({
   );
   const currentImageUriRef = useRef(imageUri);
   currentImageUriRef.current = imageUri;
-  const showFallback = !imageUri || displayState === "unavailable";
+  const trackDisplay = revealOnDisplay || showFallbackUntilDisplay;
+  const showFallback =
+    !imageUri ||
+    displayState === "unavailable" ||
+    (showFallbackUntilDisplay && displayState !== "displayed");
 
   return (
     <View
@@ -136,12 +142,20 @@ function PodcastArtworkImageContent({
           cacheOnly={cacheOnly}
           contentFit={contentFit}
           onDisplay={
-            revealOnDisplay || onDisplay || onSourceDisplay
+            trackDisplay || onDisplay || onSourceDisplay
               ? () => {
                   if (currentImageUriRef.current !== imageUri) return;
-                  if (revealOnDisplay) setDisplayState("displayed");
+                  if (trackDisplay) setDisplayState("displayed");
                   onDisplay?.();
                   onSourceDisplay?.(imageUri);
+                }
+              : undefined
+          }
+          onUnavailable={
+            showFallbackUntilDisplay
+              ? () => {
+                  if (currentImageUriRef.current === imageUri)
+                    setDisplayState("unavailable");
                 }
               : undefined
           }

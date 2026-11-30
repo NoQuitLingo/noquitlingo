@@ -21,6 +21,10 @@ class User(Base):
             "avatar_object_id IS NULL OR avatar_key IS NOT NULL",
             name="ck_users_avatar_object_requires_key",
         ),
+        CheckConstraint(
+            "(terms_version IS NULL) = (terms_accepted_at IS NULL)",
+            name="ck_users_terms_acceptance_pair",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -84,6 +88,10 @@ class User(Base):
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
 
+    # These are only set when the user creates an account under displayed terms.
+    terms_version: Mapped[str | None] = mapped_column(String(32))
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(AppDateTime)
+
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -95,6 +103,14 @@ class User(Base):
 
     # Soft delete
     deleted_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+
+    @property
+    def passwordless_provider(self):
+        if self.hashed_password == "!social:google":
+            return "google"
+        if self.hashed_password == "!social:apple":
+            return "apple"
+        return None
 
     @property
     def user_id_str(self) -> str:

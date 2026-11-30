@@ -139,16 +139,16 @@ With registry images or already loaded images:
 sudo lumora update ./release-manifest.json
 ```
 
-Use `--yes` for non-interactive automation. Update accepts only a greater
-SemVer.
+Update accepts only a greater SemVer. Eligible updates use blue/green when the
+Gateway is unchanged and any new Alembic revisions declare `online_expand = True`.
+The old App serves while the host expands the PostgreSQL schema. Add
+`--blue-green` to require this strategy.
 
-Compatible unchanged-schema/Gateway updates use blue/green. Other updates enter
-maintenance. With unchanged Alembic revision, `lumora` updates App,
-dictionary-service and Gateway, stops the legacy container backup scheduler,
-and refreshes the host schedule. It does not create a deployment backup or
-restart PostgreSQL; Gateway replacement can interrupt connections. When revision
-changes, it stops writers, creates a verified backup, upgrades the database,
-and exits maintenance only after health passes.
+Other updates require confirmation before entering maintenance. Direct host
+automation can record approval with `--yes`. Schema-changing maintenance updates
+stop writers and take a verified backup before upgrading. Maintenance ends after
+the health checks pass. See the
+[release playbook](../../docs/playbooks/self-host-release.md#install-and-update).
 
 ### Keep Maintenance Until An Offline Migration Is Complete
 
@@ -226,10 +226,10 @@ sudo lumora backup
 sudo lumora restore <backup.sql.gz>
 ```
 
-Rollback targets only local `previous`. A cross-revision rollback creates a
-safety backup and runs Alembic downgrade. A same-revision rollback switches
-App images without changing the database or restarting PostgreSQL. PostgreSQL
-is never downgraded.
+Rollback targets only local `previous` and keeps the PostgreSQL version. A
+same-revision rollback or a rollback after a recorded compatible online expansion
+switches Apps while keeping the active schema and data. Other cross-revision
+rollbacks create a safety backup and run Alembic downgrade.
 
 If restore needs a Release that cleanup removed:
 

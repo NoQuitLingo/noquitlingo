@@ -1,19 +1,27 @@
 import {
   act,
   fireEvent,
-  render,
+  render as renderWithTestingLibrary,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import {
+  pageProgressKey,
+  type PageBookmark,
+} from "@lumoralingo/shared/page-progress";
 import {
   wrapPdfReaderMessage,
   type PdfReaderSession,
 } from "@lumoralingo/shared";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "../../components/ui/Toast";
 import { clearPdfAnnotationApiTestState } from "./pdfAnnotationApiTestAdapter";
 
+const render = (ui: React.ReactElement) =>
+  renderWithTestingLibrary(ui, { wrapper: ToastProvider });
 const activityProbe = createCurrentActivityTestProbe();
 const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
 const nativeSession: PdfReaderSession = {
@@ -177,9 +185,20 @@ vi.mock("./PdfJsPage", () => ({
 
 import MobilePdfReaderView from "./MobilePdfReaderView";
 import {
+  getPdfProgressStoreForTest,
   getPdfReadModelTestCache,
   restartPdfReadModelTestRuntime,
 } from "./pdfReadModelTestAdapter";
+
+const expectReaderPage = (pageIndex: number) =>
+  expect(
+    bridgeMocks.postPdfReaderMessage.mock.calls.findLast(
+      ([message]) => message.type === "PAGE_CHANGED",
+    )?.[0],
+  ).toMatchObject({ pageIndex });
+
+const waitForReaderPage = (pageIndex: number) =>
+  waitFor(() => expectReaderPage(pageIndex));
 
 const waitForNativeBook = (sourceId: string, title: string) =>
   waitFor(() =>
@@ -332,7 +351,7 @@ describe("MobilePdfReaderView", () => {
   });
 
   it.each([true, false])(
-    "shows the document heading only without a native host (native: %s)",
+    "shows the browser header and page label only without a native host (native: %s)",
     async (hasNativeHost) => {
       nativeHost.active = hasNativeHost;
       render(
@@ -345,10 +364,15 @@ describe("MobilePdfReaderView", () => {
           </Routes>
         </MemoryRouter>,
       );
-      await screen.findByText("Page 1 of 1");
+      await screen.findByRole("button", { name: /^mock page$/ });
       const heading = screen.queryByRole("heading", { name: "Book One" });
-      if (hasNativeHost) expect(heading).toBeNull();
-      else expect(heading).toBeInTheDocument();
+      if (hasNativeHost) {
+        expect(heading).toBeNull();
+        expect(screen.queryByTestId("mobile-pdf-page-label")).toBeNull();
+      } else {
+        expect(heading).toBeInTheDocument();
+        expect(await screen.findByText("Page 1 of 1")).toBeVisible();
+      }
     },
   );
 
@@ -385,7 +409,7 @@ describe("MobilePdfReaderView", () => {
         </Routes>
       </MemoryRouter>,
     );
-    await screen.findByText("Page 2 of 3");
+    await waitForReaderPage(1);
     await waitFor(() => {
       const pages = screen.getAllByRole("button", {
         name: "mock page",
@@ -440,7 +464,7 @@ describe("MobilePdfReaderView", () => {
         </Routes>
       </MemoryRouter>,
     );
-    await screen.findByText("Page 18 of 20");
+    await waitForReaderPage(17);
     const textCalls = () =>
       pdfApiMocks.getPdfBundle.mock.calls.filter(
         ([, options]) => options?.includeTextLayer,
@@ -696,9 +720,7 @@ describe("MobilePdfReaderView", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() =>
-      expect(screen.getByText("Page 17 of 20")).toBeVisible(),
-    );
+    await waitForReaderPage(16);
     await waitFor(() =>
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" }),
     );
@@ -953,6 +975,120 @@ describe("MobilePdfReaderView", () => {
     expect(
       screen.getByRole("button", { name: "Highlight Purple" }),
     ).toBeVisible();
+  });
+
+  it("retries a failed highlight in an overlay with the original client ID", async () => {
+    annotationMocks.createContentAnnotation.mockRejectedValueOnce(
+      Object.assign(new Error("manifest unavailable"), {
+        code: "storage-unavailable",
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "mock page" }));
+    const scroll = screen.getByTestId("mobile-pdf-scroll-root");
+    scroll.scrollTop = 80;
+    fireEvent.click(screen.getByRole("button", { name: "Highlight" }));
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent(
+      "We couldn't save this highlight. Try again.",
+    );
+    expect(notice.closest('[data-toast-placement="top"]')).not.toBeNull();
+    expect(scroll.scrollTop).toBe(80);
+
+    const retry = within(notice).getByRole("button", { name: "Try again" });
+    fireEvent.mouseDown(retry);
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(annotationMocks.createContentAnnotation).toHaveBeenCalledTimes(2),
+    );
+    expect(annotationMocks.createContentAnnotation.mock.calls[1]).toEqual(
+      annotationMocks.createContentAnnotation.mock.calls[0],
+    );
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(scroll.scrollTop).toBe(80);
+    expect(loaderMocks.loadPdfDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries an unavailable bookmark without replacing page two with the opening page", async () => {
+    const bundle = await pdfApiMocks.getPdfBundle();
+    pdfApiMocks.getPdfBundle.mockClear().mockResolvedValue({
+      ...bundle,
+      blocks: [
+        bundle.blocks[0],
+        { ...bundle.blocks[0], page_index: 1, image_path: "pages/1" },
+      ],
+      metadata: {
+        ...bundle.metadata,
+        page_count: 2,
+        pdf_load_policy: undefined,
+      },
+    });
+    pdfApiMocks.getPdfProgress.mockResolvedValue({
+      anchor: { kind: "page", index: 1 },
+    });
+    const store = getPdfProgressStoreForTest();
+    const saved: PageBookmark = {
+      schema: 1,
+      scope: getPdfReadModelTestCache().getScope()!,
+      sourceType: "pdf",
+      sourceId: "pdf:book-one:0",
+      revision: PDF_DOCUMENT_REVISION,
+      pageCount: 2,
+      pageIndex: 1,
+      completed: false,
+      pending: false,
+      writeId: "existing-page-two",
+      baseVersion: "1".repeat(64),
+    };
+    const key = pageProgressKey(saved);
+    await store.compareAndSet(key, null, JSON.stringify(saved));
+    const read = store.read.bind(store);
+    const error = vi
+      .spyOn(store, "read")
+      .mockRejectedValue(new Error("native bookmark unavailable"));
+    const timers = vi.spyOn(window, "setTimeout");
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Couldn't restore your place.");
+    expect(notice.closest('[data-toast-placement="top"]')).not.toBeNull();
+    expect(within(notice).getAllByRole("button")).toEqual([
+      within(notice).getByRole("button", { name: "Dismiss notification" }),
+    ]);
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(pdfApiMocks.getPdfProgress).not.toHaveBeenCalled();
+    await screen.findAllByRole("button", { name: "mock page" });
+    const scroll = screen.getByTestId("mobile-pdf-scroll-root");
+    scroll.scrollTop = 100;
+    fireEvent.wheel(scroll);
+
+    const [dismiss] = timers.mock.calls.find(([, delay]) => delay === 6_000)!;
+    act(() => (dismiss as () => void)());
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(scroll.scrollTop).toBe(100);
+
+    error.mockImplementation(read);
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull(),
+    );
+    expect(scroll.scrollTop).toBe(100);
+    expect(await read(key)).toEqual(expect.stringContaining('"pageIndex":1'));
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+    expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledTimes(1);
+    expect(loaderMocks.loadPdfDocument).toHaveBeenCalledTimes(1);
+    error.mockRestore();
   });
 
   it("uses the same compact icon menu for saved highlight actions", async () => {
@@ -1293,7 +1429,7 @@ describe("MobilePdfReaderView", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Page 17 of 20");
+    await waitForReaderPage(16);
     pdfApiMocks.putPdfProgress.mockClear();
 
     fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
@@ -1586,7 +1722,7 @@ describe("MobilePdfReaderView", () => {
       await screen.findByRole("button", { name: "mock canvas rendered" }),
     );
     const retry = await screen.findByRole("button", { name: "Try again" });
-    expect(screen.getByText("Page 1 of 1")).toBeVisible();
+    expectReaderPage(0);
     expect(windows).toBe(1);
     fireEvent.pointerDown(retry);
     fireEvent.touchStart(retry);
@@ -1638,7 +1774,7 @@ describe("MobilePdfReaderView", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Page 3 of 6");
+    await waitForReaderPage(2);
     fireEvent.click(
       screen.getByRole("button", { name: "mock canvas rendered" }),
     );
@@ -1750,7 +1886,7 @@ describe("MobilePdfReaderView", () => {
         </MemoryRouter>,
       );
 
-      await screen.findByText("Page 19 of 30");
+      await waitForReaderPage(18);
       fireEvent.click(
         screen.getByRole("button", { name: "mock canvas rendered" }),
       );
@@ -1783,11 +1919,11 @@ describe("MobilePdfReaderView", () => {
         ),
       );
 
-      await screen.findByText("Page 21 of 30");
+      await waitForReaderPage(20);
       await act(async () => {
         window.dispatchEvent(nativeMessage("go-18"));
       });
-      await screen.findByText("Page 19 of 30", {}, { timeout: 3000 });
+      await waitForReaderPage(18);
 
       const duplicateWindowCalls = pdfApiMocks.getPdfBundle.mock.calls.filter(
         ([, options]) =>
@@ -1886,7 +2022,7 @@ describe("MobilePdfReaderView", () => {
         </MemoryRouter>,
       );
 
-      await screen.findByText("Page 19 of 30");
+      await waitForReaderPage(18);
       fireEvent.click(
         screen.getByRole("button", { name: "mock canvas rendered" }),
       );
@@ -1894,7 +2030,7 @@ describe("MobilePdfReaderView", () => {
       fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
       await waitForNativeBook("pdf:book-two:0", "Book Two");
       fireEvent.click(screen.getByRole("button", { name: "Open book one" }));
-      await screen.findByText("Page 19 of 30");
+      await waitForReaderPage(18);
       fireEvent.click(
         await screen.findByRole("button", { name: "mock canvas rendered" }),
       );
@@ -1904,9 +2040,9 @@ describe("MobilePdfReaderView", () => {
       await new Promise((resolve) => window.setTimeout(resolve, 0));
 
       window.dispatchEvent(nativeMessage("go-20"));
-      await screen.findByText("Page 21 of 30");
+      await waitForReaderPage(20);
       window.dispatchEvent(nativeMessage("go-18"));
-      await screen.findByText("Page 19 of 30");
+      await waitForReaderPage(18);
 
       expect(bookOneWindowCalls).toBe(2);
     } finally {
@@ -2143,6 +2279,7 @@ describe("MobilePdfReaderView", () => {
   });
 
   it("keeps one observer and the most-visible page when only a neighboring page changes", async () => {
+    nativeHost.active = false;
     const original = window.IntersectionObserver;
     const observers: Array<{
       callback: IntersectionObserverCallback;
@@ -2321,7 +2458,7 @@ describe("MobilePdfReaderView", () => {
         </MemoryRouter>,
       );
 
-      await screen.findByText("Page 1 of 4");
+      await waitForReaderPage(0);
       await screen.findByRole("button", { name: /^mock page$/ });
       // Revision admission replaces the loading lifetime; target its live root.
       const scrollRoot = screen.getByTestId("mobile-pdf-scroll-root");
@@ -2385,7 +2522,7 @@ describe("MobilePdfReaderView", () => {
         </MemoryRouter>,
       );
 
-      await screen.findByText("Page 3 of 4");
+      await waitForReaderPage(2);
       await new Promise((resolve) => window.setTimeout(resolve, 0));
 
       expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith(

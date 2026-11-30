@@ -23,6 +23,7 @@ export type {
 export { RealtimeCaptionClientError } from "@lumoralingo/shared";
 
 interface RealtimeCaptionClientDependencies {
+  canUse?: () => boolean;
   connectTimeoutMs?: number;
   createWebSocket?: (url: string) => WebSocket;
   resolveUrl?: (path: string) => Promise<string>;
@@ -34,6 +35,25 @@ export async function getRealtimeCaptionCapability(): Promise<RealtimeCaptionCap
   ) as Promise<RealtimeCaptionCapability>;
 }
 
+const lookupDictationPath = "/api/voice/captions/dictation";
+
+export async function getLookupDictationCapability(): Promise<RealtimeCaptionCapability> {
+  return apiGet(
+    `${lookupDictationPath}/capability`,
+  ) as Promise<RealtimeCaptionCapability>;
+}
+
+export function createLookupDictationClient(
+  callbacks: RealtimeCaptionClientCallbacks,
+  canUse?: () => boolean,
+) {
+  return new RealtimeCaptionClient(callbacks, {
+    canUse,
+    resolveUrl: () =>
+      resolveAuthenticatedVoiceWebSocketUrl(`${lookupDictationPath}/ws`),
+  });
+}
+
 export class RealtimeCaptionClient extends ProviderNeutralRealtimeCaptionClient {
   constructor(
     callbacks: RealtimeCaptionClientCallbacks = {},
@@ -42,6 +62,7 @@ export class RealtimeCaptionClient extends ProviderNeutralRealtimeCaptionClient 
     const createWebSocket =
       dependencies.createWebSocket ?? ((url: string) => new WebSocket(url));
     super(callbacks, {
+      canUse: dependencies.canUse,
       connectTimeoutMs: dependencies.connectTimeoutMs,
       createWebSocket: (url) =>
         createWebSocket(url) as unknown as RealtimeCaptionSocket,

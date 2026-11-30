@@ -4,7 +4,8 @@ appId: com.lumoralingo.practice
 - runFlow: flows/open-dev-client.yaml
 - openLink: "lumoralingo://auth/login"
 - extendedWaitUntil:
-    visible: "^Welcome back$"
+    visible:
+      id: "login-normal-heading"
     timeout: 30000
 
 - runFlow:

@@ -108,7 +108,7 @@
       "stoppingResponse": "正在停止回复，你可以继续说话。"
     },
     "errors": {
-      "microphoneDenied": "麦克风权限已关闭。请在设备设置中启用后重试。",
+      "microphoneDenied": "请在系统设置中允许使用麦克风，再开始对话。",
       "microphoneUnavailableTitle": "麦克风不可用",
       "microphoneUnavailableMessage": "无法检查麦克风权限，请重试或前往设备设置检查。",
       "audioStoppedTitle": "对话音频已停止",

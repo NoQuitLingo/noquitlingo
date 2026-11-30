@@ -10,7 +10,7 @@ from decimal import Decimal
 import time
 
 from app.services.usage.runtime import durable_cleanup, get_usage_runtime
-from app.services.usage.service import usage_error
+from app.services.usage.service import pcm16_reservation_bounds, usage_error
 from app.services.core.observability import ApplicationError
 from app.services.voice.shared.errors import VoiceError
 from app.services.usage.errors import usage_error_event
@@ -45,11 +45,7 @@ def _binding(adapter, settings):
             settings.model,
         )
     if provider == "fun_asr":
-        return (
-            provider,
-            "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
-            settings.model,
-        )
+        return provider, *settings.destination
     if provider == "voxtral":
         return provider, settings.upstream_url, settings.model
     if provider == "xfyun":
@@ -67,21 +63,28 @@ def _binding(adapter, settings):
 
 
 async def open_metered_session(
-    feature, adapter, settings, metadata, *, max_seconds=None
+    feature, adapter, settings, metadata, *, max_seconds=None, before_open=None
 ):
     try:
         return await _open_metered_session(
-            feature, adapter, settings, metadata, max_seconds=max_seconds
+            feature,
+            adapter,
+            settings,
+            metadata,
+            max_seconds=max_seconds,
+            before_open=before_open,
         )
     except ApplicationError as exc:
         raise UsageVoiceError(exc) from exc
 
 
 async def _open_metered_session(
-    feature, adapter, settings, metadata, *, max_seconds=None
+    feature, adapter, settings, metadata, *, max_seconds=None, before_open=None
 ):
     runtime = get_usage_runtime()
     if not runtime.hosted:
+        if before_open is not None:
+            await before_open()
         return await adapter.open(settings, metadata)
     provider, endpoint, model = _binding(adapter, settings)
     profile, limits = runtime.profile(
@@ -145,15 +148,15 @@ async def _open_metered_session(
             "connection_seconds",
         }:
             raise _denial("temporarily_unavailable", feature=feature)
-        quantities = {
-            name: duration + (15 if name == "connection_seconds" else 0)
-            for name in names
-        }
+        quantities = pcm16_reservation_bounds(names, duration)
     context = await runtime.context(feature, voice=True)
     product = (
         limits.max_input_units if feature == "interactive_speech" else duration * 1000
     )
     attempt = await runtime.reserve(context, profile, quantities, product_units=product)
+    if feature == "realtime_captions":
+        duration = attempt.product_units // 1000
+        quantities = pcm16_reservation_bounds(names, duration)
     try:
         await runtime.service.start(
             attempt.id, timeout_seconds=min(86400, duration + 30)
@@ -161,6 +164,19 @@ async def _open_metered_session(
     except BaseException:
         await durable_cleanup(runtime.service.cancel_unsubmitted(attempt.id))
         raise
+    if before_open is not None:
+        try:
+            await before_open()
+        except BaseException:
+            await durable_cleanup(
+                runtime.service.settle(
+                    attempt.id,
+                    quantities=dict.fromkeys(quantities, 0),
+                    product_units=0,
+                    evidence="estimated",
+                )
+            )
+            raise
     try:
         source = await adapter.open(settings, metadata)
     except BaseException:
@@ -412,7 +428,8 @@ class MeteredLiveSession:
                     }
                     evidence = (
                         "estimated"
-                        if "connection_seconds" in quantities
+                        if self.profile.status == "beta_estimate"
+                        or "connection_seconds" in quantities
                         else "authoritative_duration"
                     )
                 product = (

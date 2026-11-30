@@ -731,7 +731,13 @@ still update normally. Later cards and their controls must remain reachable.
 
 Normal listening expands into the Podcast-derived now-playing layout, while the shared
 global `PlayerBarView` remains the single collapsed Podcast/Audiobook bar.
-Chapter lists own per-item/bulk download status, cancel, retry, and removal.
+The scrollable action rail uses the same inset, start alignment, and minimum
+pill widths as Podcast. Audiobook keeps Speed, Chapters, and Transcript.
+Its expanded speed stepper shows the Podcast gauge beside the numeric rate
+without repeating “Speed.”
+Chapter lists offer individual chapter downloads, cancellation, and retries.
+**Remove downloads** remains available when the book has downloaded chapters;
+there is no **Download book** action in the Mobile Chapters sheet.
 Now Playing exposes **Enter intensive listening** for the current available chapter.
 Missing/preparing/failed transcripts use Intensive's existing generation/status/retry
 surface; entry never generates automatically. It pauses/checkpoints the normal owner,
@@ -739,9 +745,10 @@ then replaces Now Playing with Intensive so Back cannot revisit the retired norm
 owner's empty screen. It discards a late handoff after account, chapter or route retirement. Ordinary
 Library entry still starts normal listening; no deep link or prior Intensive
 history is required to discover an existing transcript.
-Intensive remains route-owned, starts masked, keeps bookmark actions hidden until
-reveal, and shares symmetric Podcast-derived transport controls without gaining
-Podcast Clip Plans or Live CC. Its completed initial progress read seeds the native
+Intensive remains route-owned, starts masked, and keeps bookmark actions hidden
+until reveal. Its back/play/forward row uses the normal Podcast player's
+unboxed skip buttons, play disc, and spacing without gaining Podcast Clip Plans
+or Live CC; skips still seek by 15 seconds. Its completed initial progress read seeds the native
 player once per account/runtime, chapter and recording session. Checkpoint/ACK
 records, transcript refreshes and renewed URLs are not audio initialization inputs.
 A denied source retires playback; an explicit media retry uses the latest grant
@@ -808,11 +815,12 @@ source/local-file evidence, an idempotent `progress_event_id`, and optional
 Backend writes are transaction-serialized (PostgreSQL advisory lock; SQLite
 early write transaction). Replaying an event is idempotent. Rewinds are valid.
 Source/local-file revisions are private item evidence, not a claim of server-verified
-recording equality. A stale conditional write yields an explicit conflict containing both cursors;
-the UI asks which position to use instead of choosing the furthest timestamp.
-Late ACKs cannot erase a newer staged mutation. Routine checkpoints retain an
-unresolved conflict without adopting its server basis; only an explicit user
-choice resumes synchronization.
+recording equality. A stale conditional write yields an explicit conflict containing both cursors.
+Web asks which position to use instead of choosing the furthest timestamp.
+Mobile Intensive Listening does not show a position picker or resolve the
+conflict automatically. Late ACKs cannot erase a newer staged mutation.
+Routine checkpoints retain an unresolved conflict without adopting its server
+basis; only an explicit user choice resumes synchronization.
 
 Audiobook Study Basket scope is built from account, content origin, book ID, and
 stable `track_id`. Media/transcript revisions and timing/text snapshots are item

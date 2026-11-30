@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Toque na expressão destacada para ver o que ela significa aqui.",
+      "libraryHint": "Toque na varinha para experimentar organizar estes livros de exemplo.",
+      "libraryFilterHint": "Toque em uma coleção para ver os livros dela.",
+      "clipHint": "Toque em Clipe para ler os últimos 15 segundos.",
+      "shakeHint": "Com a opção de agitar para criar clipes ativa, agite o aparelho enquanto escuta.",
+      "shakeDone": "Agitar o aparelho abre a mesma transcrição."
+    },
+    "title": "Permissões de IA",
+    "welcome": "Escolha quais recursos de IA ativar",
+    "step": "Etapa {{current}} de {{total}}",
+    "intro": "Toque no nome de um recurso para ver um exemplo.",
+    "footer": "Você pode ativar ou desativar esses recursos a qualquer momento nos Ajustes.",
+    "skip": "Pular por enquanto",
+    "backToFeatures": "Voltar aos recursos",
+    "sharing": "O que é compartilhado:",
+    "sharingFor": "{{title}}. O que é compartilhado",
+    "open": "{{title}}. Abrir exemplo",
+    "disclosureFirst": "Mostra o que é compartilhado antes que você possa ativar este recurso",
+    "loadFailed": "Não foi possível carregar suas permissões de IA.",
+    "unavailable": "Não há recursos opcionais de IA disponíveis neste servidor.",
+    "saveFailed": "Não foi possível salvar sua escolha. Tente novamente.",
+    "disclosureChanged": "As informações sobre o compartilhamento mudaram. Revise antes de ativar.",
+    "permissionRequired": "Para usar este recurso, ative-o em Ajustes → Permissões de IA.",
+    "phrase": {
+      "title": "Explicar uma expressão",
+      "enableNotice": "Ative explicações por IA nas configurações.",
+      "summary": "Entenda uma expressão desconhecida.",
+      "disclosure": "Enviamos o texto selecionado, seu contexto e sua conversa a {{recipients}} para explicar expressões e responder a perguntas. Perguntas sobre um clipe também compartilham a transcrição, o intervalo e o título do episódio. Também enviamos texto para simplificar frases e detectar expressões automaticamente."
+    },
+    "library": {
+      "title": "Organizar sua biblioteca",
+      "summary": "Receba sugestões para agrupar seus livros.",
+      "disclosure": "Enviamos suas instruções, dados dos livros (como títulos, autores e resumos) e as coleções existentes a {{recipients}} para sugerir grupos. Não enviamos os arquivos dos livros."
+    },
+    "clip": {
+      "title": "Clips de podcast",
+      "summary": "Leia os últimos 15 segundos de um episódio.",
+      "disclosure": "Para gerar a transcrição, enviamos a {{recipients}} um trecho curto do áudio do podcast que você acabou de ouvir. Não usamos seu microfone."
+    },
+    "dictation": {
+      "title": "Ditado",
+      "summary": "Faça uma pergunta ao dicionário por voz, sem digitar.",
+      "disclosure": "O ditado usa seu microfone. Dependendo do aparelho, o áudio pode ser processado por {{recipients}} para transformar a fala em texto."
+    },
+    "live_cc": {
+      "title": "Legendas ao vivo",
+      "summary": "Leia as legendas enquanto o podcast toca.",
+      "disclosure": "Com as legendas ao vivo ativadas, enviamos o áudio do podcast em reprodução para {{recipients}} gerar legendas. Não usamos seu microfone."
+    }
+  },
   "about": {
     "copyVersion": "Copiar versão",
     "copied": "Copiado",
@@ -15,6 +67,12 @@
     "privacyPolicy": "Política de privacidade"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Não foi possível carregar o formulário de comentários.",
+      "reload": "Recarregar o formulário de comentários",
+      "sendFailed": "Falha ao enviar feedback",
+      "limits": "Máx.: {{characters}} caracteres · {{screenshots}} capturas · {{megabytes}} MB cada"
+    },
     "title": "Enviar comentários",
     "message": "Seus comentários",
     "placeholder": "O que aconteceu ou o que podemos melhorar?",
@@ -27,7 +85,8 @@
     "unavailable": "Os comentários não estão disponíveis neste servidor no momento.",
     "imageError": "Escolha até 3 imagens PNG, JPEG, WebP ou HEIC/HEIF, com no máximo 5 MB cada.",
     "privacy": "Seu identificador de conta, dados do app e do sistema, mensagem e capturas selecionadas são enviados ao LumoraLingo e guardados de forma privada por 30 dias. Remova informações sensíveis das capturas antes de enviar.",
-    "permission": "Não foi possível acessar as fotos. Confira as permissões nos ajustes do sistema e tente novamente.",
+    "permission": "Dê acesso às fotos nos ajustes",
+    "attachFailedNotice": "Não foi possível adicionar as capturas de tela",
     "limits": "Até 5.000 caracteres e 3 capturas opcionais, com 5 MB cada."
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "Idioma do ditado",
     "unavailable": "{{language}} (indisponível)",
     "followExplanation": "Seguir o idioma das explicações",
-    "loadFailed": "Não foi possível carregar os idiomas de ditado. Abra esta tela de configurações novamente para tentar de novo."
+    "loadFailed": "Reabra os ajustes de ditado"
   },
   "lookupPronunciation": {
     "sourceTitle": "Pronúncia das consultas",
@@ -214,6 +273,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Não foi possível carregar as listas de palavras.",
+      "refreshFailed": "Não foi possível atualizar as listas de palavras."
+    },
     "title": "Listas de palavras compartilhadas",
     "count_one": "{{formattedCount}} lista de palavras",
     "count_many": "{{formattedCount}} listas de palavras",
@@ -226,6 +289,10 @@
     "empty": "Ainda não há listas de palavras. Importe um arquivo para criar uma.",
     "importedFileName": "Lista de palavras importada.txt",
     "importSummary": "Importação de “{{name}}” concluída: {{importedCount}} adicionadas; {{duplicateCount}} duplicadas e {{skippedCount}} linhas inválidas ignoradas.",
+    "importedNotice_one": "{{formattedCount}} entrada importada",
+    "importedNotice_many": "{{formattedCount}} entradas importadas",
+    "importedNotice_other": "{{formattedCount}} entradas importadas",
+    "importWithSkippedNotice": "{{importedCount}} adicionados, {{skippedCount}} ignorados",
     "deleteTitle": "Excluir “{{name}}”?",
     "deleteNamed": "Excluir {{name}}",
     "label": "Lista de palavras {{name}}",
@@ -239,7 +306,8 @@
     "updateErrorTitle": "Lista de palavras não atualizada",
     "updateErrorMessage": "Não foi possível salvar esta alteração. A configuração anterior foi restaurada.",
     "deleteErrorTitle": "Lista de palavras não excluída",
-    "deleteErrorMessage": "Não foi possível excluir esta lista de palavras. Ela continua disponível."
+    "deleteErrorMessage": "Não foi possível excluir esta lista de palavras. Ela continua disponível.",
+    "deleteErrorNotice": "Não foi possível excluir. Tente mais tarde."
   },
   "dictionaries": {
     "title": "Dicionários",
@@ -266,6 +334,7 @@
     "customToggle": "Usar servidor personalizado",
     "address": "Endereço do servidor",
     "addressPlaceholder": "https://seu-dominio.com",
+    "addressExample": "Exemplo: https://seu-dominio.com. Não acrescente /api no final.",
     "addressHelp": "Digite a origem do servidor, como https://seu-dominio.com. Não acrescente /api no final.",
     "customEnabled": "Servidor personalizado ativado",
     "default": "Servidor padrão"
@@ -275,6 +344,15 @@
     "speed": "Velocidade padrão de podcasts",
     "speedSummary": "Reprodução em {{speed}}×",
     "shakeToClip": "Agitar para abrir Clip",
+    "shakeCalibration": {
+      "title": "Força do movimento",
+      "hint": "Agite o celular para testar o gesto de Clip nos podcasts.",
+      "unavailable": "Não é possível abrir um Clip agitando o celular agora. Use o botão Clip.",
+      "detected": "Movimento detectado.",
+      "gentle": "Suave",
+      "default": "Padrão",
+      "firm": "Forte"
+    },
     "proxyAudio": "Usar o servidor para áudio de podcasts",
     "cache": {
       "title": "Cache de reprodução",
@@ -581,7 +659,7 @@
     "uiTitle": "Idioma do aplicativo",
     "uiDescription": "Escolha o idioma usado nos menus, controles e mensagens.",
     "explanationTitle": "Idioma das explicações",
-    "explanationDescription": "Idioma das explicações detalhadas.",
+    "explanationDescription": "Usado nas explicações detalhadas por IA. Não muda o idioma do app.",
     "options": {
       "system": "Seguir o sistema",
       "enUS": "English (United States)",

@@ -1,7 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
-import { BookOpen, BookOpenCheck } from "lucide-react-native";
-import { Path } from "react-native-svg";
+import { PodcastTranscriptIcon } from "./PodcastControlIcons";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
@@ -31,7 +30,6 @@ export function PodcastTranscriptActionButton({
 
   const isDisabled = isStarting || action.disabled;
   const isReady = action.kind === "open";
-  const TranscriptIcon = isReady ? BookOpenCheck : BookOpen;
   const stateLabel =
     action.kind === "open" || action.kind === "retry"
       ? null
@@ -68,22 +66,7 @@ export function PodcastTranscriptActionButton({
         {isBusy ? (
           <ActivityIndicator size="small" color={colors.text.muted} />
         ) : (
-          <TranscriptIcon
-            size={18}
-            color={isReady ? colors.action.primaryBg : colors.text.muted}
-            fill="none"
-            strokeWidth={1.5}
-          >
-            {isReady ? (
-              <Path
-                d="M3 5v12"
-                fill="none"
-                stroke={colors.action.primaryBg}
-                strokeWidth={2}
-                strokeLinecap="round"
-              />
-            ) : null}
-          </TranscriptIcon>
+          <PodcastTranscriptIcon checked={isReady} />
         )}
       </View>
       <Text

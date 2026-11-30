@@ -36,12 +36,22 @@ export function HomePreviewCard({
     <View>
       {layers.map((item) => {
         const pending = identity(item) !== data.shownIdentity;
-        const showSubtitle = !(
-          item.collectionId === "podcast" &&
-          item.sourceType === "podcast" &&
-          (item.subtitle === "Podcast channel" ||
-            item.subtitle === t("navigation:dashboard.source.podcastChannel"))
-        );
+        const isComic =
+          item.collectionId === "visual-reading" && item.sourceType === "comic";
+        // Source summary supplies a comic's format as its subtitle.
+        const comicSubtitle = isComic ? item.subtitle.trim().toUpperCase() : "";
+        const formatBadge = /^(EPUB|ZIP|CBZ|CBR|RAR)$/.test(comicSubtitle)
+          ? comicSubtitle
+          : undefined;
+        const showSubtitle =
+          Boolean(item.subtitle.trim()) &&
+          !formatBadge &&
+          !(
+            item.collectionId === "podcast" &&
+            item.sourceType === "podcast" &&
+            (item.subtitle === "Podcast channel" ||
+              item.subtitle === t("navigation:dashboard.source.podcastChannel"))
+          );
         return (
           <PreviewLayer
             key={identity(item)}
@@ -66,14 +76,14 @@ export function HomePreviewCard({
                 imageAuthToken={imageAuthToken}
                 toneIndex={item.toneIndex}
                 typeLabel={item.sourceType.toUpperCase()}
+                formatBadge={formatBadge}
                 showTypeLabel={
                   !(
                     (item.collectionId === "podcast" &&
                       item.sourceType === "podcast") ||
                     (item.collectionId === "audiobook" &&
                       item.sourceType === "audiobook") ||
-                    (item.collectionId === "visual-reading" &&
-                      item.sourceType === "comic")
+                    isComic
                   )
                 }
                 problemLabel={

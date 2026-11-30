@@ -73,7 +73,7 @@ describe("AppTopNav localization", () => {
     );
 
     expect(screen.getAllByText("首页")).toHaveLength(2);
-    expect(screen.getAllByText("资料库")).toHaveLength(2);
+    expect(screen.getAllByText("书架")).toHaveLength(2);
     expect(screen.getAllByText("播客")).toHaveLength(2);
     expect(screen.getAllByText("复习")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "返回首页" })).not.toBeNull();

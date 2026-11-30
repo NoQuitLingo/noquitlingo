@@ -95,7 +95,7 @@
     "example": "example audio",
     "numbered": "Audio {{formattedNumber}}",
     "forForm": "{{form}} audio",
-    "playbackError": "Pronunciation audio could not be played."
+    "playbackError": "Couldn’t play pronunciation"
   },
   "sections": {
     "crossReferences": "Cross References",
@@ -180,6 +180,10 @@
     "emptyHistory": "No history yet. Select words or collocations while reading, then reopen this tab."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Answer interrupted.",
+      "answerUnavailable": "Couldn't load the follow-up answer."
+    },
     "limitTitle": "Follow-up limit reached",
     "limitMessage": "This lookup reached the {{maxTurns}}-question limit.",
     "label": "Follow-up conversation",
@@ -230,17 +234,21 @@
   },
   "lookup": {
     "selectionUnavailable": "This selection is no longer available. Select it again or enter text.",
+    "selectionUnavailableNotice": "Select the text again",
     "title": "Look up",
     "placeholder": "Word, phrase, or sentence",
     "dictionary": "Dictionary",
-    "explain": "Explain",
+    "explain": "Explain with AI",
     "moreDetail": "More detail",
     "explainIn": "Explain in {{language}}",
     "tooLong": "Use {{limit}} characters or fewer. Edit your selection to continue.",
     "empty": "Enter a word or expression to look up.",
     "localFallback": "AI needs a signed-in session. Showing local dictionary results.",
+    "signInForExplanationNotice": "Sign in for AI explanations",
     "offlineFallback": "AI needs a connection. Showing local dictionary results.",
     "explainFailed": "We couldn't explain this. Your dictionary results are still available.",
+    "briefExplainFailed": "Couldn’t generate an AI explanation",
+    "detailExplainFailed": "Couldn’t generate the detailed explanation",
     "sourceFailed": "Some dictionaries couldn't load. Other results are still available.",
     "noLocal": "No local dictionaries are available. Link a dictionary folder in Settings.",
     "noMatch": "No match for this expression.",

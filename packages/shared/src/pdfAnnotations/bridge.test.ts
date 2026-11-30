@@ -84,7 +84,9 @@ function setup(readerSession: PdfReaderSession = session) {
       };
     }),
   };
-  const manifest = vi.fn(async () => ({
+  const manifest = vi.fn<
+    Parameters<typeof createPdfAnnotationsHost>[0]["getManifest"]
+  >(async () => ({
     sourceId: session.sourceId,
     revision,
     pageCount: 3,
@@ -282,15 +284,41 @@ describe("native annotation host boundaries", () => {
     loading.resolve({ sourceId: session.sourceId, revision, pageCount: 3 });
     await settle();
     expect(state.port.create).not.toHaveBeenCalled();
-    expect(state.replies).toHaveLength(2);
-    expect(
-      state.replies.every(
-        (reply) =>
-          reply.type === "PDF_ANNOTATIONS_RESULT" &&
-          !reply.ok &&
-          reply.code === "conflict",
-      ),
-    ).toBe(true);
+    expect(state.replies).toEqual([
+      {
+        type: "PDF_ANNOTATIONS_RESULT",
+        requestId: 1,
+        ok: false,
+        code: "conflict",
+      },
+      {
+        type: "PDF_ANNOTATIONS_RESULT",
+        requestId: 2,
+        ok: false,
+        code: "invalid-data",
+      },
+    ]);
+  });
+
+  it("reports a missing manifest as retryable storage failure and saves the original client ID once", async () => {
+    const state = setup();
+    state.manifest.mockResolvedValueOnce(null);
+    state.request(create);
+    await settle();
+    expect(state.replies[0]).toMatchObject({
+      requestId: 1,
+      ok: false,
+      code: "storage-unavailable",
+    });
+    expect(state.port.create).not.toHaveBeenCalled();
+
+    state.request(create);
+    await settle();
+    expect(state.replies[1]).toMatchObject({ requestId: 2, ok: true });
+    expect(state.port.create).toHaveBeenCalledExactlyOnceWith(
+      clientId,
+      expect.objectContaining({ document_revision: revision }),
+    );
   });
 
   it("fences session retirement while resolving the manifest", async () => {

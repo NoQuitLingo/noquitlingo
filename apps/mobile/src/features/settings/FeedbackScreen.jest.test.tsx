@@ -1,5 +1,9 @@
 import React from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../components/ui/nativeNotice";
 import { renderWithProviders } from "../../test/renderWithProviders";
 const mockSubmit = jest.fn();
 const mockPick = jest.fn();
@@ -62,6 +66,20 @@ import FeedbackScreen from "./FeedbackScreen";
 beforeEach(() => {
   mockSubmit.mockReset();
   mockPick.mockReset();
+  resetNativeNoticesForTests();
+});
+
+it("keeps the composer accessible and shows only the feedback limits as guidance", () => {
+  renderWithProviders(<FeedbackScreen />);
+
+  expect(screen.getByLabelText("Your feedback")).toBe(
+    screen.getByPlaceholderText("Your feedback"),
+  );
+  expect(screen.queryByText("Your feedback")).toBeNull();
+  expect(screen.queryByText(/Your account reference/)).toBeNull();
+  expect(
+    screen.getByText("Max: 5,000 chars · 3 screenshots · 5 MB each"),
+  ).toBeTruthy();
 });
 
 it("preserves text after failure, reuses its identity on retry and reports success only after receipt", async () => {
@@ -74,7 +92,13 @@ it("preserves text after failure, reuses its identity on retry and reports succe
     "The controls overlap",
   );
   fireEvent.press(screen.getByRole("button", { name: "Send feedback" }));
-  await screen.findByRole("alert");
+  await waitFor(() =>
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: { id: "settings:feedback.mobile.sendFailed" },
+      tone: "warning",
+    }),
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByLabelText("Your feedback").props.value).toBe(
     "The controls overlap",
   );
@@ -86,6 +110,20 @@ it("preserves text after failure, reuses its identity on retry and reports succe
   );
   expect(mockSubmit.mock.calls[0][1]).toBe(mockSubmit.mock.calls[1][1]);
 });
+it("reports a picker failure without attributing it to photo permissions", async () => {
+  mockPick.mockRejectedValueOnce(new Error("Could not read the selected file"));
+  renderWithProviders(<FeedbackScreen />);
+  fireEvent.press(
+    await screen.findByRole("button", { name: "Add screenshots" }),
+  );
+  await waitFor(() =>
+    expect(getActiveNativeNotice()).toMatchObject({
+      message: { id: "settings:feedback.attachFailedNotice" },
+      tone: "warning",
+    }),
+  );
+});
+
 it("accepts an allowlisted screenshot extension when the system picker omits MIME metadata", async () => {
   mockPick.mockResolvedValueOnce({
     canceled: false,
@@ -103,10 +141,15 @@ it("accepts an allowlisted screenshot extension when the system picker omits MIM
   fireEvent.press(
     await screen.findByRole("button", { name: "Add screenshots" }),
   );
-  expect(
-    await screen.findByRole("button", { name: "Remove screenshot 1" }),
-  ).toBeTruthy();
+  const remove = await screen.findByRole("button", {
+    name: "Remove screenshot 1",
+  });
+  expect(screen.queryByText("Remove screenshot 1")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.press(remove);
+  expect(
+    screen.queryByRole("button", { name: "Remove screenshot 1" }),
+  ).toBeNull();
 });
 it("uploads HEIC and PNG-labeled selections by URI without client conversion", async () => {
   mockPick.mockResolvedValueOnce({

@@ -272,6 +272,7 @@ async def create_or_reuse_transcription_job(
     trigger: str | None = None,
     provider: str | None = None,
     force: bool = False,
+    commit: bool = True,
 ) -> PodcastTranscriptionJob:
     await ensure_episode_transcription_access(
         db=db,
@@ -304,8 +305,11 @@ async def create_or_reuse_transcription_job(
         updated_at=now,
     )
     db.add(job)
-    await db.commit()
-    await db.refresh(job)
+    if commit:
+        await db.commit()
+        await db.refresh(job)
+    else:
+        await db.flush()
     return job
 
 
@@ -814,7 +818,20 @@ async def queue_episode_transcription(
     if not episode:
         raise EpisodeNotFoundError("Episode not found")
 
+    from app.services.usage.publisher_transcription import (
+        uses_hosted_publisher_transcription,
+    )
+
+    publisher_audio = bool(
+        user_id
+        and audio_url_override is None
+        and local_file_path is None
+        and cleanup_file_path is None
+        and uses_hosted_publisher_transcription(remote_provider, remote_model)
+    )
     original_status = episode.transcript_status
+    if publisher_audio and original_status == "completed" and not force:
+        return original_status
     if episode.transcript_status in ("processing", "pending"):
         raise TranscriptionAlreadyRunningError(episode.transcript_status)
 
@@ -825,18 +842,18 @@ async def queue_episode_transcription(
             "Transcription capacity is full. Try again later."
         )
 
-    if user_id:
-        job = await create_or_reuse_transcription_job(
-            db=db,
-            user_id=user_id,
-            episode_id=episode_id,
-            trigger=trigger,
-            provider=provider,
-            force=force,
-        )
-        job_id = job.id
-
     try:
+        if user_id:
+            job = await create_or_reuse_transcription_job(
+                db=db,
+                user_id=user_id,
+                episode_id=episode_id,
+                trigger=trigger,
+                provider=provider,
+                force=force,
+                commit=not publisher_audio,
+            )
+            job_id = job.id
         episode.transcript_status = "pending"
         await db.commit()
     except BaseException:
@@ -864,6 +881,14 @@ async def queue_episode_transcription(
             cleanup_file_path=str(cleanup_file_path) if cleanup_file_path else None,
             job_reservation=reservation,
             job_id=job_id,
+            **(
+                {
+                    "publisher_audio": True,
+                    "rss_duration_seconds": episode.rss_duration_seconds,
+                }
+                if publisher_audio
+                else {}
+            ),
         )
         schedule(job_coro)
     except BaseException:
@@ -894,11 +919,21 @@ async def run_transcription_job(
     audio_input_cls: Any = AudioInput,
     job_reservation: JobReservation | None = None,
     job_id: str | None = None,
+    publisher_audio: bool = False,
+    rss_duration_seconds: int | None = None,
 ) -> None:
     from urllib.parse import urlparse
 
     audio_input: Optional[AudioInput] = None
     temp_dir: Optional[Path] = None
+    failed_status = (
+        case(
+            (PodcastEpisode.transcript_revision != "missing", "completed"),
+            else_="failed",
+        )
+        if publisher_audio
+        else "failed"
+    )
 
     try:
         if job_reservation is not None:
@@ -924,13 +959,10 @@ async def run_transcription_job(
                         label,
                         elapsed,
                     )
-            except asyncio.CancelledError:
-                task.cancel()
-                try:
-                    await task
-                except asyncio.CancelledError:
-                    pass
-                raise
+            finally:
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
 
         async with session_factory() as db:
             await _update_job_status(db=db, job_id=job_id, status="running")
@@ -946,7 +978,7 @@ async def run_transcription_job(
         use_remote_audio_url = bool(remote_url) or provider_name == "aliyun_official"
         local_path = (local_file_path or "").strip()
 
-        if local_path:
+        if not publisher_audio and local_path:
             local_audio_path = Path(local_path)
             if local_audio_path.exists() and local_audio_path.is_file():
                 logger.info(
@@ -963,14 +995,14 @@ async def run_transcription_job(
                 )
                 local_path = ""
 
-        if not local_path and use_remote_audio_url:
+        if not publisher_audio and not local_path and use_remote_audio_url:
             logger.info(
                 "Episode %s using URL input for provider=%s",
                 episode_id,
                 provider_name or "custom_remote",
             )
             audio_input = audio_input_cls.from_url(audio_url)
-        elif not local_path:
+        elif not publisher_audio and not local_path:
             logger.info("Episode %s downloading audio before local ASR", episode_id)
             temp_dir = Path(tempfile.mkdtemp(prefix="podcast_transcribe_"))
             parsed_url = urlparse(audio_url)
@@ -1015,10 +1047,9 @@ async def run_transcription_job(
 
             audio_input = audio_input_cls.from_file(audio_path)
 
-        if audio_input is None:
-            raise RuntimeError("Unable to prepare audio input for transcription")
-
         def do_transcription():
+            if audio_input is None:
+                raise RuntimeError("Unable to prepare audio input for transcription")
             from app.services.transcription import get_default_engine
 
             engine = get_default_engine(
@@ -1040,15 +1071,35 @@ async def run_transcription_job(
             async with session_factory() as db:
                 owner = await db.scalar(
                     select(PodcastTranscriptionJob.user_id).where(
-                        PodcastTranscriptionJob.id == job_id
+                        PodcastTranscriptionJob.id == job_id,
+                        PodcastTranscriptionJob.episode_id == episode_id,
                     )
                 )
-        async with media_job_scope(owner, f"podcast:{job_id}" if job_id else None):
-            result = await run_with_heartbeat(
-                run_in_threadpool_fn(do_transcription),
-                label="asr_inference",
-                interval_sec=15.0,
+                if publisher_audio and owner:
+                    await ensure_episode_transcription_access(
+                        db=db, user_id=owner, episode_id=episode_id
+                    )
+        if publisher_audio:
+            from app.services.usage.publisher_transcription import (
+                transcribe_publisher_episode,
             )
+
+            result = await run_with_heartbeat(
+                transcribe_publisher_episode(
+                    episode_id=episode_id,
+                    url=audio_url,
+                    rss_duration_seconds=rss_duration_seconds,
+                    owner=owner,
+                    job_id=job_id,
+                ),
+                label="asr_inference",
+            )
+        else:
+            async with media_job_scope(owner, f"podcast:{job_id}" if job_id else None):
+                result = await run_with_heartbeat(
+                    run_in_threadpool_fn(do_transcription),
+                    label="asr_inference",
+                )
         logger.info(
             "Episode %s ASR inference completed with %d segments",
             episode_id,
@@ -1103,7 +1154,7 @@ async def run_transcription_job(
                 await db.execute(
                     update(PodcastEpisode)
                     .where(PodcastEpisode.id == episode_id)
-                    .values(transcript_status="failed")
+                    .values(transcript_status=failed_status)
                 )
                 await db.commit()
         except Exception as db_exc:
@@ -1112,14 +1163,14 @@ async def run_transcription_job(
             )
         raise
     except Exception as exc:
-        import traceback
-
-        logger.error(
-            "Transcription failed for episode %s: %s\n%s",
-            episode_id,
-            exc,
-            traceback.format_exc(),
-        )
+        if publisher_audio:
+            logger.info(
+                "podcast.transcription.publisher_failed episode_id=%s error=%s",
+                episode_id,
+                exc.code if isinstance(exc, ApplicationError) else type(exc).__name__,
+            )
+        else:
+            logger.exception("Transcription failed for episode %s", episode_id)
         try:
             async with session_factory() as db:
                 logger.info("Episode %s writing failed status to DB", episode_id)
@@ -1129,17 +1180,21 @@ async def run_transcription_job(
                     status="failed",
                     error_code=exc.code
                     if isinstance(exc, ApplicationError)
-                    and exc.code.startswith("usage.")
+                    and (publisher_audio or exc.code.startswith("usage."))
                     else "transcription_failed",
-                    error_message=exc.safe_message
-                    if isinstance(exc, ApplicationError)
-                    else str(exc),
+                    error_message=(
+                        exc.safe_message
+                        if isinstance(exc, ApplicationError)
+                        else "Transcription could not be completed."
+                        if publisher_audio
+                        else str(exc)
+                    ),
                     completed=True,
                 )
                 await db.execute(
                     update(PodcastEpisode)
                     .where(PodcastEpisode.id == episode_id)
-                    .values(transcript_status="failed")
+                    .values(transcript_status=failed_status)
                 )
                 await db.commit()
         except Exception as db_exc:

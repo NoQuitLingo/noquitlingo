@@ -12,24 +12,36 @@ export function useFeedbackCapability(scope: string | null) {
     scope: string | null;
     data: FeedbackCapability | null;
     error: boolean;
-  }>({ scope, data: null, error: false });
+    retrying: boolean;
+  }>({ scope, data: null, error: false, retrying: false });
   useEffect(() => {
     const controller = new AbortController();
     const current = authService.captureRuntimeGuard();
-    setState({ scope, data: null, error: false });
+    setState((previous) => ({
+      scope,
+      data: null,
+      error: false,
+      retrying:
+        previous.scope === scope && (previous.error || previous.retrying),
+    }));
     if (scope) {
       void (async () => {
         try {
           const data = await feedbackApi.capability(controller.signal);
           if (!controller.signal.aborted) {
             const admitted = current();
-            setState({ scope, data: admitted ? data : null, error: !admitted });
+            setState({
+              scope,
+              data: admitted ? data : null,
+              error: !admitted,
+              retrying: false,
+            });
           }
         } catch {
           // Retirement cannot authorize stale data, but must leave a retryable
           // state rather than an indefinitely loading form for the same owner.
           if (!controller.signal.aborted)
-            setState({ scope, data: null, error: true });
+            setState({ scope, data: null, error: true, retrying: false });
         }
       })();
     }
@@ -38,6 +50,9 @@ export function useFeedbackCapability(scope: string | null) {
   return {
     data: state.scope === scope ? state.data : null,
     error: state.scope === scope && state.error,
-    reload: () => setAttempt((value) => value + 1),
+    retrying: state.scope === scope && state.retrying,
+    reload: () => {
+      if (!state.retrying) setAttempt((value) => value + 1);
+    },
   };
 }

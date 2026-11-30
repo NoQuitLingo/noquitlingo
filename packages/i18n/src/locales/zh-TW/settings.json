@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "點一下醒目標示的片語，看看它在文中的意思。",
+      "libraryHint": "點一下魔法棒，試著整理這些範例書籍。",
+      "libraryFilterHint": "點一下分組，查看其中的書籍。",
+      "clipHint": "點一下「片段」，閱讀剛播放的 15 秒。",
+      "shakeHint": "開啟搖一搖擷取片段後，收聽時搖動手機。",
+      "shakeDone": "搖動手機也能開啟同一段逐字稿。"
+    },
+    "title": "AI 權限",
+    "welcome": "選擇要啟用的 AI 功能",
+    "step": "第 {{current}} 步，共 {{total}} 步",
+    "intro": "點選功能名稱即可查看範例。",
+    "footer": "你可以隨時在設定中開啟或關閉這些功能。",
+    "skip": "暫時略過",
+    "backToFeatures": "返回功能列表",
+    "sharing": "分享內容：",
+    "sharingFor": "{{title}}。分享內容",
+    "open": "{{title}}。開啟範例",
+    "disclosureFirst": "啟用前會顯示哪些資訊會被分享",
+    "loadFailed": "無法載入你的 AI 權限。",
+    "unavailable": "此伺服器沒有可選的 AI 功能。",
+    "saveFailed": "無法儲存你的選擇，請再試一次。",
+    "disclosureChanged": "分享詳情已變更，開啟前請重新查看。",
+    "permissionRequired": "請在「設定 → AI 權限」中開啟此功能後再使用。",
+    "phrase": {
+      "title": "解釋片語",
+      "enableNotice": "請在設定中開啟 AI 解釋。",
+      "summary": "理解不熟悉的表達方式。",
+      "disclosure": "為了講解片語和回答問題，我們會將你選取的文字、相關上下文和對話傳送給 {{recipients}}。針對 Podcast 片段提問時，也會傳送該片段的逐字稿、時間範圍和單集標題。我們也會傳送文字，用來簡化句子和自動辨識片語。"
+    },
+    "library": {
+      "title": "整理書庫",
+      "summary": "取得書籍分組建議。",
+      "disclosure": "為了提供分組建議，我們會將你的指示、書籍資訊（如書名、作者及簡介）和現有分組傳送給 {{recipients}}，不會傳送書籍檔案。"
+    },
+    "clip": {
+      "title": "Podcast Clip",
+      "summary": "閱讀剛播放的 15 秒內容。",
+      "disclosure": "我們會把剛聽過的一小段 Podcast 音訊傳送給 {{recipients}}，轉成文字。這項功能不會使用你的麥克風。"
+    },
+    "dictation": {
+      "title": "語音輸入",
+      "summary": "用說話取代打字，向字典提問。",
+      "disclosure": "聽寫會使用你的麥克風。依裝置而定，{{recipients}} 可能會處理你的音訊，將語音轉成文字。"
+    },
+    "live_cc": {
+      "title": "即時字幕",
+      "summary": "在 Podcast 播放時閱讀字幕。",
+      "disclosure": "開啟即時字幕時，我們會將正在播放的 Podcast 音訊傳給 {{recipients}} 來產生字幕，不會使用你的麥克風。"
+    }
+  },
   "about": {
     "copyVersion": "複製版本資訊",
     "copied": "已複製",
@@ -15,6 +67,12 @@
     "privacyPolicy": "隱私權政策"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "無法載入意見回饋表單。",
+      "reload": "重新載入意見回饋表單",
+      "sendFailed": "回饋傳送失敗",
+      "limits": "上限：{{characters}} 字元 · {{screenshots}} 張截圖 · 每張 {{megabytes}} MB"
+    },
     "title": "傳送意見回饋",
     "message": "意見內容",
     "placeholder": "發生了什麼，或有哪些地方可以改善？",
@@ -27,7 +85,8 @@
     "unavailable": "此伺服器目前無法接收意見回饋。",
     "imageError": "請選擇最多 3 張 PNG、JPEG、WebP 或 HEIC/HEIF 圖片，每張不超過 5 MB。",
     "privacy": "你的帳號識別碼、應用程式與系統資訊、意見內容及所選截圖將傳送至 LumoraLingo，並以私人方式保存 30 天。傳送前請移除截圖中的敏感資訊。",
-    "permission": "無法存取照片。請檢查系統設定中的照片權限後重試。",
+    "permission": "請在設定中開啟照片權限",
+    "attachFailedNotice": "無法加入截圖",
     "limits": "最多 5,000 個字元，可選最多 3 張截圖，每張不超過 5 MB。"
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "聽寫語言",
     "unavailable": "{{language}}（無法使用）",
     "followExplanation": "跟隨講解語言",
-    "loadFailed": "無法載入聽寫語言，請重新開啟此設定頁面以重試。"
+    "loadFailed": "請重新開啟聽寫語言設定"
   },
   "lookupPronunciation": {
     "sourceTitle": "查詞發音",
@@ -210,6 +269,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "無法載入詞書。",
+      "refreshFailed": "無法重新整理詞書。"
+    },
     "title": "共享詞書",
     "count_other": "{{formattedCount}} 本詞書",
     "entries_other": "{{formattedCount}} 個詞條",
@@ -218,6 +281,8 @@
     "empty": "還沒有詞書，請匯入檔案來建立一本。",
     "importedFileName": "匯入的詞書.txt",
     "importSummary": "“{{name}}”匯入完成：新增 {{importedCount}} 個詞條；跳過 {{duplicateCount}} 個重復項和 {{skippedCount}} 行無效資料。",
+    "importedNotice_other": "已匯入 {{formattedCount}} 個詞條",
+    "importWithSkippedNotice": "新增 {{importedCount}} 筆，略過 {{skippedCount}} 筆",
     "deleteTitle": "刪除《{{name}}》？",
     "deleteNamed": "刪除 {{name}}",
     "label": "詞書“{{name}}”",
@@ -231,7 +296,8 @@
     "updateErrorTitle": "未能更新詞書",
     "updateErrorMessage": "無法儲存此更改，已恢復之前的設定。",
     "deleteErrorTitle": "未能刪除詞書",
-    "deleteErrorMessage": "無法刪除此詞書，它仍然可用。"
+    "deleteErrorMessage": "無法刪除此詞書，它仍然可用。",
+    "deleteErrorNotice": "無法刪除，請稍後再試。"
   },
   "dictionaries": {
     "title": "字典",
@@ -254,6 +320,7 @@
     "customToggle": "使用自定義伺服器",
     "address": "伺服器位址",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "範例：https://your-domain.com，末尾不要新增 /api。",
     "addressHelp": "請輸入伺服器源地址，例如 https://your-domain.com；末尾不要新增 /api。",
     "customEnabled": "已啟用自定義伺服器",
     "default": "預設伺服器"
@@ -263,6 +330,15 @@
     "speed": "預設Podcast速度",
     "speedSummary": "{{speed}} 倍速播放",
     "shakeToClip": "搖一搖觸發 Clip",
+    "shakeCalibration": {
+      "title": "搖動強度",
+      "hint": "搖一搖手機，測試觸發 Podcast Clip 的手勢。",
+      "unavailable": "目前無法搖動手機開啟 Clip，請改用 Clip 按鈕。",
+      "detected": "已偵測到搖動。",
+      "gentle": "輕搖",
+      "default": "預設",
+      "firm": "用力搖"
+    },
     "proxyAudio": "通過伺服器播放Podcast音訊",
     "cache": {
       "title": "播放快取",
@@ -532,8 +608,8 @@
             "description": "生成Podcast和有聲書文字。"
           },
           "realtimeCaption": {
-            "label": "實時字幕",
-            "description": "為支援的播放介面提供實時字幕。"
+            "label": "即時字幕",
+            "description": "為支援的播放介面提供即時字幕。"
           }
         }
       },
@@ -550,8 +626,8 @@
     "sectionTitle": "語言",
     "uiTitle": "介面語言",
     "uiDescription": "選擇菜單、控件和提示資訊所使用的語言。",
-    "explanationTitle": "輔助講解語言",
-    "explanationDescription": "詳細解釋使用的語言。",
+    "explanationTitle": "解說語言",
+    "explanationDescription": "用於詳細的 AI 解說，不會變更介面語言。",
     "options": {
       "system": "跟隨系統",
       "enUS": "English (United States)",

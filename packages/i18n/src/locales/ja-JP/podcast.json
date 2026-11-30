@@ -8,6 +8,7 @@
   "subtitle": "音声学習",
   "tabs": {
     "library": "ライブラリ",
+    "listen": "聴く",
     "search": "検索",
     "downloads": "ダウンロード",
     "favorites": "お気に入り",
@@ -87,9 +88,14 @@
     "loading": "ポッドキャスト登録を読み込み中",
     "unavailableTitle": "ポッドキャストライブラリを利用できません",
     "unavailableMessage": "ポッドキャスト登録を読み込めませんでした。接続を確認して、もう一度お試しください。",
-    "emptyTitle": "ポッドキャストはまだありません",
-    "emptyMessage": "お気に入りのポッドキャストを検索するか、既存の登録をインポートしてください。",
-    "emptyWebMessage": "お気に入りのポッドキャストを検索するか、既存のOPML登録ファイルをインポートしてください。"
+    "emptyTitle": "登録済みの番組がありません",
+    "emptyMessage": "登録したポッドキャストがここに表示されます。",
+    "emptyWebMessage": "ほかのポッドキャストアプリから書き出したOPMLファイルを使えます。",
+    "mobile": {
+      "loadFailed": "登録したポッドキャストを読み込めませんでした。",
+      "reload": "登録したポッドキャストを再読み込み",
+      "refreshFailed": "購読を更新できません"
+    }
   },
   "discovery": {
     "searchPlaceholder": "ポッドキャストを検索するかフィードリンクを貼り付け…",
@@ -126,9 +132,20 @@
     "noResults": "ポッドキャストが見つかりませんでした",
     "noResultsFor": "「{{query}}」のポッドキャストが見つかりませんでした。",
     "emptyTitle": "検索結果がありません",
-    "emptyMessage": "別のタイトル、ホスト、またはトピックをお試しください。"
+    "emptyMessage": "別のタイトル、ホスト、またはトピックをお試しください。",
+    "mobile": {
+      "trendingFailed": "人気のポッドキャストを読み込めませんでした。",
+      "reloadTrending": "人気のポッドキャストを再読み込み",
+      "searchFailed": "ポッドキャストの検索結果を読み込めませんでした。",
+      "reloadSearch": "ポッドキャストの検索結果を再読み込み",
+      "rateLimited": "ポッドキャスト検索が混み合っています。"
+    }
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "現在のポッドキャストリストを読み込めませんでした。",
+      "reload": "現在のポッドキャストリストを再読み込み"
+    },
     "title": "現在のポッドキャストリスト",
     "close": "現在のポッドキャストリストを閉じる",
     "loading": "現在のポッドキャストリストを読み込み中…",
@@ -176,7 +193,11 @@
     "favoritedOn": "{{date}}にお気に入り登録",
     "publishedOn": "{{date}}に公開",
     "favoritedAndPublished": "{{favorited}}・{{published}}",
-    "removeFailed": "このお気に入りを削除できませんでした。お気に入りには引き続き残っています。"
+    "removeFailed": "このお気に入りを削除できませんでした。お気に入りには引き続き残っています。",
+    "mobile": {
+      "loadFailed": "お気に入りのエピソードを読み込めませんでした。",
+      "reload": "お気に入りのエピソードを再読み込み"
+    }
   },
   "playlists": {
     "activityTitle": "ポッドキャストのプレイリスト",
@@ -187,10 +208,8 @@
     "addTitle": "プレイリストに追加",
     "firstTitle": "最初のプレイリストを作成",
     "addDescription": "プレイリストを選択するか、このエピソード用に新しく作成します。",
-    "firstDescription": "プレイリストに名前を付けてください。このエピソードは自動的に追加されます。",
+    "firstDescription": "このエピソードは自動的に追加されます。",
     "closeChooser": "プレイリスト選択を閉じる",
-    "startWithEpisode": "このエピソードから始める",
-    "startWithEpisodeDescription": "プレーヤーを離れずに、ここでプレイリストを作成します。",
     "newPlaylist": "新しいプレイリスト",
     "createNew": "新しいプレイリストを作成",
     "existing": "既存のプレイリスト",
@@ -219,6 +238,8 @@
     "notCreatedTitle": "プレイリストを作成できませんでした",
     "notCreatedMessage": "プレイリストを作成できませんでした。もう一度お試しください。",
     "createAndAddFailedMessage": "このプレイリストを作成できませんでした。別の名前をお試しください。",
+    "addAfterCreateFailedNotice": "エピソードを追加できませんでした。後でもう一度お試しください。",
+    "addAfterCreateUnknownNotice": "プレイリストに追加されているか確認してください。",
     "notDeletedTitle": "プレイリストを削除できませんでした",
     "notDeletedMessage": "プレイリストを削除できませんでした。もう一度お試しください。",
     "created": "プレイリストを作成しました",
@@ -269,7 +290,17 @@
       "moveDown": "下へ移動",
       "dragHint": "ドラッグして並べ替え",
       "reorder": "{{title}}を並べ替え",
-      "removeEpisode": "{{title}}を削除"
+      "removeEpisode": "{{title}}を削除",
+      "mobile": {
+        "loadFailed": "このプレイリストを読み込めませんでした。",
+        "reload": "このプレイリストを再読み込み",
+        "episodesFailed": "このプレイリストのエピソードを読み込めませんでした。",
+        "reloadEpisodes": "プレイリストのエピソードを再読み込み"
+      }
+    },
+    "mobile": {
+      "loadFailed": "プレイリストを読み込めませんでした。",
+      "reload": "プレイリスト一覧を再読み込み"
     }
   },
   "subscription": {
@@ -316,7 +347,7 @@
     "interruptedTitle": "インポートが中断されました",
     "interruptedMessage": "インポートを完了できませんでした。もう一度試す前にライブラリを更新してください。",
     "refreshTitle": "登録をインポートしました",
-    "refreshMessage": "すべての変更を表示するには、ポッドキャストライブラリを更新してください。",
+    "refreshMessage": "購読リストを更新して、インポートされた番組を確認してください。",
     "dialogTitle": "ポッドキャスト登録をインポート",
     "fileFilter": "OPML/XMLファイル",
     "chooseFile": "ポッドキャスト登録ファイルを選択",
@@ -380,6 +411,7 @@
   "player": {
     "episodeUnavailableTitle": "エピソードを読み込めません",
     "episodeUnavailableMessage": "このエピソードを読み込めませんでした。保存済みの再生位置は変更されていません。接続を確認して、もう一度お試しください。",
+    "episodeUnavailableNotice": "エピソードを読み込めません",
     "episode": "ポッドキャストエピソード",
     "episodeTitleA11y": "ポッドキャストエピソードのタイトル",
     "activityTitle": "ポッドキャストプレーヤー",
@@ -412,8 +444,7 @@
     "expandMiniPlayer": "ミニプレーヤーを展開：{{title}}",
     "closeMiniPlayer": "ポッドキャストのミニプレーヤーを閉じる",
     "seek": "ポッドキャストをシーク",
-    "nextUnavailableTitle": "次のエピソードを利用できません",
-    "nextUnavailableMessage": "現在のリストからエピソードを選ぶか、もう一度お試しください。",
+    "nextUnavailableNotice": "次のエピソードを再生できません",
     "playlist": "プレイリスト",
     "addToPlaylist": "ポッドキャストエピソードをプレイリストに追加",
     "skipBack": "{{time}}戻る",
@@ -438,6 +469,8 @@
       "downloaded": "ダウンロード済み",
       "savingA11y": "ポッドキャストエピソードをダウンロード中",
       "saving": "保存中",
+      "queued": "ダウンロード待ち",
+      "downloading": "ダウンロード中",
       "addA11y": "ポッドキャストエピソードをダウンロード",
       "add": "ダウンロード",
       "deleteTitle": "ダウンロードを削除しますか？",
@@ -446,6 +479,7 @@
       "missingDetailsMessage": "エピソードの詳細がありません。「ダウンロード」を更新して、もう一度お試しください。",
       "failedTitle": "ダウンロードに失敗しました",
       "failedMessage": "接続を確認して、もう一度お試しください。",
+      "failedNotice": "ダウンロードに失敗しました。後でもう一度お試しください。",
       "notRemovedTitle": "ダウンロードを削除できませんでした",
       "notRemovedMessage": "ダウンロード済みエピソードはこの端末に残っています。もう一度お試しください。"
     },
@@ -471,7 +505,7 @@
       },
       "listening": "音声を聞き取り中…",
       "turnOff": "ライブ字幕をオフにする",
-      "adjustOffset": "ライブ字幕のずれを調整",
+      "adjustOffset": "ライブ字幕のタイミングを調整",
       "requiresSourceMessage": "ライブ字幕には再生可能な音声ソースが必要です。",
       "unavailableMessage": "この端末ではライブ字幕を利用できません。",
       "stoppedTitle": "ライブ字幕が停止しました",
@@ -547,6 +581,8 @@
   "transcription": {
     "inProgressTitle": "文字起こし中",
     "inProgressMessage": "文字起こしが完了するまでお待ちください。",
+    "startedNotice": "文字起こしを開始しました。お待ちください。",
+    "processingNotice": "文字起こし中です。お待ちください。",
     "preparingAccountTitle": "アカウントを準備中",
     "preparingAccountMessage": "ポッドキャストのダウンロードを読み込み中です。",
     "downloadInProgressTitle": "ダウンロード中",
@@ -555,7 +591,6 @@
     "downloadingMessage": "ダウンロードしたファイルにより、文字起こしのタイミングを再生と同期できます。",
     "retryQueuedTitle": "再試行を待機中",
     "queuedTitle": "文字起こしを待機中",
-    "queuedMessage": "文字起こしの準備ができたら、集中リスニングを開きます。",
     "action": {
       "label": "文字起こし",
       "open": "集中リスニングを開く",
@@ -599,6 +634,8 @@
     "showLess": "表示を減らす",
     "showMore": "さらに表示",
     "episodesTitle": "エピソード",
+    "episodeImportPending": "エピソードを読み込んでいます…",
+    "episodeImportFailed": "エピソードを読み込めませんでした",
     "episodePosition": "エピソード（{{visible}}/{{total}}）",
     "feedLimit": "フィードの上限",
     "archiveLimit": "フィードアーカイブの上限",
@@ -681,6 +718,34 @@
     "openFailedMessage": "そのポッドキャストフィードを読み取れませんでした。リンクを確認して、もう一度お試しください。"
   },
   "review": {
+    "activity": {
+      "title": "クリップの復習",
+      "savedCount": "{{number}}件保存済み",
+      "start": "復習を始める",
+      "continue": "復習を続ける",
+      "retryReview": "復習を再読み込み",
+      "episodeDone": "エピソードの復習完了。",
+      "sourceTime": "{{show}} · エピソードの {{time}}",
+      "accepted": "クリップ {{number}} の回答を保存しました。",
+      "verifyAnswer": "回答を確認できませんでした。もう一度答える前にクリップを再読み込みしてください。"
+    },
+    "mobile": {
+      "clipGone": "このクリップは利用できません。復習から別のクリップを選んでください。",
+      "openFailed": "クリップを開けませんでした。復習からもう一度お試しください。",
+      "entriesUnavailable": "このエピソードの Clip を読み込めませんでした。",
+      "continuationUnavailable": "次の復習 Clip を読み込めませんでした。",
+      "queueUnavailable": "この Clip の復習を更新できませんでした。",
+      "reloadEntries": "エピソードの Clip を再読み込み",
+      "reloadQueue": "Clip の復習を再読み込み",
+      "audioUnavailable": "この Clip の音声を再生できませんでした。",
+      "transcriptUnavailable": "書き起こしを読み込めませんでした。",
+      "retryTranscript": "書き起こしを再読み込み",
+      "setUpLoop": "A–B ループを設定",
+      "closeLoop": "A–B ループを解除",
+      "loopMoveBack": "終端まで {{time}} 以上空けてください。",
+      "loopMoveForward": "B は A の {{time}} 以上後に設定してください。",
+      "reloadAudio": "Clip の音声を再読み込み"
+    },
     "title": "ポッドキャストの復習",
     "loading": "ポッドキャストの復習を読み込み中",
     "loadingClips": "Clip を読み込み中…",

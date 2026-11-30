@@ -10,7 +10,7 @@ import {
   type PodcastClipCoverage,
   type UsePodcastClipPlanResult,
 } from "@lumoralingo/shared";
-import { Check, Info, ListMusic, Scissors } from "lucide-react-native";
+import { AudioLines, Check, Info, Scissors } from "lucide-react-native";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -113,7 +113,7 @@ export function PodcastClipPlanCardView({
           className="h-9 w-9 items-center justify-center rounded-xl"
           style={themedStyles.iconSurface}
         >
-          <ListMusic size={17} color={colors.action.primaryBg} />
+          <AudioLines size={17} color={colors.action.primaryBg} />
         </View>
         <View className="min-w-0 flex-1">
           <Text className="font-semibold text-text-primary">
@@ -146,14 +146,6 @@ export function PodcastClipPlanCardView({
         </Text>
       ) : null}
 
-      <View className="mt-5 flex-row items-center justify-between">
-        <Text className="text-[10px] font-bold uppercase tracking-widest text-text-muted">
-          {t("podcast:clip.coverage")}
-        </Text>
-        <Text className="text-sm font-bold text-text-primary">
-          {t(`podcast:clip.coverageLevels.${data.snapshot.coverageKey}`)}
-        </Text>
-      </View>
       <CoverageSlider
         value={data.coverage}
         disabled={data.saveState === "saving"}
@@ -240,9 +232,6 @@ export function PodcastClipPlanCardView({
           {formatMessage(errorMessage)}
         </Text>
       ) : null}
-      <Text className="mt-2 text-center text-[10px] leading-4 text-text-muted">
-        {t("podcast:clip.scheduleHint")}
-      </Text>
     </View>
   );
 }
@@ -308,7 +297,10 @@ function CoverageSlider({
           { name: "decrement", label: t("podcast:clip.fewerClips") },
         ]}
       >
-        <View className="h-1.5 rounded-full bg-surface-raised" />
+        <View
+          className="h-1.5 rounded-full"
+          style={themedStyles.coverageTrack}
+        />
         {width > 0 ? (
           <View
             pointerEvents="none"
@@ -318,8 +310,16 @@ function CoverageSlider({
         ) : null}
       </View>
       <View className="flex-row justify-between">
-        {PODCAST_CLIP_COVERAGE_STEPS.map((step) => (
-          <Text key={step.key} className="text-[9px] text-text-muted">
+        {PODCAST_CLIP_COVERAGE_STEPS.map((step, index) => (
+          <Text
+            key={step.key}
+            className="text-[9px]"
+            style={
+              index === value
+                ? themedStyles.selectedCoverageLabel
+                : themedStyles.coverageLabel
+            }
+          >
             {t(`podcast:clip.coverageLevels.${step.key}`)}
           </Text>
         ))}
@@ -329,6 +329,8 @@ function CoverageSlider({
 }
 
 const styles = createThemedStyles(({ colors }) => ({
+  coverageLabel: { color: colors.text.muted },
+  coverageTrack: { backgroundColor: colors.border.strong },
   disabled: { opacity: 0.45 },
   errorSurface: {
     backgroundColor: rgbaToken(colors.status.errorRgb, 0.05),
@@ -345,4 +347,5 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.7),
     borderColor: colors.border.default,
   },
+  selectedCoverageLabel: { color: colors.text.primary, fontWeight: "700" },
 }));

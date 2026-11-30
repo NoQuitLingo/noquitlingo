@@ -1,8 +1,8 @@
-import { ActivityIndicator, Text } from "react-native";
-import { Flag, Pause, Play } from "lucide-react-native";
+import { Text } from "react-native";
+import { Flag } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { StateTransition } from "../../components/ui/StateTransition";
 import { StyledPressable } from "../../components/ui/StyledPressable";
+import { PodcastPlayButtonSurface } from "../podcast/PodcastPlayButtonSurface";
 
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
@@ -13,7 +13,6 @@ import {
 const primaryControlStyles = createThemedStyles(({ colors }) => ({
   button: { backgroundColor: colors.action.primaryBg },
   pressed: { backgroundColor: colors.action.primaryBgPressed },
-  disabled: { opacity: 0.5 },
   label: { color: colors.action.primaryFg },
 }));
 
@@ -53,48 +52,15 @@ export function UnifiedPlayerPlayButton({
   onPress: () => void;
 }) {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
-  const styles = useThemedStyles(primaryControlStyles);
   return (
-    <StyledPressable
-      accessibilityLabel={t(
+    <PodcastPlayButtonSurface
+      isPlaying={isPlaying}
+      isBuffering={isBusy}
+      disabled={disabled}
+      label={t(
         isPlaying ? "player:actions.pauseAudio" : "player:actions.playAudio",
       )}
-      accessibilityRole="button"
-      accessibilityState={{ disabled, busy: isBusy }}
-      className="w-14 h-14 rounded-full items-center justify-center"
-      style={({ pressed }) => [
-        styles.button,
-        pressed && !disabled ? styles.pressed : null,
-        disabled ? styles.disabled : null,
-      ]}
       onPress={onPress}
-      disabled={disabled}
-    >
-      <StateTransition
-        stateKey={isBusy ? "busy" : isPlaying ? "playing" : "paused"}
-        animate={!isBusy}
-      >
-        {isBusy ? (
-          <ActivityIndicator
-            testID="player-play-busy"
-            size="small"
-            color={colors.action.primaryFg}
-          />
-        ) : isPlaying ? (
-          <Pause
-            testID="player-pause-icon"
-            size={22}
-            color={colors.action.primaryFg}
-          />
-        ) : (
-          <Play
-            testID="player-play-icon"
-            size={22}
-            color={colors.action.primaryFg}
-          />
-        )}
-      </StateTransition>
-    </StyledPressable>
+    />
   );
 }

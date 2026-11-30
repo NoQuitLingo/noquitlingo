@@ -60,7 +60,7 @@ function PlaylistModalStateStory() {
         feedbackMessage="Episode already exists in Daily Shadowing."
         feedbackTone="info"
         onClose={() => setVisible(false)}
-        onCreatePlaylist={() => {}}
+        onCreatePlaylist={async () => false}
         onSelectPlaylist={() => {}}
       />
     </View>

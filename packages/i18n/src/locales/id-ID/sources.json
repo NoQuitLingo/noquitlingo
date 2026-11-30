@@ -31,7 +31,7 @@
       "reading": "buku",
       "podcast": "podcast",
       "visualReading": "komik",
-      "audiobook": "audio",
+      "audiobook": "buku audio",
       "other": "item"
     },
     "itemCount_other": "{{formattedCount}} item",
@@ -157,10 +157,14 @@
   },
   "uploads": {
     "destination": {
-      "title": "Pilih perpustakaan",
-      "message": "Pilih tempat untuk menambahkan setiap file. Tidak ada yang diunggah sebelum Anda mengonfirmasi.",
+      "title": "Pilih kategori",
+      "message": "File baru diunggah setelah Anda memilih “Tambahkan”.",
       "dropMessage": "Tambahkan buku, komik, atau buku audio ke perpustakaan Anda.",
+      "dropMessageWithoutComics": "Tambahkan buku atau buku audio ke perpustakaan Anda.",
       "unsupported": "Pilih file buku, komik, atau buku audio yang didukung.",
+      "unsupportedNotice": "Pilih buku, komik, atau buku audio",
+      "unsupportedWithoutComicsNotice": "Pilih buku atau buku audio",
+      "unsupportedSkipped_other": "{{formattedCount}} file yang tidak didukung dilewati",
       "formats": "Komik: CBZ, CBR, ZIP, RAR, atau EPUB dengan halaman gambar.",
       "storage": "File ini tidak dapat disimpan. Perpustakaan Anda tidak berubah. Pilih lagi atau coba nanti."
     },
@@ -215,6 +219,7 @@
       "title": "File tidak ditambahkan",
       "defaultMessage": "Kami tidak dapat menambahkan file ini. Pustaka Anda tidak berubah. Coba lagi.",
       "invalidFile": "File ini tidak dapat dibaca. Pilih file lain yang didukung dan bebas DRM.",
+      "unsupportedFormat": "Format file tidak didukung",
       "protectedFile": "File ini dilindungi. Pilih file bebas DRM.",
       "unavailable": "Unggahan tidak tersedia di server ini. Coba lagi nanti atau hubungi administrator.",
       "removed": "Administrator server menghapus file ini. Pilih file lain.",
@@ -223,8 +228,9 @@
       "expired": "Unggahan ini kedaluwarsa. Pilih ulang file."
     },
     "mobile": {
-      "tabUploading": "Perpustakaan, unggahan berlangsung",
-      "tabAttention": "Perpustakaan, unggahan perlu diperiksa"
+      "retryFile": "Unggah ulang {{name}}",
+      "tabUploading": "Perpustakaan, sedang menambahkan file",
+      "tabAttention": "Perpustakaan, ada file yang perlu ditangani"
     }
   },
   "organizer": {
@@ -294,7 +300,7 @@
       "preview": "Pratinjau penataan"
     },
     "loading": {
-      "creating": "Membuat dan memeriksa saran…",
+      "creating": "Memperbarui koleksi",
       "creatingMessage": "Tidak ada yang berubah sampai Anda meninjau dan menerapkan hasilnya.",
       "applying": "Menerapkan koleksi yang telah ditinjau…"
     },
@@ -319,7 +325,7 @@
       "reviewNew": "Tinjau {{formattedCount}} baru",
       "reorganize": "Tata ulang dengan AI",
       "organize": "Tata dengan AI",
-      "pendingTitle": "{{shelf}}: tinjau item baru",
+      "pendingTitle": "Perbarui koleksi",
       "reorganizeTitle": "{{shelf}}: tata ulang dengan AI",
       "organizeTitle": "{{shelf}}: tata dengan AI",
       "limit": "Penataan AI mendukung hingga {{formattedCount}} item per pratinjau."

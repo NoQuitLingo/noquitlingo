@@ -371,7 +371,7 @@ function UnsupportedSelectionPreview() {
     >
       {visible ? (
         <ContentUploadUnsupportedNotice
-          fileName="class-notes.docx"
+          comicsEnabled
           onChooseAnother={() => setVisible(false)}
           onDismiss={() => setVisible(false)}
         />

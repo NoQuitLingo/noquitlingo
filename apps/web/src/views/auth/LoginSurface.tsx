@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { Check, Eye, EyeOff, Loader2, Settings2, X } from "lucide-react";
 import {
@@ -59,6 +66,8 @@ export type LoginSurfaceActions = {
 export type LoginSurfaceProps = {
   actions: LoginSurfaceActions;
   state: LoginSurfaceState;
+  providerButtons?: ReactNode;
+  providerPending?: boolean;
 };
 
 type ServerOptionProps = {
@@ -338,9 +347,6 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                 >
                   {t("auth:login.options.serverTitle")}
                 </h3>
-                <p className="text-xs leading-[18px] text-text-secondary">
-                  {t("auth:login.options.serverDescription")}
-                </p>
               </div>
 
               <div
@@ -433,7 +439,12 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
   );
 }
 
-export function LoginSurface({ actions, state }: LoginSurfaceProps) {
+export function LoginSurface({
+  actions,
+  state,
+  providerButtons,
+  providerPending,
+}: LoginSurfaceProps) {
   const { t } = useI18n();
   const emailInputId = useId();
   const passwordInputId = useId();
@@ -502,24 +513,27 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             className={`font-serif font-bold tracking-[-0.5px] text-text-primary ${compact ? "text-2xl leading-8" : "text-[28px] leading-[37px]"}`}
           >
             {t(
-              state.mode === "reauthenticate"
-                ? "auth:session.signInAgain"
-                : isAddAccountMode
-                  ? "auth:login.title.addAccount"
-                  : "auth:login.title.returning",
+              state.extensionAuthorization && isAddAccountMode
+                ? "auth:extension.signInTitle"
+                : state.mode === "reauthenticate"
+                  ? "auth:session.signInAgain"
+                  : isAddAccountMode
+                    ? "auth:login.title.addAccount"
+                    : "auth:login.title.signIn",
             )}
           </h1>
-          <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">
-            {t(
-              state.extensionAuthorization
-                ? "auth:extension.signInHint"
-                : isAddAccountMode
-                  ? "auth:login.subtitle.addAccount"
+          {state.extensionAuthorization || state.mode === "reauthenticate" ? (
+            <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">
+              {t(
+                state.extensionAuthorization
+                  ? "auth:extension.signInHint"
                   : "auth:login.subtitle.returning",
-            )}
-          </p>
+              )}
+            </p>
+          ) : null}
         </header>
 
+        {providerButtons}
         <form
           noValidate
           onSubmit={handleSubmit}
@@ -647,7 +661,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             disabled={state.loading}
             className={`flex ${compact ? "min-h-12 py-3" : "min-h-[52px] py-3.5"} w-full items-center justify-center gap-2 rounded-[15px] bg-action-primary-bg px-[18px] text-sm font-bold text-text-inverse hover:bg-action-primary-bg/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas disabled:cursor-not-allowed disabled:opacity-60`}
           >
-            {state.loading ? (
+            {state.loading && !providerPending ? (
               <>
                 <Loader2
                   aria-hidden="true"
@@ -668,11 +682,9 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
               onClick={actions.openRegistration}
               className={`${compact ? "min-h-11" : "min-h-12"} rounded-lg px-3 text-[13px] text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg`}
             >
-              {t(
-                isAddAccountMode
-                  ? "auth:login.newAccount.addAccount"
-                  : "auth:login.newAccount.normal",
-              )}{" "}
+              {isAddAccountMode ? (
+                <>{t("auth:login.newAccount.addAccount")} </>
+              ) : null}
               <span className="font-bold text-text-primary">
                 {t("auth:login.actions.createAccount")}
               </span>

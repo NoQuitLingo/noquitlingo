@@ -145,7 +145,7 @@ test("permanent deletion clears only the selected account and preserves another 
 
   await page.goto("/settings");
   const action = page.getByRole("button", {
-    name: "Permanently delete online account",
+    name: "Delete account",
     exact: true,
   });
   await action.click();
@@ -172,10 +172,7 @@ test("permanent deletion clears only the selected account and preserves another 
     .getByLabel("Current password", { exact: true })
     .fill("WrongPassword123!");
   await dialog
-    .getByRole("button", {
-      name: "Permanently delete online account",
-      exact: true,
-    })
+    .getByRole("button", { name: "Delete account", exact: true })
     .click();
   await expect(dialog.getByRole("alert")).toHaveText(
     "The current password is incorrect.",
@@ -187,10 +184,7 @@ test("permanent deletion clears only the selected account and preserves another 
     .getByLabel("Current password", { exact: true })
     .fill(alice.password);
   await dialog
-    .getByRole("button", {
-      name: "Permanently delete online account",
-      exact: true,
-    })
+    .getByRole("button", { name: "Delete account", exact: true })
     .click();
   await page.waitForURL("**/login", { timeout: 45_000 });
   expect(await localCounts(page, aliceScope)).toEqual({

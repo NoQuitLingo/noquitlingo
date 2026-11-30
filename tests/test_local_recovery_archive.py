@@ -285,6 +285,27 @@ def _record_older_schema(database, revision):
         if revision < 7:
             db.execute("DROP TABLE content_upload_claims")
             db.execute("DROP TABLE content_upload_assets")
+        if revision <= 45:
+            db.execute("DROP TABLE signup_invites")
+        if revision == 45:
+            db.execute(
+                "CREATE TABLE signup_invites (email_digest VARCHAR(64) NOT NULL PRIMARY KEY, "
+                "code_digest VARCHAR(64) NOT NULL UNIQUE, expires_at DATETIME NOT NULL)"
+            )
+            db.execute(
+                "INSERT INTO signup_invites VALUES (?, ?, datetime('now', '+1 day'))",
+                ("e" * 64, "a" * 64),
+            )
+        if revision < 44:
+            from app.db.podcast_episode_import_v1 import EPISODE_IMPORT_COLUMNS
+
+            db.execute("DROP INDEX idx_podcast_feed_episode_import_due")
+            for column in EPISODE_IMPORT_COLUMNS:
+                db.execute(f"ALTER TABLE podcast_feeds DROP COLUMN {column}")
+        db.execute(
+            "INSERT INTO podcast_feeds (id, rss_url, title) "
+            "VALUES (71, 'https://example.test/feed.xml', 'Retained podcast')"
+        )
         if revision < 34:
             db.execute("DROP TABLE extension_authorization_codes")
             db.execute("DROP TABLE extension_sessions")
@@ -346,7 +367,8 @@ def _record_older_schema(database, revision):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "revision", [3, 4, 5, 28, 29, 30, 31, 32, 33, 34, LOCAL_SCHEMA_REVISIONS[-1][0]]
+    "revision",
+    [3, 4, 5, 28, 29, 30, 31, 32, 33, 34, 43, 44, 45, LOCAL_SCHEMA_REVISIONS[-1][0]],
 )
 async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
     recovery_source,
@@ -402,6 +424,13 @@ async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
         ).fetchall()
         assert history[: len(original_history)] == original_history
         assert [tuple(row[:2]) for row in history] == list(LOCAL_SCHEMA_REVISIONS)
+        assert db.execute("SELECT count(*) FROM signup_invites").fetchone() == (0,)
+        assert [
+            (row[1], row[5]) for row in db.execute("PRAGMA table_info(signup_invites)")
+        ] == [("code_digest", 1), ("expires_at", 0)]
+        assert db.execute(
+            "SELECT title, episode_import_status FROM podcast_feeds WHERE id=71"
+        ).fetchone() == ("Retained podcast", "ready")
         assert db.execute(
             "SELECT status, processed_targets, document_revision FROM content_ocr_jobs"
         ).fetchone() == ("completed", 12, None)
@@ -496,11 +525,12 @@ async def test_changed_preview_is_rejected_before_active_files_change(recovery_s
     assert list((user_data / "local/recovery-staging").iterdir()) == []
 
 
+@pytest.mark.parametrize("table", ["content_notes", "signup_invites"])
 @pytest.mark.asyncio
-async def test_ledger_does_not_hide_missing_business_tables(recovery_source):
+async def test_ledger_does_not_hide_missing_business_tables(recovery_source, table):
     source, _ = recovery_source
     with closing(sqlite3.connect(source["business_database"])) as db:
-        db.execute("DROP TABLE content_notes")
+        db.execute(f"DROP TABLE {table}")
         db.commit()
     with pytest.raises(recovery.RecoveryArchiveError, match="invalid_database"):
         recovery.create_recovery_archive(**source)

@@ -8,17 +8,22 @@ import {
 } from "@tanstack/react-query";
 import {
   ApiError,
+  authFetch,
+  authService,
+  AuthRuntimeChangedError,
   podcastApi,
   PodcastFeed,
   FeedDetailResponse,
   apiPost,
   type PodcastEpisodeProgressFilter,
+  type PodcastRecordInput,
 } from "@lumoralingo/api";
 import {
   usePodcastFavoriteIdsReadModel,
   usePodcastFavoritesReadModel,
 } from "./usePodcastLists";
 import { podcastActivity } from "../currentActivity/domains/podcast";
+import { unsubscribePodcastFeed } from "../localData/features/podcast";
 
 export interface PodcastQueryScopeOptions {
   scopeKey?: string | null;
@@ -133,6 +138,7 @@ export function usePodcastSearch(
 
   return {
     results: q.data || [],
+    hasLoaded: q.data !== undefined,
     isLoading: q.isLoading,
     isPaused: q.isPaused,
     hasError: Boolean(error),
@@ -326,12 +332,17 @@ export function usePodcastFavorites(
 
 export function usePodcastPreview(
   rssUrl: string,
-  options: PodcastQueryScopeOptions = {},
+  options: PodcastQueryScopeOptions & { pollEpisodeImport?: boolean } = {},
 ) {
   const q = useQuery({
     queryKey: podcastQueryKeys.preview(rssUrl, options.scopeKey),
     queryFn: () => apiPost("/api/podcast/preview", { rss_url: rssUrl }),
     enabled: !!rssUrl && isQueryEnabled(options),
+    refetchInterval: ({ state }) =>
+      options.pollEpisodeImport !== false &&
+      state.data?.feed.episode_import_status === "pending"
+        ? 3_000
+        : false,
   });
 
   return {
@@ -350,14 +361,32 @@ interface PodcastMutationTarget {
   feedTitle?: string;
 }
 
+type PodcastFavoriteMutation = {
+  episode: PodcastMutationTarget & { record?: PodcastRecordInput };
+  isCurrent: () => boolean;
+};
+
 export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   const queryClient = useQueryClient();
   const scopeKey = options.scopeKey;
   const subscriptionsQueryKey = podcastQueryKeys.subscriptions(scopeKey);
 
   const subscribeMutation = useMutation({
-    mutationFn: (rssUrl: string) => podcastApi.subscribe(rssUrl),
-    onSuccess: (feed) => {
+    networkMode: "always",
+    mutationFn: async ({
+      rssUrl,
+      title,
+      isCurrent,
+    }: {
+      rssUrl: string;
+      title?: string;
+      isCurrent: () => boolean;
+    }) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return podcastApi.subscribe(rssUrl, title);
+    },
+    onSuccess: (feed, { isCurrent }) => {
+      if (!isCurrent()) return;
       podcastActivity.feedSubscribed({
         sourceId: "mobile:podcast-subscriptions",
         resource: {
@@ -383,16 +412,24 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
           );
         },
       );
-      return queryClient.invalidateQueries({
-        queryKey: subscriptionsQueryKey,
-      });
+      // A subscription receipt must not wait for library reads or enrichment.
+      void queryClient.invalidateQueries({ queryKey: subscriptionsQueryKey });
     },
   });
 
   const unsubscribeMutation = useMutation({
-    mutationFn: (feed: Pick<PodcastFeed, "id" | "title">) =>
-      podcastApi.unsubscribe(feed.id),
-    onSuccess: (_result, feed) => {
+    mutationFn: ({
+      feed,
+      isCurrent,
+    }: {
+      feed: Pick<PodcastFeed, "id" | "title">;
+      isCurrent: () => boolean;
+    }) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return unsubscribePodcastFeed(feed.id, podcastApi.unsubscribe, authFetch);
+    },
+    onSuccess: (_result, { feed, isCurrent }) => {
+      if (!isCurrent()) return;
       podcastActivity.feedUnsubscribed({
         sourceId: "mobile:podcast-subscriptions",
         resource: {
@@ -406,17 +443,18 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
         (currentFeeds = []) =>
           currentFeeds.filter((currentFeed) => currentFeed.id !== feed.id),
       );
-      return queryClient.invalidateQueries({
-        queryKey: subscriptionsQueryKey,
-      });
+      void queryClient.invalidateQueries({ queryKey: subscriptionsQueryKey });
     },
   });
 
   const addFavoriteMutation = useMutation({
     networkMode: "always",
-    mutationFn: (episode: PodcastMutationTarget) =>
-      podcastApi.addFavoriteEpisode(episode.id),
-    onSuccess: (_result, episode) => {
+    mutationFn: async ({ episode, isCurrent }: PodcastFavoriteMutation) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return podcastApi.addFavoriteEpisode(episode.id, episode.record);
+    },
+    onSuccess: (_result, { episode, isCurrent }) => {
+      if (!isCurrent()) return;
       podcastActivity.favoriteAdded({
         sourceId: "mobile:podcast-favorites",
         resource: {
@@ -436,9 +474,12 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
 
   const removeFavoriteMutation = useMutation({
     networkMode: "always",
-    mutationFn: (episode: PodcastMutationTarget) =>
-      podcastApi.removeFavoriteEpisode(episode.id),
-    onSuccess: (_result, episode) => {
+    mutationFn: async ({ episode, isCurrent }: PodcastFavoriteMutation) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return podcastApi.removeFavoriteEpisode(episode.id);
+    },
+    onSuccess: (_result, { episode, isCurrent }) => {
+      if (!isCurrent()) return;
       podcastActivity.favoriteRemoved({
         sourceId: "mobile:podcast-favorites",
         resource: {
@@ -456,6 +497,16 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
     },
   });
 
+  const { mutateAsync: mutateSubscribe } = subscribeMutation;
+  const subscribe = useCallback(
+    (rssUrl: string, title?: string) =>
+      mutateSubscribe({
+        rssUrl,
+        title,
+        isCurrent: authService.captureRuntimeGuard(),
+      }),
+    [mutateSubscribe],
+  );
   const { mutateAsync: mutateUnsubscribe } = unsubscribeMutation;
   const { mutateAsync: mutateAddFavorite } = addFavoriteMutation;
   const { mutateAsync: mutateRemoveFavorite } = removeFavoriteMutation;
@@ -463,22 +514,34 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   // tab selection renders while React Query continues to own current options.
   const unsubscribe = useCallback(
     (feedId: number, title?: string) =>
-      mutateUnsubscribe({ id: feedId, title: title || "" }),
+      mutateUnsubscribe({
+        feed: { id: feedId, title: title || "" },
+        isCurrent: authService.captureRuntimeGuard(),
+      }),
     [mutateUnsubscribe],
   );
   const addFavorite = useCallback(
-    (episodeId: number, target: Omit<PodcastMutationTarget, "id"> = {}) =>
-      mutateAddFavorite({ id: episodeId, ...target }),
+    (
+      episodeId: number,
+      target: Omit<PodcastFavoriteMutation["episode"], "id"> = {},
+    ) =>
+      mutateAddFavorite({
+        episode: { id: episodeId, ...target },
+        isCurrent: authService.captureLocalAdmissionGuard(),
+      }),
     [mutateAddFavorite],
   );
   const removeFavorite = useCallback(
     (episodeId: number, target: Omit<PodcastMutationTarget, "id"> = {}) =>
-      mutateRemoveFavorite({ id: episodeId, ...target }),
+      mutateRemoveFavorite({
+        episode: { id: episodeId, ...target },
+        isCurrent: authService.captureLocalAdmissionGuard(),
+      }),
     [mutateRemoveFavorite],
   );
 
   return {
-    subscribe: subscribeMutation.mutateAsync,
+    subscribe,
     unsubscribe,
     addFavorite,
     removeFavorite,

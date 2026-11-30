@@ -1,8 +1,8 @@
 {
   "ios": {
     "CFBundleDisplayName": "LumoraLingo",
-    "NSMicrophoneUsageDescription": "Permita que o LumoraLingo use o microfone para entrada de voz e prática.",
-    "NSSpeechRecognitionUsageDescription": "Permita que o LumoraLingo transforme sua fala em texto para fazer perguntas no dicionário.",
+    "NSMicrophoneUsageDescription": "Usamos o microfone para entrada por voz e prática de conversação.",
+    "NSSpeechRecognitionUsageDescription": "O LumoraLingo usa o reconhecimento de fala para converter sua voz em texto no dicionário. A Apple pode processar o áudio on-line.",
     "NSPhotoLibraryUsageDescription": "Permita que o LumoraLingo escolha uma foto de perfil."
   },
   "android": {

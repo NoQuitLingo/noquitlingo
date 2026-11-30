@@ -6,8 +6,10 @@ import {
   render,
   renderHook,
   screen,
+  within,
 } from "@testing-library/react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
+import { ListMusic, X } from "lucide-react-native";
 
 const mockRouter = {
   push: jest.fn(),
@@ -48,6 +50,9 @@ jest.mock("@shopify/react-native-skia", () => ({
   ImageFormat: { PNG: 0 },
   makeImageFromView: jest.fn().mockResolvedValue(null),
 }));
+jest.mock("../navigation/FloatingBarMaterial", () => ({
+  FloatingBarMaterial: jest.requireActual("react-native").View,
+}));
 jest.mock("./ui/MiniPlayerBloomBackdrop", () => ({
   MiniPlayerBloomBackdrop: () => null,
 }));
@@ -67,6 +72,7 @@ jest.mock("lucide-react-native", () => ({
   Music: "Music",
   Pause: "Pause",
   Play: "Play",
+  RotateCcw: "RotateCcw",
   ListMusic: "ListMusic",
   X: "X",
 }));
@@ -93,7 +99,6 @@ jest.mock("../lib/persistenceScope", () => ({
 import { audioService } from "../services/AudioService";
 import { mobileStorage } from "../lib/mmkvStorage";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
-import { colorTokensByTheme, rgbaToken } from "../styles/tokens";
 import PlayerBar from "./PlayerBar";
 import { PlayerBarView } from "./PlayerBarView";
 import { MiniPlayerProgressRing } from "./ui/MiniPlayerProgressRing";
@@ -101,7 +106,7 @@ import {
   useMiniPlayerMotion,
   type PlayerBarHandoff,
 } from "./ui/useMiniPlayerMotion";
-import * as coverTransition from "../features/podcast/PodcastCoverReturnTransition";
+import * as coverTransition from "../features/player/PlayerCoverTransition";
 import type { MiniPlayerDockPose } from "./ui/miniPlayerDockGeometry";
 import {
   useAnimatedReaction,
@@ -109,6 +114,9 @@ import {
   withTiming,
 } from "react-native-reanimated";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
+import { mobileAudioOwnership } from "../services/MobileAudioOwnership";
+import { getMobileTheme } from "../theme/mobileTheme";
+import { MobileThemeContext } from "../theme/mobileThemeContext";
 
 const mockAudioService = jest.mocked(audioService);
 const mockGetActiveMobilePersistenceScope = jest.mocked(
@@ -181,9 +189,10 @@ describe("PlayerBar podcast loading state under Jest", () => {
         progress: { value: 0 },
       } as PlayerBarHandoff;
       const transitionSpy = jest
-        .spyOn(coverTransition, "usePodcastCoverReturn")
+        .spyOn(coverTransition, "usePlayerCoverTransition")
         .mockReturnValue({
-          episodeId: 42,
+          mediaKey: "podcast:42",
+          scopeKey: null,
           handoff,
           registerTarget: () => () => {},
           registerFullTarget: () => () => {},
@@ -235,9 +244,10 @@ describe("PlayerBar podcast loading state under Jest", () => {
   it("registers the expanded cover\u0027s actual corner ratio for the shared flight", () => {
     const registerTarget = jest.fn(() => () => {});
     const transitionSpy = jest
-      .spyOn(coverTransition, "usePodcastCoverReturn")
+      .spyOn(coverTransition, "usePlayerCoverTransition")
       .mockReturnValue({
-        episodeId: 42,
+        mediaKey: "podcast:42",
+        scopeKey: null,
         handoff: {
           active: { value: false },
           destination: { value: "mini" },
@@ -255,7 +265,7 @@ describe("PlayerBar podcast loading state under Jest", () => {
       render(<PlayerBar />);
       expect(registerTarget).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          episodeId: 42,
+          mediaKey: "podcast:42",
           circular: false,
           cornerRadiusRatio: 15 / 56,
         }),
@@ -422,14 +432,28 @@ describe("PlayerBar podcast loading state under Jest", () => {
     const snapshotSpy = jest
       .spyOn(audiobookPlaybackService, "getSnapshot")
       .mockReturnValue(snapshot);
+    const ownerSpy = jest
+      .spyOn(mobileAudioOwnership, "getSnapshot")
+      .mockReturnValue({
+        kind: "audiobook-normal",
+        ownerId: "audiobook-normal",
+        generation: 1,
+      });
     try {
       render(<PlayerBar />);
+      expect(screen.getByLabelText("Chapters")).toBeOnTheScreen();
+      expect(
+        screen.getByTestId("mini-player-background", {
+          includeHiddenElements: true,
+        }),
+      ).toBeOnTheScreen();
       expect(
         screen.getByTestId("mini-player-progress-arc", {
           includeHiddenElements: true,
         }).props.strokeDashoffset,
       ).toBeCloseTo(2 * Math.PI * 20 * 0.25);
     } finally {
+      ownerSpy.mockRestore();
       snapshotSpy.mockRestore();
     }
   });
@@ -483,11 +507,36 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(mockAudioService.resume).not.toHaveBeenCalled();
   });
 
-  it("shows a current-list button near playback controls", () => {
-    render(<PlayerBar />);
-
-    expect(screen.getByLabelText("Open current podcast list")).toBeTruthy();
-  });
+  it.each(["light", "dark"] as const)(
+    "uses the Android navigation icon foreground for both mini-player actions in %s mode",
+    (themeId) => {
+      const platform = jest.replaceProperty(Platform, "OS", "android");
+      const theme = getMobileTheme(themeId);
+      try {
+        render(
+          <MobileThemeContext.Provider value={theme}>
+            <PlayerBar />
+          </MobileThemeContext.Provider>,
+        );
+        const list = screen.getByRole("button", {
+          name: "Open current podcast list",
+        });
+        const close = screen.getByRole("button", {
+          name: "Close podcast mini player",
+        });
+        expect(within(list).UNSAFE_getByType(ListMusic)).toHaveProp(
+          "color",
+          theme.colors.text.primary,
+        );
+        expect(within(close).UNSAFE_getByType(X)).toHaveProp(
+          "color",
+          theme.colors.text.primary,
+        );
+      } finally {
+        platform.restore();
+      }
+    },
+  );
 
   it("clears the full tab bar including the system inset by 12 points", () => {
     mockSegments.splice(0, mockSegments.length, "(tabs)", "nav");
@@ -501,12 +550,39 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(screen.getByTestId("mini-player")).toHaveStyle({ bottom: 48 });
   });
 
-  it("uses a lighter translucent surface for the collapsed bar", () => {
+  it("keeps the scroll route while folded but releases it on the full player", () => {
+    act(() => usePodcastStore.getState().setBuffering(false));
     const view = render(<PlayerBar />);
+    const route = mockPathname;
+    const materialRoute = () =>
+      screen.getByTestId("mini-player-background", {
+        includeHiddenElements: true,
+      }).props.scrollEdgeRoute;
+    const setFolded = (folded: boolean) =>
+      fireEvent(
+        view.UNSAFE_getByType(PlayerBarView),
+        "collapsedChange",
+        folded,
+      );
 
-    expect(JSON.stringify(view.toJSON())).toContain(
-      rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
-    );
+    setFolded(true);
+    expect(materialRoute()).toBe(route);
+    setFolded(false);
+    expect(materialRoute()).toBe(route);
+    mockPathname = "/podcast/player";
+    view.rerender(<PlayerBar />);
+    expect(materialRoute()).toBeNull();
+  });
+
+  it("shows the decorative navigation material even before artwork is available", () => {
+    render(<PlayerBar />);
+
+    expect(
+      screen.getByTestId("mini-player-background", {
+        includeHiddenElements: true,
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId("mini-player-background")).toBeNull();
   });
 
   it("keeps the collapsed bar loading until playback timing is ready", () => {
@@ -649,7 +725,7 @@ describe("mini-player edge impact", () => {
     timing.mockClear();
     // The hook is not moving. This models a reaction observing the final
     // contact pose after the spring's completion callback cleared that flag.
-    renderHook(() => useMiniPlayerMotion({ edgeDocking: true }));
+    renderHook(() => useMiniPlayerMotion({}));
     const entry = reactions.mock.calls.find(([prepare]) => {
       const value = prepare();
       return (
@@ -703,7 +779,6 @@ describe("folded progress dial", () => {
         render(
           <PlayerBarView
             title="Episode under test"
-            edgeDocking
             collapsed
             isPlaying={false}
             isLoading={false}
@@ -745,7 +820,6 @@ describe("folded progress dial", () => {
     render(
       <PlayerBarView
         title="Episode under test"
-        edgeDocking
         collapsed
         isPlaying={false}
         isLoading={false}
@@ -776,7 +850,6 @@ describe("folded progress dial", () => {
     const onTogglePlay = jest.fn();
     const props = {
       title: "Episode under test",
-      edgeDocking: true,
       isPlaying: false,
       isLoading: false,
       shouldPauseOnToggle: false,

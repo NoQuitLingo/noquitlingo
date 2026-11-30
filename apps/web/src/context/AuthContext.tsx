@@ -14,7 +14,10 @@ import {
 import {
   CACHED_SESSION_LEASE_MS,
   AuthRuntimeChangedError,
+  AuthSessionExpiredError,
   authService,
+  type ProviderSession,
+  type SocialProvider,
 } from "@lumoralingo/api";
 import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import {
@@ -57,6 +60,7 @@ interface AuthUser {
   isLocalProfile?: boolean;
   is_verified?: boolean;
   email_verification_required?: boolean;
+  passwordless_provider?: SocialProvider | null;
 }
 
 interface RemoteSessionAdmission {
@@ -102,6 +106,7 @@ interface AuthContextValue {
   remoteAdmission: RemoteSessionAdmission | null;
   restoreRetainedLocalAccess: () => Promise<boolean>;
   login: (email: string, password: string) => Promise<void>;
+  loginWithProvider: (session: ProviderSession) => Promise<void>;
   logout: () => Promise<void>;
   revalidateUserProfile: () => Promise<void>;
   setUser: (user: AuthUser | null) => void;
@@ -175,8 +180,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       remoteAdmissionRef.current = remoteAdmission;
       userStateVersionRef.current += 1;
       const scope = getAuthSessionScope();
-      getWebClientCache().setScope(nextUser ? scope : null);
-      if (nextUser) {
+      // The verification gate needs a signed-in user, but admitting the
+      // learning cache here also starts background reads before Home mounts.
+      const canUseLearning =
+        nextUser !== null &&
+        (!nextUser.email_verification_required ||
+          nextUser.is_verified === true);
+      getWebClientCache().setScope(canUseLearning ? scope : null);
+      if (canUseLearning) {
         void restoreAudiobookDownloadOwnerAdmission(scope);
       }
       sessionRef.current = nextUser
@@ -595,6 +606,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [publishVerifiedUser],
   );
 
+  const loginWithProvider = useCallback(
+    async (session: ProviderSession) => {
+      await authService.loginWithProvider(session);
+      const admission = await authService.getCurrentUserWithAdmission();
+      if (!admission.isCurrent()) throw new AuthRuntimeChangedError();
+      if (admission.user?.id !== String(session.user_id))
+        throw new AuthSessionExpiredError();
+      publishVerifiedUser(admission);
+    },
+    [publishVerifiedUser],
+  );
+
   const logout = useCallback(async () => {
     if (logoutPendingRef.current) return;
     logoutPendingRef.current = true;
@@ -641,6 +664,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     remoteAdmission: user ? (session?.remoteAdmission ?? null) : null,
     restoreRetainedLocalAccess: restoreRetained,
     login,
+    loginWithProvider,
     logout,
     revalidateUserProfile,
     setUser,

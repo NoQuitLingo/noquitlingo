@@ -67,8 +67,8 @@
       "previousSentence": "上一句",
       "noSentence": "暫無可學習的句子",
       "inspected": "已查詢：",
-      "clear": "清楚",
-      "unclear": "不清楚"
+      "clear": "懂了",
+      "unclear": "沒懂"
     },
     "completed": {
       "back": "返回",
@@ -119,9 +119,8 @@
       "wordNotAddedTitle": "未能新增單字",
       "wordNotAddedMessage": "未能將這個詞加入複習，請重試。",
       "responseNotSavedTitle": "未能儲存回答",
-      "responseNotSavedMessage": "你的回答尚未儲存，請留在此頁重試。",
-      "invalidHelpResponse": "句子輔助返回了無效內容，請重試。",
-      "helpUnavailable": "無法載入句子輔助，請檢查網路連線後重試。",
+      "responseNotSavedMessage": "未能儲存，請重試。",
+      "helpUnavailable": "句子輔助暫不可用",
       "refreshFailed": "無法更新學習資訊。你仍可繼續學習，請重試。"
     }
   },
@@ -178,9 +177,9 @@
     "title": "學習洞察",
     "activityTitle": "學習洞察",
     "granularity": {
-      "day": "按天",
-      "week": "按周",
-      "month": "按月"
+      "day": "日",
+      "week": "週",
+      "month": "月"
     },
     "actions": {
       "refresh": "重新整理學習洞察",
@@ -190,11 +189,11 @@
       "voicePractice": "口語練習",
       "openVoiceLab": "開啟語音實驗室",
       "voiceLab": "語音實驗室",
-      "export": "匯出學習趨勢"
+      "export": "匯出學習時間"
     },
     "errors": {
       "sectionUnavailable": "暫時無法顯示。",
-      "detailsTitle": "部分趨勢暫時不可用",
+      "detailsTitle": "暫時無法載入統計明細",
       "detailsMessage": "無法載入詳細學習時長趨勢，但學習摘要仍然可用。",
       "unavailableTitle": "暫時無法載入學習洞察",
       "unavailableMessage": "無法載入你的學習洞察，請檢查網路連線後重試。",
@@ -202,13 +201,11 @@
       "savedCoverage": "上次同步：{{date}}。目前顯示已儲存的歷史與本機活動，此時段的資料可能不完整。"
     },
     "export": {
-      "dialogTitle": "匯出學習趨勢",
-      "readyTitle": "匯出檔案已就緒",
-      "readyMessage": "學習趨勢已準備好，可在系統分享面板中使用。",
+      "dialogTitle": "匯出學習時間",
       "unavailableTitle": "目前無法分享",
       "unavailableMessage": "CSV 已臨時儲存在此裝置上，但目前無法調用系統分享。",
       "failedTitle": "未能完成匯出",
-      "failedMessage": "學習趨勢未能匯出，請重試。"
+      "failedMessage": "無法匯出學習時間，請重試。"
     },
     "kpis": {
       "totalTime": "學習總時長",
@@ -217,8 +214,8 @@
       "activeDays": "學習天數"
     },
     "sections": {
-      "trends": "學習趨勢",
-      "activity": "學習活躍度",
+      "trends": "學習時間趨勢",
+      "activity": "學習日曆",
       "podcastRanking": "Podcast收聽排行"
     },
     "loading": {
@@ -233,11 +230,12 @@
       "youtube": "YouTube",
       "voice": "口語",
       "review": "複習",
-      "podcastNormal": "Podcast常規收聽",
-      "podcastIntensive": "Podcast精聽"
+      "podcastNormal": "Podcast 播放",
+      "podcastIntensive": "Podcast 精聽",
+      "podcastIntensiveShort": "Podcast 精聽"
     },
     "chart": {
-      "noData": ">> 暫無資料",
+      "noData": "暫無學習時間明細",
       "totalLabel": "總計",
       "total": "總計 {{duration}}",
       "viewDetails": "檢視 {{period}} 的學習詳情",
@@ -245,7 +243,7 @@
       "hideSeries": "隱藏{{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "按你的活躍學習日比較",
+      "comparedActiveDays": "顏色顯示每天的學習時間，並與你其他有學習紀錄的日子比較。",
       "less": "較少",
       "more": "較多",
       "intensity": "學習活躍強度",
@@ -255,7 +253,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> 暫無Podcast收聽資料",
+      "noData": "暫無 Podcast 收聽資料",
       "topChannels": "收聽最多的頻道",
       "total": "總計 {{duration}}",
       "percentOfTotal": "占總時長 {{percent}}",
@@ -291,8 +289,8 @@
       "sentenceMinutes": "逐句學習（分鐘）",
       "voiceMinutes": "口語（分鐘）",
       "reviewMinutes": "複習（分鐘）",
-      "podcastNormalMinutes": "Podcast常規收聽（分鐘）",
-      "podcastIntensiveMinutes": "Podcast精聽（分鐘）"
+      "podcastNormalMinutes": "Podcast 播放（分鐘）",
+      "podcastIntensiveMinutes": "Podcast 精聽（分鐘）"
     },
     "empty": {
       "title": "還沒有學習紀錄",
@@ -428,7 +426,7 @@
   },
   "reviewWorkspace": {
     "unresolvedTitle": "歷史學習紀錄",
-    "unresolvedMessage": "這筆歷史學習紀錄已保留，但無法在正式來源中定位其原始上下文，因此無法複習。",
+    "unresolvedMessage": "這筆學習紀錄已保留，但找不到對應的原文或音訊，無法複習。",
     "complete": "完成",
     "reading": "閱讀",
     "podcast": "Podcast",
@@ -459,7 +457,7 @@
     "openSource": "開啟來源",
     "prepareBatch": "準備下一批",
     "scopeConflict": "此複習已在另一工作階段開始，請重試以恢復該工作階段。",
-    "scopeConflictSaved": "此複習在本機儲存答案期間發生了變更。已保留你的答案，請返回清單複習其他內容。",
+    "scopeConflictSaved": "這次複習無法繼續。已儲存的答案仍在這台裝置上。請回到清單，選擇其他項目複習。",
     "selectionUnavailable": "此複習內容已無法使用，請返回清單選擇其他內容。",
     "reviewScope": "複習目前範圍",
     "chapters": "章節",
@@ -476,8 +474,14 @@
     "loadingShort": "正在載入佇列",
     "unavailableTitle": "複習暫時不可用",
     "unavailableMessage": "無法載入複習內容，請重試。",
+    "unavailableNotice": "複習內容載入失敗",
     "mobileUnavailableTitle": "複習暫時不可用",
     "mobileUnavailableMessage": "無法載入複習佇列，請重試。",
+    "listLoadFailed": "無法載入你的複習內容。",
+    "moreLoadFailed": "無法載入更多複習內容。",
+    "accessRestricted": "目前的帳號無法存取這些複習內容。",
+    "reloadList": "重新載入複習內容",
+    "loadMoreAfterFailure": "載入更多複習內容",
     "retry": "重試",
     "coverA11y": "首個複習項封面",
     "mockCover": "複習項預設封面",
@@ -542,6 +546,8 @@
       "retrySync": "重試 Clip 同步",
       "pendingSync_one": "{{formattedCount}} 個等待同步",
       "pendingSync_other": "{{formattedCount}} 個等待同步",
+      "uploadPending": "片段待上傳",
+      "uploading": "正在上傳片段…",
       "needSync_one": "{{formattedCount}} 個需要同步",
       "needSync_other": "{{formattedCount}} 個需要同步"
     }
@@ -591,7 +597,9 @@
       "message": "無法載入你的薄弱點，請重試。",
       "moreTitle": "更多薄弱點暫時不可用",
       "moreMessage": "無法載入更多薄弱點，請重試。",
-      "mobileMessage": "無法載入薄弱點。"
+      "moreNotice": "無法載入更多薄弱點",
+      "mobileMessage": "無法載入薄弱點。",
+      "refreshNotice": "無法重新整理薄弱點"
     },
     "item": {
       "inReviewQueue": "在複習佇列中",
@@ -619,7 +627,7 @@
     },
     "actions": {
       "close": "關閉字典",
-      "simpler": "更簡單",
+      "simpler": "簡化",
       "goDeeper": "深入講解",
       "playPronunciation": "播放發音",
       "markKnown": "標記為已掌握",

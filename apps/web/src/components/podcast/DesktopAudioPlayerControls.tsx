@@ -6,11 +6,13 @@ import {
 } from "react";
 import {
   Gauge,
+  ListMusic,
   Loader2,
   Minus,
   Pause,
   Play,
   Plus,
+  RefreshCw,
   SkipBack,
   SkipForward,
 } from "lucide-react";
@@ -334,7 +336,11 @@ export function DesktopAudioPlayerBarLayout({
 export function DesktopAudioPlaybackControls({
   isPlaying,
   isLoading = false,
+  retry = false,
   disabled = false,
+  skipDisabled = false,
+  compact = false,
+  keyboardShortcuts = false,
   toggleLabel,
   backLabel,
   forwardLabel,
@@ -344,7 +350,11 @@ export function DesktopAudioPlaybackControls({
 }: {
   isPlaying: boolean;
   isLoading?: boolean;
+  retry?: boolean;
   disabled?: boolean;
+  skipDisabled?: boolean;
+  compact?: boolean;
+  keyboardShortcuts?: boolean;
   toggleLabel: string;
   backLabel: string;
   forwardLabel: string;
@@ -352,44 +362,85 @@ export function DesktopAudioPlaybackControls({
   onBack: () => void;
   onForward: () => void;
 }) {
+  const iconClass = compact ? "h-4 w-4" : "h-5 w-5";
+  const PlaybackIcon = isLoading
+    ? Loader2
+    : retry
+      ? RefreshCw
+      : isPlaying
+        ? Pause
+        : Play;
+  const skipClass = `rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary disabled:opacity-50 ${compact ? "p-1.5" : "p-2"}`;
   return (
     <div
-      data-testid="desktop-podcast-playback-controls"
-      className="flex shrink-0 items-center justify-self-center gap-2 md:gap-4"
+      data-testid={compact ? undefined : "desktop-podcast-playback-controls"}
+      className={`flex shrink-0 items-center justify-self-center ${compact ? "gap-1" : "gap-2 md:gap-4"}`}
     >
       <button
+        type="button"
         onClick={onBack}
-        className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
+        disabled={skipDisabled}
+        className={skipClass}
         title={backLabel}
         aria-label={backLabel}
-        aria-keyshortcuts="ArrowLeft"
+        aria-keyshortcuts={keyboardShortcuts ? "ArrowLeft" : undefined}
       >
-        <SkipBack className="w-5 h-5" />
+        <SkipBack className={iconClass} />
       </button>
       <button
+        type="button"
         onClick={onToggle}
         disabled={isLoading || disabled}
         aria-label={toggleLabel}
-        className="rounded-full bg-action-primary-bg p-3 text-text-inverse shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.4)] transition-all hover:scale-105 hover:bg-action-primary-bg/90 active:scale-95 disabled:scale-100 disabled:opacity-50"
+        className={`rounded-full bg-action-primary-bg text-text-inverse transition-all hover:bg-action-primary-bg/90 active:scale-95 disabled:scale-100 disabled:opacity-50 ${compact ? "p-2" : "p-3 shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.4)] hover:scale-105"}`}
       >
-        {isLoading ? (
-          <Loader2 className="w-5 h-5 animate-spin" />
-        ) : isPlaying ? (
-          <Pause className="w-5 h-5 fill-current" />
-        ) : (
-          <Play className="w-5 h-5 fill-current ml-0.5" />
-        )}
+        <PlaybackIcon
+          className={`${iconClass} ${isLoading ? "animate-spin motion-reduce:animate-none" : retry ? "" : isPlaying ? "fill-current" : "ml-0.5 fill-current"}`}
+        />
       </button>
       <button
+        type="button"
         onClick={onForward}
-        className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
+        disabled={skipDisabled}
+        className={skipClass}
         title={forwardLabel}
         aria-label={forwardLabel}
-        aria-keyshortcuts="ArrowRight"
+        aria-keyshortcuts={keyboardShortcuts ? "ArrowRight" : undefined}
       >
-        <SkipForward className="w-5 h-5" />
+        <SkipForward className={iconClass} />
       </button>
     </div>
+  );
+}
+
+export function AudioPlayerListButton({
+  label,
+  title = label,
+  open,
+  onOpen,
+  compact = false,
+}: {
+  label: string;
+  title?: string;
+  open: boolean;
+  onOpen: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title={title}
+      aria-label={label}
+      aria-expanded={open}
+      className={`shrink-0 rounded-full transition-colors ${compact ? "p-1.5" : "p-2"} ${
+        open
+          ? "bg-action-primary-bg/10 text-action-primary-bg"
+          : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+      }`}
+    >
+      <ListMusic className={compact ? "h-4 w-4" : "h-5 w-5"} />
+    </button>
   );
 }
 

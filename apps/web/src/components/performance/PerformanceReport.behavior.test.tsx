@@ -381,8 +381,8 @@ describe("PerformanceReport loading", () => {
       "grid-cols-2",
       "sm:grid-cols-4",
     );
-    expect(screen.getByText("Learning Trends")).toBeInTheDocument();
-    expect(screen.getByText("Learning Activity")).toBeInTheDocument();
+    expect(screen.getByText("Study Time Trends")).toBeInTheDocument();
+    expect(screen.getByText("Study Calendar")).toBeInTheDocument();
     expect(screen.getByText("Podcast Listening Ranking")).toBeInTheDocument();
     expect(container.querySelector(".animate-spin")).not.toBeInTheDocument();
     expect(screen.queryByText(/analyzing metrics/i)).not.toBeInTheDocument();
@@ -402,7 +402,7 @@ describe("PerformanceReport loading", () => {
       within(screen.getAllByTestId("stats-kpi-card")[3]).getByText("0"),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Export Learning Trends" }),
+      screen.getByRole("button", { name: "Export study time" }),
     ).toBeVisible();
     for (const retiredPanel of [
       "Visual Reading",

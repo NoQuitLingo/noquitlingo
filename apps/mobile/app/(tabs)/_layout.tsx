@@ -21,11 +21,18 @@ import {
 
 import AndroidNativeTabLayout from "../../src/navigation/AndroidTabLayout";
 import IosNativeTabLayout from "../../src/navigation/IosNativeTabLayout";
+import { MobileTabTopInsetProvider } from "../../src/navigation/MobileTabScreen";
 import { useIsHomeSetupVisible } from "../../src/features/nav/useHomeSetup";
 
 export default function TabsLayout() {
   if (Platform.OS === "android") return <AndroidNativeTabLayout />;
-  if (Platform.OS === "ios") return <IosNativeTabLayout />;
+  if (Platform.OS === "ios") {
+    return (
+      <MobileTabTopInsetProvider>
+        <IosNativeTabLayout />
+      </MobileTabTopInsetProvider>
+    );
+  }
   return <LegacyTabsLayout />;
 }
 

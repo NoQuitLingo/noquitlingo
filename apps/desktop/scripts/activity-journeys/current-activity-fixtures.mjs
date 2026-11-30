@@ -856,8 +856,61 @@ function readingResponse(method, url, body, state) {
   return null;
 }
 
+function fixtureStudyData(records) {
+  const { sourceId, sentences } = currentActivityFixture.reading;
+  const entries = [...records.entries()].sort(([a], [b]) => a - b);
+  const studied_indexes = entries.map(([index]) => index);
+  const unclear_sentences = entries.flatMap(([sentence_index, observation]) =>
+    observation.initial_response === "unclear"
+      ? [
+          {
+            sentence_index,
+            unclear_choice: observation.unclear_choice,
+            max_simplify_stage: 0,
+          },
+        ]
+      : [],
+  );
+  const studied_count = entries.length;
+  const clear_count = studied_count - unclear_sentences.length;
+  return {
+    source_type: "epub",
+    progress: {
+      source_id: sourceId,
+      studied_count,
+      clear_count,
+      unclear_count: unclear_sentences.length,
+      current_index: (studied_indexes.at(-1) ?? -1) + 1,
+    },
+    studied_indexes,
+    studied_responses: Object.fromEntries(
+      entries.map(([index, observation]) => [
+        index,
+        observation.initial_response,
+      ]),
+    ),
+    sentence_total: sentences.length,
+    highlights: {
+      source_id: sourceId,
+      studied_count,
+      clear_count,
+      unclear_sentences,
+      word_clicks: [
+        ...new Set(entries.flatMap(([, value]) => value.word_clicks ?? [])),
+      ],
+      phrase_clicks: [
+        ...new Set(entries.flatMap(([, value]) => value.phrase_clicks ?? [])),
+      ],
+    },
+  };
+}
+
 function reviewResponse(method, url, body, state) {
   const fixture = currentActivityFixture;
+  const initialBasis = `sha256:${PROGRESS_VERSION}`;
+  const study = state
+    ? (state.study ??= { basis: initialBasis, records: new Map() })
+    : { basis: initialBasis, records: new Map() };
   const podcastReview = state
     ? (state.podcastReview ??= {
         basis: `sha256:${PROGRESS_VERSION}`,
@@ -875,26 +928,7 @@ function reviewResponse(method, url, body, state) {
     const target = decodeURIComponent(preparation[2]);
     let data;
     if (domain === "study" && target === fixture.reading.sourceId) {
-      data = {
-        source_type: "epub",
-        progress: {
-          source_id: target,
-          studied_count: 0,
-          clear_count: 0,
-          unclear_count: 0,
-          current_index: 0,
-        },
-        studied_indexes: [],
-        studied_responses: {},
-        sentence_total: fixture.reading.sentences.length,
-        highlights: {
-          word_clicks: [],
-          phrase_clicks: [],
-          unclear_sentences: [],
-          studied_count: 0,
-          clear_count: 0,
-        },
-      };
+      data = fixtureStudyData(study.records);
     } else if (
       domain === "podcast" &&
       target === String(fixture.review.podcastItemId)
@@ -934,10 +968,7 @@ function reviewResponse(method, url, body, state) {
           protocol_version: 1,
           domain,
           target,
-          basis:
-            domain === "podcast"
-              ? podcastReview.basis
-              : `sha256:${PROGRESS_VERSION}`,
+          basis: domain === "podcast" ? podcastReview.basis : study.basis,
           content_revision: READING_REVISION,
           data,
         })
@@ -946,7 +977,7 @@ function reviewResponse(method, url, body, state) {
   switch (url.pathname) {
     case "/api/learning/local/evidence": {
       const value = requestBody(body);
-      const lookup = value.command?.value;
+      const observation = value.command?.value;
       if (
         method === "POST" &&
         value.protocol_version === 1 &&
@@ -985,16 +1016,50 @@ function reviewResponse(method, url, body, state) {
         value.domain !== "study" ||
         value.target !== fixture.reading.sourceId ||
         value.content_revision !== READING_REVISION ||
-        value.command?.type !== "reading.lookup" ||
         typeof value.operation_id !== "string" ||
-        lookup?.source_id !== fixture.reading.sourceId ||
-        lookup.source_type !== "epub" ||
-        typeof lookup.word !== "string" ||
-        !Number.isInteger(lookup.sentence_index) ||
-        lookup.context_sentence !==
-          fixture.reading.sentences[lookup.sentence_index]
+        observation?.source_id !== fixture.reading.sourceId ||
+        !Number.isInteger(observation.sentence_index)
       )
         return null;
+      const index = observation.sentence_index;
+      const sentence = fixture.reading.sentences[index];
+      if (!sentence) return null;
+      let result;
+      switch (value.command.type) {
+        case "reading.lookup":
+          if (
+            observation.source_type !== "epub" ||
+            typeof observation.word !== "string" ||
+            observation.context_sentence !== sentence
+          )
+            return null;
+          result = {};
+          break;
+        case "study.enroll":
+          if (
+            !["lookup", "sentence_unclear"].includes(observation.reason) ||
+            observation.sentence_text !== sentence
+          )
+            return null;
+          result = { id: "87c5cae6-54f4-4231-9165-6bcde1e47d92" };
+          break;
+        case "study.record": {
+          if (
+            observation.source_type !== "epub" ||
+            observation.sentence_text !== sentence ||
+            !["clear", "unclear"].includes(observation.initial_response)
+          )
+            return null;
+          study.records.set(index, observation);
+          const { progress, studied_indexes, studied_responses, highlights } =
+            fixtureStudyData(study.records);
+          result = { progress, studied_indexes, studied_responses, highlights };
+          break;
+        }
+        default:
+          return null;
+      }
+      study.basis = `sha256:${createHash("sha256").update(value.operation_id).digest("hex")}`;
       return json({
         protocol_version: 1,
         operation_id: value.operation_id,
@@ -1002,10 +1067,14 @@ function reviewResponse(method, url, body, state) {
         target: value.target,
         content_revision: value.content_revision,
         command_type: value.command.type,
-        basis: `sha256:${createHash("sha256").update(value.operation_id).digest("hex")}`,
-        result: {},
+        basis: study.basis,
+        result,
       });
     }
+    case "/api/review/stats":
+      return method === "GET" && !url.search
+        ? json({ total_items: 0, due_items: 0, total_reviews: 0 })
+        : null;
     case "/api/review-workspace/sources":
     case "/api/review-workspace/units":
       if (

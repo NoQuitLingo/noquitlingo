@@ -34,11 +34,6 @@ function OwnedTabsContent({
   const { colors } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const uploads = useMobileContentUploadSnapshot();
-  const libraryLabel = uploads.isActive
-    ? t("sources:uploads.mobile.tabUploading")
-    : uploads.failedCount > 0
-      ? t("sources:uploads.mobile.tabAttention")
-      : t("navigation:tabs.library");
 
   return (
     <OwnedTabs
@@ -74,8 +69,6 @@ function OwnedTabsContent({
         name="library"
         options={{
           title: t("navigation:tabs.library"),
-          tabBarLabel: libraryLabel,
-          tabBarAccessibilityLabel: libraryLabel,
           tabBarBadge: uploads.failedCount > 0 ? "!" : undefined,
           tabBarButtonTestID: "mobile-tab-library",
           tabBarIcon: ({ color, size }) => (

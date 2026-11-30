@@ -15,6 +15,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
+from app.realtime_asr_config import RealtimeAsrConfig, parse_realtime_asr
 
 
 def _default_user_home() -> Path:
@@ -71,6 +72,10 @@ class Settings(BaseSettings):
     USAGE_GLOBAL_MAX_ACTIVE_ATTEMPTS: int = Field(default=8, ge=1, le=1000)
     USAGE_USER_MAX_ACTIVE_VOICE_SESSIONS: int = Field(default=1, ge=1, le=10)
     USAGE_USER_MAX_QUEUED_JOBS: int = Field(default=1, ge=1, le=100)
+
+    # Deployment-owned client capabilities, not per-user preferences.
+    PODCAST_AUDIO_RELAY_ALLOWED: bool = True
+    BETA_OPT_IN_AVAILABLE: bool = True
 
     # Observability. Self-host production selects JSON; local development keeps
     # a readable console adapter unless explicitly overridden.
@@ -390,6 +395,11 @@ class Settings(BaseSettings):
         "change-me-to-a-secure-random-key"
     ]
 
+    # Realtime ASR profiles opt in per feature; unselected routes remain legacy.
+    REALTIME_ASR: Annotated[RealtimeAsrConfig, NoDecode] = Field(
+        default_factory=RealtimeAsrConfig, repr=False
+    )
+
     # AI service client settings (for this app calling remote workers)
     REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
     REALTIME_CAPTION_API_KEY: str = ""
@@ -399,7 +409,10 @@ class Settings(BaseSettings):
     REALTIME_CAPTION_VOXTRAL_MODEL: str = "mistralai/Voxtral-Mini-4B-Realtime-2602"
     REALTIME_CAPTION_MAX_SECONDS: int = 60
     REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS: int = 4 * 60 * 60
-    # Transcript alignment uses Fun-ASR only, independently of Live CC's default.
+    # Podcast Clip is a complete, recorded window, not a realtime caption session.
+    PODCAST_CLIP_ASR_ENDPOINT: str = ""
+    PODCAST_CLIP_ASR_API_KEY: SecretStr = SecretStr("")
+    # Separate timestamped alignment, not the Clip transcription path.
     PODCAST_ALIGNMENT_ENABLED: bool = True
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
     FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
@@ -415,6 +428,7 @@ class Settings(BaseSettings):
     TRANSCRIPTION_REMOTE_PROVIDER: str = ""
     TRANSCRIPTION_REMOTE_API_KEY: str = ""
     TRANSCRIPTION_REMOTE_MODEL: str = ""
+    TRANSCRIPTION_ALIYUN_BASE_URL: str = ""
     TRANSCRIPTION_STAGING_DIR: str = ""
     TRANSCRIPTION_STAGING_PUBLIC_BASE_URL: str = ""
     TRANSCRIPTION_STAGING_TTL_SECONDS: int = 6 * 60 * 60
@@ -431,6 +445,30 @@ class Settings(BaseSettings):
         ge=1,
         le=7 * 24 * 60,
     )
+
+    @field_validator("TRANSCRIPTION_ALIYUN_BASE_URL")
+    @classmethod
+    def normalize_aliyun_transcription_base_url(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return "https://dashscope.aliyuncs.com/api/v1"
+        url = urlsplit(value.rstrip("/"))
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username is not None
+            or url.path != "/api/v1"
+            or any(char.isspace() or char in "?#\\" for char in value)
+        ):
+            raise ValueError(
+                "Use the native HTTPS DashScope /api/v1 base URL without credentials, query or fragment"
+            )
+        # Reading .port rejects invalid port syntax and values.
+        port = url.port
+        authority = url.netloc.lower()
+        if port == 443:
+            authority = authority.rsplit(":", 1)[0]
+        return f"https://{authority}{url.path}"
 
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod
@@ -579,7 +617,8 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15  # Short-lived access token
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7  # Longer-lived refresh token
-    ALLOW_REGISTRATION: bool = True  # Set to False to disable public registration
+    ALLOW_REGISTRATION: bool = True  # Legacy public signup switch
+    AUTH_INVITE_SIGNUP_ENABLED: bool = False  # Requires an invite; takes precedence
     AUTH_TURNSTILE_REQUIRED: bool = False
     TURNSTILE_SITE_KEY: str = ""
     TURNSTILE_SECRET_KEY: SecretStr = SecretStr("")
@@ -591,6 +630,18 @@ class Settings(BaseSettings):
     AUTH_EMAIL_IP_SENDS_PER_HOUR: int = Field(default=30, ge=1, le=10000)
     AUTH_EMAIL_GLOBAL_SENDS_PER_HOUR: int = Field(default=1000, ge=1, le=1000000)
     USE_HTTPS: bool = False  # Set to True if running over HTTPS
+    # Provider sign-in is opt-in. Credentials and the encryption key are server-only.
+    AUTH_SOCIAL_PUBLIC_ORIGIN: str = ""
+    AUTH_SOCIAL_MOBILE_SCHEME: str = "lumoralingo"
+    AUTH_SOCIAL_ALLOW_REGISTRATION: bool = False
+    AUTH_SOCIAL_TOKEN_KEY: SecretStr = SecretStr("")
+    AUTH_SOCIAL_GOOGLE_CLIENT_ID: str = ""
+    AUTH_SOCIAL_GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
+    AUTH_SOCIAL_APPLE_IOS_CLIENT_ID: str = ""
+    AUTH_SOCIAL_APPLE_SERVICES_ID: str = ""
+    AUTH_SOCIAL_APPLE_TEAM_ID: str = ""
+    AUTH_SOCIAL_APPLE_KEY_ID: str = ""
+    AUTH_SOCIAL_APPLE_PRIVATE_KEY_B64: SecretStr = SecretStr("")
     # Public extension client IDs -> exact browser-generated callback URLs.
     # Empty keeps extension authorization unavailable; never auto-register clients.
     AUTH_EXTENSION_CLIENTS: Annotated[dict[str, list[str]], NoDecode] = Field(
@@ -787,6 +838,46 @@ class Settings(BaseSettings):
         extra="ignore",
         hide_input_in_errors=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls,
+        init_settings,
+        env_settings,
+        dotenv_settings,
+        file_secret_settings,
+    ):
+        def realtime_asr_source():
+            # Use the Settings sources' already-loaded snapshots, including an
+            # explicit _env_file, without populating the process environment.
+            name = "REALTIME_ASR"
+            field = settings_cls.model_fields[name]
+            raw = init_settings.init_kwargs.get(name)
+            if name not in init_settings.init_kwargs:
+                raw = env_settings.get_field_value(field, name)[0]
+                if raw is None:
+                    raw = dotenv_settings.get_field_value(field, name)[0]
+            if raw is None:
+                return {}
+            config = parse_realtime_asr(raw)
+            keys = {}
+            for name in config.key_names():
+                env_name = name if env_settings.case_sensitive else name.lower()
+                value = env_settings.env_vars.get(env_name)
+                if value is None:
+                    value = dotenv_settings.env_vars.get(env_name)
+                if value is not None:
+                    keys[name] = SecretStr(value)
+            return {"REALTIME_ASR": config.with_keys(keys)}
+
+        return (
+            realtime_asr_source,
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+        )
 
     @property
     def llm_provider(self) -> str:

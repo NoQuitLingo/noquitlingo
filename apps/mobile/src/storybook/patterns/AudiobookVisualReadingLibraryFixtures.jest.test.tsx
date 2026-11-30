@@ -52,15 +52,15 @@ it("clears the filtered-empty fixture locally and restores it with Reset", async
   const user = setupUser();
   render(<FilteredEmptyLight.render />);
 
-  expect(screen.getByText("No matching audio")).toBeVisible();
+  expect(screen.getByText("No matching audiobooks")).toBeVisible();
   await user.press(screen.getByRole("button", { name: "Show all items" }));
-  expect(screen.queryByText("No matching audio")).toBeNull();
-  expect(screen.getByLabelText("Search audio")).toHaveDisplayValue("");
+  expect(screen.queryByText("No matching audiobooks")).toBeNull();
+  expect(screen.getByLabelText("Search audiobooks")).toHaveDisplayValue("");
   expect(openAudiobook()).toBeVisible();
 
   await user.press(resetPreview());
-  expect(screen.getByText("No matching audio")).toBeVisible();
-  expect(screen.getByLabelText("Search audio")).toHaveDisplayValue(
+  expect(screen.getByText("No matching audiobooks")).toBeVisible();
+  expect(screen.getByLabelText("Search audiobooks")).toHaveDisplayValue(
     "Ocean voyage",
   );
 });

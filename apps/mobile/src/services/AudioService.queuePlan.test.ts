@@ -7,6 +7,7 @@ import {
 import { createAudioPlayer } from "expo-audio";
 import { authService, podcastApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import {
@@ -115,6 +116,10 @@ vi.mock("@lumoralingo/shared", () => ({
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  ensurePodcastAudioRelayAllowed: vi.fn(),
+}));
+
 vi.mock("../features/podcast/media3Audio", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../features/podcast/media3Audio")>()),
   ackMedia3PodcastProgressSnapshots: vi.fn(),
@@ -139,6 +144,9 @@ describe("AudioService queue planning", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.mocked(ensurePodcastAudioRelayAllowed)
+      .mockReset()
+      .mockResolvedValue(false);
     vi.mocked(authService.captureRuntimeGuard).mockImplementation(
       () => () => true,
     );
@@ -583,6 +591,7 @@ describe("AudioService queue planning", () => {
       vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
       vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
       useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
       (audioService as any).player = null;
       (audioService as any).isLoaded = false;
 
@@ -953,6 +962,7 @@ describe("AudioService queue planning", () => {
       vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
       vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
       useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
       vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
         current_episode: {
           episode: currentEpisode,

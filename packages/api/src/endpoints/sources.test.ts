@@ -55,9 +55,10 @@ describe("sourcesApi", () => {
     );
   });
 
-  it("routes manual AI collection preview and apply requests", async () => {
+  it("preserves the caller's authorization guard on AI collection requests", async () => {
     apiPostMock.mockResolvedValue({ schema_version: "1.0" });
     const signal = new AbortController().signal;
+    const isCurrent = () => true;
 
     await sourcesApi.previewLibraryCollectionAI(
       {
@@ -65,6 +66,7 @@ describe("sourcesApi", () => {
         instruction: "Group by topic",
       },
       signal,
+      isCurrent,
     );
     await sourcesApi.applyLibraryCollectionAI(
       {
@@ -74,10 +76,12 @@ describe("sourcesApi", () => {
         collections: [],
       },
       signal,
+      isCurrent,
     );
     await sourcesApi.previewPendingLibraryCollectionAI(
       { source_id: "builtin:reading:local" },
       signal,
+      isCurrent,
     );
     await sourcesApi.applyPendingLibraryCollectionAI(
       {
@@ -89,6 +93,7 @@ describe("sourcesApi", () => {
         proposed_collections: [],
       },
       signal,
+      isCurrent,
     );
 
     expect(apiPostMock).toHaveBeenNthCalledWith(
@@ -98,25 +103,25 @@ describe("sourcesApi", () => {
         source_id: "builtin:reading:local",
         instruction: "Group by topic",
       },
-      { signal },
+      { signal, isCurrent },
     );
     expect(apiPostMock).toHaveBeenNthCalledWith(
       2,
       "/api/content/library-collections/ai/apply",
       expect.objectContaining({ inventory_fingerprint: "inventory" }),
-      { signal },
+      { signal, isCurrent },
     );
     expect(apiPostMock).toHaveBeenNthCalledWith(
       3,
       "/api/content/library-collections/ai/pending/preview",
       { source_id: "builtin:reading:local" },
-      { signal },
+      { signal, isCurrent },
     );
     expect(apiPostMock).toHaveBeenNthCalledWith(
       4,
       "/api/content/library-collections/ai/pending/apply",
       expect.objectContaining({ pending_item_ids: ["book-1"] }),
-      { signal },
+      { signal, isCurrent },
     );
   });
 });

@@ -90,7 +90,11 @@ async def test_register_requires_proof_and_rejects_replay_before_account_creatio
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        body = {"email": "signup@example.com", "password": "password123"}
+        body = {
+            "email": "signup@example.com",
+            "password": "password123",
+            "terms_version": "1.0",
+        }
         missing = await client.post("/api/auth/register", json=body)
         assert missing.status_code == 429
         assert not seen

@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -75,6 +76,9 @@ const cacheFixture = vi.hoisted(() => ({
   request: vi.fn(),
 }));
 const featureSettings = vi.hoisted(() => ({ betaFeaturesEnabled: true }));
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: () => true,
+}));
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({ state: { settings: featureSettings } }),
 }));
@@ -348,6 +352,52 @@ describe("NavDashboard behavior", () => {
     expect(navMocks.navigate).toHaveBeenCalledWith("/audiobook");
   });
 
+  it("shows Home podcast authors without treating a generic subtitle as an author", async () => {
+    const summary = emptySourceSummary();
+    navMocks.getSourceSummary.mockResolvedValue({
+      ...summary,
+      collections: {
+        ...summary.collections,
+        podcast: {
+          count: 2,
+          previews: [
+            {
+              id: "podcast:feed:1",
+              source_type: "podcast",
+              item_id: "1",
+              title: "Harbor Stories",
+              subtitle: "Harbor Studio",
+            },
+            {
+              id: "podcast:feed:2",
+              source_type: "podcast",
+              item_id: "2",
+              title: "A Quiet Coast",
+              subtitle: "Podcast channel",
+              cover_url: "https://example.test/cover.jpg",
+            },
+          ],
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    const authored = await screen.findByRole("button", {
+      name: "Harbor Stories",
+    });
+    expect(within(authored).getByText("Harbor Studio")).toBeVisible();
+    expect(authored).toHaveAccessibleDescription("Harbor Studio");
+    const noAuthor = screen.getByRole("button", { name: "A Quiet Coast" });
+    expect(
+      within(noAuthor).queryByText("Podcast channel"),
+    ).not.toBeInTheDocument();
+  });
+
   it("refreshes only Books when an upload batch completes", async () => {
     navMocks.getSourceSummary
       .mockResolvedValueOnce(emptySourceSummary())
@@ -391,7 +441,7 @@ describe("NavDashboard behavior", () => {
     });
 
     expect(
-      await screen.findByText("Pick up where you left off."),
+      await screen.findByRole("heading", { name: "Continue learning" }),
     ).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /^source$/i }),
@@ -419,7 +469,7 @@ describe("NavDashboard behavior", () => {
     await waitFor(() => {
       expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
     });
-    await screen.findByText("Pick up where you left off.");
+    await screen.findByRole("heading", { name: "Continue learning" });
     await act(async () => {
       publishApiMutation(
         cacheFixture.cache.getScope(),
@@ -725,7 +775,7 @@ describe("NavDashboard behavior", () => {
       "0",
     );
     expect(
-      screen.queryByText("Pick up where you left off."),
+      screen.queryByRole("heading", { name: "Continue learning" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Open Books/i }),
@@ -1074,7 +1124,7 @@ describe("NavDashboard behavior", () => {
       });
     });
     expect(
-      await screen.findByText("Pick up where you left off."),
+      await screen.findByRole("heading", { name: "Continue learning" }),
     ).toBeVisible();
     expect(
       screen.queryByRole("status", { name: /loading home dashboard/i }),

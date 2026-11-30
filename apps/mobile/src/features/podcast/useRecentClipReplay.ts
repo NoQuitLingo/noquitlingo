@@ -4,10 +4,15 @@ import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import {
   claimShortAudio,
+  prepareRecentPodcastReplayWav,
   type PreparedRecentPodcastClip,
+  type RecentPodcastReplayAudio,
 } from "@lumoralingo/shared";
 
-export function useRecentClipReplay(clip: PreparedRecentPodcastClip | null) {
+export function useRecentClipReplay(
+  clip: PreparedRecentPodcastClip | null,
+  replayAudio?: RecentPodcastReplayAudio,
+) {
   const player = useRef<AudioPlayer | null>(null);
   const lease = useRef<ReturnType<typeof claimShortAudio> | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -30,7 +35,12 @@ export function useRecentClipReplay(clip: PreparedRecentPodcastClip | null) {
     let sound: AudioPlayer | null = null;
     let removeStatus: (() => void) | undefined;
     try {
-      file.write(clip.wav);
+      file.write(
+        prepareRecentPodcastReplayWav(
+          replayAudio,
+          clip.request.end_seconds - clip.request.start_seconds,
+        ) ?? clip.wav,
+      );
       sound = createAudioPlayer({ uri: file.uri }, { updateInterval: 250 });
       player.current = sound;
       const subscription = sound.addListener(
@@ -60,7 +70,7 @@ export function useRecentClipReplay(clip: PreparedRecentPodcastClip | null) {
       sound?.remove();
       if (file.exists) file.delete();
     };
-  }, [clip, pause]);
+  }, [clip, pause, replayAudio]);
   const toggle = useCallback(async () => {
     const sound = player.current;
     if (!sound) return;

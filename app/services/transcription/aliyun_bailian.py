@@ -17,16 +17,22 @@ from .base import BaseTranscriptionEngine, TranscriptionError
 from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
 
 logger = logging.getLogger(__name__)
+ALIYUN_FILE_TRANSCRIPTION_PATH = "/services/audio/asr/transcription"
 
 
 class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
-    """Aliyun official transcription engine (DashScope Paraformer)."""
+    """Aliyun official transcription engine (DashScope async file API)."""
 
     supports_url_input = True
 
     def __init__(self, api_key: str, model: Optional[str] = None):
         self.api_key = (api_key or "").strip()
         self.model = (model or "fun-asr").strip() or "fun-asr"
+        self._base_url = settings.TRANSCRIPTION_ALIYUN_BASE_URL
+
+    @property
+    def submission_endpoint(self) -> str:
+        return f"{self._base_url}{ALIYUN_FILE_TRANSCRIPTION_PATH}"
 
     @property
     def name(self) -> str:
@@ -59,17 +65,21 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
             )
 
         try:
-            dashscope.api_key = self.api_key
-
             task_response = dashscope.audio.asr.Transcription.async_call(
                 model=self.model,
                 file_urls=[source_url],
+                api_key=self.api_key,
+                base_address=self._base_url,
             )
             task_id = self._extract_task_id(task_response)
             if on_submitted is not None:
                 on_submitted(task_id)
 
-            wait_response = dashscope.audio.asr.Transcription.wait(task=task_id)
+            wait_response = dashscope.audio.asr.Transcription.wait(
+                task=task_id,
+                api_key=self.api_key,
+                base_address=self._base_url,
+            )
             transcription_url = self._extract_transcription_url(wait_response)
 
             payload = self._download_transcription_payload(transcription_url)
@@ -124,7 +134,11 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
                     )
                 )
 
-        duration_ms = float(properties.get("original_duration") or 0.0)
+        duration_ms = float(
+            properties.get("original_duration_in_milliseconds")
+            or properties.get("original_duration")
+            or 0.0
+        )
         duration = max(
             duration_ms / 1000.0,
             max((segment.end_time for segment in segments), default=0.0),

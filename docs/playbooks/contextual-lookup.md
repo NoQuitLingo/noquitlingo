@@ -45,6 +45,10 @@ Reading target enrollment and Review disclosure require a proven canonical sente
 
 Context collection is best-effort for ordinary dictionary lookup. A Current Activity failure must not stop that lookup. A lookup with neither a sentence nor a valid scene window creates no session and therefore no composer; it also supplies no target enrollment or Review disclosure authority.
 
+An explicit pronunciation failure uses a single-line, icon-free notice inside
+Mobile’s Dictionary Modal, never a row under the heading. The speaker button
+remains available for another attempt; automatic failures stay silent.
+
 ## Scene Limits
 
 - Reading: at most 10 sentences; keep the clicked sentence and index.
@@ -55,17 +59,23 @@ Context collection is best-effort for ordinary dictionary lookup. A Current Acti
 
 Text is sanitized and budgeted in the shared session builder. Do not add arbitrary metadata, routes, Recent Activity Items, internal Facts, raw HTML, full text/transcripts, asset URLs, authentication data, or provider objects to the contextual lookup session contract.
 
-## Review Whole-Sentence Help
+## Whole-Sentence Help in Study and Review
 
-`target.kind` defaults to `lexical`, preserving the 200-character word/phrase contract. The explicit `sentence` branch preserves case and the whole canonical sentence up to 1,200 characters, carries source revision/index and Review stage, rejects word-only keyword/origin fields, and skips dictionary evidence lookup. It is not a lexical lookup of a long string.
+`target.kind` defaults to `lexical`, preserving the 200-character word/phrase contract. For follow-ups, the `sentence` branch carries the exact sentence (up to 1,200 characters), source revision and index, and has no keyword or lexical origin. The scene contains at most three snippets of up to 600 characters each; the target sentence provides a snippet even without neighbors.
 
-`useReviewSentenceHelp` shares the follow-up transport and conversation state. Its initial explanation uses `/api/sentence-study/simplify` with `workflow=review` and prompt version 1: vocabulary hints, structure, simpler expression, then full meaning. Stages 1–3 use the learning language; stage 4 uses the explanation locale. Existing Reading/Sentence Study workflows keep their original stage semantics and cache identities.
+Review's `?` and Sentence Study's **Don’t get it** use Word Inspector (Web) or Dictionary Modal (Mobile) in sentence mode. No lexical query, pronunciation, dictionary source, usage/history tab, or vocabulary action is mounted. The regular contextual explanation opens automatically. **Simplify** and **Deep dive** switch the explanation in place; only questions from the composer create conversation turns.
+
+`useSentenceHelp` uses the existing whole-sentence transport and cache (`/api/sentence-study/simplify`, `workflow=review`). The three prompt IDs are not learner stages: contextual regular (1) and Simplify (3) use the learning language; Deep dive (4) uses the configured Explanation Language. The follow-up scene remains `sentence_study` in Study and `review` in Review. The separate Reading Sentence Inspector retains its own workflow.
+
+In Sentence Study, **Don’t get it** enrolls the canonical sentence with `sentence_unclear`. Enrollment admits the help request; reopening the popup or switching modes cannot duplicate a successful write for the current item. Closing, changing modes, and failed requests do not move the cursor. Only **Got it** records the answer and advances the bookmark. It retains the initial confusion and requested modes without emitting a legacy stage response or a Review attempt disclosure.
+
+### Review disclosure
 
 Review assistance belongs to the contextual word/phrase/sentence target admitted by `useReadingTargetReview`, not a legacy Forgot action or aggregate Article signal. Validate account/admission, target/cycle/attempt, source/revision and the selected canonical sentence before requesting help. A rejected selection gate retains the composer draft and makes no AI request; the composer clears only after submission is accepted for that same session.
 
 Before releasing the first non-whitespace cached or streamed response, durably admit its `target.help` evidence through the existing local-learning owner. Record once per logical response with a stable event UUID, never per chunk. Failed evidence admission reveals no content and blocks completion until resolved; an empty/failed request before content is available is not a reveal. Cancellation after admission retains the assistance. Native dictionary bodies also load hidden and stay non-interactive/inaccessible until the same disclosure gate succeeds.
 
-Help severity is relative to the target: a sentence vocabulary hint is limited assistance, while the tested word's definition reveals its meaning. `reading-target-help-v1` maps no admitted help to Good, `hint`/`follow_up` to Hard, and `full_meaning`/`still_unclear` to Again; it never assigns automatic Easy. Full sentence paraphrases/meaning are full-answer help, not merely another neutral stage. Only Continue completes the current target using its durable evidence watermark; the server owns the final result and next date. See [Content Review Queues](content-review-queues.md#reading-target-lifecycle).
+Help severity is relative to the target: a sentence vocabulary hint is limited assistance, while the tested word's definition reveals its meaning. `reading-target-help-v1` maps no admitted help to Good, `hint`/`follow_up` to Hard, and `full_meaning`/`still_unclear` to Again; it never assigns automatic Easy. All three whole-sentence explanations are full-answer help when they apply to the active target. Only Continue completes the current target using its durable evidence watermark; the server owns the final result and next date. See [Content Review Queues](content-review-queues.md#reading-target-lifecycle).
 
 Selecting a sentence, opening an empty panel, scrolling or navigating has no grading effect. Help unrelated to the active target is neutral only for a valid current-reader selection; stale, missing or cross-source context must fail admission rather than bypass evidence. Overlapping targets do not automatically share a grade. Closing, changing target/task/cycle/account or source/revision, or backgrounding cancels and retires streams. Ordinary Reading and Sentence Study keep their existing purposes and do not become review attempts.
 
@@ -83,7 +93,7 @@ The shared hook enforces:
 - assistant output is capped defensively at 12,000 characters;
 - non-retryable runtime errors disable AI follow-up for that session without disabling dictionary, Known, or Review actions.
 
-The initial contextual explanation remains separate and visible. Follow-ups never replace it. The Simpler and Deep Dive controls submit preset questions.
+The initial contextual explanation remains separate and visible. Follow-ups never replace it. The Simplify and Deep dive controls replace the initial explanation without creating a follow-up turn.
 
 The compact composer starts at one text line while retaining multiline input and uses the explicit placeholder `Ask about this word or phrase…`. Input and placeholder text use a readable 16px size and stay vertically centered at the initial one-line height. It does not show a persistent remaining-question counter. When a response completes and the session transitions to `limit_reached`, Web shows one warning toast and Mobile shows one native alert; remounting an already-limited session must not repeat the reminder. Mobile announces normal completion non-visually through `AccessibilityInfo` instead of rendering a footer status. Mobile assistant bubbles keep an explicit readable width so nested `SimpleMarkdown` flex rows cannot collapse into one-character lines.
 
@@ -94,7 +104,7 @@ The product composer exposes a microphone immediately before the rightmost Send 
 - Mobile's `useLookupDictation` platform entry selects `useNativeDictation` on iOS and `useRealtimeDictation` elsewhere. The backend Mobile adapter uses `expo-audio` capture and the shared dictation view model. Web capture uses `AudioWorklet`.
 - Android/Web send PCM16 little-endian, 16 kHz, mono frames over the authenticated, provider-neutral `/api/voice/captions/ws` WebSocket in `dictation` mode. The session-start message uses `language: "auto"`; actual language support depends on the configured backend provider/model. Provider/model/key/URL never enter product requests or client settings. Do not add `expo-av`, MediaRecorder/Base64 uploads, or vendor protocols to this composer.
 - Tap starts dictation; tap Stop ends input. Provider endpointing may also end a turn.
-- Mobile voice progress stays in the microphone/Stop control, with no voice status or error text beneath the input. Action failures use a dismissible notice hosted inside the dictionary's native Modal layer.
+- Mobile voice progress stays in the microphone/Stop control, with no voice status or error text beneath the input. Dictation failures in the shared composer (including Clip) use a dismissible, icon-free notice in the current overlay.
 - `transcript.partial` is the complete current hypothesis for one `segment_id`; only a higher `revision` replaces that segment and `transcript.final` freezes it. Do not blindly append partial results.
 - Text already typed before recording is preserved as the draft prefix. The resulting draft is capped by the existing 1,000-character limit.
 - Recording locks direct editing and Send. Completion only returns editable text to the composer; it never submits a follow-up automatically.
@@ -146,6 +156,8 @@ Every non-cancelled HTTP 200 stream has exactly one `done`, including an error s
 Web uses `authFetch`, `AbortController`, and a cross-network-chunk SSE parser. Mobile uses authenticated `react-native-sse` and the shared mobile chunk buffer. Both adapters return cleanup synchronously so a close can cancel even before asynchronous authentication finishes. EOF/close before done is `protocol_error`; Mobile 404 is `feature_unavailable`.
 
 Do not move streaming requests into React Query, an offline queue, or persistent storage.
+
+For account lookups, the browser extension opts into staged output from the existing phrase-consent-gated `/api/sentence-study/explain-word` and `/api/dictionary/explain-selection` endpoints by sending `Accept: text/event-stream; profile=lumora-context-stages-v1`. Both stream the usual chunk/done events from one generation with `## EN`, `## SE`, and `## LOCAL` sections. The staged contextual style has its own cache identity; selection-only requests still send no surrounding context and have no retention. Plain SSE clients keep the previous output, and selection-only JSON clients keep the original schema.
 
 ## Backend and Dictionary Evidence
 

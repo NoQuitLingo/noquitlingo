@@ -305,6 +305,19 @@ export type LumoraMedia3PodcastActivity = {
   timezone: string;
 };
 
+export type LumoraMedia3RecentReplayWindow = {
+  startSeconds: number;
+  endSeconds: number;
+  sourceGeneration: number;
+  tapGeneration: number;
+};
+
+export type LumoraMedia3RecentReplayAudio = {
+  pcm16Base64: string;
+  sampleRate: number;
+  channelCount: number;
+};
+
 export type LumoraMedia3AudioNativeModuleContract = {
   getPendingPodcastActivity: (
     scope: string,
@@ -335,6 +348,12 @@ export type LumoraMedia3AudioNativeModuleContract = {
     lastSeq: number,
   ) => Promise<LumoraMedia3PlaybackLedgerEvent[]>;
   getStats: () => LumoraMedia3AudioStats;
+  snapshotRecentReplayAudio: (
+    options: LumoraMedia3RecentReplayWindow & {
+      cacheOwnerScope: string | null;
+      cacheOwnerGeneration: number;
+    },
+  ) => Promise<LumoraMedia3RecentReplayAudio | null>;
   getActualPlayingSnapshot: () => LumoraMedia3ActualPlayingSnapshot | null;
   exportPodcastClip: (
     options: LumoraPodcastClipExportOptions,

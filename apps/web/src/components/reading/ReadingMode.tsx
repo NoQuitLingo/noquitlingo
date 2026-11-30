@@ -127,6 +127,7 @@ import {
 import type { EpubTocItem } from "@lumoralingo/shared";
 import { selectLatestReadingLookupHistory } from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
@@ -145,14 +146,14 @@ import {
   canonicalizeLexicalText,
   normalizeContextualLookupSentence,
   resolveReadingReviewTarget,
-  type ReviewSentenceHelpTarget,
+  type SentenceHelpTarget,
 } from "@lumoralingo/shared";
 import {
   ReviewChapterWorkspace,
   ReviewChapterAgenda,
   useReviewChapterWorkspace,
 } from "../../views/reviewWorkspace/ReviewChapterWorkspace";
-import { ReviewSentenceHelpPanel } from "../../views/reviewWorkspace/ReviewSentenceHelpPanel";
+import { SentenceHelpPanel } from "./SentenceHelpPanel";
 
 // Minimal API shape consumed by ReadingTracker/content progress adapters.
 const api = {
@@ -459,7 +460,7 @@ const ScopedReadingMode = () => {
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
   const [selectedHelpSentence, setSelectedHelpSentence] =
-    useState<ReviewSentenceHelpTarget | null>(null);
+    useState<SentenceHelpTarget | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const currentChapterEntry = chapter?.session.data.current;
   const reviewTaskKey = currentChapterEntry
@@ -587,7 +588,6 @@ const ScopedReadingMode = () => {
     },
   });
   const highlightState = useHighlightState();
-  // The reader and inspector must agree after retained mastery is reloaded.
   const readerKnownWords = useMemo(
     () =>
       new Set([
@@ -731,7 +731,6 @@ const ScopedReadingMode = () => {
     imagePrompt,
     generateImage,
     recordLookupInteraction,
-    addToReview,
     prefetchContextExplanation,
   } = useWordExplainer({
     logLookups: !isContentReviewMode,
@@ -1070,9 +1069,12 @@ const ScopedReadingMode = () => {
     [selectedArticle, selectedSentenceInfo?.sentence_index],
   );
 
-  // Collocation loader for phrase highlighting
+  const phrasePermission = useAiFeaturePermission("phrase");
   const { getCollocations, loadCollocations, prefetchCollocations } =
-    useCollocationLoader({ prefetchAhead: 5 });
+    useCollocationLoader({
+      prefetchAhead: 5,
+      generationPermission: phrasePermission,
+    });
 
   // Dialog & Toast
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
@@ -2650,20 +2652,23 @@ const ScopedReadingMode = () => {
       masteryOwner.current += 1;
     };
   }, [selectedArticle?.id]);
-  const handleMarkAsKnown = useCallback(
-    async (word: string, forceKnown = false) => {
-      const runtimeCurrent = authService.captureRuntimeGuard();
+  const updateLookupMastery = useCallback(
+    async (
+      word: string,
+      mastered: boolean,
+      source: "lookup" | "quick-mark" = "lookup",
+    ) => {
+      const runtimeCurrent = authService.captureLocalAdmissionGuard();
       const owner = masteryOwner.current;
       const isCurrent = () =>
         runtimeCurrent() && owner === masteryOwner.current;
       const lowerWord = normalizeLookupText(word);
-      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return;
+      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return false;
       masteryInFlight.current.add(lowerWord);
-      const isCurrentlyKnown = !forceKnown && readerKnownWords.has(lowerWord);
-      closeInspector();
+      if (source === "quick-mark") closeInspector();
       try {
-        await setLexicalMastery({ text: word, mastered: !isCurrentlyKnown });
-        if (!isCurrent()) return;
+        await setLexicalMastery({ text: word, mastered });
+        if (!isCurrent()) return false;
 
         if (selectedArticle) {
           setSelectedArticle((prev) => {
@@ -2673,7 +2678,7 @@ const ScopedReadingMode = () => {
             const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
             const newKnownWords = new Set(prev.knownWords || []);
 
-            if (isCurrentlyKnown) {
+            if (!mastered) {
               newKnownWords.delete(lowerWord);
               if (lowerWord.includes(" ")) {
                 newStudyPhraseSet.add(lowerWord);
@@ -2697,7 +2702,7 @@ const ScopedReadingMode = () => {
           });
         }
 
-        if (!isCurrentlyKnown && !isContentReviewMode) {
+        if (mastered && !isContentReviewMode) {
           setLookupItems((items) =>
             items.filter(
               (item) => normalizeLookupText(item.text) !== lowerWord,
@@ -2705,21 +2710,18 @@ const ScopedReadingMode = () => {
           );
         }
 
-        recordLookupInteraction({
-          type: "vocabulary_mastery_changed",
-          mastered: !isCurrentlyKnown,
-        });
-        addToast(
-          t(
-            isCurrentlyKnown
-              ? "reading:feedback.markedLearning"
-              : "reading:feedback.markedKnown",
-            { word },
-          ),
-          "success",
+        recordLookupInteraction(
+          mastered
+            ? { type: "vocabulary_mastery_changed", mastered: true }
+            : { type: "vocabulary_review_enrolled" },
         );
+        if (mastered) {
+          addToast(t("reading:feedback.markedKnown", { word }), "success");
+        }
+        return true;
       } catch (e) {
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
+        if (!mastered) throw e;
         const feedback = resolveWebActionFailure(
           e,
           {
@@ -2732,12 +2734,19 @@ const ScopedReadingMode = () => {
           },
           { operation: "reading.vocabulary_mastery.update" },
         );
-        addToast(formatMessage(feedback.messageDescriptor), "error", 0, {
-          label: t("common:actions.retry"),
-          onClick: () => {
-            if (isCurrent()) void handleMarkAsKnown(word, forceKnown);
-          },
-        });
+        const message = formatMessage(feedback.messageDescriptor);
+        if (source === "quick-mark") {
+          addToast(message, "error", 0, {
+            label: t("common:actions.retry"),
+            onClick: () => {
+              if (isCurrent())
+                void updateLookupMastery(word, true, "quick-mark");
+            },
+          });
+        } else {
+          addToast(message, "error");
+        }
+        return false;
       } finally {
         masteryInFlight.current.delete(lowerWord);
       }
@@ -2747,7 +2756,6 @@ const ScopedReadingMode = () => {
       closeInspector,
       formatMessage,
       isContentReviewMode,
-      readerKnownWords,
       recordLookupInteraction,
       selectedArticle,
       t,
@@ -3424,7 +3432,7 @@ const ScopedReadingMode = () => {
             onMarkKnown={
               isContentReviewMode
                 ? undefined
-                : (word) => void handleMarkAsKnown(word, true)
+                : (word) => void updateLookupMastery(word, true, "quick-mark")
             }
             onQuickHighlight={handleReaderQuickHighlight}
             setMarkerModeEnabled={
@@ -3518,8 +3526,8 @@ const ScopedReadingMode = () => {
         autoPronounce={settings.autoPronounce && automaticLookupAudioAllowed}
         onPronunciationStarted={recordPronunciationStarted}
         onLookupInteraction={recordLookupInteraction}
-        onMarkAsKnown={handleMarkAsKnown}
-        onAddToReview={addToReview}
+        onMarkAsKnown={(word) => updateLookupMastery(word, true)}
+        onAddToReview={(word) => updateLookupMastery(word, false)}
         onLookupTerm={handleRelatedTermLookup}
         onUserActivity={() => {
           if (isContentReviewMode) {
@@ -3538,10 +3546,6 @@ const ScopedReadingMode = () => {
         isGeneratingImage={isGeneratingImage}
         canGenerateImage={!!imagePrompt}
         onGenerateImage={generateImage}
-        isWordKnown={Boolean(
-          selectedWord &&
-          readerKnownWords.has(normalizeLookupText(selectedWord)),
-        )}
         lookupSourceMeta={{
           sourceType: selectedArticle?.source_type || "epub",
           sourceId: selectedArticle?.id || null,
@@ -3555,7 +3559,7 @@ const ScopedReadingMode = () => {
       />
 
       {chapter && helpOpen && sentenceHelpTarget ? (
-        <ReviewSentenceHelpPanel
+        <SentenceHelpPanel
           key={sentenceHelpTarget.key}
           target={sentenceHelpTarget}
           beforeReveal={beforeSentenceReveal}

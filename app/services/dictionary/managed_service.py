@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.config import settings
+from app.core.outbound_tls import verified_env_tls_context
 
 
 class ManagedDictionaryServiceController:
@@ -70,7 +71,9 @@ class ManagedDictionaryServiceController:
 
     async def _probe_ready(self) -> bool:
         try:
-            async with httpx.AsyncClient(timeout=1.0) as client:
+            async with httpx.AsyncClient(
+                timeout=1.0, verify=verified_env_tls_context(), trust_env=True
+            ) as client:
                 response = await client.get(f"{self.base_url}/readyz")
             return response.status_code == 200
         except Exception:

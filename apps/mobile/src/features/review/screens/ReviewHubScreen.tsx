@@ -1,5 +1,8 @@
+/** @jsxImportSource react */
+// List cells are styled explicitly; don't wrap each native child in CSS interop.
 import {
   memo,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -23,16 +26,14 @@ import {
   GestureDetector,
   type PanGesture,
 } from "react-native-gesture-handler";
-import Animated, {
+import {
   measure,
-  ReduceMotion,
-  useAnimatedStyle,
   useSharedValue,
-  withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import {
   authService,
+  type ReviewWorkspaceBook,
   type ReviewWorkspaceEntry,
   type ReviewWorkspaceScope,
   type ReviewWorkspaceSource,
@@ -51,10 +52,7 @@ import {
   type ReviewBrowseLocation,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  message as describeMessage,
-  type MessageDescriptor,
-} from "@lumoralingo/i18n";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   BookOpen,
   Headphones,
@@ -63,9 +61,14 @@ import {
   List,
   ChevronDown,
   ChevronRight,
+  X,
 } from "lucide-react-native";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
-import { ReviewPodcastUploadStatus } from "../ReviewPodcastUploadStatus";
+import {
+  ReviewPodcastUploadStatus,
+  usePodcastClipUploadStatus,
+  type PodcastClipUploadStatus,
+} from "../ReviewPodcastUploadStatus";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { mobileRoutes } from "../../../navigation/routes";
@@ -76,9 +79,12 @@ import {
   MobileTopTabPager,
   type MobileTopTabLayout,
 } from "../../../components/ui/MobileTopTabPager";
+import { ReadFailureRow } from "../../../components/ui/ReadFailureRow";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
 import { ReviewSourceIndex, useReviewIndexRail } from "../ReviewSourceIndex";
+import { ReviewRailViewport } from "../ReviewRailViewport";
+import { ReviewRailCoverHandoff } from "../reviewRailCoverHandoff";
 import {
   reviewSourceRowId,
   reviewBrowseRows,
@@ -89,6 +95,11 @@ import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { rgbaToken } from "../../../styles/tokens";
 
 const SOURCE_PAGE_SIZE = 6;
+const BROWSE_BATCH_SIZE = 6;
+const SCRUB_HEAD_ROWS = 2; // First source and its first chapter (or the next source).
+const MIN_BROWSE_ROW_HEIGHT = 52;
+const EMPTY_UNITS: ReviewWorkspaceUnit[] = [];
+const noAction = () => {}; // Read-only native rail panes have no action owner.
 type ReviewCategory = ReviewBrowseLocation["category"];
 type ReviewPageEntry = {
   revision: number;
@@ -102,44 +113,27 @@ export function ReviewHubLoadingState() {
     <ActivityIndicator style={{ margin: 32 }} color={colors.text.primary} />
   );
 }
-export function ReviewHubFeedbackNotice({
-  message,
-  onRetry,
-}: {
-  message: MessageDescriptor;
-  tone: "error" | "warning";
-  onRetry: () => void;
-}) {
-  const { t, formatMessage } = useI18n();
-  const { colors } = useMobileTheme();
-  return (
-    <View style={{ padding: 16 }}>
-      <Text accessibilityRole="alert" style={{ color: colors.text.secondary }}>
-        {formatMessage(message)}
-      </Text>
-      <Pressable onPress={onRetry} style={{ paddingVertical: 12 }}>
-        <Text style={{ color: colors.action.primaryBg }}>
-          {t("common:actions.retry")}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
 const SourceHeader = memo(function SourceHeader({
   unit,
   source,
   entryCount,
   expanded,
   active,
+  disabled,
+  coverHandoff,
+  previewInitial,
   onExpand,
 }: {
   unit: ReviewWorkspaceUnit;
+  coverHandoff: ReviewRailCoverHandoff;
+  previewInitial?: string;
   source?: Partial<
     Pick<ReviewWorkspaceSource, "material_status" | "cover_url">
   >;
   entryCount: number;
   expanded: boolean;
   active: boolean;
+  disabled: boolean;
   onExpand: (id: string) => void;
 }) {
   const { t, formatter } = useI18n();
@@ -151,8 +145,16 @@ const SourceHeader = memo(function SourceHeader({
   const title = unresolved
     ? t("learning:reviewWorkspace.unresolvedTitle")
     : unit.source_title;
-  const coverUrl = source?.cover_url ?? unit.cover_url;
+  const coverUri = resolveSourceCoverUrl(source?.cover_url ?? unit.cover_url);
+  const cover = useMemo(
+    () => coverHandoff.header(unit.source_id, coverUri, previewInitial),
+    [coverHandoff, unit.source_id, coverUri, previewInitial],
+  );
+  useLayoutEffect(cover.mount, [cover]);
   const isPodcast = unit.source_type === "podcast";
+  const savedCount = t("podcast:review.activity.savedCount", {
+    number: formatter.formatNumber(entryCount),
+  });
   const coverHeight = isPodcast ? 56 : 80;
   const CoverIcon = isPodcast ? Headphones : BookOpen;
   return (
@@ -160,9 +162,13 @@ const SourceHeader = memo(function SourceHeader({
       accessible
       accessibilityRole="button"
       accessibilityLabel={title}
-      accessibilityState={{ expanded }}
+      accessibilityState={{ expanded, disabled }}
+      disabled={disabled}
+      onLayout={cover.onLayout}
       accessibilityValue={{
-        text: t("learning:reviewWorkspace.entries", { count: entryCount }),
+        text: isPodcast
+          ? savedCount
+          : t("learning:reviewWorkspace.entries", { count: entryCount }),
       }}
       onPress={() => onExpand(reviewSourceRowId(unit.source_id))}
       style={{
@@ -190,9 +196,12 @@ const SourceHeader = memo(function SourceHeader({
           overflow: "hidden",
         }}
       >
-        {coverUrl ? (
+        {coverUri ? (
           <CachedCoverImage
-            source={{ uri: resolveSourceCoverUrl(coverUrl) }}
+            source={{ uri: coverUri }}
+            onDisplayReset={cover.onDisplayReset}
+            onDisplay={cover.onDisplay}
+            onUnavailable={cover.onUnavailable}
             cacheOnly={!active}
             contentFit="cover"
             style={{
@@ -206,52 +215,60 @@ const SourceHeader = memo(function SourceHeader({
         ) : (
           <CoverIcon size={22} color={colors.text.muted} />
         )}
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            bottom: 2,
-            end: 2,
-            minWidth: 18,
-            minHeight: 18,
-            maxWidth: 52,
-            paddingHorizontal: 4,
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: 5,
-            backgroundColor: colors.action.primaryBg,
-          }}
-        >
-          <Text
-            numberOfLines={1}
+        {!isPodcast && (
+          <View
+            pointerEvents="none"
             style={{
-              color: colors.action.primaryFg,
-              fontSize: 11,
-              lineHeight: 14,
-              fontWeight: "600",
-              fontVariant: ["tabular-nums"],
+              position: "absolute",
+              bottom: 2,
+              end: 2,
+              minWidth: 18,
+              minHeight: 18,
+              maxWidth: 52,
+              paddingHorizontal: 4,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 5,
+              backgroundColor: colors.action.primaryBg,
             }}
           >
-            {formatter.formatNumber(entryCount, {
-              notation: "compact",
-              maximumFractionDigits: 1,
-            })}
-          </Text>
-        </View>
+            <Text
+              numberOfLines={1}
+              style={{
+                color: colors.action.primaryFg,
+                fontSize: 11,
+                lineHeight: 14,
+                fontWeight: "600",
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              {formatter.formatNumber(entryCount, {
+                notation: "compact",
+                maximumFractionDigits: 1,
+              })}
+            </Text>
+          </View>
+        )}
       </View>
-      <Text
-        numberOfLines={4}
-        ellipsizeMode="tail"
-        style={{
-          flex: 1,
-          color: colors.text.primary,
-          fontSize: 14,
-          lineHeight: 20,
-          fontWeight: "600",
-        }}
-      >
-        {title}
-      </Text>
+      <View style={{ flex: 1 }}>
+        <Text
+          numberOfLines={4}
+          ellipsizeMode="tail"
+          style={{
+            color: colors.text.primary,
+            fontSize: 14,
+            lineHeight: 20,
+            fontWeight: "600",
+          }}
+        >
+          {title}
+        </Text>
+        {isPodcast && (
+          <Text style={{ color: colors.text.secondary, fontSize: 12 }}>
+            {savedCount}
+          </Text>
+        )}
+      </View>
       {expanded ? (
         <ChevronDown size={18} color={colors.text.secondary} />
       ) : (
@@ -268,6 +285,7 @@ const UnitRow = memo(function UnitRow({
   expanded,
   lastInSource,
   active,
+  disabled,
   onExpand,
   onOpen,
 }: {
@@ -277,6 +295,7 @@ const UnitRow = memo(function UnitRow({
   expanded: boolean;
   lastInSource: boolean;
   active: boolean;
+  disabled: boolean;
   onExpand: (id: string) => void;
   onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
 }) {
@@ -286,6 +305,11 @@ const UnitRow = memo(function UnitRow({
   const title = unresolved
     ? t("learning:reviewWorkspace.unresolvedTitle")
     : unit.title;
+  const count = formatter.formatNumber(unit.entry_count);
+  const savedCount =
+    unit.source_type === "podcast"
+      ? t("podcast:review.activity.savedCount", { number: count })
+      : undefined;
   return (
     <View
       style={{
@@ -308,9 +332,13 @@ const UnitRow = memo(function UnitRow({
           <Pressable
             onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
             accessibilityRole="button"
-            accessibilityState={unresolved ? { expanded } : undefined}
+            accessibilityState={{
+              disabled,
+              ...(unresolved ? { expanded } : {}),
+            }}
+            disabled={disabled}
             style={{
-              minHeight: 52,
+              minHeight: MIN_BROWSE_ROW_HEIGHT,
               justifyContent: "center",
               paddingVertical: 14,
             }}
@@ -347,11 +375,14 @@ const UnitRow = memo(function UnitRow({
               ? `${t("podcast:review.title")} · ${title}`
               : t("learning:reviewWorkspace.agendaForChapter", { title })
           }
-          accessibilityState={{ expanded }}
+          accessibilityState={{ expanded, disabled }}
+          disabled={disabled}
           accessibilityValue={{
-            text: t("learning:reviewWorkspace.entries", {
-              count: unit.entry_count,
-            }),
+            text:
+              savedCount ??
+              t("learning:reviewWorkspace.entries", {
+                count: unit.entry_count,
+              }),
           }}
           onPress={() => onExpand(unit.id)}
           style={{
@@ -371,7 +402,7 @@ const UnitRow = memo(function UnitRow({
               fontVariant: ["tabular-nums"],
             }}
           >
-            {formatter.formatNumber(unit.entry_count)}
+            {savedCount ?? count}
           </Text>
           {expanded ? (
             <ChevronDown size={16} color={colors.text.secondary} />
@@ -382,6 +413,7 @@ const UnitRow = memo(function UnitRow({
       </View>
       {density === "context" && !expanded && unit.preview ? (
         <Pressable
+          disabled={disabled}
           onPress={() => (unresolved ? onExpand(unit.id) : onOpen(unit))}
           style={{ paddingHorizontal: 12, paddingBottom: 12 }}
         >
@@ -403,6 +435,7 @@ const UnitRow = memo(function UnitRow({
           scope={scope}
           density={density}
           active={active}
+          disabled={disabled}
           onOpen={onOpen}
         />
       ) : null}
@@ -415,12 +448,14 @@ function UnitEntries({
   scope,
   density,
   active,
+  disabled,
   onOpen,
 }: {
   unit: ReviewWorkspaceUnit;
   scope: ReviewWorkspaceScope;
   density: string;
   active: boolean;
+  disabled: boolean;
   onOpen: (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => void;
 }) {
   const { t } = useI18n();
@@ -447,7 +482,10 @@ function UnitEntries({
         return (
           <Row
             key={entry.id}
-            onPress={evidenceOnly ? undefined : () => onOpen(unit, entry)}
+            accessibilityState={evidenceOnly ? undefined : { disabled }}
+            onPress={
+              evidenceOnly || disabled ? undefined : () => onOpen(unit, entry)
+            }
             style={{
               paddingVertical: 12,
               borderBottomWidth: 0.5,
@@ -481,7 +519,11 @@ function UnitEntries({
         );
       })}
       {entries.data.hasMore ? (
-        <Pressable onPress={entries.actions.loadMore} style={{ padding: 12 }}>
+        <Pressable
+          disabled={disabled}
+          onPress={entries.actions.loadMore}
+          style={{ padding: 12 }}
+        >
           <Text style={{ color: colors.text.muted }}>
             {t("learning:reviewWorkspace.loadMore")}
           </Text>
@@ -523,6 +565,9 @@ function ScopedReviewHubScreen() {
   const routeKey = JSON.stringify([location, restore]);
   const lastRoute = useRef(routeKey);
   const [activeTab, setActiveTab] = useState(location.category);
+  const uploadStatus = usePodcastClipUploadStatus(
+    focused && activeTab === "podcast",
+  );
   const selectedTab = useRef(location.category);
   const visitedTabs = useRef(new Set([location.category]));
   const [density, setDensity] = useState(location.density);
@@ -646,6 +691,7 @@ function ScopedReviewHubScreen() {
           density={density}
           setDensity={setDensity}
           focused={pageFocused}
+          uploadStatus={category === "podcast" ? uploadStatus : null}
           searching={pageFocused && searching}
           setSearching={setSearching}
           dismissSearch={dismissSearch}
@@ -665,6 +711,7 @@ function ScopedReviewHubScreen() {
       readingRail,
       searching,
       swipeBlocked,
+      uploadStatus,
     ],
   );
   const renderLayout = useCallback(
@@ -699,6 +746,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   density,
   setDensity,
   focused,
+  uploadStatus,
   searching,
   setSearching,
   dismissSearch,
@@ -711,6 +759,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   density: ReviewBrowseLocation["density"];
   setDensity: (density: ReviewBrowseLocation["density"]) => void;
   focused: boolean;
+  uploadStatus: PodcastClipUploadStatus | null;
   searching: boolean;
   setSearching: (searching: boolean) => void;
   dismissSearch: () => void;
@@ -726,46 +775,64 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     () => entry?.location ?? { category, density, query: "", view: "chapters" },
   );
   const value = { ...browseLocation, density };
+  // A rail preview changes the displayed group, not the saved browse location.
+  const [scrub, setScrub] = useState<{
+    initial: string;
+    native: boolean;
+    fillViewport: boolean;
+  } | null>(null);
+  const prepared = useRef("");
+  const onPrepared = useCallback((order: string) => {
+    prepared.current = order;
+    setScrub((current) =>
+      current?.native && !order.includes(current.initial)
+        ? { ...current, native: false }
+        : current,
+    );
+  }, []);
+  const scrubInitial = scrub?.initial ?? null;
+  const listScrubInitial = scrub?.native ? null : scrubInitial;
+  const previewInitial = useCallback((initial: string | null) => {
+    // The rail gives immediate feedback. Superseded list previews can yield
+    // to newer input; cancel and the committed selection are never deferred.
+    if (initial === null) setScrub(null);
+    else
+      startTransition(() =>
+        setScrub({
+          initial,
+          native: prepared.current.includes(initial),
+          fillViewport: false,
+        }),
+      );
+  }, []);
+  const selectedInitial = value.source ? undefined : value.initial;
+  // Resident letters already have real native rows. Don't rebuild an invisible
+  // FlatList behind each detent; only a cold/incomplete bucket needs to seek.
+  const initial = listScrubInitial ?? selectedInitial;
+  const sourceId = listScrubInitial ? undefined : value.source;
+  const previewingGroup =
+    listScrubInitial !== null && listScrubInitial !== selectedInitial;
   const [query, setQuery] = useState(value.query);
+  const hasSearchTerm = query.length > 0;
+  const showSearchField = searching || hasSearchTerm;
   const [chooser, setChooser] = useState(false);
   const [chosenSource, setChosenSource] = useState<{
     id: string;
     title: string;
     material_status?: ReviewWorkspaceSource["material_status"];
   } | null>(null);
-  const [preview, setPreview] = useState(false);
-  const [previewSource, setPreviewSource] = useState<string | null>(null);
-  const [preparedSource, setPreparedSource] = useState<string | null>(null);
   const hasPresentedUnits = useRef(false);
-  const renderedRows = useRef<ReviewWorkspaceUnit[]>([]);
-  const previewRows = useRef<ReviewWorkspaceUnit[]>([]);
-  const unfilteredUnits = useRef<{
-    category: ReviewBrowseLocation["category"];
+  const lastCatalog = useRef<{
+    category: ReviewCategory;
     query: string;
-    items: ReviewWorkspaceUnit[];
+    books: ReviewWorkspaceBook[];
+    counts?: Record<string, number>;
+    hasMore: boolean;
   } | null>(null);
-  const contentOpacity = useSharedValue(1);
-  const contentStyle = useAnimatedStyle(() => ({
-    opacity: contentOpacity.value,
-  }));
-  useEffect(() => {
-    contentOpacity.value = withTiming(preview ? 0.35 : 1, {
-      duration: 120,
-      reduceMotion: ReduceMotion.System,
-    });
-  }, [preview, contentOpacity]);
-  useEffect(() => {
-    setPreparedSource(null);
-    if (!preview || !previewSource) return;
-    // Prepare the highlighted source after a short dwell so a fast scrub
-    // leaves the list and its reads undisturbed.
-    const timer = setTimeout(() => setPreparedSource(previewSource), 120);
-    return () => clearTimeout(timer);
-  }, [preview, previewSource]);
   const [busy, setBusy] = useState(false);
   useLayoutEffect(() => {
-    if (focused) swipeBlocked.set(preview || chooser || busy);
-  }, [busy, chooser, focused, preview, swipeBlocked]);
+    if (focused) swipeBlocked.set(chooser || busy);
+  }, [busy, chooser, focused, swipeBlocked]);
   const focusGeneration = useRef(0);
   useLayoutEffect(
     () => () => {
@@ -794,6 +861,13 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const closeChooser = useCallback(() => setChooser(false), []);
   const list = useRef<FlatList<ReviewBrowseRow>>(null);
   const viewport = useRef<View>(null);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const viewportRows = viewportHeight
+    ? Math.max(
+        SCRUB_HEAD_ROWS,
+        Math.ceil(viewportHeight / MIN_BROWSE_ROW_HEIGHT),
+      )
+    : BROWSE_BATCH_SIZE;
   const checkpoint = useReviewBrowseCheckpoint(cache, value);
   // Only an explicit chapter/session return restores a saved list position.
   // A fresh tab visit must not fetch extra pages to reach an old scroll anchor.
@@ -801,21 +875,23 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const restored = useRef<string | null>(null);
   const [paginationScope, setPaginationScope] = useState<string | null>(null);
   useEffect(() => setPaginationScope(null), [checkpoint.identity]);
-  const setSourcePreview = useCallback(
-    (active: boolean) => {
-      if (active) {
-        previewRows.current = renderedRows.current;
-        restoreIdentity.current = null;
-        restored.current = checkpoint.identity;
-        setPaginationScope(null);
-      } else {
-        setPreviewSource(null);
-      }
-      setPreview(active);
-    },
-    [checkpoint.identity],
-  );
   const offset = useRef(0);
+  const beforeScrubOffset = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    // A prepared page has its own native offset. Don't disturb the committed
+    // list underneath it; cancel can uncover that exact scroll position.
+    if (listScrubInitial !== null) {
+      beforeScrubOffset.current ??= offset.current;
+      if (offset.current !== 0)
+        list.current?.scrollToOffset({ offset: 0, animated: false });
+    } else if (beforeScrubOffset.current !== null) {
+      list.current?.scrollToOffset({
+        offset: beforeScrubOffset.current,
+        animated: false,
+      });
+      beforeScrubOffset.current = null;
+    }
+  }, [listScrubInitial]);
   const anchor = useRef<string | undefined>(undefined);
   const visibleCards = useRef(new Map<string, View>());
   const densityAnchor = useRef<{
@@ -902,52 +978,52 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       anchor.current = viewableItems[0]?.item.id;
     },
   ).current;
-  const saveBrowse = useCallback(() => {
-    if (!focused || preview || restored.current !== checkpoint.identity) return;
-    void checkpoint
-      .save({
-        scroll: offset.current,
-        sidebar: 0,
-        expanded: browseState.current.expanded,
-        anchor: anchor.current,
-      })
-      .catch(() => undefined);
-  }, [focused, preview, checkpoint.identity, checkpoint.save]);
   const scope = useMemo(
     () => ({
       category: value.category,
-      source_id: value.source,
+      source_id: sourceId,
       query: value.query,
     }),
-    [value.category, value.source, value.query],
+    [value.category, sourceId, value.query],
   );
   const sources = useReviewBrowseReadModel({
     cache,
     view: "sources",
     scope: { category: value.category },
-    // A bounded directory makes complete letter buckets immediately usable;
-    // larger directories still use the chooser's normal paginated queries.
+    // The directory supplies alphabet counts and covers for the source rows.
     pageSize: 32,
     active: focused,
   });
-  const unitScope = useMemo(
-    () => ({
-      ...scope,
-      source_id: preview && previewSource ? previewSource : scope.source_id,
-    }),
-    [scope, preview, previewSource],
-  );
-  const prepareUnits =
-    !preview || (previewSource !== null && preparedSource === previewSource);
   const browse = useReviewBrowseReadModel({
     cache,
     view: "books",
-    scope: unitScope,
-    enabled: prepareUnits,
-    active: focused && prepareUnits,
+    scope,
+    active: focused,
     pageSize: SOURCE_PAGE_SIZE,
   });
-  const initial = value.source ? undefined : value.initial;
+  const restricted = browse.data.availability === "restricted";
+  const appliedSearch = Boolean(value.query.trim());
+  const hasSearch = Boolean(query.trim());
+  const matchingInitials =
+    appliedSearch && Object.keys(browse.data.initials).length > 0
+      ? browse.data.initials
+      : undefined;
+  const editingQuery = query !== value.query;
+  const searchRailPending =
+    (hasSearch || appliedSearch) &&
+    (editingQuery || browse.data.value === undefined);
+  // A new query has its own read scope. Keep the last painted colors while it
+  // loads, without treating those counts as current rows or allowing a pick.
+  const lastSearchInitials = useRef<typeof matchingInitials>(undefined);
+  const visibleSearchInitials =
+    !hasSearch || restricted
+      ? undefined
+      : searchRailPending
+        ? lastSearchInitials.current
+        : matchingInitials;
+  useLayoutEffect(() => {
+    lastSearchInitials.current = visibleSearchInitials;
+  }, [visibleSearchInitials]);
   const matchingRows = useMemo(
     () =>
       initial
@@ -955,11 +1031,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
         : browse.data.items,
     [initial, browse.data.items],
   );
-  const directoryCount =
-    initial && sources.data.version
-      ? (sources.data.initials[initial] ?? 0)
+  const bucketCount =
+    initial && (matchingInitials || sources.data.version)
+      ? ((matchingInitials ?? sources.data.initials)[initial] ?? 0)
       : undefined;
-  const hasMore = browse.data.hasMore && matchingRows.length !== directoryCount;
+  const hasMore = browse.data.hasMore && matchingRows.length !== bucketCount;
   const seekingLetterPage = Boolean(
     initial && hasMore && matchingRows.length < SOURCE_PAGE_SIZE,
   );
@@ -970,8 +1046,31 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     isLoadingMore,
     isDeferred,
     error,
+    paginationError,
     availability,
   } = browse.data;
+  // Keep the last published list (including its nested entry scope) during a
+  // query-only transition. The exact read still owns actions and page coverage.
+  const lastBrowse = useRef<{
+    scope: typeof scope;
+    initial: typeof initial;
+    items: ReviewWorkspaceUnit[];
+    hasMore: boolean;
+  } | null>(null);
+  const previousBrowse = lastBrowse.current;
+  const sameSelection =
+    previousBrowse?.scope.source_id === scope.source_id &&
+    previousBrowse?.initial === initial;
+  const searchRowsPending =
+    !restricted &&
+    (editingQuery ||
+      (previousBrowse !== null &&
+        sameSelection &&
+        previousBrowse.scope.query !== scope.query &&
+        ((browse.data.value === undefined && (isLoading || isRefreshing)) ||
+          (seekingLetterPage && !error && !isDeferred))));
+  const retainedBrowse =
+    searchRowsPending && sameSelection ? previousBrowse : null;
   // Six collapsed sources can fit on the first screen. Start just one
   // continuation after showing the head, without delaying initial paint.
   const prefetchNextPage =
@@ -984,7 +1083,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   useEffect(() => {
     if (
       focused &&
-      !preview &&
+      !editingQuery &&
       (seekingLetterPage || prefetchNextPage) &&
       !isLoading &&
       !isRefreshing &&
@@ -994,7 +1093,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       loadMore();
   }, [
     focused,
-    preview,
+    editingQuery,
     seekingLetterPage,
     prefetchNextPage,
     isLoading,
@@ -1005,13 +1104,32 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   ]);
 
   const onlySource =
-    value.source ??
-    (!preview && initial && !hasMore && !error && matchingRows.length === 1
+    sourceId ??
+    (!searchRowsPending &&
+    initial &&
+    !hasMore &&
+    !error &&
+    matchingRows.length === 1
       ? matchingRows[0].id
       : undefined);
+  // Preview disclosure is derived below. Do not expand intermediate books in
+  // the user's current list, or reopen a manually collapsed book on cancel.
+  const lastAutoExpansion = useRef<string | null>(null);
+  const autoExpansionKey = onlySource
+    ? JSON.stringify([checkpoint.identity, onlySource])
+    : null;
+  const openingSource =
+    scrubInitial === null &&
+    onlySource &&
+    autoExpansionKey !== lastAutoExpansion.current
+      ? reviewSourceRowId(onlySource)
+      : null;
   useEffect(() => {
-    if (onlySource) expandSource(onlySource);
-  }, [onlySource, expandSource]);
+    if (scrubInitial !== null) return;
+    if (onlySource && autoExpansionKey !== lastAutoExpansion.current)
+      expandSource(onlySource);
+    lastAutoExpansion.current = autoExpansionKey;
+  }, [scrubInitial, onlySource, autoExpansionKey, expandSource]);
 
   // Pages contain whole sources. Flatten them for virtualized unit cells,
   // scroll anchors and local disclosure.
@@ -1024,7 +1142,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     data: { ...browse.data, items: unitItems, hasMore },
   };
   const eligibleSource =
-    initial && !preview && browse.data.eligibleTaskCount !== undefined
+    initial && browse.data.eligibleTaskCount !== undefined
       ? matchingRows.find((row) => row.eligible_task_count > 0)?.id
       : undefined;
   const eligible = initial
@@ -1034,61 +1152,271 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     browse.data.eligibleTaskCount === undefined &&
     !error &&
     availability !== "restricted";
-  // Keep the last confirmed appearance through previews and pending counts.
+  // Keep the last confirmed appearance through pending counts.
   // This visual snapshot never authorizes a Review action or starts its spinner.
   const reviewAvailable = useRef(true);
-  if (!preview && !reviewCountPending) reviewAvailable.current = eligible;
-  const reviewDisabled = busy || preview || query !== value.query || !eligible;
+  const browseReadOnly = searchRowsPending || scrubInitial !== null;
+  const reviewDisabled = busy || browseReadOnly || !eligible;
   if (units.data.value !== undefined) hasPresentedUnits.current = true;
-  if (!unitScope.source_id && units.data.value !== undefined) {
-    // Seed source selection from admitted groups in the same category and
-    // query. Bound the groups before flattening to retain their whole lists.
-    unfilteredUnits.current = {
-      category: unitScope.category,
-      query: unitScope.query,
-      items: browse.data.items.slice(0, 24).flatMap((row) => row.units),
-    };
-  }
-  const seed = unfilteredUnits.current;
+  const counts = appliedSearch ? matchingInitials : sources.data.initials;
+  const catalog = useMemo(
+    () =>
+      !scope.source_id && !restricted && browse.data.value !== undefined
+        ? {
+            category: scope.category,
+            query: scope.query,
+            books: browse.data.items,
+            counts,
+            hasMore: browse.data.hasMore,
+          }
+        : null,
+    [
+      scope,
+      restricted,
+      browse.data.value,
+      browse.data.items,
+      browse.data.hasMore,
+      counts,
+    ],
+  );
+  // A chooser selection can still scrub the last admitted directory in the
+  // same query. Retain whole groups, not a second flattened copy of every unit.
+  useLayoutEffect(() => {
+    if (catalog)
+      lastCatalog.current =
+        catalog.books.length <= 24
+          ? catalog
+          : { ...catalog, books: catalog.books.slice(0, 24), hasMore: true };
+    else if (
+      restricted ||
+      lastCatalog.current?.category !== scope.category ||
+      lastCatalog.current.query !== scope.query
+    )
+      lastCatalog.current = null;
+  }, [catalog, restricted, scope.category, scope.query]);
+  const seed =
+    !restricted &&
+    lastCatalog.current?.category === scope.category &&
+    lastCatalog.current.query === scope.query
+      ? lastCatalog.current
+      : null;
+  const railCatalog = catalog ?? (value.source ? seed : null);
+  if (!searchRowsPending && !reviewCountPending)
+    reviewAvailable.current =
+      scrub?.native && railCatalog
+        ? railCatalog.books.some(
+            (book) =>
+              book.index_initial === scrub.initial &&
+              book.eligible_task_count > 0,
+          )
+        : eligible;
   const nextUnits =
     units.data.value === undefined &&
     !units.data.error &&
     units.data.availability !== "restricted" &&
-    unitScope.source_id &&
-    seed?.category === unitScope.category &&
-    seed.query === unitScope.query
-      ? seed.items.filter((item) => item.source_id === unitScope.source_id)
+    scope.source_id &&
+    seed
+      ? (seed.books.find((book) => book.id === scope.source_id)?.units ??
+        EMPTY_UNITS)
       : units.data.items;
-  // Keep the dimmed background and its scroll position stable during scrubbing.
-  // Release promotes the same highlighted query instead of starting a new one.
-  const visibleUnits = preview ? previewRows.current : nextUnits;
-  renderedRows.current = visibleUnits;
-  const rows = useMemo(
-    () => reviewBrowseRows(visibleUnits, expanded),
-    [visibleUnits, expanded],
+  const visibleUnits = restricted
+    ? EMPTY_UNITS
+    : searchRowsPending
+      ? (retainedBrowse?.items ?? EMPTY_UNITS)
+      : nextUnits;
+  const visibleScope = retainedBrowse?.scope ?? scope;
+  const visibleHasMore = searchRowsPending ? retainedBrowse?.hasMore : hasMore;
+  const footerLoading = !searchRowsPending && isLoadingMore;
+  useLayoutEffect(() => {
+    lastBrowse.current = restricted
+      ? null
+      : !searchRowsPending && browse.data.value !== undefined
+        ? { scope, initial, items: unitItems, hasMore }
+        : retainedBrowse;
+  }, [
+    restricted,
+    searchRowsPending,
+    browse.data.value,
+    scope,
+    initial,
+    unitItems,
+    hasMore,
+    retainedBrowse,
+  ]);
+  // Keep both presentations open through lift, including a quick tap whose
+  // JS preview never committed. The ordinary disclosure effect then takes over.
+  const committedExpanded = useMemo(
+    () =>
+      openingSource && !expanded.includes(openingSource)
+        ? [...expanded, openingSource]
+        : expanded,
+    [openingSource, expanded],
   );
+  const visibleExpanded = useMemo(
+    () =>
+      previewingGroup
+        ? onlySource
+          ? [reviewSourceRowId(onlySource)]
+          : []
+        : committedExpanded,
+    [previewingGroup, onlySource, committedExpanded],
+  );
+  const allRows = useMemo(
+    () => reviewBrowseRows(visibleUnits, visibleExpanded),
+    [visibleUnits, visibleExpanded],
+  );
+  const previewLimit = !previewingGroup
+    ? Infinity
+    : scrub?.fillViewport
+      ? viewportRows
+      : SCRUB_HEAD_ROWS;
+  const rows = useMemo(
+    () =>
+      allRows.length > previewLimit ? allRows.slice(0, previewLimit) : allRows,
+    [allRows, previewLimit],
+  );
+  useEffect(() => {
+    if (
+      !previewingGroup ||
+      !scrub ||
+      scrub.fillViewport ||
+      allRows.length <= SCRUB_HEAD_ROWS
+    )
+      return;
+    // Publish the head before building the rest of this viewport. A late
+    // frame for a departed letter (even after A → E → A) cannot fill its list.
+    const frame = requestAnimationFrame(() => {
+      startTransition(() =>
+        setScrub((current) =>
+          current === scrub ? { ...scrub, fillViewport: true } : current,
+        ),
+      );
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scrub, previewingGroup, allRows.length]);
   rowIds.current = rows.map((item) => item.id);
+  const topId = rows[0]?.id;
+  const committedLetter =
+    !scrubInitial && !searchRowsPending && topId
+      ? (selectedInitial ?? null)
+      : null;
+  const [coverHandoff] = useState(() => new ReviewRailCoverHandoff());
+  const currentHead = useRef({ topId, committedLetter, viewportHeight });
+  // The rail can outlive a remounted category page; publish its initial null too.
+  const reported = useRef<string | null | undefined>(undefined);
+  const reportPresented = useCallback(() => {
+    const { topId, committedLetter, viewportHeight } = currentHead.current;
+    const ready =
+      committedLetter &&
+      topId &&
+      visibleCards.current.has(topId) &&
+      coverHandoff.canReveal(committedLetter, viewportHeight)
+        ? committedLetter
+        : null;
+    if (reported.current !== ready) {
+      reported.current = ready;
+      rail.presented.set(ready);
+    }
+  }, [coverHandoff, rail]);
+  useLayoutEffect(
+    () => coverHandoff.subscribe(reportPresented),
+    [coverHandoff, reportPresented],
+  );
+  useLayoutEffect(() => {
+    currentHead.current = { topId, committedLetter, viewportHeight };
+    reportPresented();
+  }, [topId, committedLetter, viewportHeight, reportPresented]);
+  // The retained picture is pointer-transparent. Acting on the real list never
+  // waits for decoding or for a delayed/unavailable network cover.
+  const revealOnListTouch = useCallback(() => {
+    if (!rail.held.get() && rail.letter.get() !== null) rail.letter.set(null);
+  }, [rail]);
+  const renderWarmRow = useCallback(
+    (row: ReviewBrowseRow, visible: boolean, initial: string) =>
+      row.kind === "source" ? (
+        <SourceHeader
+          key={row.id}
+          unit={row.unit}
+          entryCount={row.entryCount}
+          source={sources.data.items.find((s) => s.id === row.unit.source_id)}
+          expanded={row.expanded}
+          active={visible}
+          coverHandoff={coverHandoff}
+          previewInitial={initial}
+          disabled
+          onExpand={noAction}
+        />
+      ) : (
+        <UnitRow
+          key={row.id}
+          unit={row.unit}
+          scope={scope}
+          density={density}
+          expanded={false}
+          lastInSource={row.lastInSource}
+          active={false}
+          disabled
+          onExpand={noAction}
+          onOpen={noAction}
+        />
+      ),
+    [coverHandoff, density, scope, sources.data.items],
+  );
+  const saveBrowse = useCallback(() => {
+    if (!focused || browseReadOnly || restored.current !== checkpoint.identity)
+      return;
+    void checkpoint
+      .save({
+        scroll: offset.current,
+        sidebar: 0,
+        expanded: browseState.current.expanded,
+        anchor: anchor.current,
+      })
+      .catch(() => undefined);
+  }, [focused, browseReadOnly, checkpoint.identity, checkpoint.save]);
+  const hasUploadHeader = value.category === "podcast";
+  const clipUploadPending = Boolean(uploadStatus?.pending);
+  const canRetryUpload = clipUploadPending && !uploadStatus?.activeSync;
+  const initialError = Boolean(error && units.data.value === undefined);
+  const emptyWithFailure =
+    rows.length === 0 &&
+    (restricted ||
+      (!searchRowsPending &&
+        (initialError ||
+          Boolean(paginationError) ||
+          (hasUploadHeader && Boolean(error)))));
+  const retryList = () => {
+    void units.actions.refresh().catch(() => undefined);
+    if (initialError && sources.data.error) {
+      void sources.actions.refresh().catch(() => undefined);
+    }
+  };
+  // Keep a confirmed empty result visible during background refresh.
+  // A confirmed empty letter does not need the remaining category pages.
   const confirmedEmpty =
     query === value.query &&
     rows.length === 0 &&
-    units.data.coverage === "complete" &&
+    (units.data.coverage === "complete" ||
+      (initial && matchingInitials?.[initial] === 0)) &&
     !isLoading &&
-    !isRefreshing &&
-    !error &&
+    !emptyWithFailure &&
     !hasMore;
   const hasFilters = Boolean(query.trim() || value.source || value.initial);
-  const listHeader =
-    value.category === "podcast" ? ReviewPodcastUploadStatus : null;
   // FlatList counts the upload status header before all source rows.
   const stickySourceHeaders = useMemo(
     () =>
       rows.flatMap((row, index) =>
-        row.kind === "source" ? [index + (listHeader ? 1 : 0)] : [],
+        row.kind === "source" ? [index + (hasUploadHeader ? 1 : 0)] : [],
       ),
-    [rows, listHeader],
+    [rows, hasUploadHeader],
   );
   useEffect(() => {
-    if (!checkpoint.loaded || restored.current === checkpoint.identity) return;
+    if (
+      browseReadOnly ||
+      !checkpoint.loaded ||
+      restored.current === checkpoint.identity
+    )
+      return;
     const saved = checkpoint.value;
     if (!saved || restoreIdentity.current !== checkpoint.identity) {
       restoreIdentity.current = null;
@@ -1129,14 +1457,15 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     checkpoint.loaded,
     checkpoint.identity,
     checkpoint.value,
+    browseReadOnly,
     units.data.items,
     units.data.hasMore,
     units.data.isLoading,
     units.data.isRefreshing,
     units.actions.loadMore,
   ]);
-  const showSourceIndex =
-    Boolean(initial) || (sources.data.totalCount ?? 0) > 1;
+  const canOpenSourceChooser =
+    Boolean(value.source || initial) || (sources.data.totalCount ?? 0) > 0;
   const activity = useMemo(
     () => ({
       contribution: {
@@ -1195,6 +1524,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     [expandSource],
   );
   const chooseInitial = useCallback((initial: string) => {
+    beforeScrubOffset.current = null;
     list.current?.scrollToOffset({ offset: 0, animated: false });
     const current = browseState.current.value;
     if (current.initial === initial && !current.source) return;
@@ -1262,6 +1592,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   const open = useCallback(
     (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => {
       if (
+        searchRowsPending ||
         unit.material_status === "unresolved" ||
         entry?.material_status === "unresolved"
       )
@@ -1298,7 +1629,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           ) as never,
         );
     },
-    [router, saveBrowse, dismissSearch],
+    [router, saveBrowse, dismissSearch, searchRowsPending],
   );
   const review = async () => {
     if (reviewDisabled) return;
@@ -1355,19 +1686,23 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       if (!isCurrent()) return;
       reportMobileActionFailure(error, { operation: "review.workspace.start" });
       showNativeNotice({
-        message: describeMessage("learning:reviewHub.unavailableMessage"),
+        message: describeMessage("learning:reviewHub.unavailableNotice"),
         tone: "warning",
       });
     } finally {
       if (current()) setBusy(false);
     }
   };
-  const clearFilters = () => {
-    dismissSearch();
+  const clearSearch = () => {
     setQuery("");
-    choose();
     setValue((previous) => ({ ...previous, query: "" }));
+    list.current?.scrollToOffset({ offset: 0, animated: false });
   };
+  const startLabel = t(
+    category === "podcast"
+      ? "podcast:review.activity.start"
+      : "learning:reviewWorkspace.review",
+  );
   const EmptyCategoryIcon = category === "podcast" ? Headphones : BookOpen;
 
   return (
@@ -1375,149 +1710,207 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       <View
         style={{
           flexDirection: "row",
+          flexWrap: "wrap",
           alignItems: "center",
-          gap: 12,
+          columnGap: 12,
+          rowGap: 8,
           marginHorizontal: 16,
-          marginVertical: 14,
-          height: 32,
+          marginVertical: 8,
+          minHeight: 44,
         }}
       >
-        <Pressable
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={t("learning:reviewWorkspace.search")}
-          onPress={() => setSearching(true)}
-          style={{
-            width: 28,
-            height: 32,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Search
-            size={17}
-            color={
-              value.query ? colors.action.primaryBg : colors.text.secondary
-            }
-          />
-        </Pressable>
-        {searching ? (
-          <TextInput
-            autoFocus
-            value={query}
-            onChangeText={setQuery}
-            onBlur={() => setSearching(false)}
-            onSubmitEditing={dismissSearch}
-            returnKeyType="search"
-            placeholder={t("learning:reviewWorkspace.search")}
-            placeholderTextColor={colors.text.muted}
-            maxLength={200}
-            style={{
-              flex: 1,
-              height: 32,
-              paddingVertical: 0,
-              fontSize: 13,
-              color: colors.text.primary,
-            }}
-          />
-        ) : (
-          <View style={{ flex: 1 }} />
-        )}
-        {!searching ? (
+        {showSearchField ? (
           <View
             style={{
+              flex: 1,
+              // Let the actions wrap instead of squeezing out the search term.
+              minWidth: 132,
               flexDirection: "row",
-              height: 32,
-              padding: 2,
-              borderRadius: 8,
-              borderWidth: 0.5,
-              borderColor: colors.border.default,
+              alignItems: "center",
               backgroundColor: colors.surface.raised,
+              borderColor: colors.border.default,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderRadius: 8,
             }}
           >
-            {(["context", "compact"] as const).map((density) => {
-              const selected = value.density === density;
-              const Icon = density === "context" ? LayoutList : List;
-              return (
-                <StyledPressable
-                  key={density}
-                  hitSlop={{ top: 9, bottom: 9 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={t(`learning:reviewWorkspace.${density}`)}
-                  accessibilityState={{ selected }}
-                  onPress={() => changeDensity(density)}
-                  style={({ pressed }) => ({
-                    width: 44,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderRadius: 5,
-                    backgroundColor:
-                      selected || pressed
-                        ? rgbaToken(colors.text.primary, 0.09)
-                        : "transparent",
-                  })}
-                >
-                  <Icon
-                    size={18}
-                    strokeWidth={selected ? 2 : 1.75}
-                    color={selected ? colors.text.primary : colors.text.muted}
-                  />
-                </StyledPressable>
-              );
-            })}
+            <TextInput
+              accessibilityLabel={t("learning:reviewWorkspace.search")}
+              autoFocus={searching}
+              value={query}
+              onChangeText={setQuery}
+              onFocus={() => setSearching(true)}
+              onBlur={() => setSearching(false)}
+              onSubmitEditing={dismissSearch}
+              returnKeyType="search"
+              placeholder={t("learning:reviewWorkspace.search")}
+              placeholderTextColor={colors.text.muted}
+              underlineColorAndroid="transparent"
+              maxLength={200}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 44,
+                paddingStart: 32,
+                paddingEnd: hasSearchTerm ? 0 : 10,
+                paddingVertical: 0,
+                fontSize: 13,
+                color: colors.text.primary,
+              }}
+            />
+            <View
+              pointerEvents="none"
+              style={{ position: "absolute", start: 9 }}
+            >
+              <Search size={16} color={colors.text.secondary} />
+            </View>
+            {hasSearchTerm ? (
+              <StyledPressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  "sources:library.actions.clearSearchTitle",
+                )}
+                onPress={clearSearch}
+                style={({ pressed }) => ({
+                  width: 44,
+                  height: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 8,
+                  backgroundColor: pressed
+                    ? colors.surface.raisedHover
+                    : undefined,
+                })}
+              >
+                <X size={16} color={colors.text.secondary} />
+              </StyledPressable>
+            ) : null}
           </View>
-        ) : null}
-        <Pressable
-          accessible
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={t("learning:reviewWorkspace.review")}
-          accessibilityState={{ disabled: reviewDisabled, busy }}
-          disabled={reviewDisabled}
-          onPress={() => void review()}
+        ) : (
+          <>
+            <Pressable
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={t("learning:reviewWorkspace.search")}
+              onPress={() => setSearching(true)}
+              style={{
+                width: 28,
+                height: 32,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Search size={17} color={colors.text.secondary} />
+            </Pressable>
+            <View style={{ flex: 1 }} />
+          </>
+        )}
+        <View
           style={{
-            height: 32,
-            borderRadius: 8,
-            paddingHorizontal: 18,
+            flexDirection: "row",
             alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: colors.action.primaryBg,
-            opacity: reviewAvailable.current ? 1 : 0.4,
+            gap: 12,
+            marginStart: "auto",
           }}
         >
-          <Text
+          {!searching && !emptyWithFailure ? (
+            <View
+              style={{
+                flexDirection: "row",
+                height: 32,
+                padding: 2,
+                borderRadius: 8,
+                borderWidth: 0.5,
+                borderColor: colors.border.default,
+                backgroundColor: colors.surface.raised,
+              }}
+            >
+              {(["compact", "context"] as const).map((density) => {
+                const selected = value.density === density;
+                const Icon = density === "context" ? LayoutList : List;
+                return (
+                  <StyledPressable
+                    key={density}
+                    hitSlop={{ top: 9, bottom: 9 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      `learning:reviewWorkspace.${density}`,
+                    )}
+                    accessibilityState={{ selected }}
+                    onPress={() => changeDensity(density)}
+                    style={({ pressed }) => ({
+                      width: 44,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: 5,
+                      backgroundColor:
+                        selected || pressed
+                          ? rgbaToken(colors.text.primary, 0.09)
+                          : "transparent",
+                    })}
+                  >
+                    <Icon
+                      size={18}
+                      strokeWidth={selected ? 2 : 1.75}
+                      color={selected ? colors.text.primary : colors.text.muted}
+                    />
+                  </StyledPressable>
+                );
+              })}
+            </View>
+          ) : null}
+          <Pressable
+            accessible
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={startLabel}
+            accessibilityState={{ disabled: reviewDisabled, busy }}
+            disabled={reviewDisabled}
+            onPress={() => void review()}
             style={{
-              fontSize: 12,
-              fontWeight: "600",
-              color: colors.text.inverse,
-              opacity: busy ? 0 : 1,
+              height: 32,
+              borderRadius: 8,
+              paddingHorizontal: 18,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: colors.action.primaryBg,
+              opacity: reviewAvailable.current ? 1 : 0.4,
             }}
           >
-            {t("learning:reviewWorkspace.review")}
-          </Text>
-          {busy ? (
-            <ActivityIndicator
-              color={colors.text.inverse}
-              size="small"
-              style={{ position: "absolute" }}
-            />
-          ) : null}
-        </Pressable>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "600",
+                color: colors.text.inverse,
+                opacity: busy ? 0 : 1,
+              }}
+            >
+              {startLabel}
+            </Text>
+            {busy ? (
+              <ActivityIndicator
+                color={colors.text.inverse}
+                size="small"
+                style={{ position: "absolute" }}
+              />
+            ) : null}
+          </Pressable>
+        </View>
       </View>
       <View style={{ flex: 1 }} onTouchStart={dismissSearch}>
-        <Animated.View
+        <View
           ref={viewport}
+          testID="review-browse-viewport"
           collapsable={false}
-          pointerEvents={preview ? "none" : "auto"}
-          importantForAccessibility={preview ? "no-hide-descendants" : "auto"}
-          style={[
-            {
-              flex: 1,
-              paddingLeft: showSourceIndex ? 40 : 16,
-              paddingRight: 16,
-            },
-            contentStyle,
-          ]}
+          onTouchStart={revealOnListTouch}
+          accessibilityElementsHidden={scrub?.native === true}
+          importantForAccessibility={
+            scrub?.native ? "no-hide-descendants" : "auto"
+          }
+          onLayout={({ nativeEvent: { layout } }) =>
+            setViewportHeight(layout.height)
+          }
+          style={{ flex: 1, paddingLeft: 40, paddingRight: 16 }}
         >
           <GestureDetector gesture={listGesture}>
             <FlatList
@@ -1562,7 +1955,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                     if (node) visibleCards.current.set(item.id, node);
                     else visibleCards.current.delete(item.id);
                   }}
-                  onLayout={scheduleDensityAlignment}
+                  onLayout={() => {
+                    if (item.id === currentHead.current.topId)
+                      reportPresented();
+                    scheduleDensityAlignment();
+                  }}
                 >
                   {item.kind === "source" ? (
                     <SourceHeader
@@ -1578,28 +1975,38 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                       }
                       expanded={item.expanded}
                       active={focused}
+                      coverHandoff={coverHandoff}
+                      disabled={browseReadOnly}
                       onExpand={onSourceExpand}
                     />
                   ) : (
                     <UnitRow
                       unit={item.unit}
-                      scope={scope}
+                      scope={visibleScope}
                       density={value.density}
-                      expanded={expanded.includes(item.id)}
+                      expanded={visibleExpanded.includes(item.id)}
                       lastInSource={item.lastInSource}
                       active={focused}
+                      disabled={browseReadOnly}
                       onExpand={onExpand}
                       onOpen={open}
                     />
                   )}
                 </View>
               )}
-              initialNumToRender={6}
-              windowSize={7}
-              maxToRenderPerBatch={6}
+              initialNumToRender={BROWSE_BATCH_SIZE}
+              // Don't overscan a freshly picked letter until the user scrolls.
+              windowSize={
+                initial &&
+                (scrubInitial !== null ||
+                  paginationScope !== checkpoint.identity)
+                  ? 1
+                  : 7
+              }
+              maxToRenderPerBatch={BROWSE_BATCH_SIZE}
               keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => {
-                setPaginationScope(checkpoint.identity);
+                if (!searchRowsPending) setPaginationScope(checkpoint.identity);
                 restoreIdentity.current = null;
                 restored.current = checkpoint.identity;
                 retainedDensityAnchor.current = null;
@@ -1607,7 +2014,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                 dismissSearch();
               }}
               onEndReached={
-                !preview &&
+                !browseReadOnly &&
                 units.data.hasMore &&
                 !isLoadingMore &&
                 !error &&
@@ -1616,25 +2023,42 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                   : undefined
               }
               onEndReachedThreshold={0.6}
-              contentContainerStyle={{ paddingBottom: 110 }}
-              ListHeaderComponent={listHeader}
+              contentContainerStyle={{
+                paddingBottom: 110,
+                flexGrow: canRetryUpload && rows.length === 0 ? 1 : undefined,
+              }}
+              ListHeaderComponent={
+                hasUploadHeader ? (
+                  <ReviewPodcastUploadStatus
+                    status={rows.length > 0 ? uploadStatus : null}
+                  />
+                ) : null
+              }
               ListEmptyComponent={
-                preview ||
-                (!initial &&
-                  isLoading &&
-                  hasPresentedUnits.current) ? null : isLoading ||
+                canRetryUpload ? (
+                  <View style={{ flex: 1, justifyContent: "center" }}>
+                    <ReviewPodcastUploadStatus status={uploadStatus} />
+                  </View>
+                ) : clipUploadPending ||
+                  (!initial &&
+                    isLoading &&
+                    hasPresentedUnits.current) ? null : browse.data
+                    .isRefreshingClip ||
+                  isLoading ||
                   (!focused && availability === "missing") ||
-                  (seekingLetterPage && isRefreshing) ? (
+                  (seekingLetterPage && isRefreshing && !emptyWithFailure) ? (
                   <ReviewHubLoadingState />
-                ) : units.data.error || availability === "restricted" ? (
-                  <Text
-                    style={{
-                      paddingVertical: 24,
-                      color: colors.text.secondary,
-                    }}
-                  >
-                    {t("learning:reviewHub.unavailableMessage")}
-                  </Text>
+                ) : emptyWithFailure ? (
+                  <ReadFailureRow
+                    message={t(
+                      restricted
+                        ? "learning:reviewHub.accessRestricted"
+                        : "learning:reviewHub.listLoadFailed",
+                    )}
+                    onRetry={error ? retryList : undefined}
+                    retryAccessibilityLabel={t("learning:reviewHub.reloadList")}
+                    retrying={isRefreshing}
+                  />
                 ) : confirmedEmpty ? (
                   <View
                     testID="review-empty-state"
@@ -1669,52 +2093,30 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                             : "learning:reviewWorkspace.emptyReading",
                       )}
                     </Text>
-                    {hasFilters ? (
-                      <Pressable
-                        accessible
-                        accessibilityRole="button"
-                        accessibilityLabel={t(
-                          "learning:reviewWorkspace.clearFilters",
-                        )}
-                        onPress={clearFilters}
-                        style={{
-                          minHeight: 44,
-                          justifyContent: "center",
-                          maxWidth: "45%",
-                        }}
-                        testID="review-empty-clear-filters"
-                      >
-                        <Text
-                          style={{
-                            color: colors.text.primary,
-                            fontWeight: "600",
-                            fontSize: 13,
-                          }}
-                        >
-                          {t("learning:reviewWorkspace.clearFilters")}
-                        </Text>
-                      </Pressable>
-                    ) : null}
                   </View>
                 ) : null
               }
               ListFooterComponent={
-                preview || isLoading ? null : error ? (
-                  <Pressable
-                    onPress={() => void units.actions.refresh()}
-                    style={{ padding: 12 }}
-                  >
-                    <Text style={{ color: colors.action.primaryBg }}>
-                      {t("common:actions.retry")}
-                    </Text>
-                  </Pressable>
-                ) : units.data.hasMore ? (
+                rows !== allRows ||
+                (isLoading && !retainedBrowse) ||
+                emptyWithFailure ||
+                restricted ? null : paginationError && !searchRowsPending ? (
+                  <ReadFailureRow
+                    variant="footer"
+                    message={t("learning:reviewHub.moreLoadFailed")}
+                    onRetry={retryList}
+                    retryAccessibilityLabel={t(
+                      "learning:reviewHub.loadMoreAfterFailure",
+                    )}
+                    retrying={isRefreshing}
+                  />
+                ) : visibleHasMore ? (
                   <Pressable
                     accessible
                     accessibilityRole="button"
                     accessibilityLabel={t("learning:reviewWorkspace.loadMore")}
-                    accessibilityState={{ busy: isLoadingMore }}
-                    disabled={isLoadingMore || isRefreshing}
+                    accessibilityState={{ busy: footerLoading }}
+                    disabled={browseReadOnly || isLoadingMore || isRefreshing}
                     onPress={() => {
                       setPaginationScope(checkpoint.identity);
                       loadMore();
@@ -1724,12 +2126,12 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                     <Text
                       style={{
                         color: colors.text.secondary,
-                        opacity: isLoadingMore ? 0 : 1,
+                        opacity: footerLoading ? 0 : 1,
                       }}
                     >
                       {t("learning:reviewWorkspace.loadMore")}
                     </Text>
-                    {isLoadingMore ? (
+                    {footerLoading ? (
                       <ActivityIndicator
                         color={colors.text.muted}
                         style={StyleSheet.absoluteFill}
@@ -1740,25 +2142,53 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               }
             />
           </GestureDetector>
-        </Animated.View>
-        {showSourceIndex ? (
-          <ReviewSourceIndex
-            category={category}
-            active={focused}
-            rail={rail}
-            initials={sources.data.initials}
-            directory={sources.data.items}
-            selected={value.source}
-            selectedInitial={initial}
-            chooser={focused && chooser}
-            onOpenChooser={openChooser}
-            onCloseChooser={closeChooser}
-            onChoose={choose}
-            onChooseInitial={chooseInitial}
-            onPreview={setSourcePreview}
-            onHighlight={setPreviewSource}
-          />
-        ) : null}
+        </View>
+        {focused &&
+          !chooser &&
+          !canRetryUpload &&
+          !searchRowsPending &&
+          !restricted &&
+          !error &&
+          viewportHeight > 0 &&
+          railCatalog &&
+          railCatalog.books.length > 0 && (
+            <ReviewRailViewport
+              books={railCatalog.books}
+              counts={railCatalog.counts}
+              hasMore={railCatalog.hasMore}
+              height={viewportHeight}
+              rowLimit={viewportRows}
+              selectedInitial={selectedInitial}
+              expanded={committedExpanded}
+              rail={rail}
+              onPrepared={onPrepared}
+              activeInitial={scrub?.native ? scrub.initial : undefined}
+              canvas={colors.surface.canvas}
+              renderRow={renderWarmRow}
+            />
+          )}
+        <ReviewSourceIndex
+          category={category}
+          active={focused}
+          rail={rail}
+          initials={sources.data.initials}
+          matchingInitials={visibleSearchInitials}
+          // An admitted scrub can switch away from a specific source. While
+          // that read loads, keep its confirmed search letters usable.
+          searchPending={
+            restricted ||
+            searchRowsPending ||
+            (searchRailPending && scrubInitial === null)
+          }
+          selected={value.source}
+          selectedInitial={selectedInitial}
+          chooser={focused && chooser}
+          onOpenChooser={canOpenSourceChooser ? openChooser : undefined}
+          onCloseChooser={closeChooser}
+          onChoose={choose}
+          onPreviewInitial={previewInitial}
+          onChooseInitial={chooseInitial}
+        />
       </View>
     </>
   );

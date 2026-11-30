@@ -52,14 +52,6 @@ def test_sentence_simplify_requires_auth(client: TestClient):
     assert response.status_code == 401
 
 
-def test_dictionary_context_requires_auth(client: TestClient):
-    response = client.post(
-        "/api/dictionary/context",
-        json={"word": "test", "sentence": "This is a test sentence."},
-    )
-    assert response.status_code == 401
-
-
 def test_generated_image_generate_requires_auth(client: TestClient):
     response = client.post(
         "/api/generated-images/generate",

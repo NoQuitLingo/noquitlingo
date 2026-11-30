@@ -4,6 +4,7 @@ import { createMemoryCacheStorage } from "../memoryStorage";
 import { createCacheKey } from "../identity";
 import {
   podcastTrendingResource,
+  podcastCategoriesResource,
   podcastFavoritesResource,
   podcastPlaylistsResource,
   podcastPlaylistResource,
@@ -52,12 +53,21 @@ afterEach(() => {
   owners = [];
 });
 
+const DAY_MS = 24 * 60 * 60_000;
+const discoveryRestoreAge = 7 * DAY_MS - 1;
 const scenarios = [
   [
     "Trending",
     (load: () => Promise<unknown>) =>
       podcastTrendingResource(load, { locale: "en-US", limit: 20 }),
     trending,
+    discoveryRestoreAge,
+  ],
+  [
+    "Categories",
+    (load: () => Promise<unknown>) => podcastCategoriesResource(load, "en-US"),
+    [{ id: "1", slug: "science", name: "Science" }],
+    discoveryRestoreAge,
   ],
   [
     "Favorites",
@@ -86,7 +96,7 @@ const scenarios = [
 describe("persistent podcast library previews", () => {
   it.each(scenarios)(
     "restores %s after restart and failed refresh without extending age",
-    async (_name, build, value) => {
+    async (_name, build, value, restoreAge = 6 * 60_000) => {
       let now = 1_000_000;
       const storage = createMemoryCacheStorage();
       const makeOwner = () => {
@@ -105,7 +115,7 @@ describe("persistent podcast library previews", () => {
         expect((await storage.usage()).entries).toBe(1),
       );
       first.dispose();
-      now += 6 * 60_000;
+      now += restoreAge;
       load.mockRejectedValue(new TypeError("offline"));
       const restarted = makeOwner();
       const onCached = vi.fn();
@@ -169,9 +179,8 @@ describe("persistent podcast library previews", () => {
 
   it("withdraws a restored chart on access denial and refuses expired offline snapshots", async () => {
     let now = 1_000_000;
-    const cache = new ClientReadCache(createMemoryCacheStorage(), {
-      now: () => now,
-    });
+    const storage = createMemoryCacheStorage();
+    const cache = new ClientReadCache(storage, { now: () => now });
     owners.push(cache);
     cache.setScope("account-a");
     const load = vi.fn(async () => trending);
@@ -187,10 +196,15 @@ describe("persistent podcast library previews", () => {
     });
     load.mockResolvedValue(trending);
     await cache.read(resource, { force: true });
-    now += 24 * 60 * 60_000 + 1;
+    await vi.waitFor(async () =>
+      expect((await storage.usage()).entries).toBe(1),
+    );
+    now += 7 * DAY_MS;
     load.mockRejectedValue(new TypeError("offline"));
-    await expect(cache.read(resource)).rejects.toMatchObject({
+    const onCached = vi.fn();
+    await expect(cache.read(resource, { onCached })).rejects.toMatchObject({
       code: "unavailable",
     });
+    expect(onCached).not.toHaveBeenCalled();
   });
 });

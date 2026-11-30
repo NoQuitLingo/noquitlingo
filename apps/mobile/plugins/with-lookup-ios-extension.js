@@ -14,6 +14,7 @@ const UI_SOURCES = [
   "LookupViewController.swift",
   "LookupDictionarySession.swift",
   "LookupDictionaryPages.swift",
+  "LookupStructuredEntry.swift",
   "LookupExplanation.swift",
   "LookupNetwork.swift",
   "LookupAppearance.swift",
@@ -44,7 +45,21 @@ module.exports = (config) => {
     throw new Error(
       "Lookup extension requires the effective iOS bundle identifier",
     );
-  const group = `group.${owner}.lookup`;
+  const bundleIdentifier = `${owner}.lookup`;
+  const group = `group.${bundleIdentifier}`;
+  const entitlements = { "com.apple.security.application-groups": [group] };
+
+  // EAS provisions the extension before prebuild creates its native target.
+  const extra = (config.extra ??= {});
+  const eas = (extra.eas ??= {});
+  const build = (eas.build ??= {});
+  const experimental = (build.experimental ??= {});
+  const ios = (experimental.ios ??= {});
+  ios.appExtensions = [
+    ...(ios.appExtensions ?? []).filter((ext) => ext.targetName !== TARGET),
+    { targetName: TARGET, bundleIdentifier, entitlements },
+  ];
+
   const probe = config.extra?.standaloneLookupFeasibility === true;
   config = withInfoPlist(config, (mod) => {
     mod.modResults.LumoraStandaloneLookupProbe = probe;
@@ -83,7 +98,7 @@ module.exports = (config) => {
       await writeResources(root, directory);
       await fs.writeFile(
         path.join(directory, `${TARGET}.entitlements`),
-        plist.build({ "com.apple.security.application-groups": [group] }),
+        plist.build(entitlements),
       );
       await fs.writeFile(
         path.join(directory, `${TARGET}-Info.plist`),
@@ -153,7 +168,7 @@ module.exports = (config) => {
         TARGET,
         "app_extension",
         TARGET,
-        `${owner}.lookup`,
+        bundleIdentifier,
       ).uuid;
       for (const [type, name] of [
         ["PBXSourcesBuildPhase", "Sources"],
@@ -220,7 +235,7 @@ module.exports = (config) => {
         MARKETING_VERSION:
           config.version ?? mainSettings.MARKETING_VERSION ?? "1.0.0",
         IPHONEOS_DEPLOYMENT_TARGET: "18.4",
-        PRODUCT_BUNDLE_IDENTIFIER: `"${owner}.lookup"`,
+        PRODUCT_BUNDLE_IDENTIFIER: `"${bundleIdentifier}"`,
         PRODUCT_NAME: `"${TARGET}"`,
         SKIP_INSTALL: "YES",
         SWIFT_VERSION: "5.0",

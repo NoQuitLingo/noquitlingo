@@ -7,6 +7,7 @@ import { SaveEpisode } from "./PodcastPlayerMoreActionsModal.stories";
 jest.mock("lucide-react-native", () => ({
   Headphones: "Headphones",
   ListMusic: "ListMusic",
+  RefreshCw: "RefreshCw",
   X: "X",
   Download: "Download",
   ListPlus: "ListPlus",
@@ -33,13 +34,15 @@ const closeList = () =>
 
 it("holds a list error, retries locally, and replays it after close and reopen", async () => {
   render(ErrorState.render());
-  const errorMessage = "We couldn't load the current podcast list. Try again.";
+  const errorMessage = "Couldn't load the current podcast list.";
   await screen.findByText(errorMessage);
   closeList();
   expect(screen.queryByText(errorMessage)).toBeNull();
   fireEvent.press(screen.getByRole("button", { name: "Reopen current list" }));
   await screen.findByText(errorMessage);
-  fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+  fireEvent.press(
+    screen.getByRole("button", { name: "Reload current podcast list" }),
+  );
   expect(
     await screen.findByText("Current episode: Reduced vowels in fast speech"),
   ).toBeOnTheScreen();

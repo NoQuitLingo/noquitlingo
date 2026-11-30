@@ -15,7 +15,14 @@ import {
   type Ref,
 } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
+import {
+  ListMusic,
+  Music,
+  Pause,
+  Play,
+  RotateCcw,
+  X,
+} from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   GestureDetector,
@@ -23,6 +30,7 @@ import {
 } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
+import { FloatingBarMaterial } from "../navigation/FloatingBarMaterial";
 import { StateTransition } from "./ui/StateTransition";
 import {
   MiniPlayerEdgeConnection,
@@ -61,7 +69,7 @@ export type PlayerBarViewProps = {
   artworkSource?: ImageProps["source"];
   artwork?: ReactNode;
   progressRing?: ReactNode;
-  edgeDocking?: boolean;
+  scrollEdgeRoute?: string;
   edgeArtwork?: MiniPlayerEdgeArtwork;
   artworkRef?: Ref<View>;
   handoff?: PlayerBarHandoff;
@@ -85,7 +93,10 @@ export type PlayerBarViewProps = {
   openPlayerLabel?: string;
   pauseLabel?: string;
   resumeLabel?: string;
+  retryLabel?: string;
+  listLabel?: string;
   closeLabel?: string;
+  errorLabel?: string;
 };
 
 export function PlayerBarView({
@@ -93,7 +104,7 @@ export function PlayerBarView({
   artworkSource,
   artwork,
   progressRing,
-  edgeDocking = false,
+  scrollEdgeRoute = "",
   edgeArtwork,
   artworkRef,
   handoff,
@@ -117,16 +128,20 @@ export function PlayerBarView({
   openPlayerLabel,
   pauseLabel,
   resumeLabel,
+  retryLabel,
+  listLabel,
   closeLabel,
+  errorLabel,
 }: PlayerBarViewProps) {
-  const { colors, floatingGlassSurface } = useMobileTheme();
+  const { colors } = useMobileTheme();
+  // Match the main navigation foreground rather than the muted metadata.
+  const accessoryIconColor = colors.text.primary;
   const viewport = useWindowDimensions(),
     insets = useSafeAreaInsets();
   const atScreenEdge = getMiniPlayerDockPose(
     viewport.width,
     58,
     0,
-    edgeDocking,
     insets.left,
     insets.right,
   ).atScreenEdge;
@@ -197,7 +212,6 @@ export function PlayerBarView({
     onCollapsedChange,
     visible: !hidden,
     playing: isPlaying && !isLoading && !hasPlaybackError,
-    edgeDocking,
     handoff,
   });
   useEffect(() => {
@@ -208,16 +222,17 @@ export function PlayerBarView({
   };
   const interactionBlocked = hidden || isMoving;
   const controlsHidden = interactionBlocked || collapsed;
-  const dockHitTarget = edgeDocking && collapsed;
-  const tallerEdgeTarget = edgeDocking && Platform.OS === "android";
+  const dockHitTarget = collapsed;
+  const tallerEdgeTarget = Platform.OS === "android";
   const dockHitStyle = [
     styles.dockHitTarget,
     tallerEdgeTarget && styles.tallDockHitTarget,
   ];
   const playbackLabel = hasPlaybackError
-    ? canRetryPlaybackError
-      ? t("podcast:player.playbackInterruptedTitle")
-      : t("podcast:player.playbackUnavailable")
+    ? (errorLabel ??
+      (canRetryPlaybackError
+        ? t("podcast:player.playbackInterruptedTitle")
+        : t("podcast:player.playbackUnavailable")))
     : isLoading
       ? t("podcast:player.status.loading")
       : isPlaying
@@ -258,7 +273,7 @@ export function PlayerBarView({
             importantForAccessibility="no-hide-descendants"
             style={[
               StyleSheet.absoluteFill,
-              edgeDocking && styles.backingViewport,
+              styles.backingViewport,
               backingLayoutStyle,
               backingViewportStyle,
             ]}
@@ -267,18 +282,21 @@ export function PlayerBarView({
               style={[
                 StyleSheet.absoluteFill,
                 styles.backing,
-                floatingGlassSurface,
-                { backgroundColor: colors.surface.canvas },
-                edgeDocking && styles.edgeBacking,
                 backingStyle,
                 backingMotionStyle,
               ]}
             >
+              <FloatingBarMaterial
+                cornerRadius={15}
+                testID="mini-player-background"
+                // Keep the same glass mounted behind the cover while docking.
+                scrollEdgeRoute={hidden ? null : scrollEdgeRoute}
+              />
               {!atScreenEdge && materialArtwork ? (
                 <MiniPlayerBloomBackdrop
                   key={materialArtwork.identity}
                   artwork={materialArtwork}
-                  edgeLayout={edgeDocking}
+                  edgeLayout
                   playing={
                     isPlaying &&
                     !isLoading &&
@@ -291,9 +309,9 @@ export function PlayerBarView({
               ) : null}
             </Animated.View>
           </Animated.View>
-          {edgeDocking && edgeArtwork ? (
+          {atScreenEdge && materialArtwork ? (
             <Animated.View
-              key={edgeArtwork.identity}
+              key={materialArtwork.identity}
               pointerEvents="none"
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
@@ -304,7 +322,7 @@ export function PlayerBarView({
               ]}
             >
               <MiniPlayerEdgeConnection
-                artwork={edgeArtwork}
+                artwork={materialArtwork}
                 connection={edgeConnection}
                 pose={dockPose}
                 artworkReady={edgeArtworkReady}
@@ -407,14 +425,7 @@ export function PlayerBarView({
               pointerEvents={dockHitTarget ? "none" : "box-none"}
               style={[styles.clip, clipLayoutStyle, clipStyle]}
             >
-              <Animated.View
-                style={[
-                  styles.row,
-                  edgeDocking && styles.edgeRow,
-                  rowStyle,
-                  rowMotionStyle,
-                ]}
-              >
+              <Animated.View style={[styles.row, rowStyle, rowMotionStyle]}>
                 {/* Gesture Handler cancels a press when the parent pan wins.
                     The artwork remains mounted in both modes; the edge dock
                     gets its own full-surface hit target below. */}
@@ -443,10 +454,7 @@ export function PlayerBarView({
                 >
                   <View
                     pointerEvents="none"
-                    style={[
-                      styles.artworkPlaceholder,
-                      edgeDocking && styles.edgeArtworkPlaceholder,
-                    ]}
+                    style={[styles.artworkPlaceholder]}
                   />
                   <Animated.View style={[styles.title, detailsStyle]}>
                     <Text
@@ -483,7 +491,7 @@ export function PlayerBarView({
                       accessibilityRole="button"
                       accessibilityLabel={
                         hasPlaybackError
-                          ? t("podcast:player.retryPlayback")
+                          ? (retryLabel ?? t("podcast:player.retryPlayback"))
                           : shouldPauseOnToggle
                             ? (pauseLabel ?? t("podcast:player.pause"))
                             : (resumeLabel ?? t("podcast:player.resume"))
@@ -499,15 +507,19 @@ export function PlayerBarView({
                     >
                       <StateTransition
                         stateKey={
-                          isLoading
-                            ? "loading"
-                            : isPlaying
-                              ? "playing"
-                              : "paused"
+                          hasPlaybackError
+                            ? "retry"
+                            : isLoading
+                              ? "loading"
+                              : isPlaying
+                                ? "playing"
+                                : "paused"
                         }
                         animate={!isLoading}
                       >
-                        {isLoading ? (
+                        {hasPlaybackError ? (
+                          <RotateCcw size={16} color={colors.text.inverse} />
+                        ) : isLoading ? (
                           <ActivityIndicator
                             size="small"
                             color={colors.text.inverse}
@@ -536,18 +548,20 @@ export function PlayerBarView({
                       disabled={controlsHidden}
                       onPress={guardPress(onOpenCurrentList)}
                       accessibilityRole="button"
-                      accessibilityLabel={t("podcast:player.openList")}
+                      accessibilityLabel={
+                        listLabel ?? t("podcast:player.openList")
+                      }
                       hitSlop={8}
                       style={({ pressed }) => [
                         styles.controlButton,
                         {
                           backgroundColor: pressed
                             ? colors.action.ghostBgHover
-                            : colors.surface.canvas,
+                            : "transparent",
                         },
                       ]}
                     >
-                      <ListMusic size={16} color={colors.text.muted} />
+                      <ListMusic size={16} color={accessoryIconColor} />
                     </GesturePressable>
                   ) : null}
 
@@ -569,7 +583,7 @@ export function PlayerBarView({
                       },
                     ]}
                   >
-                    <X size={16} color={colors.text.muted} />
+                    <X size={16} color={accessoryIconColor} />
                   </GesturePressable>
                 </Animated.View>
               </Animated.View>
@@ -609,7 +623,7 @@ export function PlayerBarView({
                 <MiniPlayerSwipeHint />
               </Animated.View>
             ) : null}
-            {edgeDocking && AnimatedEdgeExclusion ? (
+            {AnimatedEdgeExclusion ? (
               // ExpoView does not implement RN's pointer-events interface on
               // Android. Exclude its whole subtree at a retained RN boundary
               // so this full-width region cannot cover the expanded buttons.
@@ -626,51 +640,47 @@ export function PlayerBarView({
                 />
               </View>
             ) : null}
-            {edgeDocking ? (
-              <GesturePressable
-                testID="mini-player-docked-control"
-                cancelable
-                disabled={!dockHitTarget || interactionBlocked}
-                pointerEvents={
-                  dockHitTarget && !interactionBlocked ? "auto" : "none"
-                }
-                accessible={dockHitTarget}
-                accessibilityElementsHidden={!dockHitTarget}
-                importantForAccessibility={
-                  dockHitTarget ? "auto" : "no-hide-descendants"
-                }
-                accessibilityRole="button"
-                accessibilityLabel={t("podcast:player.expandMiniPlayer", {
-                  title,
-                })}
-                accessibilityState={{
-                  expanded: false,
-                  disabled: interactionBlocked,
-                }}
-                onPress={guardPress(expand)}
-                style={dockHitStyle}
-              />
-            ) : null}
+            <GesturePressable
+              testID="mini-player-docked-control"
+              cancelable
+              disabled={!dockHitTarget || interactionBlocked}
+              pointerEvents={
+                dockHitTarget && !interactionBlocked ? "auto" : "none"
+              }
+              accessible={dockHitTarget}
+              accessibilityElementsHidden={!dockHitTarget}
+              importantForAccessibility={
+                dockHitTarget ? "auto" : "no-hide-descendants"
+              }
+              accessibilityRole="button"
+              accessibilityLabel={t("podcast:player.expandMiniPlayer", {
+                title,
+              })}
+              accessibilityState={{
+                expanded: false,
+                disabled: interactionBlocked,
+              }}
+              onPress={guardPress(expand)}
+              style={dockHitStyle}
+            />
           </Animated.View>
-          {edgeDocking ? (
-            <Animated.View
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={[
-                styles.edgeEffect,
-                styles.edgeRipple,
-                edgeCanvasLayoutStyle,
-                edgeCanvasStyle,
-              ]}
-            >
-              <MiniPlayerEdgeRipple
-                pose={dockPose}
-                age={impactAge}
-                strength={impactStrength}
-              />
-            </Animated.View>
-          ) : null}
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              styles.edgeEffect,
+              styles.edgeRipple,
+              edgeCanvasLayoutStyle,
+              edgeCanvasStyle,
+            ]}
+          >
+            <MiniPlayerEdgeRipple
+              pose={dockPose}
+              age={impactAge}
+              strength={impactStrength}
+            />
+          </Animated.View>
         </View>
       </Animated.View>
     </GestureDetector>
@@ -737,12 +747,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: "hidden",
   },
+  // The cover owns the shadow; a glass shadow spills left after folding.
   backing: {
-    borderWidth: 1,
-    borderRadius: 16,
-  },
-  // The edge cover owns the shadow; a glass shadow spills left after folding.
-  edgeBacking: {
     borderRadius: 15,
     borderWidth: 0,
     elevation: 0,
@@ -765,13 +771,13 @@ const styles = StyleSheet.create({
   row: {
     minHeight: 56,
     padding: 8,
+    paddingLeft: 0,
     flexDirection: "row",
     alignItems: "center",
     // Collapse is physically rightward in every locale; keep the cover at the
     // leading edge of the clipped row so it is always the bubble's contents.
     direction: "ltr",
   },
-  edgeRow: { paddingLeft: 0 },
   openPlayer: {
     flex: 1,
     minWidth: 52,
@@ -807,11 +813,10 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   artworkPlaceholder: {
-    width: 40,
+    width: MINI_PLAYER_EDGE_COVER_SIZE,
     height: 40,
     marginRight: 12,
   },
-  edgeArtworkPlaceholder: { width: MINI_PLAYER_EDGE_COVER_SIZE },
   artworkClip: {
     overflow: "hidden",
   },

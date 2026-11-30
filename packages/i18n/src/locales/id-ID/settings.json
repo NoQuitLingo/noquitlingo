@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Ketuk frasa yang disorot untuk melihat maknanya di sini.",
+      "libraryHint": "Ketuk tongkat ajaib untuk mencoba mengelompokkan buku contoh ini.",
+      "libraryFilterHint": "Ketuk koleksi untuk melihat buku di dalamnya.",
+      "clipHint": "Ketuk Klip untuk membaca 15 detik terakhir.",
+      "shakeHint": "Jika fitur Goyang untuk Klip aktif, goyangkan perangkat saat mendengarkan.",
+      "shakeDone": "Menggoyangkan perangkat membuka transkrip yang sama."
+    },
+    "title": "Izin AI",
+    "welcome": "Pilih fitur AI yang ingin diaktifkan",
+    "step": "Langkah {{current}} dari {{total}}",
+    "intro": "Ketuk nama fitur untuk melihat contohnya.",
+    "footer": "Kamu dapat mengaktifkan atau menonaktifkan fitur ini kapan saja di Pengaturan.",
+    "skip": "Lewati untuk sekarang",
+    "backToFeatures": "Kembali ke daftar fitur",
+    "sharing": "Data yang dibagikan:",
+    "sharingFor": "{{title}}. Data yang dibagikan",
+    "open": "{{title}}. Buka contoh",
+    "disclosureFirst": "Menampilkan apa yang dibagikan sebelum kamu bisa mengaktifkan fitur ini",
+    "loadFailed": "Izin AI Anda tidak dapat dimuat.",
+    "unavailable": "Tidak ada fitur AI opsional yang tersedia di server ini.",
+    "saveFailed": "Pilihanmu tidak bisa disimpan. Coba lagi.",
+    "disclosureChanged": "Rincian data yang dibagikan telah berubah. Periksa sebelum mengaktifkan fitur ini.",
+    "permissionRequired": "Untuk menggunakan fitur ini, aktifkan di Pengaturan → Izin AI.",
+    "phrase": {
+      "title": "Jelaskan frasa",
+      "enableNotice": "Aktifkan penjelasan AI di Pengaturan.",
+      "summary": "Pahami ungkapan yang belum kamu kenal.",
+      "disclosure": "Kami mengirim teks yang kamu pilih, konteksnya, dan percakapanmu ke {{recipients}} untuk menjelaskan frasa dan menjawab pertanyaan. Jika bertanya tentang klip, transkrip, rentang waktu, dan judul episode juga dikirim. Kami juga mengirim teks untuk menyederhanakan kalimat dan mendeteksi frasa secara otomatis."
+    },
+    "library": {
+      "title": "Atur perpustakaanmu",
+      "summary": "Dapatkan saran untuk mengelompokkan buku.",
+      "disclosure": "Kami mengirim instruksi, detail buku (seperti judul, penulis, dan ringkasan), serta koleksi yang ada ke {{recipients}} untuk menyarankan pengelompokan. Kami tidak mengirim berkas buku."
+    },
+    "clip": {
+      "title": "Clip podcast",
+      "summary": "Baca 15 detik terakhir yang kamu dengar.",
+      "disclosure": "Untuk membuat transkrip, kami mengirim cuplikan singkat dari audio podcast yang baru saja Anda putar ke {{recipients}}. Kami tidak menggunakan mikrofon Anda."
+    },
+    "dictation": {
+      "title": "Dikte",
+      "summary": "Ucapkan pertanyaan untuk kamus tanpa perlu mengetik.",
+      "disclosure": "Dikte menggunakan mikrofon. Bergantung pada perangkat Anda, {{recipients}} dapat memproses audio untuk mengubah ucapan menjadi teks."
+    },
+    "live_cc": {
+      "title": "Takarir langsung",
+      "summary": "Baca takarir saat podcast diputar.",
+      "disclosure": "Saat takarir langsung aktif, kami mengirim audio podcast yang sedang diputar ke {{recipients}} untuk membuat takarir. Kami tidak menggunakan mikrofon Anda."
+    }
+  },
   "about": {
     "copyVersion": "Salin versi",
     "copied": "Disalin",
@@ -15,6 +67,12 @@
     "privacyPolicy": "Kebijakan Privasi"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Formulir masukan tidak dapat dimuat.",
+      "reload": "Muat ulang formulir masukan",
+      "sendFailed": "Masukan gagal dikirim",
+      "limits": "Maks. {{characters}} karakter · {{screenshots}} tangkapan layar · {{megabytes}} MB per gambar"
+    },
     "title": "Kirim masukan",
     "message": "Masukan Anda",
     "placeholder": "Apa yang terjadi atau apa yang bisa kami perbaiki?",
@@ -27,7 +85,8 @@
     "unavailable": "Masukan belum tersedia di server ini.",
     "imageError": "Pilih hingga 3 gambar PNG, JPEG, WebP, atau HEIC/HEIF, masing-masing maksimal 5 MB.",
     "privacy": "Identitas akun, informasi aplikasi dan OS, pesan, serta tangkapan layar pilihan Anda dikirim ke LumoraLingo dan disimpan secara privat selama 30 hari. Hapus informasi sensitif dari tangkapan layar sebelum mengirim.",
-    "permission": "Foto tidak dapat diakses. Periksa izin foto di pengaturan sistem, lalu coba lagi.",
+    "permission": "Izinkan akses foto di Pengaturan",
+    "attachFailedNotice": "Gagal menambahkan tangkapan layar",
     "limits": "Hingga 5.000 karakter dan 3 tangkapan layar opsional, masing-masing 5 MB."
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "Bahasa dikte",
     "unavailable": "{{language}} (tidak tersedia)",
     "followExplanation": "Ikuti bahasa penjelasan",
-    "loadFailed": "Bahasa dikte tidak dapat dimuat. Buka kembali layar pengaturan ini untuk mencoba lagi."
+    "loadFailed": "Buka ulang pengaturan dikte"
   },
   "lookupPronunciation": {
     "sourceTitle": "Pelafalan hasil pencarian",
@@ -210,6 +269,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Buku kata tidak dapat dimuat.",
+      "refreshFailed": "Buku kata tidak dapat disegarkan."
+    },
     "title": "Buku Kata Bersama",
     "count_other": "{{formattedCount}} buku kata",
     "entries_other": "{{formattedCount}} entri",
@@ -218,6 +281,8 @@
     "empty": "Belum ada buku kata. Impor berkas untuk membuatnya.",
     "importedFileName": "Buku Kata yang Diimpor.txt",
     "importSummary": "Impor \"{{name}}\" selesai: {{importedCount}} ditambahkan; {{duplicateCount}} duplikat dan {{skippedCount}} baris tidak valid dilewati.",
+    "importedNotice_other": "{{formattedCount}} entri diimpor",
+    "importWithSkippedNotice": "{{importedCount}} ditambahkan, {{skippedCount}} dilewati",
     "deleteTitle": "Hapus \"{{name}}\"?",
     "deleteNamed": "Hapus {{name}}",
     "label": "Buku kata {{name}}",
@@ -231,7 +296,8 @@
     "updateErrorTitle": "Buku kata tidak diperbarui",
     "updateErrorMessage": "Kami tidak dapat menyimpan perubahan ini. Pengaturan sebelumnya dipulihkan.",
     "deleteErrorTitle": "Buku kata tidak dihapus",
-    "deleteErrorMessage": "Kami tidak dapat menghapus buku kata ini. Buku kata tetap tersedia."
+    "deleteErrorMessage": "Kami tidak dapat menghapus buku kata ini. Buku kata tetap tersedia.",
+    "deleteErrorNotice": "Gagal menghapus. Coba lagi nanti."
   },
   "dictionaries": {
     "title": "Kamus",
@@ -254,6 +320,7 @@
     "customToggle": "Gunakan Server Khusus",
     "address": "Alamat Server",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "Contoh: https://your-domain.com. Jangan tambahkan /api di bagian akhir.",
     "addressHelp": "Masukkan origin server, seperti https://your-domain.com. Jangan tambahkan /api di bagian akhir.",
     "customEnabled": "Server khusus aktif",
     "default": "Server bawaan"
@@ -263,6 +330,15 @@
     "speed": "Kecepatan Podcast Bawaan",
     "speedSummary": "Pemutaran {{speed}}×",
     "shakeToClip": "Goyangkan ponsel untuk membuka Clip",
+    "shakeCalibration": {
+      "title": "Kekuatan guncangan",
+      "hint": "Goyangkan ponsel untuk mencoba gestur Clip di podcast.",
+      "unavailable": "Goyangan tidak dapat dideteksi saat ini. Gunakan tombol Clip.",
+      "detected": "Guncangan terdeteksi.",
+      "gentle": "Pelan",
+      "default": "Bawaan",
+      "firm": "Kuat"
+    },
     "proxyAudio": "Gunakan Server untuk Audio Podcast",
     "cache": {
       "title": "Cache Pemutaran",
@@ -551,7 +627,7 @@
     "uiTitle": "Bahasa aplikasi",
     "uiDescription": "Pilih bahasa yang digunakan untuk menu, kontrol, dan pesan.",
     "explanationTitle": "Bahasa penjelasan",
-    "explanationDescription": "Bahasa untuk penjelasan terperinci.",
+    "explanationDescription": "Digunakan untuk penjelasan AI yang terperinci. Bahasa aplikasi tetap sama.",
     "options": {
       "system": "Ikuti bahasa sistem",
       "enUS": "English (United States)",

@@ -28,18 +28,16 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://auth/login?mode=add-account"
 - extendedWaitUntil:
-    visible: "Welcome|Sign in with another account|Back to account manager"
+    visible:
+      id: "login-add-account-heading"
     timeout: 30000
-- assertVisible:
-    text: "Welcome"
 - assertVisible:
     text: "Back to account manager"
 
 - openLink: "lumoralingo://auth/add-account"
 - extendedWaitUntil:
-    visible: "Welcome|Sign in with another account|Back to account manager"
+    visible:
+      id: "login-add-account-heading"
     timeout: 30000
-- assertVisible:
-    text: "Welcome"
 - assertVisible:
     text: "Sign-in options"

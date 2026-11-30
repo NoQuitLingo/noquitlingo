@@ -8,5 +8,6 @@ appId: com.lumoralingo.practice
 - openLink: "lumoralingo://auth/add-account"
 - runFlow: flows/accept-ios-open-link.yaml
 - extendedWaitUntil:
-    visible: "Welcome|Welcome back"
+    visible:
+      id: "login-add-account-heading"
     timeout: 30000

@@ -38,12 +38,6 @@ export const setLexicalMastery = async (
   return response;
 };
 
-export const explainInContext = async (word: string, sentence: string) => {
-  const response = await apiPost("/api/dictionary/context", { word, sentence });
-  invalidateUnfamiliarItemsCache();
-  return response;
-};
-
 // Vocabulary
 export interface GetWordContextsOptions {
   limit?: number;

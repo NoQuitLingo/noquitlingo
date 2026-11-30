@@ -8,7 +8,10 @@ from unittest.mock import AsyncMock
 import pytest
 import sqlalchemy as sa
 
+from app.models.core.ai_consent_schemas import AiConsentUpdate
+from app.models.core.preferences_orm import UserPreference
 from app.models.usage.orm import UsageAccount, UsageAttempt, UsageBucket, UsageOperation
+from app.services.core import ai_consent
 from app.services.core.observability import ApplicationError
 from app.services.usage.chat import create_metered_chat, normalize_chat_usage
 from app.services.usage.runtime import UsageRuntime, owned_usage_scope
@@ -109,6 +112,54 @@ async def test_chat_captures_cache_and_reasoning_before_return_and_replay_never_
             await call(runtime, client)
         assert replay.value.safe_params["operation_state"] == "complete"
     assert create.await_count == 1
+
+
+async def test_revocation_during_hosted_admission_cannot_submit_or_charge(
+    ledger, monkeypatch
+):
+    service, sessions, engine = ledger
+    runtime = runtime_for(service)
+    client, create = fake_client()
+    monkeypatch.setattr(
+        ai_consent,
+        "current_disclosures",
+        lambda: {
+            "phrase": ai_consent.Disclosure(
+                "reviewed", ("Fixture",), (("http://127.0.0.1:9191/v1", "fake-text"),)
+            )
+        },
+    )
+    async with engine.begin() as connection:
+        await connection.run_sync(UserPreference.__table__.create)
+    async with sessions() as db:
+        await ai_consent.update_ai_consent(
+            db,
+            "1",
+            AiConsentUpdate(
+                feature="phrase", enabled=True, disclosure_version="reviewed"
+            ),
+        )
+    decision = await ai_consent.capture_consent("phrase", "1", sessions)
+    start = service.start
+
+    async def start_then_revoke(attempt_id):
+        await start(attempt_id)
+        async with sessions() as db:
+            await ai_consent.update_ai_consent(
+                db, "1", AiConsentUpdate(feature="phrase", enabled=False)
+            )
+
+    monkeypatch.setattr(service, "start", start_then_revoke)
+    with ai_consent.bind_consent(decision):
+        async with owned_usage_scope("1", "revoked", "request", runtime=runtime):
+            with pytest.raises(ApplicationError, match="Turn on this feature"):
+                await call(runtime, client)
+    create.assert_not_awaited()
+    async with sessions() as db:
+        attempt = (await db.scalars(sa.select(UsageAttempt))).one()
+        assert attempt.state == "settled"
+        assert attempt.settled_micro_usd == 0 and not attempt.capacity_held
+        assert all(b.reserved == 0 for b in await db.scalars(sa.select(UsageBucket)))
 
 
 async def test_prefetch_owns_and_releases_usage_after_http_response(

@@ -549,6 +549,57 @@ describe("source library content and short-lived state model", () => {
     expect(model.data.isLoadingMore).toBe(false);
   });
 
+  it("keeps an admitted empty shelf visible while its page refreshes", async () => {
+    const emptyLibrary = {
+      sources: [
+        {
+          ...library().sources[0],
+          items: [],
+          item_count: 0,
+          library_collections: [],
+          classification_status: null,
+        },
+      ],
+    };
+    request.mockImplementation(async () => Response.json(emptyLibrary));
+    await warm();
+    await mount();
+
+    let resolvePage!: (response: Response) => void;
+    const pendingPage = new Promise<Response>((resolve) => {
+      resolvePage = resolve;
+    });
+    request.mockImplementation(() => pendingPage);
+    let refreshing!: Promise<unknown>;
+    try {
+      await act(async () => {
+        refreshing = local.runtime.synchronize(
+          libraryPageLocalResource(request, {
+            sourceId,
+            limit: 2,
+            locale: "en-US",
+          }),
+          true,
+        );
+      });
+      await flush();
+      expect(model.data).toMatchObject({
+        hasDirectory: true,
+        hasPage: true,
+        coverage: "complete",
+        sources: [{ items: [] }],
+        isRefreshing: true,
+        isLoading: false,
+        isLoadingMore: false,
+      });
+    } finally {
+      await act(async () => {
+        resolvePage(Response.json(emptyLibrary));
+        await refreshing;
+      });
+    }
+  });
+
   it("clears fresh directory and books when only state receives a denial", async () => {
     await warm();
     await mount();

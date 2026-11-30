@@ -19,6 +19,20 @@
     "learnerFallback": "Learner"
   },
   "dashboard": {
+    "tour": {
+      "library": "Learn English with books and podcasts",
+      "reading": "Understand more with context",
+      "listening": "Listen sentence by sentence with the transcript",
+      "progress": "Track your reading and listening time",
+      "books": "Books",
+      "podcasts": "Podcast library",
+      "reader": "Reader",
+      "lookup": "Phrase lookup",
+      "listen": "Listen",
+      "intensive": "Intensive listening",
+      "studyTime": "Study time",
+      "ranking": "Podcast ranking"
+    },
     "setup": {
       "title": "Setup guide",
       "progress": "{{completed}} of 2 steps complete",
@@ -92,9 +106,9 @@
       }
     },
     "home": {
-      "continueTitle": "Pick up where you left off.",
-      "allEmptyTitle": "Add something to start learning",
-      "allEmptyDescription": "Choose a book, podcast, audiobook, or comic. Your sessions will appear here after you start.",
+      "continueTitle": "Continue learning",
+      "allEmptyTitle": "Start learning",
+      "allEmptyDescription": "You can resume reading or listening here next time.",
       "firstSessionTitle": "Start your first 5-minute session",
       "firstSessionDescription": "Choose an item and LumoraLingo will remember your progress here.",
       "oneTapDescription": "One tap opens the learning workspace.",
@@ -139,6 +153,7 @@
       "homeReadFailed": "Couldn’t load Home.",
       "recentActivityReadFailed": "Couldn’t load recent activity.",
       "homeMessage": "We couldn't load your home screen. Try again.",
+      "homeNotice": "Couldn’t load the home screen",
       "dashboardTitle": "Dashboard unavailable",
       "dashboardMessage": "The dashboard could not be loaded. Please retry.",
       "sourcesTitle": "Library unavailable",

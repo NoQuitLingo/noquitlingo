@@ -1,16 +1,16 @@
 import { useCallback, useState } from "react";
 import { useMobilePodcastPlaylists } from "../../src/features/podcast/useMobilePodcastPlaylists";
 import {
-  ActivityIndicator,
   Keyboard,
   Pressable,
+  ScrollView,
   View,
   Text,
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
+import { ChevronLeft, ListMusic } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -18,6 +18,10 @@ import {
   deletePlaylist,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
+import {
+  PodcastContentState,
+  PodcastLoadFailure,
+} from "../../src/features/podcast/PodcastContentState";
 import { PodcastPlaylistList } from "../../src/features/podcast/PodcastPlaylistList";
 import { PodcastNewPlaylistButton } from "../../src/features/podcast/PodcastNewPlaylistButton";
 import { PodcastPlaylistEditorSheet } from "../../src/features/podcast/PodcastPlaylistEditorSheet";
@@ -31,8 +35,15 @@ export default function PodcastPlaylistsScreen() {
   const { colors, surfaces } = useMobileTheme();
   const { formatter, t } = useI18n();
   const router = useRouter();
-  const { playlists, setPlaylists, loading, loadFailed, load } =
-    useMobilePodcastPlaylists();
+  const {
+    playlists,
+    setPlaylists,
+    loading,
+    loadFailed,
+    load,
+    retry,
+    retrying,
+  } = useMobilePodcastPlaylists();
   const [createOpen, setCreateOpen] = useState(false);
 
   const handleCreate = async (name: string) => {
@@ -91,45 +102,34 @@ export default function PodcastPlaylistsScreen() {
         <PodcastNewPlaylistButton onPress={() => setCreateOpen(true)} />
       </View>
 
-      <Pressable className="px-4 pt-4" onPress={Keyboard.dismiss}>
-        <Text className="text-text-muted text-xs">
-          {t("podcast:counts.playlist", {
-            count: playlists.length,
-            formattedCount: formatter.formatNumber(playlists.length),
-          })}
-        </Text>
-      </Pressable>
+      {!loading && !loadFailed && !retrying ? (
+        <Pressable className="px-4 pt-4" onPress={Keyboard.dismiss}>
+          <Text className="text-text-muted text-xs">
+            {t("podcast:counts.playlist", {
+              count: playlists.length,
+              formattedCount: formatter.formatNumber(playlists.length),
+            })}
+          </Text>
+        </Pressable>
+      ) : null}
 
-      {loading ? (
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={t("podcast:playlists.loading")}
-          className="flex-1 items-center justify-center"
-        >
-          <ActivityIndicator color={colors.text.primary} size="large" />
-        </View>
-      ) : loadFailed ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <Text
-            accessibilityRole="header"
-            className="text-text-primary text-lg font-semibold"
-          >
-            {t("podcast:playlists.unavailableTitle")}
-          </Text>
-          <Text className="text-text-secondary mt-2 mb-4 text-center">
-            {t("podcast:playlists.unavailableMessage")}
-          </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => void load(true)}
-            className="rounded-xl bg-action-primary-bg px-4 py-3"
-          >
-            <Text className="text-action-primary-fg font-semibold">
-              {t("podcast:actions.tryAgain")}
-            </Text>
-          </TouchableOpacity>
-        </View>
+      {loadFailed || retrying || loading ? (
+        <ScrollView>
+          {loadFailed || retrying ? (
+            <PodcastLoadFailure
+              Icon={ListMusic}
+              message={t("podcast:playlists.mobile.loadFailed")}
+              onRetry={retry}
+              retryAccessibilityLabel={t("podcast:playlists.mobile.reload")}
+              retrying={retrying}
+            />
+          ) : (
+            <PodcastContentState
+              kind="loading"
+              message={t("podcast:playlists.loading")}
+            />
+          )}
+        </ScrollView>
       ) : (
         <PodcastPlaylistList
           playlists={playlists}

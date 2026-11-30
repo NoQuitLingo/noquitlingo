@@ -31,7 +31,7 @@
       "reading": "Büchern",
       "podcast": "Podcasts",
       "visualReading": "Comics",
-      "audiobook": "Audio",
+      "audiobook": "Hörbücher",
       "other": "Elementen"
     },
     "itemCount_one": "{{formattedCount}} Element",
@@ -161,10 +161,15 @@
   },
   "uploads": {
     "destination": {
-      "title": "Bibliothek auswählen",
-      "message": "Wähle für jede Datei eine Bibliothek. Erst nach deiner Bestätigung wird etwas hochgeladen.",
+      "title": "Kategorie auswählen",
+      "message": "Dateien werden erst hochgeladen, wenn du „Hinzufügen“ wählst.",
       "dropMessage": "Füge deiner Bibliothek Bücher, Comics oder Hörbücher hinzu.",
+      "dropMessageWithoutComics": "Füge deiner Bibliothek Bücher oder Hörbücher hinzu.",
       "unsupported": "Wähle eine unterstützte Buch-, Comic- oder Hörbuchdatei.",
+      "unsupportedNotice": "Buch, Comic oder Hörbuch wählen",
+      "unsupportedWithoutComicsNotice": "Buch oder Hörbuch wählen",
+      "unsupportedSkipped_one": "{{formattedCount}} nicht unterstützte Datei übersprungen",
+      "unsupportedSkipped_other": "{{formattedCount}} nicht unterstützte Dateien übersprungen",
       "formats": "Comics: CBZ, CBR, ZIP, RAR oder EPUB mit Bildseiten.",
       "storage": "Diese Datei konnte nicht gespeichert werden. Deine Bibliothek ist unverändert. Wähle sie erneut aus oder versuche es später noch einmal."
     },
@@ -219,6 +224,7 @@
       "title": "Datei nicht hinzugefügt",
       "defaultMessage": "Diese Datei konnte nicht hinzugefügt werden. Deine Bibliothek wurde nicht geändert. Versuche es erneut.",
       "invalidFile": "Diese Datei konnte nicht gelesen werden. Wähle eine andere unterstützte, DRM-freie Datei.",
+      "unsupportedFormat": "Nicht unterstütztes Dateiformat",
       "protectedFile": "Diese Datei ist geschützt. Wähle eine DRM-freie Datei.",
       "unavailable": "Uploads sind auf diesem Server nicht verfügbar. Versuche es später erneut oder frage die Administration.",
       "removed": "Die Serveradministration hat diese Datei entfernt. Wähle eine andere Datei.",
@@ -227,8 +233,9 @@
       "expired": "Dieser Upload ist abgelaufen. Wähle die Dateien erneut aus."
     },
     "mobile": {
-      "tabUploading": "Bibliothek, Upload läuft",
-      "tabAttention": "Bibliothek, Uploads prüfen"
+      "retryFile": "{{name}} erneut hochladen",
+      "tabUploading": "Bibliothek, Dateien werden hinzugefügt",
+      "tabAttention": "Bibliothek, einige Dateien erfordern Aufmerksamkeit"
     }
   },
   "organizer": {
@@ -306,7 +313,7 @@
       "preview": "Organisation als Vorschau anzeigen"
     },
     "loading": {
-      "creating": "Vorschläge werden erstellt und geprüft…",
+      "creating": "Sammlungen werden aktualisiert",
       "creatingMessage": "Es wird nichts geändert, bis Sie das Ergebnis geprüft und angewendet haben.",
       "applying": "Geprüfte Sammlungen werden angewendet…"
     },
@@ -331,7 +338,7 @@
       "reviewNew": "{{formattedCount}} neue prüfen",
       "reorganize": "Mit KI neu organisieren",
       "organize": "Mit KI organisieren",
-      "pendingTitle": "{{shelf}}: neue Einträge prüfen",
+      "pendingTitle": "Sammlungen aktualisieren",
       "reorganizeTitle": "{{shelf}}: mit KI neu organisieren",
       "organizeTitle": "{{shelf}}: mit KI organisieren",
       "limit": "Die KI-Organisation unterstützt bis zu {{formattedCount}} Einträge pro Vorschau."

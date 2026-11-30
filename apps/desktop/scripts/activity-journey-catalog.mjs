@@ -227,7 +227,7 @@ const activityJourneyScenarios = [
         "reading.article",
         "Look up nuanced",
       ),
-      control("select-simple-explanation", "reading.article", "Simpler"),
+      control("select-simple-explanation", "reading.article", "Simplify"),
       control(
         "generate-lookup-visualization",
         "reading.article",

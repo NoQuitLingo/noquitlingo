@@ -2,6 +2,7 @@ import React from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   InteractionManager,
+  Platform,
   Pressable,
   Text,
   View,
@@ -145,21 +146,54 @@ const baseInteractiveTokenStyle = {
 const richTokenLineHeight = 22;
 const proseLineHeight = 34;
 const richTokenLineGap = proseLineHeight - richTokenLineHeight;
+const reviewSelectionAlpha = 0.05;
+const studyHighlightAlpha = 0.1;
+const studyHighlightEmphasisAlpha = 0.28;
+
+const blendRgb = (foreground: string, background: string, alpha: number) => {
+  const underlay = background.split(",").map(Number);
+  return foreground
+    .split(",")
+    .map((channel, i) =>
+      Math.round(Number(channel) * alpha + underlay[i] * (1 - alpha)),
+    )
+    .join(", ");
+};
 
 const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
   const studyWordHighlightStyle = {
-    backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.1),
+    backgroundColor: rgbaToken(
+      colors.learning.wordHighlightBgRgb,
+      studyHighlightAlpha,
+    ),
     borderBottomColor: colors.learning.wordHighlightBorder,
     borderBottomWidth: 1.5,
     borderRadius: 4,
     borderStyle: "solid",
   };
   const studyPhraseHighlightStyle = {
-    backgroundColor: rgbaToken(colors.learning.phraseHighlightBgRgb, 0.1),
+    backgroundColor: rgbaToken(
+      colors.learning.phraseHighlightBgRgb,
+      studyHighlightAlpha,
+    ),
     borderBottomColor: colors.learning.phraseHighlightBorder,
     borderBottomWidth: 1.5,
     borderRadius: 4,
     borderStyle: "solid",
+  };
+  // Android's adjacent Text boxes need a small overlap to avoid paint gaps.
+  // Preblend against the reader's actual Review backdrops so that overlap
+  // covers the seam without painting a second layer of translucent tint.
+  const reviewPhraseFills = (backdrop: string) => {
+    const fill = (alpha: number) =>
+      rgbaToken(
+        blendRgb(colors.learning.phraseHighlightBgRgb, backdrop, alpha),
+        1,
+      );
+    return {
+      normal: fill(studyHighlightAlpha),
+      emphasized: fill(studyHighlightEmphasisAlpha),
+    };
   };
   const sentenceTextStyle = {
     color: colors.text.primary,
@@ -171,13 +205,29 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
 
   return {
     collocationBorderColor: colors.learning.collocationUnderline,
+    androidReviewPhraseFills: {
+      page: reviewPhraseFills(colors.surface.pageRgb),
+      selected: reviewPhraseFills(
+        blendRgb(
+          colors.action.primaryBgRgb,
+          colors.surface.pageRgb,
+          reviewSelectionAlpha,
+        ),
+      ),
+    },
     emphasizedStudyPhraseHighlightStyle: {
       ...studyPhraseHighlightStyle,
-      backgroundColor: rgbaToken(colors.learning.phraseHighlightBgRgb, 0.28),
+      backgroundColor: rgbaToken(
+        colors.learning.phraseHighlightBgRgb,
+        studyHighlightEmphasisAlpha,
+      ),
     },
     emphasizedStudyWordHighlightStyle: {
       ...studyWordHighlightStyle,
-      backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.28),
+      backgroundColor: rgbaToken(
+        colors.learning.wordHighlightBgRgb,
+        studyHighlightEmphasisAlpha,
+      ),
     },
     inlineCodeBackgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.08),
     linkColor: colors.action.primaryBg,
@@ -480,6 +530,7 @@ export const getNativeSentenceTokenStyle = (
   variant: NativeSentenceTokenVariant,
   themeId: ThemeId,
   emphasizeStudyHighlight = false,
+  androidReviewBackdrop?: "page" | "selected",
 ): Record<string, unknown> => {
   const themeValues = nativeSentenceThemeValuesByTheme[themeId];
   switch (variant) {
@@ -490,13 +541,21 @@ export const getNativeSentenceTokenStyle = (
           ? themeValues.emphasizedStudyWordHighlightStyle
           : themeValues.studyWordHighlightStyle),
       };
-    case "study-phrase":
+    case "study-phrase": {
+      const style = emphasizeStudyHighlight
+        ? themeValues.emphasizedStudyPhraseHighlightStyle
+        : themeValues.studyPhraseHighlightStyle;
+      const reviewFills = androidReviewBackdrop
+        ? themeValues.androidReviewPhraseFills[androidReviewBackdrop]
+        : undefined;
       return {
         ...baseInteractiveTokenStyle,
-        ...(emphasizeStudyHighlight
-          ? themeValues.emphasizedStudyPhraseHighlightStyle
-          : themeValues.studyPhraseHighlightStyle),
+        ...style,
+        backgroundColor: reviewFills
+          ? reviewFills[emphasizeStudyHighlight ? "emphasized" : "normal"]
+          : style.backgroundColor,
       };
+    }
     case "wordbook-phrase":
       return {
         ...baseInteractiveTokenStyle,
@@ -1555,6 +1614,11 @@ export const NativeSentence = React.memo(function NativeSentence({
               emphasizedStudyWordSet,
               emphasizedStudyPhraseSet,
             ),
+            Platform.OS === "android" && onReviewSelect && !inline
+              ? reviewSelected
+                ? "selected"
+                : "page"
+              : undefined,
           ),
           getNativeSentenceTokenJoinStyle(span),
         ]
@@ -1919,7 +1983,10 @@ export const NativeSentence = React.memo(function NativeSentence({
           containerStyle,
           reviewSelected
             ? {
-                backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.05),
+                backgroundColor: rgbaToken(
+                  colors.action.primaryBgRgb,
+                  reviewSelectionAlpha,
+                ),
                 borderRadius: 6,
               }
             : undefined,

@@ -33,6 +33,16 @@ describe("locale formatter", () => {
     expect(formatter.formatList(["A", "B", "C"])).toBe("A, B, and C");
   });
 
+  it("truncates seconds and formats zero in minutes at minute precision", () => {
+    const formatter = createLocaleFormatter("en-US");
+    const options = { smallestUnit: "minute", unitDisplay: "narrow" } as const;
+
+    expect(formatter.formatDuration(0, options)).toBe("0m");
+    expect(formatter.formatDuration(59.9, options)).toBe("0m");
+    expect(formatter.formatDuration(2039, options)).toBe("33m");
+    expect(formatter.formatDuration(3659, options)).toBe("1h");
+  });
+
   it("falls back when Intl.ListFormat is unavailable", () => {
     const descriptor = Object.getOwnPropertyDescriptor(Intl, "ListFormat");
     Object.defineProperty(Intl, "ListFormat", {

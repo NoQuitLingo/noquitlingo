@@ -66,6 +66,7 @@ from app.services.content.audiobook.metadata_reads import (
     rss_book_from_row,
     rss_chapter_columns,
     rss_chapter_from_row,
+    rss_cover_path,
     rss_detail_value,
 )
 from app.services.content.core.content_payloads import source_unit_content_options
@@ -191,7 +192,6 @@ class AudiobookFeedModule:
                     source_db_id=source.id,
                     item_id=book_id,
                     title=parsed.title,
-                    cover_url=f"/api/content/audiobook/books/{book_id}/cover",
                     summary=parsed.description,
                     item_type="audiobook",
                     status="active",
@@ -935,6 +935,7 @@ class AudiobookFeedModule:
 
         source_item.title = parsed.title
         source_item.summary = parsed.description
+        source_item.cover_url = rss_cover_path(source_item.item_id, parsed.cover_url)
         source_item.status = "active"
         source_item.capabilities_json = {
             "audio": True,
@@ -1128,7 +1129,7 @@ class AudiobookFeedModule:
             publisher=source_item.publisher,
             description=source_item.summary,
             language=source_item.language,
-            cover_image_url=f"/api/content/audiobook/books/{source_item.book_id}/cover",
+            cover_image_url=rss_cover_path(source_item.book_id, source_item.cover_url),
             track_count=int(source_item.track_count or 0),
             has_subtitles=has_subtitles,
             transcript_status="partial" if has_subtitles else "none",

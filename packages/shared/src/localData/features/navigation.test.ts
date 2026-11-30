@@ -240,6 +240,45 @@ describe("Continue local Reading projection", () => {
     });
   });
 
+  it("updates the retained Continue card after accepted audiobook progress", async () => {
+    const audiobook: NavigationContinueItem = {
+      id: "audiobook:audio",
+      source_type: "audiobook",
+      content_id: "audio",
+      mode: "audiobook_casual",
+      title: "An audiobook",
+      path: "/audiobook/audio",
+      progress_percent: 10,
+    };
+    remote = { items: [audiobook] };
+    request.mockImplementation(async (path) =>
+      Response.json(
+        path.startsWith("/api/content/continue?")
+          ? remote
+          : {
+              schema_version: "1",
+              collections: Object.fromEntries(
+                ["reading", "podcast", "audiobook", "visual-reading"].map(
+                  (name) => [name, { count: 0, previews: [] }],
+                ),
+              ),
+            },
+      ),
+    );
+    await synchronize();
+    runtime.setAvailable(true);
+    const updated = { ...audiobook, progress_percent: 25 };
+    remote = { items: [updated] };
+    publishApiMutation(scope, "PUT", "/api/content/audiobook/audio/progress");
+    const context = await runtime.context();
+    await vi.waitFor(async () => {
+      expect(await readItems()).toEqual([updated]);
+      expect(
+        await context.checkpoint("statistics:refresh-request"),
+      ).not.toBeNull();
+    });
+  });
+
   it("keeps the book card and its recent position after Reading, refresh and restart", async () => {
     await synchronize();
     expect(await readItems()).toEqual(remote.items);

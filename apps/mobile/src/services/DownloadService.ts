@@ -7,7 +7,7 @@ import {
   type DownloadResumable,
   type DownloadProgressData,
 } from "expo-file-system/legacy";
-import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
+import { useDownloadStore } from "@lumoralingo/store";
 import { authService, type PodcastEpisode } from "@lumoralingo/api";
 import {
   assertSecurePodcastAudioUrl,
@@ -29,6 +29,7 @@ import {
   getScopedPodcastDownload,
 } from "../features/podcast/downloadScope";
 import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
+import { canUsePodcastAudioRelay } from "../utils/podcastAudioRelay";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
@@ -287,14 +288,19 @@ class DownloadService {
         publishProgress(progress);
       };
 
-      const downloadUri = useSettingsStore.getState()
-        .podcastProxyPlaybackEnabled
-        ? await buildPodcastBackendProxyPlaybackUri(episode.id)
-        : episode.audio_url;
+      const isRelayRequestCurrent = () =>
+        runtimeCurrent() && isDownloadStillActive();
+      const useRelay = await canUsePodcastAudioRelay(isRelayRequestCurrent);
+      const relayUri =
+        useRelay && isRelayRequestCurrent()
+          ? await buildPodcastBackendProxyPlaybackUri(episode.id)
+          : null;
       if (!isDownloadStillActive()) {
         return;
       }
 
+      const downloadUri =
+        relayUri && runtimeCurrent() ? relayUri : episode.audio_url;
       if (!downloadUri) {
         throw new Error("Episode audio URL is missing");
       }
@@ -371,33 +377,39 @@ class DownloadService {
       }
     } catch (error) {
       if (isDownloadStillActive()) {
-        reportMobileActionFailure(error, {
+        const diagnostics = reportMobileActionFailure(error, {
           operation: "podcast.download",
         });
+        const insecure = isInsecurePodcastAudioError(error);
+        // A rejected HTTP response is not evidence that the device lost its connection.
+        const connectionFailed =
+          diagnostics.category === "connection" &&
+          diagnostics.code !== "download_http_error";
+        const failureCode = insecure
+          ? INSECURE_PODCAST_AUDIO
+          : connectionFailed
+            ? "connection_interrupted"
+            : "download_failed";
         store.updateActiveDownload(
           episode.id,
-          {
-            status: "error",
-            error: isInsecurePodcastAudioError(error)
-              ? INSECURE_PODCAST_AUDIO
-              : "connection_interrupted",
-            scopeId,
-          },
+          { status: "error", error: failureCode, scopeId },
           scopeId,
         );
         podcastTaskActivity.downloadFailed({
           ...activityRef,
-          errorCode: isInsecurePodcastAudioError(error)
-            ? INSECURE_PODCAST_AUDIO
-            : "download_failed",
+          errorCode: insecure ? INSECURE_PODCAST_AUDIO : "download_failed",
         });
         if (feedback) playMobileHaptic("error", runtimeCurrent);
         showNativeNotice({
-          title: describeMessage("podcast:player.download.failedTitle"),
+          ...(insecure || connectionFailed
+            ? { title: describeMessage("podcast:player.download.failedTitle") }
+            : {}),
           message: describeMessage(
-            isInsecurePodcastAudioError(error)
+            insecure
               ? "podcast:audioSecurity.message"
-              : "podcast:player.download.failedMessage",
+              : connectionFailed
+                ? "podcast:player.download.failedMessage"
+                : "podcast:player.download.failedNotice",
           ),
           tone: "warning",
           dedupeKey: `podcast-download-failed:${episode.id}`,

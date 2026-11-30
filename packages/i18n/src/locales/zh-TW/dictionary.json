@@ -95,7 +95,7 @@
     "example": "例句音訊",
     "numbered": "音訊 {{formattedNumber}}",
     "forForm": "“{{form}}”的發音",
-    "playbackError": "無法播放發音音訊。"
+    "playbackError": "無法播放發音"
   },
   "sections": {
     "crossReferences": "交叉引用",
@@ -170,6 +170,10 @@
     "emptyHistory": "暫無查詢歷史。閱讀時選擇單字或搭配，然後重新開啟此標簽頁。"
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "回答中斷。",
+      "answerUnavailable": "無法載入追問回答。"
+    },
     "limitTitle": "已達到追問上限",
     "limitMessage": "本次查詢已達到 {{maxTurns}} 個問題的上限。",
     "label": "追問對話",
@@ -220,17 +224,21 @@
   },
   "lookup": {
     "selectionUnavailable": "所選內容已無法使用。請重新選取或輸入文字。",
+    "selectionUnavailableNotice": "請重新選取文字",
     "title": "查詢",
     "placeholder": "單字、片語或句子",
     "dictionary": "詞典",
-    "explain": "講解",
-    "moreDetail": "更多詳解",
-    "explainIn": "用{{language}}講解",
+    "explain": "AI 解說",
+    "moreDetail": "詳細解說",
+    "explainIn": "用{{language}}解說",
     "tooLong": "請將所選內容修改為不超過{{limit}}個字元後重試。",
     "empty": "輸入要查詢的單字或表達。",
     "localFallback": "AI 需要登入後使用。正在顯示本機詞典結果。",
+    "signInForExplanationNotice": "登入後即可使用 AI 解釋",
     "offlineFallback": "AI 需要連線使用。正在顯示本機詞典結果。",
     "explainFailed": "暫時無法講解。詞典結果仍可查看。",
+    "briefExplainFailed": "暫時無法產生 AI 解說",
+    "detailExplainFailed": "暫時無法產生詳細解說",
     "sourceFailed": "部分詞典載入失敗。其他結果仍可查看。",
     "noLocal": "沒有可用的本機詞典。請在設定中連結詞典資料夾。",
     "noMatch": "找不到此表達的相符結果。",
@@ -241,7 +249,7 @@
   "result": {
     "title": "字典",
     "searchPlaceholder": "輸入單字…",
-    "clearSearch": "清除字典搜尋",
+    "clearSearch": "清除輸入內容",
     "empty": "輸入單字，即可檢視已啟用字典中的釋義。",
     "contextAnalysis": "AI 語境分析",
     "lookupFallback": "本次查詢"

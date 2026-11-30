@@ -367,9 +367,12 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     ).toHaveLength(2);
 
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search audio" }), {
-      target: { value: "rss historian" },
-    });
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search audiobooks" }),
+      {
+        target: { value: "rss historian" },
+      },
+    );
     await waitFor(() => {
       expect(
         screen.getAllByRole("button", {
@@ -426,27 +429,33 @@ describe("AudiobookLibraryView card actions", () => {
     });
     const all = await screen.findByRole("button", { name: "All collections" });
     expect(within(all).getByText("—")).toBeTruthy();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search audio" }), {
-      target: { value: "Later title" },
-    });
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search audiobooks" }),
+      {
+        target: { value: "Later title" },
+      },
+    );
     expect(
       screen
         .getByRole("status", { name: /Loading/ })
         .querySelector(".cover-reveal-points"),
     ).not.toBeNull();
-    expect(screen.queryByText("No matching audio")).toBeNull();
+    expect(screen.queryByText("No matching audiobooks")).toBeNull();
     expect(
-      screen.getByRole("searchbox", { name: "Search audio" }),
+      screen.getByRole("searchbox", { name: "Search audiobooks" }),
     ).toBeTruthy();
     await act(async () => release(catalog));
     await screen.findAllByRole("button", {
       name: "Play Remote server audiobook Later title",
     });
     await waitFor(() => expect(within(all).getByText("51")).toBeTruthy());
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search audio" }), {
-      target: { value: "absent" },
-    });
-    expect(screen.getByText("No matching audio")).toBeTruthy();
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search audiobooks" }),
+      {
+        target: { value: "absent" },
+      },
+    );
+    expect(screen.getByText("No matching audiobooks")).toBeTruthy();
   });
 
   it("offers RSS, file, and folder methods from one Add audiobook action", async () => {
@@ -641,7 +650,7 @@ describe("AudiobookLibraryView card actions", () => {
     expect(within(dialog).getByText("Alice's Adventures")).not.toBeNull();
     expect(
       within(dialog).getByText(
-        /Downloads, progress, and learning history stay/,
+        "You’ll keep your downloads, playback progress, and learning history.",
       ),
     ).not.toBeNull();
 

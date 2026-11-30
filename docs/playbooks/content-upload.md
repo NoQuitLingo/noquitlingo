@@ -408,14 +408,23 @@ retire the old queue. Filename filtering is only an early UX check; backend
 signature, codec, structure, protection, and size validation remain
 authoritative.
 
-`useContentUploadSelection` is the shared destination owner. Generic EPUB
-selections require Reading or Comic; ZIP requires Audiobook or Comic. No part of
-a batch with unresolved destinations uploads before **Add** confirms every file.
-Later selections cannot implicitly confirm an open chooser. Shelf-specific Add
-actions supply their explicit destination; incompatible formats are rejected,
-never reclassified silently. Cancel/account retirement/unmount discard retained
-picker grants and drafts. A retired A -> B -> A picker or chooser callback cannot
-submit or clear a newer selection.
+`useContentUploadSelection` is the shared destination owner. When Comics is
+available in the client, generic EPUB asks for Reading or Comic, and ZIP asks for
+Audiobook or Comic. With Comics off, EPUB still goes to Reading and ZIP to
+Audiobooks; Comic-only formats are unsupported. This does not change server
+upload permissions. No part of a batch with unresolved destinations uploads
+before **Add** confirms every file. Later selections cannot implicitly confirm
+an open chooser. Shelf-specific Add actions supply their explicit destination;
+incompatible formats are rejected, never reclassified silently. Cancel, account
+or destination-policy changes, and unmount discard retained picker grants and
+drafts. Retired picker and chooser callbacks cannot submit or clear a newer
+selection.
+
+Report skipped files only when filename preflight rejects part of a selection
+that can proceed. If nothing is accepted, use the unsupported-selection notice.
+A server format rejection is not a preflight skip. Web keeps it in the individual
+upload's failure state; Mobile reports a non-retryable format rejection as a
+single-line notice without a replacement button or Library tab badge.
 
 The API filename classifier retains its compatibility defaults (EPUB -> Reading,
 ZIP -> Audiobook), but product generic pickers/drop flows must use this explicit
@@ -425,9 +434,9 @@ selection owner before constructing upload sources. Comic ZIP/EPUB always use
 Web and the Desktop renderer own the global experience in
 `apps/web/src/features/content-upload/ContentUploadExperience.tsx`:
 
-- app-wide drag/drop and generic pickers accept Reading, Comic and Audiobook
-  formats, asking for ambiguous destinations; multiple loose audio files become
-  separate books;
+- app-wide drag/drop and generic pickers accept formats for the enabled
+  destinations and ask only when more than one destination is available;
+  multiple loose audio files become separate books;
 - Books, Comics and Audiobooks shelf actions select their own destination;
   Comic accepts CBZ/CBR/ZIP/RAR/image-page EPUB;
 - the Audiobook library exposes **Add file** and, where the browser supports
@@ -452,9 +461,11 @@ single-file destinations without first copying a potentially 2 GiB source into
 app cache. Its native destination sheet uses the shared selection policy.
 Mobile has **Add file**, but no folder selector.
 The persistent bubble shows byte progress and pause/resume/cancel/reselect
-controls above tab/player chrome. The Library tab remains stable while work is
-active and shows attention only for unresolved failures. Do not turn each chunk
-or poll update into a toast.
+controls above authenticated tab/player chrome, never on authentication screens.
+When a file grant needs reselection, show an accessible file-picker icon and no
+progress animation. The Library tab keeps its navigation label while work is
+active and shows attention for failures still present in the progress bubble.
+Do not turn each chunk or poll update into a toast.
 
 The backend commits indexed readiness and private inclusion atomically, then
 invalidates account projections. Shelf/summary/Continue cache reads include live

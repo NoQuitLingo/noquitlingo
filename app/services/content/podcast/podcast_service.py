@@ -12,14 +12,17 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Optional, Dict, Any, Tuple
+from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
 from sqlalchemy import and_, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.datetime_utils import utc_now
+from app.db.capabilities import capabilities_for_session
+from app.db.pragmas import begin_sqlite_write
+from app.db.upsert import insert_for_session, on_conflict_do_nothing_for_session
 from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
@@ -59,6 +62,10 @@ from app.services.content.podcast.podcast_artwork_prewarm_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class InvalidOpmlError(ValueError):
+    """The uploaded subscription file could not be parsed as XML."""
 
 
 @dataclass(frozen=True)
@@ -144,19 +151,27 @@ class PodcastService:
 
     # --- Subscription Management (Shared Feed Model) ---
 
-    async def get_or_create_feed(self, db: AsyncSession, rss_url: str) -> PodcastFeed:
-        """Get an existing feed by normalized URL or create it from RSS."""
+    async def get_or_create_feed(
+        self, db: AsyncSession, rss_url: str, *, release_read_before_fetch: bool = False
+    ) -> PodcastFeed:
+        """Get or create a feed from RSS. Only read-only callers may release the transaction."""
 
         requested_url = str(rss_url or "").strip()
         feed = await self._find_feed_by_url_identity(db, requested_url)
         if feed is not None:
             return feed
 
+        identity = normalize_podcast_url_identity(
+            requested_url, allow_private=settings.PODCAST_ALLOW_PRIVATE_FEED_URLS
+        )
+        if release_read_before_fetch:
+            await db.commit()
         parsed = await self.parse_feed(requested_url)
         feed_data = parsed["feed"]
         episodes_data = parsed["episodes"]
-        feed = PodcastFeed(
-            rss_url=requested_url,
+        feed, created = await self._insert_feed(
+            db,
+            rss_url=identity,
             title=feed_data["title"],
             description=feed_data["description"],
             author=feed_data["author"],
@@ -166,8 +181,10 @@ class PodcastService:
             episode_count=len(episodes_data),
             last_fetched_at=utc_now(),
         )
-        db.add(feed)
-        await db.flush()
+        if not created:
+            # A subscription or preview won the canonical feed insert. Never
+            # write episodes alongside another owner's queued import.
+            return feed
 
         for ep_data in episodes_data:
             db.add(
@@ -179,6 +196,7 @@ class PodcastService:
                     audio_url=ep_data["audio_url"],
                     file_size=ep_data.get("file_size"),
                     duration_seconds=ep_data["duration_seconds"],
+                    rss_duration_seconds=ep_data["duration_seconds"],
                     chapters=ep_data.get("chapters"),
                     chapters_source_url=ep_data.get("chapters_source_url"),
                     image_url=ep_data["image_url"],
@@ -211,13 +229,18 @@ class PodcastService:
             return None
 
         exact = await db.scalar(
-            select(PodcastFeed).where(PodcastFeed.rss_url == rss_url)
+            select(PodcastFeed)
+            .where(PodcastFeed.rss_url.in_({rss_url, identity}))
+            .order_by(PodcastFeed.id)
+            .limit(1)
         )
         if exact is not None:
             return exact
 
-        result = await db.execute(select(PodcastFeed).order_by(PodcastFeed.id))
-        for candidate in result.scalars().all():
+        result = await db.execute(
+            select(PodcastFeed.id, PodcastFeed.rss_url).order_by(PodcastFeed.id)
+        )
+        for candidate in result:
             try:
                 candidate_identity = normalize_podcast_url_identity(
                     candidate.rss_url,
@@ -226,73 +249,86 @@ class PodcastService:
             except UnsafePodcastUrlError:
                 continue
             if candidate_identity == identity:
-                return candidate
+                return await db.get(PodcastFeed, candidate.id)
         return None
+
+    @staticmethod
+    async def _insert_feed(
+        db: AsyncSession, *, rss_url: str, **fields: Any
+    ) -> Tuple[PodcastFeed, bool]:
+        statement = on_conflict_do_nothing_for_session(
+            insert_for_session(db, PodcastFeed).values(rss_url=rss_url, **fields),
+            db,
+            index_elements=[PodcastFeed.rss_url],
+        )
+        created = await db.scalar(statement.returning(PodcastFeed))
+        if created is not None:
+            return created, True
+        existing = await db.execute(
+            select(PodcastFeed).where(PodcastFeed.rss_url == rss_url)
+        )
+        return existing.scalar_one(), False
+
+    @staticmethod
+    async def _insert_subscription(
+        db: AsyncSession, *, user_id: str, feed_id: int
+    ) -> bool:
+        statement = on_conflict_do_nothing_for_session(
+            insert_for_session(db, PodcastFeedSubscription).values(
+                user_id=user_id, feed_id=feed_id
+            ),
+            db,
+            index_elements=[
+                PodcastFeedSubscription.user_id,
+                PodcastFeedSubscription.feed_id,
+            ],
+        )
+        return (
+            await db.scalar(statement.returning(PodcastFeedSubscription.feed_id))
+            is not None
+        )
+
+    async def accept_subscription(
+        self, db: AsyncSession, user_id: str, rss_url: str, *, title: str | None = None
+    ) -> Tuple[PodcastFeed, bool]:
+        """Save a subscription and any new import intent; the caller commits both."""
+        identity = normalize_podcast_url_identity(
+            rss_url, allow_private=settings.PODCAST_ALLOW_PRIVATE_FEED_URLS
+        )
+        if capabilities_for_session(db).dialect == "sqlite":
+            await begin_sqlite_write(db)
+        feed = await self._find_feed_by_url_identity(db, rss_url.strip())
+        if feed is None:
+            feed, _ = await self._insert_feed(
+                db,
+                rss_url=identity,
+                title=(title or "").strip() or urlsplit(identity).netloc,
+                episode_import_status="pending",
+                episode_import_due_at=utc_now(),
+            )
+        is_new = await self._insert_subscription(db, user_id=user_id, feed_id=feed.id)
+        return feed, is_new
 
     async def subscribe(
         self, db: AsyncSession, user_id: str, rss_url: str
     ) -> Tuple[PodcastFeed, bool]:
-        """
-        Subscribe to a podcast feed.
-        Uses the Shared Feed Model:
-        1. Get or create the global PodcastFeed
-        2. Create a PodcastFeedSubscription for the user
-        Returns (feed, is_new_subscription)
-        """
-        feed = await self.get_or_create_feed(db, rss_url)
-
-        # Check if user is already subscribed
-        sub_stmt = select(PodcastFeedSubscription).where(
-            PodcastFeedSubscription.user_id == user_id,
-            PodcastFeedSubscription.feed_id == feed.id,
+        """Subscribe during OPML import, retaining its synchronous RSS validation."""
+        feed = await self.get_or_create_feed(
+            db, rss_url, release_read_before_fetch=True
         )
-        sub_result = await db.execute(sub_stmt)
-        existing_sub = sub_result.scalar_one_or_none()
-
-        if existing_sub:
-            # Already subscribed; still make sure the fallback feed thumb is
-            # scheduled for older feeds created before artwork prewarm existed.
-            self._schedule_artwork_prewarm(feed_source_url=feed.image_url)
-            return feed, False
-
-        # Create subscription
-        feed_id = int(feed.id)
-        subscription = PodcastFeedSubscription(
-            user_id=user_id,
-            feed_id=feed_id,
-        )
-        db.add(subscription)
-
-        try:
-            await db.commit()
-        except IntegrityError:
-            # A concurrent request for the same user/feed may have committed
-            # after the read above. Roll back the failed transaction and only
-            # convert the collision to an idempotent result when that exact
-            # subscription now exists.
-            await db.rollback()
-            recovered_feed = await db.get(PodcastFeed, feed_id)
-            recovered_subscription = await db.scalar(
-                select(PodcastFeedSubscription).where(
-                    PodcastFeedSubscription.user_id == user_id,
-                    PodcastFeedSubscription.feed_id == feed_id,
-                )
-            )
-            if recovered_feed is None or recovered_subscription is None:
-                raise
-            self._schedule_artwork_prewarm(feed_source_url=recovered_feed.image_url)
-            return recovered_feed, False
-
-        await db.refresh(feed)
+        is_new = await self._insert_subscription(db, user_id=user_id, feed_id=feed.id)
+        await db.commit()
         self._schedule_artwork_prewarm(feed_source_url=feed.image_url)
-        return feed, True
+        return feed, is_new
 
     async def preview_feed(self, db: AsyncSession, rss_url: str) -> PodcastFeed:
         """
         Preview a feed (fetch and store, but don't subscribe).
         Returns the feed object.
         """
-        feed = await self.get_or_create_feed(db, rss_url)
+        feed = await self.get_or_create_feed(
+            db, rss_url, release_read_before_fetch=True
+        )
         await db.commit()
         await db.refresh(feed)
         self._schedule_artwork_prewarm(feed_source_url=feed.image_url)
@@ -361,6 +397,7 @@ class PodcastService:
                 "artwork": _build_feed_artwork_dict(feed.id, feed.image_url),
                 "rss_url": feed.rss_url,
                 "episode_count": int(feed.episode_count or 0),
+                "episode_import_status": feed.episode_import_status,
             }
             subscriptions.append(feed_dict)
 
@@ -667,24 +704,23 @@ class PodcastService:
         Parse OPML file content and extract podcast feeds.
         Returns list of {title, rss_url}.
         """
-        feeds = []
         try:
             root = ET.fromstring(opml_content)
-            for outline in root.iter("outline"):
-                xml_url = outline.get("xmlUrl")
-                if xml_url:
-                    feeds.append(
-                        {
-                            "title": outline.get("text")
-                            or outline.get("title")
-                            or "Unknown",
-                            "rss_url": xml_url,
-                        }
-                    )
-        except ET.ParseError as e:
-            logger.error(f"OPML parse error: {e}")
-            raise ValueError(f"Invalid OPML format: {e}")
+        except ET.ParseError as exc:
+            raise InvalidOpmlError("Invalid OPML format") from exc
 
+        feeds = []
+        for outline in root.iter("outline"):
+            xml_url = outline.get("xmlUrl")
+            if xml_url:
+                feeds.append(
+                    {
+                        "title": outline.get("text")
+                        or outline.get("title")
+                        or "Unknown",
+                        "rss_url": xml_url,
+                    }
+                )
         return feeds
 
     async def import_opml(

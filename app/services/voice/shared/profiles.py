@@ -1,6 +1,7 @@
 """Product-safe profile values shared by voice APIs and clients."""
 
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -12,6 +13,10 @@ class ProviderSessionMetadata:
     user_id: str
     profile_id: str
     secret_ref: str
+    # Caption transports that buffer or pace PCM must check again at their sink.
+    before_buffered_audio_send: Callable[[], Awaitable[None]] | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 @dataclass(frozen=True)

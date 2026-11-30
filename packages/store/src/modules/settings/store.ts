@@ -12,9 +12,11 @@ import {
   normalizeThemePreference,
 } from "@lumoralingo/shared/theme";
 import {
+  DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
   isLookupPronunciationSource,
   isLookupPronunciationServerProvider,
-} from "@lumoralingo/shared";
+  isPodcastClipShakeStrength,
+} from "@lumoralingo/shared/preferences/syncedPreferences";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
@@ -67,6 +69,7 @@ export const useSettingsStore = create<SettingsState>()(
       ttsRate: 1.0,
       podcastSpeed: 1.0,
       podcastClipShakeEnabled: true,
+      podcastClipShakeStrength: DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
       podcastProxyPlaybackEnabled: false,
       podcastLiveCaptionLookaheadSeconds: 4,
       podcastKeymapMode: "vim",
@@ -111,6 +114,10 @@ export const useSettingsStore = create<SettingsState>()(
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
       setPodcastClipShakeEnabled: (podcastClipShakeEnabled) =>
         set({ podcastClipShakeEnabled }),
+      setPodcastClipShakeStrength: (podcastClipShakeStrength) => {
+        if (isPodcastClipShakeStrength(podcastClipShakeStrength))
+          set({ podcastClipShakeStrength });
+      },
       setPodcastProxyPlaybackEnabled: (podcastProxyPlaybackEnabled) =>
         set({ podcastProxyPlaybackEnabled }),
       setPodcastLiveCaptionLookaheadSeconds: (
@@ -187,6 +194,11 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           ...supportedPersisted,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
+          podcastClipShakeStrength: isPodcastClipShakeStrength(
+            supportedPersisted.podcastClipShakeStrength,
+          )
+            ? supportedPersisted.podcastClipShakeStrength
+            : current.podcastClipShakeStrength,
           enabledDictionarySourceSelectionExplicit:
             supportedPersisted.enabledDictionarySourceSelectionExplicit ===
             true,

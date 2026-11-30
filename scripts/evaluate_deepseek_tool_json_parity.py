@@ -15,10 +15,8 @@ sys.path.append(str(Path(__file__).parent.parent))
 
 from sqlalchemy import desc, select
 
-from app.api.routers.learning.dictionary import DICTIONARY_CONTEXT_JSON_TOOL
-from app.api.routers.learning.dictionary import _should_suppress_dictionary_image
 from app.core.db import AsyncSessionLocal
-from app.models.ai_tools.cache_orm import ContextExplanationCache, GeneratedImage
+from app.models.ai_tools.cache_orm import GeneratedImage
 from app.models.learning.learning_orm import PracticeStep
 from app.services.core.llm import llm_service
 from app.services.learning.practice_ai_service import (
@@ -30,7 +28,6 @@ from scripts.verify_deepseek_tool_json_scenarios import (
     TARGET_MODEL,
     Scenario,
     _build_scenarios,
-    _dictionary_context_validator,
     _image_detection_validator,
     _json_mode_call,
     _practice_feedback_validator,
@@ -166,8 +163,6 @@ def _compare_outputs(
         diff = _compare_collocations(old, new)
     elif "library_collection" in name:
         diff = _compare_collections(old, new)
-    elif "dictionary" in name:
-        diff = _compare_boolean_field("needs_image", old, new) or {}
     elif "image_suitability" in name:
         diff = _compare_boolean_field("suitable", old, new) or {}
     elif "practice" in name:
@@ -201,7 +196,7 @@ async def _run_case(case: EvalCase) -> dict[str, Any]:
     new_ok = True
     try:
         old_result = await _json_mode_call(case.scenario)
-        old_validated = _apply_dictionary_postprocess(case, old_result["validated"])
+        old_validated = old_result["validated"]
     except Exception as exc:
         old_ok = False
         old_result = {"error": f"{type(exc).__name__}: {exc}"}
@@ -209,7 +204,7 @@ async def _run_case(case: EvalCase) -> dict[str, Any]:
 
     try:
         new_result = await _tool_call(case.scenario)
-        new_validated = _apply_dictionary_postprocess(case, new_result["validated"])
+        new_validated = new_result["validated"]
     except Exception as exc:
         new_ok = False
         new_result = {"error": f"{type(exc).__name__}: {exc}"}
@@ -243,44 +238,9 @@ async def _run_case(case: EvalCase) -> dict[str, Any]:
     }
 
 
-def _apply_dictionary_postprocess(
-    case: EvalCase, value: dict[str, Any]
-) -> dict[str, Any]:
-    if "dictionary" not in case.scenario.name or not isinstance(value, dict):
-        return value
-    word, sentence = _extract_dictionary_prompt_fields(case.scenario.messages)
-    if value.get("needs_image") and _should_suppress_dictionary_image(word, sentence):
-        result = dict(value)
-        result["needs_image"] = False
-        result["image_prompt"] = None
-        return result
-    if not value.get("needs_image"):
-        result = dict(value)
-        result["image_prompt"] = None
-        return result
-    return value
-
-
-def _extract_dictionary_prompt_fields(
-    messages: list[dict[str, str]],
-) -> tuple[str, str]:
-    content = "\n".join(message.get("content", "") for message in messages)
-    word = ""
-    sentence = ""
-    for line in content.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("Word:"):
-            word = stripped.partition(":")[2].strip().strip('"')
-        elif stripped.startswith("Sentence:"):
-            sentence = stripped.partition(":")[2].strip().strip('"')
-    return word, sentence
-
-
 def _risk_flags(case: EvalCase, comparison: dict[str, Any]) -> list[str]:
     flags: list[str] = []
     name = case.scenario.name
-    if "dictionary" in name and comparison.get("changed"):
-        flags.append("needs_image_changed")
     if "image_suitability" in name and comparison.get("changed"):
         flags.append("suitable_changed")
     if "collocation" in name:
@@ -293,26 +253,6 @@ def _risk_flags(case: EvalCase, comparison: dict[str, Any]) -> list[str]:
     if "library_collection" in name and comparison.get("missing_titles"):
         flags.append("collection_titles_changed")
     return flags
-
-
-def _dictionary_prompt(word: str, sentence: str) -> str:
-    return f"""
-You are an English tutor. Analyze the following word/phrase in the context of the sentence.
-
-Word: "{word}"
-Sentence: "{sentence}"
-
-1. Provide a brief explanation of the meaning in this context (in Chinese, max 2 sentences).
-2. Determine if this word/phrase is suitable for visual illustration (concrete nouns, action verbs, physical descriptions).
-3. If suitable, write a specific English image prompt (max 50 words) to visualize it. If NOT suitable, "image_prompt" should be null.
-
-Return strictly valid JSON:
-{{
-    "explanation": "中文解释...",
-    "needs_image": true/false,
-    "image_prompt": "A detailed illustration of..." (or null)
-}}
-"""
 
 
 def _practice_messages(payload: dict[str, Any]) -> list[dict[str, str]]:
@@ -360,37 +300,6 @@ async def _load_local_cases(limit: int) -> tuple[list[EvalCase], list[str]]:
                         sample_id=f"generated_image:{row.id}",
                         source="local_db",
                         historical={"suitable": True, "image_prompt": row.image_prompt},
-                    )
-                )
-
-            explanation_rows = (
-                await db.execute(
-                    select(ContextExplanationCache)
-                    .order_by(desc(ContextExplanationCache.created_at))
-                    .limit(limit)
-                )
-            ).scalars()
-            for row in explanation_rows:
-                cases.append(
-                    EvalCase(
-                        scenario=Scenario(
-                            name="dictionary.context_fallback.local",
-                            messages=[
-                                {
-                                    "role": "user",
-                                    "content": _dictionary_prompt(
-                                        row.text, row.sentence_preview
-                                    ),
-                                }
-                            ],
-                            max_tokens=800,
-                            temperature=0.3,
-                            json_tool=DICTIONARY_CONTEXT_JSON_TOOL,
-                            validate_json_mode=_dictionary_context_validator,
-                            validate_tool_args=_dictionary_context_validator,
-                        ),
-                        sample_id=f"context_explanation:{row.id}",
-                        source="local_db",
                     )
                 )
 

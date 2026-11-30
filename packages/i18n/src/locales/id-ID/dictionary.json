@@ -95,7 +95,7 @@
     "example": "audio contoh",
     "numbered": "Audio {{formattedNumber}}",
     "forForm": "audio {{form}}",
-    "playbackError": "Audio pelafalan tidak dapat diputar."
+    "playbackError": "Gagal memutar pelafalan"
   },
   "sections": {
     "crossReferences": "Referensi Silang",
@@ -170,6 +170,10 @@
     "emptyHistory": "Belum ada riwayat. Pilih kata atau kolokasi saat membaca, lalu buka kembali tab ini."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Jawaban terputus.",
+      "answerUnavailable": "Jawaban untuk pertanyaan lanjutan tidak dapat dimuat."
+    },
     "limitTitle": "Batas pertanyaan lanjutan tercapai",
     "limitMessage": "Pencarian ini telah mencapai batas {{maxTurns}} pertanyaan.",
     "label": "Percakapan lanjutan",
@@ -220,17 +224,21 @@
   },
   "lookup": {
     "selectionUnavailable": "Pilihan ini tidak lagi tersedia. Pilih lagi atau masukkan teks.",
+    "selectionUnavailableNotice": "Pilih ulang teks",
     "title": "Cari",
     "placeholder": "Kata, frasa, atau kalimat",
     "dictionary": "Kamus",
-    "explain": "Jelaskan",
+    "explain": "Jelaskan dengan AI",
     "moreDetail": "Lebih terperinci",
     "explainIn": "Jelaskan dalam {{language}}",
     "tooLong": "Gunakan maksimal {{limit}} karakter. Edit pilihan untuk melanjutkan.",
     "empty": "Masukkan kata atau ungkapan untuk dicari.",
     "localFallback": "AI memerlukan sesi masuk. Menampilkan hasil kamus lokal.",
+    "signInForExplanationNotice": "Masuk untuk penjelasan AI",
     "offlineFallback": "AI memerlukan koneksi. Menampilkan hasil kamus lokal.",
     "explainFailed": "Penjelasan tidak dapat dibuat. Hasil kamus tetap tersedia.",
+    "briefExplainFailed": "Tidak dapat membuat penjelasan dengan AI",
+    "detailExplainFailed": "Tidak dapat membuat penjelasan terperinci",
     "sourceFailed": "Beberapa kamus gagal dimuat. Hasil lainnya tetap tersedia.",
     "noLocal": "Tidak ada kamus lokal yang tersedia. Tautkan folder kamus di Pengaturan.",
     "noMatch": "Tidak ada kecocokan untuk ungkapan ini.",

@@ -154,6 +154,7 @@ jest.mock("lucide-react-native", () => ({
   ListMusic: () => null,
   ListPlus: () => null,
   MoreHorizontal: () => null,
+  Plus: () => null,
   RefreshCw: () => null,
   X: () => null,
 }));

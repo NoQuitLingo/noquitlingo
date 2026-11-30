@@ -19,6 +19,20 @@
     "learnerFallback": "Pelajar"
   },
   "dashboard": {
+    "tour": {
+      "library": "Belajar bahasa Inggris dari buku dan siniar",
+      "reading": "Lebih paham dengan konteks",
+      "listening": "Simak tiap kalimat dengan transkrip",
+      "progress": "Pantau waktu membaca dan menyimak",
+      "books": "Buku",
+      "podcasts": "Koleksi siniar",
+      "reader": "Pembaca",
+      "lookup": "Arti ungkapan",
+      "listen": "Dengarkan",
+      "intensive": "Menyimak intensif",
+      "studyTime": "Waktu belajar",
+      "ranking": "Peringkat podcast"
+    },
     "setup": {
       "title": "Panduan penyiapan",
       "progress": "{{completed}} dari 2 langkah selesai",
@@ -92,9 +106,9 @@
       }
     },
     "home": {
-      "continueTitle": "Lanjutkan dari tempat terakhir.",
-      "allEmptyTitle": "Tambahkan konten untuk mulai belajar",
-      "allEmptyDescription": "Pilih buku, podcast, buku audio, atau komik. Sesi Anda akan muncul di sini setelah dimulai.",
+      "continueTitle": "Lanjut belajar",
+      "allEmptyTitle": "Mulai belajar",
+      "allEmptyDescription": "Lain kali, Anda bisa melanjutkan membaca atau mendengarkan dari sini.",
       "firstSessionTitle": "Mulai sesi 5 menit pertama Anda",
       "firstSessionDescription": "Pilih item dan LumoraLingo akan mengingat progres Anda di sini.",
       "oneTapDescription": "Satu ketukan membuka ruang kerja belajar.",
@@ -135,6 +149,7 @@
       "homeReadFailed": "Beranda tidak dapat dimuat.",
       "recentActivityReadFailed": "Aktivitas terbaru tidak dapat dimuat.",
       "homeMessage": "Kami tidak dapat memuat layar beranda Anda. Coba lagi.",
+      "homeNotice": "Beranda gagal dimuat",
       "dashboardTitle": "Dasbor tidak tersedia",
       "dashboardMessage": "Dasbor tidak dapat dimuat. Silakan coba lagi.",
       "sourcesTitle": "Perpustakaan tidak tersedia",

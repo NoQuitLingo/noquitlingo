@@ -15,9 +15,9 @@ import {
   Headphones,
   Radio,
   Subtitles,
-  Target,
 } from "lucide-react-native";
 
+import { SentenceStudyIcon } from "../../components/ui/SentenceStudyIcon";
 import { safeTitle, titleGlyph } from "../../utils/navHelpers";
 import type {
   CollectionId,
@@ -148,7 +148,9 @@ export function buildSourceSummaryPreviewSources({
         ),
         subtitle: safeTitle(
           item.subtitle || undefined,
-          collectionLabels[collectionId],
+          collectionId === "reading" || collectionId === "audiobook"
+            ? ""
+            : collectionLabels[collectionId],
         ),
         summary:
           problemCopy?.message ||
@@ -208,7 +210,7 @@ export function buildContinueItems({
   assetUrlResolver: AssetUrlResolver;
 }): ContinueItem[] {
   const items = continueRecords.map((record) => {
-    let icon = Target;
+    let icon: ContinueItem["icon"] = SentenceStudyIcon;
     if (record.mode === "podcast_normal") icon = Radio;
     else if (record.mode === "podcast_intensive") icon = Subtitles;
     else if (record.mode === "audiobook_timeline") icon = Subtitles;

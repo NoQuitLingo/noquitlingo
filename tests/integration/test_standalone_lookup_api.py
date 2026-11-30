@@ -1,8 +1,12 @@
+from unittest.mock import AsyncMock
+
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from app.api.deps import ai_consent
 from app.api.deps.auth import get_current_user_id
+from app.services.core.ai_consent import ConsentRequest
 from app.api.routers.learning import dictionary
 from app.models.learning.standalone_lookup_schemas import (
     StandaloneLookupExplainResponse,
@@ -29,6 +33,10 @@ def test_standalone_explanation_requires_auth_and_is_bounded_nonpersisting(monke
         )
 
     monkeypatch.setattr(dictionary, "explain_selection", explain)
+    # Auth/validation and the no-store response are this test's contract;
+    # real preference and provider admission are covered by test_ai_consent.
+    capture = AsyncMock(return_value=ConsentRequest("phrase", "42", None, "fixture"))
+    monkeypatch.setattr(ai_consent, "capture_consent", capture)
     app.dependency_overrides[get_current_user_id] = anonymous
     payload = {"text": "take it for granted", "explanation_locale": "zh-CN"}
     with TestClient(app) as client:
@@ -37,6 +45,7 @@ def test_standalone_explanation_requires_auth_and_is_bounded_nonpersisting(monke
             == 401
         )
         assert not calls
+        capture.assert_not_awaited()
 
         app.dependency_overrides[get_current_user_id] = signed_in
         result = client.post("/api/dictionary/explain-selection", json=payload)

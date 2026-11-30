@@ -106,10 +106,16 @@ it("transcribes one frozen 15-second window without requiring an existing transc
 it("retries preparation against the same capture and pauses only when taking the snapshot", async () => {
   const input = options();
   const window = await input.snapshot();
+  const replayAudio = {
+    pcm16Base64: "local-replay-only",
+    sampleRate: 48000,
+    channelCount: 2,
+  };
   const snapshot = vi.fn(async () => ({
     ...window,
     captureStage: "pre_speed" as const,
     playbackRate: 1.5,
+    replayAudio,
   }));
   const pause = vi.fn();
   const post = vi
@@ -139,7 +145,10 @@ it("retries preparation against the same capture and pauses only when taking the
   expect(snapshot).toHaveBeenCalledTimes(1);
   expect(pause).toHaveBeenCalledTimes(1);
   expect(post.mock.calls[0][1]).toEqual(post.mock.calls[1][1]);
-  expect(post.mock.calls[1][1]).toMatchObject({
+  expect(post.mock.calls[1][1]).toEqual({
+    pcm_base64: "actual-playback",
+    media_start_seconds: 100,
+    media_end_seconds: 115,
     prepare_audio: true,
     capture_stage: "pre_speed",
     capture_playback_rate: 1.5,
@@ -150,7 +159,29 @@ it("retries preparation against the same capture and pauses only when taking the
     endSeconds: 115,
     transcript: response.text,
     audio: { pcm_base64: "prepared" },
+    replayAudio,
   });
+});
+
+it("does not reuse a frozen window for upload when a retry discovers permission is Off", async () => {
+  const input = options();
+  const confirmUpload = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false);
+  const post = vi
+    .spyOn(podcastApi, "transcribeRecent")
+    .mockRejectedValueOnce(new Error("fixture failure"));
+  const { result } = renderHook(() =>
+    usePodcastRecentTranscription({ ...input, confirmUpload }),
+  );
+  await waitFor(() => expect(result.current.available).toBe(true));
+  await act(() => result.current.transcribe());
+  expect(result.current.state.status).toBe("error");
+  await act(() => result.current.transcribe());
+  expect(confirmUpload).toHaveBeenCalledTimes(2);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(input.snapshot).toHaveBeenCalledTimes(1);
 });
 
 it("does not upload incomplete history and lets the user retry after more playback", async () => {
@@ -160,15 +191,18 @@ it("does not upload incomplete history and lets the user retry after more playba
     .spyOn(podcastApi, "transcribeRecent")
     .mockResolvedValue({ ...response, text: "" });
   const pause = vi.fn();
+  const onCaptured = vi.fn();
   const { result } = renderHook(() =>
     usePodcastRecentTranscription({ ...input, waitForCapture: true, pause }),
   );
   await waitFor(() => expect(result.current.available).toBe(true));
-  await act(() => result.current.transcribe());
+  await act(() => result.current.transcribe({ onCaptured }));
   expect(result.current.state.status).toBe("notReady");
   expect(post).not.toHaveBeenCalled();
   expect(pause).not.toHaveBeenCalled();
-  await act(() => result.current.transcribe());
+  expect(onCaptured).not.toHaveBeenCalled();
+  await act(() => result.current.transcribe({ onCaptured }));
+  expect(onCaptured).toHaveBeenCalledOnce();
   expect(pause).toHaveBeenCalledOnce();
   expect(result.current.state.status).toBe("empty");
 });

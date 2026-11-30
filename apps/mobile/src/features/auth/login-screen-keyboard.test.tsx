@@ -1,6 +1,7 @@
 import React from "react";
-import { fireEvent, render } from "@testing-library/react-native/pure";
+import { fireEvent, renderAsync } from "@testing-library/react-native/pure";
 import { describe, expect, it, vi } from "vitest";
+import { LoginScreen } from "../../../app/auth/login";
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -19,6 +20,7 @@ vi.mock("react-native", async () => {
       announceForAccessibilityWithOptions: vi.fn(),
     },
     ActivityIndicator: createHostComponent("ActivityIndicator"),
+    Keyboard: { dismiss: vi.fn() },
     KeyboardAvoidingView: createHostComponent("KeyboardAvoidingView"),
     Modal: React.forwardRef<any, any>((props, ref) =>
       props.visible
@@ -59,7 +61,10 @@ vi.mock("react-native-safe-area-context", async () => {
 });
 
 vi.mock("expo-router", () => ({
+  useFocusEffect: (effect: React.EffectCallback) =>
+    React.useEffect(effect, [effect]),
   useLocalSearchParams: () => ({}),
+  useNavigation: () => ({ isFocused: () => true }),
   useRouter: () => ({
     canGoBack: () => false,
     push: vi.fn(),
@@ -80,6 +85,24 @@ vi.mock("lucide-react-native", () => ({
 vi.mock("expo-status-bar", () => ({
   StatusBar: () => null,
 }));
+
+vi.mock("./ProviderSignInButtons", () => ({
+  ProviderSignInButtons: () => null,
+}));
+
+vi.mock("./mobileProviderSignIn", () => ({
+  mobileSocialChannel: () => null,
+  signInWithMobileProvider: vi.fn(),
+  supportsMobileProvider: vi.fn(),
+}));
+
+vi.mock("@lumoralingo/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
+  vi.spyOn(actual.authService, "checkRegistrationStatus").mockRejectedValue(
+    new Error("offline"),
+  );
+  return actual;
+});
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
@@ -110,8 +133,14 @@ vi.mock("@lumoralingo/store", () => {
 
 vi.mock("../../lib/platform-init", () => ({
   beginMobileLoginAccountAttempt: vi.fn(),
-  getApiBaseUrl: () => "http://127.0.0.1:8000",
-  initializeAuthRuntimeFromStorage: vi.fn(),
+  detectExpoApiBaseUrl: vi.fn(),
+  readMobileAccountRegistry: vi.fn().mockResolvedValue({
+    version: 1,
+    activeAccountId: null,
+    migratedLegacy: true,
+    accounts: [],
+    tokensByAccountId: {},
+  }),
   rollbackMobileLoginAccountAttempt: vi.fn(),
 }));
 
@@ -125,9 +154,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("LoginScreen keyboard handling", () => {
   it("keeps the form in keyboard-aware scrollable content", async () => {
-    const { LoginScreen } = await import("../../../app/auth/login");
-
-    const screen = render(<LoginScreen />);
+    const screen = await renderAsync(<LoginScreen />);
 
     const keyboardAvoider = screen.UNSAFE_getByType(
       "KeyboardAvoidingView" as any,
@@ -136,18 +163,6 @@ describe("LoginScreen keyboard handling", () => {
 
     const scrollView = screen.UNSAFE_getByType("ScrollView" as any);
     expect(scrollView.props.contentInsetAdjustmentBehavior).toBe("never");
-    expect(scrollView.props.contentInset).toEqual({
-      bottom: 0,
-      left: 0,
-      right: 0,
-      top: 0,
-    });
-    expect(scrollView.props.scrollIndicatorInsets).toEqual({
-      bottom: 0,
-      left: 0,
-      right: 0,
-      top: 0,
-    });
     expect(scrollView.props.keyboardShouldPersistTaps).toBe("handled");
     expect(scrollView.props.contentContainerStyle).toEqual(
       expect.arrayContaining([
@@ -159,9 +174,7 @@ describe("LoginScreen keyboard handling", () => {
   });
 
   it("keeps advanced settings in a separate keyboard-aware modal", async () => {
-    const { LoginScreen } = await import("../../../app/auth/login");
-
-    const screen = render(<LoginScreen />);
+    const screen = await renderAsync(<LoginScreen />);
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
 
     const scrollViews = screen.UNSAFE_getAllByType("ScrollView" as any);

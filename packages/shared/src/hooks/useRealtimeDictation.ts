@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { composeDictationDraft } from "../contextualLookup/dictation";
 import type {
@@ -22,7 +28,7 @@ export type RealtimeDictationPhase =
 
 export interface RealtimeDictationCaptureAdapter {
   available: boolean;
-  prepare?: () => Promise<void>;
+  prepare?: (isCurrent: () => boolean) => Promise<void>;
   start: (onAudio: (audio: ArrayBuffer) => void) => Promise<void>;
   stop: (options: { flush: boolean }) => Promise<void>;
 }
@@ -76,7 +82,7 @@ export function useRealtimeDictationViewModel({
   sessionKey,
   value,
 }: UseRealtimeDictationOptions): RealtimeDictationViewModel {
-  const { formatMessage } = useI18n();
+  const { formatMessage, t } = useI18n();
   const [available, setAvailable] = useState(false);
   const [phase, setPhase] = useState<RealtimeDictationPhase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +97,26 @@ export function useRealtimeDictationViewModel({
     phaseRef.current = nextPhase;
     if (mountedRef.current) setPhase(nextPhase);
   }, []);
+
+  const errorMessage = useCallback(
+    (failure: unknown) => {
+      const code = readErrorCode(failure);
+      if (code === "ai.consent.required" || isUsageErrorCode(code)) {
+        return formatMessage(
+          getActionFailureFeedback(failure).messageDescriptor,
+        );
+      }
+      if (code === "permission_denied" || code === "NotAllowedError") {
+        return "Microphone permission is required for voice input.";
+      }
+      if (code === "unauthorized") return "Sign in again to use voice input.";
+      if (code === "session_limit_reached") {
+        return "Voice input reached its time limit. You can edit the text or try again.";
+      }
+      return t("dictionary:conversation.voiceError");
+    },
+    [formatMessage, t],
+  );
 
   const stopCapture = useCallback(
     async (flush: boolean) => {
@@ -123,7 +149,7 @@ export function useRealtimeDictationViewModel({
     [stopCapture],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -161,7 +187,7 @@ export function useRealtimeDictationViewModel({
     };
   }, [capture.available, loadCapability]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     resetSession(true);
   }, [resetSession, sessionKey]);
 
@@ -183,6 +209,8 @@ export function useRealtimeDictationViewModel({
 
     const generation = generationRef.current + 1;
     generationRef.current = generation;
+    const isCurrent = () =>
+      mountedRef.current && generationRef.current === generation;
     baseDraftRef.current = value;
     transcriptRef.current.reset();
     setError(null);
@@ -190,8 +218,8 @@ export function useRealtimeDictationViewModel({
 
     let client: RealtimeDictationClient | null = null;
     try {
-      await capture.prepare?.();
-      if (!mountedRef.current || generationRef.current !== generation) return;
+      await capture.prepare?.(isCurrent);
+      if (!isCurrent()) return;
       client = createClient({
         onCompleted: (event) => {
           if (generationRef.current !== generation) return;
@@ -214,13 +242,7 @@ export function useRealtimeDictationViewModel({
           });
           void stopCapture(false);
           if (mountedRef.current) {
-            setError(
-              isUsageErrorCode(event.code)
-                ? formatMessage(
-                    getActionFailureFeedback(event).messageDescriptor,
-                  )
-                : toDictationErrorMessage(event.code),
-            );
+            setError(errorMessage(event));
             updatePhase("error");
           }
           if (clientRef.current === client) clientRef.current = null;
@@ -269,6 +291,8 @@ export function useRealtimeDictationViewModel({
       }
       updatePhase("listening");
     } catch (cause) {
+      // A retired permission check never owned capture and must not stop a new turn.
+      if (!client && !isCurrent()) return;
       reportSharedActionFailure(cause, {
         operation: "voice.dictation.start",
       });
@@ -276,11 +300,7 @@ export function useRealtimeDictationViewModel({
       if (clientRef.current === client) clientRef.current = null;
       client?.disconnect();
       if (mountedRef.current && generationRef.current === generation) {
-        setError(
-          isUsageErrorCode(readErrorCode(cause))
-            ? formatMessage(getActionFailureFeedback(cause).messageDescriptor)
-            : toDictationErrorMessage(readErrorCode(cause)),
-        );
+        setError(errorMessage(cause));
         updatePhase("error");
       }
     }
@@ -290,7 +310,7 @@ export function useRealtimeDictationViewModel({
     capture,
     createClient,
     disabled,
-    formatMessage,
+    errorMessage,
     stopCapture,
     updatePhase,
     value,
@@ -313,11 +333,11 @@ export function useRealtimeDictationViewModel({
         operation: "voice.dictation.finish",
       });
       if (mountedRef.current && clientRef.current === client) {
-        setError(toDictationErrorMessage(readErrorCode(cause)));
+        setError(errorMessage(cause));
         updatePhase("error");
       }
     }
-  }, [resetSession, stopCapture, updatePhase]);
+  }, [errorMessage, resetSession, stopCapture, updatePhase]);
 
   const isActive =
     phase === "connecting" || phase === "listening" || phase === "finalizing";
@@ -345,15 +365,4 @@ function readErrorCode(error: unknown): string {
   if (typeof candidate?.code === "string") return candidate.code;
   if (typeof candidate?.name === "string") return candidate.name;
   return "provider_unavailable";
-}
-
-function toDictationErrorMessage(code: string): string {
-  if (code === "permission_denied" || code === "NotAllowedError") {
-    return "Microphone permission is required for voice input.";
-  }
-  if (code === "unauthorized") return "Sign in again to use voice input.";
-  if (code === "session_limit_reached") {
-    return "Voice input reached its time limit. You can edit the text or try again.";
-  }
-  return "Voice input is temporarily unavailable. Try again.";
 }

@@ -38,6 +38,7 @@ beforeEach(() => {
   restoreRefresh = useAuthStore.getState().refreshUser;
   useAuthStore.setState({
     isInitialized: true,
+    isLoading: false,
     displayUntil: 2_000_000,
     refreshUser: refresh,
   });
@@ -62,6 +63,19 @@ afterEach(() => {
 });
 
 describe("mobile query lifecycle", () => {
+  it("leaves the first user publication to a sign-in already in progress", async () => {
+    useAuthStore.setState({ isLoading: true });
+    stop = startMobileQueryLifecycle();
+    await settle();
+
+    emitApp("active");
+    expect(refresh).not.toHaveBeenCalled();
+
+    useAuthStore.setState({ isLoading: false });
+    emitApp("active");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("throttles foreground verification without suppressing lease expiry checks", async () => {
     stop = startMobileQueryLifecycle();
     await settle();

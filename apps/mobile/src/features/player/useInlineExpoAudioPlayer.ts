@@ -437,8 +437,30 @@ export function useInlineExpoAudioPlayer({
       optimisticPlaybackRef.current = null;
       optimisticSeekRef.current = null;
 
+      const commitAudioLoadFailure = (error: unknown) => {
+        if (!audioFailureReportedRef.current) {
+          audioFailureReportedRef.current = true;
+          reportMobileActionFailure(error, { operation: "player.audio.load" });
+        }
+        optimisticPlaybackRef.current = null;
+        optimisticSeekRef.current = null;
+        setIsAudioReady(false);
+        setAudioLoadFailed(true);
+        setIsAudioBuffering(false);
+        setIsAudioPlaying(false);
+        isAudioPlayingRef.current = false;
+        invitationAudioRef.current?.status(false, false);
+        committedAudioStatusRef.current = {
+          ...committedAudioStatusRef.current,
+          isPlaying: false,
+          isBuffering: false,
+        };
+        onResetReplay();
+      };
+      const nativeLoadFailure = { code: "native_audio_load_failed" };
       let pendingSound: AudioPlayer | null = null;
       let pendingSubscription: { remove: () => void } | null = null;
+      let failedBeforeInstall = false;
       try {
         const sound = createAudioPlayer(
           { uri: playbackUrl },
@@ -451,30 +473,20 @@ export function useInlineExpoAudioPlayer({
         const subscription = sound.addListener(
           "playbackStatusUpdate",
           (status: AudioStatus) => {
-            if (cancelled || !lease.isCurrent() || pendingSound) return;
+            if (cancelled || !lease.isCurrent()) return;
+            // Android reports a native source error separately from the idle
+            // playback state. Do not leave the optimistic Play state active.
+            if (status.error || isUnloadedFailureStatus(status)) {
+              if (pendingSound) failedBeforeInstall = true;
+              else commitAudioLoadFailure(nativeLoadFailure);
+              return;
+            }
+            if (pendingSound) return;
             invitationAudioRef.current?.status(
               status.isLoaded && status.playing && !status.isBuffering,
               !status.isLoaded || status.playing || status.isBuffering,
             );
-            if (!status.isLoaded) {
-              if (isUnloadedFailureStatus(status)) {
-                if (!audioFailureReportedRef.current) {
-                  audioFailureReportedRef.current = true;
-                  reportMobileActionFailure(
-                    { code: "native_audio_load_failed" },
-                    { operation: "player.audio.load" },
-                  );
-                }
-                setIsAudioReady(false);
-                setAudioLoadFailed(true);
-                setIsAudioBuffering(false);
-                committedAudioStatusRef.current = {
-                  ...committedAudioStatusRef.current,
-                  isBuffering: false,
-                };
-              }
-              return;
-            }
+            if (!status.isLoaded) return;
             setIsAudioReady(true);
             setAudioLoadFailed(false);
             audioFailureReportedRef.current = false;
@@ -616,6 +628,10 @@ export function useInlineExpoAudioPlayer({
         observe();
         pendingSound = null;
         pendingSubscription = null;
+        if (failedBeforeInstall) {
+          commitAudioLoadFailure(nativeLoadFailure);
+          return;
+        }
         setIsAudioReady(sound.isLoaded);
         if (sound.isLoaded) {
           setAudioLoadFailed(false);
@@ -627,17 +643,7 @@ export function useInlineExpoAudioPlayer({
         };
       } catch (error) {
         if (cancelled || !lease.isCurrent()) return;
-        audioFailureReportedRef.current = true;
-        reportMobileActionFailure(error, {
-          operation: "player.audio.load",
-        });
-        setIsAudioReady(false);
-        setAudioLoadFailed(true);
-        setIsAudioBuffering(false);
-        committedAudioStatusRef.current = {
-          ...committedAudioStatusRef.current,
-          isBuffering: false,
-        };
+        commitAudioLoadFailure(error);
       } finally {
         // A canceled/failed initial seek never installs or leaks its handle.
         pendingSubscription?.remove();

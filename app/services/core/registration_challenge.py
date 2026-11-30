@@ -1,4 +1,4 @@
-"""Turnstile gates public signup; it never owns account creation or sessions."""
+"""Turnstile gates email signup; it never owns account creation or sessions."""
 
 import asyncio
 import re
@@ -10,6 +10,7 @@ from fastapi import HTTPException
 
 from app.config import settings
 from app.models.auth.auth_schemas import RegistrationStatusResponse
+from app.services.core.signup_invites import invite_signup_enabled
 
 SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 REGISTRATION_ACTION = "registration"
@@ -63,18 +64,26 @@ def registration_status() -> RegistrationStatusResponse:
     mail_ready = (
         not settings.AUTH_EMAIL_VERIFICATION_ENABLED or email_verification_available()
     )
-    allowed = settings.ALLOW_REGISTRATION and ready and mail_ready
+    invite_enabled = invite_signup_enabled()
+    public_signup = (
+        settings.ALLOW_REGISTRATION and not invite_enabled and ready and mail_ready
+    )
+    invite_signup = invite_enabled and ready and mail_ready
+    challenge = (public_signup or invite_signup) and settings.AUTH_TURNSTILE_REQUIRED
     return RegistrationStatusResponse(
-        registration_allowed=allowed,
-        message="Registration is open" if allowed else "Registration is closed",
+        registration_allowed=public_signup,
+        invite_signup_available=invite_signup,
+        message=(
+            "Registration requires an invitation"
+            if invite_signup
+            else "Registration is open"
+            if public_signup
+            else "Registration is closed"
+        ),
         turnstile_required=settings.AUTH_TURNSTILE_REQUIRED,
         email_verification_required=settings.AUTH_EMAIL_VERIFICATION_ENABLED,
-        turnstile_site_key=settings.TURNSTILE_SITE_KEY
-        if allowed and settings.AUTH_TURNSTILE_REQUIRED
-        else None,
-        challenge_page_url=settings.AUTH_CHALLENGE_PAGE_URL
-        if allowed and settings.AUTH_TURNSTILE_REQUIRED
-        else None,
+        turnstile_site_key=settings.TURNSTILE_SITE_KEY if challenge else None,
+        challenge_page_url=settings.AUTH_CHALLENGE_PAGE_URL if challenge else None,
     )
 
 

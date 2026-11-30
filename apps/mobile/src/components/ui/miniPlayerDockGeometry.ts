@@ -31,7 +31,6 @@ export function getMiniPlayerDockPose(
   width: number,
   height: number,
   progress: number,
-  edgeDocking: boolean,
   leftInset = 0,
   rightInset = 0,
 ) {
@@ -43,8 +42,7 @@ export function getMiniPlayerDockPose(
     MINI_PLAYER_HEIGHT,
     width - leftGutter - rightGutter,
   );
-  const atScreenEdge =
-    edgeDocking && rightInset === 0 && expandedWidth > DOCKED_HIT_WIDTH;
+  const atScreenEdge = rightInset === 0 && expandedWidth > DOCKED_HIT_WIDTH;
   const foldedWidth = atScreenEdge ? DOCKED_HIT_WIDTH : MINI_PLAYER_HEIGHT;
   const surfaceWidth = expandedWidth + (foldedWidth - expandedWidth) * p;
   const marginRight = rightGutter * (atScreenEdge ? 1 - p : 1);
@@ -66,18 +64,16 @@ export function getMiniPlayerDockPose(
   // excursion. The cover and its bar retain their alignment through rebound.
   const excess = Math.min(0, progress) * travel;
   const rebound = excess / (1 + Math.abs(excess) / EXPANDED_REBOUND_LIMIT);
-  const surfaceOffsetX = edgeDocking ? rebound : 0;
+  const surfaceOffsetX = rebound;
   const surfaceLeft = width - marginRight - surfaceWidth + surfaceOffsetX;
-  const translateX = (foldedCenter - 29) * p + (edgeDocking ? 0 : rebound);
+  const translateX = (foldedCenter - 29) * p;
   const translateY = atScreenEdge ? 0 : -2 * p;
-  const expandedSize = edgeDocking
-    ? MINI_PLAYER_EDGE_COVER_SIZE - EXPANDED_EDGE_COVER_INSET * 2
-    : 40;
+  const expandedSize =
+    MINI_PLAYER_EDGE_COVER_SIZE - EXPANDED_EDGE_COVER_INSET * 2;
   const foldedSize = atScreenEdge ? MINI_PLAYER_EDGE_COVER_SIZE : 44;
   const size = expandedSize + (foldedSize - expandedSize) * p;
-  const expandedRadius = edgeDocking
-    ? expandedSize * MINI_PLAYER_EXPANDED_EDGE_ARTWORK_RADIUS_RATIO
-    : 6;
+  const expandedRadius =
+    expandedSize * MINI_PLAYER_EXPANDED_EDGE_ARTWORK_RADIUS_RATIO;
   const radiusRatio = atScreenEdge
     ? MINI_PLAYER_DOCKED_ARTWORK_RADIUS_RATIO
     : MINI_PLAYER_FOLDED_ARTWORK_RADIUS_RATIO;

@@ -86,21 +86,20 @@ function prepareArtwork(image: SkImage) {
 
 /** Draw within the existing plate and its clipping/gesture ownership. Animation
  * runs on the UI thread only while the expanded player is visibly playing.
- * Theme colors cross the Canvas boundary explicitly: its separate React root
- * does not inherit the native tree's theme context. */
+ * Only the premultiplied artwork tail is painted here; the native backing
+ * shows through even when decoding or shader compilation fails. Its theme RGB
+ * crosses the Canvas root explicitly for the pigment contrast calculation. */
 export function MiniPlayerBloomMaterial({
   image,
   rect,
   cover,
   playing,
-  surfaceColor,
   surfaceRgb,
 }: {
   image: SkImage;
   rect: DerivedValue<SkRRect>;
   cover: DerivedValue<SkRect>;
   playing: boolean;
-  surfaceColor: string;
   surfaceRgb: string;
 }) {
   const effect = getEffect();
@@ -157,8 +156,7 @@ export function MiniPlayerBloomMaterial({
     uImageSize: [image.width(), image.height()],
     uSoftImageSize: [prepared?.soft.width() ?? 1, prepared?.soft.height() ?? 1],
   }));
-  if (!effect || !prepared)
-    return <RoundedRect rect={rect} color={surfaceColor} />;
+  if (!effect || !prepared) return null;
   return (
     <RoundedRect rect={rect}>
       <Shader source={effect} uniforms={uniforms}>

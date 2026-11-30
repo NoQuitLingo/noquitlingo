@@ -60,12 +60,12 @@
     "upToDateMessage": "Bạn đang dùng phiên bản mới nhất hiện có.",
     "readyTitle": "Bản cập nhật đã sẵn sàng",
     "readyMessage": "LumoraLingo {{version}} đã sẵn sàng để cài đặt.",
-    "readyDetail": "Khởi động lại ngay để áp dụng, hoặc chọn Để sau để tiếp tục làm việc. Bản cập nhật cũng sẽ được cài khi bạn thoát ứng dụng.",
+    "readyDetail": "Nếu chọn “Để sau”, bản cập nhật sẽ tự động cài đặt khi bạn thoát ứng dụng.",
     "actions": {
       "close": "Đóng",
       "tryAgain": "Thử lại",
       "ok": "OK",
-      "restartNow": "Khởi động lại ngay",
+      "restartNow": "Cài đặt và khởi động lại",
       "later": "Để sau"
     }
   },

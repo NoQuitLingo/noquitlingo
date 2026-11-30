@@ -63,6 +63,12 @@ LOCAL_SCHEMA_REVISIONS = (
     (38, "recent-podcast-clips-v1"),
     (39, "podcast-review-scope-v1"),
     (40, "reading-target-review-v1"),
+    (41, "podcast-rss-duration-v1"),
+    (42, "podcast-review-evidence-v2"),
+    (43, "provider-sign-in-v1"),
+    (44, "podcast-episode-import-v1"),
+    (45, "signup-invites-v1"),
+    (46, "bearer-signup-invites-v2"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1227,6 +1233,64 @@ async def ensure_local_sqlite_schema(
                 )
 
                 await conn.run_sync(upgrade_reading_target_review_v1)
+            elif revision == 41:
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(podcast_episodes)")
+                    )
+                }
+                if "rss_duration_seconds" not in columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE podcast_episodes ADD COLUMN rss_duration_seconds INTEGER"
+                        )
+                    )
+            elif revision == 42:
+                from app.db.podcast_review_evidence_v2 import (
+                    upgrade_podcast_review_evidence_v2,
+                )
+
+                await conn.run_sync(upgrade_podcast_review_evidence_v2)
+            elif revision == 43:
+                from app.db.social_login_v1 import upgrade_social_login_v1
+
+                await conn.run_sync(upgrade_social_login_v1)
+            elif revision == 44:
+                from app.db.podcast_episode_import_v1 import (
+                    upgrade_podcast_episode_import_v1,
+                )
+
+                await conn.run_sync(upgrade_podcast_episode_import_v1)
+            elif revision == 45:
+                await conn.execute(
+                    text("""
+                        CREATE TABLE IF NOT EXISTS signup_invites (
+                            email_digest VARCHAR(64) NOT NULL PRIMARY KEY,
+                            code_digest VARCHAR(64) NOT NULL UNIQUE,
+                            expires_at DATETIME NOT NULL
+                        )
+                        """)
+                )
+            elif revision == 46:
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(signup_invites)")
+                    )
+                }
+                # Fresh databases already use current ORM metadata. Discard
+                # only legacy invites rather than removing their email binding.
+                if "email_digest" in columns:
+                    await conn.execute(text("DROP TABLE signup_invites"))
+                await conn.execute(
+                    text("""
+                        CREATE TABLE IF NOT EXISTS signup_invites (
+                            code_digest VARCHAR(64) NOT NULL PRIMARY KEY,
+                            expires_at DATETIME NOT NULL
+                        )
+                        """)
+                )
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

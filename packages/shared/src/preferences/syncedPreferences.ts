@@ -44,6 +44,17 @@ export function isLookupPronunciationServerProvider(
   );
 }
 
+export const PODCAST_CLIP_SHAKE_STRENGTHS = [1, 2, 3, 4, 5] as const;
+export type PodcastClipShakeStrength =
+  (typeof PODCAST_CLIP_SHAKE_STRENGTHS)[number];
+export const DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH = 3;
+
+export function isPodcastClipShakeStrength(
+  value: unknown,
+): value is PodcastClipShakeStrength {
+  return PODCAST_CLIP_SHAKE_STRENGTHS.some((level) => level === value);
+}
+
 export type SyncedPreferenceKey =
   | "betaFeaturesEnabled"
   | "theme"
@@ -51,6 +62,7 @@ export type SyncedPreferenceKey =
   | "ttsRate"
   | "podcastSpeed"
   | "podcastClipShakeEnabled"
+  | "podcastClipShakeStrength"
   | "podcastLiveCaptionLookaheadSeconds"
   | "podcastKeymapMode"
   | "voiceId"
@@ -84,6 +96,7 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     ttsRate: 1.0,
     podcastSpeed: 1.0,
     podcastClipShakeEnabled: true,
+    podcastClipShakeStrength: DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
     podcastLiveCaptionLookaheadSeconds: 4,
     podcastKeymapMode: "vim",
     voiceId: "en-US-AndrewMultilingualNeural",
@@ -188,6 +201,10 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
       result[key] = value;
     } else if (key === "enabledDictionarySourceIds") {
       result[key] = normalizeStringList(value);
+    } else if (key === "podcastClipShakeStrength") {
+      if (!isPodcastClipShakeStrength(value))
+        throw new Error("Invalid podcastClipShakeStrength");
+      result[key] = value;
     } else if (key === "contextualLookupMaxTurns") {
       if (
         typeof value !== "number" ||

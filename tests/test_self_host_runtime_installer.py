@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -48,6 +49,65 @@ def test_runtime_source_contains_host_management_files_only() -> None:
     assert "gateway/" not in installer
     assert "postgres/" not in installer
     assert "cutover" not in installer
+
+
+def test_template_change_requires_staged_runtime_bump(tmp_path, monkeypatch):
+    git_local_vars = subprocess.check_output(
+        ["git", "rev-parse", "--local-env-vars"], text=True
+    )
+    for name in git_local_vars.splitlines():
+        monkeypatch.delenv(name, raising=False)
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "core.autocrlf=false", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "--quiet", "--template=")
+    git("config", "core.hooksPath", ".git/hooks")
+    git("config", "user.name", "Runtime Test")
+    git("config", "user.email", "runtime-test@example.invalid")
+    runtime = tmp_path / "deploy" / "self-host"
+    runtime.mkdir(parents=True)
+    version = runtime / "runtime-version"
+    template = runtime / ".env.example"
+    version.write_bytes(b"2.5.9\n")
+    template.write_bytes(b"EXAMPLE=before\n")
+    git("add", "--", "deploy/self-host")
+    git("commit", "--quiet", "--no-gpg-sign", "-m", "Initial Runtime")
+
+    script = RUNTIME_SOURCE.parents[1] / "scripts" / "self_host_runtime.py"
+
+    def check():
+        return subprocess.run(
+            [sys.executable, str(script)],
+            cwd=tmp_path,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    template.write_bytes(b"EXAMPLE=before\r\n")
+    git("add", "--", "deploy/self-host/.env.example")
+    assert check().returncode == 0
+
+    template.write_bytes(b"EXAMPLE=after\n")
+    git("add", "--", "deploy/self-host/.env.example")
+    version.write_bytes(b"2.5.10\n")
+    rejected = check()
+    assert rejected.returncode == 1
+    assert (
+        "Staged Runtime version 2.5.9 must be higher than 2.5.9 in HEAD"
+        in rejected.stderr
+    )
+    assert "deploy/self-host/.env.example" in rejected.stderr
+
+    git("add", "--", "deploy/self-host/runtime-version")
+    version.write_bytes(b"2.5.9\n")
+    assert check().returncode == 0
 
 
 @pytest.mark.skipif(
@@ -116,7 +176,7 @@ create_backup "/releases/source" "pre-update-v2.0.0" \
 
     lumora_source = LUMORA.read_text(encoding="utf-8")
     assert (
-        'create_backup "$source" "pre-update-$target_version" "$source" "$target"'
+        'create_backup "$source" "pre-update-$target_version" "$backup_identity" "$target"'
         in lumora_source
     )
 
@@ -293,6 +353,70 @@ def test_runtime_installer_refuses_same_version_content_drift(tmp_path: Path) ->
     assert second.returncode != 0
     assert "bump runtime-version" in second.stderr
     assert "compose.yml" in second.stderr
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="The Runtime preflight runs on Linux hosts."
+)
+def test_runtime_preflight_detects_template_conflict_before_install(
+    tmp_path, monkeypatch
+):
+    from scripts import deploy_prod
+
+    snapshot = tmp_path / "committed source"
+    source = snapshot / deploy_prod.RUNTIME_SOURCE
+    source.parent.mkdir(parents=True)
+    deploy_prod._copy_runtime_source(RUNTIME_SOURCE, source)
+    version_file = source / "runtime-version"
+    version_file.write_bytes(b"2.5.7\n")
+    template = source / ".env.example"
+    template.write_bytes(b"EXAMPLE=initial\r\n")
+    root = tmp_path / "target runtime"
+    environment = {
+        **os.environ,
+        "LUMORA_ROOT": str(root),
+        "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+    }
+
+    def local_bash(runner, command, *, privileged, capture_output, **kwargs):
+        assert privileged and capture_output
+        return subprocess.run(
+            ["bash", "-c", command],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+    def install():
+        subprocess.run(
+            ["bash", str(source / "install-runtime.sh"), str(source)],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+    monkeypatch.setattr(deploy_prod, "_ssh", local_bash)
+    target = deploy_prod.DeploymentTarget("fixture", "target.invalid", "/staging")
+
+    def check():
+        deploy_prod._check_target_runtime(None, snapshot, target=target)
+
+    check()
+    assert not root.exists()
+    install()
+    check()  # The installer stored LF; the exported template has CRLF.
+    template.write_bytes(b"EXAMPLE=changed\n")
+    with pytest.raises(deploy_prod.DeployError, match=r"2\.5\.7.*\.env\.example"):
+        check()
+    assert (root / "runtimes/2.5.7/.env.example").read_bytes() == b"EXAMPLE=initial\n"
+    version_file.write_bytes(b"2.5.8\n")
+    check()
+    install()
+    version_file.write_bytes(b"2.5.7\n")
+    check()  # An old manifest can retry when the newer Runtime is already active.
+    assert (root / "active-runtime").resolve().name == "2.5.8"
 
 
 @pytest.mark.skipif(

@@ -351,8 +351,10 @@ export class LocalDataRuntime {
   }
   /** Refresh an exact retained reader without waking its feature's other readers. */
   requestResourceRefresh(resource: Pick<LocalResource<unknown>, "id">) {
+    const previousRead = this.flights.get(resource.id)?.work;
     this.refreshes.delete(resource.id);
     this.requestRecipeRefresh(resource.id);
+    return previousRead;
   }
   /** Persisted input hints belong to the recipe; this fences an in-flight turn. */
   requestRecipeRefresh(id: string) {

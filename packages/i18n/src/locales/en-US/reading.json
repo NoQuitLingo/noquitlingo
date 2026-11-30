@@ -23,6 +23,7 @@
     "shortcut": "Double-tap Ctrl/⌘ to toggle WordWise. Ctrl/⌘+click to highlight and show a hint.",
     "unavailable": "No short meaning for this context",
     "failed": "Hint unavailable. Your highlights are unchanged.",
+    "hintUnavailable": "Hints unavailable",
     "automaticPaused": "{{reason}} Automatic explanations are paused. You can keep reading."
   },
   "title": "Reading",
@@ -102,7 +103,7 @@
       "booksTitle": "Books unavailable",
       "booksMessage": "We couldn't load your books. Try again.",
       "bookTitle": "Unable to open this book",
-      "chaptersMessage": "We couldn't load the chapters. Try again.",
+      "chaptersMessage": "We couldn't load the chapters.",
       "drmMessage": "This book appears to be DRM-protected. Import a DRM-free EPUB and try again.",
       "prepareMessage": "This book couldn't be prepared for reading. Import a DRM-free EPUB and try again.",
       "markReadTitle": "Chapter not marked as read",
@@ -179,7 +180,7 @@
     "previousSection": "Previous section",
     "scrollNext": "Scroll to next section",
     "keepScrolling": "Keep scrolling to continue",
-    "continueHint": "Scroll through this resistance zone to open the next section."
+    "continueHint": "Keep scrolling down to open the next section."
   },
   "continuation": {
     "openingA11y": "Opening next section: {{title}}",

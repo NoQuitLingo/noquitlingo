@@ -3,7 +3,10 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   REGISTRATION_CHALLENGE_ACTION,
   REGISTRATION_CHALLENGE_MESSAGE,
+  TURNSTILE_LAYOUT_MESSAGE,
+  TURNSTILE_NORMAL_WIDTH,
 } from "@lumoralingo/api";
+import "./turnstileChallengePage.css";
 
 type TurnstileApi = {
   render: (container: HTMLElement, options: Record<string, unknown>) => string;
@@ -43,6 +46,10 @@ function loadTurnstile(): Promise<TurnstileApi> {
 export default function TurnstileChallengePage() {
   const container = useRef<HTMLDivElement>(null);
   const { t } = useI18n();
+  const inFrame = window.parent !== window;
+  const embedded =
+    inFrame || Boolean((window as ChallengeWindow).ReactNativeWebView);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.slice(1));
     const sitekey = params.get("sitekey");
@@ -50,19 +57,22 @@ export default function TurnstileChallengePage() {
     let disposed = false;
     let api: TurnstileApi | undefined;
     let widgetId: string | undefined;
-    const send = (status: "token" | "expired" | "error", token?: string) => {
+    let widgetGeneration = 0;
+    let stopWatching: (() => void) | undefined;
+    const post = (payload: Record<string, unknown>) => {
       if (disposed) return;
-      const data = {
-        type: REGISTRATION_CHALLENGE_MESSAGE,
-        requestId,
-        status,
-        ...(token ? { token } : {}),
-      };
+      const data = { ...payload, requestId };
       const target = window as ChallengeWindow;
       if (target.ReactNativeWebView)
         target.ReactNativeWebView.postMessage(JSON.stringify(data));
       else if (window.parent !== window) window.parent.postMessage(data, "*");
     };
+    const send = (status: "token" | "expired" | "error", token?: string) =>
+      post({
+        type: REGISTRATION_CHALLENGE_MESSAGE,
+        status,
+        ...(token ? { token } : {}),
+      });
     const timeout = window.setTimeout(() => send("error"), 20_000);
     if (
       !sitekey ||
@@ -79,16 +89,43 @@ export default function TurnstileChallengePage() {
         if (disposed || !container.current) return;
         window.clearTimeout(timeout);
         api = loaded;
-        widgetId = api.render(container.current, {
-          sitekey,
-          action: REGISTRATION_CHALLENGE_ACTION,
-          size: "compact",
-          theme: "auto",
-          callback: (token: string) => send("token", token),
-          "expired-callback": () => send("expired"),
-          "timeout-callback": () => send("expired"),
-          "error-callback": () => send("error"),
-        });
+        // The document sees the actual iframe or WebView width, not the device width.
+        const fitsNormal = window.matchMedia(
+          `(min-width: ${TURNSTILE_NORMAL_WIDTH}px)`,
+        );
+        const host = container.current;
+        const renderWidget = () => {
+          const generation = ++widgetGeneration;
+          const previous = widgetId;
+          widgetId = undefined;
+          const size = fitsNormal.matches ? "normal" : "compact";
+          post({ type: TURNSTILE_LAYOUT_MESSAGE, size });
+          const result = (
+            status: "token" | "expired" | "error",
+            token?: string,
+          ) => {
+            if (generation === widgetGeneration) send(status, token);
+          };
+          try {
+            if (previous !== undefined) loaded.remove(previous);
+            widgetId = loaded.render(host, {
+              sitekey,
+              action: REGISTRATION_CHALLENGE_ACTION,
+              size,
+              theme: "auto",
+              callback: (token: string) => result("token", token),
+              "expired-callback": () => result("expired"),
+              "timeout-callback": () => result("expired"),
+              "error-callback": () => result("error"),
+            });
+          } catch {
+            result("error");
+          }
+        };
+        renderWidget();
+        fitsNormal.addEventListener("change", renderWidget);
+        stopWatching = () =>
+          fitsNormal.removeEventListener("change", renderWidget);
       })
       .catch(() => {
         window.clearTimeout(timeout);
@@ -97,6 +134,7 @@ export default function TurnstileChallengePage() {
     return () => {
       disposed = true;
       window.clearTimeout(timeout);
+      stopWatching?.();
       if (api && widgetId !== undefined) {
         api.reset(widgetId);
         api.remove(widgetId);
@@ -105,10 +143,11 @@ export default function TurnstileChallengePage() {
   }, []);
   return (
     <main
-      className="flex min-h-[160px] items-center justify-center"
+      className={`grid min-h-dvh ${inFrame ? "place-items-start" : "place-items-center"} ${embedded ? "" : "bg-surface-card"}`}
+      data-bot-check-embed={embedded ? "" : undefined}
       aria-label={t("auth:register.botCheck.label")}
     >
-      <div ref={container} />
+      <div ref={container} className="turnstile-widget-host" />
     </main>
   );
 }

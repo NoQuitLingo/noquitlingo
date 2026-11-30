@@ -1,12 +1,16 @@
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 import React from "react";
 import { act, create } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import type {
-  CaptionCompletedEvent,
-  CaptionSessionReadyEvent,
-  RealtimeCaptionClientCallbacks,
-  RealtimeCaptionMode,
+import {
+  ProviderNeutralRealtimeCaptionClient,
+  type CaptionCompletedEvent,
+  type CaptionSessionReadyEvent,
+  type RealtimeCaptionClientCallbacks,
+  type RealtimeCaptionMode,
+  type RealtimeCaptionSocket,
 } from "../voice/realtimeCaption";
 import {
   useRealtimeDictationViewModel,
@@ -91,6 +95,60 @@ function Harness({
 }
 
 describe("useRealtimeDictationViewModel", () => {
+  it("uses AI permissions feedback when the server rejects dictation consent", async () => {
+    const capture: RealtimeDictationCaptureAdapter = {
+      available: true,
+      start: vi.fn(async () => undefined),
+      stop: async () => undefined,
+    };
+    const socket: RealtimeCaptionSocket = {
+      readyState: 1,
+      onclose: null,
+      onerror: null,
+      onmessage: null,
+      onopen: null,
+      close: () => undefined,
+      send: () => {
+        socket.onmessage?.({
+          data: JSON.stringify({
+            type: "error",
+            code: "ai.consent.required",
+            message: "raw service detail",
+          }),
+        });
+      },
+    };
+    const createClient = (callbacks: RealtimeCaptionClientCallbacks) =>
+      new ProviderNeutralRealtimeCaptionClient(callbacks, {
+        resolveUrl: async () => "ws://fixture.invalid",
+        createWebSocket: () => {
+          queueMicrotask(() => socket.onopen?.());
+          return socket;
+        },
+      });
+    let viewModel!: RealtimeDictationViewModel;
+    const onChange = vi.fn();
+    const runtime = await createI18nRuntime({ locale: "en-US" });
+    await act(async () => {
+      create(
+        <I18nProvider runtime={runtime}>
+          <Harness
+            capture={capture}
+            createClient={createClient}
+            onChange={onChange}
+            onValue={(value) => (viewModel = value)}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    await act(() => viewModel.actions.start());
+
+    expect(viewModel.data.error).toBe("Enable in Settings → AI permissions.");
+    expect(capture.start).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("replaces revised hypotheses and flushes captured audio before input.end", async () => {
     const order: string[] = [];
     let audioSink: ((audio: ArrayBuffer) => void) | null = null;

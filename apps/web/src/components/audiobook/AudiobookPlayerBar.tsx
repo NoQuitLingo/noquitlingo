@@ -11,7 +11,6 @@ import {
   Download,
   FileText,
   Headphones,
-  ListMusic,
   Loader2,
   RefreshCw,
   X,
@@ -29,7 +28,9 @@ import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
 import { transcribeAudiobook } from "../../api/audiobook";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { usePlayerNoticeClearance } from "../../hooks/usePlayerNoticeClearance";
+import { NarrowAudioPlayer } from "../audio/NarrowAudioPlayer";
 import {
+  AudioPlayerListButton,
   DesktopAudioPlayerBar,
   DesktopAudioPlayerIdentity,
   DesktopAudioPlaybackControls,
@@ -84,11 +85,6 @@ export default function AudiobookPlayerBar() {
   } | null>(null);
   const [removingDownloads, setRemovingDownloads] = useState(false);
   const [downloadingAll, setDownloadingAll] = useState(false);
-  const closeChapters = useCallback(() => setChaptersOpen(false), []);
-  const chaptersDialogRef = useModalFocus<HTMLDivElement>({
-    open: chaptersOpen,
-    onClose: closeChapters,
-  });
   const [speedExpanded, setSpeedExpanded] = useState(false);
   const [downloads, setDownloads] = useState<AudioDownloadRecord[]>([]);
   const [tasks, setTasks] = useState<Record<string, AudioDownloadTaskState>>(
@@ -97,6 +93,19 @@ export default function AudiobookPlayerBar() {
 
   const book = playback.book;
   const chapter = playback.chapter;
+  const playerBarVisible = Boolean(
+    book &&
+    chapter &&
+    ownership.kind === "audiobook-normal" &&
+    !pathname.startsWith("/player/"),
+  );
+  const closeChapters = useCallback(() => setChaptersOpen(false), []);
+  const chaptersDialogRef = useModalFocus<HTMLDivElement>({
+    open: chaptersOpen && playerBarVisible,
+    onClose: closeChapters,
+  });
+  usePlayerNoticeClearance(playerBarVisible);
+
   const isRss = book?.source_kind === "rss" || book?.id.startsWith("rss-");
   const canDownload = isRss && supportsAudiobookDownloads();
   const downloadedByTrack = useMemo(
@@ -123,8 +132,10 @@ export default function AudiobookPlayerBar() {
   }, [refreshDownloads]);
 
   useEffect(() => {
-    if (ownership.kind !== "audiobook-normal") setChaptersOpen(false);
-  }, [ownership.kind]);
+    if (playerBarVisible) return;
+    closeChapters();
+    setRemoveDownloadsTarget(null);
+  }, [closeChapters, playerBarVisible]);
 
   const playChapter = useCallback(
     async (next: AudiobookChapter) => {
@@ -222,7 +233,7 @@ export default function AudiobookPlayerBar() {
       reportWebActionFailure(error, {
         operation: "audiobook.downloads.remove",
       });
-      addToast(t("content:audiobook.downloadFailed"), "error");
+      addToast(t("content:audiobook.removeDownloadsFailedNotice"), "error");
     } finally {
       setRemovingDownloads(false);
     }
@@ -287,10 +298,6 @@ export default function AudiobookPlayerBar() {
     [addToast, book, formatMessage, isRss, navigate, pathname, playback, t],
   );
 
-  const playerBarVisible =
-    ownership.kind === "audiobook-normal" && !pathname.startsWith("/player/");
-  usePlayerNoticeClearance(Boolean(book && chapter && playerBarVisible));
-
   if (!book || !chapter || !playerBarVisible) {
     return null;
   }
@@ -306,19 +313,55 @@ export default function AudiobookPlayerBar() {
         ? t("content:audiobook.tryAudioAgain")
         : null;
 
+  const transport = {
+    isPlaying: playback.isPlaying,
+    isLoading: playback.isLoading,
+    retry: Boolean(playback.errorCode),
+    disabled: !playback.isReady && !playback.errorCode,
+    skipDisabled: !playback.isReady,
+    toggleLabel: t(
+      playback.errorCode
+        ? "content:audiobook.tryAudioAgain"
+        : playback.isPlaying
+          ? "content:audiobook.pauseAudiobook"
+          : "content:audiobook.playAudiobook",
+    ),
+    backLabel: t("content:audiobook.skipBack"),
+    forwardLabel: t("content:audiobook.skipForward"),
+    onToggle: playback.errorCode ? playback.retry : playback.toggle,
+    onBack: () => playback.skip(-10),
+    onForward: () => playback.skip(15),
+  };
+  const progress = {
+    currentTime: playback.positionSeconds,
+    duration: playback.durationSeconds,
+    formatTime: formatClock,
+    disabled: !playback.isReady,
+    label: t("content:audiobook.seek"),
+    valueText: `${formatClock(playback.positionSeconds)} / ${formatClock(playback.durationSeconds)}`,
+    onSeek: playback.seek,
+  };
+  const chaptersLabel = t("content:audiobook.chapters");
+  const speedLabel = t("content:audiobook.playbackSpeed");
+  const chapterList = {
+    label: chaptersLabel,
+    open: chaptersOpen,
+    onOpen: () => setChaptersOpen(true),
+  };
+
   return (
     <>
       <DesktopAudioPlayerBar
-        className="pb-safe"
+        className="hidden pb-safe lg:block"
         artworkKey={coverUrl}
         playing={playback.isPlaying && playback.isReady && !playback.errorCode}
-        currentTime={playback.positionSeconds}
-        duration={playback.durationSeconds}
-        formatTime={formatClock}
-        progressDisabled={!playback.isReady}
-        progressLabel={t("content:audiobook.seek")}
-        progressValueText={`${formatClock(playback.positionSeconds)} / ${formatClock(playback.durationSeconds)}`}
-        onSeek={playback.seek}
+        currentTime={progress.currentTime}
+        duration={progress.duration}
+        formatTime={progress.formatTime}
+        progressDisabled={progress.disabled}
+        progressLabel={progress.label}
+        progressValueText={progress.valueText}
+        onSeek={progress.onSeek}
         leading={
           <DesktopAudioPlayerIdentity
             coverFit="contain"
@@ -331,39 +374,15 @@ export default function AudiobookPlayerBar() {
             subtitleIsStatus={Boolean(errorMessage)}
           />
         }
-        playback={
-          <DesktopAudioPlaybackControls
-            isPlaying={playback.isPlaying}
-            isLoading={playback.isLoading}
-            disabled={!playback.isReady && !playback.errorCode}
-            toggleLabel={
-              playback.isPlaying
-                ? t("content:audiobook.pauseAudiobook")
-                : t("content:audiobook.playAudiobook")
-            }
-            backLabel={t("content:audiobook.skipBack")}
-            forwardLabel={t("content:audiobook.skipForward")}
-            onToggle={playback.errorCode ? playback.retry : playback.toggle}
-            onBack={() => playback.skip(-10)}
-            onForward={() => playback.skip(15)}
-          />
-        }
+        playback={<DesktopAudioPlaybackControls {...transport} />}
         trailing={
           <>
-            <button
-              type="button"
-              title={t("content:audiobook.chapters")}
-              aria-label={t("content:audiobook.chapters")}
-              onClick={() => setChaptersOpen(true)}
-              className="rounded-full p-2 text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-            >
-              <ListMusic className="h-5 w-5" />
-            </button>
+            <AudioPlayerListButton {...chapterList} />
             <DesktopAudioSpeedControl
               expanded={speedExpanded}
               rateLabel={`${playback.playbackRate.toFixed(2).replace(/0$/, "")}×`}
-              expandLabel={t("content:audiobook.playbackSpeed")}
-              collapseLabel={t("content:audiobook.playbackSpeed")}
+              expandLabel={speedLabel}
+              collapseLabel={speedLabel}
               decreaseLabel={t("content:audiobook.decreaseSpeed")}
               increaseLabel={t("content:audiobook.increaseSpeed")}
               canDecrease={speedIndex > 0}
@@ -388,8 +407,8 @@ export default function AudiobookPlayerBar() {
             </div>
             <button
               type="button"
-              title={t("podcast:player.closeMiniPlayer")}
-              aria-label={t("podcast:player.closeMiniPlayer")}
+              title={t("podcast:player.close")}
+              aria-label={t("podcast:player.close")}
               onClick={playback.stop}
               className="rounded-full p-2 text-text-muted hover:bg-surface-raisedHover hover:text-status-error-fg"
             >
@@ -399,13 +418,34 @@ export default function AudiobookPlayerBar() {
         }
       />
 
+      <NarrowAudioPlayer
+        track={{
+          title: chapter.title,
+          subtitle: book.title,
+          coverUrl,
+          statusText: errorMessage,
+          progress,
+          transport,
+          list: chapterList,
+          speed: {
+            label: speedLabel,
+            rate: playback.playbackRate,
+            options: SPEEDS,
+            onChange: playback.setPlaybackRate,
+          },
+          onStop: playback.stop,
+        }}
+        onDismiss={closeChapters}
+      />
+
       {chaptersOpen ? (
         <div
           ref={chaptersDialogRef}
           className="fixed inset-0 z-[80] flex justify-end bg-text-primary/20"
           role="dialog"
+          tabIndex={-1}
           aria-modal="true"
-          aria-label={t("content:audiobook.chapters")}
+          aria-label={chaptersLabel}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setChaptersOpen(false);
           }}

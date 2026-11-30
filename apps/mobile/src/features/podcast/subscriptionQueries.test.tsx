@@ -8,7 +8,8 @@ import {
   podcastRecentResource,
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
-import { authFetch } from "@lumoralingo/api";
+import { authFetch, authService, publishApiMutation } from "@lumoralingo/api";
+import { usePodcastMutations } from "@lumoralingo/shared";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -60,6 +61,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let renderer: ReactTestRenderer | undefined;
 let client: QueryClient;
 let subscriptions: ReturnType<typeof useMobilePodcastSubscriptions>;
+let unsubscribe: ReturnType<typeof usePodcastMutations>["unsubscribe"];
 const feed = (title: string) => [
   { id: 7, title, rss_url: "https://feed.test/rss" },
 ];
@@ -72,9 +74,13 @@ async function flush() {
   });
 }
 
-async function mountSubscriptions() {
+async function mountSubscriptions(synchronize?: boolean) {
   function View() {
-    subscriptions = useMobilePodcastSubscriptions({ scopeKey: "ui-scope" });
+    subscriptions = useMobilePodcastSubscriptions({
+      scopeKey: "ui-scope",
+      synchronize,
+    });
+    unsubscribe = usePodcastMutations({ scopeKey: "ui-scope" }).unsubscribe;
     return <>{subscriptions.feeds[0]?.title ?? "empty"}</>;
   }
   await act(async () => {
@@ -109,6 +115,7 @@ afterEach(async () => {
   client.clear();
   business.dispose();
   mocks.cache.dispose();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -216,6 +223,169 @@ describe("mobile podcast domain cache consumers", () => {
     resolve(Response.json(feed("fresh")));
     await flush();
     expect(subscriptions.feeds[0].title).toBe("fresh");
+  });
+
+  it("awaits committed removal and ignores a subscription list fetched before DELETE", async () => {
+    await prepareSubscriptions();
+    await mountSubscriptions(false);
+    vi.spyOn(authService, "getSessionScope").mockReturnValue(
+      mocks.cache.getScope(),
+    );
+    const deleteRequest = vi
+      .spyOn(authService, "authFetch")
+      .mockResolvedValue(Response.json({ status: "unsubscribed" }));
+    const older = Promise.withResolvers<Response>();
+    const refresh = Promise.withResolvers<Response>();
+    mocks.request
+      .mockReset()
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(refresh.promise);
+
+    const resource = podcastSubscriptionsLocalResource(authFetch);
+    const inFlight = business.runtime.synchronize(resource, true);
+    const commit = Promise.withResolvers<void>();
+    const storage = business.storage;
+    const apply = storage.apply.bind(storage);
+    vi.spyOn(storage, "apply").mockImplementationOnce(async (...args) => {
+      await commit.promise;
+      return apply(...args);
+    });
+    let acknowledged = false;
+    const removal = unsubscribe(7, "saved").then(() => {
+      acknowledged = true;
+    });
+    try {
+      await flush();
+      expect(deleteRequest).toHaveBeenCalledWith("/api/podcast/feed/7", {
+        method: "DELETE",
+      });
+      expect(acknowledged).toBe(false);
+      expect(subscriptions.feeds[0]?.title).toBe("saved");
+
+      await act(async () => {
+        commit.resolve();
+        await removal;
+      });
+      await flush();
+      expect(subscriptions.hasLoaded).toBe(true);
+      expect(subscriptions.feeds).toEqual([]);
+
+      await act(async () => {
+        older.resolve(Response.json(feed("pre-DELETE snapshot")));
+        await inFlight;
+      });
+      await flush();
+      expect(mocks.request).toHaveBeenCalledTimes(2);
+      expect(subscriptions.feeds).toEqual([]);
+
+      await act(async () => renderer?.unmount());
+      mocks.cache.dispose();
+      mocks.cache = new ClientReadCache(cacheStorage);
+      mocks.cache.setScope(
+        createCacheScope("https://backend.test", "account-a"),
+      );
+      await business.reopen(mocks.cache);
+      await mountSubscriptions(false);
+      expect(subscriptions.hasLoaded).toBe(true);
+      expect(subscriptions.feeds).toEqual([]);
+      expect(mocks.request).toHaveBeenCalledTimes(2);
+    } finally {
+      commit.resolve();
+      older.resolve(Response.json([]));
+      refresh.resolve(Response.json([]));
+    }
+  });
+
+  it("reconciles an accepted DELETE after a local write failure", async () => {
+    await prepareSubscriptions();
+    await mountSubscriptions(false);
+    vi.spyOn(authService, "getSessionScope").mockReturnValue(
+      mocks.cache.getScope(),
+    );
+    vi.spyOn(authService, "authFetch").mockResolvedValue(
+      Response.json({ status: "unsubscribed" }),
+    );
+    vi.spyOn(business.storage, "apply").mockRejectedValueOnce(
+      new Error("local write failed"),
+    );
+    const earlier = Promise.withResolvers<Response>();
+    mocks.request
+      .mockReset()
+      .mockReturnValueOnce(earlier.promise)
+      .mockResolvedValueOnce(Response.json([]));
+    const resource = podcastSubscriptionsLocalResource(authFetch);
+    const stale = business.runtime
+      .synchronize(resource, true)
+      .catch(() => undefined);
+    await act(async () => {
+      await expect(unsubscribe(7)).resolves.toEqual({ status: "unsubscribed" });
+    });
+    expect(subscriptions.feeds.map((feed) => feed.id)).toEqual([7]);
+    await act(async () => {
+      earlier.reject(new Error("earlier read failed"));
+      await stale;
+    });
+    await flush();
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+    expect(subscriptions.feeds).toEqual([]);
+  });
+
+  it("removes an acknowledged subscription after pending local admission", async () => {
+    await prepareSubscriptions();
+    await mountSubscriptions(false);
+    const scope = mocks.cache.getScope()!;
+    const admission = Promise.withResolvers<void>();
+    const accepted = Promise.withResolvers<void>();
+    const admit = business.storage.admit.bind(business.storage);
+    vi.spyOn(business.storage, "admit").mockImplementationOnce(async (key) => {
+      await admission.promise;
+      return admit(key);
+    });
+    vi.spyOn(authService, "getSessionScope").mockReturnValue(scope);
+    vi.spyOn(authService, "authFetch").mockImplementation(async () => {
+      publishApiMutation(scope, "DELETE", "/api/podcast/feed/7");
+      accepted.resolve();
+      return new Response("invalid JSON", { status: 200 });
+    });
+    await act(async () => {
+      business.runtime.setAvailable(false);
+      business.runtime.setScope(scope);
+      let settled = false;
+      const removal = unsubscribe(7).then((result) => {
+        settled = true;
+        return result;
+      });
+      try {
+        await accepted.promise;
+        await vi.advanceTimersByTimeAsync(0);
+        expect(business.runtime.getAdmission()).toBeNull();
+        expect(settled).toBe(false);
+      } finally {
+        admission.resolve();
+        await expect(removal).resolves.toEqual({});
+      }
+    });
+    await flush();
+    expect(subscriptions.feeds).toEqual([]);
+  });
+
+  it("observes saved subscriptions without syncing until explicitly refreshed", async () => {
+    await prepareSubscriptions();
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    mocks.request
+      .mockClear()
+      .mockImplementation(async () => Response.json(feed("fresh")));
+
+    await mountSubscriptions(false);
+    expect(subscriptions.feeds[0]?.title).toBe("saved");
+    expect(mocks.request).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await subscriptions.refetch();
+    });
+    await flush();
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(subscriptions.feeds[0]?.title).toBe("fresh");
   });
 
   it("withdraws subscriptions on permission denial without a refresh loop", async () => {

@@ -10,6 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { StrictMode, type ReactElement } from "react";
 import { authService, feedbackApi, userSettingsApi } from "@lumoralingo/api";
+import { usePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -76,6 +77,11 @@ import { authFetch } from "../api/auth";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  useBetaOptInAvailable: () => false,
+  usePodcastAudioRelayAllowed: vi.fn(),
+}));
+
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
     theme: "system" as "system" | "light" | "dark",
@@ -96,6 +102,7 @@ const settingsMocks = vi.hoisted(() => ({
     unclearMarkRevealContextOnFinalReplay: false,
     focusListeningTranscriptRevealOnDemand: false,
     backendOverrideEnabled: false,
+    backendBaseUrl: "",
     transcriptionRemoteUrl: "",
     enabledDictionarySourceIds: undefined as string[] | undefined,
     contextualLookupMaxTurns: 10,
@@ -195,6 +202,7 @@ vi.mock("../api/auth", async (importOriginal) => ({
 
 vi.mock("../lib/webClientCache", () => ({
   getWebClientCache: () => cache,
+  getWebClientReadQueryClient: () => business.client,
 }));
 
 vi.mock("../api/userSettings", () => ({
@@ -281,7 +289,7 @@ function setSettingsViewport(isMobile: boolean) {
 
 function mockDesktopSettingsScroll(container: HTMLElement) {
   const scroll = container.querySelector<HTMLElement>(".overscroll-y-contain")!;
-  const positions = [0, 140, 300, 450, 770, 960, 1400, 1700, 1950];
+  const positions = [0, 140, 220, 300, 450, 770, 960, 1400, 1700, 1950];
   const sections = container.querySelectorAll<HTMLElement>(
     "[data-settings-section]",
   );
@@ -400,6 +408,7 @@ describe("SettingsPage Storybook opener", () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+    vi.mocked(usePodcastAudioRelayAllowed).mockReturnValue(false);
     settingsMocks.globalSettings = {
       theme: "system",
       uiLocalePreference: "system",
@@ -419,6 +428,7 @@ describe("SettingsPage Storybook opener", () => {
       unclearMarkRevealContextOnFinalReplay: false,
       focusListeningTranscriptRevealOnDemand: false,
       backendOverrideEnabled: false,
+      backendBaseUrl: "",
       transcriptionRemoteUrl: "",
       enabledDictionarySourceIds: undefined,
       contextualLookupMaxTurns: 10,
@@ -636,6 +646,7 @@ describe("SettingsPage Storybook opener", () => {
   });
 
   it("places key settings under the shared groups", async () => {
+    vi.mocked(usePodcastAudioRelayAllowed).mockReturnValue(true);
     renderSettingsPage();
 
     expect(
@@ -684,7 +695,7 @@ describe("SettingsPage Storybook opener", () => {
     ).not.toBeInTheDocument();
 
     const system = sectionNamed("System");
-    expect(system.getByText("Use a Custom Server")).toBeInTheDocument();
+    expect(system.getByText("Server Address")).toBeInTheDocument();
     expect(system.getByText("Design System")).toBeInTheDocument();
     expect(
       screen.queryByText("Realtime Caption Provider"),
@@ -744,7 +755,7 @@ describe("SettingsPage Storybook opener", () => {
     );
     const aboutHeading = screen.getByRole("heading", { name: "About" });
     const deletion = screen.getByRole("button", {
-      name: "Permanently delete online account",
+      name: "Delete account",
     });
     expect(
       aboutHeading.compareDocumentPosition(deletion) &
@@ -849,9 +860,15 @@ describe("SettingsPage Storybook opener", () => {
     );
 
     expect(about.getByText("Coming soon")).toBeInTheDocument();
-    for (const label of ["Help Center", "Terms of Use", "Privacy Policy"]) {
-      expect(about.getByText(label).closest("a, button")).toBeNull();
-    }
+    expect(about.getByText("Help Center").closest("a, button")).toBeNull();
+    expect(about.getByRole("link", { name: "Terms of Use" })).toHaveAttribute(
+      "href",
+      "https://lumoralingo.com/terms",
+    );
+    expect(about.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute(
+      "href",
+      "https://lumoralingo.com/privacy",
+    );
   });
 
   it("opens only third-party license disclosures from Legal & credits without feedback", async () => {
@@ -1321,6 +1338,8 @@ describe("SettingsPage Storybook opener", () => {
 
   it("exports a Desktop Local-Only backup without media bodies", async () => {
     const user = userEvent.setup();
+    settingsMocks.globalSettings.backendOverrideEnabled = true;
+    settingsMocks.globalSettings.backendBaseUrl = "https://remote.example.com";
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",
       appVersion: "1.2.3",
@@ -1342,6 +1361,9 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(await screen.findByText("Local Backup")).toBeInTheDocument();
+    expect(
+      sectionNamed("System").getByText("http://127.0.0.1:8000"),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/Media files are not included in this JSON backup/i),
     ).toBeInTheDocument();
@@ -1613,6 +1635,29 @@ describe("SettingsPage Storybook opener", () => {
       screen.queryByRole("button", { name: /Preferences/i }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Active Dictionaries")).not.toBeInTheDocument();
+  });
+
+  it("shows the active server instead of the saved sign-in override on mobile web", async () => {
+    const user = userEvent.setup();
+    const activeServer = "https://active.example.com:8443";
+    setSettingsViewport(true);
+    settingsMocks.globalSettings.backendOverrideEnabled = true;
+    settingsMocks.globalSettings.backendBaseUrl =
+      "https://previous.example.com";
+    settingsMocks.getAuthBaseUrl.mockReturnValue(activeServer);
+
+    renderSettingsPage();
+    const connection = await screen.findByRole("button", {
+      name: /Server Connection/,
+    });
+    expect(connection).toHaveTextContent(activeServer);
+    await user.click(connection);
+
+    const server = sectionNamed("Server Connection");
+    expect(server.getByText("Server Address")).toBeInTheDocument();
+    expect(server.getByText(activeServer)).toBeInTheDocument();
+    expect(server.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(server.queryByText("Use a Custom Server")).not.toBeInTheDocument();
   });
 
   it("matches native mobile wordbooks and dictionaries detail grouping", async () => {

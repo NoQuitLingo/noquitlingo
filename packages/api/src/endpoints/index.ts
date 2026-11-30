@@ -30,3 +30,5 @@ export * from "./preview-diagnostics";
 export * from "./generatedImages";
 export * from "./usage";
 export * from "./feedback";
+export * from "./aiConsent";
+export * from "./clientPolicy";

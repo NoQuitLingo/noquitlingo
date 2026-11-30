@@ -14,8 +14,6 @@ appId: com.lumoralingo.practice
     id: "settings-category-account"
 - assertVisible:
     id: "settings-category-preferences"
-- assertVisible:
-    id: "settings-category-backend"
 
 - openLink: "lumoralingo://settings/account"
 - extendedWaitUntil:
@@ -83,4 +81,6 @@ appId: com.lumoralingo.practice
       id: "settings-screen-backend"
     timeout: 30000
 - assertVisible:
-    text: "Use a Custom Server"
+    text: "Server Address"
+- assertVisible:
+    text: "https?://.+"

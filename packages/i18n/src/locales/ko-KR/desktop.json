@@ -60,12 +60,12 @@
     "upToDateMessage": "사용 가능한 최신 버전을 사용하고 있습니다.",
     "readyTitle": "업데이트 준비됨",
     "readyMessage": "LumoraLingo {{version}}을(를) 설치할 준비가 되었습니다.",
-    "readyDetail": "지금 다시 시작하여 적용하거나 ‘나중에’를 선택해 작업을 계속하세요. 앱을 종료할 때도 업데이트가 설치됩니다.",
+    "readyDetail": "‘나중에’를 선택하면 앱을 종료할 때 업데이트가 자동으로 설치됩니다.",
     "actions": {
       "close": "닫기",
       "tryAgain": "다시 시도",
       "ok": "확인",
-      "restartNow": "지금 다시 시작",
+      "restartNow": "설치 후 다시 시작",
       "later": "나중에"
     }
   },

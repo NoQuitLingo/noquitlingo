@@ -210,7 +210,7 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
   });
 
   it.each(["favorites", "downloads"])(
-    "uses a muted book icon until the transcript is ready on %s",
+    "shows the right transcript indicator for each state on %s",
     (surface) => {
       const onOpenIntensive = jest.fn();
       const row = (transcriptStatus?: string) =>
@@ -224,6 +224,7 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
           <PodcastHomeDownloadedEpisodeRow
             title={title}
             metadata="24 MB"
+            testID="downloaded-row"
             transcriptStatus={transcriptStatus}
             onOpenIntensive={onOpenIntensive}
           />
@@ -246,9 +247,16 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
         colorTokensByTheme.light.action.primaryBg,
       );
       rerender(row("processing"));
-      expect(screen.getByTestId("intensive-icon").props.color).toBe(
-        colorTokensByTheme.light.text.muted,
-      );
+      if (surface === "downloads") {
+        expect(screen.queryByTestId("intensive-icon")).toBeNull();
+        expect(
+          screen.getByTestId("downloaded-row-transcript-spinner"),
+        ).toBeOnTheScreen();
+      } else {
+        expect(screen.getByTestId("intensive-icon").props.color).toBe(
+          colorTokensByTheme.light.text.muted,
+        );
+      }
     },
   );
 

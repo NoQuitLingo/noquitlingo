@@ -95,7 +95,7 @@
     "example": "âm thanh ví dụ",
     "numbered": "Âm thanh {{formattedNumber}}",
     "forForm": "âm thanh {{form}}",
-    "playbackError": "Không thể phát âm thanh phát âm."
+    "playbackError": "Không phát được phần phát âm"
   },
   "sections": {
     "crossReferences": "Tham chiếu Chéo",
@@ -170,6 +170,10 @@
     "emptyHistory": "Chưa có lịch sử. Hãy chọn từ hoặc cụm từ kết hợp khi đọc, rồi mở lại thẻ này."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Câu trả lời bị gián đoạn.",
+      "answerUnavailable": "Không thể tải câu trả lời cho câu hỏi tiếp theo."
+    },
     "limitTitle": "Đã đạt giới hạn câu hỏi tiếp theo",
     "limitMessage": "Lượt tra cứu này đã đạt giới hạn {{maxTurns}} câu hỏi.",
     "label": "Cuộc trò chuyện tiếp theo",
@@ -220,17 +224,21 @@
   },
   "lookup": {
     "selectionUnavailable": "Phần đã chọn không còn khả dụng. Chọn lại hoặc nhập văn bản.",
+    "selectionUnavailableNotice": "Hãy chọn lại văn bản",
     "title": "Tra cứu",
     "placeholder": "Từ, cụm từ hoặc câu",
     "dictionary": "Từ điển",
-    "explain": "Giải thích",
+    "explain": "Giải thích bằng AI",
     "moreDetail": "Chi tiết hơn",
     "explainIn": "Giải thích bằng {{language}}",
     "tooLong": "Dùng tối đa {{limit}} ký tự. Chỉnh sửa phần đã chọn để tiếp tục.",
     "empty": "Nhập từ hoặc cách diễn đạt cần tra cứu.",
     "localFallback": "AI yêu cầu đăng nhập. Đang hiển thị kết quả từ điển trên thiết bị.",
+    "signInForExplanationNotice": "Đăng nhập để dùng giải thích của AI",
     "offlineFallback": "AI cần có kết nối. Đang hiển thị kết quả từ điển trên thiết bị.",
     "explainFailed": "Không thể tạo giải thích. Kết quả từ điển vẫn có sẵn.",
+    "briefExplainFailed": "Không tạo được lời giải thích bằng AI",
+    "detailExplainFailed": "Không tạo được lời giải thích chi tiết",
     "sourceFailed": "Không tải được một số từ điển. Các kết quả khác vẫn có sẵn.",
     "noLocal": "Không có từ điển trên thiết bị. Hãy liên kết thư mục từ điển trong Cài đặt.",
     "noMatch": "Không có kết quả khớp với cách diễn đạt này.",

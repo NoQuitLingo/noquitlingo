@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   authService,
+  type PodcastReviewSessionResponse,
   type ReviewWorkspaceEntry,
   type ReviewWorkspaceScope,
 } from "@lumoralingo/api";
@@ -24,12 +25,15 @@ type PodcastReviewEntry = ReviewWorkspaceEntry & {
   };
 };
 
+const unconfirmedAnswerError = new Error("Unconfirmed podcast clip answer");
+
 /** One episode surface, two original scheduling owners, independent playback selection. */
 export function usePodcastEpisodeReview({
   cache,
   request,
   episodeId,
   initialClipId,
+  resumePendingOnEntry = false,
   query,
   scope,
 }: {
@@ -37,6 +41,7 @@ export function usePodcastEpisodeReview({
   request?: NavigationRequest;
   episodeId: number;
   initialClipId?: number;
+  resumePendingOnEntry?: boolean;
   query?: string;
   scope?: ReviewWorkspaceScope;
 }) {
@@ -57,6 +62,12 @@ export function usePodcastEpisodeReview({
     autoStart: false,
   });
   const [selected, setSelected] = useState<number | undefined>(initialClipId);
+  const [unconfirmed, setUnconfirmed] = useState<{
+    sessionId: string | number;
+    queue: "new" | "due";
+    itemId: number;
+    clipId: number;
+  } | null>(null);
   const [scopeFinished, setScopeFinished] = useState(false);
   const [scopeError, setScopeError] = useState<unknown>(null);
   const [continuing, setContinuing] = useState(false);
@@ -75,6 +86,8 @@ export function usePodcastEpisodeReview({
   }, [episodeId, initialClipId]);
   const seenStart = useRef(new Set<string>());
   const [starting, setStarting] = useState(false);
+  const retryFlight = useRef(false);
+  const [retrying, setRetrying] = useState(false);
   const [completedHere, setCompletedHere] = useState<Set<number>>(
     () => new Set(),
   );
@@ -95,16 +108,20 @@ export function usePodcastEpisodeReview({
   const current =
     items.find((item) => item.task.item_id === selected) ??
     (!selected ? items[0] : undefined);
-  const owner = current?.task.queue_kind === "due" ? due : fresh;
+  const owner =
+    (unconfirmed?.queue ?? current?.task.queue_kind) === "due" ? due : fresh;
   const membership = owner.data.items.find(
     (item) => item.clip.id === current?.task.item_id,
   );
-  const select = useCallback((entry: ReviewWorkspaceEntry) => {
-    const clipId = getPodcastReviewClipId(entry.task);
-    if (clipId === null) return;
-    setContinueFrom(null);
-    setSelected(clipId);
-  }, []);
+  const select = useCallback(
+    (entry: ReviewWorkspaceEntry) => {
+      const clipId = getPodcastReviewClipId(entry.task);
+      if (clipId === null || unconfirmed) return;
+      setContinueFrom(null);
+      setSelected(clipId);
+    },
+    [unconfirmed],
+  );
   useEffect(() => {
     if (selected && !current && entries.data.hasMore)
       entries.actions.loadMore();
@@ -115,6 +132,7 @@ export function usePodcastEpisodeReview({
   }, [membership, owner.actions.select, owner.data.currentItem?.id]);
   const prepare = useCallback(async () => {
     if (
+      unconfirmed ||
       !current?.task.eligible ||
       owner.data.loading ||
       owner.data.submitting ||
@@ -133,70 +151,123 @@ export function usePodcastEpisodeReview({
   }, [
     current,
     owner.actions.start,
+    unconfirmed,
     owner.data.loading,
     owner.data.submitting,
     starting,
   ]);
+  const pending = owner.data.items.find((item) => item.status === "pending");
+  // Episode entry may follow a restored pending item. A direct clip link
+  // never changes which audio is being played (even if it is not gradeable).
+  const resumeEntry =
+    resumePendingOnEntry &&
+    selected === undefined &&
+    initialClipId === undefined &&
+    !unconfirmed;
+  const restoringQueues =
+    resumeEntry && (due.data.loading || fresh.data.loading);
+  const resumeClip =
+    resumeEntry && !restoringQueues && membership?.status !== "pending"
+      ? [due, fresh]
+          .flatMap((queue) =>
+            queue.data.session?.status === "active" ? queue.data.items : [],
+          )
+          .find(
+            (item) =>
+              item.status === "pending" &&
+              items.some((entry) => entry.task.item_id === item.clip.id),
+          )?.clip.id
+      : undefined;
   useEffect(() => {
-    if (!current?.task.eligible || owner.data.loading || starting || membership)
-      return;
-    if (
-      owner.data.session?.status === "active" &&
-      owner.data.items.some((item) => item.status === "pending")
-    )
-      return;
-    const key = `${current.task.queue_kind}:${current.task.item_id}`;
-    if (seenStart.current.has(key)) return;
-    seenStart.current.add(key);
+    if (resumeClip !== undefined) setSelected(resumeClip);
+  }, [resumeClip]);
+  const startKey =
+    current?.task.eligible &&
+    !membership &&
+    !unconfirmed &&
+    !restoringQueues &&
+    resumeClip === undefined &&
+    !owner.data.error &&
+    !(owner.data.session?.status === "active" && pending)
+      ? `${current.task.queue_kind}:${current.task.item_id}`
+      : null;
+  const willStart = startKey !== null && !seenStart.current.has(startKey);
+  useEffect(() => {
+    if (!willStart || !startKey || starting || owner.data.loading) return;
+    seenStart.current.add(startKey);
     void prepare();
-  }, [
-    current,
-    owner.data.loading,
-    owner.data.session,
-    owner.data.items,
-    membership,
-    starting,
-    prepare,
-  ]);
+  }, [willStart, startKey, starting, owner.data.loading, prepare]);
   const markAssistance = useCallback(
     (kind: string) => {
       if (current)
-        setAssistance((previous) => ({
-          ...previous,
-          [current.task.item_id]: {
-            ...previous[current.task.item_id],
-            [kind]: true,
-          },
-        }));
+        setAssistance((previous) =>
+          previous[current.task.item_id]?.[kind]
+            ? previous
+            : {
+                ...previous,
+                [current.task.item_id]: {
+                  ...previous[current.task.item_id],
+                  [kind]: true,
+                },
+              },
+        );
     },
     [current?.task.item_id],
+  );
+  const advance = useCallback(
+    (
+      session: PodcastReviewSessionResponse,
+      clipId: number,
+      position: number,
+    ) => {
+      const pending = session.items.filter(
+        (item) =>
+          item.status === "pending" && item.clip.episode_id === episodeId,
+      );
+      const next =
+        pending.find((item) => item.position > position) ?? pending[0];
+      // With no explicit entry selection, a browse refresh can reorder items[0].
+      // Keep the answered passage playable until there is an actual next task.
+      setSelected(next?.clip.id ?? clipId);
+      setContinueFrom(next ? null : clipId);
+    },
+    [episodeId],
   );
   const answer = useCallback(
     async (outcome: PodcastReviewOutcome) => {
       if (
+        unconfirmed ||
+        !owner.data.session ||
         !current ||
         !membership ||
         membership.status !== "pending" ||
         owner.data.currentItem?.id !== membership.id
       )
         return;
+      const admitted = authService.captureLocalAdmissionGuard();
+      const epoch = generation.current;
       const selectedAtStart = selectedRef.current;
       const result = await owner.actions.answer(
         outcome,
         assistance[current.task.item_id] ?? {},
       );
-      if (!result) return;
+      if (!admitted() || epoch !== generation.current) return null;
+      if (!result) {
+        // A missing return value is not proof the write failed. Re-read this
+        // exact membership, not a different queue's current pending item.
+        setUnconfirmed({
+          sessionId: owner.data.session.id,
+          queue: owner.data.session.queue_kind,
+          itemId: membership.id,
+          clipId: current.task.item_id,
+        });
+        setSelected(current.task.item_id);
+        return null;
+      }
       setCompletedHere((ids) => new Set([...ids, current.task.item_id]));
-      if (selectedRef.current !== selectedAtStart) return;
-      const pending = result.session.items.filter(
-        (item) =>
-          item.status === "pending" && item.clip.episode_id === episodeId,
-      );
-      const next =
-        pending.find((item) => item.position > membership.position) ??
-        pending[0];
-      if (next) setSelected(next.clip.id);
-      else setContinueFrom(current.task.item_id);
+      if (selectedRef.current === selectedAtStart)
+        advance(result.session, current.task.item_id, membership.position);
+      return result;
     },
     [
       current,
@@ -204,10 +275,9 @@ export function usePodcastEpisodeReview({
       owner.actions.answer,
       owner.data.currentItem?.id,
       assistance,
-      episodeId,
-      items,
-      due.data.items,
-      fresh.data.items,
+      owner.data.session,
+      unconfirmed,
+      advance,
     ],
   );
   const answeredIds = useMemo(
@@ -247,63 +317,163 @@ export function usePodcastEpisodeReview({
     entries.actions.loadMore,
     answeredIds,
   ]);
-  const continueScope = useCallback(async () => {
-    if (!scope || continuationFlight.current) return null;
-    const admitted = authService.captureLocalAdmissionGuard();
-    const epoch = generation.current;
-    const current = () => admitted() && epoch === generation.current;
-    continuationFlight.current = true;
-    setContinuing(true);
-    setScopeError(null);
-    try {
-      const task = await resolveReviewWorkspaceTask(cache, scope, {
-        request,
-        excludeUnits: new Set([`episode:${episodeId}`]),
-        refresh: true,
-      });
-      if (!current()) return null;
-      if (!task) {
-        setScopeFinished(true);
+  const continueScope = useCallback(
+    async (onFailure?: () => void) => {
+      if (!scope || continuationFlight.current) return null;
+      const admitted = authService.captureLocalAdmissionGuard();
+      const epoch = generation.current;
+      const current = () => admitted() && epoch === generation.current;
+      continuationFlight.current = true;
+      setContinuing(true);
+      setScopeError(null);
+      try {
+        const task = await resolveReviewWorkspaceTask(cache, scope, {
+          request,
+          excludeUnits: new Set([`episode:${episodeId}`]),
+          refresh: true,
+        });
+        if (!current()) return null;
+        if (!task) {
+          setScopeFinished(true);
+          return null;
+        }
+        const clipId = getPodcastReviewClipId(task);
+        if (clipId === null) throw new Error("invalid_podcast_review_task");
+        setScopeFinished(false);
+        return { ...task, item_id: clipId };
+      } catch (error) {
+        if (current()) {
+          setScopeError(error);
+          onFailure?.();
+        }
         return null;
+      } finally {
+        continuationFlight.current = false;
+        if (current()) setContinuing(false);
       }
-      const clipId = getPodcastReviewClipId(task);
-      if (clipId === null) throw new Error("invalid_podcast_review_task");
-      setScopeFinished(false);
-      return { ...task, item_id: clipId };
-    } catch (error) {
-      if (current()) setScopeError(error);
-      return null;
+    },
+    [cache, request, scope, episodeId],
+  );
+  const scopeConflict =
+    owner.data.error instanceof PodcastReviewScopeConflict
+      ? owner.data.error.canRecover
+        ? "recoverable"
+        : "saved-answers"
+      : null;
+  const errorSource =
+    scopeConflict || unconfirmed
+      ? "queue"
+      : entries.data.error
+        ? "entries"
+        : owner.data.error
+          ? "queue"
+          : scopeError
+            ? "continuation"
+            : null;
+  const retry = async () => {
+    if (retryFlight.current || scopeConflict === "saved-answers") return;
+    if (
+      errorSource === "entries"
+        ? entries.data.isRefreshing
+        : owner.data.loading || owner.data.submitting || starting
+    )
+      return;
+
+    retryFlight.current = true;
+    setRetrying(true);
+    try {
+      if (unconfirmed && !scopeConflict) {
+        const admitted = authService.captureLocalAdmissionGuard();
+        const epoch = generation.current;
+        const session = await owner.actions.load(false, unconfirmed.sessionId);
+        if (
+          !admitted() ||
+          epoch !== generation.current ||
+          session?.id !== unconfirmed.sessionId ||
+          session.queue_kind !== unconfirmed.queue
+        )
+          return;
+        const item = session.items.find(
+          (i) =>
+            i.id === unconfirmed.itemId &&
+            i.clip.id === unconfirmed.clipId &&
+            i.clip.episode_id === episodeId,
+        );
+        if (!item || (item.status !== "answered" && item.status !== "pending"))
+          return;
+        if (item.status === "answered") {
+          setCompletedHere((ids) => new Set([...ids, item.clip.id]));
+          advance(session, item.clip.id, item.position);
+        }
+        setUnconfirmed(null);
+      } else if (errorSource === "entries") {
+        await entries.actions.refresh();
+      } else {
+        if (current)
+          seenStart.current.delete(
+            `${current.task.queue_kind}:${current.task.item_id}`,
+          );
+        // Resume the owned session first. Automatic preparation can run again
+        // once the owner is ready and only if no pending session was restored.
+        await owner.actions.load(true);
+      }
+    } catch {
+      // A retired admission can reject an explicit read. Its replacement owns
+      // the next state; ordinary failures are exposed by the underlying model.
     } finally {
-      continuationFlight.current = false;
-      if (current()) setContinuing(false);
+      retryFlight.current = false;
+      setRetrying(false);
     }
-  }, [cache, request, scope, episodeId]);
+  };
   return {
     data: {
       ...entries.data,
       items,
       current,
-      clip: membership?.clip ?? current?.clip,
+      // Session membership owns the grade and the exact asset being played. A
+      // refreshed browse projection may restore missing text for that same asset.
+      clip:
+        membership &&
+        !membership.clip.transcript?.trim() &&
+        current?.clip?.transcript?.trim() &&
+        current.clip.asset_sha256 === membership.clip.asset_sha256 &&
+        current.clip.asset_id === membership.clip.asset_id
+          ? current.clip
+          : (membership?.clip ?? current?.clip),
       loading: entries.data.isLoading,
       submitting: owner.data.submitting || starting,
-      error: entries.data.error ?? owner.data.error ?? scopeError,
-      scopeConflict:
-        owner.data.error instanceof PodcastReviewScopeConflict
-          ? owner.data.error.canRecover
-            ? "recoverable"
-            : "saved-answers"
-          : null,
+      preparing: owner.data.loading || starting,
+      autoPreparing:
+        restoringQueues ||
+        resumeClip !== undefined ||
+        owner.data.loading ||
+        starting ||
+        willStart,
+      answeredHere: completedHere.size > 0,
+      needsAnswerCheck: Boolean(unconfirmed),
+      hasStartedReview: Boolean(owner.data.session) || completedHere.size > 0,
+      error: scopeConflict
+        ? owner.data.error
+        : (entries.data.error ??
+          owner.data.error ??
+          scopeError ??
+          (unconfirmed ? unconfirmedAnswerError : null)),
+      errorSource,
+      scopeConflict,
+      retrying,
       selectionUnavailable:
         !entries.data.isLoading && !entries.data.hasMore && !current,
       scopeFinished,
       continuing,
       canContinueScope: Boolean(scope) && !scopeFinished,
       canAnswer:
+        !unconfirmed &&
         !owner.data.error &&
         membership?.status === "pending" &&
         owner.data.currentItem?.id === membership.id,
       answeredIds,
       completed:
+        !unconfirmed &&
         !entries.data.isLoading &&
         !entries.data.error &&
         Boolean(current) &&
@@ -313,7 +483,10 @@ export function usePodcastEpisodeReview({
             !entry.task.eligible || answeredIds.has(entry.task.item_id),
         ),
       needsPreparation: Boolean(
-        current?.task.eligible && !membership && !owner.data.error,
+        current?.task.eligible &&
+        !membership &&
+        !owner.data.error &&
+        !unconfirmed,
       ),
     },
     actions: {
@@ -323,9 +496,7 @@ export function usePodcastEpisodeReview({
       answer,
       markAssistance,
       prepare,
-      retry: () => {
-        void owner.actions.load(true).then(() => prepare());
-      },
+      retry,
     },
   };
 }

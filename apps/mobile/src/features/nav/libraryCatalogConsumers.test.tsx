@@ -82,7 +82,17 @@ vi.mock("react-native", async () => {
     AccessibilityInfo: {
       ...native.AccessibilityInfo,
       isReduceMotionEnabled: async () => true,
+      isScreenReaderEnabled: async () => false,
     },
+  };
+});
+// These tests exercise catalog state, not native virtualized layout.
+vi.mock("@legendapp/list/react-native", async () => {
+  const React = await import("react");
+  const { FlatList } = await import("react-native");
+  return {
+    LegendList: (props: React.ComponentProps<typeof FlatList>) =>
+      React.createElement(FlatList, props),
   };
 });
 vi.mock("../../lib/mobileClientCache", () => ({

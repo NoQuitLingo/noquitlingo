@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook } from "@testing-library/react-native";
+import { Buffer } from "buffer";
 import type { PreparedRecentPodcastClip } from "@lumoralingo/shared";
 import { useRecentClipReplay } from "./useRecentClipReplay";
 
@@ -52,6 +53,7 @@ afterEach(() => cleanup());
 
 it("starts a normal-speed preview with the native getter-only rate contract", async () => {
   const { result, unmount } = renderHook(() => useRecentClipReplay(clip));
+  expect(mockFile.write).toHaveBeenLastCalledWith(clip.wav);
   await act(() => result.current.toggle());
   expect(result.current.failed).toBe(false);
   expect(mockPlayer.play).toHaveBeenCalledTimes(1);
@@ -59,4 +61,24 @@ it("starts a normal-speed preview with the native getter-only rate contract", as
   unmount();
   expect(mockPlayer.remove).toHaveBeenCalledTimes(1);
   expect(mockFile.delete).toHaveBeenCalledTimes(1);
+});
+
+it("replays the frozen stereo copy instead of the prepared speech WAV", () => {
+  const pcm = Buffer.alloc(48000 * 2 * 2 * 15);
+  pcm.writeInt16LE(1234, 0);
+  pcm.writeInt16LE(-5678, 2);
+  renderHook(() =>
+    useRecentClipReplay(clip, {
+      pcm16Base64: pcm.toString("base64"),
+      sampleRate: 48000,
+      channelCount: 2,
+    }),
+  );
+
+  const wav = Buffer.from(mockFile.write.mock.calls.at(-1)![0]);
+  expect(wav.readUInt16LE(22)).toBe(2);
+  expect(wav.readUInt32LE(24)).toBe(48000);
+  expect(wav.readUInt32LE(40)).toBe(2880000);
+  expect(wav.readInt16LE(44)).toBe(1234);
+  expect(wav.readInt16LE(46)).toBe(-5678);
 });

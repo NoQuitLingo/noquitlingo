@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from importlib.util import module_from_spec, spec_from_file_location
+import json
 import os
 from pathlib import Path
 import shutil
@@ -17,6 +18,8 @@ import sys
 import time
 from uuid import uuid4
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 import httpx
 import pytest
 import websockets
@@ -130,6 +133,7 @@ def deployment_error():
 @pytest.mark.asyncio
 async def test_gateway_cutover_keeps_streams_sockets_native_work_and_reuses_slots(
     tmp_path,
+    monkeypatch,
 ):
     base = os.environ.get("LUMORA_BLUEGREEN_TEST_APP_IMAGE")
     if not base:
@@ -158,6 +162,25 @@ async def test_gateway_cutover_keeps_streams_sockets_native_work_and_reuses_slot
         build / "alembic",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
+    config = Config(str(REPO / "alembic.ini"))
+    config.set_main_option("script_location", str(REPO / "alembic"))
+    base_revision = ScriptDirectory.from_config(config).get_current_head()
+    expanded_revision = "deployment_expand_test"
+    (build / "alembic/versions/deployment_expand_test.py").write_text(f"""\
+from alembic import op
+
+revision = {expanded_revision!r}
+down_revision = {base_revision!r}
+online_expand = True
+
+
+def upgrade():
+    op.execute("CREATE TABLE deployment_expansion_probe (value text NOT NULL)")
+
+
+def downgrade():
+    op.execute("DROP TABLE deployment_expansion_probe")
+""")
     shutil.copy2(REPO / "alembic.ini", build / "alembic.ini")
     (build / "deployment_test_app.py").write_text(TEST_APP)
     # A locally retained App base may predate this pure-Python pinned dependency.
@@ -305,8 +328,11 @@ volumes:
         for version in ("v1.0.0", "v1.0.1", "v1.0.2", "v1.0.3"):
             release = root / "releases" / version
             release.mkdir(parents=True)
+            revision = (
+                base_revision if version in {"v1.0.0", "v1.0.1"} else expanded_revision
+            )
             (release / "release-bootstrap.env").write_text(
-                f"APP_IMAGE_REF={app_image}\nAPP_IMAGE_ID={app_id}\nGATEWAY_IMAGE_REF={gateway_image}\nGATEWAY_IMAGE_ID={gateway_id}\nRELEASE_VERSION={version}\nALEMBIC_REVISION=unchanged\nPOSTGRES_MAJOR=17\n"
+                f"APP_IMAGE_REF={app_image}\nAPP_IMAGE_ID={app_id}\nGATEWAY_IMAGE_REF={gateway_image}\nGATEWAY_IMAGE_ID={gateway_id}\nRELEASE_VERSION={version}\nALEMBIC_REVISION={revision}\nPOSTGRES_MAJOR=17\n"
             )
             releases.append(release)
         await asyncio.to_thread(
@@ -327,7 +353,7 @@ volumes:
             "alembic",
             "migrator",
             "upgrade",
-            "head",
+            base_revision,
         )
         await asyncio.to_thread(
             deployment.compose, releases[0], "up", "-d", "app", "gateway"
@@ -345,13 +371,17 @@ volumes:
             async def probe():
                 while not stop_probe.is_set():
                     try:
-                        response = await client.get("/api/deployment-test/info")
+                        # Measure new connection availability across worker reloads.
+                        # The held streams and socket below verify admitted connections.
+                        response = await client.get(
+                            "/api/deployment-test/info", headers={"Connection": "close"}
+                        )
                         if response.status_code != 200:
                             errors.append(str(response.status_code))
                         else:
                             seen.add(response.json()["release"])
                     except Exception as exc:
-                        errors.append(type(exc).__name__)
+                        errors.append(repr(exc))
                     await asyncio.sleep(0.15)
 
             probe_task = asyncio.create_task(probe())
@@ -425,15 +455,83 @@ volumes:
                 docker("inspect", "--format", "{{.State.Running}}", old_container)
                 == "false"
             )
-            # Exercise both slots and reuse a stopped one, then restart the final
-            # candidate with its now-clean predecessor to verify normal recovery.
-            for source, target in zip(releases[1:], releases[2:]):
-                assert await asyncio.to_thread(
-                    deployment.begin, source, target, min_available_mb=64
+            compose = deployment.compose
+
+            def lose_migration_response(release, *args, **kwargs):
+                result = compose(release, *args, **kwargs)
+                if args[-4:] == ("migrator", "alembic", "upgrade", expanded_revision):
+                    raise module.DeploymentError(
+                        "injected interruption after migration commit"
+                    )
+                return result
+
+            with monkeypatch.context() as faults:
+                faults.setattr(deployment, "compose", lose_migration_response)
+                with pytest.raises(
+                    module.DeploymentError, match="after migration commit"
+                ):
+                    await asyncio.to_thread(
+                        deployment.begin, releases[1], releases[2], min_available_mb=64
+                    )
+            state = json.loads(deployment.pending.read_text())
+            assert state["phase"] == "migrating"
+            assert state["expansion"]["from_revision"] == base_revision
+            assert state["expansion"]["to_revision"] == expanded_revision
+            assert not list((shared / "backups").glob("*.sql.gz"))
+            assert deployment.observed_revision(releases[1]) == expanded_revision
+            assert deployment.compatible_revision(releases[1], expanded_revision)
+            assert (await client.get("/api/deployment-test/info")).json()[
+                "release"
+            ] == "v1.0.1"
+
+            run = deployment.run
+
+            def fail_candidate_start(arguments, **kwargs):
+                if arguments[:2] == ["docker", "start"]:
+                    raise module.DeploymentError("injected startup failure")
+                return run(arguments, **kwargs)
+
+            with monkeypatch.context() as faults:
+                faults.setattr(deployment, "run", fail_candidate_start)
+                with pytest.raises(module.DeploymentError, match="startup failure"):
+                    await asyncio.to_thread(deployment.continue_deployment)
+            assert (await client.get("/api/deployment-test/info")).json()[
+                "release"
+            ] == "v1.0.1"
+            assert await asyncio.to_thread(deployment.continue_deployment) is True
+            seen.add((await client.get("/api/deployment-test/info")).json()["release"])
+
+            def sql(statement):
+                return docker(
+                    "exec",
+                    postgres,
+                    "psql",
+                    "-U",
+                    "tester",
+                    "-d",
+                    "deployment",
+                    "-Atqc",
+                    statement,
                 )
-                seen.add(
-                    (await client.get("/api/deployment-test/info")).json()["release"]
-                )
+
+            sql("INSERT INTO deployment_expansion_probe VALUES ('candidate write')")
+            assert await asyncio.to_thread(
+                deployment.begin, releases[2], releases[1], min_available_mb=64
+            )
+            assert (await client.get("/api/deployment-test/info")).json()[
+                "release"
+            ] == "v1.0.1"
+            assert deployment.compatible_revision(releases[1], expanded_revision)
+            assert deployment.schema_release(expanded_revision) == releases[2].resolve()
+            assert sql("SELECT version_num FROM alembic_version") == expanded_revision
+            assert (
+                sql("SELECT value FROM deployment_expansion_probe") == "candidate write"
+            )
+            assert await asyncio.to_thread(
+                deployment.begin, releases[1], releases[3], min_available_mb=64
+            )
+            seen.add((await client.get("/api/deployment-test/info")).json()["release"])
+
             final_slot = (deployment.routing / "active").read_text().strip()
             final_container = deployment.container(releases[-1], final_slot)
             completed_owner = docker(

@@ -210,7 +210,7 @@ describe.each(locales)("HomeCollectionRail inside %s UI", (locale) => {
       screen.getByTestId("mobile-home-collection-rail-shell-reading"),
     ).toHaveStyle({ direction: "ltr" });
     const list = screen.getByTestId("mobile-home-collection-rail-reading");
-    expect(list).toHaveStyle({ direction: "ltr", height: 228, marginTop: 16 });
+    expect(list).toHaveStyle({ direction: "ltr", height: 228 });
     expect(listProps().rtl).toBe(false);
     expect(StyleSheet.flatten(listProps().contentContainerStyle)).toMatchObject(
       {

@@ -49,7 +49,6 @@ const { readingApi, sentenceStudyApi, contentProgressApi, apiPost, apiGet } =
       getStudyHighlights: vi.fn(),
       recordLearning: vi.fn(),
       recordReviewEvidence: vi.fn(),
-      simplify: vi.fn(),
       detectCollocations: vi.fn(),
     },
     contentProgressApi: {
@@ -101,6 +100,7 @@ afterAll(() => {
 });
 
 import { useSentenceStudy } from "./useSentenceStudy";
+import { useSentenceStudyHelp } from "./useSentenceStudyHelp";
 import { createHookLocalDataFixture } from "./testing/localDataFixture";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
@@ -275,7 +275,6 @@ describe("useSentenceStudy content progress", () => {
     sentenceStudyApi.getStudyHighlights.mockReset();
     sentenceStudyApi.recordLearning.mockReset();
     sentenceStudyApi.recordReviewEvidence.mockReset();
-    sentenceStudyApi.simplify.mockReset();
     sentenceStudyApi.detectCollocations.mockReset();
     contentProgressApi.getProgress.mockReset();
     contentProgressApi.putProgress.mockReset();
@@ -315,9 +314,6 @@ describe("useSentenceStudy content progress", () => {
     );
     sentenceStudyApi.recordReviewEvidence.mockImplementation(
       actual.sentenceStudyApi.recordReviewEvidence,
-    );
-    sentenceStudyApi.simplify.mockRejectedValue(
-      new Error("stream unavailable"),
     );
     sentenceStudyApi.detectCollocations.mockResolvedValue({ collocations: [] });
     setContentProgress({
@@ -593,31 +589,86 @@ describe("useSentenceStudy content progress", () => {
     );
   });
 
-  it("reopens final sentence anchors as completed", async () => {
-    setContentProgress({
-      source_type: "epub",
-      source_id: "epub:book:1",
-      anchor: { kind: "sentence", index: 2 },
-      updated_at: "2026-01-01T00:00:00Z",
-    });
+  it("reopens the final sentence until its answer is saved", async () => {
     let study!: ReturnType<typeof useSentenceStudy>;
-
+    let screen!: ReturnType<typeof create>;
     function Harness() {
       study = useTestStudy();
       return null;
     }
+    async function mount() {
+      await act(async () => {
+        screen = create(<Harness />);
+        await flushPromises();
+      });
+    }
+    async function reopen() {
+      const bookmark = await readReadingBookmark(bookmarkOwner());
+      expect(bookmark?.value.anchor).toEqual({ kind: "sentence", index: 2 });
+      setContentProgress({ anchor: bookmark?.value.anchor });
+      initialContent.progress = await sentenceStudyApi.getProgress(
+        initialContent.core.id,
+      );
+      await act(async () => screen.unmount());
+      await mount();
+    }
+    const actual =
+      await vi.importActual<typeof import("@lumoralingo/api")>(
+        "@lumoralingo/api",
+      );
+    sentenceStudyApi.getProgress.mockImplementation(
+      actual.sentenceStudyApi.getProgress,
+    );
 
+    await mount();
+    await act(async () => {
+      expect(await study.handleClear()).toBe(true);
+    });
+    await reopen();
+    expect(study.view).toBe("STUDYING");
+    expect(study.currentSentence?.text).toBe("Three.");
+    expect(sentenceStudyApi.getStudyHighlights).not.toHaveBeenCalled();
+
+    sentenceStudyApi.getStudyHighlights.mockResolvedValue({
+      source_id: initialContent.core.id,
+      word_clicks: [],
+      phrase_clicks: [],
+      unclear_sentences: [],
+      studied_count: 2,
+      clear_count: 1,
+      is_complete: false,
+    });
+    await act(async () => {
+      expect(await study.handleClear({ initial_response: "unclear" })).toBe(
+        true,
+      );
+      await flushPromises();
+    });
+    expect(study.view).toBe("COMPLETED");
+    await reopen();
+    expect(study.view).toBe("COMPLETED");
+    expect(sentenceStudyApi.getStudyHighlights).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not treat an out-of-range historical answer as the final answer", async () => {
+    setContentProgress({ anchor: { kind: "sentence", index: 2 } });
+    setProgress({
+      current_index: 4,
+      studied_count: 3,
+      clear_count: 3,
+      unclear_count: 0,
+    });
+    let study!: ReturnType<typeof useSentenceStudy>;
+    function Harness() {
+      study = useTestStudy();
+      return null;
+    }
     await act(async () => {
       create(<Harness />);
       await flushPromises();
     });
-
-    expect(study.view).toBe("COMPLETED");
-    expect(sentenceStudyApi.getStudyHighlights).toHaveBeenCalledWith(
-      "epub:book:1",
-      3,
-      { signal: expect.any(AbortSignal) },
-    );
+    expect(study.view).toBe("STUDYING");
+    expect(study.currentIndex).toBe(2);
   });
 
   it("uses the structured sentence array when a confirmed core has no paragraph blocks", async () => {
@@ -674,7 +725,7 @@ describe("useSentenceStudy content progress", () => {
     expect(study.view).toBe("STUDYING");
   });
 
-  it.each([0, -1, 1.5, Infinity, NaN, 3])(
+  it.each([0, -1, 1.5, Infinity, NaN])(
     "does not seed an absent canonical bookmark from invalid/default Study current_index %s",
     async (index) => {
       storageRows.clear();
@@ -860,7 +911,7 @@ describe("useSentenceStudy content progress", () => {
     });
 
     await act(async () => {
-      await study.handleWordClick("Two", "Two.");
+      expect(await study.recordLookup("Two")).toBe(true);
     });
 
     expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledWith({
@@ -874,7 +925,7 @@ describe("useSentenceStudy content progress", () => {
     });
   });
 
-  it("does not reveal a lookup when its review evidence could not be saved", async () => {
+  it("does not accept a lookup when its review evidence could not be saved", async () => {
     let study!: ReturnType<typeof useSentenceStudy>;
 
     function Harness() {
@@ -889,243 +940,106 @@ describe("useSentenceStudy content progress", () => {
     vi.spyOn(local.storage, "apply").mockRejectedValueOnce(
       new Error("save failed"),
     );
-    let accepted = true;
     await act(async () => {
-      accepted = await study.handleWordClick("Two", "Two.");
+      await expect(study.recordLookup("Two")).rejects.toThrow("save failed");
     });
-
-    expect(accepted).toBe(false);
-    expect(study.explainer.selectedWord).toBeNull();
     expect(await local.storage.operations(binding.scope, 100)).toEqual([]);
   });
 
-  it("persists unclear evidence before requesting sentence help", async () => {
+  it("keeps help enrollment separate from the accepted answer and bookmark", async () => {
     let study!: ReturnType<typeof useSentenceStudy>;
-
+    let studyHelp!: ReturnType<typeof useSentenceStudyHelp>;
+    const onEnrollmentError = vi.fn();
     function Harness() {
       study = useTestStudy();
+      studyHelp = useSentenceStudyHelp();
       return null;
     }
-
     await act(async () => {
       create(<Harness />);
-      await flushPromises();
     });
 
+    const item = {
+      key: "visit:1",
+      sourceId: "epub:book:1",
+      revision: "a".repeat(64),
+      sentenceIndex: 1,
+      text: "Two.",
+    };
+    const current = study.captureItemGuard();
+    const open = () => studyHelp.open(item, current, [], onEnrollmentError);
+    sentenceStudyApi.recordReviewEvidence.mockRejectedValueOnce(
+      new Error("save failed"),
+    );
     await act(async () => {
-      await study.handleSimplify("meaning", 1);
+      expect(open()).toBe(true);
+      expect(open()).toBe(false);
     });
-
-    expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledWith({
-      source_id: "epub:book:1",
-      content_revision: "a".repeat(64),
+    const helpSession = studyHelp.popup!;
+    await act(async () => {
+      expect(await helpSession.beforeReveal()).toBe(false);
+      expect(onEnrollmentError).toHaveBeenCalledOnce();
+      expect(await helpSession.beforeReveal()).toBe(true);
+      expect(await helpSession.beforeReveal()).toBe(true);
+      studyHelp.noteMode("default");
+      studyHelp.noteMode("deep");
+      studyHelp.close();
+    });
+    expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledTimes(2);
+    expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenLastCalledWith({
+      source_id: item.sourceId,
+      content_revision: item.revision,
       sentence_index: 1,
       sentence_text: "Two.",
       reason: "sentence_unclear",
       highlighted_items: [],
       difficulty_type: "meaning",
     });
+    expect(helpSession.isCurrent()).toBe(false);
+    expect(sentenceStudyApi.recordLearning).not.toHaveBeenCalled();
     expect(
-      sentenceStudyApi.recordReviewEvidence.mock.invocationCallOrder[0],
-    ).toBeLessThan(sentenceStudyApi.simplify.mock.invocationCallOrder[0]);
-  });
-
-  it("does not reveal sentence help when unclear evidence could not be saved", async () => {
-    let study!: ReturnType<typeof useSentenceStudy>;
-
-    function Harness() {
-      study = useTestStudy();
-      return null;
-    }
+      (await readReadingBookmark(bookmarkOwner()))?.value.anchor.index,
+    ).toBe(1);
 
     await act(async () => {
-      create(<Harness />);
-      await flushPromises();
-    });
-    vi.spyOn(local.storage, "apply").mockRejectedValueOnce(
-      new Error("save failed"),
-    );
-    await act(async () => {
-      await study.handleSimplify("meaning", 1);
-    });
-
-    expect(sentenceStudyApi.simplify).not.toHaveBeenCalled();
-    expect(study.simplifiedText).toBeNull();
-    expect(study.simplificationErrorDescriptor).toEqual({
-      id: "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
-    });
-  });
-
-  it("restores successful terminal simplification text after cache/runtime recreation without another provider call", async () => {
-    sentenceStudyApi.simplify.mockResolvedValue(
-      new Response(
-        'data: {"type":"chunk","content":"Saved help"}\n\ndata: {"type":"done","stage":1}\n\n',
-      ),
-    );
-    let study!: ReturnType<typeof useSentenceStudy>;
-    function Harness() {
-      study = useTestStudy();
-      return null;
-    }
-    let tree!: ReturnType<typeof create>;
-    await act(async () => {
-      tree = create(<Harness />);
-      await flushPromises();
+      expect(open()).toBe(true);
     });
     await act(async () => {
-      await study.handleSimplify("meaning", 1);
-    });
-    expect(study.simplifiedText).toBe("Saved help");
-    expect(
-      (
-        await (
-          await local.runtime.context()
-        ).query({ collection: "generated-results", limit: 100 })
-      ).records,
-    ).toHaveLength(1);
-    await act(async () => tree.unmount());
-    unbindLearning();
-    unbindActivity();
-    cache.dispose();
-    cache = new ClientReadCache(createMemoryCacheStorage());
-    cache.setScope(binding.scope);
-    await local.rebind(cache);
-    local.runtime.setAvailable(false);
-    unbindLearning = registerLearning(local.runtime);
-    unbindActivity = registerActivityCommands(local.runtime);
-    sentenceStudyApi.simplify.mockRejectedValue(new Error("provider offline"));
-    await act(async () => {
-      create(<Harness />);
-      await flushPromises();
-    });
-    await act(async () => {
-      await study.handleSimplify("meaning", 1);
-    });
-    expect(study.simplifiedText).toBe("Saved help");
-    expect(sentenceStudyApi.simplify).toHaveBeenCalledOnce();
-  });
-
-  it.each(["partial", "error"])(
-    "does not retain a %s simplification stream, including a done event after an error",
-    async (kind) => {
-      const terminal =
-        kind === "error"
-          ? 'data: {"type":"error","message":"private provider diagnostic"}\n\ndata: {"type":"done","stage":1}\n\n'
-          : "";
-      sentenceStudyApi.simplify.mockResolvedValue(
-        new Response(
-          'data: {"type":"chunk","content":"Partial help"}\n\n' + terminal,
-        ),
-      );
-      let study!: ReturnType<typeof useSentenceStudy>;
-      function Harness() {
-        study = useTestStudy();
-        return null;
-      }
-      await act(async () => {
-        create(<Harness />);
-        await flushPromises();
-      });
-      await act(async () => {
-        await study.handleSimplify("meaning", 1);
-      });
-      expect(
-        (
-          await (
-            await local.runtime.context()
-          ).query({ collection: "generated-results", limit: 100 })
-        ).records,
-      ).toEqual([]);
-      if (kind === "error") {
-        expect(study.simplifiedText).toBeNull();
-        expect(study.simplificationErrorDescriptor).toEqual({
-          id: "learning:sentenceStudy.errors.explanationUnavailableMessage",
-        });
-      }
-    },
-  );
-
-  it("records an assisted got-it response without misclassifying it as clear", async () => {
-    let study!: ReturnType<typeof useSentenceStudy>;
-
-    function Harness() {
-      study = useTestStudy();
-      return null;
-    }
-
-    await act(async () => {
-      create(<Harness />);
-      await flushPromises();
+      expect(await studyHelp.popup!.beforeReveal()).toBe(true);
+      studyHelp.close();
+      expect(await study.handleClear(studyHelp.getAnswer().record)).toBe(true);
+      studyHelp.reset();
     });
 
-    let result!: { advances: boolean; stage: number };
-    await act(async () => {
-      result = await study.recordAssistedResponse(true, {
-        stage: 2,
-        simplifyType: "meaning",
-        continueAssistance: false,
-      });
-      await flushPromises();
-    });
-
-    expect(result).toEqual({ advances: true, stage: 2 });
+    expect(sentenceStudyApi.recordReviewEvidence).toHaveBeenCalledTimes(2);
+    expect(sentenceStudyApi.recordLearning).toHaveBeenCalledOnce();
     expect(sentenceStudyApi.recordLearning).toHaveBeenCalledWith(
       expect.objectContaining({
-        source_id: "epub:book:1",
         sentence_index: 1,
         initial_response: "unclear",
-        unclear_choice: "meaning",
         simplified_response: "got_it",
-        max_simplify_stage: 2,
+        interaction_events: [
+          {
+            action: "sentence_help_requested",
+            mode: "default",
+            timestamp: expect.any(Number),
+          },
+          {
+            action: "sentence_help_requested",
+            mode: "deep",
+            timestamp: expect.any(Number),
+          },
+        ],
       }),
     );
     expect(study.currentIndex).toBe(2);
-    expect(
-      (
-        await learningSubjectResource("study", initialContent.core.id).read(
-          await local.runtime.context(),
-        )
-      ).data?.data.progress,
-    ).toMatchObject({ studied_count: 1, unclear_count: 1, clear_count: 0 });
-    expect(
-      (await local.storage.operations(binding.scope, 100)).filter(
-        (operation) => operation.command === "learning.evidence",
-      ),
-    ).toHaveLength(1);
-  });
-
-  it("can persist still-unclear before a platform-owned help stream", async () => {
-    let study!: ReturnType<typeof useSentenceStudy>;
-
-    function Harness() {
-      study = useTestStudy();
-      return null;
-    }
-
-    await act(async () => {
-      create(<Harness />);
-      await flushPromises();
+    expect(current()).toBe(false);
+    expect(studyHelp.getAnswer().record).toEqual({ initial_response: "clear" });
+    expect(study.progress).toMatchObject({
+      studied_count: 1,
+      unclear_count: 1,
+      clear_count: 0,
     });
-
-    let result!: { advances: boolean; stage: number };
-    await act(async () => {
-      result = await study.recordAssistedResponse(false, {
-        stage: 2,
-        simplifyType: "meaning",
-        continueAssistance: false,
-      });
-    });
-
-    expect(result).toEqual({ advances: false, stage: 2 });
-    expect(sentenceStudyApi.recordLearning).toHaveBeenCalledWith(
-      expect.objectContaining({
-        initial_response: "unclear",
-        simplified_response: "still_unclear",
-        max_simplify_stage: 2,
-      }),
-    );
-    expect(sentenceStudyApi.simplify).not.toHaveBeenCalled();
-    expect(study.currentIndex).toBe(1);
   });
 
   it("does not expose the previous sentence collocations while the next request is pending", async () => {

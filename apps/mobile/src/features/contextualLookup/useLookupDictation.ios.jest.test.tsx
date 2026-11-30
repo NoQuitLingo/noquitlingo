@@ -10,6 +10,13 @@ import { useNativeDictation } from "./useNativeDictation";
 jest.mock("./useNativeDictation", () => ({
   useNativeDictation: jest.fn(),
 }));
+jest.mock("../ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: jest.fn(() => ({
+    allowed: true,
+    canUse: () => true,
+    confirm: async () => true,
+  })),
+}));
 
 const options = {
   maxChars: 2_000,

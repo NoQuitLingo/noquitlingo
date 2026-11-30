@@ -1,4 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+} from "react";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import type { ReactElement, ReactNode } from "react";
 import {
   message,
@@ -113,6 +120,11 @@ const SentenceInspector = ({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<MessageDescriptor | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const { allowed, canUse } = useAiFeaturePermission("phrase", isOpen);
+  const generationRequest = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    if (!allowed) generationRequest.current?.abort();
+  }, [allowed]);
   const openedSentenceRef = useRef<string | null>(null);
   const onAssistanceRequestedRef = useRef(onAssistanceRequested);
   const dialogRef = useModalFocus<HTMLDivElement>({
@@ -148,7 +160,9 @@ const SentenceInspector = ({
       // Abort previous request if any
       abortControllerRef.current?.abort();
       const controller = new AbortController();
+      const allowedAtStart = canUse();
       abortControllerRef.current = controller;
+      generationRequest.current = null;
 
       if (explanationsRef.current[stage]) {
         const nextExplanations = { ...explanationsRef.current };
@@ -181,10 +195,15 @@ const SentenceInspector = ({
           completedStagesRef.current.add(stage);
           return;
         }
+        const cacheOnly = !allowedAtStart || !canUse();
+        if (!cacheOnly) generationRequest.current = controller;
         const response = await authFetch("/api/sentence-study/simplify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input),
+          body: JSON.stringify({
+            ...input,
+            ...(cacheOnly && { cache_only: true }),
+          }),
           signal: controller.signal,
         });
 
@@ -267,6 +286,8 @@ const SentenceInspector = ({
           setError(feedback.messageDescriptor);
         }
       } finally {
+        if (generationRequest.current === controller)
+          generationRequest.current = null;
         if (abortControllerRef.current === controller) {
           setIsLoading(false);
         }
@@ -277,6 +298,7 @@ const SentenceInspector = ({
       unclearInfo?.unclear_choice,
       settings.learningLanguage,
       settings.explanationLocale,
+      canUse,
       t,
     ],
   );

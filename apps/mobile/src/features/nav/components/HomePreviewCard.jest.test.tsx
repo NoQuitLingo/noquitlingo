@@ -1,5 +1,11 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
 import { ReduceMotion, withTiming } from "react-native-reanimated";
 import { HomePreviewCard } from "./HomePreviewCard";
 import type { SourceCard } from "../navTypes";
@@ -15,18 +21,24 @@ jest.mock("../../../components/nav/NavCards", () => ({
   CoverCard: ({
     title,
     typeLabel,
+    formatBadge,
     showTypeLabel = true,
     onCoverReady,
   }: {
     title: string;
     typeLabel: string;
+    formatBadge?: string;
     showTypeLabel?: boolean;
     onCoverReady?: () => void;
   }) => {
     const { Text, View } = require("react-native");
     return (
       <View testID={`cover-${title}`} onDisplay={onCoverReady}>
-        {showTypeLabel ? <Text>{typeLabel}</Text> : null}
+        {formatBadge ? (
+          <Text>{formatBadge}</Text>
+        ) : showTypeLabel ? (
+          <Text>{typeLabel}</Text>
+        ) : null}
       </View>
     );
   },
@@ -104,7 +116,26 @@ it("omits type badges in single-type collections and keeps book formats", () => 
   expect(screen.queryByText("AUDIOBOOK")).toBeNull();
 });
 
-it("omits a generic podcast subtitle but preserves a real author and book source", () => {
+it("moves the comic file format from the subtitle to the cover badge", () => {
+  render(
+    <HomePreviewCard
+      source={{
+        ...source("Panels"),
+        sourceType: "comic",
+        collectionId: "visual-reading",
+        subtitle: "CBR",
+      }}
+      imageAuthToken={null}
+      onOpenSource={jest.fn()}
+      resolveRenderCoverUri={(uri) => uri ?? null}
+    />,
+  );
+  expect(within(image("Panels")).getByText("CBR")).toBeVisible();
+  expect(screen.getAllByText("CBR")).toHaveLength(1);
+  expect(screen.getByText("Panels")).toBeVisible();
+});
+
+it("shows item authors and omits a generic podcast subtitle", () => {
   render(
     <>
       <HomePreviewCard
@@ -133,7 +164,18 @@ it("omits a generic podcast subtitle but preserves a real author and book source
         source={{
           ...source("Book"),
           collectionId: "reading",
-          subtitle: "Local Reading Library",
+          subtitle: "Book Author",
+        }}
+        imageAuthToken={null}
+        onOpenSource={jest.fn()}
+        resolveRenderCoverUri={(uri) => uri ?? null}
+      />
+      <HomePreviewCard
+        source={{
+          ...source("Audiobook"),
+          sourceType: "audiobook",
+          collectionId: "audiobook",
+          subtitle: "Audiobook Author",
         }}
         imageAuthToken={null}
         onOpenSource={jest.fn()}
@@ -143,7 +185,8 @@ it("omits a generic podcast subtitle but preserves a real author and book source
   );
   expect(screen.queryByText("Podcast channel")).toBeNull();
   expect(screen.getByText("BBC")).toBeVisible();
-  expect(screen.getByText("Local Reading Library")).toBeVisible();
+  expect(screen.getByText("Book Author")).toBeVisible();
+  expect(screen.getByText("Audiobook Author")).toBeVisible();
 });
 
 it("waits for image display, fades both cards, and promotes the same mounted image and action", () => {

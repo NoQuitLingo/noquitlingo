@@ -107,12 +107,12 @@ it("provides accessible native code entry, sends and confirms without leaving Ac
     />,
   );
   await fireEvent.press(
-    await screen.findByRole("button", { name: "Send code" }),
+    await screen.findByRole("button", { name: "Resend code" }),
   );
   expect(
     await screen.findByText("Check your email for a six-digit code."),
   ).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Send code" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /Try again in/ })).toBeDisabled();
   const input = screen.getByLabelText("Verification code");
   expect(input.props.keyboardType).toBe("number-pad");
   await fireEvent.changeText(input, "012345");
@@ -123,6 +123,49 @@ it("provides accessible native code entry, sends and confirms without leaving Ac
     expect.any(AbortSignal),
   );
   expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it("uses the send button to recheck unavailable email delivery", async () => {
+  const status = {
+    available: false,
+    is_verified: false,
+    retry_after_seconds: 0,
+    verification_retry_after_seconds: 0,
+    attempts_remaining: 0,
+    code_active: false,
+    turnstile_required: false,
+  };
+  jest
+    .mocked(authService.getEmailVerificationStatus)
+    .mockResolvedValueOnce(status)
+    .mockResolvedValueOnce({ ...status, available: true });
+  await render(
+    <EmailVerificationStatus
+      scope="mobile-account"
+      email="learner@example.com"
+      verified={false}
+      onVerified={jest.fn()}
+    />,
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Verify your email" }),
+  );
+  const recheck = await screen.findByRole("button", {
+    name: "Can’t send code. Check again",
+  });
+  expect(recheck).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Send code" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(
+    screen.queryByText(/Email verification is temporarily unavailable/),
+  ).toBeNull();
+
+  await fireEvent.press(recheck);
+  expect(
+    await screen.findByRole("button", { name: "Send code" }),
+  ).toBeEnabled();
+  expect(authService.getEmailVerificationStatus).toHaveBeenCalledTimes(2);
+  expect(authService.sendEmailVerification).not.toHaveBeenCalled();
 });
 
 it("keeps disabled self-host mail controls out of the native account screen", async () => {

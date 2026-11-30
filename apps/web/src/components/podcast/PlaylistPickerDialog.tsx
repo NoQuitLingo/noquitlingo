@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, ListPlus, Plus } from "lucide-react";
@@ -13,7 +14,10 @@ import type {
   LocalPodcastEpisodeLike,
   LocalPodcastFeedLike,
 } from "../../utils/podcastLocalAdapter";
-import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 interface PlaylistPickerDialogProps {
   isOpen: boolean;
@@ -32,27 +36,29 @@ export default function PlaylistPickerDialog({
   episode,
   feed,
 }: PlaylistPickerDialogProps) {
-  const { addToast } = useToast();
+  const { addToast, dismissToast } = useToast();
   const { formatter, t } = useI18n();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [saving, setSaving] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
+  const playlistReadVersion = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
+    const version = playlistReadVersion.current;
+    const isCurrent = () =>
+      !cancelled && version === playlistReadVersion.current;
     if (!isOpen) {
       setNewPlaylistName("");
       return;
     }
     void getPlaylists()
       .then((data) => {
-        if (!cancelled) {
-          setPlaylists(data);
-        }
+        if (isCurrent()) setPlaylists(data);
       })
       .catch((error: unknown) => {
-        if (cancelled) return;
+        if (!isCurrent()) return;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -73,7 +79,7 @@ export default function PlaylistPickerDialog({
     return () => {
       cancelled = true;
     };
-  }, [addToast, isOpen, reloadVersion]);
+  }, [addToast, isOpen, reloadVersion, t]);
 
   const normalizedName = useMemo(
     () => newPlaylistName.trim(),
@@ -90,7 +96,7 @@ export default function PlaylistPickerDialog({
   }
 
   async function addToPlaylist(playlist: PodcastPlaylist) {
-    if (episodeId == null) return;
+    if (episodeId == null || saving) return;
     try {
       setSaving(true);
       const before = playlist.items.some(
@@ -130,30 +136,84 @@ export default function PlaylistPickerDialog({
   }
 
   async function handleCreateAndAdd() {
-    if (!normalizedName || episodeId == null) return;
+    if (!normalizedName || episodeId == null || saving) return;
+    setSaving(true);
     try {
-      setSaving(true);
-      const playlist = await createPlaylist(normalizedName);
-      await addEpisodeToPlaylist(playlist.id, episodeId, episode, feed);
-      addToast(
-        t("podcast:playlists.addedTo", { name: playlist.name }),
-        "success",
-      );
-      setPlaylists(await getPlaylists());
+      let playlist: PodcastPlaylist;
+      try {
+        playlist = await createPlaylist(normalizedName);
+      } catch (error: unknown) {
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:playlists.notCreatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.createAndAddFailedMessage",
+            ),
+          },
+          { operation: "podcast.playlist.create" },
+        );
+        addToast(feedback.message, "error");
+        return;
+      }
+
+      // A list read started before creation must not erase a confirmed playlist.
+      playlistReadVersion.current++;
       setNewPlaylistName("");
-      onClose();
-    } catch (error: unknown) {
-      const feedback = resolveWebActionFailure(
-        error,
-        {
-          titleDescriptor: describeMessage("podcast:playlists.notCreatedTitle"),
-          messageDescriptor: describeMessage(
-            "podcast:playlists.createAndAddFailedMessage",
+      setPlaylists((previous) => [
+        playlist,
+        ...previous.filter((item) => item.id !== playlist.id),
+      ]);
+      const createdToast = addToast(t("podcast:playlists.created"), "success");
+
+      let added = false;
+      try {
+        const updated = await addEpisodeToPlaylist(
+          playlist.id,
+          episodeId,
+          episode,
+          feed,
+        );
+        setPlaylists((previous) =>
+          previous.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        added = true;
+        dismissToast(createdToast);
+        addToast(
+          t("podcast:playlists.addedTo", { name: updated.name }),
+          "success",
+        );
+      } catch (error: unknown) {
+        reportWebActionFailure(error, {
+          operation: "podcast.playlist.episode.add_after_create",
+        });
+        // A lost or ambiguous response does not prove the write failed.
+        const rejected =
+          error instanceof ApiError &&
+          error.isClientError() &&
+          error.status !== 408;
+        dismissToast(createdToast);
+        addToast(
+          t(
+            rejected
+              ? "podcast:playlists.addAfterCreateFailedNotice"
+              : "podcast:playlists.addAfterCreateUnknownNotice",
           ),
-        },
-        { operation: "podcast.playlist.create_and_add" },
-      );
-      addToast(feedback.message, "error");
+          rejected ? "error" : "warning",
+        );
+      }
+
+      try {
+        setPlaylists(await getPlaylists());
+      } catch (error: unknown) {
+        reportWebActionFailure(error, {
+          operation: "podcast.playlists.refresh_after_create_and_add",
+          severity: "warning",
+        });
+      }
+      if (added) onClose();
     } finally {
       setSaving(false);
     }
@@ -195,6 +255,7 @@ export default function PlaylistPickerDialog({
           <Input
             placeholder={t("podcast:playlists.playlistName")}
             value={newPlaylistName}
+            disabled={saving}
             onChange={(e) => setNewPlaylistName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -220,6 +281,7 @@ export default function PlaylistPickerDialog({
                 return (
                   <button
                     key={playlist.id}
+                    disabled={saving}
                     onClick={() => void addToPlaylist(playlist)}
                     className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-start hover:bg-surface-raisedHover"
                   >

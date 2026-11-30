@@ -121,7 +121,7 @@ describe("PodcastDownloadTaskRow selected design", () => {
     expect(screen.getByTestId("artwork-placeholder")).toBeTruthy();
   });
 
-  it("distinguishes retry, pause and saving without adding a button footer", () => {
+  it("distinguishes downloading, paused and queued states without adding a button footer", () => {
     const view = render(
       <PodcastDownloadTaskRow
         {...props}
@@ -150,7 +150,7 @@ describe("PodcastDownloadTaskRow selected design", () => {
       screen.getByRole("button", { name: `Retry download for ${title}` }),
     ).toBeTruthy();
     view.rerender(<PodcastDownloadTaskRow {...props} status="pending" />);
-    expect(screen.getByText("Saving")).toBeTruthy();
+    expect(screen.getByText("Waiting to download")).toBeTruthy();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByText(/28%/)).toBeNull();
     expect(screen.queryByTestId("failure-icon")).toBeNull();

@@ -28,10 +28,13 @@ jest.mock("./NativeDialogRenderer", () => {
               <Text>{request.iosDetails.closeLabel}</Text>
             </>
           ) : null}
-          <Pressable onPress={() => onResolve(true)}>
+          {request.input ? <Text>{request.input.label}</Text> : null}
+          <Pressable
+            onPress={() => onResolve(request.input ? "demo-code" : true)}
+          >
             <Text>{request.confirmLabel}</Text>
           </Pressable>
-          {request.kind === "confirm" ? (
+          {request.kind !== "alert" ? (
             <Pressable onPress={() => onResolve(false)}>
               <Text>{request.cancelLabel}</Text>
             </Pressable>
@@ -44,6 +47,7 @@ jest.mock("./NativeDialogRenderer", () => {
 import { NativeDialogHost } from "./NativeDialogHost";
 import {
   confirmNativeDialog,
+  promptNativeSecret,
   resetNativeDialogsForTests,
   showNativeAlert,
 } from "./nativeDialog";
@@ -86,6 +90,19 @@ describe("NativeDialogHost", () => {
         originalCurrentStateDescriptor,
       );
     }
+  });
+
+  it("presents native dialogs in an overlay that doesn't occupy screen layout", () => {
+    render(<NativeDialogHost />);
+    expect(screen.queryByTestId("native-dialog-overlay")).toBeNull();
+
+    act(() => {
+      void confirmNativeDialog({ title: "Remove item?" });
+    });
+
+    const overlay = screen.getByTestId("native-dialog-overlay");
+    expect(overlay).toHaveStyle({ position: "absolute" });
+    expect(screen.getByText("Remove item?")).toBeVisible();
   });
 
   it("localizes the default confirmation label at presentation time", () => {
@@ -159,6 +176,24 @@ describe("NativeDialogHost", () => {
       expect(screen.getByText("Ready during startup")).toBeTruthy();
     },
   );
+
+  it("localizes secure prompt text and returns the entry from the native renderer", async () => {
+    render(<NativeDialogHost />);
+    let result!: Promise<string | null>;
+    act(() => {
+      result = promptNativeSecret({
+        title: message("auth:register.title"),
+        inputLabel: message("auth:register.invitationLabel"),
+        confirmLabel: message("common:actions.continue"),
+        maxLength: 64,
+      });
+    });
+
+    expect(screen.getByText("Enter your invitation code")).toBeVisible();
+    expect(screen.getByText("Cancel")).toBeVisible();
+    fireEvent.press(screen.getByText("Continue"));
+    await expect(result).resolves.toBe("demo-code");
+  });
 
   it("resolves a confirmation and presents the next request", async () => {
     render(<NativeDialogHost />);

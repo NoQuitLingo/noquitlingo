@@ -179,7 +179,7 @@ export default createFixtureActivityScenario({
       label: "Select a simpler explanation",
       intent:
         "Record the style that was actually applied to the explanation request.",
-      control: { role: "button", name: "Simpler" },
+      control: { role: "button", name: "Simplify" },
       expect: {
         capture: "required",
         primary: readingPrimary,
@@ -190,7 +190,7 @@ export default createFixtureActivityScenario({
       },
       async action({ page }) {
         await page
-          .getByRole("button", { name: "Simpler", exact: true })
+          .getByRole("button", { name: "Simplify", exact: true })
           .click();
       },
       async waitUntil({ page, readActivity }) {
@@ -304,8 +304,12 @@ export default createFixtureActivityScenario({
           .getByRole("button", { name: "Add to Review", exact: true })
           .click();
       },
-      async waitUntil({ readActivity }) {
+      async waitUntil({ page, readActivity }) {
         await waitForFact(readActivity, "vocabulary.review_enrolled.v1");
+        await page
+          .getByRole("dialog", { name: "Lookup nuanced" })
+          .getByRole("button", { name: "Mark Known", exact: true })
+          .waitFor();
       },
     });
 
@@ -332,7 +336,8 @@ export default createFixtureActivityScenario({
         await waitForFact(readActivity, "vocabulary.mastery_changed.v1");
         await page
           .getByRole("dialog", { name: "Lookup nuanced" })
-          .waitFor({ state: "hidden" });
+          .getByRole("button", { name: "Add to Review", exact: true })
+          .waitFor();
       },
     });
   },

@@ -19,6 +19,20 @@
     "learnerFallback": "학습자"
   },
   "dashboard": {
+    "tour": {
+      "library": "책과 팟캐스트로 영어 배우기",
+      "reading": "문맥으로 더 잘 이해하기",
+      "listening": "텍스트를 보며 한 문장씩 듣기",
+      "progress": "읽고 들은 시간 기록하기",
+      "books": "책",
+      "podcasts": "팟캐스트 보관함",
+      "reader": "리더",
+      "lookup": "표현 찾기",
+      "listen": "듣기",
+      "intensive": "집중 듣기",
+      "studyTime": "학습 시간",
+      "ranking": "팟캐스트 청취 순위"
+    },
     "setup": {
       "title": "설정 가이드",
       "progress": "2단계 중 {{completed}}단계 완료",
@@ -92,9 +106,9 @@
       }
     },
     "home": {
-      "continueTitle": "이어서 학습하세요.",
-      "allEmptyTitle": "학습을 시작할 콘텐츠 추가",
-      "allEmptyDescription": "책, 팟캐스트, 오디오북 또는 만화를 선택하세요. 세션을 시작하면 여기에 표시됩니다.",
+      "continueTitle": "이어서 학습하기",
+      "allEmptyTitle": "학습 시작하기",
+      "allEmptyDescription": "다음에는 여기서 읽기나 듣기를 이어갈 수 있어요.",
       "firstSessionTitle": "첫 5분 세션 시작",
       "firstSessionDescription": "항목을 선택하면 LumoraLingo가 진행 상황을 여기에 기억합니다.",
       "oneTapDescription": "한 번 탭하면 학습 작업 공간이 열립니다.",
@@ -139,6 +153,7 @@
       "homeReadFailed": "홈을 불러오지 못했어요.",
       "recentActivityReadFailed": "최근 활동을 불러오지 못했어요.",
       "homeMessage": "홈 화면을 불러오지 못했습니다. 다시 시도하세요.",
+      "homeNotice": "홈을 불러오지 못했습니다",
       "dashboardTitle": "대시보드를 사용할 수 없음",
       "dashboardMessage": "대시보드를 불러오지 못했습니다. 다시 시도하세요.",
       "sourcesTitle": "라이브러리를 사용할 수 없음",

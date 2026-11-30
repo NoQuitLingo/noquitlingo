@@ -9,6 +9,7 @@ import {
   type PodcastListCommand,
   type PodcastPlaylist,
   type PodcastListReadOptions,
+  type PodcastRecordInput,
 } from "@lumoralingo/api";
 import {
   projectPodcastPlaylist,
@@ -503,6 +504,7 @@ export function registerPodcastLists(runtime: LocalDataRuntime) {
   const writes = new Map<string, Promise<unknown>>();
   const edit = (
     input: PodcastListCommand,
+    record?: PodcastRecordInput,
   ): Promise<PodcastPlaylist | undefined> => {
     const isCurrent = authService.captureLocalAdmissionGuard(),
       epoch = runtime.getAdmission()?.epoch;
@@ -527,6 +529,14 @@ export function registerPodcastLists(runtime: LocalDataRuntime) {
           now = new Date().toISOString();
         let row: LocalRecord, playlist: PodcastPlaylist | undefined;
         if (command.kind === "favorite") {
+          if (command.favorite && record) {
+            if (record.episode.id !== command.episode_id)
+              throw new LocalDataError("invalid-data");
+            // Preview does not acquire a local feed page. Retain just the saved
+            // episode and its feed so Favorites can display it before replay.
+            await ingestPodcastRecords(context, [record]);
+            if (!isCurrent()) throw new LocalDataError("retired");
+          }
           row = favoriteRecord({
             episodeId: command.episode_id,
             favorite: command.favorite,

@@ -57,18 +57,20 @@ export const CLIENT_CACHE_LIMITS: CacheLimits = Object.freeze({
   }),
 });
 
-/** Continue is a last-known resume shortcut, not authoritative live user state.
- * Keep its existing identity/invalidation domain, freshness and retention while
- * allowing both disk restoration and Query remounts throughout that retention. */
+/** Last-known Continue and Podcast Search previews may restore throughout
+ * their retention window without extending freshness or authentication. */
 export function getCacheDisplayMs(
   resource: Pick<CacheResource<unknown>, "domain" | "representation">,
   limits: CacheLimits = CLIENT_CACHE_LIMITS,
 ): number {
   const policy = limits.domains[resource.domain];
-  return resource.domain === "user-state-preview" &&
-    resource.representation === "navigation-continue-v1"
-    ? policy.retainMs
-    : policy.displayMs;
+  const displayThroughRetention =
+    (resource.domain === "user-state-preview" &&
+      resource.representation === "navigation-continue-v1") ||
+    (resource.domain === "podcast-catalog" &&
+      (resource.representation === "podcast-trending-v1" ||
+        resource.representation === "podcast-categories-v1"));
+  return displayThroughRetention ? policy.retainMs : policy.displayMs;
 }
 
 export const CLIENT_CACHE_MAX_PAGES = 3;

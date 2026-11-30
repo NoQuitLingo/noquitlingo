@@ -690,7 +690,7 @@ describe("StatsScreen", () => {
     }
   });
 
-  it("keeps the report, zero metrics and activity calendar for a new account", async () => {
+  it("keeps the empty trend plot in every period for a new account", async () => {
     realSummary();
     const empty = statisticsSnapshot({ minutes: 0, daily: [] });
     empty.windows.forEach(({ totals }) => {
@@ -700,20 +700,32 @@ describe("StatsScreen", () => {
     await prepareStatistics(fixture);
     render(<StatsScreen />);
 
-    const report = within(screen.getByTestId("stats-report-day"));
-    expect(
-      await report.findByText("No activity in this period."),
-    ).toBeVisible();
-    expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
-    expect(report.getByTestId("stats-learning-activity-reveal")).toBeVisible();
-    expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
-    expect(report.queryByText("Go home")).toBeNull();
+    for (const [period, label] of [
+      ["day", "Day"],
+      ["week", "Week"],
+      ["month", "Month"],
+    ]) {
+      if (period !== "day") fireEvent.press(screen.getByText(label));
+      const report = within(screen.getByTestId(`stats-report-${period}`));
+      const plot = within(await report.findByTestId("daily-trend-plot"));
+      expect(plot.getByText("No activity in this period.")).toBeVisible();
+      expect(plot.queryByLabelText(/^View study details for /)).toBeNull();
+      expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
+      expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
+      expect(
+        report.getByTestId("stats-learning-activity-reveal"),
+      ).toBeVisible();
+      expect(report.queryByText("Go home")).toBeNull();
+    }
   });
 
   it("keeps the report when this period is empty but the account has recent history", async () => {
     realSummary();
     const snapshot = statisticsSnapshot({
-      daily: [{ date: "2026-09-01", reading: 120 }],
+      daily: [
+        { date: "2026-09-01", reading: 120 },
+        { date: statisticsDate(), reading: 0 },
+      ],
     });
     const day = snapshot.windows.find(({ days }) => days === 30)!;
     day.start_inclusive = day.feed_start_inclusive = "2026-09-06";
@@ -727,9 +739,9 @@ describe("StatsScreen", () => {
     render(<StatsScreen />);
 
     const report = within(screen.getByTestId("stats-report-day"));
-    expect(
-      await report.findByText("No activity in this period."),
-    ).toBeVisible();
+    const plot = within(await report.findByTestId("daily-trend-plot"));
+    expect(plot.getByText("No activity in this period.")).toBeVisible();
+    expect(plot.queryByLabelText(/^View study details for /)).toBeNull();
     expect(report.getByTestId("stats-kpi-strip")).toBeVisible();
     expect(report.queryByTestId("stats-learning-trends-export")).toBeNull();
   });
@@ -743,7 +755,7 @@ describe("StatsScreen", () => {
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
-    expect(screen.queryByText("Learning Trends")).toBeNull();
+    expect(screen.queryByText("Study Time Trends")).toBeNull();
     expect(screen.queryByText(/Your summary is still available/)).toBeNull();
     expect(screen.queryByText("private unavailable")).toBeNull();
     expect(mockShowRefreshNotice).not.toHaveBeenCalled();
@@ -783,8 +795,8 @@ describe("StatsScreen", () => {
     for (const title of ["Total Time", "Words Read", "Articles", "Active Days"])
       expect(screen.getByText(title)).toBeVisible();
     for (const title of [
-      "Learning Trends",
-      "Learning Activity",
+      "Study Time Trends",
+      "Study Calendar",
       "Podcast Listening Ranking",
     ])
       expect(screen.getByText(title)).toBeVisible();
@@ -974,7 +986,7 @@ describe("StatsScreen", () => {
         .at(-1)?.[1].y,
     ).toBe(760);
   });
-  it("keeps Learning Activity at the same viewport position when period sections have different heights", () => {
+  it("keeps Study Calendar at the same viewport position when period sections have different heights", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);
     const activityTops = { day: 700, week: 820, month: 780 };
@@ -1173,11 +1185,11 @@ describe("StatsScreen", () => {
     await screen.findByText(currentLabel());
     expect(screen.queryByText(periodLabel("2026-10-01"))).toBeNull();
   });
-  it("keeps Learning Trends space reserved while local study details load", () => {
+  it("keeps Study Time Trends space reserved while local study details load", () => {
     const held = holdLocalRead();
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     const view = render(<StatsScreen />);
-    expect(screen.getByText("Learning Trends")).toBeTruthy();
+    expect(screen.getByText("Study Time Trends")).toBeTruthy();
     expect(screen.queryByText("Export")).toBeNull();
     expect(screen.queryByText("Exporting")).toBeNull();
     const style =
@@ -1190,7 +1202,7 @@ describe("StatsScreen", () => {
     expect(
       Math.max(Number(style.height ?? 0), Number(style.minHeight ?? 0)),
     ).toBeGreaterThanOrEqual(180);
-    expect(screen.queryByText(">> NO_DATA_AVAILABLE")).toBeNull();
+    expect(screen.queryByText("No time details available")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByText(/loading/i)).toBeNull();
     held.release();
@@ -1266,7 +1278,7 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("Analytics")).toBeNull();
     expect(screen.queryByText("Performance")).toBeNull();
   });
-  it("keeps KPI cards readable in a wrapped two-column strip", () => {
+  it("keeps each KPI value paired with its label", () => {
     mockUsePerformanceStats.mockReturnValue({
       ...loadedStats,
       stats: {
@@ -1278,20 +1290,21 @@ describe("StatsScreen", () => {
         },
       },
     });
-    const view = render(<StatsScreen />);
-    for (const title of ["Total Time", "Words Read", "Articles", "Active Days"])
-      expect(screen.getByText(title)).toBeTruthy();
-    expect(screen.queryByText("Visual Pages")).toBeNull();
-    const strip = screen.getByTestId("stats-kpi-strip");
-    expect(strip.props.className).toContain("flex-row");
-    expect(strip.props.className).toContain("flex-wrap");
+    render(<StatsScreen />);
     const cards = screen.getAllByTestId("stats-kpi-card");
     expect(cards).toHaveLength(4);
-    cards.forEach((card) => {
-      expect(card.props.className).toContain("flex-row");
-      expect(card.props.className).toContain("items-center");
-      expect(StyleSheet.flatten(card.props.style).flexBasis).toBe("48%");
+    const metrics = [
+      ["Total Time", "42m"],
+      ["Words Read", "1.2K"],
+      ["Articles", "3"],
+      ["Active Days", "18"],
+    ];
+    metrics.forEach(([title, value], index) => {
+      const card = within(cards[index]);
+      expect(card.getByText(title)).toBeVisible();
+      expect(card.getByLabelText(value)).toBeVisible();
     });
+    expect(screen.queryByText("Visual Pages")).toBeNull();
   });
   it("does not apply shadows to the stats selector or cards", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
@@ -1328,7 +1341,7 @@ describe("StatsScreen", () => {
     render(<StatsScreen />);
     expect(screen.queryByText("Memory Curve")).toBeNull();
   });
-  it("exports committed Learning Trends data as a Web-compatible CSV", async () => {
+  it("exports committed Study Time Trends data as a Web-compatible CSV", async () => {
     await seed({
       daily: [
         {
@@ -1350,7 +1363,7 @@ describe("StatsScreen", () => {
     render(<StatsScreen />);
     await screen.findByText(currentLabel());
     expect(apiPost).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText("Export Learning Trends"));
+    fireEvent.press(screen.getByLabelText("Export study time"));
     await waitFor(() =>
       expect(mockWriteAsStringAsync).toHaveBeenCalledTimes(1),
     );
@@ -1359,19 +1372,14 @@ describe("StatsScreen", () => {
       /^file:\/\/\/cache\/learning-trends-day-\d{4}-\d{2}-\d{2}\.csv$/,
     );
     expect(csv).toBe(
-      "Period,Total (min),Reading (min),Visual Reading (min),YouTube (min),Sentence (min),Voice (min),Review (min),Podcast Normal (min),Podcast Intensive (min)\n2026-10-05,18,5,2,3,3,1,1,1,2",
+      "Period,Total (min),Reading (min),Visual Reading (min),YouTube (min),Sentence (min),Voice (min),Review (min),Podcast Playback (min),Podcast Intensive Listening (min)\n2026-10-05,18,5,2,3,3,1,1,1,2",
     );
     expect(options).toEqual({ encoding: "utf8" });
     expect(mockShareAsync).toHaveBeenCalledWith(file, {
       mimeType: "text/csv",
-      dialogTitle: "Export Learning Trends",
+      dialogTitle: "Export study time",
     });
-    expect(mockShowNativeNotice).toHaveBeenCalledWith({
-      title: { id: "learning:performance.export.readyTitle" },
-      message: { id: "learning:performance.export.readyMessage" },
-      tone: "success",
-    });
-    expect(mockShowNativeNotice.mock.calls.flat()).not.toContain(file);
+    expect(mockShowNativeNotice).not.toHaveBeenCalled();
   });
   it("offers distinct Voice Practice and Voice Lab development shortcuts", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);

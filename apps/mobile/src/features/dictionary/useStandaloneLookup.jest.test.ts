@@ -31,6 +31,9 @@ jest.mock("../../../modules/local-dictionaries", () => ({
   isLocalDictionaryAvailable: () => false,
   localDictionaryPort: {},
 }));
+jest.mock("../ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({ allowed: false, canUse: () => false }),
+}));
 jest.mock("./streamStandaloneExplanation", () => ({
   streamStandaloneExplanation: jest
     .fn()
@@ -104,9 +107,24 @@ it("does not discover remote sources or explain an expression without admission,
   session.dispose();
 });
 
+it("keeps online dictionaries available when phrase explanations are Off", async () => {
+  mockAuth.remoteAdmission = () => true;
+  const session = createMobileStandaloneLookup();
+  session.submit("the complete expression");
+  await flush();
+  expect(session.getSnapshot()).toMatchObject({
+    mode: "dictionary",
+    access: "online",
+    brief: null,
+  });
+  expect(dictionaryApi.listSources).toHaveBeenCalled();
+  expect(streamStandaloneExplanation).not.toHaveBeenCalled();
+  session.dispose();
+});
+
 it("keeps bootstrap device lookup independent, never replays it online, and clears on a later identity change", async () => {
   mockAuth.isInitialized = false;
-  const session = createMobileStandaloneLookup();
+  const session = createMobileStandaloneLookup(undefined, () => true);
   session.submit("hello");
   await flush();
   mockLocalEpoch++;
@@ -199,7 +217,10 @@ it("preserves a failed source as an error and forwards live admission to the sin
 it("retires the native source guard before JS auth/app-state notifications can arrive", async () => {
   mockAuth.remoteAdmission = () => true;
   let sourceCurrent = true;
-  const session = createMobileStandaloneLookup(() => sourceCurrent);
+  const session = createMobileStandaloneLookup(
+    () => sourceCurrent,
+    () => true,
+  );
   session.submit("the external expression");
   await flush();
   const sendCurrent = jest.mocked(streamStandaloneExplanation).mock.calls[0][2];

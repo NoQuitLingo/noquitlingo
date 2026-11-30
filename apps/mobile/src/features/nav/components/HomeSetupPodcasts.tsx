@@ -3,8 +3,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   ActivityIndicator,
@@ -17,10 +17,15 @@ import {
   type ListRenderItemInfo,
 } from "react-native";
 import { Search, X } from "lucide-react-native";
-import { authService, type PodcastDiscoveryEntry } from "@lumoralingo/api";
+import { onlineManager } from "@tanstack/react-query";
+import {
+  authService,
+  type PodcastCategory,
+  type PodcastDiscoveryEntry,
+} from "@lumoralingo/api";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { usePodcastMutations, usePodcastSearch } from "@lumoralingo/shared";
+import { usePodcastSearch } from "@lumoralingo/shared";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
@@ -39,10 +44,7 @@ import {
   PodcastSubscriptionImportFeedback,
 } from "../../podcast/PodcastSubscriptionImportControls";
 import { usePodcastSubscriptionFileImport } from "../../podcast/usePodcastSubscriptionFileImport";
-import {
-  useMobilePodcastCategories,
-  useMobileTrendingPodcasts,
-} from "../../podcast/libraryQueries";
+import { usePodcastSubscribeRequests } from "../../podcast/usePodcastSubscribeRequests";
 import {
   PODCAST_DISCOVERY_LIMIT,
   resolvePodcastArtworkImageUrls,
@@ -138,7 +140,35 @@ const styles = createThemedStyles(({ colors }) => ({
   },
 }));
 
-const podcastKey = (item: PodcastDiscoveryEntry) => item.rss_url;
+type CatalogPodcast = Pick<
+  PodcastDiscoveryEntry,
+  "title" | "rss_url" | "author" | "artwork_url"
+>;
+type SetupPodcast = CatalogPodcast &
+  Partial<Pick<PodcastDiscoveryEntry, "artwork" | "is_subscribed">>;
+
+type SetupCatalog = {
+  categories: readonly (Pick<PodcastCategory, "slug" | "name"> & {
+    show_indices: readonly number[];
+  })[];
+  all_show_indices: readonly number[];
+  shows: readonly CatalogPodcast[];
+};
+
+function readCatalog(): SetupCatalog {
+  // Keep the require static for Metro but don't load the catalog on Home entry.
+  const catalog: typeof import("../data/onboardingPodcasts.json") = require("../data/onboardingPodcasts.json");
+  return catalog;
+}
+
+const podcastKey = (item: SetupPodcast) => item.rss_url;
+const artworkViewability = {
+  itemVisiblePercentThreshold: 50,
+  minimumViewTime: 100,
+};
+const subscribeOnline = (listener: () => void) =>
+  onlineManager.subscribe(listener);
+const isOnlineSnapshot = () => onlineManager.isOnline();
 
 export function HomeSetupPodcasts({
   active,
@@ -159,109 +189,96 @@ export function HomeSetupPodcasts({
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const list = useRef<FlatList<PodcastDiscoveryEntry>>(null);
-  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
-  const inFlight = useRef(false);
-  const mounted = useRef(false);
-  const [confirmedUrls, setConfirmedUrls] = useState<string[]>([]);
   const [hasImported, setHasImported] = useState(false);
+  const [admittedArtworkFeeds, setAdmittedArtworkFeeds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+  const isOnline = useSyncExternalStore(subscribeOnline, isOnlineSnapshot);
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const options = { scopeKey, enabled: active && !!scopeKey };
-  const {
-    categories,
-    failure: categoriesFailure,
-    refetch: refetchCategories,
-  } = useMobilePodcastCategories(options);
-  const discoveryOptions = { ...options, category: selectedCategory };
-  const trending = useMobileTrendingPodcasts(PODCAST_DISCOVERY_LIMIT, {
-    ...discoveryOptions,
-    enabled: options.enabled && !query,
-  });
+  const catalog = readCatalog();
   const search = usePodcastSearch(query, {
-    ...discoveryOptions,
+    ...options,
+    category: selectedCategory,
     limit: PODCAST_DISCOVERY_LIMIT,
   });
-  const subscriptions = useMobilePodcastSubscriptions(options);
+  const subscriptions = useMobilePodcastSubscriptions({
+    ...options,
+    synchronize: false,
+  });
   const importer = usePodcastSubscriptionFileImport({
-    enabled: options.enabled && pendingUrl === null,
+    enabled: options.enabled,
     refreshLibrary: subscriptions.refetch,
     presentation: "onboarding",
     onImported: () => setHasImported(true),
   });
-  const { subscribe } = usePodcastMutations(options);
-  const discovery = query ? search : trending;
-  const entries = query ? search.results : trending.trending;
+  const { requests, submit } = usePodcastSubscribeRequests(options);
+  const searchResults = query ? search.results : null;
   const items = useMemo(() => {
+    if (!searchResults) {
+      const indices =
+        catalog.categories.find(({ slug }) => slug === selectedCategory)
+          ?.show_indices ?? catalog.all_show_indices;
+      return indices.map((index) => catalog.shows[index]);
+    }
     const seen = new Set<string>();
-    return entries.filter(({ rss_url }) => {
+    return searchResults.filter(({ rss_url }) => {
       const url = rss_url?.trim();
       if (!url || seen.has(url)) return false;
       seen.add(url);
       return true;
     });
-  }, [entries]);
+  }, [catalog, searchResults, selectedCategory]);
   const subscribed = useMemo(
-    () =>
-      new Set([
-        ...subscriptions.feeds.map((feed) => feed.rss_url?.trim()),
-        ...confirmedUrls,
-      ]),
-    [confirmedUrls, subscriptions.feeds],
+    () => new Set(subscriptions.feeds.map((feed) => feed.rss_url?.trim())),
+    [subscriptions.feeds],
   );
   const subscriptionStateKnown =
     subscriptions.hasLoaded && !subscriptions.hasError;
-  const { failure } = discovery;
+  const { failure } = search;
 
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (active && failure) {
+    if (active && query && failure) {
       reportMobileActionFailure(failure, {
-        operation: query
-          ? "podcast.discovery.search"
-          : "podcast.discovery.trending",
+        operation: "podcast.discovery.search",
       });
     }
   }, [active, failure, query]);
 
-  useEffect(() => {
-    if (active && categoriesFailure) {
-      reportMobileActionFailure(categoriesFailure, {
-        operation: "podcast.discovery.categories.load",
-        severity: "warning",
+  const onViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: { item: SetupPodcast }[] }) => {
+      // Admit artwork on first view without resetting it when a row leaves the viewport.
+      setAdmittedArtworkFeeds((previous) => {
+        let next: Set<string> | undefined;
+        for (const { item } of viewableItems) {
+          const key = podcastKey(item);
+          if (!previous.has(key)) (next ??= new Set(previous)).add(key);
+        }
+        return next ?? previous;
       });
-    }
-  }, [active, categoriesFailure]);
+    },
+    [],
+  );
 
-  const scrollToResultsStart = () => {
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  };
   const changeQuery = (next: string) => {
+    if (next === query) return;
     setQuery(next);
-    scrollToResultsStart();
+    setAdmittedArtworkFeeds(new Set());
   };
   const selectCategory = (slug: string | null) => {
+    if (slug === selectedCategory) return;
     setSelectedCategory(slug);
-    scrollToResultsStart();
+    // Browse the new category locally; keep the text for an explicit search.
+    setQuery("");
+    setAdmittedArtworkFeeds(new Set());
   };
 
   const subscribeTo = useCallback(
-    async (rssUrl: string) => {
-      if (!active || inFlight.current) return;
-      const runtimeCurrent = authService.captureRuntimeGuard();
-      const isCurrent = () => mounted.current && runtimeCurrent();
-      inFlight.current = true;
-      setPendingUrl(rssUrl);
+    async (rssUrl: string, title: string) => {
+      const isCurrent = authService.captureRuntimeGuard();
       try {
-        await subscribe(rssUrl);
-        if (!isCurrent()) return;
-        setConfirmedUrls((urls) => [...urls, rssUrl]);
-        playMobileHaptic("selection", isCurrent);
+        if (await submit(rssUrl, title))
+          playMobileHaptic("selection", isCurrent);
       } catch (error) {
         if (!isCurrent()) return;
         reportMobileActionFailure(error, {
@@ -273,24 +290,29 @@ export function HomeSetupPodcasts({
           message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
           tone: "warning",
         });
-      } finally {
-        inFlight.current = false;
-        if (isCurrent()) setPendingUrl(null);
       }
     },
-    [active, subscribe, t],
+    [submit, t],
   );
 
   const renderItem = useCallback(
-    ({ item }: ListRenderItemInfo<PodcastDiscoveryEntry>) => {
+    ({ item }: ListRenderItemInfo<SetupPodcast>) => {
       const rssUrl = item.rss_url.trim();
+      const request = requests.get(rssUrl);
       const completed =
+        Boolean(request) ||
         subscribed.has(rssUrl) ||
         (!subscriptionStateKnown && item.is_subscribed);
       return (
         <View style={style.row}>
           <PodcastArtworkImage
-            uris={resolvePodcastArtworkImageUrls(item, resolveAssetUrl)}
+            uris={
+              admittedArtworkFeeds.has(podcastKey(item))
+                ? resolvePodcastArtworkImageUrls(item, resolveAssetUrl)
+                : undefined
+            }
+            cacheOnly={!active || !isOnline}
+            showFallbackUntilDisplay
             style={style.artwork}
             fallbackIconSize={20}
           />
@@ -307,23 +329,33 @@ export function HomeSetupPodcasts({
           <PodcastDiscoverySubscribeAction
             title={item.title}
             subscribed={!!completed}
-            pending={pendingUrl === rssUrl}
-            disabled={pendingUrl !== null}
-            onPress={() => void subscribeTo(rssUrl)}
+            pending={request === null}
+            disabled={!options.enabled}
+            onPress={() => void subscribeTo(rssUrl, item.title)}
           />
         </View>
       );
     },
-    [pendingUrl, style, subscribeTo, subscribed, subscriptionStateKnown],
+    [
+      active,
+      admittedArtworkFeeds,
+      isOnline,
+      options.enabled,
+      requests,
+      style,
+      subscribeTo,
+      subscribed,
+      subscriptionStateKnown,
+    ],
   );
-  const unavailable = discovery.hasError || discovery.isPaused;
+  const unavailable = !!query && (search.hasError || search.isPaused);
   const mayFinish =
     canFinish ||
     hasImported ||
-    confirmedUrls.length > 0 ||
+    Array.from(requests.values()).some((receipt) => receipt !== null) ||
     subscriptions.feeds.length > 0;
   const importPending = importer.pending || importer.result !== null;
-  const finishDisabled = pendingUrl !== null || importPending;
+  const finishDisabled = importPending;
 
   return (
     <View style={style.list}>
@@ -362,34 +394,18 @@ export function HomeSetupPodcasts({
         </View>
         <PodcastSubscriptionImportButton
           busy={importer.pending}
-          disabled={!options.enabled || pendingUrl !== null || importPending}
+          disabled={!options.enabled || importPending}
           onPress={importer.start}
         />
       </View>
-      {categoriesFailure && categories.length === 0 ? (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={t(
-            "podcast:discovery.categoriesUnavailableMessage",
-          )}
-          style={style.smallAction}
-          onPress={() => void refetchCategories()}
-        >
-          <Text style={style.actionLabel}>
-            {t("podcast:discovery.categoriesUnavailableTitle")} ·{" "}
-            {t("common:actions.retry")}
-          </Text>
-        </TouchableOpacity>
-      ) : (
-        <PodcastDiscoveryCategories
-          categories={categories}
-          selectedSlug={selectedCategory}
-          onSelect={selectCategory}
-          style={style.categories}
-        />
-      )}
+      <PodcastDiscoveryCategories
+        categories={catalog.categories}
+        selectedSlug={selectedCategory}
+        onSelect={selectCategory}
+        style={style.categories}
+      />
       <FlatList
-        ref={list}
+        key={`${selectedCategory ?? ""}:${query}`}
         style={style.list}
         contentContainerStyle={style.listContent}
         keyboardShouldPersistTaps="handled"
@@ -399,10 +415,12 @@ export function HomeSetupPodcasts({
         keyExtractor={podcastKey}
         initialNumToRender={8}
         windowSize={7}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={artworkViewability}
         testID="mobile-home-setup-podcast-list"
         ListEmptyComponent={
           <View style={style.status}>
-            {!scopeKey || discovery.isLoading ? (
+            {query && (!scopeKey || search.isLoading) ? (
               <ActivityIndicator
                 accessibilityLabel={t("common:status.loading")}
                 color={colors.text.secondary}
@@ -411,7 +429,7 @@ export function HomeSetupPodcasts({
               <>
                 <Text style={style.statusText}>
                   {t(
-                    discovery.errorCode === "discovery_rate_limited"
+                    search.errorCode === "discovery_rate_limited"
                       ? "podcast:discovery.rateLimited"
                       : "podcast:discovery.unavailableMessage",
                   )}
@@ -419,7 +437,7 @@ export function HomeSetupPodcasts({
                 <TouchableOpacity
                   accessibilityRole="button"
                   style={style.smallAction}
-                  onPress={() => void discovery.refetch()}
+                  onPress={() => void search.refetch()}
                 >
                   <Text style={style.actionLabel}>
                     {t("common:actions.retry")}

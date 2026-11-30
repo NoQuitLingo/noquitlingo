@@ -120,6 +120,40 @@ def test_book_search_and_selection_keep_only_matching_chapters(workspace):
     assert [source.unit_count for source in directory.items] == [107, 2]
 
 
+def test_book_search_index_counts_sources_before_pagination_and_selection(workspace):
+    workspace.sources["book:2"].index_initial = "Z"
+    # Two matching entries from book 1 still count as one source.
+    next(
+        entry for entry in workspace.entries if entry.task.unit_id == "unit:1:0"
+    ).text = "needle"
+
+    page = browse_page(workspace, view="books", query="needle", limit=1)
+    assert [book.id for book in page.items] == ["book:1"]
+    assert page.next_cursor is not None
+    assert len(page.initials) == 27
+    assert {letter: count for letter, count in page.initials.items() if count} == {
+        "S": 1,
+        "Z": 1,
+    }
+    tail = browse_page(
+        workspace, view="books", query="needle", limit=1, cursor=page.next_cursor
+    )
+    assert [book.id for book in tail.items] == ["book:2"]
+    assert tail.initials == page.initials
+
+    selected = browse_page(
+        workspace, view="books", query="Context 2:0", source_id="book:1"
+    )
+    assert selected.items == []
+    assert selected.initials["Z"] == 1
+    assert selected.initials["S"] == 0
+
+    empty = browse_page(workspace, view="books", query="not present")
+    assert empty.initials == dict.fromkeys("ABCDEFGHIJKLMNOPQRSTUVWXYZ#", 0)
+    directory = browse_page(workspace, view="sources", query="not present")
+    assert directory.initials == {"S": 1, "Z": 1}
+
+
 def test_book_cursor_rejects_other_views_and_changed_chapter_content(workspace):
     first = browse_page(workspace, view="books", limit=1)
     with pytest.raises(WorkspaceCursorChanged):

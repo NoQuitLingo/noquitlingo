@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
 from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.source_subscription_schemas import (
@@ -89,6 +90,7 @@ async def get_content_source_summary(
 @router.post(
     "/api/content/library-collections/ai/preview",
     response_model=LibraryCollectionAIPreviewResponse,
+    dependencies=[ai_consent_scope("library")],
 )
 async def preview_ai_library_collections(
     payload: LibraryCollectionAIPreviewRequest,
@@ -134,6 +136,7 @@ async def apply_ai_library_collections(
 @router.post(
     "/api/content/library-collections/ai/pending/preview",
     response_model=LibraryCollectionAIPendingPreviewResponse,
+    dependencies=[ai_consent_scope("library")],
 )
 async def preview_pending_ai_library_collections(
     payload: LibraryCollectionAIPendingPreviewRequest,

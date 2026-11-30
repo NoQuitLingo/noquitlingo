@@ -18,6 +18,7 @@ import {
 import type {
   ContentUploadQueueExecutionOptions,
   ContentUploadQueueExecutor,
+  ContentUploadQueueSnapshot,
 } from "@lumoralingo/shared";
 import type { DocumentPickerResult } from "expo-document-picker";
 import type { MobileContentUploadSource } from "../../lib/contentUploads";
@@ -35,8 +36,9 @@ const uploadMocks = vi.hoisted(() => ({
   getDocumentAsync: vi.fn(),
   listSessions: vi.fn(),
   notifyBatchCompleted: vi.fn(),
-  markBooksForRefresh: vi.fn(),
+  markUploadShelvesForRefresh: vi.fn(),
   haptic: vi.fn(),
+  comicsEnabled: true,
 }));
 
 vi.mock("react-native", async () => {
@@ -62,7 +64,11 @@ vi.mock("../../lib/mobileHaptics", () => ({
 }));
 
 vi.mock("../../lib/mobileReadingCatalog", () => ({
-  markMobileBooksForRefresh: uploadMocks.markBooksForRefresh,
+  markMobileUploadShelvesForRefresh: uploadMocks.markUploadShelvesForRefresh,
+}));
+
+vi.mock("../../hooks/useFeatureEnabled", () => ({
+  useFeatureEnabled: () => uploadMocks.comicsEnabled,
 }));
 
 vi.mock("expo-document-picker", () => ({
@@ -90,6 +96,11 @@ const asset = {
   lastModified: 0,
   mimeType: "application/epub+zip",
   size: 128,
+};
+const brokenAsset = {
+  ...asset,
+  uri: "file:///cache/broken.epub",
+  name: "broken.epub",
 };
 const secondAsset = {
   uri: "file:///cache/notes.pdf",
@@ -179,11 +190,11 @@ function setScope(scope: string | null) {
 
 function renderProvider(
   executor: ContentUploadQueueExecutor<MobileContentUploadSource>,
-  onActions?: (actions: UploadActions) => void,
+  harnessProps?: React.ComponentProps<typeof Harness>,
 ) {
   return render(
     <MobileContentUploadProvider executor={executor}>
-      <Harness onActions={onActions} />
+      <Harness {...harnessProps} />
     </MobileContentUploadProvider>,
   );
 }
@@ -213,6 +224,12 @@ function upload(status: ContentUpload["status"]): ContentUpload {
   };
 }
 
+const formatMismatchUpload: ContentUpload = {
+  ...upload("failed"),
+  original_filename: brokenAsset.name,
+  error: { code: "content_upload.format_mismatch", retryable: false },
+};
+
 function ActionsOnlyHarness({ onRender }: { onRender: () => void }) {
   onRender();
   const { addAssets } = useMobileContentUploadActions();
@@ -228,8 +245,10 @@ function ActionsOnlyHarness({ onRender }: { onRender: () => void }) {
 
 function Harness({
   onActions,
+  onSnapshot,
 }: {
   onActions?: (actions: UploadActions) => void;
+  onSnapshot?: (snapshot: ContentUploadQueueSnapshot) => void;
 }) {
   const actions = useMobileContentUploadActions();
   const {
@@ -243,6 +262,7 @@ function Harness({
   } = actions;
   const snapshot = useMobileContentUploadSnapshot();
   React.useEffect(() => onActions?.(actions), [actions, onActions]);
+  React.useEffect(() => onSnapshot?.(snapshot), [onSnapshot, snapshot]);
   return (
     <View>
       <Text testID="upload-counts">
@@ -358,7 +378,8 @@ describe("MobileContentUploadProvider", () => {
     uploadMocks.listSessions.mockResolvedValue({ items: [] });
     uploadMocks.cancelSession.mockReset();
     uploadMocks.notifyBatchCompleted.mockReset();
-    uploadMocks.markBooksForRefresh.mockReset();
+    uploadMocks.markUploadShelvesForRefresh.mockReset();
+    uploadMocks.comicsEnabled = true;
     uploadMocks.haptic.mockReset();
     authService.invalidateRuntime();
     setScope("scope-a");
@@ -465,17 +486,22 @@ describe("MobileContentUploadProvider", () => {
     await act(async () => pending[0]!(upload("ready")));
     await waitFor(() => expect(executor).toHaveBeenCalledTimes(2));
     expect(uploadMocks.notifyBatchCompleted).not.toHaveBeenCalled();
-    expect(uploadMocks.markBooksForRefresh).not.toHaveBeenCalled();
+    expect(uploadMocks.markUploadShelvesForRefresh).not.toHaveBeenCalled();
     expect(uploadMocks.haptic).not.toHaveBeenCalled();
 
-    await act(async () => pending[1]!(upload("ready")));
+    await act(async () =>
+      pending[1]!({ ...upload("ready"), content_kind: "audiobook" }),
+    );
     await waitFor(() =>
       expect(uploadMocks.notifyBatchCompleted).toHaveBeenCalledExactlyOnceWith(
         "scope-a",
       ),
     );
-    expect(uploadMocks.markBooksForRefresh).toHaveBeenCalledExactlyOnceWith(
+    expect(
+      uploadMocks.markUploadShelvesForRefresh,
+    ).toHaveBeenCalledExactlyOnceWith(
       "scope-a",
+      new Set(["reading", "audiobook"]),
     );
     expect(uploadMocks.haptic).toHaveBeenCalledExactlyOnceWith(
       "complete",
@@ -563,6 +589,81 @@ describe("MobileContentUploadProvider", () => {
       "error",
       expect.any(Function),
     );
+  });
+
+  it("warns about a server format mismatch without publishing persistent upload status", async () => {
+    const run = deferred<ContentUpload>();
+    const onSnapshot = vi.fn();
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [brokenAsset],
+    });
+    renderProvider(() => run.promise, { onSnapshot });
+
+    await setupUser().press(
+      screen.getByRole("button", { name: "Choose books" }),
+    );
+    expect(screen.getByText("1:0:0")).toBeTruthy();
+    await act(async () => run.resolve(formatMismatchUpload));
+
+    const notice = getActiveNativeNotice();
+    expect(notice).toMatchObject({
+      title: { id: "sources:uploads.errors.unsupportedFormat" },
+      message: "broken.epub",
+      tone: "warning",
+      placement: "bottom",
+      singleLine: true,
+    });
+    expect(notice?.action).toBeUndefined();
+    expect(onSnapshot).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        items: [],
+        totalCount: 0,
+        finishedCount: 0,
+        failedCount: 0,
+      }),
+    );
+  });
+
+  it("keeps a retryable format failure visible beside a notice-only rejection", async () => {
+    const onSnapshot = vi.fn();
+    const executor = vi
+      .fn<ContentUploadQueueExecutor<MobileContentUploadSource>>()
+      .mockResolvedValueOnce(formatMismatchUpload)
+      .mockResolvedValueOnce({
+        ...upload("failed"),
+        upload_id: "upload-2",
+        asset_id: "asset-2",
+        error: { code: "content_upload.format_mismatch", retryable: true },
+      });
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [brokenAsset, asset],
+    });
+    renderProvider(executor, { onSnapshot });
+
+    await setupUser().press(
+      screen.getByRole("button", { name: "Choose books" }),
+    );
+    await waitFor(() =>
+      expect(onSnapshot).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          items: [
+            expect.objectContaining({
+              name: "book.epub",
+              phase: "failed",
+              retryable: true,
+            }),
+          ],
+          totalCount: 1,
+          finishedCount: 1,
+          failedCount: 1,
+        }),
+      ),
+    );
+    expect(getActiveNativeNotice()?.message).toEqual({
+      id: "sources:uploads.errors.unsupportedFormat",
+    });
   });
 
   it("opens the native multi-file picker and queues supported assets", async () => {
@@ -704,7 +805,7 @@ describe("MobileContentUploadProvider", () => {
     renderProvider(vi.fn(() => new Promise<ContentUpload>(() => undefined)));
 
     expect(
-      screen.queryByRole("header", { name: "Choose a library" }),
+      screen.queryByRole("header", { name: "Choose a category" }),
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
     expect(insets).not.toHaveBeenCalled();
@@ -737,7 +838,7 @@ describe("MobileContentUploadProvider", () => {
       expect(screen.getByTestId("upload-current").props.children).toBe(
         "uploading:comic:0",
       );
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
     },
   );
 
@@ -768,7 +869,7 @@ describe("MobileContentUploadProvider", () => {
           copyToCacheDirectory: false,
         }),
       );
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
     },
   );
 
@@ -792,7 +893,7 @@ describe("MobileContentUploadProvider", () => {
 
     await user.press(screen.getByRole("button", { name: "Choose" }));
     expect(
-      screen.getByRole("header", { name: "Choose a library" }),
+      screen.getByRole("header", { name: "Choose a category" }),
     ).toBeTruthy();
     expect(
       chooseDestination(secondAsset.name, "Books").props.accessibilityState
@@ -815,7 +916,7 @@ describe("MobileContentUploadProvider", () => {
     await user.press(
       screen.getByRole("button", { name: "Add", disabled: false }),
     );
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     expect(executor).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         asset,
@@ -863,7 +964,7 @@ describe("MobileContentUploadProvider", () => {
     await user.press(screen.getByRole("button", { name: "Choose" }));
     await user.press(chooseDestination(asset.name, "Comics"));
     await user.press(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     expect(executor).not.toHaveBeenCalled();
     expect(getActiveNativeNotice()).toBeNull();
 
@@ -872,13 +973,67 @@ describe("MobileContentUploadProvider", () => {
     expect(screen.getByText("1:0:0")).toBeTruthy();
   });
 
+  it("counts only incompatible picks when part of a selection can be uploaded", async () => {
+    uploadMocks.comicsEnabled = false;
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        asset,
+        { ...asset, name: "pages.cbz" },
+        { ...asset, name: "notes.txt" },
+      ],
+    });
+    const executor = vi.fn(() => new Promise<ContentUpload>(() => undefined));
+    renderProvider(executor);
+
+    await setupUser().press(screen.getByRole("button", { name: "Choose" }));
+
+    expect(executor).toHaveBeenCalledExactlyOnceWith(asset, expect.any(Object));
+    expect(screen.queryByText("Choose a category")).toBeNull();
+    expect(getActiveNativeNotice()?.message).toEqual({
+      id: "sources:uploads.destination.unsupportedSkipped",
+      values: { count: 2, formattedCount: "2" },
+    });
+  });
+
+  it("uses book and audiobook guidance when a Comic file is the only pick and Comics is off", async () => {
+    uploadMocks.comicsEnabled = false;
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ ...asset, name: "pages.cbz" }],
+    });
+    const executor = vi.fn(() => new Promise<ContentUpload>(() => undefined));
+    renderProvider(executor);
+
+    await setupUser().press(screen.getByRole("button", { name: "Choose" }));
+
+    expect(executor).not.toHaveBeenCalled();
+    expect(getActiveNativeNotice()?.message).toEqual({
+      id: "sources:uploads.destination.unsupportedWithoutComicsNotice",
+    });
+  });
+
+  it("does not reselect into a restored Comic upload while Comics is off", async () => {
+    uploadMocks.comicsEnabled = false;
+    uploadMocks.listSessions.mockResolvedValue({ items: [receivingSession()] });
+    const executor = vi.fn(() => new Promise<ContentUpload>(() => undefined));
+    renderProvider(executor);
+
+    await screen.findByText("reselect:comic:64");
+    await setupUser().press(screen.getByRole("button", { name: "Reselect" }));
+
+    expect(uploadMocks.getDocumentAsync).not.toHaveBeenCalled();
+    expect(executor).not.toHaveBeenCalled();
+    expect(screen.getByText("reselect:comic:64")).toBeTruthy();
+  });
+
   it("treats a canceled native picker as a no-op", async () => {
     const executor = vi.fn(() => new Promise<ContentUpload>(() => undefined));
     renderProvider(executor);
     await setupUser().press(screen.getByRole("button", { name: "Choose" }));
 
     expect(executor).not.toHaveBeenCalled();
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     expect(getActiveNativeNotice()).toBeNull();
   });
 
@@ -897,7 +1052,7 @@ describe("MobileContentUploadProvider", () => {
     expect(getActiveNativeNotice()?.dedupeKey).toBe(
       "content-upload-unsupported-selection",
     );
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
   });
 
   it.each([zipAsset, asset])(
@@ -944,7 +1099,7 @@ describe("MobileContentUploadProvider", () => {
         }),
         expect.objectContaining({ session }),
       );
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
     },
   );
 
@@ -1035,15 +1190,15 @@ describe("MobileContentUploadProvider", () => {
       canceled: false,
       assets: [asset, zipAsset],
     });
-    renderProvider(executor, observed);
+    renderProvider(executor, { onActions: observed });
     const retired = observed.mock.calls.at(-1)![0];
     await user.press(screen.getByRole("button", { name: "Choose" }));
     await user.press(chooseDestination(asset.name, "Comics"));
 
     act(() => setScope("scope-b"));
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     act(() => setScope("scope-a"));
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
     await act(async () => {
       expect(retired.addAssets([zipAsset], "comic")).toEqual({
         accepted: 0,
@@ -1084,7 +1239,7 @@ describe("MobileContentUploadProvider", () => {
       expect(executor).not.toHaveBeenCalled();
       expect(feedback).not.toHaveBeenCalled();
       expect(getActiveNativeNotice()).toBeNull();
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
       await user.press(screen.getByRole("button", { name: "Add Comic EPUB" }));
       expect(executor).toHaveBeenCalledOnce();
     },
@@ -1155,7 +1310,7 @@ describe("MobileContentUploadProvider", () => {
           oldPicker.resolve({ canceled: true, assets: null });
         else oldPicker.reject(new Error("file:///private/picker-error"));
       });
-      expect(screen.queryByText("Choose a library")).toBeNull();
+      expect(screen.queryByText("Choose a category")).toBeNull();
       expect(feedback).not.toHaveBeenCalled();
       expect(getActiveNativeNotice()).toBeNull();
       expect(executor).not.toHaveBeenCalled();

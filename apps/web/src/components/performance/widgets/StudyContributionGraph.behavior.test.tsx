@@ -328,8 +328,10 @@ describe("StudyContributionGraph", () => {
     );
 
     expect(
-      screen.getByText("Compared with your active days"),
-    ).toBeInTheDocument();
+      screen.queryByText(
+        "Colors show how much you studied each day compared with your other study days.",
+      ),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Less")).toBeInTheDocument();
     expect(screen.getByText("More")).toBeInTheDocument();
     expect(screen.queryByText("1\u2013108 min")).not.toBeInTheDocument();

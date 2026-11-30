@@ -17,6 +17,17 @@ import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment
 import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 import { newLocalEvidenceId } from "../localData/identity";
 
+/** Optional local-only decoded PCM from the same frozen media interval. */
+export type RecentPodcastReplayAudio = Readonly<{
+  pcm16Base64: string;
+  sampleRate: number;
+  channelCount: number;
+}>;
+
+export type RecentPodcastAudioWindow = PodcastAlignmentWindow & {
+  replayAudio?: RecentPodcastReplayAudio;
+};
+
 export type RecentPodcastSegment = Readonly<{
   captureId: string;
   episodeId: number;
@@ -24,6 +35,7 @@ export type RecentPodcastSegment = Readonly<{
   endSeconds: number;
   transcript: string;
   audio: PodcastPreparedAudio;
+  replayAudio?: RecentPodcastReplayAudio;
 }>;
 
 export type PodcastRecentTranscriptionState = {
@@ -43,7 +55,11 @@ export type PodcastRecentTranscriptionState = {
 type Options = {
   episodeId: number | null;
   identity: string | null;
-  snapshot: (seconds: 15 | 30) => Promise<PodcastAlignmentWindow | null>;
+  snapshot: (seconds: 15 | 30) => Promise<RecentPodcastAudioWindow | null>;
+  /** A fresh permission-only check for each attempt, including frozen-window retries. */
+  confirmUpload?: () => Promise<boolean>;
+  /** Also fence the actual send, which may have to wait for auth. */
+  canUpload?: () => boolean;
   prepareAudio?: boolean;
   pause?: () => void | Promise<void>;
   /** Keep playback and the panel idle until a full click-time window is available. */
@@ -53,12 +69,14 @@ type CaptureTrigger = {
   /** Checked until capture is allowed to pause the player. */
   canStart?: () => boolean;
   onAccepted?: () => void;
+  /** First permitted, usable snapshot only; before a waitForCapture panel opens. */
+  onCaptured?: () => void;
   onNotReady?: () => void;
 };
 
 type FrozenCapture = {
   captureId: string;
-  window: PodcastAlignmentWindow;
+  window: RecentPodcastAudioWindow;
   runtimeCurrent: () => boolean;
 };
 
@@ -126,8 +144,13 @@ export function usePodcastRecentTranscription(options: Options) {
 
   const transcribe = useCallback(
     async (trigger?: CaptureTrigger) => {
-      if (active.current || trigger?.canStart?.() === false) return;
       const captured = latest.current;
+      if (
+        active.current ||
+        trigger?.canStart?.() === false ||
+        captured.canUpload?.() === false
+      )
+        return;
       if (
         !capability.available &&
         !(captured.waitForCapture && captured.identity)
@@ -146,6 +169,7 @@ export function usePodcastRecentTranscription(options: Options) {
         runtimeCurrent() &&
         latest.current.episodeId === captured.episodeId &&
         latest.current.identity === captured.identity &&
+        captured.canUpload?.() !== false &&
         (started || trigger?.canStart?.() !== false);
       const start = async () => {
         started = true;
@@ -164,42 +188,47 @@ export function usePodcastRecentTranscription(options: Options) {
           return;
         }
         if (!capture) {
-          const [window] = await Promise.all([
+          // Keep the capture anchored to the tap while verifying permission;
+          // don't pause playback or transmit audio while permission is unknown.
+          const [window, permitted] = await Promise.all([
             captured.snapshot(15),
-            captured.waitForCapture ? undefined : start(),
+            captured.confirmUpload?.(),
+            captured.waitForCapture || captured.confirmUpload
+              ? undefined
+              : start(),
           ]);
-          if (!current()) return;
+          if (permitted === false || !current()) return;
           if (!window || !window.isCurrent()) {
             if (trigger?.onNotReady) trigger.onNotReady();
             else setState({ status: "notReady" });
             return;
           }
-          if (captured.waitForCapture) {
-            if (!capability.available) {
-              setState({ status: "unavailable" });
-              return;
-            }
+          if (
+            !capability.available ||
+            (captured.prepareAudio &&
+              (!window.captureStage ||
+                !window.playbackRate ||
+                (window.captureStage === "post_speed" &&
+                  Math.abs(window.playbackRate - 1) > 0.001 &&
+                  !capability.tempo)))
+          ) {
+            setState({ status: "unavailable" });
+            return;
+          }
+          trigger?.onCaptured?.();
+          if (!started) {
             await start();
             if (!current() || !window.isCurrent()) return;
           }
           capture = { captureId: newLocalEvidenceId(), window, runtimeCurrent };
           frozen.current = capture;
         } else {
+          if ((await captured.confirmUpload?.()) === false || !current())
+            return;
           started = true;
           setState({ status: "loading" });
         }
         const { window, captureId } = capture;
-        if (
-          captured.prepareAudio &&
-          (!window.captureStage ||
-            !window.playbackRate ||
-            (window.captureStage === "post_speed" &&
-              Math.abs(window.playbackRate - 1) > 0.001 &&
-              !capability.tempo))
-        ) {
-          setState({ status: "unavailable" });
-          return;
-        }
         const result = await runWithRequestDeadline(
           (signal) =>
             podcastApi.transcribeRecent(
@@ -216,7 +245,7 @@ export function usePodcastRecentTranscription(options: Options) {
                     }
                   : {}),
               },
-              { signal },
+              { signal, isCurrent: current },
             ),
           75_000,
           controller.signal,
@@ -239,6 +268,9 @@ export function usePodcastRecentTranscription(options: Options) {
                 endSeconds: window.mediaEndSeconds,
                 transcript: result.text.trim(),
                 audio: result.prepared_audio,
+                ...(window.replayAudio
+                  ? { replayAudio: window.replayAudio }
+                  : {}),
               })
             : undefined;
         setState({

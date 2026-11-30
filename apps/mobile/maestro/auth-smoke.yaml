@@ -8,7 +8,7 @@ appId: com.lumoralingo.practice
 - openLink: "lumoralingo://auth/add-account"
 - runFlow: flows/accept-ios-open-link.yaml
 - assertVisible:
-    text: "Welcome"
+    id: "login-add-account-heading"
 - assertVisible:
     id: "login-submit-button"
 - assertVisible:

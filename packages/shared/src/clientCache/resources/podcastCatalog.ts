@@ -36,6 +36,12 @@ export function projectPodcastSubscriptions(
       const url = cacheSafeResourceUrl(row[key]);
       if (url) feed[key] = url;
     }
+    if (row.episode_import_status != null) {
+      const status = row.episode_import_status;
+      if (status !== "ready" && status !== "pending" && status !== "failed")
+        throw new CacheReadError("invalid-response");
+      feed.episode_import_status = status;
+    }
     if (row.episode_count != null) {
       if (
         !Number.isSafeInteger(row.episode_count) ||

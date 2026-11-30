@@ -725,15 +725,9 @@ it("keeps trend axes/details and heatmap month labels/legend outside the animate
       </StatsChartReveal>
     </>,
   );
-  for (const text of [
-    "Reading",
-    "May 20, 2026",
-    "Compared with your active days",
-    "Less",
-    "More",
-  ])
+  for (const text of ["Reading", "May 20, 2026", "Less", "More"])
     expect(screen.getByText(text)).toBeVisible();
-  for (const label of screen.getAllByText("0s")) expect(label).toBeVisible();
+  for (const label of screen.getAllByText("0m")) expect(label).toBeVisible();
   const months = within(screen.getByTestId("activity")).getAllByText(
     /^[A-Z][a-z]{2}$/,
   );

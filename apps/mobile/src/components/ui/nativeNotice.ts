@@ -6,14 +6,19 @@ export type NativeNoticeText = string | MessageDescriptor;
 export interface NativeNoticeOptions {
   message: NativeNoticeText;
   title?: NativeNoticeText;
-  showIcon?: boolean;
+  /** Use only for concise notices that should not wrap. */
+  singleLine?: boolean;
   showCloseButton?: boolean;
   tone?: NativeNoticeTone;
   durationMs?: number;
   dedupeKey?: string;
   placement?: "top" | "bottom";
+  /** Give this notice more horizontal room without shrinking its text. */
+  layout?: "wide";
   /** Actionable feedback defaults to indefinite; a positive durationMs opts into a timeout. */
   action?: { label: NativeNoticeText; onPress: () => void };
+  /** Optional for local hints that should count only once their card is laid out. */
+  onPresented?: () => void;
 }
 
 export interface NativeNoticeRequest extends NativeNoticeOptions {
@@ -31,22 +36,23 @@ const emitChange = () => {
 };
 
 export function showNativeNotice(options: NativeNoticeOptions) {
-  if (
-    options.dedupeKey &&
-    queue.some((notice) => notice.dedupeKey === options.dedupeKey)
-  ) {
-    return;
+  if (options.dedupeKey) {
+    const existing = queue.find(
+      (notice) => notice.dedupeKey === options.dedupeKey,
+    );
+    if (existing) return existing.id;
   }
 
   const shouldNotify = queue.length === 0;
+  const id = nextNoticeId++;
   queue.push({
     ...options,
-    id: nextNoticeId,
+    id,
     tone: options.tone ?? "info",
     durationMs: options.durationMs ?? (options.action ? 0 : 4500),
   });
-  nextNoticeId += 1;
   if (shouldNotify) emitChange();
+  return id;
 }
 
 /** Explicit refresh only; never call from a background-error effect. */

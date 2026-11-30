@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Touchez l’expression surlignée pour voir ce qu’elle veut dire ici.",
+      "libraryHint": "Touchez la baguette pour essayer de classer ces livres d’exemple.",
+      "libraryFilterHint": "Touchez une collection pour voir ses livres.",
+      "clipHint": "Touchez Extrait pour lire les 15 dernières secondes.",
+      "shakeHint": "Si le raccourci est activé, secouez votre téléphone pendant l’écoute pour ouvrir un extrait.",
+      "shakeDone": "Secouer le téléphone ouvre la même transcription."
+    },
+    "title": "Autorisations IA",
+    "welcome": "Choisissez les fonctions d’IA à activer",
+    "step": "Étape {{current}} sur {{total}}",
+    "intro": "Touchez le nom d’une fonction pour voir un exemple.",
+    "footer": "Vous pouvez activer ou désactiver ces fonctionnalités à tout moment dans les paramètres.",
+    "skip": "Passer pour l’instant",
+    "backToFeatures": "Revenir aux fonctionnalités",
+    "sharing": "Données partagées :",
+    "sharingFor": "{{title}}. Données partagées",
+    "open": "{{title}}. Ouvrir l’exemple",
+    "disclosureFirst": "Indique ce qui est partagé avant que vous puissiez activer cette fonctionnalité",
+    "loadFailed": "Impossible de charger vos autorisations IA.",
+    "unavailable": "Aucune fonctionnalité d’IA facultative n’est disponible sur ce serveur.",
+    "saveFailed": "Votre choix n’a pas pu être enregistré. Réessayez.",
+    "disclosureChanged": "Les informations sur le partage ont changé. Consultez-les avant l’activation.",
+    "permissionRequired": "Pour utiliser cette fonctionnalité, activez-la dans Paramètres → Autorisations IA.",
+    "phrase": {
+      "title": "Expliquer une expression",
+      "enableNotice": "Activez les explications IA dans les paramètres.",
+      "summary": "Comprenez une expression que vous ne connaissez pas.",
+      "disclosure": "Nous envoyons le texte sélectionné, son contexte et votre conversation à {{recipients}} pour expliquer les expressions et répondre à vos questions. Une question sur un extrait partage aussi sa transcription, sa plage temporelle et le titre de l’épisode. Nous envoyons aussi du texte pour simplifier des phrases et détecter automatiquement des expressions."
+    },
+    "library": {
+      "title": "Organiser votre bibliothèque",
+      "summary": "Recevez des suggestions pour regrouper vos livres.",
+      "disclosure": "Nous envoyons vos consignes, les informations sur vos livres (titres, auteurs, résumés, etc.) et vos collections à {{recipients}} pour proposer des groupes. Nous n’envoyons pas les fichiers des livres."
+    },
+    "clip": {
+      "title": "Clips de podcast",
+      "summary": "Lisez les 15 dernières secondes écoutées.",
+      "disclosure": "Pour créer une transcription, nous envoyons à {{recipients}} un court extrait audio du podcast que vous venez d’écouter. Nous n’utilisons pas votre microphone."
+    },
+    "dictation": {
+      "title": "Dictée",
+      "summary": "Posez une question au dictionnaire à voix haute plutôt que de l’écrire.",
+      "disclosure": "La dictée utilise ton microphone. Selon ton appareil, {{recipients}} peut traiter ton audio pour le convertir en texte."
+    },
+    "live_cc": {
+      "title": "Sous-titres en direct",
+      "summary": "Lis les sous-titres pendant l’écoute d’un podcast.",
+      "disclosure": "Lorsque les sous-titres en direct sont activés, nous envoyons l’audio du podcast en cours de lecture à {{recipients}} pour créer les sous-titres. Nous n’utilisons pas ton microphone."
+    }
+  },
   "about": {
     "copyVersion": "Copier la version",
     "copied": "Copié",
@@ -15,6 +67,12 @@
     "privacyPolicy": "Politique de confidentialité"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Impossible de charger le formulaire de commentaires.",
+      "reload": "Recharger le formulaire de commentaires",
+      "sendFailed": "Impossible d’envoyer votre avis",
+      "limits": "Max. : {{characters}} caractères · {{screenshots}} captures · {{megabytes}} Mo chacune"
+    },
     "title": "Envoyer un commentaire",
     "message": "Votre commentaire",
     "placeholder": "Que s’est-il passé ou que pourrions-nous améliorer ?",
@@ -27,7 +85,8 @@
     "unavailable": "Les commentaires ne sont pas disponibles sur ce serveur pour le moment.",
     "imageError": "Choisissez jusqu’à 3 images PNG, JPEG, WebP ou HEIC/HEIF de 5 Mo maximum chacune.",
     "privacy": "Votre identifiant de compte, les informations sur l’application et le système, votre message et les captures sélectionnées sont envoyés à LumoraLingo et conservés de façon privée pendant 30 jours. Retirez les informations sensibles des captures avant l’envoi.",
-    "permission": "L’accès aux photos est indisponible. Vérifiez les autorisations dans les réglages du système puis réessayez.",
+    "permission": "Activez l’accès photo dans Réglages",
+    "attachFailedNotice": "Impossible d’ajouter les captures d’écran",
     "limits": "Jusqu’à 5 000 caractères et 3 captures facultatives de 5 Mo chacune."
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "Langue de dictée",
     "unavailable": "{{language}} (indisponible)",
     "followExplanation": "Suivre la langue des explications",
-    "loadFailed": "Impossible de charger les langues de dictée. Rouvrez cet écran de réglages pour réessayer."
+    "loadFailed": "Rouvrez les réglages de dictée"
   },
   "lookupPronunciation": {
     "sourceTitle": "Prononciation des recherches",
@@ -214,6 +273,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Impossible de charger les carnets de mots.",
+      "refreshFailed": "Impossible d’actualiser les carnets de mots."
+    },
     "title": "Carnets de mots partagés",
     "count_one": "{{formattedCount}} carnet de mots",
     "count_many": "{{formattedCount}} carnets de mots",
@@ -226,6 +289,10 @@
     "empty": "Aucun carnet de mots pour le moment. Importez un fichier pour en créer un.",
     "importedFileName": "Carnet de mots importé.txt",
     "importSummary": "Importation de « {{name}} » terminée : {{importedCount}} ajoutées ; {{duplicateCount}} doublons ignorés ; {{skippedCount}} lignes non valides ignorées.",
+    "importedNotice_one": "{{formattedCount}} entrée importée",
+    "importedNotice_many": "{{formattedCount}} entrées importées",
+    "importedNotice_other": "{{formattedCount}} entrées importées",
+    "importWithSkippedNotice": "Ajoutés : {{importedCount}}, ignorés : {{skippedCount}}",
     "deleteTitle": "Supprimer « {{name}} » ?",
     "deleteNamed": "Supprimer {{name}}",
     "label": "Carnet de mots {{name}}",
@@ -239,7 +306,8 @@
     "updateErrorTitle": "Carnet de mots non mis à jour",
     "updateErrorMessage": "Impossible d’enregistrer cette modification. Le réglage précédent a été rétabli.",
     "deleteErrorTitle": "Carnet de mots non supprimé",
-    "deleteErrorMessage": "Impossible de supprimer ce carnet de mots. Il est toujours disponible."
+    "deleteErrorMessage": "Impossible de supprimer ce carnet de mots. Il est toujours disponible.",
+    "deleteErrorNotice": "Suppression impossible. Réessayez plus tard."
   },
   "dictionaries": {
     "title": "Dictionnaires",
@@ -266,6 +334,7 @@
     "customToggle": "Utiliser un serveur personnalisé",
     "address": "Adresse du serveur",
     "addressPlaceholder": "https://votre-domaine.fr",
+    "addressExample": "Exemple : https://votre-domaine.fr. N’ajoutez pas /api à la fin.",
     "addressHelp": "Saisissez l’origine du serveur, par exemple https://votre-domaine.fr. N’ajoutez pas /api à la fin.",
     "customEnabled": "Serveur personnalisé activé",
     "default": "Serveur par défaut"
@@ -275,6 +344,15 @@
     "speed": "Vitesse par défaut des podcasts",
     "speedSummary": "Lecture à {{speed}}×",
     "shakeToClip": "Secouer pour ouvrir Clip",
+    "shakeCalibration": {
+      "title": "Intensité du geste",
+      "hint": "Secouez votre téléphone pour tester le geste Clip dans les podcasts.",
+      "unavailable": "La détection des secousses est indisponible. Utilisez le bouton Clip.",
+      "detected": "Secousse détectée.",
+      "gentle": "Douce",
+      "default": "Par défaut",
+      "firm": "Forte"
+    },
     "proxyAudio": "Utiliser le serveur pour l’audio des podcasts",
     "cache": {
       "title": "Cache de lecture",
@@ -581,7 +659,7 @@
     "uiTitle": "Langue de l’application",
     "uiDescription": "Choisissez la langue utilisée dans les menus, les commandes et les messages.",
     "explanationTitle": "Langue des explications",
-    "explanationDescription": "Langue des explications détaillées.",
+    "explanationDescription": "S’applique aux explications détaillées de l’IA. La langue de l’app ne change pas.",
     "options": {
       "system": "Suivre la langue du système",
       "enUS": "English (United States)",

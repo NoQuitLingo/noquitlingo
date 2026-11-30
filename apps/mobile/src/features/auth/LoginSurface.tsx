@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusBar } from "expo-status-bar";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -8,6 +8,7 @@ import {
 import {
   ActivityIndicator,
   AccessibilityInfo,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -54,7 +55,6 @@ export type LoginSurfaceState = {
   loading: boolean;
   mode: LoginSurfaceMode;
   password: string;
-  reviewOptionsForError: boolean;
   savedAccounts: LoginSurfaceAccount[];
   savedAccountError: string | null;
   switchingAccountId: string | null;
@@ -65,6 +65,8 @@ export type LoginSurfaceActions = {
   changeEmail: (value: string) => void;
   changePassword: (value: string) => void;
   closeAdvanced: () => void;
+  afterAdvancedDismiss?: () => void;
+  enterInvitation?: () => void;
   openAccountManager: () => void;
   openAdvanced: () => void;
   openRegistration: () => void;
@@ -76,6 +78,11 @@ export type LoginSurfaceActions = {
 export type LoginSurfaceProps = {
   actions: LoginSurfaceActions;
   state: LoginSurfaceState;
+  providerButtons?: ReactNode;
+  providerOnly?: boolean;
+  providerPending?: boolean;
+  showCreateAccount?: boolean;
+  signupNotice?: ReactNode;
 };
 
 type ServerOptionProps = {
@@ -200,6 +207,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
       animationType="fade"
       hardwareAccelerated
       navigationBarTranslucent
+      onDismiss={actions.afterAdvancedDismiss}
       onRequestClose={actions.closeAdvanced}
       presentationStyle="overFullScreen"
       statusBarTranslucent
@@ -385,9 +393,6 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                   <Text style={themedStyles.sectionTitle}>
                     {t("auth:login.options.serverTitle")}
                   </Text>
-                  <Text style={themedStyles.sectionDescription}>
-                    {t("auth:login.options.serverDescription")}
-                  </Text>
                 </View>
                 <View style={themedStyles.optionGroup}>
                   <ServerOption
@@ -507,9 +512,17 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
   );
 }
 
-export function LoginSurface({ actions, state }: LoginSurfaceProps) {
+export function LoginSurface({
+  actions,
+  state,
+  providerButtons,
+  providerOnly,
+  providerPending,
+  showCreateAccount = true,
+  signupNotice,
+}: LoginSurfaceProps) {
   const { t } = useI18n();
-  const { surfaces, colors } = useMobileTheme();
+  const { surfaces, colors, colorScheme } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const safeAreaInsets = useSafeAreaInsets();
   const emailInputRef = useRef<TextInput>(null);
@@ -540,14 +553,14 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
         paddingRight: safeAreaInsets.right + 24,
         paddingTop: 16,
       }
-    : Platform.OS === "android"
-      ? {
-          paddingBottom: Math.max(32, safeAreaInsets.bottom + 16),
-          paddingLeft: Math.max(24, safeAreaInsets.left + 24),
-          paddingRight: Math.max(24, safeAreaInsets.right + 24),
-          paddingTop: Math.max(32, safeAreaInsets.top + 16),
-        }
-      : null;
+    : {
+        // Keep the safe areas inside the flex layout. On iOS, a top scroll
+        // inset offsets the content after centering and pushes the form down.
+        paddingBottom: Math.max(32, safeAreaInsets.bottom + 16),
+        paddingLeft: safeAreaInsets.left + 24,
+        paddingRight: safeAreaInsets.right + 24,
+        paddingTop: Math.max(32, safeAreaInsets.top + 16),
+      };
 
   const handleSubmit = () => {
     if (state.loading) return;
@@ -562,6 +575,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
       return;
     }
 
+    Keyboard.dismiss();
     actions.submit();
   };
 
@@ -575,7 +589,9 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
 
   return (
     <View style={[surfaces.page, themedStyles.page]}>
-      <StatusBar style={state.advancedOpen ? "light" : "dark"} />
+      <StatusBar
+        style={state.advancedOpen || colorScheme === "dark" ? "light" : "dark"}
+      />
       {hasBackNavigation ? (
         <View
           pointerEvents="box-none"
@@ -613,228 +629,211 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             themedStyles.scrollContent,
             safeAreaContentStyle,
           ]}
-          contentInset={
-            Platform.OS === "ios" && !hasBackNavigation
-              ? {
-                  bottom: safeAreaInsets.bottom,
-                  left: safeAreaInsets.left,
-                  right: safeAreaInsets.right,
-                  top: safeAreaInsets.top,
-                }
-              : undefined
-          }
           contentInsetAdjustmentBehavior="never"
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          scrollIndicatorInsets={
-            Platform.OS === "ios" && !hasBackNavigation
-              ? {
-                  bottom: safeAreaInsets.bottom,
-                  left: safeAreaInsets.left,
-                  right: safeAreaInsets.right,
-                  top: safeAreaInsets.top,
-                }
-              : undefined
-          }
           style={themedStyles.scrollView}
         >
           <View style={themedStyles.contentWrap}>
             <View style={themedStyles.header}>
-              <Text style={themedStyles.titleText}>
+              <Text
+                accessibilityRole="header"
+                style={themedStyles.titleText}
+                testID={`login-${state.mode}-heading`}
+              >
                 {t(
                   isReauthenticationMode
                     ? "auth:session.signInAgain"
                     : isAddAccountMode
                       ? "auth:login.title.addAccount"
-                      : "auth:login.title.returning",
+                      : "auth:login.title.signIn",
                 )}
               </Text>
-              <Text style={themedStyles.subtitleText}>
-                {t(
-                  isReauthenticationMode
-                    ? "auth:session.localAccessKept"
-                    : isAddAccountMode
-                      ? "auth:login.subtitle.addAccount"
-                      : "auth:login.subtitle.returning",
-                )}
-              </Text>
+              {isReauthenticationMode ? (
+                <Text style={themedStyles.subtitleText}>
+                  {t("auth:session.localAccessKept")}
+                </Text>
+              ) : null}
             </View>
 
-            <View style={themedStyles.formStack}>
-              <View style={themedStyles.formFields}>
-                <View style={themedStyles.fieldGroup}>
-                  <Text style={themedStyles.fieldLabel}>
-                    {t("auth:login.email.label")}
-                  </Text>
-                  <View
-                    style={[
-                      themedStyles.inputShell,
-                      emailFocused ? themedStyles.inputShellFocused : null,
-                      emailMissing ? themedStyles.inputShellError : null,
-                    ]}
-                  >
-                    <TextInput
-                      accessibilityLabel={t(
-                        "auth:login.email.accessibilityLabel",
-                      )}
-                      autoCapitalize="none"
-                      autoComplete="email"
-                      autoCorrect={false}
-                      keyboardType="email-address"
-                      editable={!isReauthenticationMode}
-                      onBlur={() => setEmailFocused(false)}
-                      onChangeText={actions.changeEmail}
-                      onFocus={() => setEmailFocused(true)}
-                      onSubmitEditing={() => passwordInputRef.current?.focus()}
-                      placeholder={t("auth:login.email.placeholder")}
-                      placeholderTextColor={colors.text.disabled}
-                      ref={emailInputRef}
-                      returnKeyType="next"
-                      style={themedStyles.textInput}
-                      testID="login-email-input"
-                      value={state.email}
-                    />
-                  </View>
-                  {emailMissing ? (
-                    <Text
-                      accessibilityLiveRegion="polite"
-                      style={themedStyles.fieldErrorText}
-                    >
-                      {t("auth:login.email.required")}
+            {providerButtons}
+            {!providerOnly && (
+              <View style={themedStyles.formStack}>
+                <View style={themedStyles.formFields}>
+                  <View style={themedStyles.fieldGroup}>
+                    <Text style={themedStyles.fieldLabel}>
+                      {t("auth:login.email.label")}
                     </Text>
-                  ) : null}
-                </View>
-
-                <View style={themedStyles.fieldGroup}>
-                  <Text style={themedStyles.fieldLabel}>
-                    {t("auth:login.password.label")}
-                  </Text>
-                  <View
-                    style={[
-                      themedStyles.inputShell,
-                      passwordFocused ? themedStyles.inputShellFocused : null,
-                      passwordMissing ? themedStyles.inputShellError : null,
-                    ]}
-                  >
-                    <TextInput
-                      accessibilityLabel={t("auth:login.password.label")}
-                      autoComplete="current-password"
-                      onBlur={() => setPasswordFocused(false)}
-                      onChangeText={actions.changePassword}
-                      onFocus={() => setPasswordFocused(true)}
-                      onSubmitEditing={handleSubmit}
-                      placeholder={t("auth:login.password.placeholder")}
-                      placeholderTextColor={colors.text.disabled}
-                      ref={passwordInputRef}
-                      returnKeyType="go"
-                      secureTextEntry={!passwordVisible}
-                      style={themedStyles.textInput}
-                      testID="login-password-input"
-                      value={state.password}
-                    />
-                    <Pressable
-                      accessibilityLabel={t(
-                        passwordVisible
-                          ? "auth:login.password.hide"
-                          : "auth:login.password.show",
-                      )}
-                      accessibilityRole="button"
-                      android_ripple={{ color: colors.border.default }}
-                      hitSlop={6}
-                      onPress={() => setPasswordVisible((visible) => !visible)}
-                      style={themedStyles.passwordVisibilityButton}
+                    <View
+                      style={[
+                        themedStyles.inputShell,
+                        emailFocused ? themedStyles.inputShellFocused : null,
+                        emailMissing ? themedStyles.inputShellError : null,
+                      ]}
                     >
-                      {passwordVisible ? (
-                        <EyeOff color={colors.text.muted} size={19} />
-                      ) : (
-                        <Eye color={colors.text.muted} size={19} />
-                      )}
-                    </Pressable>
+                      <TextInput
+                        accessibilityLabel={t(
+                          "auth:login.email.accessibilityLabel",
+                        )}
+                        autoCapitalize="none"
+                        autoComplete="email"
+                        autoCorrect={false}
+                        keyboardType="email-address"
+                        editable={!isReauthenticationMode}
+                        onBlur={() => setEmailFocused(false)}
+                        onChangeText={actions.changeEmail}
+                        onFocus={() => setEmailFocused(true)}
+                        onSubmitEditing={() =>
+                          passwordInputRef.current?.focus()
+                        }
+                        placeholder={t("auth:login.email.placeholder")}
+                        placeholderTextColor={colors.text.disabled}
+                        ref={emailInputRef}
+                        returnKeyType="next"
+                        style={themedStyles.textInput}
+                        testID="login-email-input"
+                        value={state.email}
+                      />
+                    </View>
+                    {emailMissing ? (
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={themedStyles.fieldErrorText}
+                      >
+                        {t("auth:login.email.required")}
+                      </Text>
+                    ) : null}
                   </View>
-                  {passwordMissing ? (
-                    <Text
-                      accessibilityLiveRegion="polite"
-                      style={themedStyles.fieldErrorText}
-                    >
-                      {t("auth:login.password.required")}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
 
-              {state.error ? (
-                <View
-                  accessibilityLiveRegion="polite"
-                  style={themedStyles.errorBox}
-                >
-                  <View style={themedStyles.errorDot} />
-                  <View style={themedStyles.errorCopy}>
-                    <Text style={themedStyles.errorText}>{state.error}</Text>
-                    {state.reviewOptionsForError && !isReauthenticationMode ? (
+                  <View style={themedStyles.fieldGroup}>
+                    <Text style={themedStyles.fieldLabel}>
+                      {t("auth:login.password.label")}
+                    </Text>
+                    <View
+                      style={[
+                        themedStyles.inputShell,
+                        passwordFocused ? themedStyles.inputShellFocused : null,
+                        passwordMissing ? themedStyles.inputShellError : null,
+                      ]}
+                    >
+                      <TextInput
+                        accessibilityLabel={t("auth:login.password.label")}
+                        autoComplete="current-password"
+                        onBlur={() => setPasswordFocused(false)}
+                        onChangeText={actions.changePassword}
+                        onFocus={() => setPasswordFocused(true)}
+                        onSubmitEditing={handleSubmit}
+                        placeholder={t("auth:login.password.placeholder")}
+                        placeholderTextColor={colors.text.disabled}
+                        ref={passwordInputRef}
+                        returnKeyType="go"
+                        secureTextEntry={!passwordVisible}
+                        style={themedStyles.textInput}
+                        testID="login-password-input"
+                        value={state.password}
+                      />
                       <Pressable
+                        accessibilityLabel={t(
+                          passwordVisible
+                            ? "auth:login.password.hide"
+                            : "auth:login.password.show",
+                        )}
                         accessibilityRole="button"
                         android_ripple={{ color: colors.border.default }}
-                        onPress={actions.openAdvanced}
-                        style={themedStyles.errorAction}
+                        hitSlop={6}
+                        onPress={() =>
+                          setPasswordVisible((visible) => !visible)
+                        }
+                        style={themedStyles.passwordVisibilityButton}
                       >
-                        <Text style={themedStyles.errorActionText}>
-                          {t("auth:login.actions.reviewOptions")}
-                        </Text>
+                        {passwordVisible ? (
+                          <EyeOff color={colors.text.muted} size={19} />
+                        ) : (
+                          <Eye color={colors.text.muted} size={19} />
+                        )}
                       </Pressable>
+                    </View>
+                    {passwordMissing ? (
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={themedStyles.fieldErrorText}
+                      >
+                        {t("auth:login.password.required")}
+                      </Text>
                     ) : null}
                   </View>
                 </View>
-              ) : null}
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{
-                  busy: state.loading,
-                  disabled: state.loading,
-                }}
-                android_ripple={{
-                  color: rgbaToken(colors.overlay.whiteRgb, 0.14),
-                }}
-                disabled={state.loading}
-                onPress={handleSubmit}
-                style={themedStyles.submitButton}
-                testID="login-submit-button"
-              >
-                {state.loading ? (
-                  <>
-                    <ActivityIndicator color={colors.text.inverse} />
-                    <Text style={themedStyles.submitButtonText}>
-                      {t("auth:login.actions.signingIn")}
-                    </Text>
-                  </>
-                ) : (
-                  <Text style={themedStyles.submitButtonText}>
-                    {t("auth:login.actions.signIn")}
+                {state.error ? (
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    accessibilityRole="alert"
+                    style={themedStyles.fieldErrorText}
+                  >
+                    {state.error}
                   </Text>
-                )}
-              </Pressable>
-            </View>
+                ) : null}
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    busy: state.loading,
+                    disabled: state.loading,
+                  }}
+                  android_ripple={{
+                    color: rgbaToken(colors.overlay.whiteRgb, 0.14),
+                  }}
+                  disabled={state.loading}
+                  onPress={handleSubmit}
+                  style={themedStyles.submitButton}
+                  testID="login-submit-button"
+                >
+                  {state.loading && !providerPending ? (
+                    <>
+                      <ActivityIndicator color={colors.text.inverse} />
+                      <Text style={themedStyles.submitButtonText}>
+                        {t("auth:login.actions.signingIn")}
+                      </Text>
+                    </>
+                  ) : (
+                    <Text style={themedStyles.submitButtonText}>
+                      {t("auth:login.actions.signIn")}
+                    </Text>
+                  )}
+                </Pressable>
+                {signupNotice}
+              </View>
+            )}
 
             {!isReauthenticationMode ? (
               <View style={themedStyles.secondaryActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  android_ripple={{ color: colors.border.default }}
-                  onPress={actions.openRegistration}
-                  style={themedStyles.registerLink}
-                >
-                  <Text style={themedStyles.registerText}>
-                    {t(
-                      isAddAccountMode
-                        ? "auth:login.newAccount.addAccount"
-                        : "auth:login.newAccount.normal",
-                    )}{" "}
-                    <Text style={themedStyles.registerAction}>
-                      {t("auth:login.actions.createAccount")}
+                {showCreateAccount || actions.enterInvitation ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    android_ripple={{ color: colors.border.default }}
+                    disabled={
+                      state.loading || Boolean(state.switchingAccountId)
+                    }
+                    onPress={
+                      actions.enterInvitation ?? actions.openRegistration
+                    }
+                    style={themedStyles.registerLink}
+                  >
+                    <Text style={themedStyles.registerText}>
+                      {isAddAccountMode && !actions.enterInvitation ? (
+                        <>{t("auth:login.newAccount.addAccount")} </>
+                      ) : null}
+                      <Text style={themedStyles.registerAction}>
+                        {t(
+                          actions.enterInvitation
+                            ? "auth:register.invitationLabel"
+                            : "auth:login.actions.createAccount",
+                        )}
+                      </Text>
                     </Text>
-                  </Text>
-                </Pressable>
+                  </Pressable>
+                ) : null}
 
                 <Pressable
                   accessibilityHint={t("auth:login.options.description")}
@@ -888,9 +887,6 @@ const styles = createThemedStyles(({ colors }) => ({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingBottom: 32,
-    paddingHorizontal: 24,
-    paddingTop: 32,
   },
   contentWrap: {
     alignSelf: "center",
@@ -1027,21 +1023,6 @@ const styles = createThemedStyles(({ colors }) => ({
     fontFamily: "Inter-Bold",
     fontSize: 12,
     lineHeight: 18,
-  },
-  errorAction: {
-    alignSelf: "flex-start",
-    justifyContent: "center",
-    marginBottom: -10,
-    marginLeft: -8,
-    marginTop: 2,
-    minHeight: 48,
-    paddingHorizontal: 8,
-  },
-  errorActionText: {
-    color: colors.text.primary,
-    fontFamily: "Inter-Bold",
-    fontSize: 12,
-    textDecorationLine: "underline",
   },
   submitButton: {
     alignItems: "center",

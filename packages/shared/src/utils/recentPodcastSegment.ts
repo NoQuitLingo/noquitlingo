@@ -1,7 +1,10 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { PodcastRecentClipRequest } from "@lumoralingo/api";
-import type { RecentPodcastSegment } from "../hooks/usePodcastRecentTranscription";
+import type {
+  RecentPodcastReplayAudio,
+  RecentPodcastSegment,
+} from "../hooks/usePodcastRecentTranscription";
 import type { OpenLookupInput } from "../contextualLookup/contracts";
 
 export function recentPodcastWords(transcript: string) {
@@ -60,7 +63,65 @@ export type PreparedRecentPodcastClip = Readonly<{
 }>;
 export type RecentPodcastClipSaveResult = { status: "saved" | "pending" };
 
-/** The exact WAV bytes are shared by replay and the durable upload task. */
+function encodePcm16Wav(pcm: string, sampleRate: number, channelCount: number) {
+  const frameBytes = channelCount * 2;
+  const wav = new Uint8Array(44 + pcm.length);
+  const view = new DataView(wav.buffer);
+  const tag = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++)
+      wav[offset + i] = value.charCodeAt(i);
+  };
+  tag(0, "RIFF");
+  view.setUint32(4, 36 + pcm.length, true);
+  tag(8, "WAVE");
+  tag(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channelCount, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * frameBytes, true);
+  view.setUint16(32, frameBytes, true);
+  view.setUint16(34, 16, true);
+  tag(36, "data");
+  view.setUint32(40, pcm.length, true);
+  for (let i = 0; i < pcm.length; i++) wav[44 + i] = pcm.charCodeAt(i);
+  return wav;
+}
+
+/** Legacy or invalid local capture falls back to the prepared speech WAV. */
+export function prepareRecentPodcastReplayWav(
+  audio: RecentPodcastReplayAudio | undefined,
+  duration: number,
+): Uint8Array<ArrayBuffer> | null {
+  if (!audio) return null;
+  const { pcm16Base64, sampleRate, channelCount } = audio;
+  if (
+    !Number.isInteger(sampleRate) ||
+    sampleRate < 8000 ||
+    sampleRate > 96000 ||
+    (channelCount !== 1 && channelCount !== 2) ||
+    !Number.isFinite(duration) ||
+    duration < 14.9 ||
+    duration > 15.1 ||
+    typeof pcm16Base64 !== "string" ||
+    pcm16Base64.length > 4 * Math.ceil((16 * sampleRate * channelCount * 2) / 3)
+  )
+    return null;
+  try {
+    const pcm = atob(pcm16Base64);
+    const frameBytes = channelCount * 2;
+    if (
+      pcm.length % frameBytes ||
+      Math.abs(pcm.length / (sampleRate * frameBytes) - duration) > 0.025
+    )
+      return null;
+    return encodePcm16Wav(pcm, sampleRate, channelCount);
+  } catch {
+    return null;
+  }
+}
+
+/** Save retains the exact prepared speech bytes, independently of local replay. */
 export function prepareRecentPodcastClip(
   segment: RecentPodcastSegment,
 ): PreparedRecentPodcastClip {
@@ -80,26 +141,7 @@ export function prepareRecentPodcastClip(
     Math.abs(pcm.length / 32_000 - audio.duration_seconds) > 0.001
   )
     throw new Error("Invalid prepared audio duration");
-  const wav = new Uint8Array(44 + pcm.length);
-  const view = new DataView(wav.buffer);
-  const tag = (offset: number, value: string) => {
-    for (let i = 0; i < value.length; i++)
-      wav[offset + i] = value.charCodeAt(i);
-  };
-  tag(0, "RIFF");
-  view.setUint32(4, 36 + pcm.length, true);
-  tag(8, "WAVE");
-  tag(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, 16000, true);
-  view.setUint32(28, 32000, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  tag(36, "data");
-  view.setUint32(40, pcm.length, true);
-  for (let i = 0; i < pcm.length; i++) wav[44 + i] = pcm.charCodeAt(i);
+  const wav = encodePcm16Wav(pcm, 16000, 1);
   return {
     episodeId: segment.episodeId,
     wav,

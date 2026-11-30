@@ -73,6 +73,7 @@ def _create_fixture(path: Path) -> None:
                 episode_count INTEGER NOT NULL DEFAULT 0,
                 etag VARCHAR(255),
                 last_fetched_at TIMESTAMP,
+                episode_import_status VARCHAR(16) NOT NULL DEFAULT 'ready',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );

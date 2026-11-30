@@ -108,7 +108,7 @@ async def test_last_session_and_progress_paths():
 
 
 @pytest.mark.asyncio
-async def test_explain_sync_and_streaming_validations(monkeypatch):
+async def test_streaming_explanation_requires_a_target():
     with pytest.raises(router.ApplicationError) as exc:
         await router.explain_word_in_context(
             router.ExplainWordRequest(
@@ -117,62 +117,16 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
                 sentence="s",
                 learning_language="en",
                 explanation_locale="zh-CN",
-            )
+            ),
+            request=router.Request({"type": "http", "headers": []}),
         )
     assert exc.value.status_code == 400
-
-    with pytest.raises(router.ApplicationError) as exc2:
-        await router.explain_word_sync(
-            router.ExplainWordRequest(
-                word=None,
-                text=None,
-                sentence="s",
-                learning_language="en",
-                explanation_locale="zh-CN",
-            )
-        )
-    assert exc2.value.status_code == 400
-
-    async def _ok(**kwargs):
-        return "explanation"
-
-    monkeypatch.setattr(
-        router.sentence_study_service,
-        "get_explanation_from_memory",
-        lambda _cache_key: "cached explanation",
-    )
-    monkeypatch.setattr(router.sentence_study_service, "explain_word_sync", _ok)
-    ok = await router.explain_word_sync(
-        router.ExplainWordRequest(
-            word="run",
-            text=None,
-            sentence="I run",
-            learning_language="en",
-            explanation_locale="zh-CN",
-        )
-    )
-    assert ok["content"] == "explanation"
-
-    async def _fail(**kwargs):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr(router.sentence_study_service, "explain_word_sync", _fail)
-    with pytest.raises(router.ApplicationError) as exc3:
-        await router.explain_word_sync(
-            router.ExplainWordRequest(
-                word="run",
-                text=None,
-                sentence="I run",
-                learning_language="en",
-                explanation_locale="zh-CN",
-            )
-        )
-    assert exc3.value.status_code == 500
 
 
 @pytest.mark.asyncio
 async def test_collocation_prefetch_and_batch(monkeypatch):
-    async def _detect(sentence, _session_factory=None):
+    async def _detect(sentence, _session_factory=None, *, cache_only=False):
+        assert not cache_only
         if "bad" in sentence:
             raise router.CollocationGenerationError(
                 "failed",
@@ -238,7 +192,8 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_collocation_batch_requires_partial_success_capability(monkeypatch):
-    async def _detect(sentence, _session_factory=None):
+    async def _detect(sentence, _session_factory=None, *, cache_only=False):
+        assert not cache_only
         if sentence == "bad one":
             raise router.CollocationGenerationError(
                 "failed",
@@ -492,7 +447,8 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
         yield '{"type":"explain","text":"detail"}'
         yield '{"type":"done"}'
 
-    async def _detect(sentence, _session_factory=None):
+    async def _detect(sentence, _session_factory=None, *, cache_only=False):
+        assert not cache_only
         return [
             {
                 "text": "take off",
@@ -541,7 +497,8 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
             sentence="They take off at noon.",
             learning_language="en",
             explanation_locale="zh-CN",
-        )
+        ),
+        request=router.Request({"type": "http", "headers": []}),
     )
     explain_chunks = [chunk async for chunk in explain_resp.body_iterator]
     explain_text = "".join(explain_chunks)

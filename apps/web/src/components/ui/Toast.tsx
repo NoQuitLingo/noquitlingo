@@ -9,13 +9,14 @@ import React, {
 } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { X, Check, AlertTriangle, ChevronRight, Info } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 
 type ToastType = "success" | "error" | "warning" | "info";
 
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  autoDismiss?: boolean;
 }
 
 interface ToastData {
@@ -34,7 +35,8 @@ interface ToastContextValue {
     duration?: number,
     action?: ToastAction,
     placement?: "top" | "bottom",
-  ) => void;
+  ) => number;
+  dismissToast: (id: number) => void;
 }
 
 interface ToastProviderProps {
@@ -76,15 +78,19 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
           ? previous
           : [...previous, { id, message, type, duration, action, placement }],
       );
+      return id;
     },
     [],
   );
 
-  const removeToast = useCallback((id: number) => {
+  const dismissToast = useCallback((id: number) => {
     setToasts((previous) => previous.filter((toast) => toast.id !== id));
   }, []);
 
-  const contextValue = useMemo(() => ({ addToast }), [addToast]);
+  const contextValue = useMemo(
+    () => ({ addToast, dismissToast }),
+    [addToast, dismissToast],
+  );
 
   return (
     <ToastContext.Provider value={contextValue}>
@@ -92,7 +98,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       <div
         role="region"
         aria-label={t("common:a11y.notifications")}
-        className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top,0px)+4.5rem)] z-50 flex flex-col items-center gap-2 lg:contents"
+        className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top,0px)+4.5rem)] z-[100] flex flex-col items-center gap-2 lg:contents"
       >
         {(["top", "bottom"] as const).map((placement) => {
           const placedToasts = toasts.filter(
@@ -104,10 +110,10 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
             <div
               key={placement}
               data-toast-placement={placement}
-              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-50 lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+var(--app-player-notice-clearance,0px))]"}`}
+              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-[100] lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+var(--app-player-notice-clearance,0px))]"}`}
             >
               {placedToasts.map((toast) => (
-                <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
+                <ToastItem key={toast.id} {...toast} onDismiss={dismissToast} />
               ))}
             </div>
           );
@@ -152,22 +158,15 @@ const ToastItem = ({
   useEffect(() => {
     const frame = requestAnimationFrame(() => setIsVisible(true));
     const timer =
-      !paused && !action ? window.setTimeout(dismiss, duration) : undefined;
+      !paused && (!action || action.autoDismiss)
+        ? window.setTimeout(dismiss, duration)
+        : undefined;
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
   }, [action, dismiss, duration, paused]);
 
-  const variants = {
-    success: { text: "text-status-success-fg", icon: Check },
-    error: { text: "text-status-error-fg", icon: AlertTriangle },
-    warning: { text: "text-status-warning-fg", icon: AlertTriangle },
-    info: { text: "text-status-info-fg", icon: Info },
-  };
-
-  const style = variants[type] || variants.info;
-  const Icon = style.icon;
   const role = type === "error" || type === "warning" ? "alert" : "status";
 
   return (
@@ -204,11 +203,6 @@ const ToastItem = ({
         }}
         className={`flex min-w-0 flex-1 items-start gap-2.5 rounded-3xl px-[18px] py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-status-info-fg ${action ? "pe-1" : ""}`}
       >
-        <Icon
-          className={`mt-0.5 h-[18px] w-[18px] flex-none ${style.text}`}
-          strokeWidth={1.8}
-          aria-hidden="true"
-        />
         <span
           id={messageId}
           className="min-w-0 whitespace-pre-line text-sm leading-[22px] text-text-primary [overflow-wrap:anywhere]"

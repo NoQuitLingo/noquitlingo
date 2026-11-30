@@ -140,6 +140,20 @@ describe("mobileContextualLookupStreamClient", () => {
     expect(handlers.onTransportError).not.toHaveBeenCalled();
   });
 
+  it("preserves a consent denial as a non-retryable stream result", () => {
+    const { sources, handlers } = setup();
+    const denial = {
+      type: "error",
+      code: "ai.consent.required",
+      message: "AI permission is required.",
+      retryable: false,
+    };
+    sources[0].emit("message", { data: JSON.stringify(denial) });
+
+    expect(handlers.onEvent).toHaveBeenCalledWith(denial);
+    expect(handlers.onTransportError).not.toHaveBeenCalled();
+  });
+
   it.each([
     [404, "feature_unavailable", false],
     [401, "invalid_request", false],

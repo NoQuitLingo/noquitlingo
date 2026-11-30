@@ -27,6 +27,10 @@ import {
   type Media3PcmChunk,
 } from "../features/podcast/media3Audio";
 import {
+  getIosPodcastCacheSource,
+  supportsIosPodcastPlaybackCache,
+} from "../features/podcast/podcastPlaybackCache";
+import {
   buildMedia3PodcastMetadata,
   getDurationMillis,
   normalizePlaybackRate,
@@ -65,6 +69,7 @@ export type PodcastPlaybackStatus = {
   isLoaded: boolean;
   mediaId?: string;
   mediaItemIndex?: number;
+  podcastCacheRecovering?: boolean;
   playbackState?: number;
   playing: boolean;
   positionMillis: number;
@@ -92,6 +97,7 @@ export type StartPodcastPlaybackOptions = {
   playbackGeneration?: number;
   queue?: PodcastPlaybackQueueItem[];
   replayRunId?: string;
+  remoteSourceKind?: "direct" | "proxy";
   startPositionSeconds: number;
   startedFromFinished?: boolean;
   syncScopeId?: string;
@@ -124,6 +130,7 @@ export function getExpoAudioPodcastBackendCapabilities(
   platformOS: PlatformOS,
 ): PodcastPlaybackBackendCapabilities {
   const isIOS = platformOS === "ios";
+  const remoteCache = isIOS && supportsIosPodcastPlaybackCache();
   const liveCaptionSource: AudioLiveCaptionSource = isIOS
     ? "playback-sample-stream"
     : "none";
@@ -142,11 +149,11 @@ export function getExpoAudioPodcastBackendCapabilities(
     pitchCorrection: true,
     playbackRate: true,
     podcastLiveCaptionSource: isIOS ? "expo-audio-sample" : null,
-    remoteCache: false,
+    remoteCache,
     remoteUrlPlayback: true,
     supportsLockScreenMetadataUpdates: true,
     supportsNativeQueue: false,
-    supportsRemotePlaybackCache: false,
+    supportsRemotePlaybackCache: remoteCache,
   };
 }
 
@@ -243,7 +250,10 @@ export function normalizeExpoAudioPlaybackStatus(
       duration: 0,
       durationMillis: 0,
       error: (status as { error?: unknown }).error,
-      isBuffering: false,
+      podcastCacheRecovering: (
+        status as AudioStatus & { podcastCacheRecovering?: boolean }
+      ).podcastCacheRecovering,
+      isBuffering: status.isBuffering,
       isLoaded: false,
       playing: false,
       positionMillis: 0,
@@ -305,20 +315,24 @@ export class ExpoAudioPodcastBackend {
   }
 
   async start({
+    cacheOwnerScope,
+    episode,
     onAudioPlayerCreated,
     onBeforeRemove,
     onStatus,
     playbackRate,
+    remoteSourceKind,
     startPositionSeconds,
     uri,
   }: StartPodcastPlaybackOptions): Promise<PodcastPlaybackHandle> {
-    const player = createAudioPlayer(
-      { uri },
-      {
-        updateInterval: PODCAST_AUDIO_UPDATE_INTERVAL_MS,
-        enableRecentAudioWithSampling: true,
-      },
-    );
+    const podcastCache = this.capabilities.supportsRemotePlaybackCache
+      ? getIosPodcastCacheSource(cacheOwnerScope, episode.id, remoteSourceKind)
+      : undefined;
+    const source = podcastCache ? { uri, podcastCache } : { uri };
+    const player = createAudioPlayer(source, {
+      updateInterval: PODCAST_AUDIO_UPDATE_INTERVAL_MS,
+      enableRecentAudioWithSampling: true,
+    });
     onAudioPlayerCreated?.(player);
     const subscription = player.addListener(
       "playbackStatusUpdate",

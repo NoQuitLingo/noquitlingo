@@ -392,7 +392,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     await page.clock.runFor(1_200);
     expect(writes).toHaveLength(writesAtPreview);
     await expect(
-      page.getByRole("button", { name: "Clear", exact: true }),
+      page.getByRole("button", { name: "Got it", exact: true }),
     ).toBeEnabled();
     phase = "failed";
     release();
@@ -400,7 +400,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     await expect(page.getByText("private study diagnostic")).toHaveCount(0);
     expect(writes).toHaveLength(writesAtPreview);
     phase = "ready";
-    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByRole("button", { name: "Got it", exact: true }).click();
     await expect(page.getByText("3 / 3")).toBeVisible();
     await expect
       .poll(() => readCanonicalBookmark(page, id, revision))
@@ -433,7 +433,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
       .toBe(true);
     await expect(page.getByText("3 / 3")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Clear", exact: true }),
+      page.getByRole("button", { name: "Got it", exact: true }),
     ).toBeEnabled();
     phase = "ready";
     const preparedAt = async () =>
@@ -516,7 +516,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     await expect(opening).toHaveCount(0);
     await expect(preview).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Clear", exact: true }),
+      page.getByRole("button", { name: "Got it", exact: true }),
     ).toBeEnabled();
     await expect(page.getByText(sentences[0], { exact: true })).toHaveCount(0);
     phase = "ready";
@@ -541,7 +541,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     expect(heldReplays()).toEqual(heldReplays().map(() => heldReceipt));
     await page.getByRole("button", { name: "Exit", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Clear", exact: true }),
+      page.getByRole("button", { name: "Got it", exact: true }),
     ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Try again", exact: true }),
@@ -642,7 +642,7 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     await expect(preview).toHaveCount(0);
     await expect(page.getByText(sentences[0], { exact: true })).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Clear", exact: true }),
+      page.getByRole("button", { name: "Got it", exact: true }),
     ).toHaveCount(0);
     await page.clock.fastForward(120_000);
     expect(reads.filter((read) => read.phase === "denied")).toHaveLength(1);

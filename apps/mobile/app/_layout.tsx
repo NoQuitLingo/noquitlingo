@@ -3,7 +3,6 @@ import {
   Stack,
   useGlobalSearchParams,
   usePathname,
-  useRouter,
   useSegments,
 } from "expo-router";
 import "../global.css";
@@ -13,6 +12,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { getPlayerBarBottomOffset } from "../src/navigation/tabBarStyle";
+import { MobileWindowInsetProvider } from "../src/lib/mobileWindowInsets";
 // Package-root imports make Metro bundle every weight and style.
 import { Merriweather_400Regular } from "@expo-google-fonts/merriweather/400Regular";
 import { Merriweather_700Bold } from "@expo-google-fonts/merriweather/700Bold";
@@ -42,11 +42,11 @@ import {
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
 import { CurrentPodcastArtworkProvider } from "../src/features/podcast/CurrentPodcastArtwork";
-import { getPodcastPlayerPresentation } from "../src/features/podcast/podcastPlayerPresentation";
+import { getNormalPlayerPresentation } from "../src/features/player/normalPlayerPresentation";
 import {
-  PodcastCoverReturnProvider,
-  PodcastPlayerSurfaceHost,
-} from "../src/features/podcast/PodcastCoverReturnTransition";
+  PlayerCoverTransitionProvider,
+  PlayerSurfaceHost,
+} from "../src/features/player/PlayerCoverTransition";
 import { BookFinaleProvider } from "../src/features/reading/native/BookFinaleProvider";
 import { isLocalDictionaryAvailable } from "../modules/local-dictionaries";
 import {
@@ -56,10 +56,15 @@ import {
 import { NativeDialogHost } from "../src/components/ui";
 import { ReauthenticationNoticeHost } from "../src/features/auth/reauthentication-notice-host";
 import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
+import {
+  offerDownloadedPodcastReloadRecovery,
+  reloadWithDownloadedPodcastRecovery,
+} from "../src/features/podcast/podcastLocaleReloadRecovery";
 import { audioService } from "../src/services/AudioService";
 import { NanoPreparationHost } from "../src/services/NanoPreparationHost";
 import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
-import { useAudiobookPlayback } from "../src/features/audiobook/useAudiobookPlayback";
+import { useAudiobookPlaybackValue } from "../src/features/audiobook/useAudiobookPlayback";
+import { useNormalPlaybackKind } from "../src/features/player/normalPlayback";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { audiobookDownloadService } from "../src/services/AudiobookDownloadService";
@@ -69,6 +74,7 @@ import {
   getMobileAuthGuardRedirectRequestKey,
   isMobileStandaloneLookupRoute,
 } from "../src/navigation/authGuard";
+import { useMobileAuthRedirect } from "../src/navigation/useMobileAuthRedirect";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { startMobileUsageAnalytics } from "../src/telemetry/admission";
@@ -76,7 +82,10 @@ import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHos
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
-import { useIsHomeSetupVisible } from "../src/features/nav/useHomeSetup";
+import {
+  hasPendingHomeIntro,
+  useIsHomeSetupVisible,
+} from "../src/features/nav/useHomeSetup";
 import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
 import { bindMobileLibraryReadDiagnostics } from "../src/features/diagnostics/libraryReadDiagnostics";
 import { bindMobileClientReadStorageProbe } from "../src/features/diagnostics/clientReadStorageProbe";
@@ -146,12 +155,18 @@ function MobileGlobalFeedbackHosts() {
     review_workspace?: string | string[];
   }>();
   const segments = useSegments();
-  const hasPlayerEpisode = usePodcastStore((state) =>
-    Boolean(state.currentEpisode),
+  const kind = useNormalPlaybackKind();
+  const hasPlayerEpisode = usePodcastStore(
+    (state) => kind === "podcast" && Boolean(state.currentEpisode),
   );
-  const audiobookPlayback = useAudiobookPlayback();
-  const hasGlobalPlayer =
-    hasPlayerEpisode || Boolean(audiobookPlayback.activeBookId);
+  const hasPlayerChapter = useAudiobookPlaybackValue(
+    (state) =>
+      kind === "audiobook" &&
+      Boolean(
+        state.activeBookId && state.currentTrackId && state.currentTrackTitle,
+      ),
+  );
+  const hasGlobalPlayer = hasPlayerEpisode || hasPlayerChapter;
   const insets = useSafeAreaInsets();
   const setupVisible = useIsHomeSetupVisible();
   const isTabScreen = !setupVisible && isTabNavigatorPath(pathname, segments);
@@ -162,13 +177,17 @@ function MobileGlobalFeedbackHosts() {
       ? 76
       : 0);
   const uploadSnapshot = useMobileContentUploadSnapshot();
+  const hasAccount = useAuthStore((state) => Boolean(state.user));
+  const showUploadFeedback =
+    hasAccount && !setupVisible && !pathname.startsWith("/auth/");
   const noticeBottomOffset =
-    bottomOffset + (!setupVisible && uploadSnapshot.totalCount > 0 ? 88 : 0);
+    bottomOffset +
+    (showUploadFeedback && uploadSnapshot.totalCount > 0 ? 88 : 0);
 
   return (
     <>
       <ReauthenticationNoticeHost bottomOffset={noticeBottomOffset} />
-      {!setupVisible ? (
+      {showUploadFeedback ? (
         <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
       ) : null}
     </>
@@ -242,7 +261,7 @@ function RootContent() {
   const segments = useSegments();
   const params = useGlobalSearchParams<{ mode?: string | string[] }>();
   const authMode = params.mode;
-  const router = useRouter();
+  const redirectForAuth = useMobileAuthRedirect();
   const queryCacheScopeRef = useRef<string | null>(null);
   const authRedirectRequestRef = useRef<string | null>(null);
   const offlineRoute = offlineAudiobookRoute(noticePathname);
@@ -327,6 +346,12 @@ function RootContent() {
       markStartupPhase("auth-runtime-ready");
       await initializeAuth();
       markStartupPhase("auth-initialize-ready");
+      void offerDownloadedPodcastReloadRecovery().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "podcast.locale_reload.offer_recovery",
+          severity: "warning",
+        });
+      });
       await audiobookPlaybackService.init().catch((error) => {
         reportMobileActionFailure(error, {
           operation: "audiobook.audio_service.initialize",
@@ -464,6 +489,10 @@ function RootContent() {
       requiresVerification: Boolean(
         user?.email_verification_required && user.is_verified !== true,
       ),
+      homeIntroPending:
+        Boolean(user) &&
+        segments[0] === "auth" &&
+        hasPendingHomeIntro(authSessionScope),
       segments,
       mode: authMode,
     });
@@ -480,20 +509,19 @@ function RootContent() {
       redirectTarget,
     });
     if (authRedirectRequestRef.current === redirectRequestKey) return;
-    authRedirectRequestRef.current = redirectRequestKey;
-
-    if (redirectTarget) {
-      router.replace(redirectTarget as never);
+    if (redirectForAuth(redirectTarget)) {
+      authRedirectRequestRef.current = redirectRequestKey;
     }
   }, [
     user,
+    authSessionScope,
     segments,
     authMode,
     isInitialized,
     isAuthLoading,
     fontsLoaded,
     hasPendingExternalLookup,
-    router,
+    redirectForAuth,
     offlineRoute.eligible,
     effectiveOfflineAdmission,
   ]);
@@ -546,11 +574,16 @@ const ReadyAppShell = memo(function ReadyAppShell({
       state.user.is_verified !== true,
     ),
   );
+  const playerStackOptions = {
+    animation: "none" as const,
+    presentation: getNormalPlayerPresentation(Platform.OS).presentation,
+    contentStyle: { backgroundColor: "transparent" },
+  };
   return (
     <MobileContentUploadProvider>
       <BookFinaleProvider>
         <CurrentPodcastArtworkProvider>
-          <PodcastCoverReturnProvider>
+          <PlayerCoverTransitionProvider>
             <View style={surfaces.appRoot} onLayout={onLayout}>
               <Stack
                 screenOptions={{
@@ -572,20 +605,15 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   <Stack.Screen name="review/podcast-clips" />
                   <Stack.Screen name="review/podcast/[itemId]" />
                   <Stack.Screen name="nav" />
+                  <Stack.Screen
+                    name="welcome"
+                    options={{ animation: "none" }}
+                  />
                   <Stack.Screen name="(tabs)" dangerouslySingular />
                   <Stack.Screen name="reading" />
-                  <Stack.Screen
-                    name="podcast"
-                    // Match the nested podcast stack. A second native animation
-                    // would move the prepared cover destination during the handoff.
-                    options={{
-                      animation: "none",
-                      presentation: getPodcastPlayerPresentation(Platform.OS)
-                        .presentation,
-                      contentStyle: { backgroundColor: "transparent" },
-                    }}
-                  />
-                  <Stack.Screen name="audiobook" />
+                  {/* Keep the cover destination still while the full player lands. */}
+                  <Stack.Screen name="podcast" options={playerStackOptions} />
+                  <Stack.Screen name="audiobook" options={playerStackOptions} />
                   <Stack.Screen name="performance" />
                   <Stack.Screen name="voice" />
                   <Stack.Screen name="voice-lab" />
@@ -602,7 +630,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
               {!requiresVerification ? (
                 <>
                   <NanoPreparationHost />
-                  <PodcastPlayerSurfaceHost />
+                  <PlayerSurfaceHost />
                   <MobileRouteActivityBridge />
                   <MobilePodcastActivityBridge />
                   <MobileAudiobookActivityBridge />
@@ -614,7 +642,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
                 </>
               ) : null}
             </View>
-          </PodcastCoverReturnProvider>
+          </PlayerCoverTransitionProvider>
         </CurrentPodcastArtworkProvider>
       </BookFinaleProvider>
     </MobileContentUploadProvider>
@@ -663,6 +691,7 @@ function LocaleSynchronizedApp() {
         useSettingsStore.getState().uiLocalePreference,
         {
           preferredLanguages,
+          reloadApp: reloadWithDownloadedPodcastRecovery,
           isCurrent: () => current,
         },
       );
@@ -735,7 +764,9 @@ export default function RootLayout() {
                 <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
               </MobileAppThemeScope>
             ) : (
-              <LocaleSynchronizedApp />
+              <MobileWindowInsetProvider>
+                <LocaleSynchronizedApp />
+              </MobileWindowInsetProvider>
             )}
           </SafeAreaProvider>
         </QueryClientProvider>

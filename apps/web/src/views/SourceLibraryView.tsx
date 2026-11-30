@@ -20,7 +20,6 @@ import {
   Headphones,
   Images,
   Loader2,
-  Target,
   RefreshCw,
   Trash2,
   X,
@@ -67,6 +66,7 @@ import { libraryPortraitGridClass } from "../components/library/libraryHubStyles
 import "../components/ui/navigationEntrance.css";
 import { BackIconButton } from "../components/ui";
 import { CoverRevealPlaceholder } from "../components/ui/CoverRevealPlaceholder";
+import { SentenceStudyIcon } from "../components/ui/SentenceStudyIcon";
 import { useToast } from "../components/ui/Toast";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
 import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
@@ -433,7 +433,7 @@ const indexBadgeClass = (tone: string) => {
 };
 
 const getShelfModeIcon = (mode: string) => {
-  if (mode === "sentence_study") return Target;
+  if (mode === "sentence_study") return SentenceStudyIcon;
   if (mode === "podcast") return Headphones;
   if (mode.startsWith("audiobook")) return Headphones;
   if (mode === "visual_reading") return Images;

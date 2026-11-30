@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
+  authService,
   contentProgressApi,
   runWithRequestDeadline,
   usageFailureFromPayload,
@@ -1704,8 +1705,10 @@ function ComicReaderContent({
   const handleMarkOcrWordKnown = useCallback(
     async (word: string) => {
       const normalized = normalizeOcrStudyToken(word);
-      if (!normalized) return;
-      closeInspector();
+      if (!normalized) return false;
+      const current = authService.captureLocalAdmissionGuard();
+      await setLexicalMastery({ text: word, mastered: true });
+      if (!current()) return false;
       setSessionStudyWordSet((previous) => {
         if (!previous.has(normalized)) return previous;
         const next = new Set(previous);
@@ -1713,28 +1716,28 @@ function ComicReaderContent({
         return next;
       });
       setSessionKnownWords((previous) => new Set(previous).add(normalized));
-      try {
-        await setLexicalMastery({
-          text: word,
-          mastered: true,
-        });
-        recordLookupInteraction({
-          type: "vocabulary_mastery_changed",
-          mastered: true,
-        });
-      } catch (error) {
-        const feedback = resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage("content:pdf.statusNotSaved"),
-            messageDescriptor: describeMessage("content:comic.wordKnownFailed"),
-          },
-          { operation: "comic.ocr.word.mark_known" },
-        );
-        setOcrStatusMessage(feedback.messageDescriptor);
-      }
+      recordLookupInteraction({
+        type: "vocabulary_mastery_changed",
+        mastered: true,
+      });
+      return true;
     },
-    [closeInspector, recordLookupInteraction],
+    [recordLookupInteraction],
+  );
+
+  const addLookupTermToReview = useCallback(
+    async (word: string) => {
+      const current = authService.captureLocalAdmissionGuard();
+      await addToReview(word);
+      if (!current()) return false;
+      setSessionKnownWords((previous) => {
+        const next = new Set(previous);
+        next.delete(normalizeOcrStudyToken(word));
+        return next;
+      });
+      return true;
+    },
+    [addToReview],
   );
 
   return (
@@ -1805,7 +1808,7 @@ function ComicReaderContent({
         onClose={closeInspector}
         onLookupInteraction={recordLookupInteraction}
         onMarkAsKnown={handleMarkOcrWordKnown}
-        onAddToReview={addToReview}
+        onAddToReview={addLookupTermToReview}
         onLookupTerm={(term, origin) =>
           openComicLookup(
             term,

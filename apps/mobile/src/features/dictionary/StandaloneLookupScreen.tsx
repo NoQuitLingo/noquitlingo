@@ -195,12 +195,14 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
       ? state.access === "guest"
         ? hasDictionaryQuery
           ? "dictionary:lookup.localFallback"
-          : "errors:authentication.message"
+          : "dictionary:lookup.signInForExplanationNotice"
         : state.access === "offline"
           ? hasDictionaryQuery
             ? "dictionary:lookup.offlineFallback"
             : "errors:connection.message"
-          : null
+          : !hasDictionaryQuery
+            ? "settings:aiConsent.permissionRequired"
+            : null
       : null;
   const validationNotice = useRef<number | undefined>(undefined);
   const fallbackNotice = useRef<string | null>(null);
@@ -235,7 +237,7 @@ export function StandaloneLookupScreen({ onClose, externalEntry }: Props) {
     if (!entryUnavailable || entryNotice.current === state.epoch) return;
     entryNotice.current = state.epoch;
     showNativeNotice({
-      message: message("dictionary:lookup.selectionUnavailable"),
+      message: message("dictionary:lookup.selectionUnavailableNotice"),
       tone: "warning",
       dedupeKey: `standalone:entry:${state.epoch}`,
     });

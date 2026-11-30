@@ -63,6 +63,11 @@ the capability opt-out. Native changes require a fresh shell, not an OTA update.
 - Close, background, source/account retirement and replacement cancel page work
   and stop audio. Stopped WebKit scheme tasks receive no further callbacks.
 
+The iOS Share sheet offers linked dictionaries independently of in-app source
+selection. It uses existing indexes or the bounded indexless reader; it does not
+build indexes. For a corpus too large for indexless lookup, use **Rebuild index**
+from the dictionary’s options in the app. This does not enable it in the reader.
+
 Resident local Files folders are the initial provider target. A persisted
 bookmark alone does not establish offline residency or qualify every third-party
 File Provider. Physical-device/provider and broad publisher compatibility checks

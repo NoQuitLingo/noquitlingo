@@ -9,6 +9,7 @@ import {
   type ClientCacheStorage,
   type CacheInvalidation,
 } from "@lumoralingo/shared/client-cache";
+import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
 import { createMobileCacheDatabase } from "./mobileCacheDatabase";
 import { buildMobileContentAssetUrl } from "../features/visual-reading/comicAssetUrl";
 import { bindActiveWordbookSnapshot } from "./activeWordbookSnapshot";
@@ -119,6 +120,7 @@ export function getMobileClientCache(): ClientReadCache {
   void openMobileCacheStorage().catch(() => undefined);
   void runtime.media.usage().catch(() => undefined);
   const cache = runtime.cache;
+  bindClientPolicyAdmission(cache);
   authService.setAccountDeletionHandler(async (scope, result, storage) => {
     const { eraseMobileAccount } = await import("./accountDeletion");
     await eraseMobileAccount(scope, result, storage);

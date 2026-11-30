@@ -755,7 +755,13 @@ const MediaSection = memo(function MediaSection({
   );
 });
 
-function RevealableTranslation({ text }: { text?: string }) {
+function RevealableTranslation({
+  text,
+  buttonClassName = "mt-1",
+}: {
+  text?: string;
+  buttonClassName?: string;
+}) {
   const { t } = useI18n();
   const [isVisible, setIsVisible] = useState(false);
 
@@ -774,7 +780,7 @@ function RevealableTranslation({ text }: { text?: string }) {
 
   return (
     <TouchableOpacity
-      className="flex-row items-center gap-1.5 mt-1"
+      className={`flex-row items-center gap-1.5 ${buttonClassName}`}
       onPress={() => setIsVisible(true)}
     >
       <Text className="text-text-muted text-xs">
@@ -1024,7 +1030,10 @@ const ExampleLine = memo(function ExampleLine({
           label={t("dictionary:audio.example")}
         />
       </View>
-      <RevealableTranslation text={display.translation} />
+      <RevealableTranslation
+        text={display.translation}
+        buttonClassName="mt-0"
+      />
     </View>
   );
 });
@@ -1148,7 +1157,7 @@ const SenseItem = memo(function SenseItem({
             </View>
           )}
           {sense.synonyms && sense.synonyms.length > 0 && (
-            <View className="flex-row flex-wrap gap-1.5 mt-2">
+            <View className="flex-row flex-wrap gap-1.5 mt-1">
               {sense.synonyms.map((synonym: string) => (
                 <View
                   key={synonym}

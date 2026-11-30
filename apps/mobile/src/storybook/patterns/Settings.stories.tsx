@@ -85,10 +85,7 @@ export const AccountList = {
 
 export const ServerConnectionPanel = {
   render: () => (
-    <SettingsServerConnectionSurface
-      enabled
-      backendBaseUrl="https://mobile-lab.lumoralingo.local"
-    />
+    <SettingsServerConnectionSurface backendBaseUrl="https://mobile-lab.lumoralingo.local:8443" />
   ),
 };
 

@@ -31,12 +31,15 @@ import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
 import {
+  buildActiveSegmentLookup,
   buildAudiobookStudySourceId,
+  findActiveSegmentIndex,
   getPodcastClipPlanScopeKey,
   useAudioPlayer,
   getActionFailureFeedback,
   useCollocationLoader,
   usePodcastClipPlan,
+  usePodcastClipPractice,
   usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
 } from "@lumoralingo/shared";
@@ -50,6 +53,7 @@ import {
   type LookupSelectionActivityState,
 } from "@lumoralingo/shared/current-activity";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import {
   COLLOCATION_SEGMENT_VISIBILITY_RADIUS,
@@ -389,9 +393,10 @@ export default function UnifiedPlayerView() {
   const [audiobookProgressRecord, setAudiobookProgressRecord] =
     useState<LocalAudiobookProgressRecord | null>(null);
 
-  // Collocation loader for phrase highlighting
+  const phrasePermission = useAiFeaturePermission("phrase");
   const { getCollocations, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
+      generationPermission: phrasePermission,
       prefetchAhead: 5,
       publishLoading: false,
     });
@@ -443,9 +448,7 @@ export default function UnifiedPlayerView() {
     contentId,
     audiobookTrackIndex,
     audiobookOrigin,
-    podcastProxyPlaybackEnabled: localOnlyMode
-      ? false
-      : settings.podcastProxyPlaybackEnabled,
+    podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
     desktopLocal: localOnlyMode,
   });
   const chapterId = bundle?.metadata?.track_id;
@@ -888,6 +891,47 @@ export default function UnifiedPlayerView() {
     });
   }, [segments, subtitleOffsetSeconds]);
 
+  const podcastTrackingContentId =
+    sourceType === "podcast"
+      ? String(bundle?.metadata?.episode_id || contentId || bundle?.id || "")
+      : undefined;
+  const numericEpisodeId = Number(podcastTrackingContentId);
+  const podcastReviewEpisodeId =
+    Number.isInteger(numericEpisodeId) && numericEpisodeId > 0
+      ? numericEpisodeId
+      : null;
+  const clipPractice = usePodcastClipPractice(
+    podcastReviewEpisodeId,
+    podcastTranscriptRevision,
+  );
+  const practiceSegmentLookup = useMemo(
+    () => buildActiveSegmentLookup(subtitleSyncedSegments),
+    [subtitleSyncedSegments],
+  );
+  const recordPracticeSeek = useCallback(
+    ({ fromTime, toTime }: { fromTime: number; toTime: number }) => {
+      if (podcastReviewEpisodeId == null || toTime >= fromTime - 0.05) return;
+      const index = findActiveSegmentIndex(toTime, practiceSegmentLookup, 0.05);
+      const segment = subtitleSyncedSegments[index];
+      const canonical = segments[index];
+      if (
+        segment &&
+        canonical &&
+        toTime >= segment.startTime - 0.05 &&
+        toTime <= segment.endTime + 0.05
+      ) {
+        clipPractice.returnTo({ ...canonical, sentenceIndex: canonical.index });
+      }
+    },
+    [
+      clipPractice,
+      podcastReviewEpisodeId,
+      practiceSegmentLookup,
+      segments,
+      subtitleSyncedSegments,
+    ],
+  );
+
   const emitMediaSegmentReplay = useCallback(
     (
       segmentIndex: number,
@@ -939,6 +983,9 @@ export default function UnifiedPlayerView() {
       setManuallyRevealedSegmentIndexes(
         (previous) => new Set([...previous, segmentIndex]),
       );
+      const canonical = segments[segmentIndex];
+      if (canonical)
+        clipPractice.reveal({ ...canonical, sentenceIndex: canonical.index });
       mediaActivity.subtitleRevealed({
         sourceId: "web:unified-player",
         resource: {
@@ -955,8 +1002,10 @@ export default function UnifiedPlayerView() {
     [
       activityResourceId,
       bundle?.title,
+      clipPractice,
       manuallyRevealedSegmentIndexes,
       replayRevealedSegmentIndexes,
+      segments,
       sourceType,
       subtitleSyncedSegments,
       transcriptVisibility,
@@ -965,14 +1014,20 @@ export default function UnifiedPlayerView() {
 
   const handleAudioLoopReplay = useCallback(
     (event: AudioLoopReplayEvent) => {
+      if (event.mode === "ab") clipPractice.loop(event);
       if (event.segmentIndex === undefined) return;
+      if (event.mode === "segment") {
+        const canonical = segments[event.segmentIndex];
+        if (canonical)
+          clipPractice.loop({ ...canonical, sentenceIndex: canonical.index });
+      }
       emitMediaSegmentReplay(
         event.segmentIndex,
         "loop",
         event.mode === "segment" ? "segment_loop" : "ab_loop",
       );
     },
-    [emitMediaSegmentReplay],
+    [clipPractice, emitMediaSegmentReplay, segments],
   );
 
   const intensivePauseRef = useRef<() => void>(() => undefined);
@@ -1043,6 +1098,7 @@ export default function UnifiedPlayerView() {
     sourcePending: audioSourcePending,
     onBeforePlay: claimIntensiveOwnership,
     onLoopReplay: handleAudioLoopReplay,
+    onSeekApplied: recordPracticeSeek,
   });
 
   const snapshotAlignmentAudio = useRecentPodcastAudio(
@@ -1115,14 +1171,6 @@ export default function UnifiedPlayerView() {
     markPodcastInteraction,
   ]);
 
-  const podcastTrackingContentId =
-    sourceType === "podcast"
-      ? String(bundle?.metadata?.episode_id || contentId || bundle?.id || "")
-      : undefined;
-  const podcastReviewEpisodeId = useMemo(() => {
-    const numericId = Number(podcastTrackingContentId);
-    return Number.isInteger(numericId) && numericId > 0 ? numericId : null;
-  }, [podcastTrackingContentId]);
   useEffect(() => {
     setPodcastClipUploadProgress(null);
   }, [podcastReviewEpisodeId]);
@@ -1139,6 +1187,7 @@ export default function UnifiedPlayerView() {
     episodeId: podcastReviewEpisodeId,
     audioDurationSeconds: audioState.duration,
     enabled: podcastClipAvailable,
+    getObservations: clipPractice.getObservations,
     onConfirmed: async (result) => {
       const sync = await materializePodcastClipUploads({
         audioUrl,
@@ -2061,13 +2110,15 @@ export default function UnifiedPlayerView() {
     async (word: string) => {
       markPodcastInteraction();
       const normalizedWord = word.trim().toLowerCase();
-      if (!normalizedWord) return;
+      if (!normalizedWord) return false;
+      const current = authService.captureLocalAdmissionGuard();
 
       try {
         await setLexicalMastery({
           text: word,
           mastered: true,
         });
+        if (!current()) return false;
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
           mastered: true,
@@ -2091,8 +2142,9 @@ export default function UnifiedPlayerView() {
         });
         removeLookupItem(`word:${normalizedWord}`);
         addToast(t("player:notices.markedKnown", { word }), "success");
-        closeInspector();
+        return true;
       } catch (error) {
+        if (!current()) return false;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -2104,11 +2156,11 @@ export default function UnifiedPlayerView() {
           { operation: "unified_player.word.mark_known" },
         );
         addToast(feedback.message, "error");
+        return false;
       }
     },
     [
       addToast,
-      closeInspector,
       markPodcastInteraction,
       recordLookupInteraction,
       removeLookupItem,
@@ -2116,6 +2168,21 @@ export default function UnifiedPlayerView() {
       setGlobalStudyWordSet,
       t,
     ],
+  );
+
+  const addLookupTermToReview = useCallback(
+    async (word: string) => {
+      const current = authService.captureLocalAdmissionGuard();
+      await addToReview(word);
+      if (!current()) return false;
+      setSessionKnownWords((prev) => {
+        const next = new Set(prev);
+        next.delete(word.trim().toLowerCase());
+        return next;
+      });
+      return true;
+    },
+    [addToReview],
   );
 
   const seekPrevSentence = useCallback(
@@ -2143,7 +2210,7 @@ export default function UnifiedPlayerView() {
       });
 
       const shouldResume = audioState.isPlaying;
-      audioActions.seekToSegment(target);
+      audioActions.seekToSegment(target, "user");
       transcriptControlsRef.current?.followSegment(target);
       if (shouldResume) {
         void audioActions.play();
@@ -2241,7 +2308,7 @@ export default function UnifiedPlayerView() {
         "progress_bar",
       );
       updateSentenceNavigationAnchorForTime(timeSeconds);
-      audioActions.seekTo(timeSeconds);
+      audioActions.seekTo(timeSeconds, "user");
       if (Math.abs(deltaSeconds) > 0.001) {
         trackPodcastControlNow({
           action: classifyPodcastSeekAction(deltaSeconds),
@@ -2276,7 +2343,7 @@ export default function UnifiedPlayerView() {
         Math.min(subtitleSyncedSegments.length - 1, segmentIndex),
       );
       updateSentenceNavigationAnchorForSegment(segmentIndex);
-      audioActions.seekToSegment(segmentIndex);
+      audioActions.seekToSegment(segmentIndex, "user");
       if (subtitleSyncedSegments.length > 0) {
         if (targetIndex === fromIndex) {
           emitMediaSegmentReplay(
@@ -2477,7 +2544,7 @@ export default function UnifiedPlayerView() {
           },
         });
       }
-      audioActions.skip(seconds);
+      audioActions.skip(seconds, "user");
     },
     [
       audioActions,
@@ -3546,7 +3613,7 @@ export default function UnifiedPlayerView() {
             onPronunciationStarted={markPodcastInteraction}
             onLookupInteraction={recordLookupInteraction}
             onMarkAsKnown={handleMarkWordAsKnown}
-            onAddToReview={addToReview}
+            onAddToReview={addLookupTermToReview}
             onLookupTerm={(term, origin) =>
               handleWordClick(
                 term,

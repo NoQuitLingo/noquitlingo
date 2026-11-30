@@ -11,11 +11,13 @@ export function usePodcastSubscriptionsReadModel({
   cache,
   request,
   enabled = true,
+  synchronize,
   queryClient,
 }: {
   cache: ClientReadCache;
   request: NavigationRequest;
   enabled?: boolean;
+  synchronize?: boolean;
   queryClient?: QueryClient;
 }) {
   const runtime = getLocalDataRuntime(cache);
@@ -28,6 +30,7 @@ export function usePodcastSubscriptionsReadModel({
     runtime,
     resource,
     enabled,
+    synchronize,
     queryClient,
   });
   // Retained data can coexist with a failed refresh. Preserve that failure's

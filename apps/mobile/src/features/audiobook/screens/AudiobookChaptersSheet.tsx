@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Check,
@@ -15,6 +22,7 @@ import { StateTransition } from "../../../components/ui/StateTransition";
 
 import { useAudiobookChapterDownloads } from "../useAudiobookChapterDownloads";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import { useMobileWindowBottomInset } from "../../../lib/mobileWindowInsets";
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
@@ -24,6 +32,10 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
+
+const CHAPTER_SHEET_FRACTION = 0.75;
+const CHAPTER_SHEET_HANDLE_PADDING = 16;
+const MIN_CHAPTER_ROW_HEIGHT = 64;
 
 export function AudiobookChaptersSheet({
   book,
@@ -44,7 +56,17 @@ export function AudiobookChaptersSheet({
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(chapterStyles);
   const insets = useSafeAreaInsets();
-  const [bulkBusy, setBulkBusy] = useState(false);
+  const windowBottomInset = useMobileWindowBottomInset();
+  const { height } = useWindowDimensions();
+  const bottomInset = Platform.OS === "ios" ? windowBottomInset : insets.bottom;
+  const iosDetentHeight = Math.round(
+    Math.max(0, height - insets.top - bottomInset) * CHAPTER_SHEET_FRACTION,
+  );
+  const usesFixedIosHeight = Platform.OS === "ios" && iosDetentHeight > 0;
+  const initialChapterCount = usesFixedIosHeight
+    ? Math.max(12, Math.ceil(iosDetentHeight / MIN_CHAPTER_ROW_HEIGHT))
+    : 12;
+  const [removingDownloads, setRemovingDownloads] = useState(false);
   const { data: downloads, actions: downloadActions } =
     useAudiobookChapterDownloads(book);
   const chapters = book.chapters;
@@ -56,13 +78,8 @@ export function AudiobookChaptersSheet({
     [chapters],
   );
 
-  return (
-    <NativeBottomSheet
-      visible
-      onDismiss={onDismiss}
-      snapPoints={["75%"]}
-      testID="audiobook-player-chapters-sheet"
-    >
+  const content = (
+    <>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.heading}>
           {t("content:audiobook.chapters")}
@@ -76,68 +93,46 @@ export function AudiobookChaptersSheet({
           <X color={colors.text.secondary} size={22} />
         </StyledPressable>
       </View>
-      {downloads.supported && downloads.ready ? (
-        <View style={styles.bulkActions}>
-          <StyledPressable
-            accessibilityRole="button"
-            disabled={
-              bulkBusy || downloads.downloaded.size === orderedChapters.length
+      {downloads.supported &&
+      downloads.ready &&
+      downloads.downloaded.size > 0 ? (
+        <StyledPressable
+          accessibilityRole="button"
+          disabled={removingDownloads}
+          onPress={async () => {
+            const confirmed = await confirmNativeDialog({
+              title: t("content:audiobook.removeDownloads"),
+              message: t("content:audiobook.removeRetainsLearning", {
+                title: book.title,
+              }),
+              confirmLabel: t("content:audiobook.confirmRemoveDownloads"),
+              role: "destructive",
+            });
+            if (!confirmed) return;
+            setRemovingDownloads(true);
+            try {
+              await downloadActions.removeAll();
+              onRemoved?.();
+            } catch (error) {
+              reportMobileActionFailure(error, {
+                operation: "audiobook.downloads.remove",
+              });
+              showNativeNotice({
+                message: t("content:audiobook.removeDownloadsFailedNotice"),
+                tone: "warning",
+                dedupeKey: `audiobook-remove-downloads-${book.id}`,
+              });
+            } finally {
+              setRemovingDownloads(false);
             }
-            onPress={() => {
-              setBulkBusy(true);
-              void downloadActions
-                .downloadAll()
-                .finally(() => setBulkBusy(false));
-            }}
-            style={styles.bulkButton}
-          >
-            <Download color={colors.text.secondary} size={17} />
-            <Text style={styles.bulkLabel}>
-              {t("content:audiobook.downloadBook")}
-            </Text>
-          </StyledPressable>
-          {downloads.downloaded.size > 0 ? (
-            <StyledPressable
-              accessibilityRole="button"
-              disabled={bulkBusy}
-              onPress={() => {
-                void (async () => {
-                  const confirmed = await confirmNativeDialog({
-                    title: t("content:audiobook.removeDownloads"),
-                    message: t("content:audiobook.removeRetainsLearning", {
-                      title: book.title,
-                    }),
-                    confirmLabel: t("content:audiobook.confirmRemoveDownloads"),
-                    role: "destructive",
-                  });
-                  if (!confirmed) return;
-                  setBulkBusy(true);
-                  try {
-                    await downloadActions.removeAll();
-                    onRemoved?.();
-                  } catch (error) {
-                    reportMobileActionFailure(error, {
-                      operation: "audiobook.downloads.remove",
-                    });
-                    showNativeNotice({
-                      message: t("content:audiobook.openFailed"),
-                      tone: "warning",
-                      dedupeKey: `audiobook-remove-downloads-${book.id}`,
-                    });
-                  } finally {
-                    setBulkBusy(false);
-                  }
-                })();
-              }}
-              style={styles.bulkButton}
-            >
-              <Trash2 color={colors.text.secondary} size={17} />
-              <Text style={styles.bulkLabel}>
-                {t("content:audiobook.removeDownloads")}
-              </Text>
-            </StyledPressable>
-          ) : null}
-        </View>
+          }}
+          style={styles.removeDownloadsButton}
+        >
+          <Trash2 color={colors.text.secondary} size={17} />
+          <Text style={styles.removeDownloadsLabel}>
+            {t("content:audiobook.removeDownloads")}
+          </Text>
+        </StyledPressable>
       ) : null}
       {downloads.supported && downloads.readFailed ? (
         <View style={styles.readFailure}>
@@ -160,10 +155,10 @@ export function AudiobookChaptersSheet({
         data={orderedChapters}
         keyExtractor={(chapter) => chapter.track_id}
         extraData={{ currentTrackId, selectingTrackId, downloads }}
-        initialNumToRender={12}
+        initialNumToRender={initialChapterCount}
         maxToRenderPerBatch={8}
         windowSize={5}
-        contentContainerStyle={{ paddingBottom: Math.max(16, insets.bottom) }}
+        contentContainerStyle={{ paddingBottom: Math.max(16, bottomInset) }}
         renderItem={({ item }) => {
           const selected = item.track_id === currentTrackId;
           const busy = item.track_id === selectingTrackId;
@@ -285,6 +280,32 @@ export function AudiobookChaptersSheet({
           );
         }}
       />
+    </>
+  );
+  return (
+    <NativeBottomSheet
+      visible
+      onDismiss={onDismiss}
+      snapPoints={[usesFixedIosHeight ? iosDetentHeight : "75%"]}
+      testID="audiobook-player-chapters-sheet"
+    >
+      {usesFixedIosHeight ? (
+        // Expo UI can report its host height after the animation starts.
+        // Reserve the same height as the detent, less the native handle padding.
+        <View
+          style={{
+            flex: 1,
+            minHeight: Math.max(
+              0,
+              iosDetentHeight - CHAPTER_SHEET_HANDLE_PADDING,
+            ),
+          }}
+        >
+          {content}
+        </View>
+      ) : (
+        content
+      )}
     </NativeBottomSheet>
   );
 }
@@ -311,27 +332,27 @@ const chapterStyles = createThemedStyles(({ colors }) => ({
     width: 44,
   },
   list: { flex: 1, minHeight: 0 },
-  bulkActions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    paddingHorizontal: 12,
-  },
-  bulkButton: {
+  removeDownloadsButton: {
     alignItems: "center",
+    alignSelf: "flex-start",
     flexDirection: "row",
     gap: 6,
     minHeight: 44,
+    marginHorizontal: 12,
     paddingHorizontal: 8,
   },
-  bulkLabel: { color: colors.text.secondary, fontSize: 12, fontWeight: "600" },
+  removeDownloadsLabel: {
+    color: colors.text.secondary,
+    fontSize: 12,
+    fontWeight: "600",
+  },
   chapterCopy: { flex: 1, gap: 4 },
   chapterButton: {
     alignItems: "center",
     flex: 1,
     flexDirection: "row",
     gap: 12,
-    minHeight: 64,
+    minHeight: MIN_CHAPTER_ROW_HEIGHT,
     paddingVertical: 14,
     paddingHorizontal: 12,
   },
@@ -355,7 +376,7 @@ const chapterStyles = createThemedStyles(({ colors }) => ({
     borderBottomWidth: 1,
     flexDirection: "row",
     gap: 12,
-    minHeight: 64,
+    minHeight: MIN_CHAPTER_ROW_HEIGHT,
     paddingHorizontal: 8,
   },
   selectedRow: { backgroundColor: colors.surface.subtle },

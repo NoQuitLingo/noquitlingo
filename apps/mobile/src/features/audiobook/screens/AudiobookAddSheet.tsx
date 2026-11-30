@@ -8,11 +8,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { CachedCoverImage as Image } from "../../../components/CachedCoverImage";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BookOpen,
   Eye,
@@ -26,9 +24,11 @@ import {
   audiobookApi,
   type AudiobookFeedPreview,
 } from "@lumoralingo/api";
+import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { AudiobookAddSheetFrame } from "./AudiobookAddSheetFrame";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   BackChevronIcon,
@@ -98,21 +98,12 @@ export function AudiobookAddSheet({
   const { formatter, t } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(addSheetStyles);
-  const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
-  const bottomPadding = Math.max(insets.bottom, 20);
-  // Bound the chooser, not its text: methods scroll while Cancel stays reachable.
-  const chooserHeight = Math.min(
-    (onAddFile ? 340 : 244) + bottomPadding,
-    windowHeight * 0.65,
-  );
   const [step, setStep] = useState<"methods" | "rss">("methods");
   const [feedUrl, setFeedUrl] = useState("");
   const [preview, setPreview] = useState<AudiobookFeedPreview | null>(null);
   const [operation, setOperation] = useState<"preview" | "subscribe" | null>(
     null,
   );
-  const [failure, setFailure] = useState<"preview" | "subscribe" | null>(null);
   const pendingFilePickerRef = useRef<{
     open: () => void | Promise<void>;
     isCurrent: () => boolean;
@@ -133,7 +124,6 @@ export function AudiobookAddSheet({
     setStep("methods");
     setFeedUrl("");
     setPreview(null);
-    setFailure(null);
     setOperation(null);
   }, [visible]);
 
@@ -149,12 +139,18 @@ export function AudiobookAddSheet({
     if (!candidate || operation) return;
     Keyboard.dismiss();
     setOperation("preview");
-    setFailure(null);
+    const current = authService.captureRuntimeGuard();
     try {
-      setPreview(await audiobookApi.previewFeed(candidate));
+      const result = await audiobookApi.previewFeed(candidate);
+      if (current()) setPreview(result);
     } catch (error) {
+      if (!current()) return;
       setPreview(null);
-      setFailure("preview");
+      showNativeNotice({
+        message: message("content:audiobook.rss.previewFailedNotice"),
+        tone: "warning",
+        dedupeKey: "audiobook:preview-failed",
+      });
       reportMobileActionFailure(error, {
         operation: "audiobook.feed.preview",
       });
@@ -167,16 +163,21 @@ export function AudiobookAddSheet({
     if (!preview || operation) return;
     Keyboard.dismiss();
     setOperation("subscribe");
-    setFailure(null);
     const current = authService.captureRuntimeGuard();
     try {
       await audiobookApi.subscribeFeed(feedUrl.trim(), preview);
+      if (!current()) return;
       playMobileHaptic("selection", current);
       onClose();
       onSubscribed();
     } catch (error) {
+      if (!current()) return;
       playMobileHaptic("error", current);
-      setFailure("subscribe");
+      showNativeNotice({
+        message: message("content:audiobook.rss.subscribeFailedNotice"),
+        tone: "warning",
+        dedupeKey: "audiobook:subscribe-failed",
+      });
       reportMobileActionFailure(error, {
         operation: "audiobook.feed.subscribe",
       });
@@ -219,15 +220,8 @@ export function AudiobookAddSheet({
       onDismiss={close}
       onClosed={completeModalDismissal}
       dismissible={!operation}
-      height={
-        step === "methods"
-          ? chooserHeight
-          : preview
-            ? Math.min(640 + bottomPadding, windowHeight * 0.8)
-            : 320 + bottomPadding
-      }
     >
-      <View style={styles.fill}>
+      <View style={styles.content}>
         <View
           style={[
             styles.header,
@@ -241,7 +235,6 @@ export function AudiobookAddSheet({
               disabled={Boolean(operation)}
               onPress={() => {
                 Keyboard.dismiss();
-                setFailure(null);
                 setStep("methods");
               }}
               style={({ pressed }) => [
@@ -261,68 +254,51 @@ export function AudiobookAddSheet({
               {title}
             </Text>
           </View>
-          {step === "rss" ? (
-            <StyledPressable
-              accessibilityLabel={t("common:actions.close")}
-              accessibilityRole="button"
-              disabled={Boolean(operation)}
-              onPress={close}
-              style={({ pressed }) => [
-                styles.headerButton,
-                pressed ? styles.pressed : null,
-              ]}
-            >
-              <X color={colors.text.primary} size={21} />
-            </StyledPressable>
-          ) : null}
+          <StyledPressable
+            accessibilityLabel={t(
+              step === "rss" ? "common:actions.close" : "common:actions.cancel",
+            )}
+            accessibilityRole="button"
+            disabled={Boolean(operation)}
+            onPress={close}
+            style={({ pressed }) => [
+              styles.headerButton,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <X color={colors.text.primary} size={21} />
+          </StyledPressable>
         </View>
 
         {step === "methods" ? (
-          <>
-            <ScrollView style={styles.methods} testID="audiobook-add-methods">
+          <ScrollView
+            automaticallyAdjustContentInsets={false}
+            style={styles.methods}
+            testID="audiobook-add-methods"
+          >
+            <AddMethod
+              icon={Rss}
+              title={t("content:audiobook.rss.subscribe")}
+              description={t("content:audiobook.rss.description")}
+              onPress={() => setStep("rss")}
+            />
+            {onAddFile ? (
               <AddMethod
-                icon={Rss}
-                title={t("content:audiobook.rss.subscribe")}
-                description={t("content:audiobook.rss.description")}
-                onPress={() => setStep("rss")}
+                separated
+                icon={FileUp}
+                title={t("content:audiobook.addFile")}
+                description={t("sources:uploads.selection.audiobookFormats")}
+                onPress={openFilePicker}
               />
-              {onAddFile ? (
-                <AddMethod
-                  separated
-                  icon={FileUp}
-                  title={t("content:audiobook.addFile")}
-                  description={t("sources:uploads.selection.audiobookFormats")}
-                  onPress={openFilePicker}
-                />
-              ) : null}
-            </ScrollView>
-            <View
-              style={[styles.chooserFooter, { paddingBottom: bottomPadding }]}
-            >
-              <StyledPressable
-                accessibilityRole="button"
-                onPress={close}
-                style={({ pressed }) => [
-                  styles.cancelButton,
-                  pressed ? styles.cancelPressed : null,
-                ]}
-              >
-                <Text style={styles.cancelText}>
-                  {t("common:actions.cancel")}
-                </Text>
-              </StyledPressable>
-            </View>
-          </>
+            ) : null}
+          </ScrollView>
         ) : (
           <ScrollView
             style={styles.rssScroll}
             testID="audiobook-rss-scroll"
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.rssContent,
-              { paddingBottom: Math.max(insets.bottom, 24) },
-            ]}
+            contentContainerStyle={styles.rssContent}
           >
             <Text style={styles.label}>
               {t("content:audiobook.rss.urlLabel")}
@@ -340,7 +316,6 @@ export function AudiobookAddSheet({
               onChangeText={(value) => {
                 setFeedUrl(value);
                 setPreview(null);
-                setFailure(null);
               }}
               onSubmitEditing={() => void loadPreview()}
               style={styles.input}
@@ -364,16 +339,6 @@ export function AudiobookAddSheet({
                 {t("content:audiobook.rss.preview")}
               </Text>
             </StyledPressable>
-
-            {failure ? (
-              <Text accessibilityRole="alert" style={styles.failure}>
-                {t(
-                  failure === "preview"
-                    ? "content:audiobook.rss.previewFailed"
-                    : "content:audiobook.rss.subscribeFailed",
-                )}
-              </Text>
-            ) : null}
 
             {preview ? (
               <View style={styles.previewSection}>
@@ -432,9 +397,6 @@ export function AudiobookAddSheet({
                   ))}
                 </View>
 
-                <Text style={styles.scopeCopy}>
-                  {t("content:audiobook.rss.noAutomaticDownload")}
-                </Text>
                 <StyledPressable
                   accessibilityRole="button"
                   disabled={Boolean(operation)}
@@ -464,27 +426,6 @@ export function AudiobookAddSheet({
 }
 
 const addSheetStyles = createThemedStyles(({ colors }) => ({
-  cancelButton: {
-    alignItems: "center",
-    backgroundColor: colors.surface.raised,
-    borderColor: colors.border.default,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: "center",
-    minHeight: 44,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  cancelPressed: { backgroundColor: colors.surface.raisedHover },
-  cancelText: {
-    color: colors.text.primary,
-    fontSize: 14,
-    fontWeight: "500",
-  },
-  chooserFooter: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-  },
   chooserHeader: {
     borderBottomWidth: 0,
     minHeight: 56,
@@ -546,17 +487,7 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     width: 82,
   },
   disabled: { opacity: 0.45 },
-  failure: {
-    borderLeftColor: colors.status.errorFg,
-    borderLeftWidth: 2,
-    color: colors.status.errorFg,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  fill: { flex: 1 },
+  content: { flexShrink: 1, minHeight: 0 },
   header: {
     alignItems: "center",
     borderBottomColor: colors.border.subtle,
@@ -621,7 +552,7 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  methods: { flex: 1, minHeight: 0 },
+  methods: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   methodTitle: {
     color: colors.text.primary,
     fontSize: 15,
@@ -664,14 +595,8 @@ const addSheetStyles = createThemedStyles(({ colors }) => ({
     fontWeight: "700",
   },
   primaryPressed: { backgroundColor: colors.action.primaryBgPressed },
-  rssScroll: { flex: 1, minHeight: 0 },
-  rssContent: { paddingHorizontal: 20, paddingTop: 22 },
-  scopeCopy: {
-    color: colors.text.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 16,
-  },
+  rssScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  rssContent: { paddingHorizontal: 20, paddingTop: 16 },
   sectionLabel: {
     color: colors.text.muted,
     fontSize: 11,

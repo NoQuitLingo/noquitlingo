@@ -833,23 +833,53 @@ async def test_sentence_assistance_stage_language_contracts():
 
 
 @pytest.mark.asyncio
-async def test_stream_word_explanation_and_sync(monkeypatch):
+async def test_review_lookup_uses_canonical_context_and_the_mode_language():
     service = ss_mod.SentenceStudyService()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
-
-    stream = _AsyncStream([_chunk("hello "), _chunk("world")])
-    response = SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content="full response"))]
-    )
-
-    async def _chat_completion(**kwargs):
-        if kwargs.get("stream"):
-            return stream
-        return response
-
     service.llm = SimpleNamespace(
         model_name="m",
-        create_primary_chat_completion=AsyncMock(side_effect=_chat_completion),
+        create_primary_chat_completion=AsyncMock(
+            side_effect=lambda **_: _AsyncStream([_chunk("ok")])
+        ),
+    )
+    previous = "Maya put on her coat."
+    sentence = "“I’ll be back shortly,” she said."
+    following = "She was only going to the corner shop."
+    modes = [
+        # Prime the legacy hint cache without changing what older clients receive.
+        ("meaning", 1, "difficult words or phrases", "English"),
+        ("contextual", 1, "whole selected sentence", "English"),
+        ("meaning", 3, "Rewrite the whole sentence in simple", "English"),
+        ("meaning", 4, "Explain the whole sentence", "Simplified Chinese (zh-CN)"),
+    ]
+    for simplify_type, stage, _, _ in modes:
+        async for _ in service.stream_simplification(
+            sentence, simplify_type, "review", stage, "en", "zh-CN", previous, following
+        ):
+            pass
+
+    requests = service.llm.create_primary_chat_completion.await_args_list
+    assert len(requests) == len(modes)
+    for request, (_, _, task, language) in zip(requests, modes, strict=True):
+        prompt = request.kwargs["messages"][0]["content"]
+        assert task in prompt
+        assert language in prompt
+        if language == "English":
+            assert "Chinese" not in prompt
+        assert (
+            f'Previous sentence: "{previous}"\nCurrent sentence: "{sentence}"\nNext sentence: "{following}"'
+            in prompt
+        )
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_reuses_memory_cache(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            return_value=_AsyncStream([_chunk("hello "), _chunk("world")])
+        ),
     )
 
     chunks = [
@@ -864,10 +894,11 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
             next_sentence="after",
         )
     ]
-    assert chunks[0]["type"] == "chunk"
-    assert chunks[-1]["type"] == "done"
-    assert sum(event["type"] == "done" for event in chunks) == 1
-    assert ss_mod._explain_cache
+    assert chunks == [
+        {"type": "chunk", "content": "hello "},
+        {"type": "chunk", "content": "world"},
+        {"type": "done"},
+    ]
 
     cached = [
         json.loads(x)
@@ -881,17 +912,11 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
             next_sentence="after",
         )
     ]
-    assert cached[-1]["type"] == "done"
-    assert sum(event["type"] == "done" for event in cached) == 1
-
-    text = await service.explain_word_sync(
-        "look up",
-        "Please look up this word.",
-        style="brief",
-        learning_language=LEARNING_LANGUAGE,
-        explanation_locale=EXPLANATION_LOCALE,
-    )
-    assert text == "full response"
+    assert cached == [
+        {"type": "chunk", "content": "hello world"},
+        {"type": "done"},
+    ]
+    service.llm.create_primary_chat_completion.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -1197,15 +1222,19 @@ async def test_stream_word_explanation_retries_upstream_error(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_explain_word_sync_db_cache_and_persist():
+async def test_stream_word_explanation_db_cache_and_persist(monkeypatch):
     service = ss_mod.SentenceStudyService()
-
-    cache_key = service.get_explain_cache_key(
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            return_value=_AsyncStream([_chunk("fresh explanation")])
+        ),
+    )
+    identity = service.build_explanation_cache_identity(
         text="run",
         sentence="I run daily.",
         style="default",
-        model_signature="m",
-        prompt_version=ss_mod.EXPLAIN_PROMPT_VERSION,
         learning_language=LEARNING_LANGUAGE,
         explanation_locale=EXPLANATION_LOCALE,
     )
@@ -1214,39 +1243,31 @@ async def test_explain_word_sync_db_cache_and_persist():
         [
             _ExecResult(
                 scalar_one_or_none=SimpleNamespace(
-                    cache_key=cache_key,
+                    cache_key=identity.cache_key,
                     explanation="persisted explanation",
                 )
             )
         ]
     )
-    service.llm = SimpleNamespace(model_name="m")
-    identity = service.build_explanation_cache_identity(
-        text="run",
-        sentence="I run daily.",
-        style="default",
-        learning_language=LEARNING_LANGUAGE,
-        explanation_locale=EXPLANATION_LOCALE,
-    )
     cached = await service.load_explanation_from_db(db_cache, identity.cache_key)
-    from_db = await service.explain_word_sync(
-        "run",
-        "I run daily.",
-        style="default",
-        learning_language=LEARNING_LANGUAGE,
-        explanation_locale=EXPLANATION_LOCALE,
-        identity=identity,
-        cached_explanation=cached,
-    )
-    assert from_db == "persisted explanation"
+    from_db = [
+        json.loads(event)
+        async for event in service.stream_word_explanation(
+            "run",
+            "I run daily.",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
+            identity=identity,
+            cached_explanation=cached,
+        )
+    ]
+    assert from_db == [
+        {"type": "chunk", "content": "persisted explanation"},
+        {"type": "done"},
+    ]
+    service.llm.create_primary_chat_completion.assert_not_awaited()
 
-    response = SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content="fresh explanation"))]
-    )
-    service.llm = SimpleNamespace(
-        model_name="m",
-        create_primary_chat_completion=AsyncMock(return_value=response),
-    )
     db_miss_then_write = _FakeDB([_ExecResult(scalar_one_or_none=None)])
 
     async def persist(identity, explanation):
@@ -1261,17 +1282,25 @@ async def test_explain_word_sync_db_cache_and_persist():
             explanation=explanation,
         )
 
-    generated = await service.explain_word_sync(
-        "jump",
-        "They jump high.",
-        style="simple",
-        learning_language=LEARNING_LANGUAGE,
-        explanation_locale=EXPLANATION_LOCALE,
-        persist_complete=persist,
-    )
-    assert generated == "fresh explanation"
+    generated = [
+        json.loads(event)
+        async for event in service.stream_word_explanation(
+            "jump",
+            "They jump high.",
+            style="simple",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
+            persist_complete=persist,
+        )
+    ]
+    assert generated == [
+        {"type": "chunk", "content": "fresh explanation"},
+        {"type": "done"},
+    ]
     assert db_miss_then_write.commits == 1
-    assert db_miss_then_write.added
+    assert [(row.style, row.explanation) for row in db_miss_then_write.added] == [
+        ("simple", "fresh explanation")
+    ]
 
 
 @pytest.mark.asyncio

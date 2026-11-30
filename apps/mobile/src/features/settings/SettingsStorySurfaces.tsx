@@ -3,9 +3,7 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { getServerHostLabel } from "@lumoralingo/shared";
@@ -31,6 +29,9 @@ import {
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
+import { AccountServerAddress } from "./AccountServerAddress";
+import { ExpoSettingsSwitch } from "./ExpoSettingsControls";
+import { PodcastPlaybackCacheSummary } from "./PodcastPlaybackCacheSummary";
 
 type IconComponent = ComponentType<{ size?: number; color?: string }>;
 
@@ -97,11 +98,6 @@ export function SettingsGeneralSurface() {
           label={t("settings:learning.collocationLevel")}
           value={t("settings:learning.collocation.core")}
         />
-        <SettingsRow
-          icon={Gauge}
-          label={t("settings:learning.podcastShortcutMode")}
-          value={t("settings:learning.shortcut.vim")}
-        />
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
           {t("settings:story.learningHelp")}
         </Text>
@@ -155,6 +151,7 @@ export function SettingsAccountsSurface({
           icon={Key}
           label={t("auth:account.actions.changePassword")}
           value={t("settings:story.secure")}
+          showChevron={false}
         />
         <View className="px-2 pb-2">
           {accounts.map((account) => (
@@ -213,44 +210,17 @@ export function SettingsAccountsSurface({
 }
 
 export function SettingsServerConnectionSurface({
-  enabled = true,
-  backendBaseUrl = "https://api.lumoralingo.local",
+  backendBaseUrl,
 }: {
-  enabled?: boolean;
-  backendBaseUrl?: string;
+  backendBaseUrl: string;
 }) {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   return (
-    <SettingsFrame title={t("settings:story.connection")}>
-      <SettingsSection title={t("settings:server.title")}>
-        <SettingsRow
-          icon={Cloud}
-          label={t("settings:server.customToggle")}
-          switchValue={enabled}
-        />
-        {enabled ? (
-          <View className="p-4 gap-3">
-            <View>
-              <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                {t("settings:server.address")}
-              </Text>
-              <TextInput
-                editable={false}
-                value={backendBaseUrl}
-                className="rounded-xl p-3 text-text-primary"
-                style={themedStyles.textInputShell}
-                placeholder={t("settings:server.addressPlaceholder")}
-                placeholderTextColor={colors.text.muted}
-              />
-              <Text className="text-text-muted text-xs mt-2">
-                {t("settings:server.addressHelp")}
-              </Text>
-            </View>
-          </View>
-        ) : null}
-      </SettingsSection>
+    <SettingsFrame title={t("settings:server.title")}>
+      <View style={themedStyles.sectionShell}>
+        <AccountServerAddress address={backendBaseUrl} />
+      </View>
     </SettingsFrame>
   );
 }
@@ -261,20 +231,7 @@ export function SettingsPlaybackCacheSurface({
   cacheInfo: SettingsStoryCacheInfo;
 }) {
   const { formatter, t } = useI18n();
-  const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const usagePercent =
-    cacheInfo.available && cacheInfo.maxSizeBytes > 0
-      ? Math.min(100, (cacheInfo.sizeBytes / cacheInfo.maxSizeBytes) * 100)
-      : 0;
-  const summary = cacheInfo.busy
-    ? t("settings:podcast.cache.checking")
-    : cacheInfo.available
-      ? t("settings:podcast.cache.usage", {
-          maximum: formatter.formatFileSize(cacheInfo.maxSizeBytes),
-          used: formatter.formatFileSize(cacheInfo.sizeBytes),
-        })
-      : t("settings:podcast.cache.unavailable");
 
   return (
     <SettingsFrame title={t("settings:story.podcastCache")}>
@@ -292,30 +249,10 @@ export function SettingsPlaybackCacheSurface({
           switchValue
         />
         <View className="p-4 rounded-xl" style={themedStyles.rowShell}>
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="flex-1">
-              <View className="flex-row items-center">
-                <Cloud size={20} color={colors.text.muted} />
-                <Text className="text-text-primary ml-3 font-semibold">
-                  {t("settings:podcast.cache.title")}
-                </Text>
-              </View>
-              <Text className="text-text-muted text-xs leading-5 mt-2">
-                {t("settings:podcast.cache.description")}
-              </Text>
-            </View>
-            <Text className="text-text-secondary text-xs font-bold text-right mt-1">
-              {summary}
-            </Text>
-          </View>
-          <View className="mt-4" style={themedStyles.cacheProgressTrack}>
-            <View
-              style={[
-                themedStyles.cacheProgressFill,
-                { width: `${usagePercent}%` },
-              ]}
-            />
-          </View>
+          <PodcastPlaybackCacheSummary
+            busy={cacheInfo.busy}
+            cacheInfo={cacheInfo}
+          />
           <View className="flex-row gap-2 mt-4">
             <CacheButton
               icon={cacheInfo.busy ? undefined : RefreshCw}
@@ -520,11 +457,13 @@ function SettingsRow({
   label,
   value,
   switchValue,
+  showChevron = true,
 }: {
   icon: IconComponent;
   label: string;
   value?: string;
   switchValue?: boolean;
+  showChevron?: boolean;
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
@@ -538,21 +477,20 @@ function SettingsRow({
         <Text className="text-text-primary ml-3 font-medium">{label}</Text>
       </View>
       {typeof switchValue === "boolean" ? (
-        <Switch
-          trackColor={{
-            false: colors.border.default,
-            true: colors.text.primary,
-          }}
-          thumbColor={switchValue ? colors.text.inverse : colors.surface.raised}
-          value={switchValue}
+        <ExpoSettingsSwitch
           disabled
+          label={label}
+          onValueChange={() => {}}
+          value={switchValue}
         />
       ) : (
         <View className="flex-row items-center">
           {value ? (
             <Text className="text-text-secondary text-sm me-2">{value}</Text>
           ) : null}
-          <ForwardChevronIcon size={16} color={colors.text.muted} />
+          {showChevron ? (
+            <ForwardChevronIcon size={16} color={colors.text.muted} />
+          ) : null}
         </View>
       )}
     </View>
@@ -647,11 +585,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     borderWidth: 1,
     borderColor: colors.border.subtle,
   },
-  textInputShell: {
-    backgroundColor: rgbaToken(colors.surface.raisedRgb, 0.8),
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-  },
   avatarCircle: {
     alignItems: "center",
     backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.16),
@@ -664,17 +597,6 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     color: colors.action.primaryBg,
     fontSize: 18,
     fontWeight: "800",
-  },
-  cacheProgressFill: {
-    backgroundColor: colors.text.primary,
-    borderRadius: 999,
-    height: "100%",
-  },
-  cacheProgressTrack: {
-    backgroundColor: colors.border.default,
-    borderRadius: 999,
-    height: 8,
-    overflow: "hidden",
   },
   disabledControl: { opacity: 0.5 },
 }));

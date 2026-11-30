@@ -1,12 +1,19 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View, Text } from "react-native";
-import { Trash2 } from "lucide-react-native";
-import { useRouter } from "expo-router";
-import { authService } from "@lumoralingo/api";
+import { Info, Trash2 } from "lucide-react-native";
+import {
+  AuthRuntimeChangedError,
+  authService,
+  type SocialProvider,
+} from "@lumoralingo/api";
+import { message } from "@lumoralingo/i18n";
+import { useAuthStore } from "@lumoralingo/store";
+import { socialSignInErrorKey } from "@lumoralingo/shared";
+import { signInWithMobileProvider } from "../auth/mobileProviderSignIn";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { MessageKey } from "@lumoralingo/i18n";
-import { readMobileAccountRegistry } from "../../lib/platform-init";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
   SettingsActionButton,
@@ -17,20 +24,24 @@ import {
 export function DeleteOnlineAccount({
   email,
   server,
+  provider,
 }: {
   email: string;
   server: string;
+  provider?: SocialProvider | null;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const router = useRouter();
   const [confirmation, setConfirmation] = useState<{
     scope: string;
     current: () => boolean;
   } | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const providerAttempt = useRef<AbortController | null>(null);
+  useEffect(() => () => providerAttempt.current?.abort(), []);
   const close = () => {
     if (!busy) {
       setConfirmation(null);
@@ -39,23 +50,61 @@ export function DeleteOnlineAccount({
     }
   };
   const submit = async () => {
-    if (!confirmation || busy || !password) return;
+    if (
+      !confirmation ||
+      busy ||
+      providerAttempt.current ||
+      (!provider && !password)
+    )
+      return;
     setBusy(true);
     setError(null);
+    const controller = new AbortController();
+    providerAttempt.current = controller;
+    let verifyingProvider = Boolean(provider);
     try {
+      if (provider) {
+        const user = useAuthStore.getState().user;
+        if (!user || !confirmation.current())
+          throw new AuthRuntimeChangedError();
+        const session = await signInWithMobileProvider(
+          server,
+          provider,
+          controller.signal,
+          { expectedUserId: user.id },
+        );
+        if (!session || controller.signal.aborted || !confirmation.current())
+          return;
+        await useAuthStore
+          .getState()
+          .loginWithProvider(session, confirmation.scope);
+        verifyingProvider = false;
+      }
+      // The root auth guard owns navigation when deletion withdraws the session.
       await authService.deleteAccount(
-        password,
+        provider ? null : password,
         confirmation.scope,
-        confirmation.current,
+        () => !controller.signal.aborted && confirmation.current(),
       );
       setPassword("");
       setConfirmation(null);
-      if (!(await readMobileAccountRegistry()).activeAccountId)
-        router.replace("/auth/login");
     } catch (failure) {
-      setError(accountDeletionErrorKey(failure));
+      if (
+        !controller.signal.aborted &&
+        !(failure instanceof AuthRuntimeChangedError)
+      ) {
+        if (verifyingProvider)
+          showNativeNotice({
+            message: message(socialSignInErrorKey(failure)),
+            tone: "warning",
+            placement: "top",
+            dedupeKey: "auth.social.failed",
+          });
+        else setError(accountDeletionErrorKey(failure));
+      }
     } finally {
-      setBusy(false);
+      providerAttempt.current = null;
+      if (!controller.signal.aborted) setBusy(false);
     }
   };
   return (
@@ -66,6 +115,7 @@ export function DeleteOnlineAccount({
         onPress={() => {
           const scope = authService.getSessionScope();
           if (!scope) return;
+          setShowDetails(false);
           setPassword("");
           setError(null);
           setConfirmation({
@@ -81,7 +131,24 @@ export function DeleteOnlineAccount({
       </Pressable>
       <SettingsPasswordDialog
         visible={confirmation !== null}
-        title={t("auth:account.delete.title")}
+        title={t("auth:account.delete.compactTitle")}
+        titleAction={
+          <Pressable
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t("auth:account.delete.detailsAction")}
+            accessibilityState={{ expanded: showDetails }}
+            className="size-11 shrink-0 items-center justify-center rounded-full"
+            onPress={() => setShowDetails((visible) => !visible)}
+          >
+            <Info
+              size={20}
+              color={showDetails ? colors.text.primary : colors.text.secondary}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            />
+          </Pressable>
+        }
         onDismiss={close}
         actions={
           <>
@@ -95,32 +162,50 @@ export function DeleteOnlineAccount({
               label={t(
                 busy
                   ? "auth:account.delete.busy"
-                  : "auth:account.delete.action",
+                  : provider
+                    ? "auth:account.delete.signInAndDelete"
+                    : "auth:account.delete.action",
               )}
-              variant="danger"
+              variant="dangerText"
               loading={busy}
-              disabled={busy || !password}
+              disabled={busy || (!provider && !password)}
               onPress={() => void submit()}
             />
           </>
         }
       >
         <View className="gap-4">
-          <Text className="text-text-primary font-semibold">
-            {t("auth:account.delete.identity", { email, server })}
-          </Text>
+          <View
+            accessible
+            accessibilityLabel={t("auth:account.delete.identity", {
+              email,
+              server,
+            })}
+            className="gap-1"
+          >
+            <Text className="text-text-primary font-semibold">{email}</Text>
+            <Text className="text-text-muted text-sm">{server}</Text>
+          </View>
           <Text className="text-text-primary">
-            {t("auth:account.delete.message")}
+            {t(
+              showDetails
+                ? "auth:account.delete.message"
+                : "auth:account.delete.summary",
+            )}
           </Text>
-          <Text className="text-text-muted text-xs">
-            {t("auth:account.delete.retention")}
-          </Text>
-          <SettingsTextField
-            label={t("auth:account.password.currentPlaceholder")}
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
+          {showDetails ? (
+            <Text className="text-text-muted text-xs">
+              {t("auth:account.delete.retention")}
+            </Text>
+          ) : null}
+          {provider ? null : (
+            <SettingsTextField
+              label={t("auth:account.password.currentPlaceholder")}
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+            />
+          )}
           {error ? (
             <Text accessibilityRole="alert" className="text-status-error-fg">
               {t(error)}

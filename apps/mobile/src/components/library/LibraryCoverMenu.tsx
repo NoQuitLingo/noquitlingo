@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { MoreHorizontal, ScanText, Trash2 } from "lucide-react-native";
 
@@ -8,6 +9,24 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { StyledPressable } from "../ui/StyledPressable";
+
+const TOUCH_SIZE = 44;
+const PILL_WIDTH = 36;
+const TRIGGER_CENTER = 32;
+// Center the Scan icon visually between the trigger and Delete without
+// changing the menu height or compressing the 44-point touch targets.
+const MIDDLE_ACTION_CENTER = 21;
+const LAST_ACTION_CENTER = 10;
+const PILL_TOP = TRIGGER_CENTER - PILL_WIDTH / 2;
+const FEEDBACK_SIZE = 24;
+
+type CoverAction = {
+  key: string;
+  label: string;
+  busy?: boolean;
+  onPress: () => void;
+  icon: ReactNode;
+};
 
 /** Keep cover actions separate from the cover's open/play press target. */
 export function LibraryCoverMenu({
@@ -27,106 +46,143 @@ export function LibraryCoverMenu({
 }) {
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(coverMenuStyles);
+  const actions: CoverAction[] = [];
+  if (expanded && scanAction) {
+    actions.push({
+      ...scanAction,
+      key: "scan",
+      icon: scanAction.busy ? (
+        <ActivityIndicator color={colors.text.primary} size="small" />
+      ) : (
+        <ScanText color={colors.text.primary} size={18} />
+      ),
+    });
+  }
+  if (expanded && onRemove) {
+    actions.push({
+      key: "remove",
+      label: removeLabel,
+      onPress: onRemove,
+      icon: <Trash2 color={colors.status.error} size={18} />,
+    });
+  }
+  // Ink is closer together than the hit regions. Keep the 44-point rows
+  // disjoint, and don't let the decorative backing receive touches.
+  const pillHeight = actions.length
+    ? TOUCH_SIZE * actions.length +
+      LAST_ACTION_CENTER -
+      TRIGGER_CENTER +
+      PILL_WIDTH
+    : PILL_WIDTH;
 
   return (
-    <View style={styles.menu}>
-      <StyledPressable
-        accessibilityLabel={optionsLabel}
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        onPress={(event) => {
-          event?.stopPropagation();
-          onToggle();
-        }}
-        style={styles.touchTarget}
+    <View pointerEvents="box-none" style={styles.menu}>
+      <View
+        pointerEvents="none"
+        style={[styles.pill, { height: pillHeight }]}
+      />
+      <CoverMenuButton
+        label={optionsLabel}
+        onPress={onToggle}
+        expanded={expanded}
+        iconCenter={TRIGGER_CENTER}
+        collapsed={!actions.length}
       >
-        {({ pressed }) => (
-          <View
-            pointerEvents="none"
-            style={[styles.button, pressed && styles.pressed]}
-          >
-            <MoreHorizontal color={colors.text.primary} size={16} />
-          </View>
-        )}
-      </StyledPressable>
-      {expanded && scanAction ? (
-        <StyledPressable
-          accessibilityLabel={scanAction.label}
-          accessibilityRole="button"
-          accessibilityState={{
-            busy: Boolean(scanAction.busy),
-            disabled: Boolean(scanAction.busy),
-          }}
-          disabled={scanAction.busy}
-          onPress={(event) => {
-            event?.stopPropagation();
-            scanAction.onPress();
-          }}
-          style={styles.touchTarget}
+        <MoreHorizontal color={colors.text.primary} size={16} />
+      </CoverMenuButton>
+      {actions.map(({ key, icon, ...action }, index) => (
+        <CoverMenuButton
+          key={key}
+          {...action}
+          iconCenter={
+            index === actions.length - 1
+              ? LAST_ACTION_CENTER
+              : MIDDLE_ACTION_CENTER
+          }
         >
-          {({ pressed }) => (
-            <View
-              pointerEvents="none"
-              style={[styles.button, pressed && styles.pressed]}
-            >
-              {scanAction.busy ? (
-                <ActivityIndicator color={colors.text.primary} size="small" />
-              ) : (
-                <ScanText color={colors.text.primary} size={16} />
-              )}
-            </View>
-          )}
-        </StyledPressable>
-      ) : null}
-      {expanded && onRemove ? (
-        <StyledPressable
-          accessibilityLabel={removeLabel}
-          accessibilityRole="button"
-          onPress={(event) => {
-            event?.stopPropagation();
-            onRemove();
-          }}
-          style={styles.touchTarget}
-        >
-          {({ pressed }) => (
-            <View
-              pointerEvents="none"
-              style={[styles.button, pressed && styles.pressed]}
-            >
-              <Trash2 color={colors.status.error} size={16} />
-            </View>
-          )}
-        </StyledPressable>
-      ) : null}
+          {icon}
+        </CoverMenuButton>
+      ))}
     </View>
+  );
+}
+
+function CoverMenuButton({
+  label,
+  onPress,
+  expanded,
+  collapsed,
+  busy,
+  iconCenter,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  expanded?: boolean;
+  collapsed?: boolean;
+  busy?: boolean;
+  iconCenter: number;
+  children: ReactNode;
+}) {
+  const styles = useThemedStyles(coverMenuStyles);
+  return (
+    <StyledPressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ expanded, busy, disabled: busy }}
+      disabled={busy}
+      onPress={(event) => {
+        event?.stopPropagation();
+        onPress();
+      }}
+      style={[styles.touchTarget, collapsed && styles.collapsedTarget]}
+    >
+      {({ pressed }) => (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.icon,
+            { top: iconCenter - FEEDBACK_SIZE / 2 },
+            pressed && styles.pressed,
+          ]}
+        >
+          {children}
+        </View>
+      )}
+    </StyledPressable>
   );
 }
 
 const coverMenuStyles = createThemedStyles(({ colors }) => ({
   menu: {
     alignItems: "center",
-    gap: 6,
     position: "absolute",
-    // The inset visible circle remains 8px from the cover, like Comics.
     end: 4,
-    top: 4,
+    top: 0,
     zIndex: 20,
+  },
+  pill: {
+    position: "absolute",
+    top: PILL_TOP,
+    width: PILL_WIDTH,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
+    borderColor: colors.border.default,
+    borderRadius: PILL_WIDTH / 2,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   touchTarget: {
     alignItems: "center",
-    justifyContent: "center",
-    height: 44,
-    width: 44,
+    height: TOUCH_SIZE,
+    width: TOUCH_SIZE,
   },
-  button: {
+  collapsedTarget: { height: PILL_TOP + PILL_WIDTH },
+  icon: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
-    borderColor: colors.border.default,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 36,
+    borderRadius: FEEDBACK_SIZE / 2,
+    height: FEEDBACK_SIZE,
     justifyContent: "center",
-    width: 36,
+    position: "absolute",
+    width: FEEDBACK_SIZE,
   },
   pressed: { backgroundColor: colors.surface.cardHover },
 }));

@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => {
     downloadAsync: vi.fn(),
     createDownloadResumable: vi.fn(),
     getActiveMobilePersistenceScope: vi.fn(),
+    ensurePodcastAudioRelayAllowed: vi.fn(),
     buildPodcastBackendProxyPlaybackUri: vi.fn(),
     showNativeNotice: vi.fn(),
     haptic: vi.fn(),
@@ -71,6 +72,10 @@ vi.mock("../lib/mobileHaptics", () => ({ playMobileHaptic: mocks.haptic }));
 
 vi.mock("../lib/persistenceScope", () => ({
   getActiveMobilePersistenceScope: mocks.getActiveMobilePersistenceScope,
+}));
+
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  ensurePodcastAudioRelayAllowed: mocks.ensurePodcastAudioRelayAllowed,
 }));
 
 vi.mock("../utils/podcastProxyUrl", () => ({
@@ -131,6 +136,7 @@ describe("DownloadService", () => {
     "rejects HTTP before creating a transfer (proxy: %s)",
     async (proxyEnabled) => {
       mocks.settingsState.podcastProxyPlaybackEnabled = proxyEnabled;
+      mocks.ensurePodcastAudioRelayAllowed.mockResolvedValue(proxyEnabled);
       await downloadService.downloadEpisode({
         id: 42,
         title: "Insecure episode",
@@ -148,6 +154,7 @@ describe("DownloadService", () => {
 
   it("preserves a structured upstream policy failure and never saves its response as audio", async () => {
     mocks.settingsState.podcastProxyPlaybackEnabled = true;
+    mocks.ensurePodcastAudioRelayAllowed.mockResolvedValue(true);
     mocks.downloadAsync.mockResolvedValueOnce({
       uri: "file:///failed.mp3",
       status: 422,
@@ -173,6 +180,7 @@ describe("DownloadService", () => {
     mocks.storeState.downloads = {};
     mocks.storeState.activeDownloads = {};
     mocks.settingsState.podcastProxyPlaybackEnabled = false;
+    mocks.ensurePodcastAudioRelayAllowed.mockReset().mockResolvedValue(false);
     mocks.storeState.updateActiveDownload.mockImplementation(
       (
         episodeId: number,
@@ -542,9 +550,24 @@ describe("DownloadService", () => {
     );
   });
 
+  it("downloads directly without clearing the saved relay opt-in when policy denies relay", async () => {
+    mocks.settingsState.podcastProxyPlaybackEnabled = true;
+    const publisherUri = "https://example.com/audio.mp3";
+    await downloadService.downloadEpisode({
+      id: 42,
+      title: "Direct episode",
+      audio_url: publisherUri,
+    } as PodcastEpisode);
+
+    expect(mocks.buildPodcastBackendProxyPlaybackUri).not.toHaveBeenCalled();
+    expect(mocks.createDownloadResumable.mock.calls[0]?.[0]).toBe(publisherUri);
+    expect(mocks.settingsState.podcastProxyPlaybackEnabled).toBe(true);
+  });
+
   it("does not create a native download after canceling during proxy URL build", async () => {
     const proxyUri = deferred<string>();
     mocks.settingsState.podcastProxyPlaybackEnabled = true;
+    mocks.ensurePodcastAudioRelayAllowed.mockResolvedValue(true);
     mocks.buildPodcastBackendProxyPlaybackUri.mockReturnValueOnce(
       proxyUri.promise,
     );
@@ -899,38 +922,58 @@ describe("DownloadService", () => {
     );
   });
 
-  it("reports a failed download without opening the development LogBox", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const episode = {
-      id: 42,
-      title: "Failed download feedback",
-      audio_url: "https://example.com/audio.mp3",
-    } as PodcastEpisode;
-
-    try {
-      mocks.downloadAsync.mockRejectedValueOnce(new Error("network failed"));
-
-      const downloadPromise = downloadService.downloadEpisode(episode, true);
-      await waitForDownloadResumable();
-      await downloadPromise;
-
-      expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+  it.each([
+    {
+      reason: "Network request failed",
+      code: "connection_interrupted",
+      notice: {
         title: { id: "podcast:player.download.failedTitle" },
         message: { id: "podcast:player.download.failedMessage" },
-        tone: "warning",
-        dedupeKey: `podcast-download-failed:${episode.id}`,
-      });
-      expect(consoleError).not.toHaveBeenCalled();
-      expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith(
-        "error",
-        expect.any(Function),
-      );
-    } finally {
-      consoleError.mockRestore();
-    }
-  });
+      },
+    },
+    {
+      reason: "The download could not be written to disk",
+      code: "download_failed",
+      notice: { message: { id: "podcast:player.download.failedNotice" } },
+    },
+  ])(
+    "reports $code without opening the development LogBox",
+    async ({ reason, code, notice }) => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const episode = {
+        id: 42,
+        title: "Failed download feedback",
+        audio_url: "https://example.com/audio.mp3",
+      } as PodcastEpisode;
+
+      try {
+        mocks.downloadAsync.mockRejectedValueOnce(new Error(reason));
+
+        const downloadPromise = downloadService.downloadEpisode(episode, true);
+        await waitForDownloadResumable();
+        await downloadPromise;
+
+        expect(mocks.storeState.activeDownloads["scope-a:42"]).toMatchObject({
+          status: "error",
+          error: code,
+        });
+        expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+          ...notice,
+          tone: "warning",
+          dedupeKey: `podcast-download-failed:${episode.id}`,
+        });
+        expect(consoleError).not.toHaveBeenCalled();
+        expect(mocks.haptic).toHaveBeenCalledExactlyOnceWith(
+          "error",
+          expect.any(Function),
+        );
+      } finally {
+        consoleError.mockRestore();
+      }
+    },
+  );
 
   it("cleans up the partial file when canceling a failed active download", async () => {
     const consoleError = vi
@@ -942,7 +985,9 @@ describe("DownloadService", () => {
       audio_url: "https://example.com/audio.mp3",
     } as PodcastEpisode;
     try {
-      mocks.downloadAsync.mockRejectedValueOnce(new Error("network failed"));
+      mocks.downloadAsync.mockRejectedValueOnce(
+        new Error("Network request failed"),
+      );
 
       const downloadPromise = downloadService.downloadEpisode(episode);
       await waitForDownloadResumable();

@@ -70,6 +70,7 @@ const formatStudyDuration = (
   formatter.formatDuration(Math.max(0, seconds), {
     maxUnits: 2,
     unitDisplay: "narrow",
+    smallestUnit: "minute",
   });
 
 const formatStudyPeriod = (
@@ -246,8 +247,10 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
     () => new Set(),
   );
 
-  const maxTime = Math.max(...(dailyData || []).map((d) => d.total), 1);
-  const minChartWidth = Math.max(320, (dailyData || []).length * 10);
+  const hasData = dailyData.length > 0;
+  const zeroDuration = formatStudyDuration(formatter, 0);
+  const maxTime = Math.max(...dailyData.map((d) => d.total), 1);
+  const minChartWidth = Math.max(320, dailyData.length * 10);
 
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -279,14 +282,6 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
       return prevIndex >= dailyData.length ? dailyData.length - 1 : prevIndex;
     });
   }, [dailyData]);
-
-  if (!dailyData || dailyData.length === 0) {
-    return (
-      <div className="text-text-muted font-mono text-sm italic">
-        {t("learning:performance.chart.noData")}
-      </div>
-    );
-  }
 
   const activeDay =
     activeBarIndex !== null && activeBarIndex < dailyData.length
@@ -330,84 +325,92 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
     });
   };
 
+  const plot = hasData ? (
+    <div className="relative pl-10">
+      <div className="pointer-events-none absolute left-0 top-0 text-[10px] font-mono text-text-muted">
+        {formatStudyDuration(formatter, maxTime)}
+      </div>
+      <div className="pointer-events-none absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
+        {zeroDuration}
+      </div>
+
+      <StatsChartReveal visitKey={visitKey}>
+        <div
+          ref={scrollContainerRef}
+          className="no-scrollbar overflow-x-auto overscroll-x-contain pb-1"
+          onScroll={() => setHoverTooltip(null)}
+        >
+          <div
+            className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
+            style={{ width: `${minChartWidth}px` }}
+          >
+            {/* Bars */}
+            {dailyData.map((d, i) => {
+              const safeTotal = d.total > 0 ? d.total : 1;
+              const barHeight =
+                d.total > 0 ? Math.max((d.total / maxTime) * 100, 2) : 0;
+
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50 focus:outline-none"
+                  style={{ height: "100%" }}
+                  onMouseEnter={(event) => showHoverTooltip(i, event)}
+                  onFocus={(event) => showHoverTooltip(i, event)}
+                  onMouseLeave={() => setHoverTooltip(null)}
+                  onBlur={() => setHoverTooltip(null)}
+                  onClick={() => setActiveBarIndex(i)}
+                  aria-label={t("learning:performance.chart.viewDetails", {
+                    period: formatStudyPeriod(formatter, d),
+                  })}
+                >
+                  {/* Stacked Bar */}
+                  <div
+                    className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
+                    style={{ height: `${barHeight}%` }}
+                  >
+                    {STUDY_TIME_SERIES.map((series) => (
+                      <div
+                        key={series.key}
+                        className={`w-full ${series.className}`}
+                        style={{
+                          height: hiddenSeries.has(series.key)
+                            ? "0%"
+                            : `${(series.getSeconds(d) / safeTotal) * 100}%`,
+                        }}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Hover Highlight Overlay */}
+                  <div className="absolute inset-0 z-20 bg-surface-card/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </StatsChartReveal>
+      {hoverDay && hoverTooltip && typeof document !== "undefined"
+        ? createPortal(
+            <StudyTimeTooltip
+              day={hoverDay}
+              position={hoverTooltip}
+              hiddenSeries={hiddenSeries}
+            />,
+            document.body,
+          )
+        : null}
+    </div>
+  ) : (
+    <div className="text-text-muted font-mono text-sm italic">
+      {t("learning:performance.chart.noData")}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="relative pl-10">
-        <div className="pointer-events-none absolute left-0 top-0 text-[10px] font-mono text-text-muted">
-          {formatStudyDuration(formatter, maxTime)}
-        </div>
-        <div className="pointer-events-none absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
-          {formatStudyDuration(formatter, 0)}
-        </div>
-
-        <StatsChartReveal visitKey={visitKey}>
-          <div
-            ref={scrollContainerRef}
-            className="no-scrollbar overflow-x-auto overscroll-x-contain pb-1"
-            onScroll={() => setHoverTooltip(null)}
-          >
-            <div
-              className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
-              style={{ width: `${minChartWidth}px` }}
-            >
-              {/* Bars */}
-              {dailyData.map((d, i) => {
-                const safeTotal = d.total > 0 ? d.total : 1;
-                const barHeight =
-                  d.total > 0 ? Math.max((d.total / maxTime) * 100, 2) : 0;
-
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50 focus:outline-none"
-                    style={{ height: "100%" }}
-                    onMouseEnter={(event) => showHoverTooltip(i, event)}
-                    onFocus={(event) => showHoverTooltip(i, event)}
-                    onMouseLeave={() => setHoverTooltip(null)}
-                    onBlur={() => setHoverTooltip(null)}
-                    onClick={() => setActiveBarIndex(i)}
-                    aria-label={t("learning:performance.chart.viewDetails", {
-                      period: formatStudyPeriod(formatter, d),
-                    })}
-                  >
-                    {/* Stacked Bar */}
-                    <div
-                      className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
-                      style={{ height: `${barHeight}%` }}
-                    >
-                      {STUDY_TIME_SERIES.map((series) => (
-                        <div
-                          key={series.key}
-                          className={`w-full ${series.className}`}
-                          style={{
-                            height: hiddenSeries.has(series.key)
-                              ? "0%"
-                              : `${(series.getSeconds(d) / safeTotal) * 100}%`,
-                          }}
-                        />
-                      ))}
-                    </div>
-
-                    {/* Hover Highlight Overlay */}
-                    <div className="absolute inset-0 z-20 bg-surface-card/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </StatsChartReveal>
-        {hoverDay && hoverTooltip && typeof document !== "undefined"
-          ? createPortal(
-              <StudyTimeTooltip
-                day={hoverDay}
-                position={hoverTooltip}
-                hiddenSeries={hiddenSeries}
-              />,
-              document.body,
-            )
-          : null}
-      </div>
+      {plot}
 
       {activeDay ? (
         <div className="md:hidden border-t border-border/70 pt-3 text-[11px]">
@@ -442,6 +445,30 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
       {/* Legend */}
       <div className="flex flex-wrap gap-4 text-xs font-mono">
         {STUDY_TIME_SERIES.map((series) => {
+          const label = t(series.labelKey);
+          const legendItem = (
+            <>
+              <span
+                className={`w-3 h-3 shrink-0 ${series.className}`}
+                aria-hidden="true"
+              />
+              <span className="text-text-muted uppercase tracking-wide">
+                {label}
+              </span>
+            </>
+          );
+
+          if (!hasData) {
+            return (
+              <span key={series.key} className="flex items-center gap-2">
+                {legendItem}
+                <span className="tabular-nums text-text-muted">
+                  {zeroDuration}
+                </span>
+              </span>
+            );
+          }
+
           const hidden = hiddenSeries.has(series.key);
           return (
             <button
@@ -452,15 +479,12 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
                 hidden
                   ? "learning:performance.chart.showSeries"
                   : "learning:performance.chart.hideSeries",
-                { series: t(series.labelKey) },
+                { series: label },
               )}
               aria-pressed={hidden}
               className={`flex items-center gap-2 rounded-sm transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/60 ${hidden ? "opacity-45" : "opacity-100"}`}
             >
-              <div className={`w-3 h-3 ${series.className}`} />
-              <span className="text-text-muted uppercase tracking-wide">
-                {t(series.labelKey)}
-              </span>
+              {legendItem}
             </button>
           );
         })}

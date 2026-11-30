@@ -29,6 +29,7 @@ from app.services.voice.realtime_caption.configured import (  # noqa: E402
 )
 from app.services.voice.realtime_caption.models import (  # noqa: E402
     CaptionEndOfUtterance,
+    CaptionMode,
     CaptionProviderTerminal,
     CaptionTranscriptFinal,
     CaptionTranscriptSnapshot,
@@ -83,9 +84,11 @@ def read_canonical_pcm(path: Path) -> tuple[bytes, float]:
     return pcm, len(pcm) / (16_000 * 2)
 
 
-async def run_smoke(audio_path: Path, timeout_seconds: float) -> dict[str, object]:
+async def run_smoke(
+    audio_path: Path, timeout_seconds: float, *, mode: CaptionMode = "dictation"
+) -> dict[str, object]:
     pcm, audio_seconds = read_canonical_pcm(audio_path)
-    profile = realtime_caption_profile_resolver.resolve("caption-smoke")
+    profile = realtime_caption_profile_resolver.resolve("caption-smoke", mode)
     adapters = {
         VOXTRAL_PROVIDER: VoxtralRealtimeCaptionAdapter(),
         FUN_ASR_PROVIDER: FunAsrRealtimeCaptionAdapter(),
@@ -159,13 +162,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audio", type=Path, default=DEFAULT_AUDIO)
     parser.add_argument("--timeout", type=float, default=30.0)
+    parser.add_argument(
+        "--mode", choices=("dictation", "continuous"), default="dictation"
+    )
     return parser.parse_args(argv)
 
 
 async def async_main(argv: list[str]) -> int:
     args = parse_args(argv)
     try:
-        result = await run_smoke(args.audio, args.timeout)
+        result = await run_smoke(args.audio, args.timeout, mode=args.mode)
     except VoiceError as error:
         result = {
             "status": "error",

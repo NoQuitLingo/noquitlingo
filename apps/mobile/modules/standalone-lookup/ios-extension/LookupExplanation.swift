@@ -1,11 +1,54 @@
 import UIKit
 
+private struct LookupPermissions: Decodable {
+  struct Choice: Decodable {
+    let feature: String
+    let enabled: Bool
+    let disclosure_version: String
+  }
+  let choices: [Choice]
+}
+
 extension LookupViewController {
+  /// No selected text is included in this fresh application API read.
+  func readPhrasePermission(current valid: @escaping () -> Bool, complete: @escaping (Bool, LookupNetworkFailure?) -> Void) {
+    guard let state = state, canLookupOnline else { complete(false, .authentication); return }
+    network.request("/api/settings/ai-consent", state: state, current: valid) { [weak self] result in
+      guard let self = self, valid() else { return }
+      var allowed = false
+      var failure: LookupNetworkFailure?
+      switch result {
+      case .success(let value):
+        if let data = try? dictionaryJSON(value), let permissions = try? JSONDecoder().decode(LookupPermissions.self, from: data) {
+          allowed = permissions.choices.contains { $0.feature == "phrase" && $0.enabled && !$0.disclosure_version.isEmpty }
+        } else { failure = .unavailable }
+      case .failure(let error): failure = error
+      }
+      self.phraseAllowed = allowed; self.updateControls()
+      complete(self.canExplain, failure)
+    }
+  }
   func explainStage(_ stage: String) {
-    guard ["brief", "detail"].contains(stage), pendingStage == nil, let state = state,
-      canExplain, stage == "brief" || (brief != nil && detail == nil) else { return }
+    guard ["brief", "detail"].contains(stage), pendingStage == nil else { return }
+    guard canLookupOnline else {
+      if isPassage, stage == "brief" { explanationFailed(stage, failure: .authentication) }
+      return
+    }
+    guard stage == "brief" || (canExplain && brief != nil && detail == nil) else { return }
     let valid = current
-    pendingStage = stage; retryStage = nil; feedback.isHidden = true; renderExplanation()
+    pendingStage = stage; retryStage = nil; passageFailure = nil; feedback.isHidden = true; renderExplanation()
+    readPhrasePermission(current: valid) { [weak self] allowed, failure in
+      guard let self = self, valid() else { return }
+      guard allowed, let state = self.state else {
+        self.pendingStage = nil
+        let reason = failure ?? (self.canLookupOnline ? .forbidden : .authentication)
+        self.explanationFailed(stage, failure: reason); return
+      }
+      self.mode = "explain"; self.renderExplanation(); self.updateControls()
+      self.sendExplanation(stage, state: state, current: valid)
+    }
+  }
+  private func sendExplanation(_ stage: String, state: LookupStateEnvelope, current valid: @escaping () -> Bool) {
     let payload: DictionaryJSON = ["text": submitted, "stage": stage, "explanation_locale": state.settings.explanationLocale]
     network.request("/api/dictionary/explain-selection", body: payload, state: state, current: valid) { [weak self] result in
       guard let self = self, valid() else { return }
@@ -22,15 +65,22 @@ extension LookupViewController {
     }
   }
   func explanationFailed(_ stage: String, failure: LookupNetworkFailure) {
-    if failure == .authentication { state = try? LookupSharedState.read() }
+    if failure == .authentication { phraseAllowed = false; state = try? LookupSharedState.read() }
+    if failure == .forbidden { phraseAllowed = false; brief = nil; detail = nil; override = nil }
+    if isPassage, brief == nil {
+      passageFailure = failure
+      renderExplanation(); updateControls(); return
+    }
     if brief == nil {
       mode = "dictionary"
-      feedback.text = copy(failure == .authentication ? "localFallback" : failure == .offline ? "offlineFallback" : "explainFailed")
-      feedback.isHidden = false; refreshSourceButtons(); updateControls(); showActiveSource(force: true)
+      feedback.text = copy(failure == .authentication ? "localFallback" : failure == .offline ? "offlineFallback" : "briefExplainFailed")
+      feedback.isHidden = failure == .forbidden
+      startRemoteDictionary(current: current)
+      refreshSourceButtons(); updateControls(); showActiveSource(force: true)
     } else {
       // Exactly two stages: keep the brief through detail loading/error; Retry
       // repeats the second action, never a conversation or a third stage.
-      retryStage = stage; feedback.text = copy("explainFailed"); feedback.isHidden = false
+      retryStage = stage; feedback.text = copy("detailExplainFailed"); feedback.isHidden = false
       renderExplanation(); updateControls()
     }
   }
@@ -51,7 +101,19 @@ extension LookupViewController {
   }
   func renderExplanation() {
     guard mode == "explain" else { return }
-    clearBody(); sourceScroll.isHidden = true
+    sourceScroll.isHidden = true
+    if let failure = passageFailure {
+      let key: String
+      switch failure {
+      case .authentication: key = "signInForExplanation"
+      case .forbidden: key = "phrasePermissionRequired"
+      case .offline: key = "checkConnection"
+      default: key = "briefExplainFailed"
+      }
+      // The query stays editable; the search button can submit it again.
+      showMessage(copy(key)); return
+    }
+    clearBody()
     let scroll = UIScrollView(); scroll.alwaysBounceVertical = true
     let stack = UIStackView(); stack.axis = .vertical; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false
     scroll.addSubview(stack)
@@ -75,48 +137,6 @@ extension LookupViewController {
       button.addAction(UIAction { [weak self] _ in self?.explainStage("detail") }, for: .touchUpInside); stack.addArrangedSubview(button)
     }
     mountBody(scroll)
-  }
-  func structuredEntry(_ entry: DictionaryJSON) -> UITextView {
-    let output = NSMutableAttributedString(string: "")
-    func append(_ value: String?, size: CGFloat = 17, bold: Bool = false, secondary: Bool = false) {
-      guard let value = value, !value.isEmpty else { return }
-      let paragraph = NSMutableParagraphStyle(); paragraph.paragraphSpacing = 12; paragraph.lineSpacing = 3
-      output.append(NSAttributedString(string: value + "\n", attributes: [.font: LookupAppearance.font(size, bold: bold),
-        .foregroundColor: LookupAppearance.color(secondary ? palette.secondary : palette.foreground), .paragraphStyle: paragraph]))
-    }
-    let language = settings.explanationLocale.split(separator: "-").first.map(String.init) ?? "en"
-    func translations(_ value: Any?) {
-      for item in value as? [DictionaryJSON] ?? [] {
-        if let locale = item["language"] as? String, !locale.lowercased().hasPrefix(language.lowercased()) { continue }
-        append(item["text"] as? String, size: 15, secondary: true)
-      }
-    }
-    func definitions(_ value: Any?) {
-      for definition in value as? [DictionaryJSON] ?? [] { append(definition["text"] as? String); translations(definition["translations"]) }
-    }
-    func examples(_ value: Any?) {
-      for example in value as? [DictionaryJSON] ?? [] {
-        if let text = example["text"] as? String { append("“" + text + "”", size: 15, secondary: true) }; translations(example["translations"])
-      }
-    }
-    func senses(_ value: Any?) {
-      for sense in value as? [DictionaryJSON] ?? [] {
-        append(sense["part_of_speech"] as? String, size: 14, bold: true); append(sense["grammar"] as? String, size: 14, secondary: true)
-        definitions(sense["definitions"]); translations(sense["translations"]); examples(sense["examples"])
-        if let note = sense["note"] as? DictionaryJSON { append(note["text"] as? String, size: 15, secondary: true) }
-      }
-    }
-    append(entry["headword"] as? String ?? submitted, size: 24, bold: true)
-    for pronunciation in entry["pronunciations"] as? [DictionaryJSON] ?? [] { append(pronunciation["value"] as? String, size: 15, secondary: true) }
-    for form in entry["forms"] as? [DictionaryJSON] ?? [] { append([form["label"] as? String, form["form"] as? String].compactMap { $0 }.joined(separator: " · "), size: 15, secondary: true) }
-    definitions(entry["definitions"]); senses(entry["senses"]); translations(entry["translations"]); examples(entry["examples"])
-    for key in ["phrases", "idioms", "collocations"] {
-      for phrase in entry[key] as? [DictionaryJSON] ?? [] {
-        append(phrase["phrase"] as? String ?? phrase["text"] as? String, bold: true); definitions(phrase["definitions"]); senses(phrase["senses"]); translations(phrase["translations"]); examples(phrase["examples"])
-      }
-    }
-    for key in ["etymology", "encyclopedia"] { if let text = entry[key] as? DictionaryJSON { append(text["text"] as? String); translations(text["translations"]) } }
-    let text = makeText(""); text.attributedText = output; return text
   }
   func textView(_ textView: UITextView, shouldInteractWith URL: URL, in characterRange: NSRange, interaction: UITextItemInteraction) -> Bool { false }
 }

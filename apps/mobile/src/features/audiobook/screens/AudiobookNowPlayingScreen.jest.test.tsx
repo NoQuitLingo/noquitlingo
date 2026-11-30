@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import type { AudiobookBook } from "@lumoralingo/api";
 import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
@@ -81,7 +82,8 @@ jest.mock("lucide-react-native", () => {
     Download: Icon,
     RefreshCw: Icon,
     ChevronDown: Icon,
-    Gauge: Icon,
+    Gauge: () =>
+      ReactRuntime.createElement("View", { testID: "playback-speed-gauge" }),
     Headphones: Icon,
     ListMusic: Icon,
     Minus: Icon,
@@ -102,6 +104,8 @@ jest.mock(
 
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
+  useFocusEffect: jest.fn(),
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({ bookId: "book-1" }),
   useRouter: () => mockRouter,
 }));
@@ -111,7 +115,6 @@ jest.mock("../useAudiobookChapterDownloads", () => ({
     data: mockDownloads,
     actions: {
       download: mockChapterDownload,
-      downloadAll: jest.fn(),
       removeAll: jest.fn(),
       cancel: mockChapterCancel,
       retryRead: jest.fn(),
@@ -121,6 +124,9 @@ jest.mock("../useAudiobookChapterDownloads", () => ({
 
 jest.mock("../useAudiobookPlayback", () => ({
   useAudiobookPlayback: () => mockPlayback,
+  useAudiobookPlaybackValue: (
+    select: (state: typeof mockPlayback) => unknown,
+  ) => select(mockPlayback),
 }));
 
 jest.mock("../../../services/AudiobookPlaybackService", () => ({
@@ -206,10 +212,37 @@ describe("AudiobookNowPlayingScreen", () => {
     expect(
       screen.getByTestId("now-playing-cached-cover").props.accessibilityHint,
     ).toContain("/api/content/audiobook/books/book-1/cover");
-    expect(
-      screen.getByRole("button", { name: /^Playback speed/ }),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Chapters" })).toBeTruthy();
+    const rail = screen.getByTestId("normal-player-action-rail");
+    expect(rail).toHaveProp("horizontal", true);
+    expect(StyleSheet.flatten(rail.props.contentContainerStyle)).toMatchObject({
+      gap: 6,
+      paddingLeft: 1,
+      paddingRight: 1,
+    });
+    for (const name of [/^Playback speed/, "Chapters", "Transcript"]) {
+      expect(within(rail).getByRole("button", { name })).toHaveStyle({
+        minWidth: 92,
+        height: 44,
+        paddingHorizontal: 8,
+      });
+    }
+  });
+
+  it("keeps the Podcast gauge visible when audiobook speed controls expand", () => {
+    render(<AudiobookNowPlayingScreen />);
+
+    fireEvent.press(screen.getByRole("button", { name: /^Playback speed/ }));
+
+    const expanded = within(
+      screen.getByRole("button", { name: "Collapse playback speed controls" }),
+    );
+    expect(expanded.getByTestId("playback-speed-gauge")).toBeOnTheScreen();
+    expect(expanded.getByText("1.0×")).toBeOnTheScreen();
+
+    fireEvent.press(
+      screen.getByRole("button", { name: "Increase playback speed" }),
+    );
+    expect(mockSetPlaybackRate).toHaveBeenCalledWith(1.1);
   });
 
   it("opens and dismisses the chapter list without leaving the player", () => {
@@ -292,6 +325,10 @@ describe("AudiobookNowPlayingScreen", () => {
     mockDownloads.failed.add("chapter-3");
     render(<AudiobookNowPlayingScreen />);
     fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
+    expect(screen.queryByRole("button", { name: "Download book" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Remove downloads" }),
+    ).toBeEnabled();
     expect(
       screen.getByRole("button", { name: "Downloaded", disabled: true }),
     ).toBeDisabled();
@@ -315,9 +352,8 @@ describe("AudiobookNowPlayingScreen", () => {
         }),
     );
     render(<AudiobookNowPlayingScreen />);
-    const open = screen.getByRole("button", {
-      name: "Enter intensive listening",
-    });
+    const open = screen.getByRole("button", { name: "Transcript" });
+    expect(open).toHaveTextContent("Transcript");
     fireEvent.press(open);
     fireEvent.press(open);
     expect(mockPause).toHaveBeenCalledTimes(1);
@@ -342,9 +378,7 @@ describe("AudiobookNowPlayingScreen", () => {
     async (status) => {
       mockBook.chapters[2].transcript_status = status;
       render(<AudiobookNowPlayingScreen />);
-      fireEvent.press(
-        screen.getByRole("button", { name: "Enter intensive listening" }),
-      );
+      fireEvent.press(screen.getByRole("button", { name: "Transcript" }));
       await waitFor(() =>
         expect(mockRouter.replace).toHaveBeenCalledWith({
           pathname: "/player/audiobook/book-1",
@@ -357,9 +391,7 @@ describe("AudiobookNowPlayingScreen", () => {
   it("does not open an unavailable chapter", () => {
     mockBook.chapters[2].availability = "removed";
     render(<AudiobookNowPlayingScreen />);
-    expect(
-      screen.queryByRole("button", { name: "Enter intensive listening" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Transcript" })).toBeNull();
   });
 
   it.each(["account", "chapter", "unmount"] as const)(
@@ -374,9 +406,7 @@ describe("AudiobookNowPlayingScreen", () => {
           }),
       );
       const view = render(<AudiobookNowPlayingScreen />);
-      fireEvent.press(
-        screen.getByRole("button", { name: "Enter intensive listening" }),
-      );
+      fireEvent.press(screen.getByRole("button", { name: "Transcript" }));
       await waitFor(() => expect(mockCheckpoint).toHaveBeenCalledTimes(1));
       if (retirement === "account") mockGetActiveBook.mockReturnValue(null);
       if (retirement === "chapter") mockPlayback.currentTrackId = "chapter-1";

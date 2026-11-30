@@ -1,6 +1,18 @@
 import React from "react";
-import { ScrollView, Text, View, StyleSheet } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  ActivityIndicator,
+  ScrollView,
+  Text,
+  View,
+  StyleSheet,
+} from "react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native";
 import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 
 import { colorTokensByTheme } from "../../styles/tokens";
@@ -250,6 +262,64 @@ describe("PodcastDetailView download hydration", () => {
     );
   });
 
+  it("shows preparation only on the targeted episode and hands off to job status", () => {
+    const other = {
+      ...episode,
+      id: 43,
+      guid: "episode-43",
+      title: "Other episode",
+    };
+    const props = {
+      data: { ...detail, episodes: [episode, other] } as never,
+      onPlayEpisode: jest.fn(),
+      onIntensiveEpisode: jest.fn(),
+      progressFilter: "all" as const,
+      onProgressFilterChange: jest.fn(),
+    };
+    const view = render(<PodcastDetailView {...props} />);
+    fireEvent(view.UNSAFE_getByType(ScrollView), "layout", {
+      nativeEvent: {
+        layout: { height: 800, width: 390, x: 0, y: 0 },
+      },
+    });
+
+    view.rerender(
+      <PodcastDetailView
+        {...props}
+        preparingTranscriptEpisodeIds={new Set([episode.id])}
+      />,
+    );
+    const action = { name: `Open ${episode.title} in Intensive Listening` };
+    const preparing = screen.getByRole("button", {
+      ...action,
+      busy: true,
+      disabled: true,
+    });
+    expect(within(preparing).UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: `Open ${other.title} in Intensive Listening`,
+        busy: false,
+      }),
+    );
+    expect(props.onIntensiveEpisode).toHaveBeenCalledWith(other);
+
+    view.rerender(
+      <PodcastDetailView
+        {...props}
+        transcriptStatus={{ [episode.id]: "processing" }}
+      />,
+    );
+    const processing = screen.getByRole("button", {
+      ...action,
+      busy: true,
+      disabled: false,
+    });
+    expect(within(processing).UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
+    fireEvent.press(processing);
+    expect(props.onIntensiveEpisode).toHaveBeenLastCalledWith(episode);
+  });
+
   it("keeps offline status visible in Finished when persisted downloads hydrate", async () => {
     const view = render(
       <PodcastDetailView
@@ -289,7 +359,7 @@ describe("PodcastDetailView download hydration", () => {
     });
 
     expect(screen.queryByText("1 offline")).toBeNull();
-    expect(screen.getByText("Episodes")).toBeVisible();
+    expect(screen.queryByText("Episodes")).toBeNull();
     expect(screen.queryByText("Feed limit")).toBeNull();
     expect(screen.getByText(/Offline/)).toBeTruthy();
     expect(screen.getAllByTestId("downloaded-double-check")).toHaveLength(1);

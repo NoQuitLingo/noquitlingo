@@ -51,7 +51,7 @@ describe("ToastProvider", () => {
     );
   });
 
-  it("lets the user dismiss a status notification", async () => {
+  it("shows text-only status feedback that the user can dismiss", async () => {
     const user = userEvent.setup();
 
     render(
@@ -61,7 +61,9 @@ describe("ToastProvider", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Show success" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Saved.");
+    const toast = screen.getByRole("status");
+    expect(toast).toHaveTextContent("Saved.");
+    expect(toast.querySelector("svg")).toBeNull();
 
     await user.click(
       screen.getByRole("button", { name: "Dismiss notification" }),

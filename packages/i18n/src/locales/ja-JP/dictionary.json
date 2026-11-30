@@ -95,7 +95,7 @@
     "example": "例文音声",
     "numbered": "音声 {{formattedNumber}}",
     "forForm": "{{form}} の音声",
-    "playbackError": "発音音声を再生できませんでした。"
+    "playbackError": "発音を再生できません"
   },
   "sections": {
     "crossReferences": "相互参照",
@@ -170,6 +170,10 @@
     "emptyHistory": "履歴はまだありません。リーディング中に単語やコロケーションを選択してから、このタブをもう一度開いてください。"
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "回答が中断されました。",
+      "answerUnavailable": "追加質問への回答を読み込めませんでした。"
+    },
     "limitTitle": "追加質問の上限に達しました",
     "limitMessage": "この検索は質問上限の {{maxTurns}} 件に達しました。",
     "label": "追加質問の会話",
@@ -220,17 +224,21 @@
   },
   "lookup": {
     "selectionUnavailable": "選択した内容は利用できなくなりました。選択し直すか、テキストを入力してください。",
+    "selectionUnavailableNotice": "テキストを選び直してください",
     "title": "調べる",
     "placeholder": "単語、フレーズ、文",
     "dictionary": "辞書",
-    "explain": "解説",
+    "explain": "AIで解説",
     "moreDetail": "さらに詳しく",
     "explainIn": "{{language}}で解説",
     "tooLong": "{{limit}}文字以内に編集してから続けてください。",
     "empty": "調べたい単語や表現を入力してください。",
     "localFallback": "AI の利用にはログインが必要です。端末内の辞書の結果を表示しています。",
+    "signInForExplanationNotice": "AI解説を使うにはログインしてください",
     "offlineFallback": "AI の利用には接続が必要です。端末内の辞書の結果を表示しています。",
     "explainFailed": "解説できませんでした。辞書の結果は引き続き利用できます。",
+    "briefExplainFailed": "AI解説を生成できませんでした",
+    "detailExplainFailed": "詳しい解説を生成できませんでした",
     "sourceFailed": "一部の辞書を読み込めませんでした。ほかの結果は引き続き利用できます。",
     "noLocal": "利用できる端末内の辞書がありません。設定で辞書フォルダーを連携してください。",
     "noMatch": "この表現に一致する項目はありません。",

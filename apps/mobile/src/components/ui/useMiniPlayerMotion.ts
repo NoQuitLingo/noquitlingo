@@ -82,14 +82,12 @@ export function useMiniPlayerMotion({
   onCollapsedChange,
   visible = true,
   playing = false,
-  edgeDocking = false,
   handoff,
 }: {
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
   visible?: boolean;
   playing?: boolean;
-  edgeDocking?: boolean;
   handoff?: PlayerBarHandoff;
 }) {
   const { colors, floatingGlassSurface } = useMobileTheme();
@@ -140,7 +138,6 @@ export function useMiniPlayerMotion({
       width.value,
       height.value,
       progress.value,
-      edgeDocking,
       insets.left,
       insets.right,
     ),
@@ -230,10 +227,7 @@ export function useMiniPlayerMotion({
     () => basePose.value,
     (pose, previous) => {
       if (!pose.atScreenEdge || !visible || handoff?.active.value) return;
-      if (
-        pose.x <
-        getMiniPlayerDockPose(pose.width, pose.height, 1, true).x - 32
-      ) {
+      if (pose.x < getMiniPlayerDockPose(pose.width, pose.height, 1).x - 32) {
         impactArmed.value = true;
       }
       if (
@@ -323,7 +317,6 @@ export function useMiniPlayerMotion({
         width.value,
         height.value,
         0,
-        edgeDocking,
         insets.left,
         insets.right,
       );
@@ -331,7 +324,6 @@ export function useMiniPlayerMotion({
         width.value,
         height.value,
         1,
-        edgeDocking,
         insets.left,
         insets.right,
       );
@@ -358,7 +350,6 @@ export function useMiniPlayerMotion({
     },
     [
       dragging,
-      edgeDocking,
       generation,
       height,
       impactVelocity,
@@ -513,7 +504,7 @@ export function useMiniPlayerMotion({
         })
         // Keep one recognizer through fold/unfold acknowledgements, including
         // when a new pointer arrives before React has received the last mode.
-        .activeOffsetX(edgeDocking ? [-4, 4] : [-10, 10])
+        .activeOffsetX([-4, 4])
         .failOffsetY([-12, 12])
         .maxPointers(1)
         .shouldCancelWhenOutside(false)
@@ -527,7 +518,6 @@ export function useMiniPlayerMotion({
             width.value,
             height.value,
             0,
-            edgeDocking,
             insets.left,
             insets.right,
           );
@@ -535,7 +525,6 @@ export function useMiniPlayerMotion({
             width.value,
             height.value,
             1,
-            edgeDocking,
             insets.left,
             insets.right,
           );
@@ -594,7 +583,6 @@ export function useMiniPlayerMotion({
       handoff,
       hapticGeneration,
       height,
-      edgeDocking,
       impactVelocity,
       insets.left,
       insets.right,
@@ -648,15 +636,13 @@ export function useMiniPlayerMotion({
   // Keep layout-only mappers independent of progress and impact entirely.
   // The 58pt hit surface includes a transparent border. Keep the glass 56pt
   // tall, with the cover flush to its edges both at rest and at the dock.
-  const backingInset = edgeDocking
-    ? (MINI_PLAYER_HEIGHT - MINI_PLAYER_EDGE_COVER_SIZE) / 2
-    : 0;
+  const backingInset = (MINI_PLAYER_HEIGHT - MINI_PLAYER_EDGE_COVER_SIZE) / 2;
   const backingLayoutStyle = {
     left: MINI_PLAYER_GUTTER + insets.left + backingInset,
     right: MINI_PLAYER_GUTTER + insets.right + backingInset,
-    ...(edgeDocking
-      ? { top: backingInset, bottom: backingInset, borderRadius: 15 }
-      : {}),
+    top: backingInset,
+    bottom: backingInset,
+    borderRadius: 15,
   };
   // Android's synchronous opacity path can outrun a pending React mount, then
   // flash back to that mount's older opacity for one frame. Keep the chrome
@@ -665,13 +651,9 @@ export function useMiniPlayerMotion({
   // WITH opacity, not in a separate static style. Cover motion stays synchronous.
   const orderedChromeFade = Platform.OS === "android";
   const backingStyle = useAnimatedStyle<ViewStyle>(() => ({
-    // An admitted canvas owns the plate even during a return flight, so its
-    // artwork background and shadow do not pop in after navigation. Keep the
-    // native glass for decode fallback and the outgoing full-player handoff.
-    opacity:
-      edgeArtworkReady.value && edgeCanvasVisible.value
-        ? 0
-        : chromeOpacity.value.backing,
+    // The native layer always supplies the backdrop; admitting the artwork
+    // transfers only the cover, bloom and shadow to the canvas.
+    opacity: chromeOpacity.value.backing,
     ...(orderedChromeFade ? { backfaceVisibility: "visible" } : {}),
   }));
   const backingMotionStyle = useAnimatedStyle(() => {
@@ -693,7 +675,6 @@ export function useMiniPlayerMotion({
       width.value,
       height.value,
       0,
-      edgeDocking,
       insets.left,
       insets.right,
     ).expandedWidth,
@@ -737,7 +718,6 @@ export function useMiniPlayerMotion({
       width.value,
       height.value,
       0,
-      edgeDocking,
       insets.left,
       insets.right,
     );
@@ -762,7 +742,6 @@ export function useMiniPlayerMotion({
         width.value,
         height.value,
         0,
-        edgeDocking,
         insets.left,
         insets.right,
       ).expandedWidth - 2,
@@ -788,7 +767,6 @@ export function useMiniPlayerMotion({
       width.value,
       height.value,
       0,
-      edgeDocking,
       insets.left,
       insets.right,
     );

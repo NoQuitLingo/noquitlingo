@@ -23,6 +23,7 @@
     "shortcut": "Ctrl/⌘ を2回押すと WordWise を切り替えます。Ctrl/⌘ を押しながらクリックするとハイライトしてヒントを表示します。",
     "unavailable": "この文脈の短い意味はありません",
     "failed": "ヒントを表示できません。ハイライトは変更されていません。",
+    "hintUnavailable": "ヒントを利用できません",
     "automaticPaused": "{{reason}} 自動解説を一時停止しました。引き続き読書できます。"
   },
   "title": "リーディング",
@@ -98,7 +99,7 @@
       "booksTitle": "本を利用できません",
       "booksMessage": "本を読み込めませんでした。もう一度お試しください。",
       "bookTitle": "この本を開けません",
-      "chaptersMessage": "章を読み込めませんでした。もう一度お試しください。",
+      "chaptersMessage": "章を読み込めませんでした。",
       "drmMessage": "この本は DRM で保護されているようです。DRM のない EPUB をインポートして再試行してください。",
       "prepareMessage": "この本をリーディング用に準備できませんでした。DRM のない EPUB をインポートして再試行してください。",
       "markReadTitle": "章を既読にできませんでした",
@@ -174,7 +175,7 @@
     "previousSection": "前のセクション",
     "scrollNext": "次のセクションまでスクロール",
     "keepScrolling": "スクロールを続けて次へ",
-    "continueHint": "この抵抗ゾーンを越えてスクロールすると次のセクションが開きます。"
+    "continueHint": "そのまま下にスクロールすると、次のセクションが開きます。"
   },
   "continuation": {
     "openingA11y": "次のセクションを開いています: {{title}}",

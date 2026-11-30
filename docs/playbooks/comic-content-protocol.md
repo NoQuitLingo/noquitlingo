@@ -486,6 +486,8 @@ Rules:
 
 ## Client Rules
 
+- Mobile Home shows known Comic file formats from the source summary in the
+  same cover-corner badge as Books, not beneath the title.
 - Do not use archive entry names in clients.
 - Do not build asset URLs outside central media URL helpers.
 - Do not assume dimensions are present.

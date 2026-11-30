@@ -1,5 +1,12 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+} from "@testing-library/react-native";
 import { Modal, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -21,7 +28,7 @@ jest.mock("lucide-react-native", () => ({
 
 const initialSafeAreaMetrics = {
   frame: { height: 844, width: 390, x: 0, y: 0 },
-  insets: { bottom: 24, left: 0, right: 0, top: 24 },
+  insets: { bottom: 34, left: 0, right: 0, top: 59 },
 };
 
 function renderLoginSurface(element: React.ReactElement) {
@@ -43,7 +50,6 @@ const baseState: LoginSurfaceState = {
   loading: false,
   mode: "normal",
   password: "password",
-  reviewOptionsForError: false,
   savedAccounts: [],
   savedAccountError: null,
   switchingAccountId: null,
@@ -75,10 +81,30 @@ describe("LoginSurface", () => {
     expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
     expect(screen.getByText("Sign-in options")).toBeTruthy();
     expect(screen.queryByText("Server")).toBeNull();
-    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Sign in" })).toBeVisible();
+    expect(screen.queryByText("Continue where you left off.")).toBeNull();
 
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a neutral heading and standalone Create account action in Simplified Chinese", async () => {
+    const actions = createActions();
+    const runtime = await createI18nRuntime({ locale: "zh-CN" });
+
+    renderLoginSurface(
+      <I18nProvider runtime={runtime}>
+        <LoginSurface actions={actions} state={baseState} />
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByRole("header", { name: "登录 LumoraLingo" }),
+    ).toBeVisible();
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: "创建账号" }));
+    expect(actions.openRegistration).toHaveBeenCalledTimes(1);
   });
 
   it("keeps account and backend actions inside the advanced modal", () => {
@@ -105,6 +131,11 @@ describe("LoginSurface", () => {
     expect(screen.getAllByText("Sign-in options")).toHaveLength(2);
     expect(screen.getByText("Saved session expired.")).toBeTruthy();
     expect(screen.getByText("Server for email sign-in")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Choose where manual email sign-in sends your credentials.",
+      ),
+    ).toBeNull();
 
     fireEvent.press(screen.getByLabelText(/Use reader@example.com/));
     expect(actions.useSavedAccount).toHaveBeenCalledWith("reader");
@@ -141,24 +172,32 @@ describe("LoginSurface", () => {
     expect(actions.openAccountManager).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Back to account manager")).toBeNull();
     expect(
+      screen.getByRole("button", {
+        name: "Need a new account? Create account",
+      }),
+    ).toBeVisible();
+    expect(
       StyleSheet.flatten(
         rendered.UNSAFE_getByType(ScrollView).props.contentContainerStyle,
       ),
     ).toEqual(expect.objectContaining({ justifyContent: "center" }));
   });
 
-  it("centers the ordinary sign-in form within the available height", () => {
+  it("centers the ordinary sign-in form inside asymmetric safe areas", () => {
     const actions = createActions();
 
     const rendered = renderLoginSurface(
       <LoginSurface actions={actions} state={baseState} />,
     );
 
-    expect(
-      StyleSheet.flatten(
-        rendered.UNSAFE_getByType(ScrollView).props.contentContainerStyle,
-      ),
-    ).toEqual(expect.objectContaining({ justifyContent: "center" }));
+    const { contentInset, contentContainerStyle } =
+      rendered.UNSAFE_getByType(ScrollView).props;
+    expect(contentInset).toBeUndefined();
+    expect(StyleSheet.flatten(contentContainerStyle)).toMatchObject({
+      justifyContent: "center",
+      paddingTop: 75,
+      paddingBottom: 50,
+    });
   });
 
   it("explains missing credentials when the user submits an empty form", () => {
@@ -191,7 +230,7 @@ describe("LoginSurface", () => {
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
   });
 
-  it("offers sign-in options next to a recoverable connection error", () => {
+  it("shows credential feedback and keeps one sign-in options entry", () => {
     const actions = createActions();
 
     renderLoginSurface(
@@ -199,15 +238,15 @@ describe("LoginSurface", () => {
         actions={actions}
         state={{
           ...baseState,
-          error: "Unable to sign in. Check your connection and try again.",
-          reviewOptionsForError: true,
+          error: "Email or password is incorrect.",
         }}
       />,
     );
 
-    fireEvent.press(
-      screen.getByRole("button", { name: "Review sign-in options" }),
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Email or password is incorrect.",
     );
+    fireEvent.press(screen.getByText("Sign-in options"));
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
   });
 

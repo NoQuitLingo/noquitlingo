@@ -26,6 +26,7 @@ const feed: PodcastFeed = {
   rss_url: "https://example.com/feed.xml",
 };
 const mockHaptic = jest.fn();
+const mockReplace = jest.fn();
 jest.mock("../../lib/mobileHaptics", () => ({
   playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
 }));
@@ -35,6 +36,8 @@ const mockReportFailure = jest.fn();
 let mockScopeKey: string | null = "podcast-scope";
 let mockIsSubscribed = false;
 let mockFeedLoading = false;
+let mockEpisodeImportStatus: PodcastFeed["episode_import_status"];
+const mockReloadFeed = jest.fn(async () => ({ isSuccess: true }));
 let runtimeEpoch = 0;
 const mockCacheScope = {};
 const mockAdmission = {};
@@ -48,6 +51,7 @@ jest.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
     BookOpen: Icon,
+    Check: Icon,
     CheckCheck: Icon,
     ChevronLeft: Icon,
     Download: Icon,
@@ -86,13 +90,15 @@ jest.mock("@lumoralingo/shared", () => ({
   }),
   usePodcastFeedReadModel: () => ({
     data: {
-      feed: mockFeedLoading ? undefined : feed,
+      feed: mockFeedLoading
+        ? undefined
+        : { ...feed, episode_import_status: mockEpisodeImportStatus },
       episodes: [],
       coverage: "complete",
       totalEpisodes: 0,
       isSubscribed: mockIsSubscribed,
     },
-    actions: { refresh: jest.fn(), loadMore: jest.fn(), retry: jest.fn() },
+    actions: { refresh: mockReloadFeed, loadMore: jest.fn(), retry: jest.fn() },
   }),
   usePodcastFeedJobs: () => ({
     data: { statuses: {} },
@@ -102,7 +108,12 @@ jest.mock("@lumoralingo/shared", () => ({
 }));
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ id: String(feed.id), rss_url: feed.rss_url }),
-  useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: mockReplace }),
+  Redirect: ({ href }: { href: string }) => {
+    mockReplace(href);
+    return null;
+  },
+  useIsFocused: () => true,
   useFocusEffect: (callback: () => void | (() => void)) => {
     jest.requireActual("react").useEffect(callback, [callback]);
   },
@@ -188,6 +199,7 @@ beforeEach(() => {
   mockScopeKey = "podcast-scope";
   mockIsSubscribed = false;
   mockFeedLoading = false;
+  mockEpisodeImportStatus = undefined;
   runtimeEpoch = 0;
   jest.spyOn(podcastApi, "subscribe").mockResolvedValue(feed);
   jest.spyOn(authService, "captureRuntimeGuard").mockImplementation(() => {
@@ -277,16 +289,8 @@ describe("podcast detail subscribe action", () => {
         position: "absolute",
         top: 12,
         end: 12,
-        gap: 8,
       });
-      const buttons = within(actions).getAllByRole("button");
-      expect(buttons).toHaveLength(hasRefresh ? 2 : 1);
-      expect(buttons[0]).toBe(button);
-      if (hasRefresh) {
-        expect(within(actions).getByRole("button", { name: /refresh/i })).toBe(
-          buttons[1],
-        );
-      }
+      expect(within(actions).getAllByRole("button")).toEqual([button]);
 
       await user.press(button);
       await waitFor(() =>
@@ -295,29 +299,73 @@ describe("podcast detail subscribe action", () => {
         ).toBeNull(),
       );
       expect(podcastApi.subscribe).toHaveBeenCalledTimes(1);
-      expect(podcastApi.subscribe).toHaveBeenCalledWith(feed.rss_url);
-      expect(within(header).getByText(headerTitle)).toBeTruthy();
-    },
-  );
-
-  it.each(routes)(
-    "does not reserve a subscribe control in the $route card for subscribed channels",
-    ({ Screen, hasRefresh }) => {
-      mockIsSubscribed = true;
-      renderInQuery(<Screen />);
-
-      expect(
-        screen.queryByRole("button", { name: "Subscribe to Preview feed" }),
-      ).toBeNull();
-      const actions = screen.queryByTestId("podcast-channel-actions");
+      expect(podcastApi.subscribe).toHaveBeenCalledWith(
+        feed.rss_url,
+        feed.title,
+      );
       if (hasRefresh) {
-        expect(actions).not.toBeNull();
-        expect(within(actions!).getAllByRole("button")).toHaveLength(1);
+        expect(within(actions).getAllByRole("button")).toEqual([
+          within(actions).getByRole("button", { name: "Refresh podcast" }),
+        ]);
       } else {
-        expect(actions).toBeNull();
+        expect(mockReplace).toHaveBeenCalledWith("/podcast/7");
+        expect(within(actions).queryByRole("button")).toBeNull();
       }
     },
   );
+
+  it("only offers Refresh for an existing subscription", async () => {
+    mockIsSubscribed = true;
+    const refresh = jest
+      .spyOn(podcastApi, "refreshFeed")
+      .mockResolvedValue({ new_episodes: 0 });
+    renderInQuery(<PodcastDetailScreen />);
+
+    const actions = within(screen.getByTestId("podcast-channel-actions"));
+    const button = actions.getByRole("button", { name: "Refresh podcast" });
+    expect(actions.getAllByRole("button")).toEqual([button]);
+    fireEvent.press(button);
+    await waitFor(() =>
+      expect(refresh).toHaveBeenCalledWith(7, {
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(podcastApi.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("opens the channel when a preview already belongs to a subscription", () => {
+    mockIsSubscribed = true;
+    renderInQuery(<PodcastPreviewScreen />);
+    expect(mockReplace).toHaveBeenCalledWith("/podcast/7");
+    expect(screen.queryByTestId("podcast-channel-actions")).toBeNull();
+  });
+
+  it("keeps Refresh for a saved show and allows its failed import to be requeued", async () => {
+    mockIsSubscribed = true;
+    mockEpisodeImportStatus = "failed";
+    const retry = jest
+      .spyOn(podcastApi, "retryEpisodeImport")
+      .mockResolvedValue({
+        ...feed,
+        episode_import_status: "pending",
+      });
+    renderInQuery(<PodcastDetailScreen />);
+
+    expect(await screen.findByText("Couldn’t load episodes")).toBeVisible();
+    expect(
+      screen.queryByText("No episodes available in this feed."),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Refresh podcast" }),
+    ).toBeEnabled();
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(retry).toHaveBeenCalledWith(feed.id, {
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(podcastApi.subscribe).not.toHaveBeenCalled();
+  });
 
   it.each(["light", "dark"] as const)(
     "uses neutral theme controls and foreground instead of a cover overlay (%s)",
@@ -367,7 +415,7 @@ describe("podcast detail subscribe action", () => {
         screen.queryByRole("button", { name: "Subscribe to Preview feed" }),
       ).toBeNull();
     });
-    expect(podcastApi.subscribe).toHaveBeenCalledWith(feed.rss_url);
+    expect(podcastApi.subscribe).toHaveBeenCalledWith(feed.rss_url, feed.title);
     expect(mockHaptic).toHaveBeenCalledTimes(1);
     expect(mockHaptic).toHaveBeenCalledWith("selection", expect.any(Function));
     expect(
@@ -379,7 +427,7 @@ describe("podcast detail subscribe action", () => {
     });
   });
 
-  it.each([true, null, undefined])(
+  it.each([null, undefined])(
     "hides the action when subscription state is %s",
     (isSubscribed) => {
       renderInQuery(
@@ -421,7 +469,7 @@ describe("podcast detail subscribe action", () => {
     expect(podcastApi.subscribe).toHaveBeenCalledTimes(1);
 
     await act(async () => pending.resolve(feed));
-    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("keeps the action available for retry and never displays raw provider errors", async () => {
@@ -454,7 +502,7 @@ describe("podcast detail subscribe action", () => {
     await waitFor(() => expect(podcastApi.subscribe).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(subscribeButton()).toBeDisabled());
     await act(async () => retry.resolve(feed));
-    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+    expect(screen.queryByRole("button")).toBeNull();
     expect(mockShowNativeNotice).toHaveBeenLastCalledWith({
       message: { id: "podcast:feed.subscribed" },
       tone: "success",

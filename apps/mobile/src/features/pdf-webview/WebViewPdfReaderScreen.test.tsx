@@ -27,6 +27,10 @@ import {
   type PdfReaderSession,
 } from "@lumoralingo/shared";
 import { renderWithProviders } from "../../test/renderWithProviders";
+import {
+  createMobileLocalFixture,
+  type MobileLocalFixture,
+} from "../../test/localDataFixture";
 import { WebViewPdfReaderScreen } from "./WebViewPdfReaderScreen";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
 
@@ -37,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   stopTts: vi.fn(),
   openLookup: vi.fn(),
   back: vi.fn(),
+  canGoBack: vi.fn(() => true),
+  replace: vi.fn(),
   alert: vi.fn(),
   serial: 0,
   imageResource: vi.fn(async (): Promise<MediaResource | null> => null),
@@ -55,7 +61,11 @@ vi.mock("expo-crypto", () => ({
   randomUUID: () => `native-pdf-test-session-${++mocks.serial}`,
 }));
 vi.mock("expo-router", () => ({
-  useRouter: () => ({ back: mocks.back }),
+  useRouter: () => ({
+    back: mocks.back,
+    canGoBack: mocks.canGoBack,
+    replace: mocks.replace,
+  }),
   useIsFocused: () => true,
 }));
 vi.mock("../../utils/ttsAudio", () => ({
@@ -102,6 +112,7 @@ vi.mock("../../lib/mobileClientCache", () => ({
 const baseUrl = "https://native.test";
 const scope = createCacheScope(baseUrl, "account-a");
 let credentials: Map<string, string>;
+let localFixture: MobileLocalFixture | undefined;
 function bootstrap(props = mocks.props): {
   session: PdfReaderSession;
   accessToken: string | null;
@@ -172,6 +183,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await cleanupAsync();
+  localFixture?.dispose();
+  localFixture = undefined;
   images.dispose();
   cache.dispose();
   authService.setRetainedLocalAccessEnabled(false);
@@ -670,6 +683,128 @@ describe("native PDF host lifetime", () => {
     expect(mocks.stopLoading).not.toHaveBeenCalled();
   });
 
+  it.each(["late cache", "server fallback"] as const)(
+    "validates a PDF manifest through %s before saving in native SQLite",
+    async (confirmation) => {
+      localFixture = await createMobileLocalFixture(cache);
+      vi.spyOn(authService, "getVerifiedLocalSubject").mockResolvedValue(
+        "user-a",
+      );
+      credentials.set("token_expiry", String(Date.now() + 60 * 60_000));
+      const sourceId = "pdf:book:0";
+      const revision = `sha256:${"a".repeat(64)}`;
+      const newerRevision = `sha256:${"b".repeat(64)}`;
+      const body = (document_revision: string) => ({
+        id: sourceId,
+        source_type: "pdf",
+        title: "Station Garden",
+        metadata: {
+          document_revision,
+          page_count: 1,
+          page_refs: [{ index: 0, asset_path: "pages/0" }],
+        },
+      });
+      let serverRevision = revision;
+      const fetch = vi.fn(async () => Response.json(body(serverRevision)));
+      vi.stubGlobal("fetch", fetch);
+      renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+      await screen.findByTestId("native-pdf-webview");
+      const props = mocks.props;
+      const owner = bootstrap(props).session;
+      const clientId = "11111111-1111-4111-8111-111111111111";
+      const request = (requestId: number, payload: Record<string, unknown>) =>
+        act(async () => {
+          message(props, {
+            type: "PDF_ANNOTATIONS_REQUEST",
+            requestId,
+            expiresAt: Date.now() + 1_500,
+            ...payload,
+          });
+        });
+      const expectReply = (reply: Record<string, unknown>) =>
+        waitFor(() => {
+          const replies = mocks.inject.mock.calls.flatMap(([script]) => {
+            const literal = /data: (".*") }/.exec(script)?.[1];
+            return literal
+              ? [unwrapPdfReaderMessage(JSON.parse(literal), owner)]
+              : [];
+          });
+          expect(replies).toContainEqual(
+            expect.objectContaining({
+              type: "PDF_ANNOTATIONS_RESULT",
+              ...reply,
+            }),
+          );
+        });
+      const value = {
+        source_type: "pdf",
+        source_id: sourceId,
+        annotation_type: "highlight",
+        document_revision: revision,
+        page_index: 0,
+        text: "the garden path",
+        rects: [{ left: 0.1, top: 0.1, width: 0.2, height: 0.1 }],
+        color: "yellow",
+      };
+      if (confirmation === "late cache") {
+        const read = storage.read.bind(storage);
+        vi.spyOn(storage, "read").mockImplementationOnce(async (...args) => {
+          const absent = await read(...args);
+          const now = Date.now();
+          const payload = JSON.stringify(body(revision));
+          await storage.commit(
+            {
+              schema: 1,
+              scope,
+              key: args[1],
+              domain: "visual-content",
+              representation: "pdf-manifest-v1",
+              payload,
+              bytes: payload.length,
+              validatedAt: now,
+              accessedAt: now,
+              retainUntil: now + 60_000,
+            },
+            absent.generation,
+            CLIENT_CACHE_LIMITS,
+            now,
+          );
+          return absent;
+        });
+      }
+      await request(1, { operation: "create", value, clientId });
+      const annotation = expect.objectContaining({
+        client_id: clientId,
+        text: value.text,
+      });
+      await expectReply({ requestId: 1, ok: true, result: annotation });
+      expect(fetch).toHaveBeenCalledTimes(
+        confirmation === "late cache" ? 0 : 1,
+      );
+      await storage.invalidate(scope, ["visual-content"]);
+      serverRevision = newerRevision;
+      await request(2, {
+        operation: "create",
+        value,
+        clientId: "22222222-2222-4222-8222-222222222222",
+      });
+      await expectReply({ requestId: 2, ok: false, code: "conflict" });
+      await request(3, { operation: "list", sourceId, revision });
+      await expectReply({
+        requestId: 3,
+        ok: true,
+        result: expect.objectContaining({ items: [annotation] }),
+      });
+      expect(fetch).toHaveBeenCalledTimes(
+        confirmation === "late cache" ? 1 : 2,
+      );
+      expect(fetch).toHaveBeenLastCalledWith(
+        `${baseUrl}/api/content/local-manifest?source_id=pdf%3Abook%3A0`,
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    },
+  );
+
   it("recreates all PDF business ports when a document reload resets renderer request IDs", async () => {
     vi.spyOn(mobilePageProgressStore, "read").mockResolvedValue(
       "retained-native-bookmark",
@@ -965,11 +1100,11 @@ describe("native PDF host lifetime", () => {
       });
     });
     expect(screen.queryByText(diagnostic)).toBeNull();
-    expect(
-      screen.getByText("We couldn't open this PDF. Try again."),
-    ).toBeTruthy();
-    expect(screen.getByText("Back")).toBeTruthy();
-    fireEvent.press(screen.getByText("Try again"));
+    expect(screen.getByText("PDF could not be opened")).toBeTruthy();
+    mocks.canGoBack.mockReturnValueOnce(false);
+    fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(mocks.replace).toHaveBeenCalledWith("/(tabs)/library");
+    fireEvent.press(screen.getByRole("button", { name: "Reload PDF reader" }));
     await waitFor(() => expect(bootstrap().session.id).not.toBe(owner.id));
   });
 
@@ -1186,7 +1321,7 @@ describe("native PDF host lifetime", () => {
       mocks.inject.mock.calls.some(([script]) => script.includes("SET_AUTH")),
     ).toBe(false);
     expect(authService.refreshAccessToken).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText("Try again"));
+    fireEvent.press(screen.getByRole("button", { name: "Reload PDF reader" }));
     await waitFor(() => expect(bootstrap().session.id).not.toBe(oldOwner.id));
   });
 

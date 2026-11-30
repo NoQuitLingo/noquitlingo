@@ -35,6 +35,7 @@ _PROVIDER_CREDENTIAL_ENV_NAMES = (
     "MINIMAX_API_KEY",
     "GEMINI_API_KEY",
     "DASHSCOPE_API_KEY",
+    "PODCAST_CLIP_ASR_API_KEY",
 )
 
 
@@ -59,6 +60,8 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     for name in _PROVIDER_CREDENTIAL_ENV_NAMES:
         os.environ[name] = ""
+    # Named ASR profiles can use operator-chosen key names outside the scrub list.
+    os.environ["REALTIME_ASR"] = "{}"
     # Clear complete endpoint groups: clearing only keys would leave partial
     # settings when the developer's .env configures generic upstreams.
     for role in ("PRIMARY", "FALLBACK"):

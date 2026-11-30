@@ -589,17 +589,16 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       pending: 0,
       failed: 0,
     });
-    await page.goto("/review?tab=podcast");
-    const availability = page.getByRole("region", {
-      name: "Podcast review availability",
+    await page.goto("/review?category=podcast");
+    const episode = page.getByRole("button", {
+      name: fixture.title,
       exact: true,
     });
-    const startNew = availability.getByRole("button", { name: /^1 New$/ });
-    await expect(startNew).toBeEnabled();
+    await expect(episode).toBeEnabled();
     const sessionResponse = page.waitForResponse((response) =>
       matchesClipEvidence(response, "clip.start"),
     );
-    await startNew.click();
+    await episode.click();
     const started = await sessionResponse;
     expect(started.status()).toBe(200);
     const startReceipt = (await started.json()) as PodcastClipReceipt;
@@ -613,11 +612,16 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     );
     expect(session.total_count).toBe(1);
     expect(session.items[0].clip.id).toBe(clip.id);
-    await expect(page).toHaveURL(/\/review\/podcast-clips\?queue=new/);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/review/podcast-clips" &&
+        url.searchParams.get("episode") === String(fixture.id),
+    );
+    const review = page.getByRole("main");
     await expect(
-      page.getByRole("heading", { name: fixture.title, exact: true }),
+      review.getByRole("heading", { name: clip.title, exact: true }),
     ).toBeVisible();
-    const audio = page.locator('audio[src^="blob:"]');
+    const audio = review.locator('audio[src^="blob:"]');
     await expect(audio).toHaveCount(1);
     await page.getByRole("button", { name: "Play Clip", exact: true }).click();
     await expect
@@ -655,7 +659,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       .getByRole("button", { name: "Reveal transcript", exact: true })
       .click();
     await expect(
-      page.getByRole("paragraph").filter({ hasText: clip.transcript }),
+      review.getByRole("paragraph").filter({ hasText: clip.transcript }),
     ).toBeVisible();
     const answerResponse = page.waitForResponse((response) =>
       matchesClipEvidence(response, "clip.answer"),
@@ -690,7 +694,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     const expectedDueAt = answer.next_due_at.replace(/\+00:00$/, "Z");
     expect(scheduledInventory.next_due_at).toBe(expectedDueAt);
     await expect(
-      page.getByRole("heading", { name: "Review complete", exact: true }),
+      review.getByText("Review complete", { exact: true }),
     ).toBeVisible();
     completed.push(phase);
 
@@ -723,7 +727,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     expect(afterReload.first_new_clip).toBeNull();
     expect(afterReload.next_due_at).toBe(expectedDueAt);
     await expect(
-      page.getByRole("heading", { name: "Review complete", exact: true }),
+      review.getByText("Review complete", { exact: true }),
     ).toBeVisible();
     expect(sessionStarts).toBe(startsBeforeReload);
     const retained = await getJson<PodcastReviewSessionResponse>(

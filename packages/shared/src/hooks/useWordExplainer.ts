@@ -175,7 +175,7 @@ export type LookupObservationDetail =
 
 export type LookupObservation = LookupObservationBase & LookupObservationDetail;
 
-export type ExplanationStyle = "default" | "simple" | "deep" | "brief";
+export type ExplanationStyle = "default" | "simple" | "deep";
 
 export interface UseWordExplainerOptions {
   learningLanguage?: string;
@@ -187,6 +187,8 @@ export interface UseWordExplainerOptions {
     operation: "explanation" | "image",
   ) => void;
   createLookupSessionId?: () => string;
+  /** AI is independent of dictionary reads, including remote dictionaries. */
+  aiPermission?: { allowed: boolean; canUse: () => boolean };
   streamExplanation?: WordExplanationStreamer;
   prefetchExplanation?: WordExplanationPrefetcher;
   deferDictionaryLookup?: boolean;
@@ -318,6 +320,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onLookupLogged,
     onLookupObservation,
     createLookupSessionId = createDefaultLookupSessionId,
+    aiPermission,
     streamExplanation = platformStreamRequired,
     prefetchExplanation = platformPrefetchRequired,
     deferDictionaryLookup = false,
@@ -337,6 +340,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onActionFailure.current = options.onActionFailure;
   }, [options.onActionFailure]);
   const automaticNetworkAllowed = lookupPolicy !== "local-only";
+  const aiEnabled = automaticNetworkAllowed && (aiPermission?.allowed ?? true);
+  const checkPermission = aiPermission?.canUse;
+  const canUseAi = useCallback(
+    () => aiEnabled && (checkPermission?.() ?? true),
+    [aiEnabled, checkPermission],
+  );
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
@@ -544,8 +553,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [inspectorData?.sources],
   );
   const conversation = useContextualLookupConversation({
-    session: contextualLookupSession,
-    streamClient: contextualLookupStreamClient,
+    session: aiEnabled ? contextualLookupSession : null,
+    streamClient: aiEnabled ? contextualLookupStreamClient : undefined,
     initialExplanation: contextExplanation,
     initialExplanationSettled: !isExplaining,
     dictionarySourceIds: contextualLookupDictionarySourceIds,
@@ -742,6 +751,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const startContextExplanation = useCallback(
     (payload: ExplainWordPayload) => {
+      if (!canUseAi()) return;
       cancelActiveExplanation();
 
       const requestKey = getExplanationRequestKey(payload);
@@ -774,6 +784,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       const isCurrent = () =>
         !cancelled &&
         runtimeCurrent() &&
+        canUseAi() &&
         explainRequestIdRef.current === currentRequestId;
 
       const clearCurrentCleanup = () => {
@@ -871,7 +882,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       return cleanup;
     },
-    [cancelActiveExplanation, streamExplanation],
+    [cancelActiveExplanation, canUseAi, streamExplanation],
   );
 
   useEffect(() => {
@@ -885,8 +896,14 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   // immediately in the click handler; this effect is the fallback for style
   // changes or external state changes.
   useEffect(() => {
-    if (!automaticNetworkAllowed || !selectedWord || !currentSentenceContext)
+    if (!aiEnabled) {
+      cancelActiveExplanation();
+      setContextExplanation("");
+      setExplanationResponseId(null);
+      setIsExplaining(false);
       return;
+    }
+    if (!selectedWord || !currentSentenceContext) return;
 
     const payload: ExplainWordPayload = {
       text: selectedWord,
@@ -913,7 +930,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     extraContext,
     lookupOrigin,
     startContextExplanation,
-    automaticNetworkAllowed,
+    aiEnabled,
+    cancelActiveExplanation,
   ]);
 
   // Canonical object-based lookup entry point. The contextual session is
@@ -1023,7 +1041,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setLookupOrigin(origin || null);
       setSelectedWord(cleanWord);
 
-      if (sentence && automaticNetworkAllowed) {
+      if (sentence && aiEnabled) {
         const explanationContext = extraContextRef.current;
         startContextExplanation({
           text: cleanWord,
@@ -1065,7 +1083,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       retireGeneratedImage,
       scheduleDictionaryLookup,
       startContextExplanation,
-      automaticNetworkAllowed,
+      aiEnabled,
       lookupPolicy,
     ],
   );
@@ -1159,7 +1177,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     (newStyle: string) => {
       const style = newStyle.trim();
       if (
-        !["default", "simple", "deep", "brief"].includes(style) ||
+        !canUseAi() ||
+        !["default", "simple", "deep"].includes(style) ||
         style === explainStyle
       ) {
         return;
@@ -1171,7 +1190,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         style: nextStyle,
       });
     },
-    [emitLookupObservation, explainStyle],
+    [canUseAi, emitLookupObservation, explainStyle],
   );
 
   const generateImage = useCallback(async () => {
@@ -1265,14 +1284,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const prefetchContextExplanation = useCallback(
     (word: string, sentence: string, style = "default") => {
       const owner = prefetchOwnerRef.current;
-      if (!automaticNetworkAllowed || owner.denied) return;
+      if (!canUseAi() || owner.denied) return;
       const runtimeCurrent = authService.captureRuntimeGuard();
       const cleanWord = (word || "").toLowerCase().trim();
       const cleanSentence = (sentence || "").trim();
       const requestedStyle = (style || "default").trim() || "default";
-      const cleanStyle = ["default", "simple", "deep", "brief"].includes(
-        requestedStyle,
-      )
+      const cleanStyle = ["default", "simple", "deep"].includes(requestedStyle)
         ? (requestedStyle as ExplanationStyle)
         : "default";
 
@@ -1312,12 +1329,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         prefetchInFlightRef.current.delete(key);
       });
     },
-    [
-      explanationLocale,
-      learningLanguage,
-      prefetchExplanation,
-      automaticNetworkAllowed,
-    ],
+    [explanationLocale, learningLanguage, prefetchExplanation, canUseAi],
   );
 
   return {
@@ -1329,9 +1341,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     isInspecting: isInspecting || isLookupLogging,
     retryDictionary,
     currentSentenceContext,
-    contextExplanation,
-    explanationResponseId,
-    isExplaining,
+    contextExplanation: aiEnabled ? contextExplanation : "",
+    explanationResponseId: aiEnabled ? explanationResponseId : null,
+    isExplaining: aiEnabled && isExplaining,
     explainStyle,
     generatedImage: generatedImage?.isCurrent() ? generatedImage.path : null,
     isGeneratingImage: Boolean(

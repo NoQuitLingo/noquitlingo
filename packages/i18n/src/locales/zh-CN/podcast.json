@@ -8,6 +8,7 @@
   "subtitle": "听力学习",
   "tabs": {
     "library": "资料库",
+    "listen": "收听",
     "search": "搜索",
     "downloads": "下载",
     "favorites": "收藏",
@@ -43,7 +44,7 @@
     "importSubscriptionsShort": "导入订阅",
     "exportSubscriptions": "导出播客订阅",
     "exportSubscriptionsShort": "导出订阅",
-    "findPodcasts": "查找播客",
+    "findPodcasts": "找播客",
     "tryAgain": "重试",
     "subscribeTo": "订阅{{title}}",
     "subscribedTo": "已订阅{{title}}",
@@ -65,7 +66,7 @@
     "deletePlaylist": "删除播放列表{{title}}",
     "confirmDeletePlaylist": "确认删除播放列表{{title}}",
     "openIntensive": "打开精听",
-    "openNamedIntensive": "用精听打开{{title}}",
+    "openNamedIntensive": "精听：{{title}}",
     "deleteDownloadedEpisode": "删除已下载单集",
     "deleteNamedDownload": "删除{{title}}的下载",
     "downloadNamed": "下载{{title}}",
@@ -83,9 +84,14 @@
     "loading": "正在加载播客订阅",
     "unavailableTitle": "播客资料库暂不可用",
     "unavailableMessage": "无法加载你的播客订阅。请检查网络连接后重试。",
-    "emptyTitle": "还没有播客",
-    "emptyMessage": "搜索你喜欢的播客，或导入已有订阅。",
-    "emptyWebMessage": "搜索你喜欢的播客，或导入已有的 OPML 订阅文件。"
+    "emptyTitle": "还没有订阅",
+    "emptyMessage": "订阅的播客会显示在这里。",
+    "emptyWebMessage": "搜索你喜欢的播客，或导入已有的 OPML 订阅文件。",
+    "mobile": {
+      "loadFailed": "无法加载播客订阅。",
+      "reload": "重新加载播客订阅",
+      "refreshFailed": "订阅刷新失败"
+    }
   },
   "discovery": {
     "searchPlaceholder": "搜索播客或粘贴频道链接…",
@@ -122,9 +128,20 @@
     "noResults": "未找到播客",
     "noResultsFor": "未找到与“{{query}}”相关的播客。",
     "emptyTitle": "没有搜索结果",
-    "emptyMessage": "请尝试其他标题、主持人或主题。"
+    "emptyMessage": "请尝试其他标题、主持人或主题。",
+    "mobile": {
+      "trendingFailed": "无法加载热门播客。",
+      "reloadTrending": "重新加载热门播客",
+      "searchFailed": "无法加载播客搜索结果。",
+      "reloadSearch": "重新加载播客搜索结果",
+      "rateLimited": "播客搜索暂时繁忙。"
+    }
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "无法加载当前播客列表。",
+      "reload": "重新加载当前播客列表"
+    },
     "title": "当前播客列表",
     "close": "关闭当前播客列表",
     "loading": "正在加载当前播客列表…",
@@ -172,7 +189,11 @@
     "favoritedOn": "收藏于 {{date}}",
     "publishedOn": "发布于 {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "无法移除这个收藏，它仍保留在你的收藏中。"
+    "removeFailed": "无法移除这个收藏，它仍保留在你的收藏中。",
+    "mobile": {
+      "loadFailed": "无法加载收藏的单集。",
+      "reload": "重新加载收藏的单集"
+    }
   },
   "playlists": {
     "activityTitle": "播客播放列表",
@@ -183,10 +204,8 @@
     "addTitle": "添加到播放列表",
     "firstTitle": "创建第一个播放列表",
     "addDescription": "选择一个播放列表，或为这个单集新建播放列表。",
-    "firstDescription": "现在为播放列表命名，这个单集会自动添加进去。",
+    "firstDescription": "这个单集会自动添加。",
     "closeChooser": "关闭播放列表选择器",
-    "startWithEpisode": "从这个单集开始",
-    "startWithEpisodeDescription": "无需离开播放器，即可在这里创建播放列表。",
     "newPlaylist": "新播放列表",
     "createNew": "创建新播放列表",
     "existing": "已有播放列表",
@@ -215,6 +234,8 @@
     "notCreatedTitle": "未能创建播放列表",
     "notCreatedMessage": "播放列表未创建，请重试。",
     "createAndAddFailedMessage": "无法创建这个播放列表，请尝试其他名称。",
+    "addAfterCreateFailedNotice": "单集添加失败，请稍后重试。",
+    "addAfterCreateUnknownNotice": "请查看这集是否已加入播放列表",
     "notDeletedTitle": "未能删除播放列表",
     "notDeletedMessage": "播放列表未删除，请重试。",
     "created": "播放列表已创建",
@@ -263,7 +284,17 @@
       "moveDown": "下移",
       "dragHint": "拖动以重新排序",
       "reorder": "重新排序{{title}}",
-      "removeEpisode": "移除{{title}}"
+      "removeEpisode": "移除{{title}}",
+      "mobile": {
+        "loadFailed": "无法加载此播放列表。",
+        "reload": "重新加载此播放列表",
+        "episodesFailed": "无法加载此播放列表中的单集。",
+        "reloadEpisodes": "重新加载播放列表中的单集"
+      }
+    },
+    "mobile": {
+      "loadFailed": "无法加载播放列表。",
+      "reload": "重新加载播放列表"
     }
   },
   "subscription": {
@@ -310,7 +341,7 @@
     "interruptedTitle": "导入已中断",
     "interruptedMessage": "无法完成导入。请刷新资料库后再重试。",
     "refreshTitle": "订阅已导入",
-    "refreshMessage": "请刷新播客资料库以查看全部更改。",
+    "refreshMessage": "刷新订阅列表，查看导入结果。",
     "dialogTitle": "导入播客订阅",
     "fileFilter": "OPML/XML 文件",
     "chooseFile": "选择播客订阅文件",
@@ -371,6 +402,7 @@
   "player": {
     "episodeUnavailableTitle": "无法加载单集",
     "episodeUnavailableMessage": "无法加载此单集。已保存的播放位置未更改。请检查网络连接后重试。",
+    "episodeUnavailableNotice": "单集加载失败",
     "episode": "播客单集",
     "episodeTitleA11y": "播客单集标题",
     "activityTitle": "播客播放器",
@@ -403,8 +435,7 @@
     "expandMiniPlayer": "展开迷你播放器：{{title}}",
     "closeMiniPlayer": "关闭播客迷你播放器",
     "seek": "跳转播客进度",
-    "nextUnavailableTitle": "下一集不可用",
-    "nextUnavailableMessage": "请从当前列表中选择一集，或重试。",
+    "nextUnavailableNotice": "下一集暂不可用",
     "playlist": "播放列表",
     "addToPlaylist": "将播客单集添加到播放列表",
     "skipBack": "后退 {{time}}",
@@ -429,6 +460,8 @@
       "downloaded": "已下载",
       "savingA11y": "正在下载播客单集",
       "saving": "保存中",
+      "queued": "等待下载",
+      "downloading": "下载中",
       "addA11y": "下载播客单集",
       "add": "下载",
       "deleteTitle": "删除下载？",
@@ -437,6 +470,7 @@
       "missingDetailsMessage": "缺少单集详情。请刷新下载列表后重试。",
       "failedTitle": "下载失败",
       "failedMessage": "请检查网络连接后重试。",
+      "failedNotice": "下载失败，请稍后重试。",
       "notRemovedTitle": "未能移除下载",
       "notRemovedMessage": "已下载的单集仍保留在此设备上，请重试。"
     },
@@ -462,7 +496,7 @@
       },
       "listening": "正在等待语音…",
       "turnOff": "关闭实时字幕",
-      "adjustOffset": "调整实时字幕偏移",
+      "adjustOffset": "调整实时字幕时间",
       "requiresSourceMessage": "实时字幕需要可播放的音频来源。",
       "unavailableMessage": "此设备不支持实时字幕。",
       "stoppedTitle": "实时字幕已停止",
@@ -537,6 +571,8 @@
   "transcription": {
     "inProgressTitle": "转录进行中",
     "inProgressMessage": "请等待转录完成。",
+    "startedNotice": "转录开始，请稍等",
+    "processingNotice": "正在转录，请稍等",
     "preparingAccountTitle": "正在准备账户",
     "preparingAccountMessage": "播客下载仍在加载。",
     "downloadInProgressTitle": "下载进行中",
@@ -545,7 +581,6 @@
     "downloadingMessage": "使用下载文件可确保转录时间与播放保持对齐。",
     "retryQueuedTitle": "重试已排队",
     "queuedTitle": "转录已排队",
-    "queuedMessage": "转录就绪后会自动打开精听。",
     "action": {
       "label": "转录",
       "open": "打开精听",
@@ -588,6 +623,8 @@
     "showLess": "收起",
     "showMore": "展开",
     "episodesTitle": "单集",
+    "episodeImportPending": "正在加载单集…",
+    "episodeImportFailed": "无法加载单集",
     "episodePosition": "单集（{{visible}}/{{total}}）",
     "feedLimit": "频道上限",
     "archiveLimit": "频道存档限制",
@@ -660,7 +697,7 @@
       "downloadPaused": "下载已暂停",
       "offline": "离线可用",
       "completed": "已完成",
-      "progress": "已完成 {{progress}}",
+      "progress": "已播放 {{progress}}",
       "chapterShort": "{{formattedCount}} 章"
     },
     "invalidLinkTitle": "播客链接无效",
@@ -669,6 +706,34 @@
     "openFailedMessage": "无法读取这个播客频道。请检查链接后重试。"
   },
   "review": {
+    "activity": {
+      "title": "片段复习",
+      "savedCount": "已保存 {{number}} 段",
+      "start": "开始复习",
+      "continue": "继续复习",
+      "retryReview": "重试加载复习",
+      "episodeDone": "本集已复习。",
+      "sourceTime": "{{show}} · 本集 {{time}}",
+      "accepted": "第 {{number}} 个片段的回答已保存。",
+      "verifyAnswer": "无法确认回答是否已保存。请先重新加载片段，再作答。"
+    },
+    "mobile": {
+      "clipGone": "这段音频已不可用。请在复习列表中选择其他片段。",
+      "openFailed": "未能打开这段音频。请在复习列表中重试。",
+      "entriesUnavailable": "无法加载本集的 Clip。",
+      "continuationUnavailable": "无法加载下一个待复习的 Clip。",
+      "queueUnavailable": "无法更新本次 Clip 复习。",
+      "reloadEntries": "重新加载本集的 Clip",
+      "reloadQueue": "重新加载 Clip 复习",
+      "audioUnavailable": "无法播放这个 Clip 的音频。",
+      "transcriptUnavailable": "无法加载文字稿。",
+      "retryTranscript": "重新加载文字稿",
+      "setUpLoop": "设置 A–B 循环",
+      "closeLoop": "关闭 A–B 循环",
+      "loopMoveBack": "离片段结尾至少留 {{time}}。",
+      "loopMoveForward": "B 点须在 A 点之后至少 {{time}}。",
+      "reloadAudio": "重新加载 Clip 音频"
+    },
     "title": "播客复习",
     "loading": "正在加载播客复习",
     "loadingClips": "正在加载 Clip…",

@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "Tippe auf den markierten Ausdruck, um seine Bedeutung im Satz zu sehen.",
+      "libraryHint": "Tippe auf den Zauberstab, um diese Beispielbücher zu gruppieren.",
+      "libraryFilterHint": "Tippe auf eine Sammlung, um ihre Bücher zu sehen.",
+      "clipHint": "Tippe auf Clip, um die letzten 15 Sekunden zu lesen.",
+      "shakeHint": "Wenn Schütteln für Clips aktiviert ist, schüttle das Gerät beim Hören.",
+      "shakeDone": "Beim Schütteln öffnet sich dasselbe Transkript."
+    },
+    "title": "KI-Berechtigungen",
+    "welcome": "Wähle die KI-Funktionen aus, die du aktivieren möchtest",
+    "step": "Schritt {{current}} von {{total}}",
+    "intro": "Tippe auf den Namen einer Funktion, um ein Beispiel zu sehen.",
+    "footer": "Du kannst diese Funktionen jederzeit in den Einstellungen ein- oder ausschalten.",
+    "skip": "Vorerst überspringen",
+    "backToFeatures": "Zurück zu den Funktionen",
+    "sharing": "Geteilte Daten:",
+    "sharingFor": "{{title}}. Geteilte Daten",
+    "open": "{{title}}. Beispiel öffnen",
+    "disclosureFirst": "Zeigt dir, welche Daten geteilt werden, bevor du die Funktion einschalten kannst",
+    "loadFailed": "Deine KI-Berechtigungen konnten nicht geladen werden.",
+    "unavailable": "Auf diesem Server sind keine optionalen KI-Funktionen verfügbar.",
+    "saveFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
+    "disclosureChanged": "Die Angaben zur Datenweitergabe haben sich geändert. Prüfe sie vor dem Aktivieren.",
+    "permissionRequired": "Aktiviere diese Funktion unter Einstellungen → KI-Berechtigungen.",
+    "phrase": {
+      "title": "Ausdruck erklären",
+      "enableNotice": "KI-Erklärungen in den Einstellungen aktivieren.",
+      "summary": "Verstehe einen unbekannten Ausdruck.",
+      "disclosure": "Wir senden den ausgewählten Text, seinen Kontext und deinen Dialog an {{recipients}}, um Ausdrücke zu erklären und Fragen zu beantworten. Bei Fragen zu einem Clip senden wir auch das Transkript, den Zeitbereich und den Episodentitel. Wir senden auch Text, um Sätze zu vereinfachen und Wendungen automatisch zu erkennen."
+    },
+    "library": {
+      "title": "Bibliothek organisieren",
+      "summary": "Erhalte Vorschläge zum Gruppieren deiner Bücher.",
+      "disclosure": "Wir senden deine Anweisungen, Buchdaten (etwa Titel, Autor und Zusammenfassung) und vorhandene Sammlungen an {{recipients}}, um Gruppen vorzuschlagen. Buchdateien werden nicht gesendet."
+    },
+    "clip": {
+      "title": "Podcast-Clips",
+      "summary": "Lies die zuletzt gehörten 15 Sekunden einer Episode.",
+      "disclosure": "Für ein Transkript senden wir einen kurzen Ausschnitt aus dem gerade abgespielten Podcast-Audio an {{recipients}}. Dein Mikrofon verwenden wir dabei nicht."
+    },
+    "dictation": {
+      "title": "Diktieren",
+      "summary": "Stelle eine Frage im Wörterbuch, ohne sie einzutippen.",
+      "disclosure": "Beim Diktieren wird dein Mikrofon verwendet. Je nach Gerät kann deine Aufnahme von {{recipients}} verarbeitet und in Text umgewandelt werden."
+    },
+    "live_cc": {
+      "title": "Live-Untertitel",
+      "summary": "Lies beim Abspielen eines Podcasts mit.",
+      "disclosure": "Wenn Live-Untertitel aktiv sind, senden wir den abgespielten Podcast-Ton an {{recipients}}, um Untertitel zu erstellen. Dein Mikrofon nutzen wir dafür nicht."
+    }
+  },
   "about": {
     "copyVersion": "Version kopieren",
     "copied": "Kopiert",
@@ -15,6 +67,12 @@
     "privacyPolicy": "Datenschutzerklärung"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "Das Feedbackformular konnte nicht geladen werden.",
+      "reload": "Feedbackformular neu laden",
+      "sendFailed": "Feedback nicht gesendet",
+      "limits": "Max. {{characters}} Zeichen · {{screenshots}} Screenshots · je {{megabytes}} MB"
+    },
     "title": "Feedback senden",
     "message": "Dein Feedback",
     "placeholder": "Was ist passiert oder was können wir verbessern?",
@@ -27,7 +85,8 @@
     "unavailable": "Feedback ist auf diesem Server derzeit nicht verfügbar.",
     "imageError": "Wähle bis zu 3 Bilder im Format PNG, JPEG, WebP oder HEIC/HEIF mit jeweils höchstens 5 MB.",
     "privacy": "Deine Kontokennung, App- und Betriebssysteminformationen, Nachricht und ausgewählten Screenshots werden an LumoraLingo gesendet und 30 Tage vertraulich gespeichert. Entferne vor dem Senden sensible Informationen aus den Screenshots.",
-    "permission": "Kein Zugriff auf Fotos. Prüfe die Fotoberechtigungen in den Systemeinstellungen und versuche es erneut.",
+    "permission": "Fotos in Einstellungen erlauben",
+    "attachFailedNotice": "Screenshots nicht hinzugefügt",
     "limits": "Bis zu 5.000 Zeichen und 3 optionale Screenshots mit jeweils 5 MB."
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "Diktiersprache",
     "unavailable": "{{language}} (nicht verfügbar)",
     "followExplanation": "Erklärungssprache verwenden",
-    "loadFailed": "Die Diktiersprachen konnten nicht geladen werden. Öffne diese Einstellungen erneut, um es noch einmal zu versuchen."
+    "loadFailed": "Diktateinstellungen erneut öffnen"
   },
   "lookupPronunciation": {
     "sourceTitle": "Aussprache bei der Wortsuche",
@@ -212,6 +271,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "Die Vokabelhefte konnten nicht geladen werden.",
+      "refreshFailed": "Die Vokabelhefte konnten nicht aktualisiert werden."
+    },
     "title": "Geteilte Vokabelhefte",
     "count_one": "{{formattedCount}} Vokabelheft",
     "count_other": "{{formattedCount}} Vokabelhefte",
@@ -222,6 +285,9 @@
     "empty": "Noch keine Vokabelhefte. Importieren Sie eine Datei, um eines zu erstellen.",
     "importedFileName": "Importiertes Vokabelheft.txt",
     "importSummary": "Import von „{{name}}“ abgeschlossen: {{importedCount}} hinzugefügt; {{duplicateCount}} Duplikate übersprungen; {{skippedCount}} ungültige Zeilen übersprungen.",
+    "importedNotice_one": "{{formattedCount}} Eintrag importiert",
+    "importedNotice_other": "{{formattedCount}} Einträge importiert",
+    "importWithSkippedNotice": "{{importedCount}} hinzugefügt, {{skippedCount}} übersprungen",
     "deleteTitle": "„{{name}}“ löschen?",
     "deleteNamed": "{{name}} löschen",
     "label": "Vokabelheft {{name}}",
@@ -235,7 +301,8 @@
     "updateErrorTitle": "Vokabelheft nicht aktualisiert",
     "updateErrorMessage": "Diese Änderung konnte nicht gespeichert werden. Die vorherige Einstellung wurde wiederhergestellt.",
     "deleteErrorTitle": "Vokabelheft nicht gelöscht",
-    "deleteErrorMessage": "Dieses Vokabelheft konnte nicht gelöscht werden. Es ist weiterhin verfügbar."
+    "deleteErrorMessage": "Dieses Vokabelheft konnte nicht gelöscht werden. Es ist weiterhin verfügbar.",
+    "deleteErrorNotice": "Löschen fehlgeschlagen. Versuche es später erneut."
   },
   "dictionaries": {
     "title": "Wörterbücher",
@@ -260,6 +327,7 @@
     "customToggle": "Eigenen Server verwenden",
     "address": "Serveradresse",
     "addressPlaceholder": "https://ihre-domain.de",
+    "addressExample": "Beispiel: https://ihre-domain.de. Fügen Sie am Ende kein /api hinzu.",
     "addressHelp": "Geben Sie den Ursprung des Servers ein, zum Beispiel https://ihre-domain.de. Fügen Sie am Ende nicht /api hinzu.",
     "customEnabled": "Eigener Server aktiviert",
     "default": "Standardserver"
@@ -269,6 +337,15 @@
     "speed": "Standardgeschwindigkeit für Podcasts",
     "speedSummary": "Wiedergabe mit {{speed}}×",
     "shakeToClip": "Clip durch Schütteln öffnen",
+    "shakeCalibration": {
+      "title": "Schüttelstärke",
+      "hint": "Schüttle dein Handy, um die Geste für Podcast-Clips zu testen.",
+      "unavailable": "Schütteln ist gerade nicht verfügbar. Verwende stattdessen die Taste „Clip“.",
+      "detected": "Schütteln erkannt.",
+      "gentle": "Sanft",
+      "default": "Standard",
+      "firm": "Kräftig"
+    },
     "proxyAudio": "Server für Podcast-Audio verwenden",
     "cache": {
       "title": "Wiedergabecache",
@@ -566,7 +643,7 @@
     "uiTitle": "App-Sprache",
     "uiDescription": "Wählen Sie die Sprache für Menüs, Steuerelemente und Nachrichten.",
     "explanationTitle": "Erklärungssprache",
-    "explanationDescription": "Sprache für ausführliche Erklärungen.",
+    "explanationDescription": "Gilt für ausführliche KI-Erklärungen. Die Sprache der App bleibt gleich.",
     "options": {
       "system": "Systemsprache verwenden",
       "enUS": "English (United States)",

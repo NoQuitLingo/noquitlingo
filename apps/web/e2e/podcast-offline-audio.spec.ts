@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fulfillClientPolicyRoute } from "./helpers/apiMock";
 
 for (const useProxy of [false, true]) {
   test(`${useProxy ? "server-routed" : "direct"} downloads survive reload without provider credentials and support Range`, async ({
@@ -21,6 +22,13 @@ for (const useProxy of [false, true]) {
     const publisherAudioUrl =
       "https://podcast-audio.test/fixture-provider-audio?signature=private";
     const proxyAudioPath = "/api/podcast/episode/42/download";
+    if (useProxy) {
+      await page.route("**/api/client-policy", async (route) => {
+        expect(
+          await fulfillClientPolicyRoute(route, new URL(route.request().url())),
+        ).toBe(true);
+      });
+    }
     const networkReads: string[] = [];
     await page.route(
       (url) =>
@@ -68,6 +76,15 @@ for (const useProxy of [false, true]) {
           );
         }
         auth.activateAccountById(a.id);
+        if (proxy) {
+          // This standalone fixture lacks AuthProvider; admit its active scope
+          // through the same cache owner the application uses.
+          const cachePath = "/src/lib/webClientCache.ts";
+          const { getWebClientCache } = (await import(
+            /* @vite-ignore */ cachePath
+          )) as typeof import("../src/lib/webClientCache");
+          getWebClientCache().setScope(auth.getAuthSessionScope());
+        }
         await offline.downloadEpisodeForOffline(
           42,
           publisherAudioUrl,

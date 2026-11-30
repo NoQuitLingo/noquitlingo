@@ -93,11 +93,7 @@ def _engine_binding(engine):
     from app.services.transcription.remote import RemoteTranscriptionEngine
 
     if isinstance(engine, AliyunBailianTranscriptionEngine):
-        return (
-            "aliyun_official",
-            "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription",
-            engine.model,
-        )
+        return "aliyun_official", engine.submission_endpoint, engine.model
     if isinstance(engine, RemoteTranscriptionEngine):
         return "worker", engine.remote_url.rstrip("/"), "transcription-worker-v1"
     # Only known in-process engines can qualify as trusted local compute.
@@ -144,9 +140,9 @@ def metered_transcribe_sync(engine, audio):
             or engine.api_key != runtime.settings.TRANSCRIPTION_REMOTE_API_KEY
         ):
             raise usage_error("temporarily_unavailable", feature="audio_transcription")
-        if (
-            provider == "aliyun_official"
-            and engine.api_key != runtime.settings.TRANSCRIPTION_REMOTE_API_KEY
+        if provider == "aliyun_official" and (
+            not engine.api_key
+            or engine.api_key != runtime.settings.TRANSCRIPTION_REMOTE_API_KEY.strip()
         ):
             raise usage_error("temporarily_unavailable", feature="audio_transcription")
         if profile.usage_contract != "verified_audio_duration_v1" or {

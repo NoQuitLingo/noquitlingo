@@ -7,7 +7,11 @@ import {
   type MouseEvent,
 } from "react";
 import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
-import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
+import {
+  authService,
+  type PodcastCategory,
+  type PodcastDiscoveryEntry,
+} from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { classifyPodcastSearchInput } from "@lumoralingo/shared";
@@ -34,7 +38,10 @@ interface PodcastChannelDiscoveryApi {
     query: string,
     options?: { category?: string },
   ) => Promise<PodcastSearchItem[]>;
-  subscribeToPodcast: (rssUrl: string) => Promise<unknown>;
+  subscribeToPodcast: (
+    rssUrl: string,
+    target?: { title: string },
+  ) => Promise<unknown>;
 }
 
 const defaultPodcastDiscoveryApi: PodcastChannelDiscoveryApi = {
@@ -337,15 +344,18 @@ export default function PodcastChannelDiscovery({
     if (!rssUrl || subscribing[rssUrl]) return;
     if (!ensureNetworkAvailable()) return;
 
+    const isCurrent = authService.captureRuntimeGuard();
     try {
       setSubscribing((prev) => ({ ...prev, [rssUrl]: true }));
-      await api.subscribeToPodcast(rssUrl);
+      await api.subscribeToPodcast(rssUrl, { title: podcast.title });
+      if (!isCurrent()) return;
       setSubscribed((prev) => ({ ...prev, [rssUrl]: true }));
       onNotify?.(
         t("podcast:actions.subscribedTo", { title: podcast.title }),
         "success",
       );
     } catch (error) {
+      if (!isCurrent()) return;
       const feedback = resolveWebActionFailure(
         error,
         {

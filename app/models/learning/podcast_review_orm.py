@@ -38,7 +38,8 @@ class PodcastReviewEvidence(Base):
         ),
         CheckConstraint(
             "kind IN ('manual_clip', 'unclear', 'lookup', 'bookmark', "
-            "'replay', 'slow_playback')",
+            "'replay', 'slow_playback', 'subtitle_reveal', 'repeated_replay', "
+            "'practice_loop')",
             name="ck_podcast_review_evidence_kind",
         ),
         Index(

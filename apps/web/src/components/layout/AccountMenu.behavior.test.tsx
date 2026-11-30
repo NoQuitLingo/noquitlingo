@@ -455,7 +455,9 @@ describe("AccountMenu menu mode", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Your LumoraLingo account and synced learning data/i),
+      screen.getByText(
+        /Your account and synced learning data won’t be deleted\./,
+      ),
     ).toBeInTheDocument();
     expect(mockLogout).not.toHaveBeenCalled();
 

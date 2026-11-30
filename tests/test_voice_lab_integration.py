@@ -176,7 +176,12 @@ def _auth_headers() -> dict[str, str]:
 
         register_response = client.post(
             "/api/auth/register",
-            json={"email": email, "password": password, "username": "voice-lab"},
+            json={
+                "email": email,
+                "password": password,
+                "username": "voice-lab",
+                "terms_version": "1.0",
+            },
         )
         assert register_response.status_code in {200, 201}
 

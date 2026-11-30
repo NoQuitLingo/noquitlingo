@@ -10,3 +10,13 @@ export const MiniPlayerEdgeView =
   Platform.OS === "android" && requireOptionalNativeModule("MiniPlayerEdge")
     ? requireNativeView<MiniPlayerEdgeViewProps>("MiniPlayerEdge")
     : null;
+
+// A client built before the iPhone scroll-edge host keeps its existing glass.
+export const MiniPlayerScrollEdgeView =
+  Platform.OS === "ios" &&
+  !Platform.isPad &&
+  requireOptionalNativeModule("MiniPlayerScrollEdge")
+    ? requireNativeView<
+        ViewProps & { activeRoute: string | null; cornerRadius: number }
+      >("MiniPlayerScrollEdge")
+    : null;

@@ -2,11 +2,10 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import {
-  DictionaryActionFooter,
   DictionaryBodySection,
-  DictionaryReadFailure,
   DictionaryExplanationSection,
   DictionaryModalHeader,
+  DictionaryReviewToggle,
   DictionaryTabBar,
 } from "../../components/DictionaryModal";
 import { DictionaryGeneratedImageView } from "../../components/DictionaryGeneratedImageView";
@@ -174,6 +173,13 @@ export const DictionaryWordInspectorStates = {
           selectedWord="infer"
           isPlaying={false}
           onPlayAudio={noop}
+          reviewAction={
+            <DictionaryReviewToggle
+              term="infer"
+              onAddToReview={noop}
+              onMarkAsKnown={noop}
+            />
+          }
         />
         <DictionaryExplanationSection
           contextExplanation="In this sentence, **infer** means working out an idea from clues instead of seeing it stated directly."
@@ -196,8 +202,6 @@ export const DictionaryWordInspectorStates = {
           onTabChange={noop}
         />
         <DictionaryBodySection
-          hasInspectorData
-          inspectorFound
           effectiveTab="LDOCE"
           selectedWord="infer"
           dictionaryTabs={dictionaryTabs}
@@ -206,11 +210,6 @@ export const DictionaryWordInspectorStates = {
           isHistoryLoading={false}
           isUsagesLoading={false}
           isInspecting={false}
-        />
-        <DictionaryActionFooter
-          selectedWord="infer"
-          onMarkAsKnown={noop}
-          onAddToReview={noop}
         />
       </SurfaceCard>
     </View>
@@ -240,12 +239,10 @@ export const DictionaryLoadingEmptyAndErrorStates = {
 
       <SurfaceCard variant="subtle" className="gap-3">
         <Text className="text-text-primary text-base font-bold">
-          Failed definition
+          No match: History fallback
         </Text>
         <DictionaryBodySection
-          hasInspectorData={false}
-          inspectorFound={false}
-          effectiveTab="LDOCE"
+          effectiveTab="HISTORY"
           selectedWord="zzfixture"
           dictionaryTabs={[]}
           history={[]}
@@ -261,8 +258,6 @@ export const DictionaryLoadingEmptyAndErrorStates = {
           Usages empty
         </Text>
         <DictionaryBodySection
-          hasInspectorData
-          inspectorFound
           effectiveTab="USAGES"
           selectedWord="infer"
           dictionaryTabs={[]}
@@ -280,7 +275,12 @@ export const DictionaryLoadingEmptyAndErrorStates = {
 export const DictionaryLookupUnavailable = {
   render: () => (
     <SurfaceCard variant="default" className="px-0 pt-4">
-      <DictionaryReadFailure onRetry={noop} />
+      <DictionaryModalHeader
+        selectedWord="infer"
+        isPlaying={false}
+        onPlayAudio={noop}
+        onRetryDictionary={noop}
+      />
     </SurfaceCard>
   ),
 };

@@ -8,7 +8,7 @@ Schemas extracted to: app/models/sentence_study_schemas.py
 
 import asyncio
 import logging
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import StreamingResponse
 from typing import Any, Dict, Optional, List
 from uuid import uuid4
@@ -28,6 +28,10 @@ from app.services.learning.sentence_study_service import (
 )
 from app.services.learning import sentence_study_recording_service
 from app.services.learning.sentence_study_projection import study_projection
+from app.services.learning.sentence_study_prompts import (
+    STAGED_EXPLANATION_ACCEPT,
+    STAGED_EXPLANATION_STYLE,
+)
 from app.models.learning.sentence_study_schemas import (
     StudyProgressResponse,
     RecordRequest,
@@ -46,6 +50,7 @@ from app.models.learning.sentence_study_schemas import (
     ProfileResponse,
     CollocationItem,
 )
+from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
 from app.services.core.observability import (
     ApplicationError,
@@ -93,10 +98,13 @@ def _resolve_session_factory(
 async def _get_or_detect_collocations_bounded(
     sentence: str,
     session_factory: AsyncSessionFactory | object | None = None,
+    *,
+    cache_only: bool = False,
 ) -> List[Dict[str, Any]]:
     return await collocation_detection_coordinator.get_or_detect(
         sentence,
         _resolve_session_factory(session_factory),
+        cache_only=cache_only,
     )
 
 
@@ -117,6 +125,10 @@ async def _prefetch_collocation_batch(
                     session_factory,
                 )
             except Exception as exc:
+                if isinstance(exc, ApplicationError) and exc.code.startswith(
+                    "ai.consent."
+                ):
+                    return
                 report_exception(
                     logger,
                     "collocation.prefetch.failed",
@@ -307,10 +319,9 @@ async def record_learning(
 @router.post("/simplify")
 async def simplify_sentence(
     req: SimplifyRequest,
-    user_id: str = Depends(get_current_user_id),
+    allowed: bool = ai_consent_scope("phrase", allow_cached=True),
 ):
-    """Generate simplified version of a sentence using streaming LLM."""
-    _ = user_id
+    """Return cached sentence assistance or generate it with a live grant."""
 
     async def generate():
         async for chunk_json in sentence_study_service.stream_simplification(
@@ -322,6 +333,7 @@ async def simplify_sentence(
             explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
+            cache_only=req.cache_only or not allowed,
         ):
             yield f"data: {chunk_json}\n\n"
 
@@ -336,9 +348,10 @@ async def simplify_sentence(
     )
 
 
-@router.post("/explain-word")
+@router.post("/explain-word", dependencies=[ai_consent_scope("phrase")])
 async def explain_word_in_context(
     req: ExplainWordRequest,
+    request: Request,
     user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
@@ -352,10 +365,14 @@ async def explain_word_in_context(
             safe_message="A word or phrase is required for explanation.",
         )
 
+    accept = request.headers.get("accept", "").strip().lower()
+    style = (
+        STAGED_EXPLANATION_STYLE if accept == STAGED_EXPLANATION_ACCEPT else req.style
+    )
     identity = sentence_study_service.build_explanation_cache_identity(
         text=text_to_explain,
         sentence=req.sentence,
-        style=req.style,
+        style=style,
         learning_language=req.learning_language,
         explanation_locale=req.explanation_locale,
         prev_sentence=req.prev_sentence,
@@ -389,7 +406,7 @@ async def explain_word_in_context(
         async for chunk in sentence_study_service.stream_word_explanation(
             text=text_to_explain,
             sentence=req.sentence,
-            style=req.style,
+            style=style,
             learning_language=req.learning_language,
             explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
@@ -412,97 +429,6 @@ async def explain_word_in_context(
     )
 
 
-@router.post("/explain-word-sync")
-async def explain_word_sync(
-    req: ExplainWordRequest,
-    user_id: str = Depends(get_current_user_id),
-    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
-):
-    """
-    Non-streaming version for React Native mobile app.
-    Returns complete JSON response with explanation.
-    """
-    _ = user_id
-
-    text_to_explain = req.text or req.word
-    if not text_to_explain:
-        raise ApplicationError(
-            code="WORD_EXPLANATION_TARGET_REQUIRED",
-            status_code=400,
-            safe_message="A word or phrase is required for explanation.",
-        )
-
-    identity = sentence_study_service.build_explanation_cache_identity(
-        text=text_to_explain,
-        sentence=req.sentence,
-        style=req.style,
-        learning_language=req.learning_language,
-        explanation_locale=req.explanation_locale,
-        prev_sentence=req.prev_sentence,
-        next_sentence=req.next_sentence,
-        lookup_origin=req.lookup_origin,
-    )
-    cached = sentence_study_service.get_explanation_from_memory(identity.cache_key)
-    if cached is None:
-        async with open_async_session(session_factory) as db:
-            cached = await sentence_study_service.load_explanation_from_db(
-                db, identity.cache_key
-            )
-
-    async def persist_complete(
-        completed_identity: ExplanationCacheIdentity,
-        explanation: str,
-    ) -> str:
-        async with open_async_session(session_factory) as db:
-            return await sentence_study_service.persist_explanation_to_db(
-                db=db,
-                cache_key=completed_identity.cache_key,
-                text=text_to_explain,
-                sentence=req.sentence,
-                style=completed_identity.style,
-                model_signature=completed_identity.model_signature,
-                prompt_version=completed_identity.prompt_version,
-                explanation=explanation,
-            )
-
-    try:
-        explanation = await sentence_study_service.explain_word_sync(
-            text=text_to_explain,
-            sentence=req.sentence,
-            style=req.style,
-            learning_language=req.learning_language,
-            explanation_locale=req.explanation_locale,
-            prev_sentence=req.prev_sentence,
-            next_sentence=req.next_sentence,
-            lookup_origin=req.lookup_origin,
-            identity=identity,
-            cached_explanation=cached,
-            persist_complete=persist_complete,
-        )
-
-        logger.info(
-            f"[explain-word-sync] success, explanation length={len(explanation)}"
-        )
-
-        return {
-            "type": "complete",
-            "content": explanation,
-        }
-    except ApplicationError:
-        raise
-    except Exception as exc:
-        logger.error(
-            "[explain-word-sync] error_type=%s",
-            type(exc).__name__,
-        )
-        raise ApplicationError(
-            code="WORD_EXPLANATION_GENERATION_FAILED",
-            status_code=500,
-            safe_message="The explanation could not be generated. Try again later.",
-            retryable=True,
-        ) from exc
-
-
 # ============================================================
 # Collocation Detection
 # ============================================================
@@ -511,15 +437,15 @@ async def explain_word_sync(
 @router.post("/detect-collocations", response_model=DetectCollocationsResponse)
 async def detect_collocations(
     req: DetectCollocationsRequest,
-    user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    allowed: bool = ai_consent_scope("phrase", allow_cached=True),
 ):
-    """Detect common collocations/phrases in a sentence using LLM."""
-    _ = user_id
+    """Read cached collocations, or detect them with a live grant."""
     try:
         collocations = await _get_or_detect_collocations_bounded(
             req.sentence,
             session_factory,
+            cache_only=req.cache_only or not allowed,
         )
     except (CollocationOverloadedError, CollocationGenerationError) as exc:
         raise _collocation_application_error(exc, batch_size=1) from exc
@@ -529,7 +455,7 @@ async def detect_collocations(
     )
 
 
-@router.post("/prefetch-collocations")
+@router.post("/prefetch-collocations", dependencies=[ai_consent_scope("phrase")])
 async def prefetch_collocations(
     req: PrefetchCollocationsRequest,
     user_id: str = Depends(get_current_user_id),
@@ -579,16 +505,14 @@ async def prefetch_collocations(
 )
 async def detect_collocations_batch(
     req: DetectCollocationsBatchRequest,
-    user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+    allowed: bool = ai_consent_scope("phrase", allow_cached=True),
 ):
     """
     Detect collocations for multiple sentences at once (max 10).
     Useful for batch loading when scrolling through content.
-    Backend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.
+    Memory and database hits do not need permission. Misses need a live grant.
     """
-    _ = user_id
-
     if len(req.sentences) > 10:
         raise HTTPException(
             status_code=400,
@@ -604,8 +528,19 @@ async def detect_collocations_batch(
             collocations = await _get_or_detect_collocations_bounded(
                 sentence,
                 resolved_session_factory,
+                cache_only=req.cache_only or not allowed,
             )
             return sentence, [CollocationItem(**c) for c in collocations], None
+        except ApplicationError as exc:
+            if not req.allow_partial_results or not exc.code.startswith("ai.consent."):
+                raise
+            return (
+                sentence,
+                None,
+                CollocationBatchFailure(
+                    code=exc.code, retryable=False, retry_after_seconds=0
+                ),
+            )
         except CollocationGenerationError as exc:
             failure = _collocation_batch_failure(exc)
             report_exception(

@@ -31,7 +31,7 @@
       "reading": "livros",
       "podcast": "podcasts",
       "visualReading": "quadrinhos",
-      "audiobook": "áudios",
+      "audiobook": "audiolivros",
       "other": "itens"
     },
     "itemCount_one": "{{formattedCount}} item",
@@ -165,10 +165,16 @@
   },
   "uploads": {
     "destination": {
-      "title": "Escolha uma biblioteca",
-      "message": "Escolha onde adicionar cada arquivo. Nada será enviado até você confirmar.",
+      "title": "Escolha uma categoria",
+      "message": "Os arquivos só serão enviados quando você selecionar “Adicionar”.",
       "dropMessage": "Adicione livros, quadrinhos ou audiolivros à sua biblioteca.",
+      "dropMessageWithoutComics": "Adicione livros ou audiolivros à sua biblioteca.",
       "unsupported": "Escolha um arquivo de livro, quadrinho ou audiolivro compatível.",
+      "unsupportedNotice": "Escolha livro, HQ ou audiolivro",
+      "unsupportedWithoutComicsNotice": "Escolha um livro ou audiolivro",
+      "unsupportedSkipped_one": "{{formattedCount}} arquivo não compatível ignorado",
+      "unsupportedSkipped_many": "{{formattedCount}} arquivos não compatíveis ignorados",
+      "unsupportedSkipped_other": "{{formattedCount}} arquivos não compatíveis ignorados",
       "formats": "Quadrinhos: CBZ, CBR, ZIP, RAR ou EPUB com páginas de imagens.",
       "storage": "Não foi possível salvar este arquivo. Sua biblioteca não foi alterada. Selecione-o novamente ou tente mais tarde."
     },
@@ -223,6 +229,7 @@
       "title": "Arquivo não adicionado",
       "defaultMessage": "Não foi possível adicionar este arquivo. Sua biblioteca não mudou. Tente novamente.",
       "invalidFile": "Não foi possível ler este arquivo. Escolha outro arquivo compatível e sem DRM.",
+      "unsupportedFormat": "Formato de arquivo não compatível",
       "protectedFile": "Este arquivo está protegido. Escolha um arquivo sem DRM.",
       "unavailable": "Os envios não estão disponíveis neste servidor. Tente mais tarde ou fale com o administrador.",
       "removed": "O administrador do servidor removeu este arquivo. Escolha outro arquivo.",
@@ -231,8 +238,9 @@
       "expired": "Este envio expirou. Selecione os arquivos novamente."
     },
     "mobile": {
-      "tabUploading": "Biblioteca, envio em andamento",
-      "tabAttention": "Biblioteca, envios precisam de atenção"
+      "retryFile": "Enviar {{name}} novamente",
+      "tabUploading": "Biblioteca, adicionando arquivos",
+      "tabAttention": "Biblioteca, há arquivos que precisam de atenção"
     }
   },
   "organizer": {
@@ -318,7 +326,7 @@
       "preview": "Visualizar organização"
     },
     "loading": {
-      "creating": "Criando e verificando sugestões…",
+      "creating": "Atualizando coleções",
       "creatingMessage": "Nada será alterado até você revisar e aplicar o resultado.",
       "applying": "Aplicando as coleções revisadas…"
     },
@@ -343,7 +351,7 @@
       "reviewNew": "Revisar {{formattedCount}} novos",
       "reorganize": "Reorganizar com IA",
       "organize": "Organizar com IA",
-      "pendingTitle": "{{shelf}}: revisar novos itens",
+      "pendingTitle": "Atualizar coleções",
       "reorganizeTitle": "{{shelf}}: reorganizar com IA",
       "organizeTitle": "{{shelf}}: organizar com IA",
       "limit": "A organização por IA aceita até {{formattedCount}} itens por prévia."

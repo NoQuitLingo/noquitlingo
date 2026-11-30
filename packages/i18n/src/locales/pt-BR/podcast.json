@@ -8,6 +8,7 @@
   "subtitle": "Aprendizagem com áudio",
   "tabs": {
     "library": "Biblioteca",
+    "listen": "Ouvir",
     "search": "Pesquisar",
     "downloads": "Downloads",
     "favorites": "Favoritos",
@@ -91,9 +92,14 @@
     "loading": "Carregando inscrições de podcasts",
     "unavailableTitle": "Biblioteca de podcasts indisponível",
     "unavailableMessage": "Não foi possível carregar suas inscrições de podcasts. Verifique sua conexão e tente novamente.",
-    "emptyTitle": "Ainda não há podcasts",
-    "emptyMessage": "Pesquise seus podcasts favoritos ou importe suas inscrições existentes.",
-    "emptyWebMessage": "Pesquise seus podcasts favoritos ou importe um arquivo OPML de inscrições."
+    "emptyTitle": "Você ainda não tem assinaturas",
+    "emptyMessage": "Os podcasts que você segue aparecerão aqui.",
+    "emptyWebMessage": "Você pode usar um arquivo OPML exportado de outro app de podcasts.",
+    "mobile": {
+      "loadFailed": "Não foi possível carregar suas assinaturas de podcasts.",
+      "reload": "Recarregar assinaturas de podcasts",
+      "refreshFailed": "Falha ao atualizar as inscrições"
+    }
   },
   "discovery": {
     "searchPlaceholder": "Pesquise podcasts ou cole o link de um feed…",
@@ -130,9 +136,20 @@
     "noResults": "Nenhum podcast encontrado",
     "noResultsFor": "Nenhum podcast encontrado para “{{query}}”.",
     "emptyTitle": "Nenhum resultado de pesquisa",
-    "emptyMessage": "Tente outro título, apresentador ou assunto."
+    "emptyMessage": "Tente outro título, apresentador ou assunto.",
+    "mobile": {
+      "trendingFailed": "Não foi possível carregar os podcasts em alta.",
+      "reloadTrending": "Recarregar podcasts em alta",
+      "searchFailed": "Não foi possível carregar os resultados da busca de podcasts.",
+      "reloadSearch": "Recarregar resultados da busca de podcasts",
+      "rateLimited": "A busca de podcasts está congestionada no momento."
+    }
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "Não foi possível carregar a lista atual de podcasts.",
+      "reload": "Recarregar a lista atual de podcasts"
+    },
     "title": "Lista atual de podcasts",
     "close": "Fechar lista atual de podcasts",
     "loading": "Carregando lista atual de podcasts…",
@@ -180,7 +197,11 @@
     "favoritedOn": "Adicionado aos favoritos em {{date}}",
     "publishedOn": "Publicado em {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "Não foi possível remover este favorito. Ele continua nos seus favoritos."
+    "removeFailed": "Não foi possível remover este favorito. Ele continua nos seus favoritos.",
+    "mobile": {
+      "loadFailed": "Não foi possível carregar seus episódios favoritos.",
+      "reload": "Recarregar episódios favoritos"
+    }
   },
   "playlists": {
     "activityTitle": "Playlists de podcasts",
@@ -191,10 +212,8 @@
     "addTitle": "Adicionar à playlist",
     "firstTitle": "Crie sua primeira playlist",
     "addDescription": "Escolha uma playlist ou crie uma nova para este episódio.",
-    "firstDescription": "Dê um nome à playlist. Este episódio será adicionado automaticamente.",
+    "firstDescription": "Este episódio será adicionado automaticamente.",
     "closeChooser": "Fechar seletor de playlists",
-    "startWithEpisode": "Começar com este episódio",
-    "startWithEpisodeDescription": "Crie uma playlist aqui sem sair do player.",
     "newPlaylist": "Nova playlist",
     "createNew": "Criar nova playlist",
     "existing": "Playlists existentes",
@@ -223,6 +242,8 @@
     "notCreatedTitle": "Playlist não criada",
     "notCreatedMessage": "A playlist não foi criada. Tente novamente.",
     "createAndAddFailedMessage": "Não foi possível criar esta playlist. Tente outro nome.",
+    "addAfterCreateFailedNotice": "Não foi possível adicionar o episódio. Tente mais tarde.",
+    "addAfterCreateUnknownNotice": "Veja se o episódio está na playlist.",
     "notDeletedTitle": "Playlist não excluída",
     "notDeletedMessage": "A playlist não foi excluída. Tente novamente.",
     "created": "Playlist criada",
@@ -275,7 +296,17 @@
       "moveDown": "Mover para baixo",
       "dragHint": "Arraste para reordenar",
       "reorder": "Reordenar {{title}}",
-      "removeEpisode": "Remover {{title}}"
+      "removeEpisode": "Remover {{title}}",
+      "mobile": {
+        "loadFailed": "Não foi possível carregar esta playlist.",
+        "reload": "Recarregar esta playlist",
+        "episodesFailed": "Não foi possível carregar os episódios desta playlist.",
+        "reloadEpisodes": "Recarregar episódios da playlist"
+      }
+    },
+    "mobile": {
+      "loadFailed": "Não foi possível carregar suas playlists.",
+      "reload": "Recarregar playlists"
     }
   },
   "subscription": {
@@ -322,7 +353,7 @@
     "interruptedTitle": "Importação interrompida",
     "interruptedMessage": "Não foi possível concluir a importação. Atualize sua biblioteca antes de tentar novamente.",
     "refreshTitle": "Inscrições importadas",
-    "refreshMessage": "Atualize a biblioteca de podcasts para ver todas as alterações.",
+    "refreshMessage": "Atualize a lista de assinaturas para ver o que foi importado.",
     "dialogTitle": "Importar inscrições de podcasts",
     "fileFilter": "Arquivos OPML/XML",
     "chooseFile": "Escolher arquivo de inscrições de podcasts",
@@ -389,6 +420,7 @@
   "player": {
     "episodeUnavailableTitle": "Episódio indisponível",
     "episodeUnavailableMessage": "Não foi possível carregar este episódio. Sua posição salva não mudou. Verifique sua conexão e tente novamente.",
+    "episodeUnavailableNotice": "Falha ao carregar o episódio",
     "episode": "Episódio de podcast",
     "episodeTitleA11y": "Título do episódio de podcast",
     "activityTitle": "Player de podcasts",
@@ -421,8 +453,7 @@
     "expandMiniPlayer": "Expandir minirreprodutor: {{title}}",
     "closeMiniPlayer": "Fechar miniplayer de podcasts",
     "seek": "Buscar no podcast",
-    "nextUnavailableTitle": "Próximo episódio indisponível",
-    "nextUnavailableMessage": "Escolha um episódio da lista atual ou tente novamente.",
+    "nextUnavailableNotice": "Próximo episódio indisponível",
     "playlist": "Playlist",
     "addToPlaylist": "Adicionar episódio de podcast à playlist",
     "skipBack": "Voltar {{time}}",
@@ -447,6 +478,8 @@
       "downloaded": "Baixado",
       "savingA11y": "Download do episódio de podcast em andamento",
       "saving": "Salvando",
+      "queued": "Download pendente",
+      "downloading": "Baixando",
       "addA11y": "Baixar episódio de podcast",
       "add": "Baixar",
       "deleteTitle": "Excluir download?",
@@ -455,6 +488,7 @@
       "missingDetailsMessage": "Faltam detalhes do episódio. Atualize Downloads e tente novamente.",
       "failedTitle": "Falha no download",
       "failedMessage": "Verifique sua conexão e tente novamente.",
+      "failedNotice": "Falha no download. Tente mais tarde.",
       "notRemovedTitle": "Download não removido",
       "notRemovedMessage": "O episódio baixado continua neste dispositivo. Tente novamente."
     },
@@ -480,7 +514,7 @@
       },
       "listening": "Ouvindo fala…",
       "turnOff": "Desativar legendas ao vivo",
-      "adjustOffset": "Ajustar deslocamento das legendas ao vivo",
+      "adjustOffset": "Ajustar a sincronia das legendas ao vivo",
       "requiresSourceMessage": "As legendas ao vivo exigem uma fonte de áudio reproduzível.",
       "unavailableMessage": "As legendas ao vivo não estão disponíveis neste dispositivo.",
       "stoppedTitle": "Legendas ao vivo interrompidas",
@@ -557,6 +591,8 @@
   "transcription": {
     "inProgressTitle": "Transcrição em andamento",
     "inProgressMessage": "Aguarde a transcrição terminar.",
+    "startedNotice": "Transcrição iniciada. Aguarde.",
+    "processingNotice": "Transcrevendo. Aguarde.",
     "preparingAccountTitle": "Preparando conta",
     "preparingAccountMessage": "Os downloads de podcasts ainda estão carregando.",
     "downloadInProgressTitle": "Download em andamento",
@@ -565,7 +601,6 @@
     "downloadingMessage": "O arquivo baixado mantém o tempo da transcrição alinhado à reprodução.",
     "retryQueuedTitle": "Nova tentativa na fila",
     "queuedTitle": "Transcrição na fila",
-    "queuedMessage": "Abriremos a Escuta intensiva quando a transcrição estiver pronta.",
     "action": {
       "label": "Transcrição",
       "open": "Abrir Escuta intensiva",
@@ -610,6 +645,8 @@
     "showLess": "Mostrar menos",
     "showMore": "Mostrar mais",
     "episodesTitle": "Episódios",
+    "episodeImportPending": "Carregando episódios…",
+    "episodeImportFailed": "Não foi possível carregar os episódios",
     "episodePosition": "Episódios ({{visible}}/{{total}})",
     "feedLimit": "Limite do feed",
     "archiveLimit": "Limite do arquivo do feed",
@@ -693,6 +730,34 @@
     "openFailedMessage": "Não foi possível ler esse feed de podcast. Verifique o link e tente novamente."
   },
   "review": {
+    "activity": {
+      "title": "Revisão de trechos",
+      "savedCount": "Trechos salvos: {{number}}",
+      "start": "Iniciar revisão",
+      "continue": "Continuar revisão",
+      "retryReview": "Tentar carregar a revisão novamente",
+      "episodeDone": "Episódio revisado.",
+      "sourceTime": "{{show}} · {{time}} do episódio",
+      "accepted": "Resposta do trecho {{number}} salva.",
+      "verifyAnswer": "Não foi possível confirmar a resposta. Recarregue o trecho antes de responder de novo."
+    },
+    "mobile": {
+      "clipGone": "Este clipe não está mais disponível. Escolha outro na revisão.",
+      "openFailed": "Não foi possível abrir este clipe. Tente novamente pela revisão.",
+      "entriesUnavailable": "Não foi possível carregar os Clips deste episódio.",
+      "continuationUnavailable": "Não foi possível carregar o próximo Clip de revisão.",
+      "queueUnavailable": "Não foi possível atualizar esta revisão de Clip.",
+      "reloadEntries": "Recarregar os Clips do episódio",
+      "reloadQueue": "Recarregar a revisão do Clip",
+      "audioUnavailable": "Não foi possível reproduzir o áudio deste Clip.",
+      "transcriptUnavailable": "Não foi possível carregar a transcrição.",
+      "retryTranscript": "Recarregar transcrição",
+      "setUpLoop": "Configurar repetição A–B",
+      "closeLoop": "Encerrar repetição A–B",
+      "loopMoveBack": "Deixe ao menos {{time}} antes do fim.",
+      "loopMoveForward": "Marque B ao menos {{time}} após A.",
+      "reloadAudio": "Recarregar o áudio do Clip"
+    },
     "title": "Revisão de podcasts",
     "loading": "Carregando Revisão de podcasts",
     "loadingClips": "Carregando Clips…",

@@ -160,6 +160,7 @@ class Category(BaseModel):
 
 class SubscribeRequest(BaseModel):
     rss_url: str
+    title: str | None = Field(default=None, max_length=300)
 
 
 class PreviewRequest(BaseModel):
@@ -178,6 +179,7 @@ class FeedResponse(BaseModel):
     episode_count: Optional[int] = None
     category: Optional[str] = None
     artwork: Optional[PodcastArtworkResource] = None
+    episode_import_status: Literal["ready", "pending", "failed"] = "ready"
 
 
 class EpisodeResponse(BaseModel):
@@ -363,9 +365,13 @@ class TranscribeResponse(BaseModel):
     job_id: Optional[str] = None
 
 
+class PodcastTranscriptionCapability(BaseModel):
+    publisher_url: bool
+
+
 class StartTranscriptionRequest(BaseModel):
     force: bool = False
-    executor: Literal["server", "desktop_local"] = "server"
+    executor: Literal["server", "desktop_local", "publisher_url"] = "server"
 
 
 class SaveTranscriptionResultRequest(BaseModel):

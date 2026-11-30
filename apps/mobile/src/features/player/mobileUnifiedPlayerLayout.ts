@@ -12,14 +12,6 @@ type TimedTranscriptSegment = {
 
 export type MobileTranscriptVisibility = "show" | "mask";
 
-const transcriptListPerformanceProps = {
-  initialNumToRender: 8,
-  maxToRenderPerBatch: 6,
-  updateCellsBatchingPeriod: 80,
-  windowSize: 7,
-  removeClippedSubviews: true,
-};
-
 const collocationLoaderOptions = {
   prefetchAhead: 5,
   publishCacheVersion: false,
@@ -40,7 +32,6 @@ export function getMobileUnifiedPlayerLayout({
   footerControlRows: MobileUnifiedPlayerToolSection[];
   inlineToolSections: MobileUnifiedPlayerToolSection[];
   modalToolSections: MobileUnifiedPlayerToolSection[];
-  footerStatusKind: "statusAndPlayback" | "playbackOnly";
   showsHeaderModeBadge: boolean;
 } {
   return {
@@ -52,8 +43,6 @@ export function getMobileUnifiedPlayerLayout({
     footerControlRows: sourceType === "podcast" ? ["loopControls"] : [],
     inlineToolSections: [],
     modalToolSections: [],
-    footerStatusKind:
-      sourceType === "podcast" ? "playbackOnly" : "statusAndPlayback",
     showsHeaderModeBadge: false,
   };
 }
@@ -109,19 +98,18 @@ export function getMobileUnifiedAudioControlsState({
   };
 }
 
-export type MobileUnifiedAudioFallbackState =
-  "loading" | "load_failed" | "missing" | null;
+export type MobileUnifiedAudioFallbackState = "load_failed" | "missing" | null;
 
 export function getMobileUnifiedAudioFallbackMessage({
   audioLoadFailed,
-  contentLoading,
+  playbackAccessPending,
   hasPlaybackUrl,
 }: {
   audioLoadFailed: boolean;
-  contentLoading: boolean;
+  playbackAccessPending: boolean;
   hasPlaybackUrl: boolean;
 }): MobileUnifiedAudioFallbackState {
-  if (contentLoading) return "loading";
+  if (playbackAccessPending) return null;
   if (hasPlaybackUrl && audioLoadFailed) return "load_failed";
   if (!hasPlaybackUrl) return "missing";
   return null;
@@ -199,21 +187,6 @@ export function shouldAutoScrollMobileUnifiedTranscript({
   if (targetIndex === null || !activeSegmentId) return false;
   if (userScrollSuppressed) return false;
   return lastAutoScrolledSegmentId !== activeSegmentId;
-}
-
-export function getMobileUnifiedTranscriptFallbackIndex({
-  highestMeasuredFrameIndex,
-  targetIndex,
-}: {
-  highestMeasuredFrameIndex: number;
-  targetIndex: number;
-}) {
-  if (highestMeasuredFrameIndex < 0) return null;
-  return Math.max(0, Math.min(targetIndex, highestMeasuredFrameIndex));
-}
-
-export function getMobileUnifiedTranscriptListPerformanceProps() {
-  return transcriptListPerformanceProps;
 }
 
 export function getMobileUnifiedCollocationLoaderOptions() {

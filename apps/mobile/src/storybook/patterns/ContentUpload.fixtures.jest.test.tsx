@@ -33,6 +33,7 @@ jest.mock("lucide-react-native", () =>
       "Pause",
       "Play",
       "Plus",
+      "RefreshCw",
       "RotateCcw",
       "X",
     ].map((name) => [name, () => null]),
@@ -73,11 +74,12 @@ describe("Mobile upload story lifecycle", () => {
 
   it("recovers a failed item without changing the initial partial-success snapshot", () => {
     render(<PartialSuccess.render />);
-    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    const retryName = "Retry uploading Damaged Reference.pdf";
+    fireEvent.press(screen.getByRole("button", { name: retryName }));
     expect(screen.getByText(/^Files added/)).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Reset example" }));
     expect(screen.getByText("Damaged Reference.pdf")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: retryName })).toBeTruthy();
   });
 
   it("keeps the unsupported notice visible until dismissal and allows replay", () => {

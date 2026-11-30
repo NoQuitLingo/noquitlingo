@@ -30,6 +30,12 @@ const book = {
   id: "book",
   chapters: [
     {
+      track_id: "unavailable-chapter",
+      track_index: 0,
+      display_order: -1,
+      availability: "unavailable",
+    },
+    {
       track_id: "chapter-b",
       track_index: 7,
       display_order: 1,
@@ -54,6 +60,43 @@ beforeEach(() => {
 });
 
 describe("starting audiobook listening", () => {
+  it.each([
+    null,
+    { trackId: null, trackIndex: 0, updatedAt: null, positionSeconds: 0 },
+  ])(
+    "starts the first playable chapter at zero without saved progress",
+    async (progress) => {
+      mocks.loadProgress.mockResolvedValue(progress);
+
+      await startAudiobookListening({ bookId: "book", playbackRate: 1 });
+
+      expect(mocks.playBook).toHaveBeenCalledWith({
+        book,
+        currentTrackId: "chapter-a",
+        startPositionSeconds: 0,
+        playbackRate: 1,
+      });
+    },
+  );
+
+  it("resumes a saved legacy cursor that only identifies the local chapter by index", async () => {
+    mocks.loadProgress.mockResolvedValue({
+      trackId: null,
+      trackIndex: 7,
+      positionSeconds: 24,
+      updatedAt: "2026-01-01T12:00:00Z",
+    });
+
+    await startAudiobookListening({ bookId: "book", playbackRate: 1 });
+
+    expect(mocks.playBook).toHaveBeenCalledWith({
+      book,
+      currentTrackId: "chapter-b",
+      startPositionSeconds: 24,
+      playbackRate: 1,
+    });
+  });
+
   it("resumes an offline book from its saved chapter and position", async () => {
     const retainedChapter = { parentId: "book", resourceId: "chapter-b" };
     const otherChapter = { parentId: "other", resourceId: "other-chapter" };
@@ -62,6 +105,7 @@ describe("starting audiobook listening", () => {
     mocks.getBookDetails.mockRejectedValue(new Error("offline"));
     mocks.loadProgress.mockResolvedValue({
       trackId: "chapter-b",
+      trackIndex: 3,
       positionSeconds: 24,
     });
 

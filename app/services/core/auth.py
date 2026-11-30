@@ -36,6 +36,7 @@ from app.core.db import (
 from app.core.datetime_utils import utc_now
 from app.models.orm import User
 from app.models.auth.auth_schemas import TokenData
+from app.services.core.signup_invites import consume_signup_invite
 
 # Password hashing context
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -56,7 +57,12 @@ class AuthenticatedUser:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against its hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    # Disabled/passwordless credentials and erased accounts have no password hash.
+    return (
+        bool(hashed_password)
+        and not hashed_password.startswith("!")
+        and pwd_context.verify(plain_password, hashed_password)
+    )
 
 
 def get_password_hash(password: str) -> str:
@@ -160,6 +166,9 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[TokenDat
             expires_at=expires_at,
             session_id=session_id,
             client_id=client_id,
+            provider_auth_at=payload.get("provider_auth_at")
+            if token_type == "access" and type(payload.get("provider_auth_at")) is int
+            else None,
         )
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError, KeyError) as e:
         # Log for debugging in tests
@@ -323,6 +332,9 @@ async def create_user(
     password: str,
     username: Optional[str] = None,
     role: str = "user",
+    *,
+    terms_version: str | None = None,
+    invitation_code: str | None = None,
 ) -> User:
     """
     Create a new user.
@@ -330,6 +342,8 @@ async def create_user(
     """
     # Bcrypt runs before the first query, so it cannot retain a connection.
     hashed_password = await asyncio.to_thread(get_password_hash, password)
+    if invitation_code is not None:
+        await consume_signup_invite(db, invitation_code)
 
     # Check if email exists
     existing = await get_user_by_email(db, email)
@@ -342,6 +356,8 @@ async def create_user(
         hashed_password=hashed_password,
         username=username,
         role=role,
+        terms_version=terms_version,
+        terms_accepted_at=utc_now() if terms_version is not None else None,
     )
     db.add(user)
     await db.commit()
@@ -393,7 +409,9 @@ async def migrate_default_user_data(db: AsyncSession, new_user_id: int) -> int:
     return tables_updated
 
 
-def create_token_pair(user: User | AuthenticatedUser) -> dict:
+def create_token_pair(
+    user: User | AuthenticatedUser, *, provider_auth_at: int | None = None
+) -> dict:
     """
     Create both access and refresh tokens for a user.
     Returns dict with tokens and metadata.
@@ -405,7 +423,10 @@ def create_token_pair(user: User | AuthenticatedUser) -> dict:
         "token_version": int(getattr(user, "token_version", 0) or 0),
     }
 
-    access_token, access_exp = create_access_token(token_data)
+    access_data = dict(token_data)
+    if provider_auth_at is not None:
+        access_data["provider_auth_at"] = provider_auth_at
+    access_token, access_exp = create_access_token(access_data)
     refresh_token, _ = create_refresh_token(token_data)
 
     # Calculate seconds until expiration

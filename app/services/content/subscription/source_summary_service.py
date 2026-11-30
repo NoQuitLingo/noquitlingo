@@ -229,6 +229,7 @@ async def _preview_source_items_by_id(
             SourceItem.detail_json["format"].as_string().label("format"),
             SourceItem.detail_json["canonical_id"].as_string().label("canonical_id"),
             SourceItem.detail_json["track_count"].as_integer().label("track_count"),
+            SourceItem.detail_json["author"].label("author"),
             SourceItem.detail_json["metadata"]["problem_label"]
             .as_string()
             .label("problem_label"),
@@ -254,7 +255,13 @@ async def _preview_source_items_by_id(
                 "index_status": source.index_status,
                 **{
                     key: row[key]
-                    for key in ("page_count", "format", "canonical_id", "track_count")
+                    for key in (
+                        "page_count",
+                        "format",
+                        "canonical_id",
+                        "track_count",
+                        "author",
+                    )
                 },
                 "metadata": {
                     "problem_label": row["problem_label"],
@@ -1205,10 +1212,7 @@ async def _build_content_source_summary(
                         source_type="pdf" if is_pdf else "epub",
                         item_id=item.item_id,
                         title=_safe_title(item.title, "Untitled"),
-                        subtitle=_safe_title(
-                            source.title,
-                            "PDF source" if is_pdf else "EPUB source",
-                        ),
+                        subtitle=_safe_title(detail.get("author"), "") or None,
                         cover_url=item.payload_cover_url,
                         thumbnail_url=cover.thumbnail_url if cover else None,
                         summary=problem.get("summary") or item.summary,
@@ -1235,7 +1239,7 @@ async def _build_content_source_summary(
                         source_type="audiobook",
                         item_id=item.item_id,
                         title=_safe_title(item.title, "Untitled"),
-                        subtitle=_safe_title(source.title, "Audiobook"),
+                        subtitle=_safe_title(detail.get("author"), "") or None,
                         cover_url=item.cover_url or source.cover_url,
                         summary=item.summary,
                         stat=(
@@ -1287,7 +1291,7 @@ async def _build_content_source_summary(
                     source_type="podcast",
                     item_id=str(feed_id),
                     title=_safe_title(feed.get("title"), "Podcast"),
-                    subtitle="Podcast channel",
+                    subtitle=_safe_title(feed.get("author"), "Podcast channel"),
                     cover_url=feed.get("image_url"),
                     thumbnail_url=(feed.get("artwork") or {}).get("thumbnail_url")
                     if isinstance(feed.get("artwork"), dict)

@@ -65,6 +65,10 @@ jest.mock("lucide-react-native", () => ({
   Plus: () => null,
   X: () => null,
 }));
+// Exercise the card actions without requiring native recycler measurement.
+jest.mock("@legendapp/list/react-native", () => ({
+  LegendList: require("react-native").FlatList,
+}));
 jest.mock("../../components/CachedCoverImage", () => ({
   CachedCoverImage: () => null,
 }));

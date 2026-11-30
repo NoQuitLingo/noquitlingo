@@ -2,6 +2,12 @@
  * Auth Store Types
  */
 
+import type {
+  ProviderSession,
+  SocialProvider,
+  UserRegistration,
+} from "@lumoralingo/api";
+
 export interface User {
   id: string;
   email: string;
@@ -11,6 +17,7 @@ export interface User {
   is_active: boolean;
   is_verified?: boolean;
   email_verification_required?: boolean;
+  passwordless_provider?: SocialProvider | null;
   created_at: string;
 }
 
@@ -29,14 +36,15 @@ export interface AuthState {
 
   // Actions
   login: (email: string, password: string) => Promise<void>;
+  loginWithProvider: (
+    session: ProviderSession,
+    expectedScope?: string,
+    /** Initialize account-scoped state synchronously before publishing the admitted user. */
+    beforePublish?: (verifiedScope: string) => void,
+  ) => Promise<void>;
   reauthenticate: (password: string, expectedScope: string) => Promise<void>;
   logout: () => Promise<void>;
-  register: (
-    email: string,
-    password: string,
-    username?: string,
-    turnstileToken?: string | null,
-  ) => Promise<void>;
+  register: (payload: UserRegistration) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
   refreshUser: () => Promise<void>;
 

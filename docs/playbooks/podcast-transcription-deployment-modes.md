@@ -14,11 +14,13 @@ Podcast transcription has two roles:
 - **Main backend**: owns users, podcast permissions, mobile upload, staged artifact URLs, queue state, and transcript persistence.
 - **Transcription worker**: runs ASR (`faster-whisper`, SenseVoice, Qwen3/Cohere aligned ASR, or a cloud provider adapter) and returns `TranscriptionResult`.
 
-Hosted metering uses PyAV from the base backend dependencies to verify decoded
-audio duration before submitting a job, including remote jobs. The main
-backend does not need a local inference extra for this check.
+Hosted metering verifies decoded duration with PyAV for owned uploads and
+byte-verified worker inputs. Hosted Fun-ASR publisher URLs use the separate
+contract below. The main backend does not need a local inference extra for
+either path.
 
-The mobile app never talks to a worker directly and never holds transcription provider keys. It only calls the main backend:
+Mobile never contacts a worker directly or holds provider keys. Installations
+using the upload flow still send files to the main backend:
 
 ```text
 POST /api/podcast/episode/{episode_id}/mobile-transcription-job
@@ -38,9 +40,10 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 | `HF_TOKEN`                                         | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                      |
 | `HF_HOME`                                          | Optional standard Hugging Face cache root.                                                                                                               |
 | `TRANSCRIPTION_REMOTE_URL`                         | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
-| `TRANSCRIPTION_REMOTE_API_KEY`                     | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                    |
+| `TRANSCRIPTION_REMOTE_API_KEY`                     | API key for the selected remote executor. For a self-hosted worker it must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                   |
 | `TRANSCRIPTION_REMOTE_PROVIDER`                    | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
 | `TRANSCRIPTION_REMOTE_MODEL`                       | Optional provider-specific model name.                                                                                                                   |
+| `TRANSCRIPTION_ALIYUN_BASE_URL`                    | Native HTTPS `/api/v1` base for `aliyun_official` file transcription only. Blank uses the legacy Beijing endpoint.                                       |
 | `TRANSCRIPTION_SERVICE_API_KEYS`                   | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
 | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`            | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.              |
 | `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES`            | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
@@ -273,16 +276,68 @@ Main backend `.env`:
 ```env
 TRANSCRIPTION_REMOTE_URL=
 TRANSCRIPTION_REMOTE_PROVIDER=aliyun_official
-TRANSCRIPTION_REMOTE_API_KEY=<provider-api-key>
-TRANSCRIPTION_REMOTE_MODEL=<optional-provider-model>
+TRANSCRIPTION_REMOTE_API_KEY=<same-workspace-api-key>
+TRANSCRIPTION_REMOTE_MODEL=fun-asr
+# Example: use the Singapore workspace's native API base. Omit for legacy Beijing.
+TRANSCRIPTION_ALIYUN_BASE_URL=https://<workspace-id>.ap-southeast-1.maas.aliyuncs.com/api/v1
 
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<main-backend-public-domain>
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
 
+The base URL controls both submission and task polling. Do not use an OpenAI-compatible
+`/compatible-mode/v1` URL, a WebSocket URL, or `DASHSCOPE_HTTP_BASE_URL` to route
+file transcription. On installed Self-host, set it in `shared/.env` and recreate
+the App service with `lumora compose up`; a plain restart keeps the old environment.
+
+With hosted usage enforcement, approve the exact submission endpoint (the base
+plus `/services/audio/asr/transcription`), model, and provider account in the
+[usage catalog](../../config/usage/README.md). Before moving workspaces or provider
+accounts, reconcile outstanding attempts with the old route and credentials.
+Recovery skips attempts whose saved endpoint or account reference no longer
+matches the current configuration. Use a new account reference when changing
+provider accounts; do not edit historical attempts.
+
 The provider must be able to fetch staged artifact URLs. Use a public HTTPS domain unless the provider explicitly supports HTTP or private networking.
 
-If provider submission fails with `InvalidApiKey`, fix the provider credential first. The main backend may still successfully accept the mobile upload and set the episode to `processing`, but the provider job will fail.
+If provider submission fails with `InvalidApiKey`, check that the key belongs to the configured workspace and region. The main backend may still successfully accept the mobile upload and set the episode to `processing`, but the provider job will fail.
+
+### Hosted Fun-ASR for public publisher episodes
+
+When usage enforcement is on and the configured provider is `aliyun_official`
+with model `fun-asr`, `GET /api/podcast/transcription/capability` tells updated
+Mobile clients to start a publisher job instead of uploading. This indicates
+transport, not offer readiness. Deploy the App before distributing the client
+change; older clients and self-hosted upload flows remain on the upload API.
+Desktop-local execution is unchanged.
+
+The job reads its stored HTTPS enclosure from RSS. A publisher-provided duration
+is preferred; playback-reported timing is not used. Older rows have no RSS-only
+duration until a feed refresh yields one. When RSS lacks a duration, the App can
+estimate MP3 length with at most four bounded Range reads (128 KiB total) in a
+15-second probe. It never reads an ignored Range body, downloads the full
+episode, or stages a copy. If duration remains unknown, the job stops before
+submission; the episode ID and reason go to operations logs, not the notice.
+
+Only the approved `publisher_url_transcription` /
+`fun_asr_publisher_duration_v1` profile can fund this path. The estimate
+checks episode and per-user audio allowance; it is **not** a hard maximum for
+publisher bytes. Fun-ASR fetches the original URL independently. The request
+has one file and selects one track with `channel_id: [0]`. The reservation uses
+the [documented 12-hour input limit](https://help.aliyun.com/en/model-studio/asr-model/)
+and [per-track API contract](https://help.aliyun.com/en/model-studio/fun-asr-recorded-speech-recognition-http-api)
+with the approved price rules, not the RSS estimate or product limit.
+Settlement and recovery use `usage.duration` for money and
+`properties.original_duration_in_milliseconds` for quota. A product estimate
+overrun debits the actual length; a monetary reservation overrun still pauses
+the profile. No receipt means no guessed settlement or replacement submission
+while the task may still be running. Reconcile promptly; Alibaba's result link
+expires after 24 hours.
+
+This implementation does not approve an offer. Confirm the actual account and
+bound, tariff/FX, rounding/minimum, budget and per-user limits, privacy and
+consent before enabling paid calls. The staging URL is not needed for publisher
+jobs, but remains necessary for any separately supported upload path.
 
 ## Configuration Decision Table
 

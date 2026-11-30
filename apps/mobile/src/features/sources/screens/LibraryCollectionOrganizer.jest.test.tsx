@@ -25,6 +25,13 @@ import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 
 const mockPush = jest.fn();
+let mockLibraryPermission = true;
+jest.mock("../../ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: mockLibraryPermission,
+    canUse: () => mockLibraryPermission,
+  }),
+}));
 
 beforeAll(() => {
   cssInterop(Pressable, { className: "style" });
@@ -34,48 +41,19 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
+jest.mock("react-native-gesture-handler", () =>
+  require("../../../test/reactNativeGestureHandlerMock"),
+);
+
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: "SafeAreaView",
+  useSafeAreaInsets: () => ({ top: 32, right: 0, bottom: 24, left: 0 }),
 }));
-
-jest.mock("@expo/ui/community/bottom-sheet", () => {
-  const React = jest.requireActual("react");
-  const { Pressable, View } = jest.requireActual("react-native");
-  const BottomSheet = ({
-    children,
-    enablePanDownToClose,
-    handleComponent,
-    index,
-    onClose,
-  }: any) =>
-    index >= 0
-      ? React.createElement(
-          View,
-          {
-            enablePanDownToClose,
-            handleComponent,
-            testID: "native-bottom-sheet-host",
-          },
-          children,
-          React.createElement(Pressable, {
-            disabled: !enablePanDownToClose,
-            onPress: enablePanDownToClose ? onClose : undefined,
-            testID: "native-bottom-sheet-dismiss",
-          }),
-        )
-      : null;
-  return {
-    __esModule: true,
-    default: BottomSheet,
-    BottomSheetView: View,
-  };
-});
 
 jest.mock("lucide-react-native", () => ({
   Check: () => null,
   ChevronDown: () => null,
   ChevronUp: () => null,
-  Info: () => null,
   Send: () => null,
   Settings: () => null,
   WandSparkles: () => null,
@@ -199,6 +177,7 @@ const createClient = () => ({
 describe("LibraryCollectionOrganizer", () => {
   beforeEach(() => {
     mockPush.mockReset();
+    mockLibraryPermission = true;
     jest
       .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
       .mockResolvedValue(true);
@@ -206,6 +185,21 @@ describe("LibraryCollectionOrganizer", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it("hides the AI organizer when the account hasn't allowed it", () => {
+    mockLibraryPermission = false;
+    const client = createClient();
+    render(
+      <LibraryCollectionOrganizer
+        client={client}
+        source={source()}
+        onApplied={jest.fn()}
+      />,
+    );
+    expect(screen.queryByLabelText("Organize with AI")).toBeNull();
+    expect(client.previewLibraryCollectionAI).not.toHaveBeenCalled();
+    expect(client.previewPendingLibraryCollectionAI).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -241,6 +235,7 @@ describe("LibraryCollectionOrganizer", () => {
       expect(client.previewLibraryCollectionAI).toHaveBeenCalledWith(
         expect.objectContaining({ source_id: sourceId }),
         expect.any(AbortSignal),
+        expect.any(Function),
       );
       fireEvent.press(
         screen.getByRole("button", { name: "Apply collections" }),
@@ -249,6 +244,7 @@ describe("LibraryCollectionOrganizer", () => {
       expect(client.applyLibraryCollectionAI).toHaveBeenCalledWith(
         expect.objectContaining({ source_id: sourceId }),
         expect.any(AbortSignal),
+        expect.any(Function),
       );
     },
   );
@@ -344,6 +340,7 @@ describe("LibraryCollectionOrganizer", () => {
           },
         },
         expect.anything(),
+        expect.any(Function),
       ),
     );
     expect(await screen.findByText("Technology")).toBeTruthy();
@@ -355,6 +352,7 @@ describe("LibraryCollectionOrganizer", () => {
         3,
         { source_id: "builtin:reading:local", instruction: revised },
         expect.anything(),
+        expect.any(Function),
       ),
     );
     expect(await screen.findByText("Technology")).toBeTruthy();
@@ -404,8 +402,8 @@ describe("LibraryCollectionOrganizer", () => {
       name: "Send instruction",
     });
     expect(
-      screen.getByTestId("native-bottom-sheet-host").props.enablePanDownToClose,
-    ).toBe(true);
+      screen.getByTestId("library-collection-organizer-backdrop"),
+    ).toBeEnabled();
     expect(sendButton.props.accessibilityState).toEqual({ disabled: true });
     expect(StyleSheet.flatten(sendButton.props.style)).toMatchObject({
       backgroundColor: colorTokensByTheme.light.action.secondaryBg,
@@ -416,6 +414,7 @@ describe("LibraryCollectionOrganizer", () => {
     expect(StyleSheet.flatten(sendButton.props.style).opacity).toBeUndefined();
     expect(screen.queryByText("Send")).toBeNull();
     expect(screen.queryByText("Quick examples")).toBeNull();
+    expect(screen.queryByText(/AI receives catalog metadata/)).toBeNull();
     expect(
       StyleSheet.flatten(
         screen.getByTestId("library-collection-quick-replies").props.style,
@@ -481,9 +480,18 @@ describe("LibraryCollectionOrganizer", () => {
           instruction: "Group by topic",
         },
         expect.anything(),
+        expect.any(Function),
       );
     });
-    expect(await screen.findByText("Proposed collections")).toBeTruthy();
+    expect(
+      await screen.findByText(/1 collection.*2 categorized.*1 unclassified/),
+    ).toBeTruthy();
+    expect(screen.queryByText("Proposed collections")).toBeNull();
+    expect(
+      screen.queryByText(
+        "Review this structure before applying it to your shelf.",
+      ),
+    ).toBeNull();
     expect(
       screen.queryByText("One uncertain book was kept unclassified."),
     ).toBeNull();
@@ -495,31 +503,16 @@ describe("LibraryCollectionOrganizer", () => {
     ).toMatchObject({
       backgroundColor: colorTokensByTheme.light.surface.card,
     });
-    expect(
-      screen.getByText(/1 collection.*2 categorized.*1 unclassified/),
-    ).toBeTruthy();
-    expect(
-      StyleSheet.flatten(screen.getByText("Proposed collections").props.style),
-    ).toMatchObject({ fontSize: 17, fontWeight: "800" });
-    expect(
-      StyleSheet.flatten(
-        screen.getByTestId("library-collection-preview-overview").props.style,
-      ),
-    ).toMatchObject({ gap: 3 });
     expect(screen.getByText("Technology")).toBeTruthy();
     expect(screen.getByText("Unclassified")).toBeTruthy();
 
-    const sheetHost = screen.getByTestId("native-bottom-sheet-host");
     expect(
       screen.getByTestId("library-collection-organizer-body").props
         .nestedScrollEnabled,
     ).toBe(true);
-    expect(sheetHost.props.enablePanDownToClose).toBe(false);
-    expect(sheetHost.props.handleComponent).toBeNull();
     expect(
-      screen.getByTestId("native-bottom-sheet-dismiss").props
-        .accessibilityState,
-    ).toEqual({ disabled: true });
+      screen.getByTestId("library-collection-organizer-drag-area"),
+    ).toBeVisible();
 
     const technologyToggle = screen.getByRole("button", {
       name: "Technology, 2 items",
@@ -540,9 +533,7 @@ describe("LibraryCollectionOrganizer", () => {
         ).props.style,
       ),
     ).toMatchObject({ flexDirection: "row" });
-    expect(screen.getByText("Software and computing").props.numberOfLines).toBe(
-      2,
-    );
+    expect(screen.queryByText("Software and computing")).toBeNull();
     expect(
       StyleSheet.flatten(
         screen.getByTestId(
@@ -574,12 +565,6 @@ describe("LibraryCollectionOrganizer", () => {
       borderTopWidth: StyleSheet.hairlineWidth,
     });
 
-    fireEvent.scroll(screen.getByTestId("library-collection-organizer-body"), {
-      nativeEvent: { contentOffset: { y: 180 } },
-    });
-    fireEvent.press(screen.getByTestId("native-bottom-sheet-dismiss"));
-    expect(screen.getByText("Book A")).toBeTruthy();
-
     const confirmButton = screen.getByRole("button", {
       name: "Apply collections",
     });
@@ -609,6 +594,7 @@ describe("LibraryCollectionOrganizer", () => {
           ],
         },
         expect.anything(),
+        expect.any(Function),
       );
       expect(onApplied).toHaveBeenCalledWith(
         "1 collection applied. 1 item remains in Unclassified.",
@@ -726,18 +712,22 @@ describe("LibraryCollectionOrganizer", () => {
       expect(client.previewPendingLibraryCollectionAI).toHaveBeenCalledWith(
         { source_id: "builtin:reading:local" },
         expect.anything(),
+        expect.any(Function),
       );
     });
     expect(await screen.findByText("Join existing collection")).toBeTruthy();
     expect(screen.getByText("Create new collection")).toBeTruthy();
     expect(screen.getByText("Keep unclassified")).toBeTruthy();
-    expect(screen.getByText("Review decisions")).toBeTruthy();
+    expect(screen.queryByText("Software and computing")).toBeNull();
+    expect(screen.queryByText("Fiction books")).toBeNull();
+    expect(screen.getByText("Update collections")).toBeVisible();
+    expect(screen.queryByText("Review decisions")).toBeNull();
     expect(
-      screen.getByText("Existing collection memberships will not change."),
-    ).toBeTruthy();
+      screen.queryByText("Existing collection memberships will not change."),
+    ).toBeNull();
     expect(
-      screen.getByTestId("native-bottom-sheet-host").props.enablePanDownToClose,
-    ).toBe(false);
+      screen.getByTestId("library-collection-organizer-drag-area"),
+    ).toBeVisible();
 
     expect(
       screen.getByText(
@@ -769,6 +759,7 @@ describe("LibraryCollectionOrganizer", () => {
           ],
         },
         expect.anything(),
+        expect.any(Function),
       );
       expect(onApplied).toHaveBeenCalledWith(
         "3 new items reviewed. 1 item remains in Unclassified.",

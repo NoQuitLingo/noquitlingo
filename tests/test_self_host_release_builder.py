@@ -14,8 +14,8 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 import pytest
 
-from scripts import self_host_migration_gate
-from scripts.self_host_migration_gate import validate_path
+from scripts import deploy_prod, self_host_migration_gate
+from scripts.self_host_migration_rehearsal import validate_path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +43,8 @@ elif arguments[:2] == ["image", "inspect"]:
     image = arguments[-1]
     image_id = "2" if "gateway" in image else "1"
     print("sha256:" + image_id * 64)
+elif arguments[:2] == ["run", "--rm"] and arguments[-1] == "heads":
+    print(os.environ["FAKE_ALEMBIC_HEAD"] + " (head)")
 """
 
 FAKE_UV = """\
@@ -58,13 +60,16 @@ arguments = sys.argv[1:]
 with Path(os.environ["FAKE_UV_LOG"]).open("a", encoding="utf-8") as stream:
     stream.write(json.dumps(arguments) + "\\n")
 
-if arguments == ["run", "alembic", "heads"]:
-    print(os.environ["FAKE_ALEMBIC_HEAD"] + " (head)")
-elif arguments[:2] == ["run", "python"] and Path(arguments[2]).name == "self_host_docker.py":
-    raise SystemExit(int(os.environ.get("FAKE_DOCKER_PREFLIGHT_EXIT_CODE", "0")))
-elif arguments[:2] != ["run", "python"]:
+if cwd_log := os.environ.get("FAKE_UV_CWD_LOG"):
+    assert Path.cwd() == Path(os.environ["UV_PROJECT"])
+    with Path(cwd_log).open("a", encoding="utf-8") as stream:
+        stream.write(str(Path.cwd()) + "\\n")
+
+if arguments[:3] != ["run", "--no-project", "python"]:
     print(f"Unexpected fake uv command: {arguments}", file=sys.stderr)
     raise SystemExit(2)
+if Path(arguments[3]).name == "self_host_docker.py":
+    raise SystemExit(int(os.environ.get("FAKE_DOCKER_PREFLIGHT_EXIT_CODE", "0")))
 """
 
 
@@ -180,20 +185,51 @@ def test_migration_gate_password_stays_out_of_commands_and_failure_output(
         self_host_migration_gate.secrets, "token_urlsafe", lambda _: password
     )
 
-    def fail_start(command: list[str], **kwargs: object):
-        if command[:2] == ["docker", "run"]:
+    def fail_rehearsal(command: list[str], **kwargs: object):
+        assert all(password not in argument for argument in command)
+        if command[:3] == ["docker", "run", "-d"]:
             assert kwargs["env"]["POSTGRES_PASSWORD"] == password
-            assert "POSTGRES_PASSWORD" in command
-            assert all(password not in argument for argument in command)
+            assert command[command.index("--network") + 1] == "none"
+        if command[:3] == ["docker", "run", "--rm"]:
+            assert command[command.index("--network") + 1].startswith(
+                "container:lumora-migration-gate-"
+            )
+            assert password in kwargs["env"]["DATABASE_URL"]
+            assert "127.0.0.1" in kwargs["env"]["DATABASE_URL"]
+            assert "-v" not in command and "-p" not in command
             raise subprocess.CalledProcessError(1, command)
         return subprocess.CompletedProcess(command, 0)
 
-    monkeypatch.setattr(self_host_migration_gate.subprocess, "run", fail_start)
+    monkeypatch.setattr(self_host_migration_gate.subprocess, "run", fail_rehearsal)
+    monkeypatch.setattr(self_host_migration_gate, "wait_for_postgres", lambda _: None)
     with pytest.raises(subprocess.CalledProcessError) as error:
-        self_host_migration_gate.round_trip("previous", "candidate")
+        self_host_migration_gate.round_trip("local-app", "previous", "candidate")
 
     captured = capsys.readouterr()
     assert password not in captured.out + captured.err + str(error.value)
+
+
+def test_migration_gate_rejects_archive_without_expected_app_image(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    image = "sha256:" + "1" * 64
+    archive = tmp_path / "images.tar.gz"
+    checks = []
+
+    def inspect(command, **kwargs):
+        assert command[-1] == image
+        checks.append("inspect")
+        return subprocess.CompletedProcess(command, 1)
+
+    def load(command):
+        assert command == ["docker", "image", "load", "--input", str(archive)]
+        checks.append("load")
+
+    monkeypatch.setattr(self_host_migration_gate.subprocess, "run", inspect)
+    monkeypatch.setattr(self_host_migration_gate, "run", load)
+    with pytest.raises(RuntimeError, match="is not available locally"):
+        self_host_migration_gate.ensure_app_image(image, archive)
+    assert checks == ["inspect", "load", "inspect"]
 
 
 def test_self_host_migration_gate_removes_its_anonymous_volume(
@@ -225,17 +261,30 @@ def test_self_host_migration_gate_removes_its_anonymous_volume(
 
 
 @pytest.mark.parametrize("check_only", [False, True])
-def test_migration_gate_checks_readiness_before_round_trip_but_not_graph_only(
+def test_migration_gate_checks_the_image_before_rehearsal(
     monkeypatch: pytest.MonkeyPatch,
     check_only: bool,
 ) -> None:
     steps = []
-    arguments = ["gate", "--from-revision", "previous", "--to-revision", "candidate"]
+    arguments = [
+        "gate",
+        "--app-image",
+        "local-app",
+        "--from-revision",
+        "previous",
+        "--to-revision",
+        "candidate",
+    ]
     if check_only:
         arguments.append("--check-only")
     monkeypatch.setattr(sys, "argv", arguments)
     monkeypatch.setattr(
-        self_host_migration_gate, "validate_path", lambda *args: steps.append("graph")
+        self_host_migration_gate, "_run_in_app", lambda *args: steps.append("graph")
+    )
+    monkeypatch.setattr(
+        self_host_migration_gate,
+        "ensure_app_image",
+        lambda *args: steps.append("image"),
     )
     monkeypatch.setattr(
         self_host_migration_gate, "ensure_docker_ready", lambda: steps.append("docker")
@@ -244,7 +293,7 @@ def test_migration_gate_checks_readiness_before_round_trip_but_not_graph_only(
         self_host_migration_gate, "round_trip", lambda *args: steps.append("round-trip")
     )
     assert self_host_migration_gate.main() == 0
-    assert steps == (["graph"] if check_only else ["graph", "docker", "round-trip"])
+    assert steps == ["docker", "image", "graph" if check_only else "round-trip"]
 
 
 def test_migration_gate_stops_before_container_creation_when_docker_is_unavailable(
@@ -254,9 +303,16 @@ def test_migration_gate_stops_before_container_creation_when_docker_is_unavailab
     monkeypatch.setattr(
         sys,
         "argv",
-        ["gate", "--from-revision", "previous", "--to-revision", "candidate"],
+        [
+            "gate",
+            "--app-image",
+            "local-app",
+            "--from-revision",
+            "previous",
+            "--to-revision",
+            "candidate",
+        ],
     )
-    monkeypatch.setattr(self_host_migration_gate, "validate_path", lambda *args: None)
 
     def fail_readiness():
         raise RuntimeError("Docker Desktop could not start")
@@ -404,24 +460,215 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     uv_calls = [
         json.loads(line) for line in uv_log.read_text(encoding="utf-8").splitlines()
     ]
-    assert uv_calls[0] == ["run", "alembic", "heads"]
-    assert Path(uv_calls[1][2]).name == "self_host_docker.py"
-    migration_call = next(
-        call
-        for call in uv_calls
-        if call[:2] == ["run", "python"]
-        and Path(call[2]).name == "self_host_migration_gate.py"
-    )
+    app_id = "sha256:" + "1" * 64
+    heads = [
+        "run",
+        "--rm",
+        "--pull=never",
+        "--network",
+        "none",
+        "--entrypoint",
+        "alembic",
+        app_id,
+        "heads",
+    ]
     assert (
-        Path(migration_call[2]).resolve()
-        == (REPO_ROOT / "scripts" / "self_host_migration_gate.py").resolve()
+        docker_calls.index(build_calls[0])
+        < docker_calls.index(heads)
+        < docker_calls.index(save_call)
     )
-    assert migration_call[3:] == [
+    assert [Path(call[3]).name for call in uv_calls] == [
+        "self_host_docker.py",
+        "self_host_migration_gate.py",
+    ]
+    assert uv_calls[1][4:] == [
+        "--app-image",
+        app_id,
         "--from-revision",
         previous_revision,
         "--to-revision",
         alembic_revision,
     ]
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="The Release build requires PowerShell.")
+def test_production_build_and_staging_use_only_committed_files(tmp_path, monkeypatch):
+    checkout = tmp_path / "checkout"
+    scripts = checkout / "scripts"
+    scripts.mkdir(parents=True)
+    builder = scripts / BUILD_SCRIPT.name
+    shutil.copyfile(BUILD_SCRIPT, builder)
+    runtime = checkout / "deploy/self-host"
+    runtime.parent.mkdir()
+    deploy_prod._copy_runtime_source(REPO_ROOT / "deploy/self-host", runtime)
+    sources = {
+        "Dockerfile": "FROM scratch\n# committed context\n",
+        "deploy/self-host/compose.yml": "services: {} # committed Runtime\n",
+        "scripts/deploy_s3_download.py": "# committed downloader\n",
+        "scripts/self_host_migration_gate.py": "# committed migration gate\n",
+        ".gitignore": "*.private\n",
+    }
+    for name, content in sources.items():
+        (checkout / name).write_text(content, encoding="utf-8")
+
+    def git(*args):
+        return subprocess.run(
+            [
+                "git",
+                "-c",
+                "core.autocrlf=false",
+                "-c",
+                f"core.hooksPath={tmp_path / 'no-hooks'}",
+                "-c",
+                "user.name=Release Test",
+                "-c",
+                "user.email=release@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            cwd=checkout,
+            text=True,
+            capture_output=True,
+            check=True,
+        ).stdout.strip()
+
+    git("init", "--quiet")
+    git("add", "--all")
+    git("commit", "-qm", "Fixture source")
+    commit = git("rev-parse", "HEAD")
+    (checkout / "Dockerfile").write_text(
+        "FROM scratch\n# staged edit\n", encoding="utf-8"
+    )
+    git("add", "Dockerfile")
+    builder.write_text('throw "ran the live builder"\n', encoding="utf-8")
+    for name in (
+        "deploy/self-host/compose.yml",
+        "scripts/deploy_s3_download.py",
+        "scripts/self_host_migration_gate.py",
+        "new.txt",
+        "settings.private",
+    ):
+        (checkout / name).write_text("local only\n", encoding="utf-8")
+    before = (
+        git("status", "--porcelain", "--ignored"),
+        git("diff"),
+        git("diff", "--cached"),
+    )
+
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _install_fake_cli(fake_bin, "docker", FAKE_DOCKER)
+    _install_fake_cli(fake_bin, "uv", FAKE_UV)
+    docker_log, uv_log, cwd_log = (
+        tmp_path / name for name in ("docker.jsonl", "uv.jsonl", "cwd.txt")
+    )
+    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_DOCKER_LOG", str(docker_log))
+    monkeypatch.setenv("FAKE_UV_LOG", str(uv_log))
+    monkeypatch.setenv("FAKE_UV_CWD_LOG", str(cwd_log))
+    monkeypatch.setenv("FAKE_ALEMBIC_HEAD", "candidate")
+    previous_manifest = tmp_path / "previous.json"
+    _previous_manifest(previous_manifest, alembic_revision="previous")
+    output_root = tmp_path / "output"
+    monkeypatch.setattr(deploy_prod, "REPO_ROOT", checkout)
+    monkeypatch.setattr(deploy_prod, "OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(deploy_prod, "_powershell_executable", lambda: POWERSHELL)
+    monkeypatch.setattr(
+        deploy_prod,
+        "_remote_current_manifest",
+        lambda *args, **kwargs: json.loads(
+            previous_manifest.read_text(encoding="utf-8")
+        ),
+    )
+    target = deploy_prod.DeploymentTarget("test", "test.invalid", "/stage")
+    running_postgres = {
+        "ref": "local-postgres:17-pinned",
+        "image_id": "sha256:" + "7" * 64,
+        "major": 17,
+    }
+    runner = deploy_prod.CommandRunner()
+    assert deploy_prod._head_commit(runner) == commit
+    with deploy_prod._committed_source(runner, commit) as source:
+        assert not any(
+            (source / name).exists() for name in (".git", "new.txt", "settings.private")
+        )
+        descriptor = deploy_prod.build_release_descriptor(
+            runner,
+            "v0.2.0",
+            {
+                "current_release": "v0.1.0",
+                "postgres_major": "17",
+                "postgres_image": running_postgres["ref"],
+                "expected_postgres_image_id": running_postgres["image_id"],
+                "observed_postgres_image_id": running_postgres["image_id"],
+            },
+            target=target,
+            source_commit=commit,
+            source_root=source,
+        )
+        assert descriptor.root.parent == output_root
+        manifest = json.loads(descriptor.manifest_path.read_text(encoding="utf-8"))
+        assert manifest["release"]["source_commit"] == commit
+        assert manifest["release"]["source_dirty"] is False
+        assert manifest["images"]["postgres"] == running_postgres
+
+        calls = [
+            json.loads(line)
+            for line in docker_log.read_text(encoding="utf-8").splitlines()
+        ]
+        builds = [call for call in calls if call[:2] == ["buildx", "build"]]
+        assert [call[call.index("--target") + 1] for call in builds] == [
+            "app",
+            "gateway",
+        ]
+        for call in builds:
+            assert Path(call[-1]) == source
+            assert (
+                Path(call[call.index("--file") + 1]).read_text(encoding="utf-8")
+                == sources["Dockerfile"]
+            )
+            assert f"org.opencontainers.image.revision={commit}" in call
+        assert cwd_log.read_text(encoding="utf-8").splitlines() == [str(source)] * 2
+        migration = json.loads(uv_log.read_text(encoding="utf-8").splitlines()[-1])
+        assert (
+            Path(migration[3]).read_text(encoding="utf-8")
+            == sources["scripts/self_host_migration_gate.py"]
+        )
+
+        class StageRecorder:
+            def run(self, command, **options):
+                assert command[0] in {"ssh", "scp"}
+                if command[0] == "scp":
+                    staged_runtime = Path(command[-2])
+                    assert (staged_runtime / "compose.yml").read_text(
+                        encoding="utf-8"
+                    ) == sources["deploy/self-host/compose.yml"]
+                    assert (
+                        Path(command[-3]).read_text(encoding="utf-8")
+                        == sources["scripts/deploy_s3_download.py"]
+                    )
+                    assert not (staged_runtime / ".env").exists()
+
+        deploy_prod._stage_release(
+            StageRecorder(),
+            descriptor,
+            target=target,
+            source_root=source,
+            s3_archive=deploy_prod.S3ArchiveDownload(
+                "https://test.invalid/archive", "a" * 64, 100
+            ),
+        )
+    assert not source.exists()
+    assert git("rev-parse", "HEAD") == commit
+    assert (
+        git("status", "--porcelain", "--ignored"),
+        git("diff"),
+        git("diff", "--cached"),
+    ) == before
+    with pytest.raises(deploy_prod.DeployError, match="available locally"):
+        with deploy_prod._committed_source(runner, "f" * 40):
+            pytest.fail("unavailable manifest commit must not fall back to HEAD")
 
 
 @pytest.mark.skipif(
@@ -501,7 +748,8 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
         .read_text(encoding="utf-8")
         .splitlines()
     ]
-    assert Path(uv_calls[1][2]).name == "self_host_docker.py"
+    assert len(uv_calls) == 1
+    assert Path(uv_calls[0][3]).name == "self_host_docker.py"
 
 
 @pytest.mark.skipif(

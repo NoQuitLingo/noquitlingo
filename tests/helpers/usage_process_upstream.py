@@ -92,6 +92,19 @@ def make_upstream(port: int) -> FastAPI:
                         )
                         + "\n\n"
                     )
+                    yield (
+                        "data: "
+                        + json.dumps(
+                            {
+                                **base,
+                                "object": "chat.completion.chunk",
+                                "choices": [
+                                    {"index": 0, "delta": {}, "finish_reason": "stop"}
+                                ],
+                            }
+                        )
+                        + "\n\n"
+                    )
                     if modes.get("text_ai") != "lost_receipt":
                         yield (
                             "data: "

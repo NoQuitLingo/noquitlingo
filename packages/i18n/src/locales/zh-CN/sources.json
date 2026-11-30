@@ -31,7 +31,7 @@
       "reading": "图书",
       "podcast": "播客",
       "visualReading": "漫画",
-      "audiobook": "音频",
+      "audiobook": "有声书",
       "other": "项目"
     },
     "itemCount_other": "{{formattedCount}} 项",
@@ -157,10 +157,14 @@
   },
   "uploads": {
     "destination": {
-      "title": "选择资料库",
-      "message": "选择每个文件要添加到的资料库。确认之前不会上传。",
+      "title": "选择分类",
+      "message": "点「添加」后才会上传。",
       "dropMessage": "将书籍、漫画或有声书添加到资料库。",
+      "dropMessageWithoutComics": "将书籍或有声书添加到资料库。",
       "unsupported": "请选择支持的书籍、漫画或有声书文件。",
+      "unsupportedNotice": "请选择书籍、漫画或有声书文件",
+      "unsupportedWithoutComicsNotice": "请选择书籍或有声书文件",
+      "unsupportedSkipped_other": "已跳过 {{formattedCount}} 个不支持的文件",
       "formats": "漫画：CBZ、CBR、ZIP、RAR 或图片页面 EPUB。",
       "storage": "无法存储此文件，资料库未更改。请重新选择文件或稍后再试。"
     },
@@ -215,6 +219,7 @@
       "title": "文件未添加",
       "defaultMessage": "无法添加此文件。资料库没有变化，请重试。",
       "invalidFile": "无法读取此文件。请选择其他受支持且不含 DRM 的文件。",
+      "unsupportedFormat": "不支持此文件格式",
       "protectedFile": "此文件受保护。请选择不含 DRM 的文件。",
       "unavailable": "此服务器暂不支持上传。请稍后重试或联系管理员。",
       "removed": "服务器管理员已移除此文件。请选择其他文件。",
@@ -223,8 +228,9 @@
       "expired": "此上传已过期。请重新选择文件。"
     },
     "mobile": {
-      "tabUploading": "资料库：正在上传",
-      "tabAttention": "资料库：上传需要处理"
+      "retryFile": "重新上传 {{name}}",
+      "tabUploading": "书架：文件还没添加完",
+      "tabAttention": "书架：有文件需要处理"
     }
   },
   "organizer": {
@@ -294,7 +300,7 @@
       "preview": "预览整理结果"
     },
     "loading": {
-      "creating": "正在生成并检查建议…",
+      "creating": "正在更新分类",
       "creatingMessage": "在你检查并应用结果前，不会更改任何内容。",
       "applying": "正在应用已检查的分类…"
     },
@@ -319,7 +325,7 @@
       "reviewNew": "检查 {{formattedCount}} 项新内容",
       "reorganize": "使用 AI 重新整理",
       "organize": "使用 AI 整理",
-      "pendingTitle": "{{shelf}}：检查新内容",
+      "pendingTitle": "更新分类",
       "reorganizeTitle": "{{shelf}}：使用 AI 重新整理",
       "organizeTitle": "{{shelf}}：使用 AI 整理",
       "limit": "每次 AI 整理预览最多支持 {{formattedCount}} 项内容。"

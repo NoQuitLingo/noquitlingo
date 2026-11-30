@@ -13,7 +13,7 @@ import {
   usePathname,
   Stack,
 } from "expo-router";
-import { lexicalMasteryApi, sentenceStudyApi } from "@lumoralingo/api";
+import { lexicalMasteryApi } from "@lumoralingo/api";
 import { learningContentRevision } from "@lumoralingo/shared/local-data";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -23,6 +23,8 @@ import {
 } from "../../src/telemetry/useActiveLearning";
 import {
   useSentenceStudy,
+  useSentenceStudyHelp,
+  type SentenceHelpMode,
   type LookupOrigin,
   type SentenceStudyReadyContent,
   type ReadingProgressBinding,
@@ -39,26 +41,27 @@ import {
 } from "@lumoralingo/shared/current-activity";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer"; // Use mobile-specific version
-import {
-  ChevronLeft,
-  CheckCircle,
-  HelpCircle,
-  Search,
-  Zap,
-  BookOpen,
-  Brain,
-} from "lucide-react-native";
+import { ChevronLeft, CheckCircle, HelpCircle } from "lucide-react-native";
 import { filterCollocationsByLevel } from "@lumoralingo/shared";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
-import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
-import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { CompactHeaderButton } from "../../src/components/ui/CompactHeaderButton";
+import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import {
+  useState,
+  useRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  type ComponentProps,
+} from "react";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
-import { useSentenceStudySimplify } from "../../src/features/reading/useSentenceStudySimplify";
+import {
+  MobileSentenceStudyHelpPanel,
+  useMobileSentenceHelp,
+} from "../../src/features/reading/SentenceHelpPanel";
 import { mobileRoutes } from "../../src/navigation/routes";
-import { rgbaToken, type ColorTokens } from "../../src/styles/tokens";
 import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
 import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
@@ -70,262 +73,41 @@ const createSentenceStudySessionId = () => {
   return `sentence-study-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 };
 
-const STAGE_CONFIG: any = {
-  1: {
-    color: "text-status-success-fg",
-    borderColor: "border-status-success-fg",
-    bgColor: "bg-status-success-fg",
-    icon: Search,
-    labelId: "learning:sentenceAssistance.studyStages.1",
-    bgLight: "bg-status-success-fg/10",
-  },
-  2: {
-    color: "text-category-sentenceStudy-fg",
-    borderColor: "border-category-sentenceStudy-border",
-    bgColor: "bg-category-sentenceStudy-bg",
-    icon: Zap,
-    labelId: "learning:sentenceAssistance.studyStages.2",
-    bgLight: "bg-category-sentenceStudy-bg/10",
-  },
-  3: {
-    color: "text-category-review-fg",
-    borderColor: "border-category-review-border",
-    bgColor: "bg-category-review-bg",
-    icon: BookOpen,
-    labelId: "learning:sentenceAssistance.studyStages.3",
-    bgLight: "bg-category-review-bg/10",
-  },
-  4: {
-    color: "text-category-podcast-fg",
-    borderColor: "border-category-podcast-border",
-    bgColor: "bg-category-podcast-bg",
-    icon: Brain,
-    labelId: "learning:sentenceAssistance.studyStages.4",
-    bgLight: "bg-category-podcast-bg/10",
-  },
+type StudyingViewProps = Pick<
+  ComponentProps<typeof NativeSentence>,
+  | "collocations"
+  | "studyWordSet"
+  | "studyPhraseSet"
+  | "wordbookPhraseSet"
+  | "knownWords"
+> & {
+  text: string;
+  index: number;
+  total: number;
+  wordbookWordSet: Set<string>;
+  onWordClick: (word: string, keyWord?: string) => void;
+  onClear: () => void;
+  onUnclear: () => void;
 };
 
-const MobileExplanationCard = ({
-  simplifiedText,
-  simplifyStage,
-  completedStage = simplifyStage,
-  isSimplifying,
-  onSimplifiedResponse,
-}: any) => {
-  const { t } = useI18n();
-  const { nativeWindFallbacks, colors } = useMobileTheme();
-  const config = STAGE_CONFIG[simplifyStage] || STAGE_CONFIG[1];
-  const Icon = config.icon;
-
-  if (!simplifiedText && !isSimplifying) return null;
-
-  return (
-    <View
-      className="mt-6 rounded-xl overflow-hidden border"
-      style={[
-        nativeWindFallbacks.whiteBorder10,
-        nativeWindFallbacks.bgSurface80,
-      ]}
-    >
-      {/* Header */}
-      <View
-        className="p-4 border-b flex-row justify-between items-center"
-        style={[
-          nativeWindFallbacks.whiteBottomBorder05,
-          nativeWindFallbacks.bgElevated30,
-        ]}
-      >
-        <View className="flex-row items-center gap-3">
-          <View
-            className={`p-2 rounded-lg border ${config.bgColor}`}
-            style={[
-              nativeWindFallbacks.whiteBorder05,
-              {
-                backgroundColor: rgbaToken(colors.overlay.whiteRgb, 0.05),
-              },
-            ]}
-          >
-            <Icon size={16} color={getColorHex(config.color, colors)} />
-          </View>
-          <View>
-            <Text className={`font-bold uppercase text-xs ${config.color}`}>
-              {t(config.labelId)}
-            </Text>
-            <View className="flex-row items-center gap-1.5 mt-0.5">
-              <Text className="text-xs text-text-muted">
-                {t("learning:sentenceAssistance.stageProgress", {
-                  stage: simplifyStage,
-                  total: 4,
-                })}
-              </Text>
-              <View className="w-1 h-1 rounded-full bg-text-muted" />
-              <Text className="text-xs text-text-muted">
-                {t("learning:sentenceAssistance.analysis")}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {isSimplifying && (
-          <ActivityIndicator
-            size="small"
-            color={getColorHex(config.color, colors)}
-          />
-        )}
-      </View>
-
-      {/* Content */}
-      <View className="p-4 min-h-[100px]">
-        {simplifiedText ? (
-          <SimpleMarkdown style={{ color: colors.text.primary, fontSize: 16 }}>
-            {simplifiedText}
-          </SimpleMarkdown>
-        ) : (
-          isSimplifying && (
-            <View className="items-center justify-center py-8 opacity-50">
-              <Text className="font-mono text-xs uppercase tracking-widest text-text-muted">
-                {t("learning:sentenceAssistance.processing")}
-              </Text>
-            </View>
-          )
-        )}
-      </View>
-
-      {/* Actions (Integrated) */}
-      {!isSimplifying && simplifiedText && (
-        <View
-          className="p-4 border-t flex-row gap-3 justify-center"
-          style={nativeWindFallbacks.whiteTopBorder05}
-        >
-          <TouchableOpacity
-            onPress={() => onSimplifiedResponse(false)}
-            disabled={completedStage >= 4}
-            className={`flex-1 py-3 px-4 rounded-lg border flex-row justify-center items-center ${
-              completedStage < 4 ? "" : "bg-transparent opacity-50"
-            }`}
-            style={
-              completedStage < 4
-                ? [
-                    nativeWindFallbacks.whiteBorder10,
-                    nativeWindFallbacks.bgBase20,
-                  ]
-                : nativeWindFallbacks.whiteBorder05
-            }
-          >
-            <HelpCircle
-              size={16}
-              color={
-                completedStage < 4
-                  ? colors.action.secondaryBg
-                  : colors.text.secondary
-              }
-              style={{ marginRight: 8 }}
-            />
-            <Text
-              className={`font-bold uppercase text-xs ${
-                completedStage < 4 ? "text-text-secondary" : "text-text-muted"
-              }`}
-            >
-              {t(
-                completedStage < 4
-                  ? "learning:study.stillUnclear"
-                  : "learning:study.maxLevel",
-              )}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => onSimplifiedResponse(true)}
-            className={`flex-1 py-3 px-4 rounded-lg flex-row justify-center items-center ${config.bgColor}`}
-          >
-            <CheckCircle
-              size={16}
-              color={colors.text.primary}
-              style={{ marginRight: 8 }}
-            />
-            <Text className="font-bold uppercase text-xs text-action-primary-fg">
-              {t(
-                simplifyStage === 4
-                  ? "learning:study.understood"
-                  : "learning:study.gotIt",
-              )}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-    </View>
-  );
-};
-
-// Helper to extract hex color from tailwind class (approximate)
-const getColorHex = (className: string, colors: ColorTokens) => {
-  if (className.includes("status-success-fg")) return colors.status.success;
-  if (className.includes("category-sentenceStudy-bg"))
-    return colors.status.info;
-  if (className.includes("category-review-bg")) return colors.action.infoBg;
-  if (className.includes("category-podcast-bg")) return colors.status.error;
-  return colors.text.primary;
-};
-
-const RenderedSentence = ({
+function StudyingView({
   text,
-  sentenceIndex,
+  index,
+  total,
+  onWordClick,
+  onClear,
+  onUnclear,
   collocations,
   wordbookWordSet,
   studyWordSet,
   studyPhraseSet,
   wordbookPhraseSet,
   knownWords,
-  onWordClick,
-}: any) => (
-  <NativeSentence
-    text={text || ""}
-    sentenceIndex={sentenceIndex}
-    showHighlights={true}
-    highlightSet={wordbookWordSet}
-    studyWordSet={studyWordSet}
-    studyPhraseSet={studyPhraseSet}
-    wordbookPhraseSet={wordbookPhraseSet}
-    knownWords={knownWords}
-    collocations={collocations}
-    onWordPress={(word, _sentence, _index, keyWord) =>
-      onWordClick(word, keyWord)
-    }
-  />
-);
-
-const StudyingView = ({
-  sentence,
-  index,
-  total,
-  onWordClick,
-  onClear,
-  onUnclear,
-  isSimplifying,
-  simplifiedText,
-  simplifyStage,
-  completedStage,
-  onUnclearResponse,
-  collocations, // Add prop
-  wordbookWordSet,
-  studyWordSet,
-  studyPhraseSet,
-  wordbookPhraseSet,
-  knownWords,
-}: any) => {
+}: StudyingViewProps) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
   const { t, formatter } = useI18n();
-  const scrollViewRef = useRef<ScrollView>(null);
-
-  useEffect(() => {
-    if (simplifiedText && simplifiedText.length > 0 && scrollViewRef.current) {
-      scrollViewRef.current.scrollToEnd({ animated: true });
-    }
-  }, [simplifiedText]);
-
   return (
     <View className="flex-1">
-      {/* Progress Info Header */}
       <View
         className="px-6 py-3 flex-row justify-between items-center border-b"
         style={nativeWindFallbacks.whiteBottomBorder05}
@@ -339,7 +121,7 @@ const StudyingView = ({
             total: formatter.formatNumber(total),
           })}
         </Text>
-        <View className="h-1 flex-1 ml-4 bg-surface-raised rounded-full overflow-hidden">
+        <View className="h-1 flex-1 ms-4 bg-surface-raised rounded-full overflow-hidden">
           <View
             className="h-full bg-action-primary-bg"
             style={{ width: `${(index / Math.max(total, 1)) * 100}%` }}
@@ -348,86 +130,64 @@ const StudyingView = ({
       </View>
 
       <ScrollView
-        ref={scrollViewRef}
         className="flex-1"
-        contentContainerStyle={{
-          paddingBottom: 120,
-          flexGrow: 1,
-          justifyContent:
-            !isSimplifying && !simplifiedText ? "center" : "flex-start",
-        }}
-        showsVerticalScrollIndicator={true}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
       >
         <View className="px-6 py-6">
           <View
             className="bg-surface-card p-6 rounded-2xl border border-border-default"
             style={nativeWindFallbacks.borderDefault}
           >
-            <RenderedSentence
-              text={sentence?.text}
+            <NativeSentence
+              text={text}
               sentenceIndex={index}
+              showHighlights
+              highlightSet={wordbookWordSet}
               collocations={collocations}
-              wordbookWordSet={wordbookWordSet}
               studyWordSet={studyWordSet}
               studyPhraseSet={studyPhraseSet}
               wordbookPhraseSet={wordbookPhraseSet}
               knownWords={knownWords}
-              onWordClick={onWordClick}
+              onWordPress={(word, _sentence, _index, keyWord) =>
+                onWordClick(word, keyWord)
+              }
             />
           </View>
-
-          <MobileExplanationCard
-            simplifiedText={simplifiedText}
-            simplifyStage={simplifyStage}
-            completedStage={completedStage}
-            isSimplifying={isSimplifying}
-            onSimplifiedResponse={onUnclearResponse}
-          />
         </View>
       </ScrollView>
 
-      {/* Bottom Actions - Hidden when explaining */}
-      {!isSimplifying && !simplifiedText && (
-        <View
-          className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-12 bg-surface-canvas border-t border-border-default"
-          style={nativeWindFallbacks.borderTopDefault}
+      <View
+        className="border-t border-border-default bg-surface-canvas flex-row gap-3 px-4 pt-4 pb-3"
+        style={nativeWindFallbacks.borderTopDefault}
+      >
+        <TouchableOpacity
+          testID="sentence-study-unclear"
+          accessibilityRole="button"
+          className="flex-1 bg-surface-raised py-4 rounded-xl items-center flex-row justify-center gap-2 px-2"
+          onPress={onUnclear}
         >
-          <View className="flex-row gap-3">
-            <TouchableOpacity
-              testID="sentence-study-unclear"
-              className="flex-1 bg-surface-raised py-4 rounded-xl items-center border border-border-default flex-row justify-center"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={onUnclear}
-            >
-              <HelpCircle
-                size={20}
-                color={colors.text.primary}
-                className="mr-2"
-              />
-              <Text className="text-text-primary font-bold uppercase text-sm">
-                {t("learning:sentenceStudy.studying.unclear")}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              testID="sentence-study-clear"
-              className="flex-1 bg-action-primary-bg py-4 rounded-xl items-center flex-row justify-center"
-              onPress={onClear}
-            >
-              <CheckCircle
-                size={20}
-                color={colors.text.primary}
-                className="mr-2"
-              />
-              <Text className="text-action-primary-fg font-bold uppercase text-sm">
-                {t("learning:sentenceStudy.studying.clear")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
+          <HelpCircle size={20} color={colors.text.primary} />
+          <Text className="shrink text-center text-text-primary font-bold uppercase text-sm">
+            {t("learning:sentenceStudy.studying.unclear")}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="sentence-study-clear"
+          accessibilityRole="button"
+          className="flex-1 bg-action-primary-bg py-4 rounded-xl items-center flex-row justify-center gap-2 px-2"
+          onPress={onClear}
+        >
+          <CheckCircle size={20} color={colors.action.primaryFg} />
+          <Text className="shrink text-center text-action-primary-fg font-bold uppercase text-sm">
+            {t("learning:study.gotIt")}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
-};
+}
+
+const noHelpToReveal = async () => false;
 
 export default function StudyScreen() {
   const { surfaces, nativeWindFallbacks } = useMobileTheme();
@@ -509,12 +269,8 @@ function ReadyStudyScreen({
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const { t, formatMessage, locale } = useI18n();
   const router = useRouter();
-  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
-  const explanationLocale = useSettingsStore(
-    (state) => state.explanationLocale,
-  );
   const showSentenceStudyFailure = useCallback(
-    async (
+    (
       failure: unknown,
       titleId: MessageKey,
       messageId: MessageKey,
@@ -530,8 +286,8 @@ function ReadyStudyScreen({
         },
         { operation },
       );
-      await showNativeAlert({
-        title: feedback.titleDescriptor,
+      showNativeNotice({
+        tone: "warning",
         message: feedback.messageDescriptor,
       });
     },
@@ -545,18 +301,14 @@ function ReadyStudyScreen({
     currentIndex,
     totalSentences,
     handleClear,
-    recordAssistedResponse,
+    recordLookup,
     completion,
     retryCompletion,
     collocations,
     errorDescriptor,
     captureSessionGuard,
-  } = useSentenceStudy(content, {
-    binding,
-    onPermissionDenied: onDenied,
-    learningLanguage,
-    explanationLocale: explanationLocale ?? "en-US",
-  });
+    captureItemGuard,
+  } = useSentenceStudy(content, { binding, onPermissionDenied: onDenied });
   const highlightState = useEffectiveHighlightSets();
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
@@ -612,14 +364,7 @@ function ReadyStudyScreen({
         )
       : [];
   }, [article?.blocks, article?.sentences]);
-  const {
-    simplifiedText,
-    simplifyStage,
-    isSimplifying,
-    simplify: streamSimplify,
-    displayStage,
-    reset: resetSimplify,
-  } = useSentenceStudySimplify(captureSessionGuard);
+  const studyHelp = useSentenceStudyHelp();
   const studySessionIdRef = useRef(createSentenceStudySessionId());
   const completeOptionalStudy = useLearningAttempt(
     "study",
@@ -630,7 +375,6 @@ function ReadyStudyScreen({
     studySessionIdRef.current,
     "study",
   );
-  const unclearEvidence = useRef<string | null>(null);
   const studyObservationSequenceRef = useRef(0);
   const startedStudySessionRef = useRef(false);
   const completedStudySessionRef = useRef(false);
@@ -669,6 +413,29 @@ function ReadyStudyScreen({
       totalSentences,
     ],
   );
+  const onHelpModeRequested = useCallback(
+    (mode: SentenceHelpMode) => {
+      studyHelp.noteMode(mode);
+      publishSentenceStudyObservation({
+        type: "assistance_requested",
+        mode,
+        reason: mode === "default" ? "unclear" : "mode_selected",
+      });
+    },
+    [studyHelp.noteMode, publishSentenceStudyObservation],
+  );
+  const help = useMobileSentenceHelp({
+    target: studyHelp.popup?.target ?? null,
+    sceneKind: "sentence_study",
+    isCurrent: studyHelp.popup?.isCurrent,
+    beforeReveal: studyHelp.popup?.beforeReveal ?? noHelpToReveal,
+    onModeRequested: onHelpModeRequested,
+    onClose: studyHelp.close,
+  });
+  const helpActive = Boolean(studyHelp.popup);
+  const helpMode = helpActive ? help.mode : undefined;
+  const helpLoading = helpActive && (help.gating || help.loading);
+
   const sentenceStudyActivityContribution = useMemo(
     () =>
       sourceId && sentenceStudySentences.length > 0
@@ -691,12 +458,7 @@ function ReadyStudyScreen({
               total: totalSentences,
               mode: view,
             },
-            help: {
-              active: simplifyStage > 0,
-              stage: simplifyStage || undefined,
-              kind: simplifyStage > 0 ? "meaning" : undefined,
-              loading: isSimplifying,
-            },
+            help: { active: helpActive, kind: helpMode, loading: helpLoading },
             selectedLookup: explainer.selectedWord
               ? {
                   term: explainer.selectedWord,
@@ -712,9 +474,10 @@ function ReadyStudyScreen({
       currentIndex,
       currentSentence?.text,
       explainer.selectedWord,
-      isSimplifying,
+      helpActive,
+      helpMode,
+      helpLoading,
       sentenceStudySentences,
-      simplifyStage,
       sourceId,
       totalSentences,
       view,
@@ -730,7 +493,7 @@ function ReadyStudyScreen({
           contribution: sentenceStudyActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId}:${currentIndex}:${explainer.selectedWord || ""}:${simplifyStage}:${isSimplifying}`,
+          signature: `${sourceId}:${currentIndex}:${explainer.selectedWord || ""}:${helpMode || ""}:${helpLoading}`,
         }
       : null,
   );
@@ -763,33 +526,22 @@ function ReadyStudyScreen({
 
   const openStudyLookup = useCallback(
     async (word: string, keyWord?: string, lookupOrigin?: LookupOrigin) => {
-      const current = captureSessionGuard();
-      if (!current()) return;
+      const current = captureItemGuard();
+      if (!current() || studyHelp.isOpen()) return;
       const sentence = currentSentence?.text || "";
-      const cleanWord = word.toLowerCase().trim();
-      if (sourceId && sentence && cleanWord) {
-        try {
-          await sentenceStudyApi.recordReviewEvidence({
-            source_id: sourceId,
-            content_revision: contentRevision,
-            sentence_index: currentIndex,
-            sentence_text: sentence,
-            reason: "lookup",
-            highlighted_items: [cleanWord],
-            difficulty_type: "vocabulary",
-          });
-        } catch (error) {
-          if (!current()) return;
-          await showSentenceStudyFailure(
+      try {
+        if (!(await recordLookup(word))) return;
+      } catch (error) {
+        if (current() && !studyHelp.isOpen())
+          showSentenceStudyFailure(
             error,
             "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
             "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
             "sentence_study.lookup_evidence.save",
           );
-          return;
-        }
+        return;
       }
-      if (!current()) return;
+      if (!current() || studyHelp.isOpen()) return;
       const contextStart = Math.max(0, currentIndex - 1);
       explainer.setExtraContext({
         prevSentence:
@@ -837,14 +589,15 @@ function ReadyStudyScreen({
     },
     [
       article?.title,
-      captureSessionGuard,
+      captureItemGuard,
       currentIndex,
       currentSentence?.text,
       explainer,
+      recordLookup,
       sentenceStudySentences,
       showSentenceStudyFailure,
       sourceId,
-      contentRevision,
+      studyHelp.isOpen,
     ],
   );
 
@@ -860,13 +613,13 @@ function ReadyStudyScreen({
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
       const current = captureSessionGuard();
-      if (!current()) return;
+      if (!current()) return false;
       try {
         const mastery = await lexicalMasteryApi.set({
           text: word,
           mastered: true,
         });
-        if (!current()) return;
+        if (!current()) return false;
         playMobileHaptic("confirm", current);
         const canonicalText = mastery.canonical_text;
         explainer.recordLookupInteraction({
@@ -881,21 +634,21 @@ function ReadyStudyScreen({
         setSessionKnownWords((previous) =>
           new Set(previous).add(canonicalText),
         );
-        handleCloseModal();
+        return true;
       } catch (error) {
-        if (!current()) return;
+        if (!current()) return false;
         void showSentenceStudyFailure(
           error,
           "learning:sentenceStudy.errors.wordNotUpdatedTitle",
           "learning:sentenceStudy.errors.wordNotUpdatedMessage",
           "vocabulary.mastery.mark_known",
         );
+        return false;
       }
     },
     [
       captureSessionGuard,
       explainer.recordLookupInteraction,
-      handleCloseModal,
       showSentenceStudyFailure,
     ],
   );
@@ -903,132 +656,77 @@ function ReadyStudyScreen({
   const handleAddToReview = useCallback(
     async (word: string) => {
       const current = captureSessionGuard();
-      if (!current()) return;
-      try {
-        const mastery = await lexicalMasteryApi.set({
-          text: word,
-          mastered: false,
-        });
-        if (!current()) return;
-        playMobileHaptic("confirm", current);
-        const canonicalText = mastery.canonical_text;
-        explainer.recordLookupInteraction({
-          type: "vocabulary_review_enrolled",
-        });
-        setSessionKnownWords((previous) => {
-          const next = new Set(previous);
-          next.delete(canonicalText);
-          return next;
-        });
-        setSessionLearningWords((previous) =>
-          new Set(previous).add(canonicalText),
-        );
-        handleCloseModal();
-      } catch (error) {
-        if (!current()) return;
-        void showSentenceStudyFailure(
-          error,
-          "learning:sentenceStudy.errors.wordNotAddedTitle",
-          "learning:sentenceStudy.errors.wordNotAddedMessage",
-          "vocabulary.review.add",
-        );
-      }
+      if (!current()) return false;
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: false,
+      });
+      if (!current()) return false;
+      playMobileHaptic("confirm", current);
+      const canonicalText = mastery.canonical_text;
+      explainer.recordLookupInteraction({
+        type: "vocabulary_review_enrolled",
+      });
+      setSessionKnownWords((previous) => {
+        const next = new Set(previous);
+        next.delete(canonicalText);
+        return next;
+      });
+      setSessionLearningWords((previous) =>
+        new Set(previous).add(canonicalText),
+      );
+      return true;
     },
-    [
-      captureSessionGuard,
-      explainer.recordLookupInteraction,
-      showSentenceStudyFailure,
-    ],
+    [captureSessionGuard, explainer.recordLookupInteraction],
   );
 
-  const handleUnclear = useCallback(async () => {
+  const handleUnclear = () => {
+    if (!currentSentence || modalVisible) return;
+    const current = captureItemGuard();
+    if (
+      studyHelp.open(
+        {
+          key: `${studySessionIdRef.current}:${currentIndex}`,
+          text: currentSentence.text,
+          sourceId,
+          sourceType: content.core.source_type,
+          revision: contentRevision,
+          sentenceIndex: currentIndex,
+          previousSentence: sentenceStudySentences[currentIndex - 1],
+          nextSentence: sentenceStudySentences[currentIndex + 1],
+        },
+        current,
+        [],
+        (error) => {
+          showSentenceStudyFailure(
+            error,
+            "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
+            "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+            "sentence_study.unclear_evidence.save",
+          );
+        },
+      )
+    )
+      playMobileHaptic("confirm", current);
+  };
+
+  const handleGotIt = async () => {
     const current = captureSessionGuard();
-    if (!currentSentence || !current()) return;
-
-    const isInitialRequest = simplifyStage === 0;
-    const evidenceKey = JSON.stringify([
-      sourceId,
-      contentRevision,
-      currentIndex,
-    ]);
-    if (isInitialRequest && unclearEvidence.current !== evidenceKey) {
-      try {
-        await sentenceStudyApi.recordReviewEvidence({
-          source_id: sourceId,
-          content_revision: contentRevision,
-          sentence_index: currentIndex,
-          sentence_text: currentSentence.text,
-          reason: "sentence_unclear",
-          highlighted_items: [],
-          difficulty_type: "meaning",
-        });
-        if (current()) unclearEvidence.current = evidenceKey;
-      } catch (error) {
-        if (!current()) return;
-        await showSentenceStudyFailure(
-          error,
-          "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
-          "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
-          "sentence_study.unclear_evidence.save",
-        );
-        return;
-      }
-    }
-    if (!current()) return;
-
-    playMobileHaptic("confirm", current);
-    // If no simplification yet (stage 0), start at stage 1
-    // Otherwise, go to next stage
-    const nextStage = isInitialRequest ? 1 : Math.min(simplifyStage + 1, 4);
-    publishSentenceStudyObservation({
-      type: "assistance_requested",
-      stage: nextStage,
-      reason: isInitialRequest ? "unclear" : "go_deeper",
-    });
-
-    const params = {
-      sentence: currentSentence.text,
-      simplify_type: "meaning",
-      stage: nextStage,
-      prev_sentence: null,
-      next_sentence: null,
-    };
-
-    streamSimplify(params, () => {});
-    trackEvent({
-      event_name: "sentence_study_mark_unclear",
-      module: "sentence_study",
-      action: "mark_unclear",
-      source_type: "sentence_study",
-      content_id: sourceId,
-      count: nextStage,
-    });
-  }, [
-    currentIndex,
-    currentSentence,
-    publishSentenceStudyObservation,
-    simplifyStage,
-    showSentenceStudyFailure,
-    sourceId,
-    contentRevision,
-    streamSimplify,
-    captureSessionGuard,
-  ]);
-
-  // Wrapped handleClear to reset simplification state
-  const handleClearWithReset = useCallback(async () => {
-    const current = captureSessionGuard();
-    if (!current()) return;
+    if (!current() || studyHelp.isOpen()) return;
+    const { record, helpMode } = studyHelp.getAnswer();
     try {
       const fromSentenceIndex = currentIndex;
       const completed = fromSentenceIndex >= totalSentences - 1;
-      if (!(await handleClear()) || !current()) return;
+      if (!(await handleClear(record)) || !current()) return;
+      studyHelp.reset();
       playMobileHaptic(completed ? "complete" : "confirm", current);
       publishSentenceStudyObservation(
         {
           type: "response_recorded",
-          response: "clear",
-          advances: true,
+          response: "got_it",
+          initialResponse:
+            record.initial_response === "unclear" ? "unclear" : "clear",
+          helpMode,
         },
         fromSentenceIndex,
       );
@@ -1036,7 +734,7 @@ function ReadyStudyScreen({
         {
           type: "item_advanced",
           toSentenceIndex: completed ? undefined : fromSentenceIndex + 1,
-          reason: "clear",
+          reason: "got_it",
           completed,
         },
         fromSentenceIndex,
@@ -1048,105 +746,16 @@ function ReadyStudyScreen({
           fromSentenceIndex,
         );
       }
-      resetSimplify();
-      trackEvent({
-        event_name: "sentence_study_mark_clear",
-        module: "sentence_study",
-        action: "mark_clear",
-        source_type: "sentence_study",
-        content_id: sourceId,
-      });
     } catch (error) {
       if (!current()) return;
-      void showSentenceStudyFailure(
+      showSentenceStudyFailure(
         error,
         "learning:sentenceStudy.errors.responseNotSavedTitle",
         "learning:sentenceStudy.errors.responseNotSavedMessage",
-        "sentence_study.response.clear.save",
+        "sentence_study.response.save",
       );
     }
-  }, [
-    currentIndex,
-    handleClear,
-    publishSentenceStudyObservation,
-    resetSimplify,
-    showSentenceStudyFailure,
-    sourceId,
-    totalSentences,
-    captureSessionGuard,
-  ]);
-
-  const handleUnclearResponse = useCallback(
-    async (gotIt: boolean) => {
-      const current = captureSessionGuard();
-      if (!current()) return;
-      const fromSentenceIndex = currentIndex;
-      if (!gotIt && displayStage > simplifyStage) {
-        await handleUnclear();
-        return;
-      }
-      try {
-        const result = await recordAssistedResponse(gotIt, {
-          stage: Math.max(1, simplifyStage),
-          simplifyType: "meaning",
-          continueAssistance: false,
-        });
-        if (!current()) return;
-        publishSentenceStudyObservation(
-          {
-            type: "response_recorded",
-            response: gotIt ? "got_it" : "still_unclear",
-            helpStage: result.stage,
-            advances: result.advances,
-          },
-          fromSentenceIndex,
-        );
-        if (result.advances) {
-          const completed = fromSentenceIndex >= totalSentences - 1;
-          playMobileHaptic(completed ? "complete" : "confirm", current);
-          publishSentenceStudyObservation(
-            {
-              type: "item_advanced",
-              toSentenceIndex: completed ? undefined : fromSentenceIndex + 1,
-              reason: gotIt ? "got_it" : "max_stage",
-              completed,
-            },
-            fromSentenceIndex,
-          );
-          if (completed && !completedStudySessionRef.current) {
-            completedStudySessionRef.current = true;
-            publishSentenceStudyObservation(
-              { type: "session_completed", studiedCount: totalSentences },
-              fromSentenceIndex,
-            );
-          }
-          resetSimplify();
-        } else {
-          await handleUnclear();
-        }
-      } catch (error) {
-        if (!current()) return;
-        void showSentenceStudyFailure(
-          error,
-          "learning:sentenceStudy.errors.responseNotSavedTitle",
-          "learning:sentenceStudy.errors.responseNotSavedMessage",
-          "sentence_study.response.assisted.save",
-        );
-      }
-    },
-    [
-      currentIndex,
-      handleUnclear,
-      publishSentenceStudyObservation,
-      recordAssistedResponse,
-      resetSimplify,
-      showSentenceStudyFailure,
-      simplifyStage,
-      displayStage,
-      totalSentences,
-      captureSessionGuard,
-    ],
-  );
+  };
 
   const handleExitStudy = useCallback(() => {
     if (
@@ -1174,17 +783,17 @@ function ReadyStudyScreen({
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
-        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
+        className="h-14 flex-row items-center px-3 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
-        <TouchableOpacity
-          onPress={handleExitStudy}
-          className="p-2 -ml-2"
-          accessibilityRole="button"
+        <CompactHeaderButton
           accessibilityLabel={t("learning:sentenceStudy.studying.exit")}
+          onPress={handleExitStudy}
+          outlined
+          variant="icon"
         >
           <ChevronLeft color={colors.text.secondary} size={24} />
-        </TouchableOpacity>
+        </CompactHeaderButton>
         <Text className="text-text-primary font-bold ml-2 text-sm">
           {t("learning:sentenceStudy.title")}
         </Text>
@@ -1221,17 +830,12 @@ function ReadyStudyScreen({
 
         {view === "STUDYING" && (
           <StudyingView
-            sentence={currentSentence}
+            text={currentSentence?.text || ""}
             index={currentIndex}
             total={totalSentences}
             onWordClick={onWordClickWrapper}
-            onClear={handleClearWithReset}
+            onClear={handleGotIt}
             onUnclear={handleUnclear}
-            isSimplifying={isSimplifying}
-            simplifiedText={simplifiedText}
-            simplifyStage={displayStage}
-            completedStage={simplifyStage}
-            onUnclearResponse={handleUnclearResponse}
             collocations={filteredCollocations}
             wordbookWordSet={highlightState.wordbookWordSet}
             studyWordSet={effectiveStudyWordSet}
@@ -1251,6 +855,16 @@ function ReadyStudyScreen({
           />
         )}
       </View>
+
+      {studyHelp.popup && (
+        <MobileSentenceStudyHelpPanel
+          key={help.sessionKey}
+          sentence={studyHelp.popup.target.text}
+          help={help}
+          isCurrent={studyHelp.popup.isCurrent}
+          onClose={studyHelp.close}
+        />
+      )}
 
       <DictionaryModal
         visible={modalVisible}
@@ -1274,9 +888,7 @@ function ReadyStudyScreen({
         onLookupTerm={(term, origin) => openStudyLookup(term, term, origin)}
         currentSentenceContext={explainer.currentSentenceContext}
         contextualLookupSessionKey={explainer.contextualLookupSession?.key}
-        conversation={
-          explainer.contextualLookupSession ? explainer.conversation : undefined
-        }
+        conversation={explainer.aiConversation}
       />
     </SafeAreaView>
   );

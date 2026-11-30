@@ -16,6 +16,7 @@ import { StandaloneLookupScreen } from "./StandaloneLookupScreen";
 
 let mockSession: ReturnType<typeof createStandaloneLookupSession>;
 let mockExplanationLocale: "en-US" | "zh-CN" = "en-US";
+let lookupAccess: "online" | "guest";
 const mockDictation: ReturnType<typeof useStandaloneLookupDictation> = {
   available: true,
   canStart: true,
@@ -119,6 +120,7 @@ beforeEach(() => {
   resetNativeNoticesForTests();
   replies = [];
   mockExplanationLocale = "en-US";
+  lookupAccess = "online";
   mockDictation.available = true;
   mockDictation.canStart = true;
   mockDictation.error = null;
@@ -137,7 +139,7 @@ beforeEach(() => {
     return { dispose: jest.fn(), retry: jest.fn() };
   });
   mockSession = createStandaloneLookupSession({
-    access: () => "online",
+    access: () => lookupAccess,
     explanationLocale: () => mockExplanationLocale,
     captureLocalGuard: () => () => true,
     captureRemoteGuard: () => () => true,
@@ -207,6 +209,20 @@ it("submits deliberately and retains the brief across detail loading and failure
   });
   fireEvent.press(screen.getByTestId("standalone-explanation-dot-0"));
   expect(screen.getByText("Assume it is always available.")).toBeVisible();
+});
+
+it("offers sign-in for an explanation-only search as a guest", () => {
+  lookupAccess = "guest";
+  render(<StandaloneLookupScreen onClose={jest.fn()} />);
+  const input = screen.getByTestId("dictionary-search-input");
+  fireEvent.changeText(input, "The early bird usually catches the worm");
+  fireEvent(input, "submitEditing");
+
+  expect(explain).not.toHaveBeenCalled();
+  expect(getActiveNativeNotice()).toMatchObject({
+    tone: "warning",
+    message: message("dictionary:lookup.signInForExplanationNotice"),
+  });
 });
 
 it("automatically explains an expression and uses the Settings language for explicit detail", async () => {

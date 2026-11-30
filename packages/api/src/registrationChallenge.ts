@@ -3,9 +3,18 @@ import type { RegistrationStatus } from "./auth";
 export const REGISTRATION_CHALLENGE_MESSAGE =
   "lumoralingo.registration-challenge";
 export const REGISTRATION_CHALLENGE_ACTION = "registration";
+export const TURNSTILE_LAYOUT_MESSAGE =
+  "lumoralingo.registration-challenge-layout";
+
+// Use the documented widget sizes; compact also fits older hosted documents.
+export const TURNSTILE_NORMAL_WIDTH = 300;
+export const TURNSTILE_HEIGHT = { normal: 65, compact: 140 } as const;
+export type TurnstileSize = keyof typeof TURNSTILE_HEIGHT;
 
 export type RegistrationChallengeMessage =
-  { status: "token"; token: string } | { status: "expired" | "error" };
+  | { status: "token"; token: string }
+  | { status: "expired" | "error" }
+  | { status: "layout"; size: TurnstileSize };
 
 /** Public configuration only. Signup credentials must never enter this URL. */
 export function registrationChallengeUrl(
@@ -77,13 +86,13 @@ export function parseRegistrationChallengeMessage(
       typeof input === "string" && input.length <= 8192
         ? JSON.parse(input)
         : input;
-    if (
-      !data ||
-      typeof data !== "object" ||
-      data.type !== REGISTRATION_CHALLENGE_MESSAGE ||
-      data.requestId !== requestId
-    )
+    if (!data || typeof data !== "object" || data.requestId !== requestId)
       return null;
+    if (data.type === TURNSTILE_LAYOUT_MESSAGE)
+      return data.size === "normal" || data.size === "compact"
+        ? { status: "layout", size: data.size }
+        : null;
+    if (data.type !== REGISTRATION_CHALLENGE_MESSAGE) return null;
     if (
       data.status === "token" &&
       typeof data.token === "string" &&

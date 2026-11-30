@@ -4,6 +4,11 @@ import {
   authService,
   bindPodcastRecordIngestion,
 } from "@lumoralingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+
+vi.mock("@lumoralingo/shared/client-policy", () => ({
+  ensurePodcastAudioRelayAllowed: vi.fn(),
+}));
 
 vi.mock("../../../../packages/api/src/auth", async (original) => ({
   ...(await original<typeof import("../../../../packages/api/src/auth")>()),
@@ -143,6 +148,9 @@ describe("downloadEpisodeForRuntime", () => {
   beforeEach(() => {
     authService.setSessionScope("desktop-offline-storage-fixture");
     vi.clearAllMocks();
+    vi.mocked(ensurePodcastAudioRelayAllowed)
+      .mockReset()
+      .mockResolvedValue(false);
     authFetchMock.mockReset();
     metadataPostMock.mockReset().mockResolvedValue([]);
     localStorage.clear();
@@ -570,6 +578,7 @@ describe("downloadEpisodeForRuntime", () => {
   });
 
   it("sends local profile header for desktop backend-proxy downloads without access token", async () => {
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     getAccessTokenMock.mockResolvedValue(null);
     localStorage.setItem(
       "lumoralingo:desktop-local-profile-id",

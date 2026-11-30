@@ -31,7 +31,7 @@
       "reading": "sách",
       "podcast": "podcast",
       "visualReading": "truyện tranh",
-      "audiobook": "âm thanh",
+      "audiobook": "sách nói",
       "other": "mục"
     },
     "itemCount_other": "{{formattedCount}} mục",
@@ -157,10 +157,14 @@
   },
   "uploads": {
     "destination": {
-      "title": "Chọn thư viện",
-      "message": "Chọn nơi thêm từng tệp. Chưa có tệp nào được tải lên cho đến khi bạn xác nhận.",
+      "title": "Chọn danh mục",
+      "message": "Tệp chỉ được tải lên khi bạn chọn “Thêm”.",
       "dropMessage": "Thêm sách, truyện tranh hoặc sách nói vào thư viện.",
+      "dropMessageWithoutComics": "Thêm sách hoặc sách nói vào thư viện.",
       "unsupported": "Chọn tệp sách, truyện tranh hoặc sách nói được hỗ trợ.",
+      "unsupportedNotice": "Chọn sách, truyện tranh, sách nói",
+      "unsupportedWithoutComicsNotice": "Chọn sách hoặc sách nói",
+      "unsupportedSkipped_other": "Đã bỏ qua {{formattedCount}} tệp không được hỗ trợ",
       "formats": "Truyện tranh: CBZ, CBR, ZIP, RAR hoặc EPUB có các trang hình ảnh.",
       "storage": "Không thể lưu tệp này. Thư viện của bạn không thay đổi. Hãy chọn lại hoặc thử sau."
     },
@@ -215,6 +219,7 @@
       "title": "Chưa thêm tệp",
       "defaultMessage": "Không thể thêm tệp này. Thư viện của bạn không thay đổi. Hãy thử lại.",
       "invalidFile": "Không thể đọc tệp này. Hãy chọn một tệp khác được hỗ trợ và không có DRM.",
+      "unsupportedFormat": "Định dạng tệp không được hỗ trợ",
       "protectedFile": "Tệp này được bảo vệ. Hãy chọn tệp không có DRM.",
       "unavailable": "Máy chủ này không hỗ trợ tải lên. Hãy thử lại sau hoặc hỏi quản trị viên.",
       "removed": "Quản trị viên máy chủ đã xóa tệp này. Hãy chọn tệp khác.",
@@ -223,8 +228,9 @@
       "expired": "Lượt tải lên đã hết hạn. Hãy chọn lại tệp."
     },
     "mobile": {
-      "tabUploading": "Thư viện, đang tải lên",
-      "tabAttention": "Thư viện, cần kiểm tra tệp tải lên"
+      "retryFile": "Tải {{name}} lên lại",
+      "tabUploading": "Thư viện, đang thêm tệp",
+      "tabAttention": "Thư viện, có tệp cần xử lý"
     }
   },
   "organizer": {
@@ -294,7 +300,7 @@
       "preview": "Xem trước cách sắp xếp"
     },
     "loading": {
-      "creating": "Đang tạo và kiểm tra đề xuất…",
+      "creating": "Đang cập nhật bộ sưu tập",
       "creatingMessage": "Không có gì thay đổi cho đến khi bạn xem lại và áp dụng kết quả.",
       "applying": "Đang áp dụng các bộ sưu tập đã xem lại…"
     },
@@ -319,7 +325,7 @@
       "reviewNew": "Xem lại {{formattedCount}} mục mới",
       "reorganize": "Sắp xếp lại bằng AI",
       "organize": "Sắp xếp bằng AI",
-      "pendingTitle": "{{shelf}}: xem lại mục mới",
+      "pendingTitle": "Cập nhật bộ sưu tập",
       "reorganizeTitle": "{{shelf}}: sắp xếp lại bằng AI",
       "organizeTitle": "{{shelf}}: sắp xếp bằng AI",
       "limit": "Mỗi bản xem trước sắp xếp bằng AI hỗ trợ tối đa {{formattedCount}} mục."

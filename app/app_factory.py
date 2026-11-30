@@ -21,11 +21,13 @@ from starlette.requests import ClientDisconnect
 
 from app.api.router import api_router
 from app.config import settings
+from app.core.outbound_tls import verified_env_tls_context, verified_public_tls_context
 from app.models.core.schemas import ErrorResponse, RemoteLog
 from app.services.core.access_log_filter import (
     redact_sensitive_access_path,
     redact_sensitive_validation_errors,
 )
+from app.services.content.podcast.qwen_flash_clip import resolve_qwen_flash_clip
 from app.services.core.auth import authenticate_token
 from app.services.core.deployment_runtime import (
     DeploymentMiddleware,
@@ -352,6 +354,11 @@ async def _owned_application_lifespan(app: FastAPI):
 
 @asynccontextmanager
 async def _application_lifespan(app: FastAPI):
+    # Load the CA bundle before accepting requests, not on the auth/media event loop.
+    # Social sign-in always verifies TLS, independently of the podcast setting.
+    if settings.OUTBOUND_SSL_VERIFY or settings.AUTH_SOCIAL_PUBLIC_ORIGIN:
+        await asyncio.to_thread(verified_public_tls_context)
+
     background_tasks: list[tuple[str, asyncio.Task]] = []
     deployment = current_deployment()
 
@@ -369,6 +376,19 @@ async def _application_lifespan(app: FastAPI):
         settings.DICTIONARY_QUERY_MODE or ""
     ).strip().lower() == "remote" and settings.DICTIONARY_SERVICE_MANAGED:
         managed_dictionary_controller = create_managed_dictionary_service_controller()
+
+    if (
+        managed_dictionary_controller is not None
+        and managed_dictionary_controller.should_manage_locally()
+    ) or resolve_qwen_flash_clip(settings) is not None:
+        try:
+            await asyncio.to_thread(verified_env_tls_context)
+        except OSError:
+            # An invalid optional CA must not disable unrelated routes or fall back
+            # to public roots. The probe/clip will retry with the configured trust.
+            logger.warning("Startup: could not preload dictionary/clip CA trust.")
+
+    if managed_dictionary_controller is not None:
         await managed_dictionary_controller.start_if_needed()
 
     logger.info("Startup: Initiating dictionary loading in background...")
@@ -462,6 +482,20 @@ async def _application_lifespan(app: FastAPI):
         lambda: podcast_service.start_cache_refresher(initial_delay=3600),
     )
     background_tasks.append(("podcast_cache_refresher", podcast_refresher_task))
+
+    app.state.podcast_episode_importer = None
+    if database_ready:
+        from app.core.db import AsyncSessionLocal
+        from app.services.content.podcast.podcast_episode_import import (
+            PodcastEpisodeImporter,
+        )
+
+        episode_importer = PodcastEpisodeImporter(
+            AsyncSessionLocal, podcast_service.feed.refresh_runner
+        )
+        app.state.podcast_episode_importer = episode_importer
+        name = "podcast_episode_import"
+        background_tasks.append((name, background_task(name, episode_importer.run)))
 
     podcast_auto_refresh_interval = int(
         settings.PODCAST_AUTO_REFRESH_INTERVAL_SECONDS or 0

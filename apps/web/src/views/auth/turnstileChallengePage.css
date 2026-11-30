@@ -1,0 +1,14 @@
+/* The parent surface owns scrolling; the embedded document only fits the widget. */
+html:has([data-bot-check-embed]),
+body:has([data-bot-check-embed]) {
+  overflow: hidden;
+}
+
+body:has([data-bot-check-embed]) {
+  background: transparent;
+}
+
+[data-bot-check-embed] .turnstile-widget-host {
+  /* An inline provider frame must not leave text descender space below it. */
+  line-height: 0;
+}

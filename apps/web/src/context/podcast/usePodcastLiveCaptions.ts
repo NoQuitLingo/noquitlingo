@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MutableRefObject,
@@ -14,6 +15,7 @@ import {
   type PlayerCore,
 } from "@lumoralingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
@@ -67,6 +69,7 @@ export function usePodcastLiveCaptions({
   const { formatMessage, t, locale } = useI18n();
 
   const cache = getWebClientCache();
+  const { allowed, canUse, confirm } = useAiFeaturePermission("live_cc");
   const [liveCaptions, setLiveCaptions] = useState(
     createInitialLiveCaptionState,
   );
@@ -331,10 +334,25 @@ export function usePodcastLiveCaptions({
     return () => clearTimeout(timeout);
   }, [preparedExpiresAt, stop]);
 
+  useLayoutEffect(() => {
+    if (allowed) return;
+    const controller = realtimeCaptionControllerRef.current;
+    if (!controller) return; // Prepared subtitles don't send audio.
+    realtimeCaptionControllerRef.current = null;
+    liveCaptionStartRequestIdRef.current += 1;
+    liveCaptionStartingRef.current = false;
+    void controller.dispose();
+    setLiveCaptions((state) => ({
+      ...createInitialLiveCaptionState(),
+      isAvailable: state.isAvailable,
+    }));
+  }, [allowed]);
+
   const start = useCallback(async () => {
     const audio = audioRef.current;
     const episodeId = activeEpisodeIdRef.current;
-    const scope = cache.getScope();
+    const admission = cache.getAdmission();
+    const scope = admission.scope;
     if (!audio || episodeId === null || !scope) return;
 
     const isAvailable = canUseRealtimeCaptionsForPodcastAudio(
@@ -365,7 +383,7 @@ export function usePodcastLiveCaptions({
     const isCurrentRequest = () =>
       liveCaptionStartRequestIdRef.current === requestId &&
       activeEpisodeIdRef.current === episodeId &&
-      cache.getScope() === scope;
+      cache.getAdmission().epoch === admission.epoch;
 
     setLiveCaptions((state) => {
       const cleared = reduceLiveCaptionState(state, { type: "clear" });
@@ -476,6 +494,16 @@ export function usePodcastLiveCaptions({
       }
 
       if (!isCurrentRequest()) return;
+      const permitted = canUse() && (await confirm());
+      if (!isCurrentRequest()) return;
+      if (!permitted || !canUse()) {
+        addToast(t("settings:aiConsent.permissionRequired"), "info");
+        setLiveCaptions((state) => ({
+          ...createInitialLiveCaptionState(),
+          isAvailable: state.isAvailable,
+        }));
+        return;
+      }
 
       setLiveCaptions((state) =>
         reduceLiveCaptionState(state, {
@@ -486,6 +514,7 @@ export function usePodcastLiveCaptions({
 
       const controller = new PodcastRealtimeCaptionController({
         audio,
+        canUse,
         onStatus: (status) => {
           if (realtimeCaptionControllerRef.current !== controller) return;
           setLiveCaptions((state) =>
@@ -560,6 +589,8 @@ export function usePodcastLiveCaptions({
     addToast,
     audioRef,
     cache,
+    canUse,
+    confirm,
     formatMessage,
     locale,
     syncPreparedCaptionAtTime,

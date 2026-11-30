@@ -31,7 +31,7 @@
       "reading": "libros",
       "podcast": "podcasts",
       "visualReading": "cómics",
-      "audiobook": "audio",
+      "audiobook": "audiolibros",
       "other": "elementos"
     },
     "itemCount_one": "{{formattedCount}} elemento",
@@ -165,10 +165,16 @@
   },
   "uploads": {
     "destination": {
-      "title": "Elige una biblioteca",
-      "message": "Elige dónde agregar cada archivo. No se subirá nada hasta que confirmes.",
+      "title": "Elige una categoría",
+      "message": "Los archivos solo se suben al elegir «Agregar».",
       "dropMessage": "Agrega libros, cómics o audiolibros a tu biblioteca.",
+      "dropMessageWithoutComics": "Agrega libros o audiolibros a tu biblioteca.",
       "unsupported": "Elige un archivo de libro, cómic o audiolibro compatible.",
+      "unsupportedNotice": "Elige un libro, cómic o audiolibro",
+      "unsupportedWithoutComicsNotice": "Elige un libro o audiolibro",
+      "unsupportedSkipped_one": "Se omitió {{formattedCount}} archivo no compatible",
+      "unsupportedSkipped_many": "Se omitieron {{formattedCount}} archivos no compatibles",
+      "unsupportedSkipped_other": "Se omitieron {{formattedCount}} archivos no compatibles",
       "formats": "Cómics: CBZ, CBR, ZIP, RAR o EPUB con páginas de imágenes.",
       "storage": "No pudimos guardar este archivo. Tu biblioteca no cambió. Vuelve a seleccionarlo o inténtalo más tarde."
     },
@@ -223,6 +229,7 @@
       "title": "No se agregó el archivo",
       "defaultMessage": "No pudimos agregar este archivo. Tu biblioteca no cambió. Vuelve a intentarlo.",
       "invalidFile": "No pudimos leer este archivo. Elige otro archivo compatible y sin DRM.",
+      "unsupportedFormat": "Formato de archivo no compatible",
       "protectedFile": "Este archivo está protegido. Elige un archivo sin DRM.",
       "unavailable": "Las cargas no están disponibles en este servidor. Inténtalo más tarde o consulta al administrador.",
       "removed": "El administrador del servidor eliminó este archivo. Elige otro archivo.",
@@ -231,8 +238,9 @@
       "expired": "Esta carga venció. Vuelve a elegir los archivos."
     },
     "mobile": {
-      "tabUploading": "Biblioteca, carga en curso",
-      "tabAttention": "Biblioteca, cargas pendientes"
+      "retryFile": "Volver a subir {{name}}",
+      "tabUploading": "Biblioteca, agregando archivos",
+      "tabAttention": "Biblioteca, hay archivos que requieren atención"
     }
   },
   "organizer": {
@@ -318,7 +326,7 @@
       "preview": "Vista previa de la organización"
     },
     "loading": {
-      "creating": "Creando y comprobando sugerencias…",
+      "creating": "Actualizando colecciones",
       "creatingMessage": "Nada cambiará hasta que revises y apliques el resultado.",
       "applying": "Aplicando las colecciones revisadas…"
     },
@@ -343,7 +351,7 @@
       "reviewNew": "Revisar {{formattedCount}} nuevos",
       "reorganize": "Reorganizar con IA",
       "organize": "Organizar con IA",
-      "pendingTitle": "{{shelf}}: revisar elementos nuevos",
+      "pendingTitle": "Actualizar colecciones",
       "reorganizeTitle": "{{shelf}}: reorganizar con IA",
       "organizeTitle": "{{shelf}}: organizar con IA",
       "limit": "La organización con IA admite hasta {{formattedCount}} elementos por vista previa."

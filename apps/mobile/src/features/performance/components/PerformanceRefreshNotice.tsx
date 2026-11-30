@@ -31,13 +31,11 @@ export function PerformanceRefreshNotice({
             : "learning:performance.errors.detailsTitle",
         )}
       </Text>
-      <Text className="mt-1 text-sm leading-5 text-text-muted">
-        {t(
-          isSummaryFailure
-            ? "learning:performance.errors.unavailableMessage"
-            : "learning:performance.errors.detailsMessage",
-        )}
-      </Text>
+      {isSummaryFailure ? (
+        <Text className="mt-1 text-sm leading-5 text-text-muted">
+          {t("learning:performance.errors.unavailableMessage")}
+        </Text>
+      ) : null}
       {showingSavedData ? (
         <Text className="mt-1 text-sm text-text-muted">
           {t("learning:performance.errors.previousShown")}

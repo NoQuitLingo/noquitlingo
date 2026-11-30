@@ -411,7 +411,9 @@ export function useSourceLibraryReadModel({
         !selectedSourceAbsent &&
         (loadingMore ||
           page.isPlaceholderData ||
+          // An admitted empty page remains usable during revalidation.
           (page.refreshStatus === "running" &&
+            page.coverage !== "complete" &&
             !page.data?.source?.items.length)),
       isRefreshing:
         directory.refreshStatus === "running" ||

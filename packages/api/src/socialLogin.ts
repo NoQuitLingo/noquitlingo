@@ -1,0 +1,182 @@
+import { ApiError, apiErrorFromResponse } from "./auth";
+import { tokenSubject } from "./cachedSession";
+import { runWithRequestDeadline } from "./requestDeadline";
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+export type SocialProvider = Schemas["SocialLoginStart"]["provider"];
+export type SocialChannel = Schemas["SocialLoginStart"]["channel"];
+export type ProviderSession = Schemas["SocialLoginSession"] & {
+  origin: string;
+};
+
+export function isSocialProvider(value: unknown): value is SocialProvider {
+  return value === "apple" || value === "google";
+}
+
+export function isSocialReceipt(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+}
+
+export function isSocialCancellation(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "auth.social.cancelled";
+}
+
+function socialOrigin(origin: string): string | null {
+  try {
+    const parsed = new URL(origin);
+    return parsed.origin === origin &&
+      (parsed.protocol === "https:" ||
+        (parsed.protocol === "http:" &&
+          ["localhost", "127.0.0.1"].includes(parsed.hostname)))
+      ? origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function request<T>(
+  origin: string,
+  path: string,
+  signal: AbortSignal | undefined,
+  payload?: Schemas["SocialLoginStart"] | Schemas["SocialLoginFinish"],
+): Promise<T> {
+  if (!socialOrigin(origin))
+    throw new ApiError(503, "Provider sign-in unavailable.");
+  return runWithRequestDeadline(
+    async (ownedSignal) => {
+      const response = await fetch(`${origin}/api/auth/social/${path}`, {
+        method: payload ? "POST" : "GET",
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        signal: ownedSignal,
+        ...(payload && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }),
+      });
+      if (!response.ok)
+        throw await apiErrorFromResponse(response, "Provider sign-in failed.");
+      return await response.json();
+    },
+    25_000,
+    signal,
+  );
+}
+
+export type SocialSignInOptions = {
+  providers: SocialProvider[];
+  emailRegistrationAllowed: boolean | null;
+  providerRegistrationAllowed: boolean | null;
+  emailInviteSignupAvailable?: boolean;
+  providerInviteSignupAvailable?: boolean;
+};
+
+/** Discovery follows the chosen sign-in origin, not the active account. */
+export async function getSocialSignInOptions(
+  origin: string,
+  channel: SocialChannel,
+  signal?: AbortSignal,
+): Promise<SocialSignInOptions> {
+  const result = socialOrigin(origin)
+    ? await request<Partial<Schemas["SocialLoginProviders"]>>(
+        origin,
+        `providers?channel=${channel}`,
+        signal,
+      )
+    : null;
+  // Older self-hosted servers may only send the provider list.
+  return {
+    providers: Array.isArray(result?.providers)
+      ? result.providers.filter(isSocialProvider)
+      : [],
+    emailRegistrationAllowed:
+      typeof result?.email_registration_allowed === "boolean"
+        ? result.email_registration_allowed
+        : null,
+    providerRegistrationAllowed:
+      typeof result?.provider_registration_allowed === "boolean"
+        ? result.provider_registration_allowed
+        : null,
+    emailInviteSignupAvailable: result?.email_invite_signup_available === true,
+    providerInviteSignupAvailable:
+      result?.provider_invite_signup_available === true,
+  };
+}
+
+export async function getSocialProviders(
+  origin: string,
+  channel: SocialChannel,
+  signal?: AbortSignal,
+) {
+  return (await getSocialSignInOptions(origin, channel, signal)).providers;
+}
+
+export async function startSocialLogin(
+  origin: string,
+  payload: Schemas["SocialLoginStart"],
+  signal?: AbortSignal,
+) {
+  const result = await request<Schemas["SocialLoginStarted"]>(
+    origin,
+    "start",
+    signal,
+    payload,
+  );
+  if (!isSocialReceipt(result?.attempt_id))
+    throw new ApiError(502, "Invalid sign-in attempt.");
+  if (payload.provider === "apple" && payload.channel === "ios") {
+    if (!isSocialReceipt(result.nonce))
+      throw new ApiError(502, "Invalid sign-in attempt.");
+    return { attemptId: result.attempt_id, nonce: result.nonce } as const;
+  }
+  const expected =
+    payload.provider === "apple"
+      ? "https://appleid.apple.com/auth/authorize"
+      : "https://accounts.google.com/o/oauth2/v2/auth";
+  if (
+    typeof result.authorization_url !== "string" ||
+    !result.authorization_url.startsWith(`${expected}?`)
+  )
+    throw new ApiError(502, "Invalid provider authorization URL.");
+  return {
+    attemptId: result.attempt_id,
+    url: result.authorization_url,
+  } as const;
+}
+
+export async function finishSocialLogin(
+  origin: string,
+  payload: Schemas["SocialLoginFinish"],
+  signal?: AbortSignal,
+): Promise<ProviderSession> {
+  const tokens = await request<Schemas["SocialLoginSession"]>(
+    origin,
+    "finish",
+    signal,
+    payload,
+  );
+  if (
+    !Number.isSafeInteger(tokens?.user_id) ||
+    tokens.user_id <= 0 ||
+    (payload.expected_user_id && tokens.user_id !== payload.expected_user_id) ||
+    typeof tokens.email !== "string" ||
+    !tokens.email ||
+    tokens.email.length > 255 ||
+    typeof tokens.access_token !== "string" ||
+    typeof tokens.refresh_token !== "string" ||
+    tokenSubject(tokens.access_token) !== String(tokens.user_id) ||
+    tokenSubject(tokens.refresh_token) !== String(tokens.user_id) ||
+    !Number.isFinite(tokens.expires_in) ||
+    tokens.expires_in <= 0
+  )
+    throw new ApiError(502, "Invalid provider session.");
+  // Older servers don't report account creation. Don't infer it locally.
+  return {
+    ...tokens,
+    origin,
+    account_created: tokens.account_created === true,
+  };
+}

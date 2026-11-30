@@ -194,7 +194,32 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
         spine=spine,
         cover_resource_id=cover_resource_id,
         toc=toc,
+        author=_metadata_author(metadata) if metadata is not None else None,
     )
+
+
+def _metadata_author(metadata: ET.Element) -> str | None:
+    # EPUB 3 refines creators with a role; EPUB 2 uses an OPF role attribute.
+    roles = {
+        refines: _xml_text(element)
+        for element in metadata
+        if _local_name(element.tag) == "meta"
+        and element.get("property") == "role"
+        and (refines := element.get("refines"))
+    }
+    unqualified_creator = None
+    for element in metadata:
+        if _local_name(element.tag) != "creator" or not (name := _xml_text(element)):
+            continue
+        role = roles.get(f"#{element.get('id', '')}") or _attribute_value(
+            element, "role"
+        )
+        role = (role or "").strip().lower()
+        if role == "aut":
+            return name
+        if not role and unqualified_creator is None:
+            unqualified_creator = name
+    return unqualified_creator
 
 
 def _read_package_toc(

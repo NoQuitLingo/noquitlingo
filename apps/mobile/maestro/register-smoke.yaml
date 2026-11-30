@@ -3,7 +3,7 @@ appId: com.lumoralingo.practice
 - clearState
 - runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
-    visible: "Continue|Close|Welcome back|Sign in|LumoraLingo"
+    visible: "Continue|Close|Sign in|LumoraLingo"
     timeout: 30000
 - tapOn:
     text: "Continue"
@@ -15,15 +15,16 @@ appId: com.lumoralingo.practice
     text: "Close"
     optional: true
 - extendedWaitUntil:
-    visible: "Welcome back|Sign in|Sign-in options"
+    visible:
+      id: "login-normal-heading"
     timeout: 30000
 
 - openLink: "lumoralingo://auth/register"
 - extendedWaitUntil:
-    visible: "Create Account|Join the practice|EMAIL|USERNAME|PASSWORD|CONFIRM PASSWORD"
+    visible: "EMAIL \\*"
     timeout: 30000
 - assertVisible:
-    text: "Create Account"
+    text: "Create account"
 - assertVisible:
     text: "EMAIL \\*"
 - assertVisible:
@@ -34,5 +35,6 @@ appId: com.lumoralingo.practice
     text: "CONFIRM PASSWORD \\*"
 - openLink: "lumoralingo://auth/login"
 - extendedWaitUntil:
-    visible: "Welcome back|Sign in|Sign-in options"
+    visible:
+      id: "login-normal-heading"
     timeout: 30000

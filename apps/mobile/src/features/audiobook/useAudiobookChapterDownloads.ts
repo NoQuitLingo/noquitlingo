@@ -80,7 +80,7 @@ export function useAudiobookChapterDownloads(book: AudiobookBook) {
     [book.id, ownerScope, tasks],
   );
 
-  const download = async (chapter: AudiobookChapter, feedback = true) => {
+  const download = async (chapter: AudiobookChapter) => {
     if (
       !supported ||
       !query.isSuccess ||
@@ -106,56 +106,21 @@ export function useAudiobookChapterDownloads(book: AudiobookBook) {
     try {
       await audiobookDownloadService.downloadChapter({ book, chapter });
       if (canPublish()) {
-        if (feedback) playMobileHaptic("complete", canPublish);
+        playMobileHaptic("complete", canPublish);
         void refetch();
       }
-      return true;
     } catch (error) {
       if (!canPublish() || (error as { name?: string })?.name === "AbortError")
         return;
       reportMobileActionFailure(error, {
         operation: "audiobook.download.chapter",
       });
-      if (feedback) playMobileHaptic("error", canPublish);
+      playMobileHaptic("error", canPublish);
       setFailed((current) => new Set([...current, chapter.track_id]));
-      return false;
     } finally {
       flights.current.delete(chapter.track_id);
       if (canPublish()) setPending(new Set(flights.current));
     }
-  };
-
-  const downloadAll = async () => {
-    if (!supported || !query.isSuccess) return;
-    const pending = [...book.chapters]
-      .sort((left, right) => left.display_order - right.display_order)
-      .filter(
-        (chapter) =>
-          chapter.availability === "available" &&
-          !downloaded.has(chapter.track_id) &&
-          !active.has(chapter.track_id),
-      );
-    if (pending.length === 0) return;
-    const runtimeCurrent = authService.captureRuntimeGuard();
-    const canPublish = () =>
-      mounted.current &&
-      runtimeCurrent() &&
-      audiobookPlaybackService.getActiveBook() === book;
-    let succeeded = 0;
-    let failed = 0;
-    let cursor = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(2, pending.length) }, async () => {
-        while (cursor < pending.length) {
-          const result = await download(pending[cursor++], false);
-          if (result === true) succeeded++;
-          if (result === false) failed++;
-        }
-      }),
-    );
-    if (failed > 0) playMobileHaptic("error", canPublish);
-    else if (succeeded === pending.length)
-      playMobileHaptic("complete", canPublish);
   };
 
   const removeAll = async () => {
@@ -194,6 +159,6 @@ export function useAudiobookChapterDownloads(book: AudiobookBook) {
       ready: query.isSuccess,
       readFailed: query.isError,
     },
-    actions: { download, downloadAll, removeAll, cancel, retryRead: refetch },
+    actions: { download, removeAll, cancel, retryRead: refetch },
   };
 }

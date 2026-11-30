@@ -26,6 +26,7 @@ import {
   apiGet,
   apiPost,
   type PodcastEpisode,
+  type PodcastFeed,
 } from "@lumoralingo/api";
 import { usePodcastStore } from "@lumoralingo/store";
 import { getDocumentAsync } from "expo-document-picker";
@@ -59,6 +60,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
 import { HomeSetupPodcasts } from "../nav/components/HomeSetupPodcasts";
+import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 import { PodcastHomeDownloadedPlaybackRow } from "./PodcastHomePlaybackRows";
 import { preparePodcastArtworkPreview } from "./podcastArtworkPreview";
@@ -204,6 +206,7 @@ jest.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value: string) => value,
 }));
 jest.mock("./usePodcastIntensiveListeningAction", () => ({
+  isPodcastTranscriptTracked: () => false,
   usePodcastIntensiveListeningAction: () => ({
     openIntensiveListening: mockOpenIntensive,
   }),
@@ -348,7 +351,10 @@ beforeEach(async () => {
       throw new Error(`Unexpected command: ${path}`);
     });
   client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: Infinity },
+    },
   });
   jest
     .mocked(podcastApi.getTrending)
@@ -357,6 +363,7 @@ beforeEach(async () => {
       { title: "Trending show", rss_url: "https://example.test/feed" },
     ] as never);
   jest.mocked(podcastApi.getCategories).mockResolvedValue([]);
+  jest.mocked(podcastApi.subscribe).mockReset();
   jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
     {
       episode: { id: 42, title: "Saved episode" },
@@ -1141,7 +1148,7 @@ it("shows Favorites download preparation, scoped progress across tabs, retry and
   fireEvent.press(
     screen.getByRole("button", { name: "Download Saved favorite" }),
   );
-  expect(screen.getByText("Saving")).toBeVisible();
+  expect(screen.getByText("Waiting to download")).toBeVisible();
   const busyButton = screen.getByRole("button", {
     name: "Download progress for Saved favorite",
   });
@@ -1206,7 +1213,7 @@ it("restores the idle Favorites action after download metadata fails", async () 
   fireEvent.press(
     screen.getByRole("button", { name: "Download Saved favorite" }),
   );
-  expect(screen.getByText("Saving")).toBeVisible();
+  expect(screen.getByText("Waiting to download")).toBeVisible();
   await waitFor(() =>
     expect(
       screen.getByRole("button", { name: "Download Saved favorite" }),
@@ -1268,6 +1275,70 @@ it("refreshes downloaded transcript readiness even when artwork has not changed"
   expect(intensive().props.accessibilityHint).toBe("Open Intensive Listening");
 });
 
+it("keeps a downloaded transcript busy through stale metadata and makes it actionable when ready", async () => {
+  mockParams.tab = "downloads";
+  const key = "account-a:42";
+  const episode = {
+    id: 42,
+    title: "Retained audio",
+    transcript_status: "pending",
+  };
+  mockDownloads.downloads = {
+    [key]: {
+      episode,
+      scopeId: "account-a",
+      downloadedAt: 1,
+      localPath: "file:///saved.mp3",
+      size: 1024,
+    },
+  };
+  jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
+    {
+      episode: { ...episode, transcript_status: "none" },
+      feed: { id: 7, title: "Feed" },
+    },
+  ] as never);
+  const view = renderHome();
+  const intensive = () =>
+    screen.getByRole("button", {
+      name: "Open Retained audio in Intensive Listening",
+    });
+  await waitFor(() =>
+    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledWith([42]),
+  );
+  expect(mockDownloads.updateDownloadEpisode).not.toHaveBeenCalled();
+  expect(screen.getByText("Transcription queued")).toBeVisible();
+  expect(
+    screen.getByTestId("downloaded-episode-row-42-transcript-spinner"),
+  ).toBeVisible();
+  expect(intensive()).toBeDisabled();
+
+  function publish(transcript_status: string) {
+    mockDownloads.downloads = {
+      [key]: {
+        ...mockDownloads.downloads[key],
+        episode: { ...episode, transcript_status },
+      },
+    };
+    rerenderHome(view);
+  }
+
+  publish("processing");
+  expect(screen.queryByText("Transcription queued")).toBeNull();
+  expect(screen.getByText("Transcribing")).toBeVisible();
+  fireEvent.press(intensive());
+  expect(mockOpenIntensive).not.toHaveBeenCalled();
+
+  publish("completed");
+  expect(screen.queryByText("Transcribing")).toBeNull();
+  expect(
+    screen.queryByTestId("downloaded-episode-row-42-transcript-spinner"),
+  ).toBeNull();
+  expect(intensive()).toBeEnabled();
+  fireEvent.press(intensive());
+  expect(mockOpenIntensive).toHaveBeenCalledTimes(1);
+});
+
 it("never paints an empty library before account admission or subscription restoration", async () => {
   mockParams.tab = "library";
   mockScope = null;
@@ -1278,18 +1349,28 @@ it("never paints an empty library before account admission or subscription resto
         <PodcastHomeScreen />
       </QueryClientProvider>,
     );
-  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  expect(screen.queryByText("No subscriptions yet")).toBeNull();
   mockScope = "account-a";
   rerender();
-  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  expect(screen.queryByText("No subscriptions yet")).toBeNull();
   mockSubscriptionFeeds = [{ id: 7, title: "Restored podcast" }];
   mockSubscriptionsLoaded = true;
   rerender();
   expect(screen.getByText("Restored podcast")).toBeTruthy();
-  expect(screen.queryByText("No podcasts yet")).toBeNull();
+  expect(screen.queryByText("No subscriptions yet")).toBeNull();
   mockSubscriptionFeeds = [];
   rerender();
-  expect(screen.getByText("No podcasts yet")).toBeTruthy();
+  expect(screen.getByText("No subscriptions yet")).toBeTruthy();
+});
+
+it("opens Search from the empty podcast library", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  renderHome();
+
+  fireEvent.press(screen.getByRole("button", { name: "Find podcasts" }));
+
+  expect(await screen.findByTestId("podcast-search-field")).toBeVisible();
 });
 
 it.each(["subscriptions", "recent"])(
@@ -1425,12 +1506,16 @@ it("does not claim that unavailable discovery or local favorites returned empty 
     .spyOn(fixture.storage, "query")
     .mockRejectedValue(new Error("storage unavailable"));
   renderHome();
-  expect(await screen.findByText("Podcasts unavailable")).toBeTruthy();
+  expect(
+    await screen.findByRole("button", { name: "Reload trending podcasts" }),
+  ).toBeEnabled();
   expect(screen.queryByText("No podcasts found")).toBeNull();
   expect(podcastApi.getTrending).not.toHaveBeenCalled();
 
   selectTab("favorites");
-  expect(await screen.findByText("Favorites unavailable")).toBeTruthy();
+  const retryFavorites = await screen.findByRole("button", {
+    name: "Reload favorite episodes",
+  });
   expect(screen.queryByText("No favorite episodes yet")).toBeNull();
   expect(podcastApi.getFavorites).not.toHaveBeenCalled();
 
@@ -1440,7 +1525,7 @@ it("does not claim that unavailable discovery or local favorites returned empty 
     jest.mocked(fixture.storage.query).mockRestore();
     fixture.runtime.setAvailable(true);
   });
-  fireEvent.press(screen.getByRole("button", { name: /try again/i }));
+  fireEvent.press(retryFavorites);
   expect(await screen.findByText("Saved favorite")).toBeTruthy();
   expect(refreshMobileQueryConnectivity).toHaveBeenCalledTimes(1);
   selectTab("search");
@@ -1460,15 +1545,20 @@ it("distinguishes a paused submitted search from a successful empty response", a
       name: "Search podcasts or enter a podcast feed link",
     }),
   );
-  expect(await screen.findByText("Podcasts unavailable")).toBeTruthy();
+  const retrySearch = await screen.findByRole("button", {
+    name: "Reload podcast search results",
+  });
   expect(screen.queryByText(/No podcasts found/)).toBeNull();
   expect(podcastApi.search).not.toHaveBeenCalled();
 
   jest
     .mocked(refreshMobileQueryConnectivity)
     .mockImplementation(() => onlineManager.setOnline(true));
-  fireEvent.press(screen.getByRole("button", { name: /try again/i }));
+  fireEvent.press(retrySearch);
   expect(await screen.findByText("Matching show")).toBeTruthy();
+  expect(
+    jest.mocked(podcastApi.search).mock.calls.map(([query]) => query),
+  ).toEqual(["science"]);
 });
 
 it("keeps in-hub tab changes local instead of round-tripping through route params", async () => {
@@ -1502,7 +1592,9 @@ it("keeps already loaded favorites visible when a refresh pauses", async () => {
     void client.invalidateQueries();
   });
   expect(screen.getByText("Saved favorite")).toBeTruthy();
-  expect(screen.queryByText("Favorites unavailable")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Reload favorite episodes" }),
+  ).toBeNull();
   expect(screen.queryByText("No favorite episodes yet")).toBeNull();
 });
 
@@ -1524,7 +1616,9 @@ it("only shows empty states after successful empty responses", async () => {
   expect(await screen.findByText("No podcasts found")).toBeTruthy();
   selectTab("favorites");
   expect(await screen.findByText("No favorite episodes yet")).toBeTruthy();
-  expect(screen.queryByText("Favorites unavailable")).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Reload favorite episodes" }),
+  ).toBeNull();
 });
 
 it("waits for account admission rather than claiming another empty library", async () => {
@@ -1699,7 +1793,7 @@ it("keeps active tasks and finished downloads together without a completion text
       "Completed",
     ),
   ).toBeNull();
-  expect(screen.getAllByText("Saving")).toHaveLength(12);
+  expect(screen.getAllByText("Waiting to download")).toHaveLength(12);
   // Real React Native FlatList enforces its own column invariant: no copied throw.
   expect(() => selectTab("library")).not.toThrow();
   expect(screen.getByText("Library after downloads")).toBeTruthy();
@@ -1708,6 +1802,7 @@ it("keeps active tasks and finished downloads together without a completion text
 it("bounds the initial Continue rail while retaining access to its final episode", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [{ id: 7, title: "Test Feed" }];
   mockRecentlyPlayed = Array.from({ length: 10 }, (_, id) => ({
     episode: {
       id,
@@ -1750,13 +1845,14 @@ it("bounds the initial Continue rail while retaining access to its final episode
   fireEvent.press(screen.getByText("Bounded continue 9"));
   expect(mockRouter.push).toHaveBeenCalledWith({
     pathname: "/podcast/player",
-    params: { episodeId: "9", sourceType: "library", sourceName: "Library" },
+    params: { episodeId: "9", sourceType: "library", sourceName: "Listen" },
   });
 });
 
 it("keeps Continue Listening gesture ownership and episode routing", () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [{ id: 7, title: "Test Feed" }];
   mockRecentlyPlayed = [
     {
       episode: {
@@ -1769,6 +1865,7 @@ it("keeps Continue Listening gesture ownership and episode routing", () => {
     },
   ];
   renderHome();
+  expect(screen.getByRole("tab", { name: "Listen" })).toBeSelected();
   const rail = screen
     .UNSAFE_getAllByType(GestureScrollView)
     .find((node) => node.props.testID === "podcast-continue-listening-rail");
@@ -1781,7 +1878,7 @@ it("keeps Continue Listening gesture ownership and episode routing", () => {
   fireEvent.press(screen.getByText("Continue episode"));
   expect(mockRouter.push).toHaveBeenCalledWith({
     pathname: "/podcast/player",
-    params: { episodeId: "42", sourceType: "library", sourceName: "Library" },
+    params: { episodeId: "42", sourceType: "library", sourceName: "Listen" },
   });
   expect(mockRouter.setParams).not.toHaveBeenCalled();
 });
@@ -1829,6 +1926,7 @@ it("reuses matching feed artwork in Continue without replacing distinct episode 
     },
   ];
   mockRecentlyPlayed = recent;
+  mockSubscriptionFeeds = [feed];
   renderHome();
   await screen.findByText("Distinct artwork episode");
   expect(mockArtworkRender).toHaveBeenCalledWith(
@@ -1855,6 +1953,7 @@ it("reuses matching feed artwork in Continue without replacing distinct episode 
 it("keeps the saved Continue Listening rail mounted while paging through Search", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [{ id: 7, title: "Test Feed" }];
   const saved = [
     {
       episode: {
@@ -1908,6 +2007,10 @@ it("keeps the saved Continue Listening rail mounted while paging through Search"
 it("revalidates on focus and retains Continue Listening until a held manual refresh publishes", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [
+    { id: 7, title: "Existing Feed" },
+    { id: 8, title: "Refresh Feed" },
+  ];
   mockRecentlyPlayed = [
     {
       episode: {
@@ -1950,6 +2053,31 @@ it("revalidates on focus and retains Continue Listening until a held manual refr
   });
   expect(screen.queryByText("Previously loaded episode")).toBeNull();
   expect(screen.getByText("Manually refreshed episode")).toBeTruthy();
+});
+
+it("withdraws Continue Listening entries as subscription membership changes", () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  mockSubscriptionFeeds = [
+    { id: 7, title: "First show" },
+    { id: 8, title: "Second show" },
+  ];
+  mockRecentlyPlayed = mockSubscriptionFeeds.map((feed) => ({
+    episode: {
+      id: feed.id + 10,
+      title: `${feed.title} episode`,
+      duration_seconds: 600,
+      position_seconds: 30,
+    },
+    feed,
+  }));
+  const view = renderHome();
+  expect(screen.getByText("First show episode")).toBeTruthy();
+  expect(screen.getByText("Second show episode")).toBeTruthy();
+  mockSubscriptionFeeds = mockSubscriptionFeeds.slice(1);
+  rerenderHome(view);
+  expect(screen.queryByText("First show episode")).toBeNull();
+  expect(screen.getByText("Second show episode")).toBeTruthy();
 });
 
 it("keeps library toolbar touch targets at least 44 points", () => {
@@ -2017,6 +2145,41 @@ it("classifies and trims a pasted RSS URL using the real classifier before openi
   expect(route.searchParams.get("title")).toBe("Direct RSS Feed");
 });
 
+it("shows real metadata without a NEW fallback on Podcast Search cards", async () => {
+  const explicitShow = {
+    title: "Explicit show",
+    rss_url: "https://example.test/explicit.xml",
+    categories: [],
+    is_subscribed: false,
+    episode_count: 0,
+    explicit: true,
+  };
+  jest.mocked(podcastApi.search).mockResolvedValueOnce([
+    explicitShow,
+    {
+      title: "Counted show",
+      rss_url: "https://example.test/counted.xml",
+      categories: [],
+      is_subscribed: false,
+      episode_count: 23,
+    },
+  ]);
+
+  renderHome();
+  expect(await screen.findByText("Trending show")).toBeVisible();
+  expect(screen.queryByText("NEW")).toBeNull();
+
+  fireEvent.changeText(screen.getByTestId("podcast-search-field"), "show");
+  fireEvent.press(
+    screen.getByLabelText("Search podcasts or enter a podcast feed link"),
+  );
+
+  expect(await screen.findByText("Explicit show")).toBeVisible();
+  expect(screen.getByText("23 EPS")).toBeVisible();
+  expect(screen.getByText("EXPLICIT")).toBeVisible();
+  expect(screen.queryByText("NEW")).toBeNull();
+});
+
 it("loads discovery categories and updates the selected category", async () => {
   jest
     .mocked(podcastApi.getCategories)
@@ -2030,30 +2193,68 @@ it("loads discovery categories and updates the selected category", async () => {
   expect(await screen.findByText("Trending in Education")).toBeTruthy();
 });
 
-it("filters onboarding charts and searches by category and subscribes to a filtered show", async () => {
+it("shows bundled onboarding charts offline and retains first-view artwork on scroll-back", async () => {
+  mockScope = null;
+  onlineManager.setOnline(false);
+  render(
+    <QueryClientProvider client={client}>
+      <HomeSetupPodcasts
+        active
+        canFinish={false}
+        keyboardVisible={false}
+        uploadFeedback={null}
+        onFinish={() => undefined}
+      />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByText("All Ears English Podcast")).toBeVisible();
+  expect(
+    screen.getByLabelText("Subscribe to All Ears English Podcast"),
+  ).toBeDisabled();
+  const admittedArtwork = () =>
+    screen
+      .UNSAFE_getAllByType(PodcastArtworkImage)
+      .map(({ props }) => props)
+      .filter(({ uris }) => uris);
+  expect(admittedArtwork()).toEqual([]);
+
+  const { props: list } = screen.UNSAFE_getByType(FlatList);
+  const makeViewable = (index: number) =>
+    act(async () => {
+      list.onViewableItemsChanged({
+        viewableItems: [{ item: list.data[index] }],
+      });
+    });
+  const cachedArtwork = (uri: string) =>
+    expect.objectContaining({ uris: [uri], cacheOnly: true });
+  const [first, second] = list.data;
+  expect(first.artwork_url).toMatch(/^https:\/\/is1-ssl\.mzstatic\.com\//);
+
+  await makeViewable(0);
+  expect(admittedArtwork()).toEqual([cachedArtwork(first.artwork_url)]);
+
+  const both = [
+    cachedArtwork(first.artwork_url),
+    cachedArtwork(second.artwork_url),
+  ];
+  await makeViewable(1);
+  expect(admittedArtwork()).toEqual(both);
+  await makeViewable(0);
+  expect(admittedArtwork()).toEqual(both);
+
+  fireEvent.press(screen.getByRole("button", { name: "Science" }));
+  expect(screen.getByText("Hidden Brain")).toBeVisible();
+  expect(screen.queryByText("All Ears English Podcast")).toBeNull();
+});
+
+it("browses onboarding charts locally and submits live search with the selected category", async () => {
   const filteredShow = {
     title: "Physics podcast",
     rss_url: "https://example.test/physics.xml",
     categories: [{ slug: "science", name: "Science" }],
     is_subscribed: false,
   };
-  jest
-    .mocked(podcastApi.getCategories)
-    .mockResolvedValue([{ id: "science", slug: "science", name: "Science" }]);
-  jest
-    .mocked(podcastApi.getTrending)
-    .mockImplementation(async (_limit, slug) =>
-      slug === "science"
-        ? [filteredShow]
-        : [
-            {
-              title: "General chart",
-              rss_url: "https://example.test/chart.xml",
-              categories: [],
-              is_subscribed: false,
-            },
-          ],
-    );
   jest.mocked(podcastApi.search).mockResolvedValueOnce([filteredShow]);
   jest.mocked(podcastApi.subscribe).mockResolvedValueOnce({
     id: 15,
@@ -2072,22 +2273,17 @@ it("filters onboarding charts and searches by category and subscribes to a filte
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByText("General chart")).toBeVisible();
-  const science = await screen.findByRole("button", { name: "Science" });
-  fireEvent.press(science);
+  expect(screen.getByText("All Ears English Podcast")).toBeVisible();
+  const searchField = () => screen.getByLabelText("Search podcasts");
+  fireEvent.changeText(searchField(), "physics");
+  fireEvent.press(screen.getByRole("button", { name: "Science" }));
   expect(
     screen.getByRole("button", { name: "Science", selected: true }),
   ).toBeVisible();
-  expect(await screen.findByText("Physics podcast")).toBeVisible();
-  expect(screen.queryByText("General chart")).toBeNull();
-  expect(podcastApi.getTrending).toHaveBeenCalledWith(
-    expect.any(Number),
-    "science",
-  );
+  expect(screen.getByText("Hidden Brain")).toBeVisible();
+  expect(podcastApi.search).not.toHaveBeenCalled();
 
-  const search = screen.getByLabelText("Search podcasts");
-  fireEvent.changeText(search, "physics");
-  fireEvent(search, "submitEditing");
+  fireEvent(searchField(), "submitEditing");
   await waitFor(() =>
     expect(podcastApi.search).toHaveBeenCalledWith(
       "physics",
@@ -2104,14 +2300,79 @@ it("filters onboarding charts and searches by category and subscribes to a filte
   expect(
     await screen.findByLabelText("Subscribed to Physics podcast"),
   ).toBeVisible();
-  expect(podcastApi.subscribe).toHaveBeenCalledWith(filteredShow.rss_url);
+  expect(podcastApi.subscribe).toHaveBeenCalledWith(
+    filteredShow.rss_url,
+    filteredShow.title,
+  );
 
-  fireEvent.press(screen.getByRole("button", { name: "Clear" }));
-  expect(
-    await screen.findByLabelText("Subscribed to Physics podcast"),
-  ).toBeVisible();
   fireEvent.press(screen.getByRole("button", { name: "All" }));
-  expect(await screen.findByText("General chart")).toBeVisible();
+  expect(screen.getByText("All Ears English Podcast")).toBeVisible();
+  expect(podcastApi.search).toHaveBeenCalledTimes(1);
+  expect(podcastApi.getCategories).not.toHaveBeenCalled();
+  expect(podcastApi.getTrending).not.toHaveBeenCalled();
+});
+
+it("keeps other shows and setup completion available while subscription saves are pending", async () => {
+  const featured = {
+    title: "All Ears English Podcast",
+    rss_url: "https://feeds.megaphone.fm/allearsenglish",
+  };
+  let accept!: (feed: PodcastFeed) => void;
+  let reject!: (error: Error) => void;
+  jest
+    .mocked(podcastApi.subscribe)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        accept = resolve;
+      }),
+    )
+    .mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+  const onFinish = jest.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <HomeSetupPodcasts
+        active
+        canFinish={false}
+        keyboardVisible={false}
+        uploadFeedback={null}
+        onFinish={onFinish}
+      />
+    </QueryClientProvider>,
+  );
+
+  const pressEvent = { stopPropagation: jest.fn() };
+  fireEvent.press(
+    screen.getByLabelText("Subscribe to All Ears English Podcast"),
+    pressEvent,
+  );
+  expect(
+    screen.queryByLabelText("Subscribed to All Ears English Podcast"),
+  ).toBeNull();
+  const second = screen.getByLabelText("Subscribe to Short Wave");
+  expect(second).toBeEnabled();
+  fireEvent.press(second, pressEvent);
+  fireEvent.press(screen.getByRole("button", { name: "Not now" }));
+  expect(onFinish).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(podcastApi.subscribe).toHaveBeenCalledTimes(2));
+
+  await act(async () =>
+    accept({
+      ...featured,
+      id: 17,
+      episode_import_status: "pending",
+    }),
+  );
+  expect(
+    await screen.findByLabelText("Subscribed to All Ears English Podcast"),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+  await act(async () => reject(new Error("subscription save failed")));
+  expect(screen.queryByLabelText("Subscribed to Short Wave")).toBeNull();
+  expect(await screen.findByLabelText("Subscribe to Short Wave")).toBeEnabled();
 });
 
 const subscriptionFile = {
@@ -2120,6 +2381,69 @@ const subscriptionFile = {
   mimeType: "application/octet-stream",
   lastModified: 0,
 };
+
+it("shows a single-line notice when a podcast library import fails", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  jest.mocked(getDocumentAsync).mockResolvedValueOnce({
+    canceled: false,
+    assets: [subscriptionFile],
+  });
+  jest
+    .mocked(podcastApi.importOPMLFromFile)
+    .mockRejectedValueOnce({ status: 400 });
+  renderHome();
+
+  const importButton = await screen.findByRole("button", {
+    name: "Import podcast subscriptions",
+  });
+  await act(async () => fireEvent.press(importButton));
+
+  const notice = getActiveNativeNotice();
+  expect(notice).toMatchObject({
+    message: { id: "podcast:import.failedTitle" },
+    singleLine: true,
+    tone: "warning",
+  });
+  expect(notice?.title).toBeUndefined();
+  expect(getActiveNativeDialog()).toBeNull();
+});
+
+it("shows a compact system alert for partial imports from Listen", async () => {
+  mockParams.tab = "library";
+  mockSubscriptionsLoaded = true;
+  jest.mocked(getDocumentAsync).mockResolvedValueOnce({
+    canceled: false,
+    assets: [subscriptionFile],
+  });
+  jest.mocked(podcastApi.importOPMLFromFile).mockResolvedValueOnce({
+    total: 3,
+    imported: 1,
+    skipped: 1,
+    failed: 1,
+    errors: [
+      {
+        title: "Unavailable show",
+        rss_url: "https://example.test/feed.xml",
+        error: "HTTP 404 for https://example.test/feed.xml",
+      },
+    ],
+  });
+  renderHome();
+
+  const importButton = await screen.findByRole("button", {
+    name: "Import podcast subscriptions",
+  });
+  await act(async () => fireEvent.press(importButton));
+
+  expect(getActiveNativeDialog()).toMatchObject({
+    kind: "alert",
+    title: { id: "podcast:transfer.importTitle" },
+    message: "1 imported, 1 failed.\n\nUnavailable show · Feed not found",
+  });
+  expect(screen.queryByTestId("opml-import-report-sheet")).toBeNull();
+  expect(mockRefetchSubscriptions).toHaveBeenCalledTimes(1);
+});
 
 it("lets the user finish onboarding after a successful OPML import without closing a report", async () => {
   jest
@@ -2144,7 +2468,6 @@ it("lets the user finish onboarding after a successful OPML import without closi
       />
     </QueryClientProvider>,
   );
-  await screen.findByText("Trending show");
 
   const importButton = () =>
     screen.getByRole("button", { name: "Import podcast subscriptions" });
@@ -2347,7 +2670,6 @@ it("shows the native failure alert for an unreadable OPML file and allows anothe
 
   const importButton = () =>
     screen.getByRole("button", { name: "Import podcast subscriptions" });
-  await screen.findByText("Trending show");
   await act(async () => fireEvent.press(importButton()));
   expect(getActiveNativeDialog()).toMatchObject({
     kind: "alert",

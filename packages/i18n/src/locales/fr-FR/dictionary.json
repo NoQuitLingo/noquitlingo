@@ -95,7 +95,7 @@
     "example": "audio de l’exemple",
     "numbered": "Audio {{formattedNumber}}",
     "forForm": "audio de {{form}}",
-    "playbackError": "Impossible de lire l’audio de prononciation."
+    "playbackError": "Impossible de lire la prononciation"
   },
   "sections": {
     "crossReferences": "Renvois",
@@ -190,6 +190,10 @@
     "emptyHistory": "Aucun historique pour le moment. Sélectionnez des mots ou des collocations pendant la lecture, puis rouvrez cet onglet."
   },
   "conversation": {
+    "mobile": {
+      "interrupted": "Réponse interrompue.",
+      "answerUnavailable": "Impossible de charger la réponse à la question de suivi."
+    },
     "limitTitle": "Limite des questions de suivi atteinte",
     "limitMessage": "Cette recherche a atteint la limite de {{maxTurns}} questions.",
     "label": "Conversation de suivi",
@@ -240,17 +244,21 @@
   },
   "lookup": {
     "selectionUnavailable": "Cette sélection n’est plus disponible. Sélectionnez-la à nouveau ou saisissez du texte.",
+    "selectionUnavailableNotice": "Resélectionnez le texte",
     "title": "Rechercher",
     "placeholder": "Mot, expression ou phrase",
     "dictionary": "Dictionnaire",
-    "explain": "Expliquer",
+    "explain": "Expliquer avec l’IA",
     "moreDetail": "Plus de détails",
     "explainIn": "Expliquer en {{language}}",
     "tooLong": "Limitez la sélection à {{limit}} caractères. Modifiez-la pour continuer.",
     "empty": "Saisissez un mot ou une expression à rechercher.",
     "localFallback": "L’IA nécessite une session connectée. Les résultats des dictionnaires locaux sont affichés.",
+    "signInForExplanationNotice": "Connectez-vous pour les explications de l’IA",
     "offlineFallback": "L’IA nécessite une connexion. Les résultats des dictionnaires locaux sont affichés.",
     "explainFailed": "L’explication n’a pas pu être générée. Les résultats du dictionnaire restent disponibles.",
+    "briefExplainFailed": "Impossible de générer une explication avec l’IA",
+    "detailExplainFailed": "Impossible de générer l’explication détaillée",
     "sourceFailed": "Certains dictionnaires n’ont pas pu être chargés. Les autres résultats restent disponibles.",
     "noLocal": "Aucun dictionnaire local disponible. Liez un dossier de dictionnaires dans les réglages.",
     "noMatch": "Aucun résultat pour cette expression.",

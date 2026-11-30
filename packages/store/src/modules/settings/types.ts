@@ -1,6 +1,7 @@
 import type {
   LookupPronunciationSource,
   LookupPronunciationServerProvider,
+  PodcastClipShakeStrength,
 } from "@lumoralingo/shared";
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared/language";
@@ -17,6 +18,7 @@ export interface SettingsState {
   ttsRate: number;
   podcastSpeed: number;
   podcastClipShakeEnabled: boolean;
+  podcastClipShakeStrength: PodcastClipShakeStrength;
   podcastProxyPlaybackEnabled: boolean;
   podcastLiveCaptionLookaheadSeconds: number;
   podcastKeymapMode: "standard" | "vim";
@@ -55,6 +57,7 @@ export interface SettingsState {
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
   setPodcastClipShakeEnabled: (enabled: boolean) => void;
+  setPodcastClipShakeStrength: (strength: PodcastClipShakeStrength) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;
   setPodcastLiveCaptionLookaheadSeconds: (seconds: number) => void;
   setPodcastKeymapMode: (mode: "standard" | "vim") => void;

@@ -1,6 +1,9 @@
 import React from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
+import type { PodcastEpisode } from "@lumoralingo/api";
 
 import { PodcastEpisodeRow } from "./PodcastDetailView";
 import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
@@ -102,6 +105,32 @@ const renderPodcastEpisodeRow = (props?: Record<string, unknown>) =>
   );
 
 describe("PodcastDetailView compact episode row", () => {
+  it("separates the date, duration, and playback progress in Chinese", async () => {
+    const runtime = await createI18nRuntime({ locale: "zh-CN" });
+    const item = {
+      ...episode,
+      published_at: new Date(2026, 10, 20, 12).toISOString(),
+      duration_seconds: 5340,
+      position_seconds: 4486,
+    } as PodcastEpisode;
+    const view = render(
+      <I18nProvider runtime={runtime}>
+        <PodcastEpisodeRow
+          item={item}
+          isCurrentEpisode={false}
+          isCurrentEpisodeBuffering={false}
+          isCurrentEpisodePlaying={false}
+          isOffline={false}
+          onPlayEpisode={jest.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(
+      view.getByText("2026年11月20日 · 1小时29分钟 · 已播放 84%"),
+    ).toBeOnTheScreen();
+  });
+
   it("uses the favorites row treatment at a smaller size", () => {
     const view = renderPodcastEpisodeRow({
       onAddToPlaylist: jest.fn(),

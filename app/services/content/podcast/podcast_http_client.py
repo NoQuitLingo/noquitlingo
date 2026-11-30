@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import ssl
 from contextvars import ContextVar
-from functools import cache
 from typing import Any, Iterable
 
 import httpcore
 import httpx
 
 from app.config import settings
+from app.core.outbound_tls import verified_public_tls_context
 
 _REQUEST_SNI_HOSTNAME: ContextVar[str | None] = ContextVar(
     "podcast_request_sni_hostname",
@@ -16,24 +16,11 @@ _REQUEST_SNI_HOSTNAME: ContextVar[str | None] = ContextVar(
 )
 
 
-@cache
-def _default_podcast_ssl_context() -> ssl.SSLContext:
-    """Build the default CA context once, before request-time event-loop work."""
-
-    return httpx.create_ssl_context(verify=True, trust_env=False)
-
-
 def get_podcast_ssl_verify() -> ssl.SSLContext | str | bool:
     configured = settings.OUTBOUND_SSL_VERIFY
     if configured is True:
-        return _default_podcast_ssl_context()
+        return verified_public_tls_context()
     return configured
-
-
-# Loading the Windows CA bundle can take more than a second. Do it once while
-# importing the application rather than once per artwork or media request.
-if settings.OUTBOUND_SSL_VERIFY is True:
-    _default_podcast_ssl_context()
 
 
 class _SniPreservingStream(httpcore.AsyncNetworkStream):

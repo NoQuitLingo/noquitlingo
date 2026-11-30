@@ -11,11 +11,12 @@ python scripts/check_usage_config.py
 python scripts/check_usage_config.py --config-dir config/usage --previous /path/to/previous/usage
 ```
 
-One local command validates fields/references and prints a small fixed synthetic
-usage preview. It imports neither application settings nor provider clients and
-makes no network requests. The preview reuses the runtime cost function. Missing
-FX and unresolved rates are shown as unavailable, not zero. A reference preview
-uses already-normalized quantities and is not proof of vendor billing rules.
+One local command validates fields/references and previews fixed synthetic usage
+without starting the app or calling providers. The current imports can load
+local App settings, so run it from a credential-free checkout/environment for
+isolated checks. The preview reuses the runtime cost function. Missing FX and
+unresolved rates are shown as unavailable, not zero. A reference preview uses
+already-normalized quantities and is not proof of vendor billing rules.
 
 - `provider-prices.json`: each profile binds an account reference, endpoint,
   protocol, region, requested/returned models, plan and allowed options. All
@@ -25,13 +26,24 @@ uses already-normalized quantities and is not proof of vendor billing rules.
 - `usage-free-v1.json`: the four USD ceilings and per-feature model/quantity/rate
   limits. Missing or zero budget never means unlimited use.
 
-A profile can be offered only after its native tariff, quantity rounding/minima,
-usage interpretation and enforceable work bound have been verified. Set the
+An `approved` profile requires verified native tariff, quantity rounding/minima,
+usage interpretation and enforceable work bound. Set the
 applicable interval and approved account binding; unknown rules stay null in
 reference profiles. `local_zero` requires a trusted `local://` deployment whose
 external API cost is explicitly zero. Resource limits still apply. The status
 field and policy allowlist do not bypass backend credentials, feature switches,
 account eligibility, or atomic reservations.
+
+For a limited beta, an operator can explicitly allowlist an expiring
+`beta_estimate` only for Singapore `fun-asr-realtime` captions. The rate and
+quantity rules model cost from all submitted PCM; they are not a verified
+billing ceiling. Leave the verification flags false. Actual audio duration,
+not the rounded cost quantity, counts toward the user’s time quota. All paid
+gates and money holds still apply; unknown outcomes keep their holds. Compare
+the first applicable invoice with estimates before renewing the profile. An
+older backend does not accept this status. Keep it out of any bundle loaded by
+an older App, including on rollback, and use a compatible App to reconcile any
+attempts whose saved price snapshot includes this status.
 
 Cost calculation prices a complete billing entity or cumulative target. It sums
 exact fractions, converts with the captured FX and rounds upward to whole
@@ -104,17 +116,18 @@ new generation allowance. Unknown combinations stay unavailable.
 
 The media inventory is deliberately explicit:
 
-| Path                                                               | Protocol / usage contract                           | Normalized meter                                                     |
-| ------------------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------------- |
-| Deepgram, Edge, Kitten Nano, approved worker HTTP TTS              | `speech_synthesis` / `tts_unicode_v1`               | Submitted Unicode characters; presets/default only                   |
-| Qwen realtime TTS, Deepgram Flux                                   | `live_session` / `interactive_unicode_v1`           | Submitted characters; optional connection seconds                    |
-| Voxtral, FunASR, Xfyun captions and alignment                      | `live_session` / `pcm16_duration_v1`                | Accepted 16 kHz mono PCM bytes / 32,000; optional connection seconds |
-| Gemini conversation                                                | `live_session` / `gemini_live_bounded_v1`           | Disjoint text/audio input/output tokens, per response                |
-| Aliyun official, server-configured ASR worker, known local engines | `file_transcription` / `verified_audio_duration_v1` | Full server-decoded audio duration                                   |
-| Paddle official/local OCR                                          | `ocr_page` / `ocr_page_v1`                          | Submitted pages; image pixels bound before admission                 |
+| Path                                                               | Protocol / usage contract                                       | Normalized meter                                                         |
+| ------------------------------------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Deepgram, Edge, Kitten Nano, approved worker HTTP TTS              | `speech_synthesis` / `tts_unicode_v1`                           | Submitted Unicode characters; presets/default only                       |
+| Qwen realtime TTS, Deepgram Flux                                   | `live_session` / `interactive_unicode_v1`                       | Submitted characters; optional connection seconds                        |
+| Voxtral, FunASR, Xfyun captions and alignment                      | `live_session` / `pcm16_duration_v1`                            | Accepted 16 kHz mono PCM bytes / 32,000; optional connection seconds     |
+| Gemini conversation                                                | `live_session` / `gemini_live_bounded_v1`                       | Disjoint text/audio input/output tokens, per response                    |
+| Aliyun official, server-configured ASR worker, known local engines | `file_transcription` / `verified_audio_duration_v1`             | Full server-decoded audio duration                                       |
+| Hosted Fun-ASR publisher enclosure                                 | `publisher_url_transcription` / `fun_asr_publisher_duration_v1` | Provider-billed seconds for money; original audio milliseconds for quota |
+| Paddle official/local OCR                                          | `ocr_page` / `ocr_page_v1`                                      | Submitted pages; image pixels bound before admission                     |
 
-These contracts require approved profiles and explicit bounds; the table grants
-no vendor-price approval. HTTP synthesis output limits count bytes. Interactive
+These contracts require offerable profiles and explicit bounds; the table
+grants no vendor-price approval. HTTP synthesis output limits count bytes. Interactive
 synthesis output limits count PCM bytes; input limits count total session
 characters. Qwen requires utterance billing and each utterance reserves a child
 attempt, preserving vendor rounding. Caption/ASR input limits count milliseconds.
@@ -129,13 +142,19 @@ worker to `local://speech/<id>`; this is a server trust decision, never a client
 option, and remains subject to account and resource limits. The paid-speech
 switch does not disable that zero-cost binding or device/browser pronunciation.
 
-File ASR copies/downloads into an owned bounded snapshot, decodes every audio
-frame before admission, and submits those verified bytes. Official Aliyun uses
-an owned expiring staging URL. RSS duration and ASR segment endpoints are not
-billing evidence. Hosted ASR overrides must match the server worker account and
-endpoint. The worker protocol must support durable jobs; hosted mode does not
-fall back to a second legacy submission. Worker API-key routes remain internal
-and do not make a second public-account admission.
+Byte-verified file ASR copies/downloads into an owned bounded snapshot,
+decodes every audio frame before admission, and submits those verified bytes.
+Official Aliyun uses an owned expiring staging URL for this contract. Hosted ASR
+overrides must match the server worker account and endpoint. The worker protocol
+must support durable jobs; hosted mode does not fall back to a second legacy
+submission. Worker API-key routes remain internal and do not make a second
+public-account admission.
+
+The hosted publisher contract is separate from verified-byte uploads, even at
+the same endpoint. Audio estimates are admission hints only; RSS duration and
+segment timestamps are not billing evidence. See [Podcast Transcription
+Deployment Modes](../../docs/playbooks/podcast-transcription-deployment-modes.md#hosted-fun-asr-for-public-publisher-episodes)
+for the request bound and the two required provider receipt fields.
 
 Hosted Voice Lab STT/assessment and legacy Deepgram sockets are closed at the
 server boundary. Qualified production voice modules own live sessions. Discovery

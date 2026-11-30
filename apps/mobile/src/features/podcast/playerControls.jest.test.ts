@@ -10,35 +10,36 @@ import {
 } from "./playerControls";
 
 describe("podcast player controls under Jest", () => {
-  it("presents completed downloads distinctly from downloads that can be started", () => {
+  it("names the download and remove actions when no transfer is shown", () => {
     expect(
-      getPodcastDownloadActionPresentation({
-        isDownloaded: false,
-        isDownloading: false,
-      }),
-    ).toEqual({
-      state: "download",
+      getPodcastDownloadActionPresentation({ isDownloaded: false }),
+    ).toMatchObject({
+      labelKey: "podcast:player.download.add",
+      accessibilityLabelKey: "podcast:player.download.addA11y",
       selected: false,
     });
     expect(
-      getPodcastDownloadActionPresentation({
-        isDownloaded: false,
-        isDownloading: true,
-      }),
-    ).toEqual({
-      state: "saving",
-      selected: false,
-    });
-    expect(
-      getPodcastDownloadActionPresentation({
-        isDownloaded: true,
-        isDownloading: false,
-      }),
-    ).toEqual({
-      state: "downloaded",
+      getPodcastDownloadActionPresentation({ isDownloaded: true }),
+    ).toMatchObject({
+      labelKey: "podcast:player.download.downloaded",
+      accessibilityLabelKey: "podcast:player.download.removeA11y",
       selected: true,
     });
   });
+
+  it.each([
+    ["pending", "podcast:player.download.queued", true],
+    ["downloading", "podcast:player.download.downloading", true],
+    ["paused", "podcast:feed.episodeState.downloadPaused", false],
+    ["error", "podcast:feed.episodeState.downloadFailed", false],
+  ] as const)(
+    "shows and announces the %s download state",
+    (status, labelKey, busy) => {
+      expect(
+        getPodcastDownloadActionPresentation({ isDownloaded: false, status }),
+      ).toMatchObject({ labelKey, accessibilityLabelKey: labelKey, busy });
+    },
+  );
 
   it("keeps speed as one compact primary action", () => {
     const actions = getPodcastPlayerPrimaryActions({ playbackRate: 1.25 });

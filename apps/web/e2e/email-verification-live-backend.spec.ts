@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(
@@ -9,125 +9,193 @@ test.skip(
   "Run through the owned email-verification pytest browser node",
 );
 test.use({ trace: "off", video: "off", screenshot: "off" });
-test.setTimeout(120_000);
+// Includes the server's real 60-second wrong-code cooldown and cold Vite loads.
+test.setTimeout(190_000);
 
-test("real Account settings code confirmation persists across readers and reload", async ({
+const homePaths = ["/api/content/continue", "/api/content/source-summary"];
+const observedPaths = new Set([
+  "/api/auth/register",
+  "/api/auth/login",
+  "/api/auth/me",
+  "/api/auth/email-verification/status",
+  "/api/auth/email-verification/send",
+  "/api/auth/email-verification/confirm",
+  ...homePaths,
+]);
+
+test("signup verifies email and opens Home without a reload or retry", async ({
   page,
-  request,
+  browser,
 }) => {
   const observations: Array<Record<string, unknown>> = [];
-  page.on("request", (request) => {
-    const pathname = new URL(request.url()).pathname;
-    if (pathname === "/api/auth/email-verification/status")
-      observations.push({ phase: "request", path: pathname, at: Date.now() });
-  });
-  page.on("response", async (response) => {
-    const pathname = new URL(response.url()).pathname;
-    if (
-      !["/api/auth/me", "/api/auth/email-verification/status"].includes(
-        pathname,
-      )
-    )
-      return;
-    const data = await response.json().catch(() => ({}));
-    observations.push({
-      path: pathname,
-      at: Date.now(),
-      status: response.status(),
-      verified: data.is_verified,
-      available: data.available,
-      error: data.error,
+  const pageErrors: string[] = [];
+  const prematureHomeReads: string[] = [];
+  const documents: Record<string, string[]> = {};
+  let acceptedVerification = false;
+  function observe(target: Page, visit: string) {
+    documents[visit] = [];
+    target.on("request", (request) => {
+      if (
+        request.isNavigationRequest() &&
+        request.frame() === target.mainFrame()
+      ) {
+        const { pathname } = new URL(request.url());
+        documents[visit].push(pathname);
+        observations.push({ visit, document: pathname, at: Date.now() });
+      }
     });
-  });
-  const nonce = randomUUID();
-  const credentials = {
-    email: `verify-${nonce}@example.com`,
-    password: `${nonce}!Aa9`,
-    username: `verify-${nonce.slice(0, 8)}`,
+    if (visit === "signup") {
+      target.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (!acceptedVerification && homePaths.includes(pathname))
+          prematureHomeReads.push(pathname);
+      });
+    }
+    target.on("pageerror", (error) => {
+      pageErrors.push(error.name);
+      observations.push({ visit, error: error.name, at: Date.now() });
+    });
+    target.on("response", (response) => {
+      const { pathname } = new URL(response.url());
+      if (
+        visit === "signup" &&
+        pathname === "/api/auth/email-verification/confirm" &&
+        response.ok()
+      ) {
+        acceptedVerification = true;
+      }
+      if (observedPaths.has(pathname))
+        observations.push({
+          visit,
+          path: pathname,
+          status: response.status(),
+          at: Date.now(),
+        });
+    });
+  }
+  observe(page, "signup");
+  const assertHomeReady = async (target: Page, visit: string) => {
+    await expect(target).toHaveURL(/\/nav$/);
+    // The guide depends on both Home reads settling, not only the nav chrome.
+    await expect(
+      target.getByRole("heading", { name: "Setup guide" }),
+    ).toBeVisible({
+      timeout: 25_000,
+    });
+    await expect(target.getByText("Home unavailable")).toHaveCount(0);
+    await expect(target.getByText("LumoraLingo needs to reload")).toHaveCount(
+      0,
+    );
+    for (const pathname of homePaths) {
+      expect(observations).toContainEqual(
+        expect.objectContaining({ visit, path: pathname, status: 200 }),
+      );
+    }
   };
-  expect(
-    (await request.post("/api/auth/register", { data: credentials })).status(),
-  ).toBe(201);
-  const login = await request.post("/api/auth/login", { data: credentials });
-  expect(login.status()).toBe(200);
-  const { access_token } = await login.json();
-  const headers = { Authorization: `Bearer ${access_token}` };
-  expect(
-    (await (await request.get("/api/auth/me", { headers })).json()).is_verified,
-  ).toBe(false);
 
-  await page.goto("/login");
-  await page
-    .getByRole("textbox", { name: "Email address", exact: true })
-    .fill(credentials.email);
-  await page.getByLabel("Password", { exact: true }).fill(credentials.password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/nav");
-  // Unverified accounts still reach the ordinary learning application.
-  // Capability discovery is an authenticated, bounded async read. Wait for that
-  // actual readiness signal rather than racing the generic 5s DOM assertion.
-  const statusReady = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname ===
-      "/api/auth/email-verification/status",
-    { timeout: 16_000 },
-  );
-  await page.goto("/settings");
-  const send = page.getByRole("button", { name: "Send code", exact: true });
+  const nonce = randomUUID();
+  const email = `verify-${nonce.slice(0, 8)}@example.com`;
+  const password = `${nonce}!Aa9`;
   try {
-    const status = await statusReady;
-    expect(await status.json()).toMatchObject({
-      available: true,
-      is_verified: false,
+    await page.goto("/register");
+    await expect(
+      page.getByRole("heading", { name: "Create account" }),
+    ).toBeVisible();
+    const create = page.getByRole("button", { name: "Create account" });
+    await expect(create).toBeEnabled();
+    await page.screenshot({
+      path: path.join(root!, "signup-desktop.png"),
+      fullPage: true,
     });
-    await expect(send).toBeVisible();
-  } catch (error) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({
+      path: path.join(root!, "signup-narrow.png"),
+      fullPage: true,
+    });
+    await page.getByLabel("Email *").fill(email);
+    await page.getByLabel("Password *", { exact: true }).fill(password);
+    await page.getByLabel("Confirm password *", { exact: true }).fill(password);
+    await create.click();
+
+    await expect(page).toHaveURL(/\/nav$/);
+    await expect(
+      page.getByRole("heading", { name: "Verify your email" }),
+    ).toBeVisible({ timeout: 16_000 });
+    const instructions = page.getByText(/^Enter the 6-digit code sent to/);
+    await expect(instructions).toContainText(email);
+    await expect(page.getByText(email, { exact: false })).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "Log out", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Back to sign in" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Setup guide" }),
+    ).toHaveCount(0);
+    await page.screenshot({
+      path: path.join(root!, "verification-narrow.png"),
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.screenshot({
+      path: path.join(root!, "verification-desktop.png"),
+      fullPage: true,
+    });
+
+    const delivery = JSON.parse(
+      await readFile(path.join(root!, "email-message.json"), "utf8"),
+    );
+    expect(delivery.to).toEqual([email]);
+    expect(delivery.from).toBe("LumoraLingo <no-reply@auth.example.com>");
+    const code = /code is ([0-9]{6})\./.exec(delivery.text)?.[1];
+    expect(Boolean(code), "local mail capture contains a six-digit code").toBe(
+      true,
+    );
+    const input = page.getByLabel("Verification code", { exact: true });
+    const verify = page.getByRole("button", { name: /^Verify email/ });
+    const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, "0");
+    await input.fill(wrong);
+    await verify.click();
+    await expect(page.getByRole("alert")).toContainText(
+      "This code is invalid or expired.",
+    );
+    await expect(page.getByText(/Guesses remaining/)).toHaveCount(0);
+    await expect(verify).toBeDisabled();
+    await input.fill(code!);
+    await expect(verify).toBeEnabled({ timeout: 68_000 });
+    await verify.click();
+    await assertHomeReady(page, "signup");
+    expect(prematureHomeReads).toEqual([]);
+
+    // A separate browser context proves the backend retained verification and
+    // exercises the cold sign-in → Home handoff independently of signup.
+    const nextVisit = await browser.newPage({
+      baseURL: new URL(page.url()).origin,
+    });
+    observe(nextVisit, "sign-in");
+    try {
+      await nextVisit.goto("/login");
+      await nextVisit
+        .getByRole("textbox", { name: "Email address", exact: true })
+        .fill(email);
+      await nextVisit.getByLabel("Password", { exact: true }).fill(password);
+      await nextVisit
+        .getByRole("button", { name: "Sign in", exact: true })
+        .click();
+      await assertHomeReady(nextVisit, "sign-in");
+      await nextVisit.screenshot({
+        path: path.join(root!, "signed-in-home.png"),
+      });
+    } finally {
+      await nextVisit.close();
+    }
+    expect(documents).toEqual({ signup: ["/register"], "sign-in": ["/login"] });
+    expect(pageErrors).toEqual([]);
+  } finally {
     await writeFile(
       path.join(root!, "email-verification-observations.json"),
       JSON.stringify(observations, null, 2),
     );
-    await page.screenshot({
-      path: path.join(root!, "email-verification-failed.png"),
-    });
-    throw error;
   }
-  await send.click();
-  await expect(
-    page.getByText("Check your email for a six-digit code.", { exact: true }),
-  ).toBeVisible();
-  await expect(send).toBeDisabled();
-  const message = JSON.parse(
-    await readFile(path.join(root!, "email-message.json"), "utf8"),
-  );
-  expect(message.to).toEqual([credentials.email]);
-  expect(message.from).toBe("LumoraLingo <no-reply@auth.example.com>");
-  const code = /code is ([0-9]{6})\./.exec(message.text)?.[1];
-  expect(code).toBeTruthy();
-  const input = page.getByLabel("Verification code", { exact: true });
-  const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, "0");
-  await input.fill(wrong);
-  await page.getByRole("button", { name: "Verify email", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "This code is invalid or expired.",
-  );
-  await page.screenshot({
-    path: path.join(root!, "email-code-entry.png"),
-    fullPage: false,
-  });
-  await input.fill(code!);
-  await page.getByRole("button", { name: "Verify email", exact: true }).click();
-  await expect(page.getByText("Email verified", { exact: true })).toBeVisible();
-  expect(
-    (await (await request.get("/api/auth/me", { headers })).json()).is_verified,
-  ).toBe(true);
-  await page.reload();
-  await expect(page.getByText("Email verified", { exact: true })).toBeVisible();
-  await writeFile(
-    path.join(root!, "email-verification-observations.json"),
-    JSON.stringify(observations, null, 2),
-  );
-  await page.screenshot({
-    path: path.join(root!, "email-verified.png"),
-    fullPage: false,
-  });
 });

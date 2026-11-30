@@ -7,7 +7,7 @@ type Chunk = { start: number; end: number; bytes: Uint8Array };
 /** Bounded decoded history, cropped at the playhead so queued audio is excluded. */
 export class RecentPodcastPcm {
   private chunks: Chunk[] = [];
-  private generation = "";
+  private tapGeneration = -1;
   private sourceGeneration: number | null = null;
   private sourceEpoch = 0;
   private sequence = -1;
@@ -29,16 +29,15 @@ export class RecentPodcastPcm {
       this.sourceGeneration = chunk.sourceGeneration;
       this.invalidateSource();
     }
-    const generation = `${chunk.sourceGeneration}:${chunk.tapGeneration}`;
     const previous = this.chunks.at(-1);
     if (
-      generation !== this.generation ||
+      chunk.tapGeneration !== this.tapGeneration ||
       (this.sequence >= 0 && chunk.sequence !== this.sequence + 1) ||
       (previous && Math.abs(chunk.mediaStartTime - previous.end) > 0.02)
     ) {
       this.reset();
     }
-    this.generation = generation;
+    this.tapGeneration = chunk.tapGeneration;
     this.sequence = chunk.sequence;
     const bytes = Buffer.from(chunk.pcm16Base64, "base64");
     if (
@@ -69,9 +68,21 @@ export class RecentPodcastPcm {
     if (this.chunks.length > 2048) this.reset();
   }
 
-  snapshot(seconds: 15 | 30, position: number): PodcastAlignmentWindow | null {
+  snapshot(
+    seconds: 15 | 30,
+    position: number,
+  ):
+    | (PodcastAlignmentWindow &
+        Pick<Media3PcmChunk, "sourceGeneration" | "tapGeneration">)
+    | null {
     const last = this.chunks.at(-1);
-    if (!last || !Number.isFinite(position) || position - last.end > 0.5)
+    const sourceGeneration = this.sourceGeneration;
+    if (
+      !last ||
+      sourceGeneration === null ||
+      !Number.isFinite(position) ||
+      position - last.end > 0.5
+    )
       return null;
     const end = Math.min(position, last.end);
     const start = end - seconds;
@@ -127,6 +138,8 @@ export class RecentPodcastPcm {
       pcmBase64: output.toString("base64"),
       mediaStartSeconds: start,
       mediaEndSeconds: end,
+      sourceGeneration,
+      tapGeneration: this.tapGeneration,
       isCurrent: () => this.epoch === epoch,
       // Pause/seek/rate changes retire live history, not already copied audio.
       isSameSource: () => this.sourceEpoch === sourceEpoch,

@@ -245,6 +245,7 @@ async function mockPodcastSearchApis(page: Page) {
           ]);
           return true;
         case "/api/podcast/trending":
+        case "/api/podcast/recently-played":
           await fulfillJson(route, []);
           return true;
         case "/api/podcast/search":
@@ -254,6 +255,13 @@ async function mockPodcastSearchApis(page: Page) {
         case "/api/podcast/subscribe":
           subscriptions.push(await readJsonBody(route));
           await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/podcast/feeds":
+          expect(route.request().method()).toBe("GET");
+          await fulfillJson(
+            route,
+            subscriptions.length ? [{ ...previewFeed, episode_count: 1 }] : [],
+          );
           return true;
         case "/api/podcast/preview":
           previews.push(await readJsonBody(route));
@@ -898,7 +906,12 @@ test("podcast search subscribes and previews a discovered feed", async ({
 
   await expect
     .poll(() => subscriptions)
-    .toEqual([{ rss_url: "https://example.com/searchable.xml" }]);
+    .toEqual([
+      {
+        rss_url: "https://example.com/searchable.xml",
+        title: "Searchable Podcast",
+      },
+    ]);
   await expect(
     page.getByRole("button", { name: "Subscribed to Searchable Podcast" }),
   ).toBeVisible();

@@ -163,6 +163,36 @@ describe("Podcast list admission notifications", () => {
 });
 
 describe("Podcast list business ownership", () => {
+  it("shows a saved preview episode in Favorites before syncing or subscribing", async () => {
+    const { runtime } = await owner();
+    const context = await runtime.context();
+    await podcastApi.addFavoriteEpisode(42, {
+      episode: {
+        id: 42,
+        title: "Discovery episode",
+        guid: "preview-episode",
+        audio_url: "https://example.test/ep.mp3",
+      },
+      feed: { id: 7, title: "Unfollowed show" },
+    });
+
+    expect(
+      (await podcastFavoriteIdsLocalResource().read(context)).data,
+    ).toEqual([42]);
+    const items = (await podcastFavoritesLocalResource().read(context)).data;
+    expect(items).toEqual([
+      expect.objectContaining({
+        episode: expect.objectContaining({
+          id: 42,
+          title: "Discovery episode",
+        }),
+        feed: expect.objectContaining({ id: 7, title: "Unfollowed show" }),
+      }),
+    ]);
+    expect(apiGet).not.toHaveBeenCalled();
+    expect(apiPost).not.toHaveBeenCalled();
+  });
+
   it("reads only the requested favorite window without draining complete membership history", async () => {
     const { runtime } = await owner(),
       context = await runtime.context();

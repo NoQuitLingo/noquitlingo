@@ -90,7 +90,7 @@ export function PodcastDownloadTaskRow({
       : paused
         ? t("podcast:feed.episodeState.downloadPaused")
         : status === "pending"
-          ? t("podcast:player.download.saving")
+          ? t("podcast:player.download.queued")
           : t("podcast:feed.episodeState.downloading", { progress: percent });
 
   return (

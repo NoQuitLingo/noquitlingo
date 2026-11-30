@@ -1,113 +1,166 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { AppState, Platform, type AppStateStatus } from "react-native";
-import type { AccelerometerMeasurement } from "expo-sensors";
+import type { PodcastClipShakeStrength } from "@lumoralingo/shared";
+import { createPodcastClipShakeDetector } from "./podcastClipShakeDetector";
 
-const SAMPLE_INTERVAL_MS = 32;
-const MIN_PULSE_G = 1.15;
-const SHAKE_WINDOW_MS = 650;
+// Expo's Android throttle uses elapsed > interval. Leave margin below the
+// patched subscription's nominal 20 ms cadence so it doesn't skip samples.
+const SAMPLE_INTERVAL_MS = 16;
 const SHAKE_COOLDOWN_MS = 1800;
+const STARTUP_TIMEOUT_MS = 750;
+// A registered listener may stay silent for several seconds on foreground
+// return. This is a retry deadline, not an estimate of when motion will arrive.
+const FIRST_SAMPLE_GRACE_MS = 8_000;
 
-function createShakeDetector() {
-  let gravity: Pick<AccelerometerMeasurement, "x" | "y" | "z"> | undefined;
-  let previousPulse: typeof gravity;
-  let startedAt = 0;
-  let pulseCount = 0;
+const SLOW_RESUME_MS = 2_000;
+const RELATED_SHAKE_WINDOW_MS = 10_000;
+export type ShakeResumeDelay = { seconds: number; expiresAt: number };
 
-  return ({ x, y, z, timestamp }: AccelerometerMeasurement) => {
-    if (!gravity) {
-      gravity = { x, y, z };
-      return false;
-    }
-
-    // Remove the slowly varying gravity vector, regardless of how the phone is held.
-    const pulse = { x: x - gravity.x, y: y - gravity.y, z: z - gravity.z };
-    gravity.x += pulse.x * 0.15;
-    gravity.y += pulse.y * 0.15;
-    gravity.z += pulse.z * 0.15;
-
-    const at = timestamp * 1000;
-    const magnitude = Math.hypot(pulse.x, pulse.y, pulse.z);
-    if (magnitude < MIN_PULSE_G) return false;
-
-    if (!previousPulse || at - startedAt > SHAKE_WINDOW_MS) {
-      startedAt = at;
-      previousPulse = pulse;
-      pulseCount = 1;
-      return false;
-    }
-
-    const dot =
-      pulse.x * previousPulse.x +
-      pulse.y * previousPulse.y +
-      pulse.z * previousPulse.z;
-    const previousMagnitude = Math.hypot(
-      previousPulse.x,
-      previousPulse.y,
-      previousPulse.z,
-    );
-    // Three alternating pulses distinguish a shake from a bump and its rebound.
-    if (dot > -0.5 * magnitude * previousMagnitude) return false;
-    previousPulse = pulse;
-    pulseCount += 1;
-    if (pulseCount < 3) return false;
-    previousPulse = undefined;
-    return true;
-  };
-}
+type Resume = {
+  at: number;
+  first?: { at: number; stamp: number };
+};
 
 export function usePodcastClipShake(
   enabled: boolean,
-  onShake: (isListening: () => boolean) => void,
+  strength: PodcastClipShakeStrength,
+  onShake: (isListening: () => boolean, delay?: ShakeResumeDelay) => void,
+  onUnavailable?: () => void,
+  listeningKey?: string | null,
 ) {
-  const lastShakeAt = useRef(-Infinity);
+  const [sensorAvailable, setSensorAvailable] = useState<boolean | null>(null);
+  const native = Platform.OS === "android" || Platform.OS === "ios";
 
   useEffect(() => {
-    if (!enabled || (Platform.OS !== "android" && Platform.OS !== "ios"))
-      return;
+    if (!enabled || !native) return;
 
+    // A successful preview at one level must not block testing the next level.
+    let lastShakeAt = -Infinity;
     let generation = 0;
+    let lastStamp = -Infinity;
+    let resume: Resume | undefined;
+    let appState = AppState.currentState;
+    let hasBeenActive = false;
+    let sawBackground = false;
     let subscription: { remove(): void } | undefined;
+    let provenSensor: typeof import("expo-sensors").Accelerometer | undefined;
+    let firstSampleTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearDeadline = () => {
+      clearTimeout(firstSampleTimer);
+      firstSampleTimer = undefined;
+    };
     const stop = () => {
       generation += 1;
+      clearDeadline();
       subscription?.remove();
       subscription = undefined;
     };
-    const update = (state: AppStateStatus) => {
+    const listen = (canRetry: boolean) => {
       stop();
-      if (state !== "active") return;
       const current = generation;
       const isListening = () =>
         generation === current && AppState.currentState === "active";
 
-      void import("expo-sensors")
-        .then(async ({ Accelerometer }) => {
-          if (
-            !isListening() ||
-            !(await Accelerometer.isAvailableAsync()) ||
-            !isListening()
-          ) {
-            return;
-          }
-          const detectShake = createShakeDetector();
-          Accelerometer.setUpdateInterval(SAMPLE_INTERVAL_MS);
-          subscription = Accelerometer.addListener((measurement) => {
-            if (!isListening() || !detectShake(measurement)) return;
-            const now = performance.now();
-            if (now - lastShakeAt.current < SHAKE_COOLDOWN_MS) return;
-            lastShakeAt.current = now;
-            onShake(isListening);
-          });
-        })
-        .catch(() => {
-          // A client without the native sensor still supports the Clip button.
-        });
-    };
+      let receivedSample = false;
+      const unavailable = () => {
+        if (!isListening() || firstSampleTimer === undefined) return;
+        clearDeadline();
+        setSensorAvailable(false);
+        onUnavailable?.();
+      };
+      const onTimeout = () => {
+        if (!isListening() || receivedSample) return;
+        provenSensor = undefined;
+        if (canRetry) listen(false);
+        else unavailable();
+      };
+      firstSampleTimer = setTimeout(onTimeout, STARTUP_TIMEOUT_MS);
 
-    const appState = AppState.addEventListener("change", update);
-    update(AppState.currentState);
-    return () => {
-      appState.remove();
+      // Leave the first deadline armed even on a failed availability probe or
+      // missing native module. Report a definite failure on the last attempt.
+      const failedToStart = () => {
+        if (!canRetry) unavailable();
+      };
+      const start = async () => {
+        // Reattach immediately on foreground return if this sensor delivered
+        // readings before lock. A fresh async probe can miss the whole gesture.
+        const sensor =
+          provenSensor ?? (await import("expo-sensors")).Accelerometer;
+        if (!isListening()) return;
+        if (!provenSensor && !(await sensor.isAvailableAsync()))
+          return failedToStart();
+        if (!isListening()) return;
+        const detectShake = createPodcastClipShakeDetector(strength);
+        sensor.setUpdateInterval(SAMPLE_INTERVAL_MS);
+        subscription = sensor.addListener((measurement) => {
+          if (!isListening()) return;
+          const now = performance.now();
+          const stamp = measurement.timestamp * 1000;
+          if (stamp <= lastStamp) return;
+          lastStamp = stamp;
+          if (resume) {
+            // A reattached listener can replay a last-known reading. If the
+            // sensor interval exceeds the whole foreground visit, the earlier
+            // reading predates our return. Compare intervals, not clock origins;
+            // allow one sample of timestamp jitter before replacing the first.
+            if (
+              !resume.first ||
+              stamp - resume.first.stamp > now - resume.at + SAMPLE_INTERVAL_MS
+            ) {
+              resume.first = { at: now, stamp };
+            }
+          }
+          if (!receivedSample) {
+            receivedSample = true;
+            clearDeadline();
+            provenSensor = sensor;
+            setSensorAvailable(true);
+          }
+          if (!detectShake(measurement)) return;
+          if (now - lastShakeAt < SHAKE_COOLDOWN_MS) return;
+          lastShakeAt = now;
+          const wait = resume?.first ? resume.first.at - resume.at : 0;
+          const expiresAt = (resume?.first?.at ?? 0) + RELATED_SHAKE_WINDOW_MS;
+          onShake(
+            isListening,
+            wait > SLOW_RESUME_MS && now <= expiresAt
+              ? { seconds: Math.round(wait / 1000), expiresAt }
+              : undefined,
+          );
+        });
+        if (
+          (Platform.OS === "android" || resume) &&
+          firstSampleTimer !== undefined
+        ) {
+          clearTimeout(firstSampleTimer);
+          firstSampleTimer = setTimeout(onTimeout, FIRST_SAMPLE_GRACE_MS);
+        }
+      };
+      void start().catch(failedToStart);
+    };
+    const activate = () => {
+      resume = sawBackground ? { at: performance.now() } : undefined;
+      hasBeenActive = true;
+      sawBackground = false;
+      setSensorAvailable(null);
+      listen(true);
+    };
+    const update = (state: AppStateStatus) => {
+      if (state === appState) return;
+      appState = state;
+      if (state === "active") return activate();
+      if (state === "background" && hasBeenActive) sawBackground = true;
+      resume = undefined;
       stop();
     };
-  }, [enabled, onShake]);
+
+    const listener = AppState.addEventListener("change", update);
+    if (appState === "active") activate();
+    return () => {
+      listener.remove();
+      stop();
+    };
+  }, [enabled, native, onShake, onUnavailable, strength, listeningKey]);
+
+  return native ? sensorAvailable : false;
 }

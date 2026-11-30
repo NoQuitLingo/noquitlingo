@@ -23,6 +23,7 @@
     "shortcut": "Presiona Ctrl/⌘ dos veces para alternar WordWise. Usa Ctrl/⌘+clic para resaltar y mostrar una pista.",
     "unavailable": "No hay un significado breve para este contexto",
     "failed": "La pista no está disponible. Tus resaltados no cambiaron.",
+    "hintUnavailable": "Sugerencias no disponibles",
     "automaticPaused": "{{reason}} Las explicaciones automáticas están en pausa. Puedes seguir leyendo."
   },
   "title": "Lectura",
@@ -106,7 +107,7 @@
       "booksTitle": "Libros no disponibles",
       "booksMessage": "No pudimos cargar tus libros. Inténtalo de nuevo.",
       "bookTitle": "No se puede abrir este libro",
-      "chaptersMessage": "No pudimos cargar los capítulos. Inténtalo de nuevo.",
+      "chaptersMessage": "No pudimos cargar los capítulos.",
       "drmMessage": "Este libro parece estar protegido con DRM. Importa un EPUB sin DRM e inténtalo de nuevo.",
       "prepareMessage": "No se pudo preparar este libro para la lectura. Importa un EPUB sin DRM e inténtalo de nuevo.",
       "markReadTitle": "El capítulo no se marcó como leído",
@@ -184,7 +185,7 @@
     "previousSection": "Sección anterior",
     "scrollNext": "Desplázate a la siguiente sección",
     "keepScrolling": "Sigue desplazándote para continuar",
-    "continueHint": "Desplázate por esta zona de resistencia para abrir la siguiente sección."
+    "continueHint": "Sigue desplazándote hacia abajo para abrir la siguiente sección."
   },
   "continuation": {
     "openingA11y": "Abriendo la siguiente sección: {{title}}",

@@ -1,4 +1,56 @@
 {
+  "aiConsent": {
+    "demo": {
+      "phraseHint": "強調されたフレーズをタップして、文中での意味を確認しましょう。",
+      "libraryHint": "魔法の杖をタップして、サンプルの本を整理してみましょう。",
+      "libraryFilterHint": "コレクションをタップすると中の本が表示されます。",
+      "clipHint": "「クリップ」をタップして直前の 15 秒を読みましょう。",
+      "shakeHint": "振ってクリップを有効にすると、再生中に端末を振って使えます。",
+      "shakeDone": "端末を振っても同じ文字起こしを開けます。"
+    },
+    "title": "AI の利用許可",
+    "welcome": "使うAI機能を選ぶ",
+    "step": "ステップ {{current}} / {{total}}",
+    "intro": "機能名をタップすると例を確認できます。",
+    "footer": "これらの機能は設定からいつでもオン・オフできます。",
+    "skip": "今はスキップ",
+    "backToFeatures": "機能一覧に戻る",
+    "sharing": "共有される情報：",
+    "sharingFor": "{{title}}。共有される情報",
+    "open": "{{title}}。サンプルを開く",
+    "disclosureFirst": "オンにする前に、共有される内容を表示します",
+    "loadFailed": "AI の利用許可を読み込めませんでした。",
+    "unavailable": "このサーバーでは任意で有効にできる AI 機能はありません。",
+    "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
+    "disclosureChanged": "共有内容が変わりました。オンにする前にご確認ください。",
+    "permissionRequired": "この機能を使うには「設定 → AI の利用許可」でオンにしてください。",
+    "phrase": {
+      "title": "フレーズを解説",
+      "enableNotice": "設定で AI の解説をオンにしてください。",
+      "summary": "知らない表現の意味を確認できます。",
+      "disclosure": "フレーズの解説や質問への回答のため、選択したテキスト、前後の文脈、会話内容を {{recipients}} に送信します。クリップに関する質問では、文字起こし、時間範囲、エピソード名も送信します。文の簡略化やフレーズの自動検出にもテキストを送信します。"
+    },
+    "library": {
+      "title": "ライブラリを整理",
+      "summary": "本のまとめ方の提案が得られます。",
+      "disclosure": "本の分類を提案するため、あなたの指示、書籍情報（タイトル、著者、あらすじなど）、既存のコレクションを {{recipients}} に送信します。書籍ファイルは送信しません。"
+    },
+    "clip": {
+      "title": "ポッドキャストの Clip",
+      "summary": "直前の 15 秒を文字で読めます。",
+      "disclosure": "文字起こしのため、直前に再生したポッドキャストの短い音声を {{recipients}} に送信します。マイクは使いません。"
+    },
+    "dictation": {
+      "title": "音声入力",
+      "summary": "文字を入力せず、声で辞書に質問できます。",
+      "disclosure": "音声入力ではマイクを使います。お使いの端末に応じて、{{recipients}} が音声を処理して文字に起こすことがあります。"
+    },
+    "live_cc": {
+      "title": "ライブ字幕",
+      "summary": "ポッドキャストの再生中に字幕を表示します。",
+      "disclosure": "ライブ字幕をオンにすると、字幕を作るために再生中のポッドキャスト音声を {{recipients}} に送信します。マイクは使いません。"
+    }
+  },
   "about": {
     "copyVersion": "バージョンをコピー",
     "copied": "コピーしました",
@@ -15,6 +67,12 @@
     "privacyPolicy": "プライバシーポリシー"
   },
   "feedback": {
+    "mobile": {
+      "loadFailed": "フィードバックフォームを読み込めませんでした。",
+      "reload": "フィードバックフォームを再読み込み",
+      "sendFailed": "フィードバックを送信できません",
+      "limits": "上限：{{characters}}文字 · 画像{{screenshots}}枚 · 各{{megabytes}} MB"
+    },
     "title": "フィードバックを送信",
     "message": "フィードバック内容",
     "placeholder": "何が起きましたか？改善してほしい点はありますか？",
@@ -27,7 +85,8 @@
     "unavailable": "このサーバーでは現在フィードバックを受け付けていません。",
     "imageError": "PNG、JPEG、WebP、HEIC/HEIF の画像を最大 3 枚選択してください。1 枚あたり 5 MB 以下です。",
     "privacy": "アカウント識別子、アプリと OS の情報、メッセージ、選択した画像は LumoraLingo に送信され、非公開で 30 日間保存されます。送信前に画像内の機密情報を取り除いてください。",
-    "permission": "写真にアクセスできませんでした。システム設定で写真のアクセス権限を確認してください。",
+    "permission": "設定で写真へのアクセスを許可",
+    "attachFailedNotice": "スクリーンショットを追加できませんでした",
     "limits": "最大 5,000 文字。画像は任意で最大 3 枚、1 枚あたり 5 MB 以下。"
   },
   "usageAnalytics": {
@@ -139,7 +198,7 @@
     "title": "音声入力の言語",
     "unavailable": "{{language}}（利用不可）",
     "followExplanation": "解説の言語に合わせる",
-    "loadFailed": "音声入力の言語を読み込めませんでした。この設定画面を開き直して再試行してください。"
+    "loadFailed": "音声入力の言語設定を開き直す"
   },
   "lookupPronunciation": {
     "sourceTitle": "単語検索の発音",
@@ -212,6 +271,10 @@
     }
   },
   "wordbooks": {
+    "mobile": {
+      "loadFailed": "単語帳を読み込めませんでした。",
+      "refreshFailed": "単語帳を更新できませんでした。"
+    },
     "title": "共有単語帳",
     "count_one": "単語帳{{formattedCount}}冊",
     "count_other": "単語帳{{formattedCount}}冊",
@@ -222,6 +285,8 @@
     "empty": "単語帳はまだありません。ファイルをインポートして作成してください。",
     "importedFileName": "インポートした単語帳.txt",
     "importSummary": "「{{name}}」のインポートが完了しました：{{importedCount}}件追加、重複{{duplicateCount}}件と無効な行{{skippedCount}}件をスキップしました。",
+    "importedNotice_other": "{{formattedCount}} 件をインポートしました",
+    "importWithSkippedNotice": "追加 {{importedCount}} 件、スキップ {{skippedCount}} 件",
     "deleteTitle": "「{{name}}」を削除しますか？",
     "deleteNamed": "{{name}}を削除",
     "label": "単語帳「{{name}}」",
@@ -235,7 +300,8 @@
     "updateErrorTitle": "単語帳を更新できませんでした",
     "updateErrorMessage": "変更を保存できませんでした。以前の設定に戻しました。",
     "deleteErrorTitle": "単語帳を削除できませんでした",
-    "deleteErrorMessage": "この単語帳を削除できませんでした。引き続き利用できます。"
+    "deleteErrorMessage": "この単語帳を削除できませんでした。引き続き利用できます。",
+    "deleteErrorNotice": "削除できませんでした。後でもう一度お試しください。"
   },
   "dictionaries": {
     "title": "辞書",
@@ -260,6 +326,7 @@
     "customToggle": "カスタムサーバーを使用",
     "address": "サーバーアドレス",
     "addressPlaceholder": "https://your-domain.com",
+    "addressExample": "例: https://your-domain.com。末尾に /api を追加しないでください。",
     "addressHelp": "https://your-domain.com のようにサーバーのオリジンを入力してください。末尾に /api を追加しないでください。",
     "customEnabled": "カスタムサーバーが有効です",
     "default": "既定のサーバー"
@@ -269,6 +336,15 @@
     "speed": "既定のポッドキャスト速度",
     "speedSummary": "{{speed}}倍速で再生",
     "shakeToClip": "振って Clip を開く",
+    "shakeCalibration": {
+      "title": "振る強さ",
+      "hint": "端末を振って、ポッドキャストの Clip を開く動作を試してください。",
+      "unavailable": "今は端末を振っても Clip を開けません。代わりに「Clip」ボタンを使ってください。",
+      "detected": "振る動作を検出しました。",
+      "gentle": "弱め",
+      "default": "標準",
+      "firm": "強め"
+    },
     "proxyAudio": "ポッドキャスト音声にサーバーを使用",
     "cache": {
       "title": "再生キャッシュ",
@@ -566,7 +642,7 @@
     "uiTitle": "アプリの言語",
     "uiDescription": "メニュー、操作、メッセージに使用する言語を選択します。",
     "explanationTitle": "解説の言語",
-    "explanationDescription": "詳しい解説に使用する言語。",
+    "explanationDescription": "AIの詳しい解説に使う言語です。アプリの表示言語は変わりません。",
     "options": {
       "system": "システム設定に従う",
       "enUS": "English (United States)",

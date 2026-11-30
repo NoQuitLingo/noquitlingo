@@ -430,6 +430,8 @@ async def test_rss_metadata_projects_only_finite_fields_and_never_fetches_conten
         preview_revision=preview.preview_revision,
         preview_token=preview.preview_token,
     )
+    assert subscribed.book.cover_image_url is None
+    cover_path = f"/api/content/audiobook/books/{subscribed.book.id}/cover"
     async with feed_runtime() as db:
         item_id = await db.scalar(select(SourceItem.id))
         item = await get_source_item_content(db, item_id)
@@ -471,6 +473,7 @@ async def test_rss_metadata_projects_only_finite_fields_and_never_fetches_conten
         )
         assert total == 1
         assert books[0].model_dump() == book.model_dump(exclude={"chapters"})
+        assert book.cover_image_url == cover_path
         assert (
             book.author,
             book.publisher,
@@ -553,12 +556,15 @@ async def test_rss_metadata_projects_only_finite_fields_and_never_fetches_conten
             is None
         ), projection
 
-    # A row with no usable cover is different from a missing/denied row.
+    # Older items may still have a synthesized cover path without publisher art.
     for detail in ({}, {"cover_url": None}):
         async with feed_runtime() as db:
             item = await get_source_item_content(db, item_id)
             item.detail_json = detail
+            item.cover_url = cover_path
             await db.commit()
+        books, _ = await module.list_subscribed(user_id="owner")
+        assert books[0].cover_image_url is None
         assert (
             await module.get_cover_source_for_user(user_id="owner", book_id=book.id)
             is None

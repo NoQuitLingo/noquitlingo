@@ -49,7 +49,6 @@ export function MiniPlayerBloomBackdrop({
           rect={rect}
           cover={cover}
           playing={playing}
-          surfaceColor={colors.surface.canvas}
           surfaceRgb={colors.surface.canvasRgb}
         />
       ) : null}

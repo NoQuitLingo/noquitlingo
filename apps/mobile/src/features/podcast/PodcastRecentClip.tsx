@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Keyboard,
   Pressable,
   ScrollView,
@@ -44,6 +45,7 @@ import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { createMobileFollowUpStreamClient } from "../../contextualLookup/mobileContextualLookupStreamClient";
 import { audioService } from "../../services/AudioService";
 import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
+import { mobileStorage } from "../../lib/mmkvStorage";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
@@ -56,12 +58,25 @@ import {
   getActiveNativeDialog,
   showNativeAlert,
 } from "../../components/ui/nativeDialog";
-import { showNativeNotice } from "../../components/ui/nativeNotice";
+import {
+  getActiveNativeNotice,
+  showNativeNotice,
+  subscribeToNativeNotices,
+  type NativeNoticeRequest,
+} from "../../components/ui/nativeNotice";
+import { NativeNoticeHost } from "../../components/ui/NativeNoticeHost";
 import { saveRecentPodcastClip } from "./podcastClipUploadQueue";
 import { formatClockTime } from "./podcastHomeHelpers";
 import { useRecentClipReplay } from "./useRecentClipReplay";
 import { PodcastSheetFrame } from "./PodcastSheetFrame";
-import { usePodcastClipShake } from "./usePodcastClipShake";
+import {
+  usePodcastClipShake,
+  type ShakeResumeDelay,
+} from "./usePodcastClipShake";
+import { useAiFeaturePermission } from "../ai-consent/useAiPermissions";
+
+const SAVE_CLIP_USED_KEY = "podcast-recent-clip-save-used";
+const SHAKE_DELAY_SHOWN_KEY = "podcast-clip-shake-delay-notice-shown";
 
 function showPlaybackHint(signal?: AbortSignal) {
   void showNativeAlert({
@@ -72,17 +87,29 @@ function showPlaybackHint(signal?: AbortSignal) {
   });
 }
 
-export function PodcastRecentClip({
-  episodeId,
-  sourceIdentity,
-  title,
-  shakeEnabled,
-}: {
+type ClipProps = {
   episodeId: number;
   sourceIdentity: string | null;
   title: string;
   shakeEnabled: boolean;
-}) {
+};
+
+export function PodcastRecentClip(props: ClipProps) {
+  const { allowed, canUse, confirm } = useAiFeaturePermission("clip");
+  if (!allowed) return null;
+  return (
+    <PermittedPodcastRecentClip {...props} canUse={canUse} confirm={confirm} />
+  );
+}
+
+function PermittedPodcastRecentClip({
+  episodeId,
+  sourceIdentity,
+  title,
+  shakeEnabled,
+  canUse,
+  confirm,
+}: ClipProps & { canUse: () => boolean; confirm: () => Promise<boolean> }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(panelStyles);
@@ -104,10 +131,16 @@ export function PodcastRecentClip({
   const controller = usePodcastRecentTranscription({
     episodeId,
     identity,
-    snapshot: (seconds) =>
-      usePodcastStore.getState().currentEpisode?.id === episodeId
-        ? audioService.snapshotRecentAudio(seconds)
-        : Promise.resolve(null),
+    canUpload: canUse,
+    confirmUpload: confirm,
+    snapshot: async (seconds) => {
+      if (
+        !canUse() ||
+        usePodcastStore.getState().currentEpisode?.id !== episodeId
+      )
+        return null;
+      return audioService.snapshotRecentAudio(seconds);
+    },
     pause: () => {
       const playback = usePodcastStore.getState();
       if (playback.currentEpisode?.id !== episodeId) return;
@@ -131,6 +164,9 @@ export function PodcastRecentClip({
   const clipShakeEnabled = useSettingsStore(
     (settings) => settings.podcastClipShakeEnabled,
   );
+  const clipShakeStrength = useSettingsStore(
+    (settings) => settings.podcastClipShakeStrength,
+  );
   const canListen =
     shakeEnabled &&
     clipShakeEnabled &&
@@ -141,26 +177,73 @@ export function PodcastRecentClip({
     const playback = usePodcastStore.getState();
     return (
       canListen &&
+      canUse() &&
       useSettingsStore.getState().podcastClipShakeEnabled &&
       playback.currentEpisode?.id === episodeId &&
       playback.isPlaying &&
       !getActiveNativeDialog()
     );
   });
-  const onShake = useEventCallback((isListening: () => boolean) => {
-    const canStart = () => isListening() && canShake();
-    void controller.transcribe({
-      canStart,
-      onAccepted: () => playMobileHaptic("gesture"),
-      onNotReady: () =>
-        showNativeNotice({
-          message: describeMessage("player:recentTranscription.shakeNotReady"),
-          dedupeKey: "podcast-recent-clip-shake-not-ready",
-          durationMs: 3000,
-        }),
+  const pendingDelay = useRef<
+    (ShakeResumeDelay & { identity: string | null }) | null
+  >(null);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") pendingDelay.current = null;
+    });
+    return () => sub.remove();
+  }, []);
+  const takeResumeDelay = useEventCallback(() => {
+    const pending = pendingDelay.current;
+    pendingDelay.current = null;
+    return pending &&
+      pending.identity === identity &&
+      shakeEnabled &&
+      clipShakeEnabled &&
+      AppState.currentState === "active" &&
+      performance.now() <= pending.expiresAt &&
+      !getActiveNativeNotice() &&
+      mobileStorage.getItem(SHAKE_DELAY_SHOWN_KEY) !== "true"
+      ? pending.seconds
+      : null;
+  });
+  const onShake = useEventCallback(
+    (isListening: () => boolean, delay?: ShakeResumeDelay) => {
+      const canStart = () => isListening() && canShake();
+      void controller.transcribe({
+        canStart,
+        onAccepted: () => playMobileHaptic("gesture"),
+        onCaptured: () => {
+          pendingDelay.current = delay ? { ...delay, identity } : null;
+        },
+        onNotReady: () =>
+          showNativeNotice({
+            message: describeMessage(
+              "player:recentTranscription.shakeNotReady",
+            ),
+            dedupeKey: "podcast-recent-clip-shake-not-ready",
+            durationMs: 3000,
+          }),
+      });
+    },
+  );
+  const reportedMissingSensor = useRef(false);
+  const onShakeUnavailable = useEventCallback(() => {
+    if (reportedMissingSensor.current || !canShake()) return;
+    reportedMissingSensor.current = true;
+    showNativeNotice({
+      message: describeMessage("player:recentTranscription.shakeUnavailable"),
+      singleLine: true,
+      dedupeKey: "podcast-clip-shake-unavailable",
     });
   });
-  usePodcastClipShake(canListen, onShake);
+  usePodcastClipShake(
+    canListen,
+    clipShakeStrength,
+    onShake,
+    onShakeUnavailable,
+    identity,
+  );
   useEffect(() => {
     if (state.status === "idle" || state.status === "notReady") {
       pausedPlayback.current = null;
@@ -171,10 +254,9 @@ export function PodcastRecentClip({
     return () => alert.abort();
   }, [state]);
 
-  const dismiss = () => {
+  const resumePlayback = useCallback(() => {
     const paused = pausedPlayback.current;
     pausedPlayback.current = null;
-    clear();
     const playback = usePodcastStore.getState();
     if (
       paused?.identity === identity &&
@@ -187,6 +269,16 @@ export function PodcastRecentClip({
     ) {
       void audioService.resume({ restartFinishedEpisode: false });
     }
+  }, [episodeId, identity]);
+  useEffect(
+    () => () => {
+      if (!canUse()) resumePlayback();
+    },
+    [canUse, resumePlayback],
+  );
+  const dismiss = () => {
+    clear();
+    resumePlayback();
   };
   return (
     <>
@@ -195,9 +287,15 @@ export function PodcastRecentClip({
         accessibilityRole="button"
         accessibilityLabel={t("player:recentTranscription.action")}
         onPress={() => {
+          if (!canUse()) return;
           if (sourceIdentity && currentEpisodeId !== episodeId)
             showPlaybackHint();
-          else void controller.transcribe();
+          else
+            void controller.transcribe({
+              onAccepted: () => {
+                pendingDelay.current = null;
+              },
+            });
         }}
         style={[STYLE_PLAYER_SPEED_OPTION, styles.trigger]}
       >
@@ -214,6 +312,7 @@ export function PodcastRecentClip({
         <RecentClipSheet
           controller={controller}
           onDismiss={dismiss}
+          takeResumeDelay={takeResumeDelay}
           title={title}
         />
       ) : null}
@@ -224,10 +323,12 @@ export function PodcastRecentClip({
 function RecentClipSheet({
   controller,
   onDismiss,
+  takeResumeDelay,
   title,
 }: {
   controller: PodcastRecentTranscription;
   onDismiss: () => void;
+  takeResumeDelay: () => number | null;
   title: string;
 }) {
   const { t, formatMessage } = useI18n();
@@ -237,13 +338,37 @@ function RecentClipSheet({
   const { state } = controller;
   const segment = state.segment ?? null;
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
+  // Keep the label stable until the next sheet opens.
+  const [showSaveLabel] = useState(
+    () => mobileStorage.getItem(SAVE_CLIP_USED_KEY) !== "true",
+  );
   const saveLabel = t(
     save.status === "saved"
       ? "player:recentTranscription.saved"
       : "player:recentTranscription.saveClip",
   );
-  const replay = useRecentClipReplay(save.prepared);
+  const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
   const [closing, setClosing] = useState(false);
+  const [resumeNotice, setResumeNotice] = useState<NativeNoticeRequest | null>(
+    null,
+  );
+  const clearResumeNotice = useCallback(() => setResumeNotice(null), []);
+  useEffect(() => {
+    if (!resumeNotice) return;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next !== "active") clearResumeNotice();
+    });
+    // Don't replay this opening hint after a higher-priority notice or a return.
+    const onQueueChange = () => {
+      if (getActiveNativeNotice()) clearResumeNotice();
+    };
+    const unsubscribe = subscribeToNativeNotices(onQueueChange);
+    onQueueChange();
+    return () => {
+      sub.remove();
+      unsubscribe();
+    };
+  }, [clearResumeNotice, resumeNotice]);
   const motion = useModalSheetMotion(
     !closing,
     () => {
@@ -258,15 +383,20 @@ function RecentClipSheet({
   }, [closing, motion.presented, onDismiss]);
   const learningLanguage = useSettingsStore((s) => s.learningLanguage);
   const explanationLocale = useSettingsStore((s) => s.explanationLocale);
+  const { allowed: phraseAllowed, canUse: canExplain } = useAiFeaturePermission(
+    "phrase",
+    Boolean(segment),
+  );
   const client = useMemo(
     () =>
       createMobileFollowUpStreamClient<PodcastRecentQuestionRequest>(
         `/api/podcast/episode/${segment?.episodeId ?? 0}/recent-follow-up`,
+        { canUse: canExplain },
       ),
-    [segment?.episodeId],
+    [canExplain, segment?.episodeId],
   );
   const conversation = useRecentPodcastQuestions({
-    segment,
+    segment: phraseAllowed ? segment : null,
     client,
     learningLanguage,
     explanationLocale,
@@ -284,24 +414,27 @@ function RecentClipSheet({
     );
   };
   const markKnown = async (word: string) => {
-    const current = authService.captureRuntimeGuard();
+    const current = authService.captureLocalAdmissionGuard();
     try {
       await lexicalMasteryApi.set({ text: word, mastered: true });
-      if (!current()) return;
+      if (!current()) return false;
       dictionary.recordLookupInteraction({
         type: "vocabulary_mastery_changed",
         mastered: true,
       });
-      dictionary.closeInspector();
+      return true;
     } catch (error) {
       if (current())
         showNativeNotice({
           message: getActionFailureFeedback(error).messageDescriptor,
           tone: "warning",
         });
+      return false;
     }
   };
   const { status } = state;
+  const canShowResumeNotice =
+    !closing && status !== "unavailable" && status !== "error";
   const message = state.message
     ? formatMessage(state.message)
     : status === "loading"
@@ -314,6 +447,28 @@ function RecentClipSheet({
       motion={motion}
       maxHeight="85%"
       testIDPrefix="podcast-recent-clip"
+      onShow={() => {
+        const seconds = takeResumeDelay();
+        if (seconds === null || !canShowResumeNotice) return;
+        setResumeNotice({
+          id: -1,
+          tone: "info",
+          layout: "wide",
+          durationMs: 4500,
+          message: describeMessage(
+            "player:recentTranscription.shakeResumeDelay",
+            { seconds },
+          ),
+          onPresented: () =>
+            mobileStorage.setItem(SHAKE_DELAY_SHOWN_KEY, "true"),
+        });
+      }}
+      noticeHost={
+        <NativeNoticeHost
+          fallbackNotice={canShowResumeNotice ? resumeNotice : null}
+          onDismissFallback={clearResumeNotice}
+        />
+      }
     >
       <View style={styles.sheetContent}>
         <View style={styles.header}>
@@ -366,7 +521,11 @@ function RecentClipSheet({
               save.status === "saving" ||
               save.status === "saved"
             }
-            onPress={() => void save.save()}
+            onPress={() => {
+              void save.save();
+              if (showSaveLabel)
+                mobileStorage.setItem(SAVE_CLIP_USED_KEY, "true");
+            }}
             style={[
               styles.save,
               (!save.prepared || !replay.ready) && styles.disabled,
@@ -379,7 +538,9 @@ function RecentClipSheet({
             ) : (
               <Scissors size={18} color={colors.text.primary} />
             )}
-            <Text style={styles.label}>{saveLabel}</Text>
+            {showSaveLabel ? (
+              <Text style={styles.label}>{saveLabel}</Text>
+            ) : null}
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -454,16 +615,17 @@ function RecentClipSheet({
                   )}
                 </Text>
               ) : null}
-              <DictionaryConversationSection conversation={conversation} />
+              {phraseAllowed ? (
+                <DictionaryConversationSection conversation={conversation} />
+              ) : null}
             </>
           )}
         </ScrollView>
-        {segment ? (
+        {phraseAllowed && segment ? (
           <DictionaryConversationComposer
             conversation={conversation}
             sessionKey={segment.captureId}
             placeholder={t("player:recentTranscription.askPlaceholder")}
-            enableDictation={false}
           />
         ) : null}
         <DictionaryModal
@@ -488,11 +650,7 @@ function RecentClipSheet({
           onLookupTerm={(term) => lookup(term)}
           currentSentenceContext={dictionary.currentSentenceContext ?? ""}
           contextualLookupSessionKey={dictionary.contextualLookupSession?.key}
-          conversation={
-            dictionary.contextualLookupSession
-              ? dictionary.conversation
-              : undefined
-          }
+          conversation={dictionary.aiConversation}
         />
       </View>
     </PodcastSheetFrame>
@@ -543,6 +701,7 @@ const panelStyles = createThemedStyles(({ colors }) => ({
   },
   save: {
     minHeight: 44,
+    minWidth: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

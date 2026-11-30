@@ -19,6 +19,20 @@
     "learnerFallback": "Lernende Person"
   },
   "dashboard": {
+    "tour": {
+      "library": "Mit Büchern und Podcasts Englisch lernen",
+      "reading": "Mit Kontext mehr verstehen",
+      "listening": "Satz für Satz mit Transkript hören",
+      "progress": "Lesezeit und Hörzeit erfassen",
+      "books": "Bücher",
+      "podcasts": "Podcast-Bibliothek",
+      "reader": "Leseansicht",
+      "lookup": "Ausdrücke nachschlagen",
+      "listen": "Hören",
+      "intensive": "Intensives Hören",
+      "studyTime": "Lernzeit",
+      "ranking": "Podcast-Rangliste"
+    },
     "setup": {
       "title": "Einrichtungsanleitung",
       "progress": "{{completed}} von 2 Schritten abgeschlossen",
@@ -92,9 +106,9 @@
       }
     },
     "home": {
-      "continueTitle": "Machen Sie dort weiter, wo Sie aufgehört haben.",
-      "allEmptyTitle": "Fügen Sie Inhalte hinzu, um mit dem Lernen zu beginnen",
-      "allEmptyDescription": "Wählen Sie ein Buch, einen Podcast, ein Hörbuch oder einen Comic aus. Ihre Sitzungen werden hier angezeigt, sobald Sie beginnen.",
+      "continueTitle": "Weiterlernen",
+      "allEmptyTitle": "Mit dem Lernen beginnen",
+      "allEmptyDescription": "Hier kannst du beim nächsten Mal weiterlesen oder weiterhören.",
       "firstSessionTitle": "Starten Sie Ihre erste 5-Minuten-Sitzung",
       "firstSessionDescription": "Wählen Sie einen Eintrag aus und LumoraLingo merkt sich hier Ihren Fortschritt.",
       "oneTapDescription": "Ein Tippen öffnet den Lernarbeitsbereich.",
@@ -139,6 +153,7 @@
       "homeReadFailed": "Startseite konnte nicht geladen werden.",
       "recentActivityReadFailed": "Letzte Aktivitäten konnten nicht geladen werden.",
       "homeMessage": "Ihre Startseite konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "homeNotice": "Startseite nicht geladen",
       "dashboardTitle": "Dashboard nicht verfügbar",
       "dashboardMessage": "Das Dashboard konnte nicht geladen werden. Versuchen Sie es erneut.",
       "sourcesTitle": "Bibliothek nicht verfügbar",

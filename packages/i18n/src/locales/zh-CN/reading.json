@@ -23,6 +23,7 @@
     "shortcut": "连按两次 Ctrl/⌘ 切换 WordWise。按住 Ctrl/⌘ 点击可高亮并显示提示。",
     "unavailable": "此语境暂无简短释义",
     "failed": "提示暂不可用。你的高亮未受影响。",
+    "hintUnavailable": "提示暂不可用",
     "automaticPaused": "{{reason}}已暂停自动解释，你可以继续阅读。"
   },
   "title": "阅读",
@@ -98,7 +99,7 @@
       "booksTitle": "图书暂不可用",
       "booksMessage": "无法加载你的图书，请重试。",
       "bookTitle": "无法打开这本书",
-      "chaptersMessage": "无法加载章节，请重试。",
+      "chaptersMessage": "无法加载章节。",
       "drmMessage": "这本书似乎受 DRM 保护。请导入不含 DRM 的 EPUB 后重试。",
       "prepareMessage": "无法准备这本书用于阅读。请导入不含 DRM 的 EPUB 后重试。",
       "markReadTitle": "章节尚未标记为已读",
@@ -174,13 +175,13 @@
     "previousSection": "上一节",
     "scrollNext": "滚动前往下一节",
     "keepScrolling": "继续滚动以进入下一节",
-    "continueHint": "继续滚过这段阻尼区域即可打开下一节。"
+    "continueHint": "继续向下滚动，打开下一节。"
   },
   "continuation": {
     "openingA11y": "正在打开下一节：{{title}}",
     "errorA11y": "无法打开下一节：{{title}}。请上滑或双击重试。",
     "continueA11y": "继续到下一节：{{title}}。请在末尾上滑或双击。",
-    "hint": "请在页面末尾再次上滑，或双击以打开下一节。",
+    "hint": "在页尾再上滑一次，或双击打开下一节。",
     "opening": "正在打开下一节…",
     "failed": "无法打开下一节",
     "pull": "上拉继续",

@@ -16,10 +16,19 @@ import Sortable, {
   type SortableGridDragEndCallback,
   type SortableGridRenderItem,
 } from "react-native-sortables";
-import { Check, GripVertical, Pencil, Play, X } from "lucide-react-native";
+import {
+  Check,
+  GripVertical,
+  ListMusic,
+  ListX,
+  Pencil,
+  Play,
+  X,
+} from "lucide-react-native";
 import { authService, type PodcastEpisode } from "@lumoralingo/api";
 import { useCacheAdmission } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { resolvePodcastReadAction } from "../resolvePodcastReadAction";
 import { readMobilePodcastLibraryEpisodes } from "../libraryQueries";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -39,6 +48,10 @@ import {
 import { audioService } from "../../../services/AudioService";
 import { usePodcastStyles } from "../../../components/podcast/podcastStyles";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
+import {
+  PodcastContentState,
+  PodcastLoadFailure,
+} from "../PodcastContentState";
 import {
   resolvePodcastEpisodeArtworkImageUrls,
   type PodcastArtworkCandidate,
@@ -86,18 +99,20 @@ const getEpisodeKey = (item: EpisodeBatchItem) => item.episode.id.toString();
 
 export default function PodcastPlaylistDetailScreen() {
   const admission = useCacheAdmission(getMobileClientCache());
-  return <PodcastPlaylistDetailContent key={admission.epoch} />;
+  const { playlistId = "" } = useLocalSearchParams<{ playlistId: string }>();
+  return (
+    <PodcastPlaylistDetailContent
+      key={`${admission.epoch}:${playlistId}`}
+      playlistId={playlistId}
+    />
+  );
 }
 
-function PodcastPlaylistDetailContent() {
-  const { STYLE_BORDER_DEFAULT, STYLE_BORDER_BOTTOM_DEFAULT } =
-    usePodcastStyles();
+function PodcastPlaylistDetailContent({ playlistId }: { playlistId: string }) {
+  const { STYLE_BORDER_BOTTOM_DEFAULT } = usePodcastStyles();
   const { surfaces, colors } = useMobileTheme();
   const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
-  const { playlistId = "" } = useLocalSearchParams<{
-    playlistId: string;
-  }>();
   const router = useRouter();
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
@@ -105,9 +120,10 @@ function PodcastPlaylistDetailContent() {
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [playlistLoadFailed, setPlaylistLoadFailed] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
-  const [itemsLoading, setItemsLoading] = useState(false);
+  const [itemsLoading, setItemsLoading] = useState(true);
   const [itemsLoadFailed, setItemsLoadFailed] = useState(false);
   const [itemsLoadAttempt, setItemsLoadAttempt] = useState(0);
+  const retryingEpisodesRef = useRef(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
@@ -125,14 +141,15 @@ function PodcastPlaylistDetailContent() {
   const episodeIdsKey = useMemo(() => episodeIds.join(","), [episodeIds]);
   const episodeDataKey = getEpisodeMembershipKey(episodeIds);
   const loadPlaylist = useCallback(async () => {
-    setPlaylistLoaded(false);
-    setPlaylistLoadFailed(false);
     loadedEpisodeDataKeyRef.current = null;
+    setItemsLoading(true);
+    setItemsLoadFailed(false);
     const version = ++loadVersion.current;
     const runtimeCurrent = authService.captureRuntimeGuard();
     const publish = (current: PodcastPlaylist | null) => {
       if (version !== loadVersion.current || !runtimeCurrent()) return;
       setPlaylist(current);
+      setPlaylistLoadFailed(false);
       setRenameValue(current?.name ?? "");
       setIsEditingName(false);
       setPlaylistLoaded(true);
@@ -153,6 +170,8 @@ function PodcastPlaylistDetailContent() {
         setPlaylistLoaded(true);
     }
   }, [playlistId]);
+  const { refreshing: playlistRetrying, refresh: retryPlaylist } =
+    useManualRefresh(loadPlaylist, playlistId);
 
   useEffect(() => {
     void loadPlaylist();
@@ -197,8 +216,10 @@ function PodcastPlaylistDetailContent() {
       isCurrentRuntime() &&
       version === loadVersion.current;
     const loadItems = async () => {
-      if (!playlist || episodeIds.length === 0) {
+      if (!playlist) return;
+      if (episodeIds.length === 0) {
         loadedEpisodeDataKeyRef.current = episodeDataKey;
+        retryingEpisodesRef.current = false;
         setItems([]);
         setItemsLoading(false);
         setItemsLoadFailed(false);
@@ -206,6 +227,9 @@ function PodcastPlaylistDetailContent() {
       }
 
       if (loadedEpisodeDataKeyRef.current === episodeDataKey) {
+        retryingEpisodesRef.current = false;
+        setItemsLoading(false);
+        setItemsLoadFailed(false);
         setItems((current) => {
           const sorted = sortEpisodeBatchItems(current, episodeIds);
           return sorted.every((item, index) => item === current[index])
@@ -215,15 +239,21 @@ function PodcastPlaylistDetailContent() {
         return;
       }
 
+      const retrying = retryingEpisodesRef.current;
       setItemsLoading(true);
-      setItemsLoadFailed(false);
+      if (!retrying) {
+        setItemsLoadFailed(false);
+        setItems((current) =>
+          current.filter((item) => episodeIds.includes(item.episode.id)),
+        );
+      }
       try {
         const result = await readMobilePodcastLibraryEpisodes(episodeIds, {
           signal: controller.signal,
+          force: retrying,
           onCached: (cached) => {
             if (!isCurrent()) return;
             setItems(sortEpisodeBatchItems(cached.data, episodeIds));
-            setItemsLoading(false);
           },
         });
         if (!isCurrent()) return;
@@ -233,6 +263,7 @@ function PodcastPlaylistDetailContent() {
         loadedEpisodeDataKeyRef.current =
           getEpisodeMembershipKey(orderedEpisodeIds);
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
+        setItemsLoadFailed(false);
       } catch (error) {
         if (!isCurrent()) return;
         reportMobileActionFailure(error, {
@@ -240,13 +271,23 @@ function PodcastPlaylistDetailContent() {
         });
         setItemsLoadFailed(true);
       } finally {
-        if (isCurrent()) setItemsLoading(false);
+        if (isCurrent()) {
+          retryingEpisodesRef.current = false;
+          setItemsLoading(false);
+        }
       }
     };
 
     void loadItems();
     return () => controller.abort();
   }, [episodeDataKey, episodeIdsKey, itemsLoadAttempt, playlist?.id]);
+
+  const retryEpisodes = () => {
+    if (itemsLoading || retryingEpisodesRef.current) return;
+    retryingEpisodesRef.current = true;
+    setItemsLoading(true);
+    setItemsLoadAttempt((attempt) => attempt + 1);
+  };
 
   const handleRemove = useCallback(
     async (episodeId: number) => {
@@ -519,77 +560,6 @@ function PodcastPlaylistDetailContent() {
     ],
   );
 
-  if (!playlistLoaded) {
-    return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas items-center justify-center px-6"
-        style={surfaces.page}
-      >
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={t("podcast:playlists.detail.loading")}
-          className="items-center"
-        >
-          <ActivityIndicator size="large" color={colors.text.primary} />
-          <Text className="text-text-secondary mt-4">
-            {t("podcast:playlists.detail.loading")}
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (!playlist) {
-    return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas items-center justify-center px-6"
-        style={surfaces.page}
-      >
-        <Text
-          accessibilityRole="header"
-          className="text-text-primary text-lg font-semibold"
-        >
-          {t(
-            playlistLoadFailed
-              ? "podcast:playlists.detail.unavailableTitle"
-              : "podcast:playlists.detail.notFoundTitle",
-          )}
-        </Text>
-        <Text className="text-text-secondary mt-2 mb-4 text-center">
-          {t(
-            playlistLoadFailed
-              ? "podcast:playlists.detail.loadFailedMessage"
-              : "podcast:playlists.detail.deletedMessage",
-          )}
-        </Text>
-        <View className="flex-row gap-3">
-          {playlistLoadFailed ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => void loadPlaylist()}
-              className="px-4 py-2 rounded-lg bg-action-primary-bg"
-            >
-              <Text className="text-action-primary-fg font-semibold">
-                {t("podcast:actions.tryAgain")}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => router.replace("/podcast/playlists")}
-            className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
-            style={STYLE_BORDER_DEFAULT}
-          >
-            <Text className="text-text-primary">
-              {t("podcast:playlists.detail.back")}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
@@ -599,12 +569,15 @@ function PodcastPlaylistDetailContent() {
         <TouchableOpacity
           accessibilityLabel={t("podcast:playlists.detail.back")}
           accessibilityRole="button"
-          onPress={() => router.back()}
+          onPress={() => {
+            if (playlist) router.back();
+            else router.replace("/podcast/playlists");
+          }}
           className="p-2 -ms-2 me-2"
         >
           <BackChevronIcon size={24} color={colors.text.primary} />
         </TouchableOpacity>
-        {isEditingName ? (
+        {isEditingName && playlist ? (
           <View style={themedStyles.titleEditor}>
             <TextInput
               accessibilityLabel={t("podcast:playlists.detail.nameFor", {
@@ -667,102 +640,109 @@ function PodcastPlaylistDetailContent() {
               className="text-text-primary font-bold flex-1"
               numberOfLines={1}
             >
-              {playlist.name}
+              {playlist?.name ?? t("podcast:player.playlist")}
             </Text>
-            <Pressable
-              accessibilityLabel={t("podcast:playlists.detail.rename", {
-                name: playlist.name,
-              })}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isReordering }}
-              disabled={isReordering}
-              hitSlop={4}
-              onPress={() => {
-                setRenameValue(playlist.name);
-                setIsEditingName(true);
-              }}
-              style={themedStyles.headerAction}
-            >
-              <Pencil size={17} color={colors.text.muted} />
-            </Pressable>
+            {playlist ? (
+              <Pressable
+                accessibilityLabel={t("podcast:playlists.detail.rename", {
+                  name: playlist.name,
+                })}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isReordering }}
+                disabled={isReordering}
+                hitSlop={4}
+                onPress={() => {
+                  setRenameValue(playlist.name);
+                  setIsEditingName(true);
+                }}
+                style={themedStyles.headerAction}
+              >
+                <Pencil size={17} color={colors.text.muted} />
+              </Pressable>
+            ) : null}
           </>
         )}
       </View>
 
-      {itemsLoading ? (
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={t("podcast:playlists.detail.loadingEpisodes")}
-          className="flex-1 items-center justify-center"
-        >
-          <ActivityIndicator size="large" color={colors.text.primary} />
-        </View>
-      ) : itemsLoadFailed ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <Text
-            accessibilityRole="header"
-            className="text-text-primary font-semibold"
-          >
-            {t("podcast:playlists.detail.episodesUnavailableTitle")}
-          </Text>
-          <Text className="text-text-secondary mt-2 mb-4 text-center">
-            {t("podcast:playlists.detail.episodesUnavailableMessage")}
-          </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => setItemsLoadAttempt((attempt) => attempt + 1)}
-            className="px-4 py-2 rounded-lg bg-action-primary-bg"
-          >
-            <Text className="text-action-primary-fg font-semibold">
-              {t("podcast:actions.tryAgain")}
+      <ScrollView
+        ref={scrollViewRef}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={themedStyles.listContent}
+        keyboardShouldPersistTaps="handled"
+        style={themedStyles.scroll}
+      >
+        {!playlistLoaded ? (
+          <PodcastContentState
+            kind="loading"
+            message={t("podcast:playlists.detail.loading")}
+          />
+        ) : playlistLoadFailed ? (
+          <PodcastLoadFailure
+            Icon={ListMusic}
+            message={t("podcast:playlists.detail.mobile.loadFailed")}
+            onRetry={retryPlaylist}
+            retryAccessibilityLabel={t(
+              "podcast:playlists.detail.mobile.reload",
+            )}
+            retrying={playlistRetrying}
+          />
+        ) : !playlist ? (
+          <PodcastContentState
+            kind="missing"
+            Icon={ListX}
+            message={t("podcast:playlists.detail.notFoundTitle")}
+            detail={t("podcast:playlists.detail.deletedMessage")}
+          />
+        ) : items.length > 0 ? (
+          <>
+            <View style={themedStyles.boundary} />
+            <Sortable.Grid
+              activeItemOpacity={1}
+              activeItemScale={1}
+              activeItemShadowOpacity={0}
+              autoScrollEnabled={false}
+              columns={1}
+              customHandle
+              data={items}
+              dimensionsAnimationType="none"
+              dragActivationDelay={120}
+              inactiveItemOpacity={1}
+              inactiveItemScale={1}
+              keyExtractor={getEpisodeKey}
+              onActiveItemDropped={finishEpisodeDrag}
+              onDragEnd={handleEpisodeDragEnd}
+              onDragStart={handleEpisodeDragStart}
+              overDrag="vertical"
+              renderItem={renderItem}
+              rowGap={0}
+              sortEnabled={!isEditingName && !isReordering}
+              strategy="insert"
+            />
+            <View style={themedStyles.boundary} />
+          </>
+        ) : itemsLoadFailed ? (
+          <PodcastLoadFailure
+            Icon={ListMusic}
+            message={t("podcast:playlists.detail.mobile.episodesFailed")}
+            onRetry={retryEpisodes}
+            retryAccessibilityLabel={t(
+              "podcast:playlists.detail.mobile.reloadEpisodes",
+            )}
+            retrying={itemsLoading}
+          />
+        ) : itemsLoading ? (
+          <PodcastContentState
+            kind="loading"
+            message={t("podcast:playlists.detail.loadingEpisodes")}
+          />
+        ) : (
+          <View className="items-center py-20">
+            <Text className="text-text-muted">
+              {t("podcast:playlists.detail.empty")}
             </Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <ScrollView
-          ref={scrollViewRef}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={themedStyles.listContent}
-          keyboardShouldPersistTaps="handled"
-          style={themedStyles.scroll}
-        >
-          {items.length === 0 ? (
-            <View className="items-center py-20">
-              <Text className="text-text-muted">
-                {t("podcast:playlists.detail.empty")}
-              </Text>
-            </View>
-          ) : (
-            <>
-              <View style={themedStyles.boundary} />
-              <Sortable.Grid
-                activeItemOpacity={1}
-                activeItemScale={1}
-                activeItemShadowOpacity={0}
-                autoScrollEnabled={false}
-                columns={1}
-                customHandle
-                data={items}
-                dimensionsAnimationType="none"
-                dragActivationDelay={120}
-                inactiveItemOpacity={1}
-                inactiveItemScale={1}
-                keyExtractor={getEpisodeKey}
-                onActiveItemDropped={finishEpisodeDrag}
-                onDragEnd={handleEpisodeDragEnd}
-                onDragStart={handleEpisodeDragStart}
-                overDrag="vertical"
-                renderItem={renderItem}
-                rowGap={0}
-                sortEnabled={!isEditingName && !isReordering}
-                strategy="insert"
-              />
-              <View style={themedStyles.boundary} />
-            </>
-          )}
-        </ScrollView>
-      )}
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -870,9 +850,13 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
           />
           <View style={themedStyles.playBadge}>
             {isCurrentAndPlaying ? (
-              <ActivityIndicator color={colors.text.inverse} size={10} />
+              <ActivityIndicator color={colors.text.primary} size={10} />
             ) : (
-              <Play size={10} color={colors.text.inverse} />
+              <Play
+                size={10}
+                color={colors.text.primary}
+                fill={colors.text.primary}
+              />
             )}
           </View>
         </View>
@@ -985,8 +969,10 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   playBadge: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.58),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.92),
+    borderColor: colors.border.default,
     borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
     bottom: 4,
     height: 20,
     justifyContent: "center",

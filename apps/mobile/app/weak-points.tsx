@@ -50,7 +50,8 @@ const sortOptions = [
   { key: "count", labelKey: "learning:weakPoints.sort.count" },
 ] as const;
 
-// Internal route; Weak Points is not currently exposed in user-facing navigation.
+// Legacy standalone Weak Points page; the route is registered but is not
+// linked from user-facing navigation.
 export default function WeakPointsRoute() {
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const { formatter, t } = useI18n();
@@ -108,8 +109,10 @@ export default function WeakPointsRoute() {
       return refetch();
     },
     refreshScope,
-    () =>
-      showRefreshNotice(message("learning:weakPoints.errors.mobileMessage")),
+    () => {
+      if (data)
+        showRefreshNotice(message("learning:weakPoints.errors.refreshNotice"));
+    },
   );
   const loadMore = useManualRefresh(
     async () => {
@@ -118,7 +121,7 @@ export default function WeakPointsRoute() {
       return fetchNextPage();
     },
     refreshScope,
-    () => showRefreshNotice(message("learning:weakPoints.errors.moreMessage")),
+    () => showRefreshNotice(message("learning:weakPoints.errors.moreNotice")),
   );
 
   useEffect(() => {

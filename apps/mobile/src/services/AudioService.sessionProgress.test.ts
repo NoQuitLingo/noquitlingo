@@ -1248,7 +1248,8 @@ describe("AudioService session progress", () => {
         server_total_active_seconds: 6,
         last_seq: 2,
       });
-      await vi.runOnlyPendingTimersAsync();
+      // Let the stale completion settle without expiring the new startup probe.
+      await vi.advanceTimersByTimeAsync(0);
       await finishPromise;
 
       expect(usePodcastStore.getState().currentEpisode?.id).toBe(42);
@@ -1523,7 +1524,7 @@ describe("AudioService session progress", () => {
     }
   });
 
-  it("clears the loading spinner when resume never confirms within the hard timeout", async () => {
+  it("retires the stalled native player when resume times out", async () => {
     vi.useFakeTimers();
     try {
       const bufferingPlayer = createMockPlayer({
@@ -1562,6 +1563,8 @@ describe("AudioService session progress", () => {
       expect(usePodcastStore.getState().isPlaying).toBe(false);
       expect((audioService as any).pendingInitialPlayback).toBe(false);
       expect((audioService as any).resumeProbe).toBeNull();
+      expect(bufferingPlayer.playing).toBe(false);
+      expect(bufferingPlayer.remove).toHaveBeenCalledOnce();
       expect(usePodcastStore.getState().playbackError).toEqual(
         expect.objectContaining({
           category: "network_timeout",

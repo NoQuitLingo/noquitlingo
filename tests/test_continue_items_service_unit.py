@@ -657,6 +657,7 @@ async def test_audiobook_continue_reads_index_without_provider_scan(
 
     assert item is not None
     assert item["title"] == "Indexed Audio"
+    assert item["cover_image_url"] == "/audio.jpg"
     assert item["source_id"] == "audiobook:audio-book:1"
     assert item["progress_percent"] == 33
     assert item["path"] == "/player/audiobook/audio-book?track=1&origin=remote"
@@ -755,6 +756,7 @@ async def test_continue_rss_membership_cannot_be_replaced_by_a_library_entry(
         source_type="audiobook",
         item_id="rss-book",
         title="Subscribed edition",
+        cover_url="/api/content/audiobook/books/rss-book/cover",
         unit_source_type="audiobook",
         unit_source_id="audiobook:rss-book:0",
     )
@@ -783,12 +785,10 @@ async def test_continue_rss_membership_cannot_be_replaced_by_a_library_entry(
     db_session.add(subscription)
     await db_session.commit()
     for _ in range(2):
-        assert [
-            item["title"]
-            for item in (await route.get_continue_items(db=db_session, user_id="u1"))[
-                "items"
-            ]
-        ] == ["Subscribed edition"]
+        items = (await route.get_continue_items(db=db_session, user_id="u1"))["items"]
+        assert [(item["title"], item["cover_image_url"]) for item in items] == [
+            ("Subscribed edition", None)
+        ]
     await db_session.delete(subscription)
     await db_session.commit()
     assert (await route.get_continue_items(db=db_session, user_id="u1"))["items"] == []

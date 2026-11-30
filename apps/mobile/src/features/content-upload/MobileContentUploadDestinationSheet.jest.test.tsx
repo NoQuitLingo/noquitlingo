@@ -119,12 +119,10 @@ describe("MobileContentUploadDestinationSheet", () => {
     renderSheet(<Harness onConfirm={onConfirm} onCancel={jest.fn()} />);
 
     expect(
-      screen.getByRole("header", { name: "Choose a library" }),
+      screen.getByRole("header", { name: "Choose a category" }),
     ).toBeTruthy();
     expect(
-      screen.getByText(
-        "Choose where to add each file. Nothing uploads until you confirm.",
-      ),
+      screen.getByText("Nothing uploads until you select Add."),
     ).toBeTruthy();
     await user.press(
       screen.getByRole("button", { name: "Add", disabled: true }),
@@ -168,7 +166,7 @@ describe("MobileContentUploadDestinationSheet", () => {
       { ...initialChoices[0], selected: "comic" },
       { ...initialChoices[1], selected: "audiobook" },
     ]);
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
   });
 
   it("discards the choice with Cancel rather than confirming it", async () => {
@@ -184,7 +182,7 @@ describe("MobileContentUploadDestinationSheet", () => {
 
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
   });
 
   it("forwards native dismissal to cancellation without confirming", async () => {
@@ -201,7 +199,7 @@ describe("MobileContentUploadDestinationSheet", () => {
 
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
-    expect(screen.queryByText("Choose a library")).toBeNull();
+    expect(screen.queryByText("Choose a category")).toBeNull();
   });
 
   it("updates localized controls without translating filenames or losing choices", async () => {

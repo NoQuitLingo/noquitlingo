@@ -8,6 +8,7 @@ import {
   AuthRuntimeChangedError,
   podcastApi,
 } from "@lumoralingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
 import { assertSecurePodcastAudioUrl } from "@lumoralingo/shared/podcast-media";
 import { resolveApiUrl } from "./backendEndpoint";
 import { reportWebActionFailure } from "./actionFailureReporting";
@@ -301,7 +302,7 @@ export async function downloadEpisodeForRuntime(
   desktopDirectoryPath: string | null,
   onProgress?: ProgressCallback,
   signal?: AbortSignal,
-  useBackendAudioProxy = false,
+  preferBackendAudioProxy = false,
 ): Promise<void> {
   const assertCurrent = captureOfflineRuntime();
   return withEpisodeLock(episode.id, async () => {
@@ -312,7 +313,7 @@ export async function downloadEpisodeForRuntime(
         onProgress,
         signal || null,
         episode.file_size || null,
-        useBackendAudioProxy,
+        preferBackendAudioProxy,
       );
       return;
     }
@@ -350,6 +351,11 @@ export async function downloadEpisodeForRuntime(
     }
 
     assertSecurePodcastAudioUrl(episode.audio_url);
+    const useBackendAudioProxy =
+      preferBackendAudioProxy && (await ensurePodcastAudioRelayAllowed());
+    assertCurrent();
+    if (signal?.aborted) throw createDesktopDownloadFailure("cancelled");
+
     const proxyDownloadPath = `/api/podcast/episode/${episode.id}/download`;
     const downloadUrl = useBackendAudioProxy
       ? resolveDesktopDownloadUrl(proxyDownloadPath)

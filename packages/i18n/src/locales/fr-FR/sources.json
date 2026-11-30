@@ -31,7 +31,7 @@
       "reading": "livres",
       "podcast": "podcasts",
       "visualReading": "bandes dessinées",
-      "audiobook": "contenus audio",
+      "audiobook": "livres audio",
       "other": "éléments"
     },
     "itemCount_one": "{{formattedCount}} élément",
@@ -165,10 +165,16 @@
   },
   "uploads": {
     "destination": {
-      "title": "Choisir une bibliothèque",
-      "message": "Choisissez où ajouter chaque fichier. Rien ne sera envoyé avant votre confirmation.",
+      "title": "Choisir une catégorie",
+      "message": "Vos fichiers ne sont envoyés qu’après avoir choisi « Ajouter ».",
       "dropMessage": "Ajoutez des livres, des BD ou des livres audio à votre bibliothèque.",
+      "dropMessageWithoutComics": "Ajoutez des livres ou des livres audio à votre bibliothèque.",
       "unsupported": "Choisissez un fichier de livre, de BD ou de livre audio pris en charge.",
+      "unsupportedNotice": "Livre, BD ou livre audio uniquement",
+      "unsupportedWithoutComicsNotice": "Choisissez un livre ou un livre audio",
+      "unsupportedSkipped_one": "{{formattedCount}} fichier non pris en charge ignoré",
+      "unsupportedSkipped_many": "{{formattedCount}} fichiers non pris en charge ignorés",
+      "unsupportedSkipped_other": "{{formattedCount}} fichiers non pris en charge ignorés",
       "formats": "BD : CBZ, CBR, ZIP, RAR ou EPUB composé de pages d’images.",
       "storage": "Impossible d’enregistrer ce fichier. Votre bibliothèque reste inchangée. Sélectionnez-le à nouveau ou réessayez plus tard."
     },
@@ -223,6 +229,7 @@
       "title": "Fichier non ajouté",
       "defaultMessage": "Nous n’avons pas pu ajouter ce fichier. Votre bibliothèque n’a pas changé. Réessayez.",
       "invalidFile": "Ce fichier n’a pas pu être lu. Choisissez un autre fichier compatible et sans DRM.",
+      "unsupportedFormat": "Format de fichier non pris en charge",
       "protectedFile": "Ce fichier est protégé. Choisissez un fichier sans DRM.",
       "unavailable": "Les envois ne sont pas disponibles sur ce serveur. Réessayez plus tard ou contactez son administrateur.",
       "removed": "L’administrateur du serveur a supprimé ce fichier. Choisissez un autre fichier.",
@@ -231,8 +238,9 @@
       "expired": "Cet envoi a expiré. Resélectionnez les fichiers."
     },
     "mobile": {
-      "tabUploading": "Bibliothèque, envoi en cours",
-      "tabAttention": "Bibliothèque, envois à vérifier"
+      "retryFile": "Téléverser de nouveau {{name}}",
+      "tabUploading": "Bibliothèque, ajout de fichiers en cours",
+      "tabAttention": "Bibliothèque, certains fichiers demandent votre attention"
     }
   },
   "organizer": {
@@ -318,7 +326,7 @@
       "preview": "Aperçu de l’organisation"
     },
     "loading": {
-      "creating": "Création et vérification des suggestions…",
+      "creating": "Mise à jour des collections",
       "creatingMessage": "Rien ne changera tant que vous n’aurez pas examiné et appliqué le résultat.",
       "applying": "Application des collections examinées…"
     },
@@ -343,7 +351,7 @@
       "reviewNew": "Examiner {{formattedCount}} nouveaux",
       "reorganize": "Réorganiser avec l’IA",
       "organize": "Organiser avec l’IA",
-      "pendingTitle": "{{shelf}} : examiner les nouveaux éléments",
+      "pendingTitle": "Mettre à jour les collections",
       "reorganizeTitle": "{{shelf}} : réorganiser avec l’IA",
       "organizeTitle": "{{shelf}} : organiser avec l’IA",
       "limit": "L’organisation par IA accepte jusqu’à {{formattedCount}} éléments par aperçu."

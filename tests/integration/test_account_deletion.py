@@ -16,12 +16,16 @@ from app.api.routers.core.auth import router
 from app.app_factory import register_exception_handlers
 from app.core.db import Base, get_async_session_factory, get_db
 from app.core.datetime_utils import utc_now
-from app.db.reading_target_review_v1 import ACCOUNT_TABLES, install_account_write_fences
+from app.db.social_login_v1 import ACCOUNT_TABLES, install_account_write_fences
 from app.models.orm import User, UserPreference, LibraryEntry, ContentSource, SourceItem
 from app.models.auth.extension_auth_orm import (
     ExtensionAuthorizationCode,
     ExtensionSession,
 )
+from app.models.auth.social_login_orm import SocialIdentity
+from app.config import settings
+from app.services.core import social_providers
+from tests.helpers.social_provider_fixtures import APPLE_IOS, SyntheticProviders
 from app.services.content.core.content_payloads import get_source_item_content
 from app.services.core.account_deletion import AccountDeletions
 from app.services.core.account_write_guard import AccountWriteContextMiddleware
@@ -129,6 +133,60 @@ def authorization(tokens):
 
 def command(password=PASSWORD, request_id=None):
     return {"current_password": password, "request_id": request_id or str(uuid4())}
+
+
+@pytest.mark.asyncio
+async def test_apple_erasure_requires_recent_provider_auth_and_revokes(
+    deletion_runtime, monkeypatch
+):
+    client, worker, sessions, _, (alice, _), _ = deletion_runtime
+    fake = SyntheticProviders("https://app.example.com")
+    for name, value in fake.settings().items():
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(social_providers, "_http", fake.client)
+    now = int(utc_now().timestamp())
+    async with sessions() as db:
+        user = await db.get(User, alice)
+        user.hashed_password = "!social:apple"
+        db.add(
+            SocialIdentity(
+                provider="apple",
+                subject="fixture-subject",
+                user_id=alice,
+                revocation_tokens=social_providers.seal(
+                    '{"' + APPLE_IOS + '":"erase-me"}'
+                ),
+            )
+        )
+        stale = create_token_pair(user, provider_auth_at=now - 301)
+        fresh = create_token_pair(user, provider_auth_at=now)
+        await db.commit()
+    request = command(None)
+    assert (
+        await client.post(
+            "/api/auth/account-deletion", json=request, headers=authorization(stale)
+        )
+    ).status_code == 403
+    refreshed = await client.post(
+        "/api/auth/refresh", json={"refresh_token": fresh["refresh_token"]}
+    )
+    assert refreshed.status_code == 200
+    assert (
+        await client.post(
+            "/api/auth/account-deletion",
+            json=request,
+            headers=authorization(refreshed.json()),
+        )
+    ).status_code == 403
+    deleted = await client.post(
+        "/api/auth/account-deletion", json=request, headers=authorization(fresh)
+    )
+    assert deleted.status_code in {200, 202}, deleted.text
+    await worker.aclose()
+    assert (await worker.status(request["request_id"], alice))["status"] == "complete"
+    assert fake.revoked == [(APPLE_IOS, "erase-me")]
+    async with sessions() as db:
+        assert await db.get(SocialIdentity, ("apple", "fixture-subject")) is None
 
 
 @pytest.mark.asyncio

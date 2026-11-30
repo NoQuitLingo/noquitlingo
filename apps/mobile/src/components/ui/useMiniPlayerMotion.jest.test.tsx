@@ -63,7 +63,6 @@ function controlledPlayer() {
   return renderHook(() => {
     const [collapsed, onCollapsedChange] = useState(false);
     return useMiniPlayerMotion({
-      edgeDocking: true,
       collapsed,
       onCollapsedChange,
     });
@@ -136,7 +135,7 @@ it("ignores a completed spring's queued acknowledgement after a newer drag start
 it("does not acknowledge a fold when the swipe is canceled", () => {
   const onCollapsedChange = jest.fn();
   const { result } = renderHook(() =>
-    useMiniPlayerMotion({ edgeDocking: true, onCollapsedChange }),
+    useMiniPlayerMotion({ onCollapsedChange }),
   );
   const pan = handlers(result.current);
   act(() => {
@@ -184,7 +183,7 @@ it.each([
   "uses leftward rebound only for an inward flick ($velocity pt/s)",
   ({ velocity, clamped }) => {
     const { result } = renderHook(() =>
-      useMiniPlayerMotion({ collapsed: true, edgeDocking: true }),
+      useMiniPlayerMotion({ collapsed: true }),
     );
     const pan = handlers(result.current);
     act(() => {
@@ -204,7 +203,6 @@ it("shows the expanded controls on arrival before the rebound finishes", () => {
   const { result } = renderHook(() => {
     const [collapsed, onCollapsedChange] = useState(true);
     return useMiniPlayerMotion({
-      edgeDocking: true,
       collapsed,
       onCollapsedChange,
     });
@@ -237,13 +235,13 @@ it("reveals the returning plate and chrome without a late material handoff", () 
       };
       return {
         handoff,
-        motion: useMiniPlayerMotion({ edgeDocking: true, visible, handoff }),
+        motion: useMiniPlayerMotion({ visible, handoff }),
       };
     },
     { initialProps: { visible: false } },
   );
-  // A stale route-hidden flag must not suppress a returning bar. Its canvas
-  // can already supply the plate/shadow, without duplicating the flying cover.
+  // Native glass and canvas bloom must both return under the flying cover,
+  // even while the previous route still marks the mini player hidden.
   act(() => {
     result.current.motion.edgeArtworkReady.value = true;
   });
@@ -255,7 +253,7 @@ it("reveals the returning plate and chrome without a late material handoff", () 
   expect(fading.opacity).toBeLessThan(1);
   expect(result.current.motion.detailsStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.edgeCanvasStyle).toHaveProperty("opacity", 1);
-  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.edgeCoverOpacity.value).toBe(0);
   expect(result.current.motion.interactionProps).toHaveProperty(
     "pointerEvents",
@@ -274,7 +272,7 @@ it("reveals the returning plate and chrome without a late material handoff", () 
   rerender({ visible: true });
   expect(result.current.motion.detailsStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.edgeCanvasStyle).toHaveProperty("opacity", 1);
-  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.edgeCoverOpacity.value).toBe(1);
   expect(result.current.motion.interactionProps).toHaveProperty(
     "pointerEvents",
@@ -283,9 +281,7 @@ it("reveals the returning plate and chrome without a late material handoff", () 
 });
 
 it("keeps an ordinarily hidden player suppressed", () => {
-  const { result } = renderHook(() =>
-    useMiniPlayerMotion({ edgeDocking: true, visible: false }),
-  );
+  const { result } = renderHook(() => useMiniPlayerMotion({ visible: false }));
   expect(result.current.detailsStyle).toHaveProperty("opacity", 0);
   expect(result.current.visibilityStyle).toHaveProperty("opacity", 0);
 });
@@ -300,7 +296,6 @@ it("keeps the complete mini through route preparation and fades it only with fli
     };
     // Navigation has already hidden the mini by route; preparation owns paint.
     const motion = useMiniPlayerMotion({
-      edgeDocking: true,
       visible: false,
       handoff,
     });
@@ -313,7 +308,7 @@ it("keeps the complete mini through route preparation and fades it only with fli
   expect(result.current.motion.visibilityStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.detailsStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.edgeCanvasStyle).toHaveProperty("opacity", 1);
-  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.edgeCoverOpacity.value).toBe(1);
   expect(result.current.motion.interactionProps).toHaveProperty(
     "pointerEvents",
@@ -336,7 +331,7 @@ it("keeps the complete mini through route preparation and fades it only with fli
   expect(result.current.motion.visibilityStyle).toHaveProperty("opacity", 0);
 });
 
-it("gives admitted artwork the glass and shadow while retaining native fallback and handoff", () => {
+it("keeps the glass as cover and shadow ownership changes during handoff", () => {
   const { result, rerender } = renderHook(() => {
     const handoff = {
       active: useSharedValue(false),
@@ -344,7 +339,6 @@ it("gives admitted artwork the glass and shadow while retaining native fallback 
       progress: useSharedValue(0),
     };
     const motion = useMiniPlayerMotion({
-      edgeDocking: true,
       collapsed: true,
       handoff,
     });
@@ -356,13 +350,13 @@ it("gives admitted artwork the glass and shadow while retaining native fallback 
     result.current.motion.edgeArtworkReady.value = true;
   });
   rerender({});
-  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.artworkShadowStyle).toHaveProperty("opacity", 0);
   act(() => {
     result.current.handoff.active.value = true;
   });
   rerender({});
-  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 0);
+  expect(result.current.motion.backingStyle).toHaveProperty("opacity", 1);
   expect(result.current.motion.artworkShadowStyle).toHaveProperty("opacity", 0);
   act(() => {
     result.current.handoff.active.value = false;
@@ -377,9 +371,7 @@ it.each(["android", "ios"] as const)(
   "keeps only Android chrome fades on the ordered Fabric path (%s)",
   (platform) => {
     jest.replaceProperty(Platform, "OS", platform);
-    const { result } = renderHook(() =>
-      useMiniPlayerMotion({ edgeDocking: true }),
-    );
+    const { result } = renderHook(() => useMiniPlayerMotion({}));
     // The non-fast-path prop must share each opacity update, rather than being
     // moved to a static layout style. This is a routing contract, not a native
     // flicker test; the before/after recording verifies actual presentation.

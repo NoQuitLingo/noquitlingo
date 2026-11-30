@@ -1,90 +1,103 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { authService } from "@lumoralingo/api";
+import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
+import {
+  dismissNativeNotice,
+  showNativeNotice,
+} from "../../components/ui/nativeNotice";
 import {
   flushPendingPodcastClipUploads,
-  getPendingPodcastClipUploadCount,
+  getPodcastClipUploadStatus,
+  subscribePodcastClipUploadStatus,
 } from "../podcast/podcastClipUploadQueue";
-import { getActiveMobilePersistenceScope } from "../../lib/persistenceScope";
-import { mobileMMKV } from "../../lib/mmkvStorage";
+import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 
-export function ReviewPodcastUploadStatus() {
-  const { t, formatter } = useI18n();
-  const { colors } = useMobileTheme();
-  const [scope, setScope] = useState<string | null>(null);
-  const [pending, setPending] = useState(0);
-  const [busy, setBusy] = useState(false);
+export type PodcastClipUploadStatus = ReturnType<
+  typeof getPodcastClipUploadStatus
+>;
+
+const noticedSyncs = new WeakSet<object>();
+
+export function usePodcastClipUploadStatus(focused: boolean) {
+  const scopeKey = useActiveMobilePersistenceScopeKey();
+  const [status, setStatus] = useState<PodcastClipUploadStatus | null>(null);
   useEffect(() => {
-    let cancelled = false;
-    const current = authService.captureLocalAdmissionGuard();
-    void getActiveMobilePersistenceScope().then((value) => {
-      if (!cancelled && current()) {
-        setScope(value.scopeId);
-        setPending(getPendingPodcastClipUploadCount(value.scopeId));
-      }
+    if (!focused || !scopeKey) return;
+    const initial = getPodcastClipUploadStatus(scopeKey);
+    setStatus(initial);
+
+    // Count a notice once it appears for this sync, even across screen mounts.
+    const { activeSync } = initial;
+    const noticeId =
+      initial.pending > 0 && activeSync && !noticedSyncs.has(activeSync)
+        ? showNativeNotice({
+            message: message("learning:reviewHub.podcast.uploading"),
+            placement: "top",
+            durationMs: 3000,
+            onPresented: () => {
+              noticedSyncs.add(activeSync);
+            },
+          })
+        : null;
+    const dismissNotice = () => {
+      if (noticeId !== null) dismissNativeNotice(noticeId);
+    };
+    const unsubscribe = subscribePodcastClipUploadStatus(scopeKey, () => {
+      const next = getPodcastClipUploadStatus(scopeKey);
+      setStatus(next);
+      if (!next.pending || next.activeSync !== activeSync) dismissNotice();
     });
     return () => {
-      cancelled = true;
+      unsubscribe();
+      dismissNotice();
     };
-  }, []);
-  useEffect(() => {
-    if (!scope) return;
-    const subscription = mobileMMKV.addOnValueChangedListener((key) => {
-      if (key.startsWith("podcast-clip-upload-outbox:"))
-        setPending(getPendingPodcastClipUploadCount(scope));
-    });
-    return () => subscription.remove();
-  }, [scope]);
-  if (!pending) return null;
+  }, [focused, scopeKey]);
+  return status?.scopeKey === scopeKey ? status : null;
+}
+
+export function ReviewPodcastUploadStatus({
+  status,
+}: {
+  status: PodcastClipUploadStatus | null;
+}) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  if (!status?.pending || status.activeSync) return null;
+  const { scopeKey } = status;
   return (
     <View
       style={{
-        padding: 12,
-        marginBottom: 12,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: colors.border.default,
-        backgroundColor: colors.surface.card,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        minHeight: 44,
+        paddingHorizontal: 12,
       }}
     >
-      <Text style={{ color: colors.text.secondary, fontSize: 12 }}>
-        {t("learning:reviewHub.podcast.pendingSync", {
-          count: pending,
-          formattedCount: formatter.formatNumber(pending),
-        })}
+      <Text
+        accessibilityLiveRegion="polite"
+        style={{ color: colors.text.secondary, flexShrink: 1, fontSize: 14 }}
+      >
+        {t("learning:reviewHub.podcast.uploadPending")}
       </Text>
-      <Pressable
-        disabled={busy || !scope}
+      <RetryIconButton
+        accessibilityLabel={t("podcast:clip.retryUploads")}
         onPress={() => {
-          if (!scope) return;
           const current = authService.captureLocalAdmissionGuard();
-          setBusy(true);
-          void flushPendingPodcastClipUploads(scope)
-            .catch((error) =>
+          void flushPendingPodcastClipUploads(scopeKey).catch((error) => {
+            if (current())
               reportMobileActionFailure(error, {
                 operation: "podcast.clips.sync.retry",
-              }),
-            )
-            .finally(() => {
-              if (current()) {
-                setBusy(false);
-                setPending(getPendingPodcastClipUploadCount(scope));
-              }
-            });
+              });
+          });
         }}
-        style={{ minHeight: 44, justifyContent: "center" }}
-      >
-        {busy ? (
-          <ActivityIndicator />
-        ) : (
-          <Text style={{ color: colors.action.primaryBg, fontSize: 12 }}>
-            {t("podcast:clip.retrySync")}
-          </Text>
-        )}
-      </Pressable>
+      />
     </View>
   );
 }

@@ -229,7 +229,7 @@ describe("PodcastDiscoveryCard subscription action", () => {
 });
 
 describe("LibraryFeedCard cover actions", () => {
-  it("expands inline cover icons before requesting unsubscribe", () => {
+  it("toggles the cover menu without opening the show and closes it after requesting unsubscribe", () => {
     const onUnsubscribePress = vi.fn();
     const onPress = vi.fn();
     render(
@@ -241,52 +241,25 @@ describe("LibraryFeedCard cover actions", () => {
       />,
     );
 
-    const optionsButton = screen.getByLabelText(
-      "Podcast options for Library Podcast",
-    );
-    const trigger = screen.getByTestId(
-      "podcast-library-cover-action-trigger-7",
-    );
+    const openLabel = "Podcast options for Library Podcast";
+    const closeLabel = "Close podcast options for Library Podcast";
+    const unsubscribeLabel = "Unsubscribe from Library Podcast";
 
-    expect(trigger.props.style).toMatchObject({
-      backgroundColor: rgbaToken(
-        colorTokensByTheme.light.action.primaryBgRgb,
-        0.66,
-      ),
-      borderColor: rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.32),
-      borderRadius: 999,
-      borderWidth: 1,
-    });
-    expect(
-      trigger.findByProps({
-        color: colorTokensByTheme.light.text.inverse,
-        size: 16,
-      }),
-    ).toBeTruthy();
+    expect(screen.queryByLabelText(unsubscribeLabel)).toBeNull();
+    fireEvent.press(screen.getByLabelText(openLabel));
+    const closeButton = screen.getByLabelText(closeLabel);
+    expect(closeButton.props.accessibilityState.expanded).toBe(true);
+    expect(screen.getByLabelText(unsubscribeLabel)).toBeTruthy();
 
-    fireEvent.press(optionsButton);
-    expect(onPress).not.toHaveBeenCalled();
-    expect(
-      screen.getByTestId("podcast-library-cover-action-menu-7"),
-    ).toBeTruthy();
-    expect(
-      screen.getByTestId("podcast-library-cover-action-unsubscribe-7"),
-    ).toBeTruthy();
+    fireEvent.press(closeButton);
+    expect(screen.queryByLabelText(unsubscribeLabel)).toBeNull();
+    expect(onUnsubscribePress).not.toHaveBeenCalled();
 
-    fireEvent.press(screen.getByTestId("podcast-library-cover-action-close-7"));
-    expect(
-      screen.queryByTestId("podcast-library-cover-action-menu-7"),
-    ).toBeNull();
-
-    fireEvent.press(
-      screen.getByLabelText("Podcast options for Library Podcast"),
-    );
-    fireEvent.press(screen.getByLabelText("Unsubscribe from Library Podcast"));
+    fireEvent.press(screen.getByLabelText(openLabel));
+    fireEvent.press(screen.getByLabelText(unsubscribeLabel));
     expect(onUnsubscribePress).toHaveBeenCalledTimes(1);
     expect(onPress).not.toHaveBeenCalled();
-    expect(
-      screen.queryByTestId("podcast-library-cover-action-menu-7"),
-    ).toBeNull();
+    expect(screen.queryByLabelText(unsubscribeLabel)).toBeNull();
   });
 });
 // Card fallback ordering is independent of the scoped image owner's own tests.

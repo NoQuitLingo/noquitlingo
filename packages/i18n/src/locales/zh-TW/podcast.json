@@ -8,6 +8,7 @@
   "subtitle": "聽力學習",
   "tabs": {
     "library": "資料庫",
+    "listen": "收聽",
     "search": "搜尋",
     "downloads": "下載",
     "favorites": "最愛",
@@ -43,7 +44,7 @@
     "importSubscriptionsShort": "匯入訂閱",
     "exportSubscriptions": "匯出Podcast訂閱",
     "exportSubscriptionsShort": "匯出訂閱",
-    "findPodcasts": "查找Podcast",
+    "findPodcasts": "找 Podcast",
     "tryAgain": "重試",
     "subscribeTo": "訂閱{{title}}",
     "subscribedTo": "已訂閱{{title}}",
@@ -65,7 +66,7 @@
     "deletePlaylist": "刪除播放清單{{title}}",
     "confirmDeletePlaylist": "確認刪除播放清單{{title}}",
     "openIntensive": "開啟精聽",
-    "openNamedIntensive": "用精聽開啟{{title}}",
+    "openNamedIntensive": "精聽：{{title}}",
     "deleteDownloadedEpisode": "刪除已下載單集",
     "deleteNamedDownload": "刪除{{title}}的下載",
     "downloadNamed": "下載{{title}}",
@@ -83,9 +84,14 @@
     "loading": "正在載入Podcast訂閱",
     "unavailableTitle": "Podcast資料庫暫不可用",
     "unavailableMessage": "無法載入你的Podcast訂閱。請檢查網路連線後重試。",
-    "emptyTitle": "還沒有Podcast",
-    "emptyMessage": "搜尋你喜歡的Podcast，或匯入已有訂閱。",
-    "emptyWebMessage": "搜尋你喜歡的Podcast，或匯入已有的 OPML 訂閱檔案。"
+    "emptyTitle": "還沒有訂閱",
+    "emptyMessage": "訂閱的 Podcast 會顯示在這裡。",
+    "emptyWebMessage": "可以使用其他 Podcast App 匯出的 OPML 檔案。",
+    "mobile": {
+      "loadFailed": "無法載入 Podcast 訂閱。",
+      "reload": "重新載入 Podcast 訂閱",
+      "refreshFailed": "訂閱更新失敗"
+    }
   },
   "discovery": {
     "searchPlaceholder": "搜尋Podcast或粘貼頻道連結…",
@@ -122,9 +128,20 @@
     "noResults": "未找到Podcast",
     "noResultsFor": "未找到與“{{query}}”相關的Podcast。",
     "emptyTitle": "沒有搜尋結果",
-    "emptyMessage": "請嘗試其他標題、主持人或主題。"
+    "emptyMessage": "請嘗試其他標題、主持人或主題。",
+    "mobile": {
+      "trendingFailed": "無法載入熱門 Podcast。",
+      "reloadTrending": "重新載入熱門 Podcast",
+      "searchFailed": "無法載入 Podcast 搜尋結果。",
+      "reloadSearch": "重新載入 Podcast 搜尋結果",
+      "rateLimited": "Podcast 搜尋暫時忙碌。"
+    }
   },
   "currentList": {
+    "mobile": {
+      "loadFailed": "無法載入目前的 Podcast 列表。",
+      "reload": "重新載入目前的 Podcast 列表"
+    },
     "title": "目前Podcast列表",
     "close": "關閉目前Podcast列表",
     "loading": "正在載入目前Podcast列表…",
@@ -172,7 +189,11 @@
     "favoritedOn": "最愛于 {{date}}",
     "publishedOn": "發布于 {{date}}",
     "favoritedAndPublished": "{{favorited}} · {{published}}",
-    "removeFailed": "無法移除這個最愛，它仍保留在你的最愛中。"
+    "removeFailed": "無法移除這個最愛，它仍保留在你的最愛中。",
+    "mobile": {
+      "loadFailed": "無法載入收藏的單集。",
+      "reload": "重新載入收藏的單集"
+    }
   },
   "playlists": {
     "activityTitle": "Podcast播放清單",
@@ -183,10 +204,8 @@
     "addTitle": "新增到播放清單",
     "firstTitle": "建立第一個播放清單",
     "addDescription": "選擇一個播放清單，或為這個單集新建播放清單。",
-    "firstDescription": "現在為播放清單命名，這個單集會自動新增進去。",
+    "firstDescription": "這個單集會自動加入。",
     "closeChooser": "關閉播放清單選擇器",
-    "startWithEpisode": "從這個單集開始",
-    "startWithEpisodeDescription": "無需離開播放器，即可在這裡建立播放清單。",
     "newPlaylist": "新播放清單",
     "createNew": "建立新播放清單",
     "existing": "已有播放清單",
@@ -215,6 +234,8 @@
     "notCreatedTitle": "未能建立播放清單",
     "notCreatedMessage": "播放清單未建立，請重試。",
     "createAndAddFailedMessage": "無法建立這個播放清單，請嘗試其他名稱。",
+    "addAfterCreateFailedNotice": "無法加入這集，請稍後再試。",
+    "addAfterCreateUnknownNotice": "請確認這集是否已加入播放清單。",
     "notDeletedTitle": "未能刪除播放清單",
     "notDeletedMessage": "播放清單未刪除，請重試。",
     "created": "播放清單已建立",
@@ -263,7 +284,17 @@
       "moveDown": "下移",
       "dragHint": "拖動以重新排序",
       "reorder": "重新排序{{title}}",
-      "removeEpisode": "移除{{title}}"
+      "removeEpisode": "移除{{title}}",
+      "mobile": {
+        "loadFailed": "無法載入這份播放清單。",
+        "reload": "重新載入這份播放清單",
+        "episodesFailed": "無法載入這份播放清單中的單集。",
+        "reloadEpisodes": "重新載入播放清單中的單集"
+      }
+    },
+    "mobile": {
+      "loadFailed": "無法載入播放清單。",
+      "reload": "重新載入播放清單"
     }
   },
   "subscription": {
@@ -310,7 +341,7 @@
     "interruptedTitle": "匯入已中斷",
     "interruptedMessage": "無法完成匯入。請重新整理資料庫後再重試。",
     "refreshTitle": "訂閱已匯入",
-    "refreshMessage": "請重新整理Podcast資料庫以檢視全部更改。",
+    "refreshMessage": "重新整理訂閱清單，查看匯入結果。",
     "dialogTitle": "匯入Podcast訂閱",
     "fileFilter": "OPML/XML 檔案",
     "chooseFile": "選擇Podcast訂閱檔案",
@@ -371,6 +402,7 @@
   "player": {
     "episodeUnavailableTitle": "無法載入單集",
     "episodeUnavailableMessage": "無法載入此單集。已儲存的播放位置未變更。請檢查網路連線後重試。",
+    "episodeUnavailableNotice": "單集載入失敗",
     "episode": "Podcast單集",
     "episodeTitleA11y": "Podcast單集標題",
     "activityTitle": "Podcast播放器",
@@ -403,8 +435,7 @@
     "expandMiniPlayer": "展開迷你播放器：{{title}}",
     "closeMiniPlayer": "關閉Podcast迷你播放器",
     "seek": "跳轉Podcast進度",
-    "nextUnavailableTitle": "下一集不可用",
-    "nextUnavailableMessage": "請從目前列表中選擇一集，或重試。",
+    "nextUnavailableNotice": "下一集暫時無法播放",
     "playlist": "播放清單",
     "addToPlaylist": "將Podcast單集新增到播放清單",
     "skipBack": "倒退 {{time}}",
@@ -429,6 +460,8 @@
       "downloaded": "已下載",
       "savingA11y": "正在下載Podcast單集",
       "saving": "儲存中",
+      "queued": "等待下載",
+      "downloading": "下載中",
       "addA11y": "下載Podcast單集",
       "add": "下載",
       "deleteTitle": "刪除下載？",
@@ -437,6 +470,7 @@
       "missingDetailsMessage": "缺少單集詳情。請重新整理下載列表後重試。",
       "failedTitle": "下載失敗",
       "failedMessage": "請檢查網路連線後重試。",
+      "failedNotice": "下載失敗，請稍後再試。",
       "notRemovedTitle": "未能移除下載",
       "notRemovedMessage": "已下載的單集仍保留在此裝置上，請重試。"
     },
@@ -447,10 +481,10 @@
       "error": "播放錯誤"
     },
     "liveCaptions": {
-      "label": "實時字幕",
-      "status": "實時字幕 · {{status}}",
-      "toggle": "切換Podcast字幕",
-      "downloadFirst": "請先下載單集以使用實時字幕",
+      "label": "即時字幕",
+      "status": "即時字幕 · {{status}}",
+      "toggle": "切換即時字幕",
+      "downloadFirst": "請先下載單集以使用即時字幕",
       "off": "關閉",
       "statuses": {
         "idle": "空閑",
@@ -461,20 +495,20 @@
         "error": "錯誤"
       },
       "listening": "正在等待語音…",
-      "turnOff": "關閉實時字幕",
-      "adjustOffset": "調整實時字幕偏移",
-      "requiresSourceMessage": "實時字幕需要可播放的音訊來源。",
-      "unavailableMessage": "此裝置不支援實時字幕。",
-      "stoppedTitle": "實時字幕已停止",
-      "stoppedMessage": "實時字幕意外停止，請重試。",
-      "notStartedTitle": "未能啟動實時字幕",
-      "notStartedMessage": "無法啟動實時字幕，請稍後重試。"
+      "turnOff": "關閉即時字幕",
+      "adjustOffset": "調整即時字幕時間",
+      "requiresSourceMessage": "即時字幕需要可播放的音訊來源。",
+      "unavailableMessage": "此裝置不支援即時字幕。",
+      "stoppedTitle": "即時字幕已停止",
+      "stoppedMessage": "即時字幕意外停止，請重試。",
+      "notStartedTitle": "無法啟動即時字幕",
+      "notStartedMessage": "無法啟動即時字幕，請稍後重試。"
     },
     "adjustment": {
       "close": "關閉播放器設定",
       "speedTitle": "播放速度",
       "speedDescription": "以 0.1 倍速為步長微調目前速度。",
-      "timingTitle": "實時字幕時間",
+      "timingTitle": "即時字幕時間",
       "timingDescription": "收聽時將字幕稍微提前或延後。",
       "decreaseSpeed": "降低播放速度",
       "increaseSpeed": "提高播放速度",
@@ -485,7 +519,7 @@
       "timingOffset": "時間偏移",
       "currentLead": "目前提前量：{{offset}}",
       "hint": "字幕偏晚？點按 +；偏早？點按 -。",
-      "turnOff": "關閉實時字幕"
+      "turnOff": "關閉即時字幕"
     },
     "moreActions": {
       "title": "更多操作",
@@ -537,6 +571,8 @@
   "transcription": {
     "inProgressTitle": "轉錄進行中",
     "inProgressMessage": "請等待轉錄完成。",
+    "startedNotice": "已開始轉錄，請稍候",
+    "processingNotice": "正在轉錄，請稍候",
     "preparingAccountTitle": "正在準備帳號",
     "preparingAccountMessage": "Podcast下載仍在載入。",
     "downloadInProgressTitle": "下載進行中",
@@ -545,7 +581,6 @@
     "downloadingMessage": "使用下載檔案可確保轉錄時間與播放保持對齊。",
     "retryQueuedTitle": "重試已排隊",
     "queuedTitle": "轉錄已排隊",
-    "queuedMessage": "轉錄就緒後會自動開啟精聽。",
     "action": {
       "label": "轉錄",
       "open": "開啟精聽",
@@ -588,6 +623,8 @@
     "showLess": "收起",
     "showMore": "展開",
     "episodesTitle": "單集",
+    "episodeImportPending": "正在載入單集…",
+    "episodeImportFailed": "無法載入單集",
     "episodePosition": "單集（{{visible}}/{{total}}）",
     "feedLimit": "頻道上限",
     "archiveLimit": "頻道存檔限制",
@@ -660,7 +697,7 @@
       "downloadPaused": "下載已暫停",
       "offline": "離線可用",
       "completed": "已完成",
-      "progress": "已完成 {{progress}}",
+      "progress": "已播放 {{progress}}",
       "chapterShort": "{{formattedCount}} 章"
     },
     "invalidLinkTitle": "Podcast連結無效",
@@ -669,6 +706,34 @@
     "openFailedMessage": "無法讀取這個Podcast頻道。請檢查連結後重試。"
   },
   "review": {
+    "activity": {
+      "title": "片段複習",
+      "savedCount": "已儲存 {{number}} 段",
+      "start": "開始複習",
+      "continue": "繼續複習",
+      "retryReview": "重新載入複習",
+      "episodeDone": "本集已複習。",
+      "sourceTime": "{{show}} · 本集 {{time}}",
+      "accepted": "第 {{number}} 個片段的回答已儲存。",
+      "verifyAnswer": "無法確認回答是否已儲存。請先重新載入片段，再作答。"
+    },
+    "mobile": {
+      "clipGone": "這段音訊已無法使用。請在複習清單中選擇其他片段。",
+      "openFailed": "無法開啟這段音訊。請在複習清單中重試。",
+      "entriesUnavailable": "無法載入本集的 Clip。",
+      "continuationUnavailable": "無法載入下一個待複習的 Clip。",
+      "queueUnavailable": "無法更新這次 Clip 複習。",
+      "reloadEntries": "重新載入本集的 Clip",
+      "reloadQueue": "重新載入 Clip 複習",
+      "audioUnavailable": "無法播放這個 Clip 的音訊。",
+      "transcriptUnavailable": "無法載入逐字稿。",
+      "retryTranscript": "重新載入逐字稿",
+      "setUpLoop": "設定 A–B 循環",
+      "closeLoop": "關閉 A–B 循環",
+      "loopMoveBack": "離片段結尾至少留 {{time}}。",
+      "loopMoveForward": "B 點須在 A 點之後至少 {{time}}。",
+      "reloadAudio": "重新載入 Clip 音訊"
+    },
     "title": "Podcast複習",
     "loading": "正在載入Podcast複習",
     "loadingClips": "正在載入 Clip…",

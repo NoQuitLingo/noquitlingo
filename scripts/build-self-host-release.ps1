@@ -12,10 +12,16 @@ param(
 
     [switch]$InitialBaseline,
 
+    # The production helper supplies this when running the builder from a Git export.
+    [string]$SourceCommit,
+
     # Keep the exact previous Gateway/Web image for a backend-only Release.
     [switch]$ReuseGateway,
 
-    [switch]$Force
+    [switch]$Force,
+
+    # Observed schema when the selected App was rolled back after online expansion.
+    [string]$FromRevision
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,8 +38,32 @@ if (-not $InitialBaseline -and -not $PreviousManifest) {
 if ($ReuseGateway -and -not $PreviousManifest) {
     throw "-ReuseGateway requires -PreviousManifest."
 }
+if ($FromRevision -and (-not $PreviousManifest -or $FromRevision -cnotmatch '^[0-9A-Za-z_]+$')) {
+    throw "-FromRevision requires an exact revision and -PreviousManifest."
+}
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+$sourceDirty = $false
+if ($SourceCommit) {
+    if ($SourceCommit -cnotmatch '^[0-9a-f]{40}$') {
+        throw "SourceCommit must be an exact Git commit."
+    }
+    if (Test-Path -LiteralPath (Join-Path $repoRoot ".git")) {
+        throw "SourceCommit is only valid when running from a committed source export."
+    }
+    Set-Location -LiteralPath $repoRoot
+} else {
+    $SourceCommit = (git -C $repoRoot rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $SourceCommit -notmatch '^[0-9a-f]{40}$') {
+        throw "Unable to resolve an exact Git source commit."
+    }
+    $dirty = @(git -C $repoRoot status --porcelain --untracked-files=normal)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git worktree." }
+    $sourceDirty = $dirty.Count -gt 0
+    if ($sourceDirty) {
+        Write-Warning "Building from a dirty worktree; the manifest will record source_dirty=true."
+    }
+}
 $resolvedOutputRoot = if ([IO.Path]::IsPathRooted($OutputRoot)) {
     [IO.Path]::GetFullPath($OutputRoot)
 } else {
@@ -45,29 +75,8 @@ if ($minimumLumoraVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9]
     throw "deploy/self-host/runtime-version is invalid."
 }
 
-$sourceCommit = (git -C $repoRoot rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[0-9a-f]{40}$') {
-    throw "Unable to resolve an exact Git source commit."
-}
-$dirty = @(git -C $repoRoot status --porcelain --untracked-files=normal)
-if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git worktree." }
-$sourceDirty = $dirty.Count -gt 0
-if ($sourceDirty) {
-    Write-Warning "Building from a dirty worktree; the manifest will record source_dirty=true."
-}
-
-$headOutput = @(uv run alembic heads)
-if ($LASTEXITCODE -ne 0) { throw "Unable to resolve Alembic head." }
-$headMatches = @($headOutput | ForEach-Object {
-    if ($_ -match '^([0-9A-Za-z_]+)\s+\(head\)') { $Matches[1] }
-})
-if ($headMatches.Count -ne 1) {
-    throw "Single-host Releases require exactly one Alembic head."
-}
-$alembicRevision = $headMatches[0]
-
 $dockerReadiness = Join-Path $repoRoot "scripts/self_host_docker.py"
-uv run python $dockerReadiness
+uv run --no-project python $dockerReadiness
 if ($LASTEXITCODE -ne 0) { throw "Local Docker readiness check failed; no images were built." }
 
 $postgresSourceImages = @{
@@ -96,12 +105,7 @@ if ($PreviousManifest) {
     if ($previousPostgresMajor -ne 17) {
         throw "Normal Releases require a PostgreSQL 17 previous manifest; PostgreSQL major upgrades are not supported."
     }
-    $previousRevision = [string]$previous.database.alembic_revision
-    if ($previousRevision -ne $alembicRevision) {
-        $gate = Join-Path $repoRoot "scripts/self_host_migration_gate.py"
-        uv run python $gate --from-revision $previousRevision --to-revision $alembicRevision
-        if ($LASTEXITCODE -ne 0) { throw "Single-host migration round-trip gate failed." }
-    }
+    $previousRevision = if ($FromRevision) { $FromRevision } else { [string]$previous.database.alembic_revision }
     $postgresRef = [string]$previous.images.postgres.ref
     $postgresImageId = [string]$previous.images.postgres.image_id
     $postgresMajor = $previousPostgresMajor
@@ -156,12 +160,29 @@ docker buildx build `
     --target app `
     --tag $appTag `
     --label "org.opencontainers.image.version=$Version" `
-    --label "org.opencontainers.image.revision=$sourceCommit" `
+    --label "org.opencontainers.image.revision=$SourceCommit" `
     --build-arg "INSTALL_CONTENT_OCR_LOCAL_CPU=false" `
     @proxyBuildArgs `
     --load `
     $repoRoot
 if ($LASTEXITCODE -ne 0) { throw "App image build failed." }
+
+$appImageId = (docker image inspect --format '{{.Id}}' $appTag).Trim()
+if ($LASTEXITCODE -ne 0) { throw "Unable to inspect App image identity." }
+$headOutput = @(docker run --rm --pull=never --network none --entrypoint alembic $appImageId heads)
+if ($LASTEXITCODE -ne 0) { throw "Unable to resolve Alembic head in the App image." }
+$headMatches = @($headOutput | ForEach-Object {
+    if ($_ -match '^([0-9A-Za-z_]+)\s+\(head\)') { $Matches[1] }
+})
+if ($headMatches.Count -ne 1) {
+    throw "Single-host Releases require exactly one Alembic head."
+}
+$alembicRevision = $headMatches[0]
+if ($PreviousManifest -and $previousRevision -ne $alembicRevision) {
+    $gate = Join-Path $repoRoot "scripts/self_host_migration_gate.py"
+    uv run --no-project python $gate --app-image $appImageId --from-revision $previousRevision --to-revision $alembicRevision
+    if ($LASTEXITCODE -ne 0) { throw "Single-host migration round-trip gate failed." }
+}
 
 if ($ReuseGateway) {
     # The exact image already lives on the selected host. Preserve its reference
@@ -180,15 +201,13 @@ if ($ReuseGateway) {
         --target gateway `
         --tag $gatewayTag `
         --label "org.opencontainers.image.version=$Version" `
-        --label "org.opencontainers.image.revision=$sourceCommit" `
+        --label "org.opencontainers.image.revision=$SourceCommit" `
         @proxyBuildArgs `
         --load `
         $repoRoot
     if ($LASTEXITCODE -ne 0) { throw "Gateway image build failed." }
 }
 
-$appImageId = (docker image inspect --format '{{.Id}}' $appTag).Trim()
-if ($LASTEXITCODE -ne 0) { throw "Unable to inspect App image identity." }
 if (-not $ReuseGateway) {
     $gatewayImageId = (docker image inspect --format '{{.Id}}' $gatewayTag).Trim()
     if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Gateway image identity." }
@@ -224,7 +243,7 @@ $manifest = [ordered]@{
     runtime_contract = "single-host-v1"
     release = [ordered]@{
         version = $Version
-        source_commit = $sourceCommit
+        source_commit = $SourceCommit
         source_dirty = $sourceDirty
         created_at = $createdAt
         platform = $Platform

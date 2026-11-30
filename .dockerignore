@@ -29,6 +29,7 @@ apps/web/node_modules
 apps/web/dist
 apps/web/candidate_ui/
 packages/*/node_modules
+packages/native/**/target/
 dev.db
 practice.db
 test.db

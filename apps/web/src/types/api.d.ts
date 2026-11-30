@@ -30,7 +30,6 @@ export type PodcastEpisode = Schema<"EpisodeResponse">;
 
 export type StudyProgress = Schema<"StudyProgressResponse">;
 export type DictionaryLookupRequest = Schema<"DictionaryLookupRequest">;
-export type DictionaryContextRequest = Schema<"DictionaryContextRequest">;
 
 export type ToastType = "success" | "error" | "warning" | "info";
 

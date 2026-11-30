@@ -1,4 +1,11 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+} from "react";
+import type { AiFeaturePermission } from "./useAiPermissions";
 import {
   authFetch,
   authService,
@@ -29,6 +36,7 @@ export interface ExplanationState {
 export interface SentenceExplainerOptions {
   type?: string;
   workflow?: "reading";
+  generationPermission?: AiFeaturePermission;
   learningLanguage?: string;
   explanationLocale?: ExplanationLocale;
 }
@@ -38,6 +46,7 @@ export function useSentenceExplainer(
   {
     type = "both",
     workflow = "reading",
+    generationPermission,
     learningLanguage: requestedLearningLanguage = DEFAULT_LEARNING_LANGUAGE,
     explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
   }: SentenceExplainerOptions = {},
@@ -54,6 +63,15 @@ export function useSentenceExplainer(
     useState<MessageDescriptor | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const completedStages = useRef(new Set<number>());
+  const generationRequest = useRef<AbortController | null>(null);
+  const canGenerate = generationPermission?.canUse;
+  useLayoutEffect(() => {
+    if (generationPermission?.allowed === false && generationRequest.current) {
+      generationRequest.current.abort();
+      generationRequest.current = null;
+      setIsLoading(false);
+    }
+  }, [generationPermission?.allowed]);
 
   const fetchExplanation = useCallback(
     async (stage: number) => {
@@ -69,7 +87,9 @@ export function useSentenceExplainer(
         abortControllerRef.current.abort();
       }
       const controller = new AbortController();
+      const allowedAtStart = canGenerate?.() ?? true;
       abortControllerRef.current = controller;
+      generationRequest.current = null;
       const runtimeCurrent = authService.captureRuntimeGuard();
       const current = () =>
         !controller.signal.aborted &&
@@ -94,6 +114,8 @@ export function useSentenceExplainer(
           return;
         }
 
+        const cacheOnly = !allowedAtStart || canGenerate?.() === false;
+        if (!cacheOnly) generationRequest.current = controller;
         const response = await authFetch("/api/sentence-study/simplify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -104,6 +126,7 @@ export function useSentenceExplainer(
             stage,
             learning_language: learningLanguage,
             explanation_locale: explanationLocale,
+            ...(cacheOnly && { cache_only: true }),
           }),
           signal: controller.signal,
         });
@@ -184,10 +207,19 @@ export function useSentenceExplainer(
           setErrorDescriptor(feedback.messageDescriptor);
         }
       } finally {
+        if (generationRequest.current === controller)
+          generationRequest.current = null;
         if (current()) setIsLoading(false);
       }
     },
-    [sentence, type, workflow, learningLanguage, explanationLocale],
+    [
+      sentence,
+      type,
+      workflow,
+      learningLanguage,
+      explanationLocale,
+      canGenerate,
+    ],
   );
 
   // Reset when sentence changes

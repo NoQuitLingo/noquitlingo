@@ -1,5 +1,16 @@
 # syntax=docker/dockerfile:1
-# Stage 1: Build Web App
+# Stage 1: Prune the install inputs without copying workspace source.
+FROM node:22-slim AS web-pruner
+WORKDIR /app
+COPY package.json ./
+RUN turbo_version="$(node -p 'require("./package.json").devDependencies.turbo')" \
+    && npm install --global --no-audit --no-fund "turbo@$turbo_version"
+
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY --parents apps/*/package.json packages/*/package.json ./
+COPY patches ./patches
+RUN TURBO_TELEMETRY_DISABLED=1 turbo prune @lumoralingo/web --docker
+
 FROM node:22-slim AS web-builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
@@ -7,37 +18,16 @@ RUN corepack enable
 
 WORKDIR /app
 
-# Copy root config files
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.json ./
-
-# Copy package.json files for all workspaces to install dependencies effectively
-# We copy the source structure but only package.jsons first to leverage layer caching
-COPY apps/web/package.json ./apps/web/package.json
-COPY apps/mobile/package.json ./apps/mobile/package.json
-COPY apps/backend/package.json ./apps/backend/package.json
-COPY packages/api/package.json ./packages/api/package.json
-COPY packages/i18n/package.json ./packages/i18n/package.json
-COPY packages/shared/package.json ./packages/shared/package.json
-COPY packages/store/package.json ./packages/store/package.json
-COPY packages/ui-tokens/package.json ./packages/ui-tokens/package.json
-
-# Copy patches directory for pnpm patch functionality
-COPY patches ./patches
-
-# Install dependencies (frozen lockfile for reproducibility)
-# This layer will be cached unless pnpm-lock.yaml or package.json files change
+# Only Web's lockfile, manifests, config, and patches can invalidate this install.
+COPY --from=web-pruner /app/out/json/ ./
 RUN --mount=type=cache,target=/pnpm/store pnpm install --frozen-lockfile
 
-# Copy source code
-COPY apps/web ./apps/web
-COPY packages ./packages
+COPY turbo.json tsconfig.json ./
+COPY --parents apps/web packages/api packages/i18n packages/shared packages/ui-tokens ./
 
-# Build the web application
-# NOTE: On low-memory VPS (2GB), Node can OOM during Vite's chunk rendering.
-# --concurrency=1 avoids parallel builds; NODE_OPTIONS caps V8 heap to ~1GB.
-# Every workspace manifest was already checked by the frozen install above.
-# COPY packages refreshes file metadata, which can make pnpm's pre-run check
-# report a false dependency mismatch even though the manifest bytes are equal.
+# The frozen install already checked these manifests. Copying the source can
+# refresh manifest metadata, so don't let pnpm reinstall during the build.
+# Cap the V8 heap for low-memory builders.
 RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=1024" pnpm --config.verify-deps-before-run=false turbo build --filter=@lumoralingo/web --concurrency=2
 
 # Self-host Gateway target. It shares the exact Web artifact used by the App

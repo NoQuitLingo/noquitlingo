@@ -65,6 +65,7 @@ type MobileLiveCaptionControllerOptions = {
     | null
     | Promise<MobileLiveCaptionSampleSubscription | null>;
   canStartLiveCaptions?: () => boolean;
+  canUse?: () => boolean;
   isPlaybackActive?: () => boolean;
   unavailableMessage?: string;
   onStatus: (status: MobileLiveCaptionControllerStatus) => void;
@@ -135,7 +136,8 @@ export class MobileLiveCaptionController {
       ...options,
       createCaptionClient:
         options.createCaptionClient ??
-        ((callbacks) => new RealtimeCaptionClient(callbacks)),
+        ((callbacks) =>
+          new RealtimeCaptionClient(callbacks, { canUse: options.canUse })),
       defaultSourceSampleRate:
         options.defaultSourceSampleRate ?? DEFAULT_SOURCE_SAMPLE_RATE_HZ,
       canStartLiveCaptions: options.canStartLiveCaptions ?? (() => true),
@@ -159,7 +161,8 @@ export class MobileLiveCaptionController {
   }
 
   resume(): void {
-    if (this.disposed || !this.paused) return;
+    if (this.disposed || !this.paused || this.options.canUse?.() === false)
+      return;
     this.paused = false;
     this.sampleSubscription?.resume?.();
     void this.restartCaptionSession();
@@ -190,7 +193,10 @@ export class MobileLiveCaptionController {
     this.sampleSubscription = null;
     await subscription?.remove();
     const client = this.captionClient;
-    if (client?.connectionState === "ready") {
+    if (
+      client?.connectionState === "ready" &&
+      this.options.canUse?.() !== false
+    ) {
       try {
         await client.finishInput();
       } catch {
@@ -217,6 +223,7 @@ export class MobileLiveCaptionController {
   }
 
   private async startInternal(): Promise<void> {
+    if (this.options.canUse?.() === false) return;
     this.paused = this.options.isPlaybackActive?.() === false;
     this.transcript.reset();
     if (!this.options.canStartLiveCaptions()) {
@@ -248,7 +255,7 @@ export class MobileLiveCaptionController {
           ),
         )
         .then(async (subscription) => {
-          if (this.disposed) {
+          if (this.disposed || this.options.canUse?.() === false) {
             await subscription?.remove();
             return null;
           }
@@ -266,7 +273,10 @@ export class MobileLiveCaptionController {
   private async activateCaptionSession(): Promise<void> {
     const generation = ++this.captionGeneration;
     const isActive = () =>
-      !this.disposed && !this.paused && generation === this.captionGeneration;
+      !this.disposed &&
+      !this.paused &&
+      generation === this.captionGeneration &&
+      this.options.canUse?.() !== false;
     this.options.onStatus("connecting");
     try {
       await this.connectCaptionSession(generation);
@@ -340,7 +350,8 @@ export class MobileLiveCaptionController {
   }
 
   private async restartCaptionSession(): Promise<void> {
-    if (this.disposed || this.paused) return;
+    if (this.disposed || this.paused || this.options.canUse?.() === false)
+      return;
     this.retireCaptionClient();
     this.transcript.reset();
     this.previousSampleTimestamp = null;
@@ -366,7 +377,7 @@ export class MobileLiveCaptionController {
   }
 
   private handleAudioInput(input: MobileLiveCaptionAudioInput): void {
-    if (this.disposed) return;
+    if (this.disposed || this.options.canUse?.() === false) return;
     if (isPcm16Chunk(input)) this.handlePcm16Chunk(input);
     else this.handleAudioSample(input);
   }

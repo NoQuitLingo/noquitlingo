@@ -1,0 +1,134 @@
+import {
+  ApiError,
+  finishSocialLogin,
+  isSocialCancellation,
+  isSocialReceipt,
+  startSocialLogin,
+  type SocialChannel,
+  type SocialProvider,
+} from "@lumoralingo/api";
+import { requireOptionalNativeModule } from "expo";
+import Constants, { ExecutionEnvironment } from "expo-constants";
+import * as Crypto from "expo-crypto";
+import { Platform } from "react-native";
+
+export function mobileSocialChannel(): SocialChannel | null {
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient)
+    return null;
+  return Platform.OS === "ios" || Platform.OS === "android"
+    ? Platform.OS
+    : null;
+}
+
+function callbackUrl(): string | null {
+  const scheme = Constants.expoConfig?.scheme;
+  return typeof scheme === "string" &&
+    /^lumoralingo(?:-[a-z0-9]{1,32})?$/.test(scheme)
+    ? `${scheme}://auth/provider-return`
+    : null;
+}
+
+export async function supportsMobileProvider(
+  provider: SocialProvider,
+): Promise<boolean> {
+  if (!mobileSocialChannel()) return false;
+  if (provider === "apple" && Platform.OS === "ios") {
+    const { isAvailableAsync } = await import("expo-apple-authentication");
+    return isAvailableAsync();
+  }
+  return Boolean(
+    callbackUrl() && requireOptionalNativeModule("ExpoWebBrowser"),
+  );
+}
+
+export function readMobileProviderReceipt(
+  url: string,
+  callback: string,
+): string | null {
+  const prefix = `${callback}?receipt=`;
+  const receipt = url.startsWith(prefix) ? url.slice(prefix.length) : null;
+  return isSocialReceipt(receipt) ? receipt : null;
+}
+
+export async function signInWithMobileProvider(
+  origin: string,
+  provider: SocialProvider,
+  signal: AbortSignal,
+  {
+    expectedUserId,
+    termsVersion,
+    invitationCode,
+  }: {
+    expectedUserId?: string;
+    termsVersion?: string;
+    invitationCode?: string;
+  } = {},
+) {
+  const channel = mobileSocialChannel();
+  if (!channel || !(await supportsMobileProvider(provider)))
+    throw new ApiError(503, "Provider sign-in unavailable.");
+  const random = await Crypto.getRandomBytesAsync(32);
+  const verifier = Array.from(random, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const challenge = await Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    verifier,
+  );
+  if (signal.aborted) return null;
+  try {
+    const started = await startSocialLogin(
+      origin,
+      { provider, channel, challenge, terms_version: termsVersion },
+      signal,
+    );
+    if (signal.aborted) return null;
+    let native_code: string | undefined;
+    let callback_receipt: string | undefined;
+    if ("nonce" in started && started.nonce) {
+      const apple = await import("expo-apple-authentication");
+      if (signal.aborted) return null;
+      const result = await apple.signInAsync({
+        nonce: started.nonce,
+        requestedScopes: [apple.AppleAuthenticationScope.EMAIL],
+      });
+      native_code = result.authorizationCode ?? undefined;
+    } else if ("url" in started && started.url) {
+      const callback = callbackUrl();
+      if (!callback) throw new ApiError(503, "Provider sign-in unavailable.");
+      const browser = await import("expo-web-browser");
+      if (signal.aborted) return null;
+      const result = await browser.openAuthSessionAsync(started.url, callback);
+      if (result.type !== "success") return null;
+      callback_receipt =
+        readMobileProviderReceipt(result.url, callback) ?? undefined;
+    }
+    if (signal.aborted) return null;
+    if (!native_code && !callback_receipt)
+      throw new ApiError(400, "Invalid browser handoff.");
+    return await finishSocialLogin(
+      origin,
+      {
+        attempt_id: started.attemptId,
+        verifier,
+        native_code,
+        callback_receipt,
+        expected_user_id: expectedUserId ? Number(expectedUserId) : undefined,
+        // Only the app's finish request sees the code, never the browser URL.
+        invitation_code: invitationCode,
+      },
+      signal,
+    );
+  } catch (error) {
+    if (
+      signal.aborted ||
+      isSocialCancellation(error) ||
+      (error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "ERR_REQUEST_CANCELED")
+    )
+      return null;
+    throw error;
+  }
+}

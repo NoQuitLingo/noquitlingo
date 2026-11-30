@@ -7,10 +7,12 @@ second counter service. No transaction retry ever repeats provider submission.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+import logging
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -28,6 +30,7 @@ from app.models.usage.orm import (
     UsageReservation,
     UsageSubject,
 )
+from app.models.usage.pricing import FUN_ASR_PUBLISHER_USAGE_CONTRACT
 from app.services.core.observability import ApplicationError
 from app.services.usage.configuration import UsageConfiguration
 from app.services.usage.pricing import (
@@ -38,6 +41,8 @@ from app.services.usage.pricing import (
     content_hash,
     snapshot_price,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def usage_error(
@@ -96,6 +101,12 @@ def window(now: datetime, period: str):
     return start, end
 
 
+def pcm16_reservation_bounds(meters: Iterable[str], seconds: int) -> dict[str, int]:
+    return {
+        name: seconds + (15 if name == "connection_seconds" else 0) for name in meters
+    }
+
+
 @dataclass(frozen=True)
 class Operation:
     id: str
@@ -112,6 +123,7 @@ class Attempt:
     created: bool
     price: PriceSnapshot
     reserved_micro_usd: int
+    product_units: int
 
 
 @dataclass(frozen=True)
@@ -341,6 +353,30 @@ class UsageService:
                 )
             )
 
+    async def _fit_caption_seconds(self, db, operation, limits, seconds, now):
+        # Read both counters under the same ledger lock that will write the hold.
+        # Starts never share a mutable or speculative balance with provider work.
+        blocked = []
+        for period in ("daily", "monthly"):
+            limit = getattr(limits, period)
+            if limit is None:
+                raise usage_error("temporarily_unavailable", feature=operation.feature)
+            bucket = await self._bucket(
+                db,
+                operation.subject_id,
+                f"{operation.feature}:{period}",
+                limits.unit,
+                period,
+                now,
+            )
+            remaining = (limit - bucket.used - bucket.reserved) // 1000
+            if remaining <= 0:
+                blocked.append(bucket)
+            seconds = min(seconds, remaining)
+        if blocked:
+            await self._reject_limits(db, operation, blocked, now)
+        return seconds
+
     async def begin(
         self,
         *,
@@ -499,6 +535,7 @@ class UsageService:
                     False,
                     PriceSnapshot.from_dict(existing.price_snapshot),
                     existing.reserved_micro_usd,
+                    existing.product_units,
                 )
             limits = self._feature(operation.feature)
             await self._eligible(db, operation.subject_id)
@@ -511,6 +548,41 @@ class UsageService:
                 not self.paid_enabled or operation.feature not in self.enabled_features
             ):
                 raise usage_error("temporarily_unavailable", feature=operation.feature)
+            if profile.usage_contract == FUN_ASR_PUBLISHER_USAGE_CONTRACT:
+                # Publisher episode fingerprints are stable across user and job IDs.
+                # Do not submit a replacement while the prior task might still run.
+                pending = await db.scalar(
+                    sa.select(
+                        sa.exists().where(
+                            UsageAttempt.operation_id == UsageOperation.id,
+                            UsageOperation.feature == operation.feature,
+                            UsageOperation.fingerprint == operation.fingerprint,
+                            UsageAttempt.state.in_(
+                                ("reserved", "submission_started", "uncertain")
+                            ),
+                            UsageAttempt.capacity_held.is_(True),
+                        )
+                    )
+                )
+                if pending:
+                    raise usage_error("operation_conflict", feature=operation.feature)
+            if operation.feature == "realtime_captions":
+                seconds, remainder = divmod(product_units, 1000)
+                if (
+                    limits.unit != "milliseconds"
+                    or profile.usage_contract != "pcm16_duration_v1"
+                    or not seconds
+                    or remainder
+                    or quantities != pcm16_reservation_bounds(quantities, seconds)
+                ):
+                    raise usage_error(
+                        "temporarily_unavailable", feature=operation.feature
+                    )
+                seconds = await self._fit_caption_seconds(
+                    db, operation, limits, seconds, now
+                )
+                quantities = pcm16_reservation_bounds(quantities, seconds)
+                product_units = seconds * 1000
             try:
                 snapshot = snapshot_price(
                     profile,
@@ -592,7 +664,9 @@ class UsageService:
                         )
                     )
             await self._hold_all(db, operation, attempt, holds, now)
-            return Attempt(attempt.id, attempt.state, True, snapshot, amount)
+            return Attempt(
+                attempt.id, attempt.state, True, snapshot, amount, product_units
+            )
 
     def offered_profiles(self, feature):
         """Pure configuration eligibility for safe discovery; no provider probe."""
@@ -768,6 +842,13 @@ class UsageService:
                 "settled",
             }:
                 raise usage_error("operation_conflict")
+            publisher_receipt = (
+                attempt.price_snapshot["profile"].get("usage_contract")
+                == FUN_ASR_PUBLISHER_USAGE_CONTRACT
+                and evidence == "provider_reported"
+                and product_units is not None
+                and final
+            )
             payload_hash = content_hash(
                 {
                     "quantities": quantities,
@@ -790,9 +871,20 @@ class UsageService:
                 if attempt.state != "settled":
                     raise usage_error("operation_conflict")
             elif attempt.state == "settled":
-                if attempt.observed_quantities == quantities:
-                    return attempt.settled_micro_usd
-                raise usage_error("operation_conflict")
+                if attempt.observed_quantities != quantities:
+                    raise usage_error("operation_conflict")
+                if publisher_receipt:
+                    settled_units = await db.scalar(
+                        sa.select(UsageReservation.settled)
+                        .where(
+                            UsageReservation.attempt_id == attempt.id,
+                            UsageReservation.kind == "product",
+                        )
+                        .limit(1)
+                    )
+                    if settled_units != product_units:
+                        raise usage_error("operation_conflict")
+                return attempt.settled_micro_usd
             elif attempt.observed_quantities and any(
                 quantities.get(k, 0) < v for k, v in attempt.observed_quantities.items()
             ):
@@ -847,9 +939,13 @@ class UsageService:
             attempt.updated_at = self.clock()
             if final:
                 await self._release_attempt(db, attempt, operation, global_subject)
-            if (
-                cost.micro_usd > attempt.reserved_micro_usd
-                or units > attempt.product_units
+            if publisher_receipt and units > attempt.product_units:
+                logger.info(
+                    "usage.publisher_duration_estimate_exceeded attempt_id=%s",
+                    attempt.id,
+                )
+            if cost.micro_usd > attempt.reserved_micro_usd or (
+                units > attempt.product_units and not publisher_receipt
             ):
                 await db.execute(
                     insert_for_session(db, UsagePause)

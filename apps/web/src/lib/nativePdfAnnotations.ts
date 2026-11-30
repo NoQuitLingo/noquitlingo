@@ -120,7 +120,7 @@ export function createNativePdfAnnotationsPort(
         operation = pending.get(requestId);
       if (!operation) return;
       if (Date.now() >= operation.expiresAt) {
-        finish(requestId, "retired");
+        finish(requestId, "storage-unavailable");
         return;
       }
       try {
@@ -183,11 +183,14 @@ export function createNativePdfAnnotationsPort(
           ? requestDeadline
           : Math.min(requestDeadline, deadline);
       const abort = () => finish(requestId, "retired");
-      const timer = setTimeout(abort, Math.max(0, expiresAt - Date.now()));
+      const timer = setTimeout(
+        () => finish(requestId, current() ? "storage-unavailable" : "retired"),
+        Math.max(0, expiresAt - Date.now()),
+      );
       pending.set(requestId, {
         expiresAt,
         resolve: (value) => {
-          if (!current() || Date.now() >= expiresAt || signal?.aborted) {
+          if (!current() || signal?.aborted) {
             reject(error("retired"));
             return;
           }

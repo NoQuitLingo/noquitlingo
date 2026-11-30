@@ -144,7 +144,7 @@ export const StatsMetricValue = memo(function StatsMetricValue({
       numberOfLines={1}
       accessibilityLabel={label}
       style={{ fontVariant: ["tabular-nums"] }}
-      className="text-sm font-mono font-bold leading-tight text-text-primary"
+      className="text-center text-base font-mono font-bold leading-tight text-text-primary"
     >
       {format(displayed)}
     </Text>

@@ -67,8 +67,8 @@
       "previousSentence": "Oración anterior",
       "noSentence": "No hay una oración disponible",
       "inspected": "Consultado:",
-      "clear": "Comprendido",
-      "unclear": "Poco claro"
+      "clear": "Entendí",
+      "unclear": "No entendí"
     },
     "completed": {
       "back": "Atrás",
@@ -119,9 +119,8 @@
       "wordNotAddedTitle": "La palabra no se agregó",
       "wordNotAddedMessage": "La palabra no se agregó al repaso. Inténtalo de nuevo.",
       "responseNotSavedTitle": "La respuesta no se guardó",
-      "responseNotSavedMessage": "Tu respuesta no se guardó. Quédate aquí e inténtalo de nuevo.",
-      "invalidHelpResponse": "La ayuda de la oración devolvió una respuesta no válida. Inténtalo de nuevo.",
-      "helpUnavailable": "No se pudo cargar la ayuda de la oración. Revisa tu conexión e inténtalo de nuevo.",
+      "responseNotSavedMessage": "No se guardó. Inténtalo de nuevo.",
+      "helpUnavailable": "Ayuda de la oración no disponible",
       "refreshFailed": "No pudimos actualizar tus datos de estudio. Puedes seguir estudiando. Inténtalo de nuevo."
     }
   },
@@ -190,11 +189,11 @@
       "voicePractice": "Práctica oral",
       "openVoiceLab": "Abrir Laboratorio de voz",
       "voiceLab": "Laboratorio de voz",
-      "export": "Exportar tendencias"
+      "export": "Exportar tiempo de estudio"
     },
     "errors": {
       "sectionUnavailable": "No disponible por ahora.",
-      "detailsTitle": "Algunas tendencias no están disponibles",
+      "detailsTitle": "No se pudieron cargar las estadísticas detalladas",
       "detailsMessage": "No pudimos cargar las tendencias detalladas de tiempo de estudio. El resumen sigue disponible.",
       "unavailableTitle": "Estadísticas no disponibles",
       "unavailableMessage": "No pudimos cargar tus estadísticas. Revisa tu conexión e inténtalo de nuevo.",
@@ -202,13 +201,11 @@
       "savedCoverage": "Última sincronización: {{date}}. Se muestran el historial guardado y la actividad en este dispositivo; los datos del período pueden estar incompletos."
     },
     "export": {
-      "dialogTitle": "Exportar tendencias de aprendizaje",
-      "readyTitle": "Exportación lista",
-      "readyMessage": "Las tendencias están listas en el menú para compartir.",
+      "dialogTitle": "Exportar tiempo de estudio",
       "unavailableTitle": "Compartir no está disponible",
       "unavailableMessage": "El CSV se guardó temporalmente en este dispositivo, pero no se puede compartir.",
-      "failedTitle": "No se completó la exportación",
-      "failedMessage": "No se exportaron las tendencias. Inténtalo de nuevo."
+      "failedTitle": "No se pudo exportar el tiempo de estudio",
+      "failedMessage": "Inténtalo de nuevo."
     },
     "kpis": {
       "totalTime": "Tiempo total",
@@ -217,8 +214,8 @@
       "activeDays": "Días activos"
     },
     "sections": {
-      "trends": "Tendencias de aprendizaje",
-      "activity": "Actividad de aprendizaje",
+      "trends": "Evolución del tiempo de estudio",
+      "activity": "Calendario de estudio",
       "podcastRanking": "Clasificación de escucha de podcasts"
     },
     "loading": {
@@ -233,11 +230,12 @@
       "youtube": "YouTube",
       "voice": "Voz",
       "review": "Repaso",
-      "podcastNormal": "Podcast normal",
-      "podcastIntensive": "Podcast intensivo"
+      "podcastNormal": "Reproducción de pódcast",
+      "podcastIntensive": "Escucha intensiva de pódcast",
+      "podcastIntensiveShort": "Pódcast intensivo"
     },
     "chart": {
-      "noData": ">> NO HAY DATOS",
+      "noData": "No hay detalles del tiempo de estudio",
       "totalLabel": "TOTAL",
       "total": "TOTAL {{duration}}",
       "viewDetails": "Ver detalles de estudio de {{period}}",
@@ -245,7 +243,7 @@
       "hideSeries": "Ocultar {{series}}"
     },
     "heatmap": {
-      "comparedActiveDays": "Comparado con tus días activos",
+      "comparedActiveDays": "Los colores muestran cuánto estudiaste cada día en comparación con tus otros días de estudio.",
       "less": "Menos",
       "more": "Más",
       "intensity": "Intensidad de aprendizaje",
@@ -256,7 +254,7 @@
       "tooltip": "{{date}} — {{duration}}"
     },
     "podcast": {
-      "noData": ">> NO HAY DATOS DE ESCUCHA",
+      "noData": "No hay datos de escucha de pódcast",
       "topChannels": "Canales principales",
       "total": "{{duration}} en total",
       "percentOfTotal": "{{percent}} del total",
@@ -293,8 +291,8 @@
       "sentenceMinutes": "Oraciones (min)",
       "voiceMinutes": "Voz (min)",
       "reviewMinutes": "Repaso (min)",
-      "podcastNormalMinutes": "Podcast normal (min)",
-      "podcastIntensiveMinutes": "Podcast intensivo (min)"
+      "podcastNormalMinutes": "Reproducción de pódcast (min)",
+      "podcastIntensiveMinutes": "Escucha intensiva de pódcast (min)"
     },
     "empty": {
       "title": "Aún no hay actividad de aprendizaje",
@@ -430,8 +428,8 @@
     }
   },
   "reviewWorkspace": {
-    "unresolvedTitle": "Evidencia histórica",
-    "unresolvedMessage": "Esta evidencia histórica se conserva, pero no se puede localizar su contexto original en la fuente canónica, por lo que no se puede repasar.",
+    "unresolvedTitle": "Registro de aprendizaje anterior",
+    "unresolvedMessage": "Puedes consultar el registro guardado, pero necesitas el texto o el audio original para repasarlo.",
     "complete": "Completar",
     "reading": "Lectura",
     "podcast": "Podcasts",
@@ -464,7 +462,7 @@
     "openSource": "Abrir fuente",
     "prepareBatch": "Preparar el siguiente grupo",
     "scopeConflict": "Este repaso está activo en otra sesión. Inténtalo de nuevo para restaurarla.",
-    "scopeConflictSaved": "Este repaso cambió mientras se guardaban respuestas en este dispositivo. Tus respuestas se conservan. Vuelve a la lista para repasar otros elementos.",
+    "scopeConflictSaved": "No puedes continuar este repaso. Tus respuestas guardadas siguen en este dispositivo. Vuelve a la lista y elige otro elemento.",
     "selectionUnavailable": "Este elemento de repaso ya no está disponible. Vuelve a la lista y elige otro.",
     "reviewScope": "Repasar esta selección",
     "chapters": "Capítulos",
@@ -481,8 +479,14 @@
     "loadingShort": "Cargando colas",
     "unavailableTitle": "Repasos no disponibles",
     "unavailableMessage": "No pudimos cargar tus repasos. Inténtalo de nuevo.",
+    "unavailableNotice": "No se pudo cargar el contenido de repaso",
     "mobileUnavailableTitle": "Repaso no disponible",
     "mobileUnavailableMessage": "No pudimos cargar tus colas. Inténtalo de nuevo.",
+    "listLoadFailed": "No pudimos cargar tus repasos.",
+    "moreLoadFailed": "No pudimos cargar más repasos.",
+    "accessRestricted": "Esta cuenta no tiene acceso a estos repasos.",
+    "reloadList": "Volver a cargar los repasos",
+    "loadMoreAfterFailure": "Cargar más repasos",
     "retry": "Intentar de nuevo",
     "coverA11y": "Portada del primer elemento",
     "mockCover": "Portada de repaso de ejemplo",
@@ -551,6 +555,8 @@
       "pendingSync_one": "{{formattedCount}} sincronización pendiente",
       "pendingSync_many": "{{formattedCount}} sincronizaciones pendientes",
       "pendingSync_other": "{{formattedCount}} sincronizaciones pendientes",
+      "uploadPending": "Carga del Clip pendiente",
+      "uploading": "Cargando el audio del Clip…",
       "needSync_one": "{{formattedCount}} necesita sincronización",
       "needSync_many": "{{formattedCount}} necesitan sincronización",
       "needSync_other": "{{formattedCount}} necesitan sincronización"
@@ -602,7 +608,9 @@
       "message": "No pudimos cargar tus puntos débiles. Inténtalo de nuevo.",
       "moreTitle": "Más puntos débiles no disponibles",
       "moreMessage": "No pudimos cargar más puntos débiles. Inténtalo de nuevo.",
-      "mobileMessage": "No se pudieron cargar los puntos débiles."
+      "moreNotice": "Error al cargar más puntos débiles",
+      "mobileMessage": "No se pudieron cargar los puntos débiles.",
+      "refreshNotice": "No se pudieron actualizar los puntos débiles"
     },
     "item": {
       "inReviewQueue": "En la cola de repaso",
@@ -631,7 +639,7 @@
     },
     "actions": {
       "close": "Cerrar diccionario",
-      "simpler": "Más sencillo",
+      "simpler": "Simplificar",
       "goDeeper": "Profundizar",
       "playPronunciation": "Reproducir pronunciación",
       "markKnown": "Marcar como conocida",

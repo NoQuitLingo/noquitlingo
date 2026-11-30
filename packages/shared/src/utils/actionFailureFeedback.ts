@@ -263,6 +263,18 @@ export function getActionFailureFeedback(
       "unknown",
     );
   }
+  if (code === "ai.consent.required") {
+    return withSupportCode(
+      {
+        titleDescriptor: describeMessage("settings:aiConsent.title"),
+        messageDescriptor: describeMessage(
+          "settings:aiConsent.permissionRequired",
+        ),
+      },
+      failure,
+      "authorization",
+    );
+  }
   if (isUsageErrorCode(code)) {
     const key = {
       "usage.rate_limited": "errors:usage.rateLimited",

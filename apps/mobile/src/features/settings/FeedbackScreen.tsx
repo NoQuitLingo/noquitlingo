@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Plus, X } from "lucide-react-native";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -23,13 +24,21 @@ import {
   isFeedbackImageError,
 } from "@lumoralingo/api";
 import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
+import { IconButton } from "../../components/ui/IconButton";
+import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { SettingsActionButton } from "./ExpoSettingsControls";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
-import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 import { mobileRoutes } from "../../navigation/routes";
 
 export default function FeedbackScreen() {
@@ -39,17 +48,17 @@ export default function FeedbackScreen() {
 }
 
 function FeedbackForm({ scope }: { scope: string | null }) {
-  const { t, formatter } = useI18n();
+  const { t, formatter, direction } = useI18n();
   const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const capability = useFeedbackCapability(scope);
+  const messageLabel = t("settings:feedback.message");
   const [message, setMessage] = useState("");
   const [images, setImages] = useState<{ uri: string; mimeType: string }[]>([]);
   const [pending, setPending] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [error, setError] = useState<"send" | "image" | "permission" | null>(
-    null,
-  );
+  const [invalidAttachments, setInvalidAttachments] = useState(false);
   const [sent, setSent] = useState(false);
   const submission = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -63,7 +72,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
   }, []);
   const edited = () => {
     submission.current = null;
-    setError(null);
+    setInvalidAttachments(false);
     setSent(false);
   };
   const pick = async () => {
@@ -84,7 +93,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
       )
         return;
       if (images.length + result.assets.length > FEEDBACK_LIMITS.screenshots) {
-        setError("image");
+        setInvalidAttachments(true);
         return;
       }
       const picked = [];
@@ -95,7 +104,7 @@ function FeedbackForm({ scope }: { scope: string | null }) {
         );
         const size = asset.fileSize ?? new File(asset.uri).size;
         if (!mimeType || !(size > 0 && size <= FEEDBACK_LIMITS.imageBytes)) {
-          setError("image");
+          setInvalidAttachments(true);
           return;
         }
         picked.push({ uri: asset.uri, mimeType });
@@ -103,43 +112,49 @@ function FeedbackForm({ scope }: { scope: string | null }) {
       edited();
       setImages((previous) => [...previous, ...picked]);
     } catch {
-      if (mounted.current && current()) setError("permission");
+      if (mounted.current && current()) {
+        showNativeNotice({
+          message: describeMessage("settings:feedback.attachFailedNotice"),
+          tone: "warning",
+          dedupeKey: "feedback-photo-attachment",
+        });
+      }
     } finally {
       if (mounted.current) setPicking(false);
     }
   };
   const send = async () => {
-    if (pending || picking || !message.trim()) return;
+    if (request.current || picking || !message.trim()) return;
     const current = authService.captureRuntimeGuard();
     const controller = new AbortController();
     request.current = controller;
-    const id = submission.current ?? Crypto.randomUUID();
-    submission.current = id;
-    const form = new FormData();
-    form.append("message", message.trim());
-    form.append(
-      "context",
-      JSON.stringify({
-        platform: Platform.OS,
-        app_version: Constants.expoConfig?.version || "",
-        app_build: String(
-          Platform.OS === "ios"
-            ? Constants.expoConfig?.ios?.buildNumber || ""
-            : Constants.expoConfig?.android?.versionCode || "",
-        ),
-        os_version: String(Platform.Version),
-      }),
-    );
-    for (const [index, image] of images.entries()) {
-      form.append("screenshots", {
-        uri: image.uri,
-        name: "screenshot-" + index,
-        type: image.mimeType,
-      } as unknown as Blob);
-    }
     setPending(true);
-    setError(null);
+    setInvalidAttachments(false);
     try {
+      const id = submission.current ?? Crypto.randomUUID();
+      submission.current = id;
+      const form = new FormData();
+      form.append("message", message.trim());
+      form.append(
+        "context",
+        JSON.stringify({
+          platform: Platform.OS,
+          app_version: Constants.expoConfig?.version || "",
+          app_build: String(
+            Platform.OS === "ios"
+              ? Constants.expoConfig?.ios?.buildNumber || ""
+              : Constants.expoConfig?.android?.versionCode || "",
+          ),
+          os_version: String(Platform.Version),
+        }),
+      );
+      for (const [index, image] of images.entries()) {
+        form.append("screenshots", {
+          uri: image.uri,
+          name: "screenshot-" + index,
+          type: image.mimeType,
+        } as unknown as Blob);
+      }
       await feedbackApi.submit(form, id, {
         signal: controller.signal,
         fetchImplementation: nativeMultipartFetch,
@@ -150,9 +165,18 @@ function FeedbackForm({ scope }: { scope: string | null }) {
       submission.current = null;
       setSent(true);
     } catch (cause) {
-      if (mounted.current && current() && !controller.signal.aborted)
-        setError(isFeedbackImageError(cause) ? "image" : "send");
+      if (mounted.current && current() && !controller.signal.aborted) {
+        if (isFeedbackImageError(cause)) setInvalidAttachments(true);
+        else {
+          showNativeNotice({
+            message: describeMessage("settings:feedback.mobile.sendFailed"),
+            tone: "warning",
+            dedupeKey: "feedback-send-failed",
+          });
+        }
+      }
     } finally {
+      if (request.current === controller) request.current = null;
       if (mounted.current) setPending(false);
     }
   };
@@ -177,19 +201,14 @@ function FeedbackForm({ scope }: { scope: string | null }) {
           <Text className="mt-4 mb-6 text-2xl font-serif font-bold text-text-primary">
             {t("settings:feedback.title")}
           </Text>
-          {capability.error ? (
-            <View>
-              <Text
-                accessibilityRole="alert"
-                className="text-text-secondary mb-4"
-              >
-                {t("settings:feedback.error")}
-              </Text>
-              <SettingsActionButton
-                label={t("common:actions.retry")}
-                onPress={capability.reload}
-              />
-            </View>
+          {capability.error || capability.retrying ? (
+            <ReadFailureRow
+              message={t("settings:feedback.mobile.loadFailed")}
+              onRetry={capability.reload}
+              retryAccessibilityLabel={t("settings:feedback.mobile.reload")}
+              retrying={capability.retrying}
+              variant="footer"
+            />
           ) : !capability.data ? (
             <ActivityIndicator color={colors.text.primary} />
           ) : !capability.data.enabled ? (
@@ -205,96 +224,97 @@ function FeedbackForm({ scope }: { scope: string | null }) {
             </Text>
           ) : (
             <View>
-              <Text className="text-text-primary mb-2">
-                {t("settings:feedback.message")}
-              </Text>
-              <TextInput
-                accessibilityLabel={t("settings:feedback.message")}
-                testID="feedback-message"
-                value={message}
-                onChangeText={(value) => {
-                  edited();
-                  setMessage(value);
-                }}
-                editable={!pending}
-                multiline
-                maxLength={FEEDBACK_LIMITS.message}
-                placeholder={t("settings:feedback.placeholder")}
-                placeholderTextColor={colors.text.muted}
-                textAlignVertical="top"
-                style={{
-                  minHeight: 160,
-                  padding: 14,
-                  borderWidth: 1,
-                  borderRadius: 12,
-                  borderColor: colors.border.input,
-                  backgroundColor: colors.surface.card,
-                  color: colors.text.primary,
-                  fontSize: 16,
-                }}
-              />
-              <Text className="text-text-muted text-xs mt-2 mb-4">
-                {t("settings:feedback.limits")}
-              </Text>
-              {images.map((image, index) => (
-                <View
-                  key={image.uri + index}
-                  className="flex-row items-center gap-3 mb-3"
-                >
-                  <Image
-                    source={{ uri: image.uri }}
-                    contentFit="contain"
-                    style={{ width: 72, height: 96 }}
-                  />
-                  <SettingsActionButton
-                    label={t("settings:feedback.remove", {
-                      number: formatter.formatNumber(index + 1),
-                    })}
-                    disabled={pending}
-                    variant="ghost"
-                    onPress={() => {
-                      edited();
-                      setImages(
-                        images.filter((_, position) => position !== index),
-                      );
-                    }}
-                  />
-                </View>
-              ))}
-              <SettingsActionButton
-                label={t("settings:feedback.attach")}
-                disabled={
-                  pending ||
-                  picking ||
-                  images.length >= FEEDBACK_LIMITS.screenshots
-                }
-                onPress={() => void pick()}
-                variant="secondary"
-              />
-              <Text className="text-text-muted text-xs leading-5 my-5">
-                {t("settings:feedback.privacy")}
-              </Text>
-              {error ? (
+              <View className="mb-4" style={themedStyles.messageBox}>
+                <TextInput
+                  accessibilityLabel={messageLabel}
+                  testID="feedback-message"
+                  value={message}
+                  onChangeText={(value) => {
+                    edited();
+                    setMessage(value);
+                  }}
+                  editable={!pending}
+                  multiline
+                  maxLength={FEEDBACK_LIMITS.message}
+                  placeholder={messageLabel}
+                  placeholderTextColor={colors.text.muted}
+                  textAlignVertical="top"
+                  underlineColorAndroid="transparent"
+                  style={themedStyles.messageInput}
+                />
                 <Text
-                  accessibilityRole="alert"
-                  className="text-text-secondary mb-4"
+                  className="px-3.5 pb-3 text-xs text-text-muted"
+                  style={{ textAlign: direction === "rtl" ? "left" : "right" }}
                 >
-                  {t(
-                    error === "image"
-                      ? "settings:feedback.imageError"
-                      : error === "permission"
-                        ? "settings:feedback.permission"
-                        : "settings:feedback.error",
-                  )}
+                  {t("settings:feedback.mobile.limits", {
+                    characters: formatter.formatNumber(FEEDBACK_LIMITS.message),
+                    screenshots: formatter.formatNumber(
+                      FEEDBACK_LIMITS.screenshots,
+                    ),
+                    megabytes: formatter.formatNumber(
+                      FEEDBACK_LIMITS.imageBytes / (1024 * 1024),
+                    ),
+                  })}
                 </Text>
+              </View>
+              {images.length > 0 ? (
+                <View className="mb-2 flex-row flex-wrap gap-3">
+                  {images.map((image, index) => (
+                    <View key={image.uri + index}>
+                      <Image
+                        source={{ uri: image.uri }}
+                        contentFit="contain"
+                        style={themedStyles.attachmentPreview}
+                      />
+                      <IconButton
+                        accessibilityLabel={t("settings:feedback.remove", {
+                          number: formatter.formatNumber(index + 1),
+                        })}
+                        icon={<X size={16} color={colors.text.primary} />}
+                        disabled={pending}
+                        style={themedStyles.attachmentRemove}
+                        onPress={() => {
+                          edited();
+                          setImages((previous) =>
+                            previous.filter(
+                              (_, position) => position !== index,
+                            ),
+                          );
+                        }}
+                      />
+                    </View>
+                  ))}
+                </View>
               ) : null}
-              <SettingsActionButton
-                label={t("settings:feedback.send")}
-                loading={pending}
-                disabled={pending || picking || !message.trim()}
-                onPress={() => void send()}
-                variant="primary"
-              />
+              <View className="gap-4">
+                <SettingsActionButton
+                  label={t("settings:feedback.attach")}
+                  icon={<Plus size={18} color={colors.text.primary} />}
+                  disabled={
+                    pending ||
+                    picking ||
+                    images.length >= FEEDBACK_LIMITS.screenshots
+                  }
+                  onPress={() => void pick()}
+                  variant="ghost"
+                  style={themedStyles.attachmentAction}
+                />
+                {invalidAttachments ? (
+                  <Text
+                    accessibilityRole="alert"
+                    className="text-text-secondary"
+                  >
+                    {t("settings:feedback.imageError")}
+                  </Text>
+                ) : null}
+                <SettingsActionButton
+                  label={t("settings:feedback.send")}
+                  loading={pending}
+                  disabled={pending || picking || !message.trim()}
+                  onPress={() => void send()}
+                  variant="primary"
+                />
+              </View>
             </View>
           )}
         </ScrollView>
@@ -302,3 +322,34 @@ function FeedbackForm({ scope }: { scope: string | null }) {
     </MobileTabScreen>
   );
 }
+
+const styles = createThemedStyles(({ colors }) => ({
+  messageBox: {
+    borderWidth: 1,
+    borderRadius: 12,
+    borderColor: colors.border.input,
+    backgroundColor: colors.surface.card,
+  },
+  messageInput: {
+    minHeight: 160,
+    padding: 14,
+    color: colors.text.primary,
+    fontSize: 16,
+  },
+  attachmentPreview: {
+    width: 84,
+    height: 104,
+    borderRadius: 8,
+    backgroundColor: colors.surface.raised,
+  },
+  attachmentRemove: {
+    position: "absolute",
+    top: 4,
+    end: 4,
+    borderRadius: 999,
+  },
+  attachmentAction: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+  },
+}));

@@ -41,12 +41,6 @@ function AndroidCallstackTabs() {
   const { colors } = useMobileTheme();
   const uploads = useMobileContentUploadSnapshot();
   const setupVisible = useIsHomeSetupVisible();
-  // Callstack uses the tab title for native accessibility as well as display.
-  const libraryLabel = uploads.isActive
-    ? t("sources:uploads.mobile.tabUploading")
-    : uploads.failedCount > 0
-      ? t("sources:uploads.mobile.tabAttention")
-      : t("navigation:tabs.library");
 
   return (
     <CallstackTabs
@@ -78,7 +72,6 @@ function AndroidCallstackTabs() {
         name="library"
         options={{
           title: t("navigation:tabs.library"),
-          tabBarLabel: libraryLabel,
           tabBarBadge: uploads.failedCount > 0 ? "!" : undefined,
           tabBarButtonTestID: "mobile-tab-library",
           tabBarIcon: () => icons.library,

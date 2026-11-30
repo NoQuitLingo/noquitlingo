@@ -1,5 +1,8 @@
 import { useCallback, useMemo, type SetStateAction } from "react";
 import { usePodcastPlaylistsReadModel } from "@lumoralingo/shared";
+import { useManualRefresh } from "../../hooks/useManualRefresh";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 
 /** Neighboring surfaces still observe committed records. Only a visible tab or
@@ -22,6 +25,14 @@ export function useMobilePodcastPlaylists(synchronize = true) {
     [local.data],
   );
   const { refresh, reread } = local;
+  const retryRead = useCallback(() => {
+    refreshMobileQueryConnectivity();
+    return refresh();
+  }, [refresh]);
+  const { refreshing: retrying, refresh: retry } = useManualRefresh(
+    retryRead,
+    getMobileClientCache().getScope(),
+  );
   const load = useCallback(
     async (force = false) => {
       if (force) await refresh();
@@ -48,6 +59,8 @@ export function useMobilePodcastPlaylists(synchronize = true) {
       local.data === undefined &&
       !local.isLoading &&
       (Boolean(local.failure) || local.refreshStatus === "failed"),
+    retrying,
+    retry,
     load,
     setPlaylists,
   };

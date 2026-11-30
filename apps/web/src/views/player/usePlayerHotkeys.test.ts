@@ -174,13 +174,22 @@ describe("usePlayerHotkeys", () => {
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
 
-    expect(params.audioActions.seekTo).toHaveBeenCalledWith(10);
+    expect(params.audioActions.seekTo).toHaveBeenCalledWith(10, "user");
     expect(onKeyboardSeek).toHaveBeenCalledWith({
       key: "ArrowLeft",
       deltaSeconds: -2,
       fromPositionSeconds: 12,
       toPositionSeconds: 10,
     });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowLeft",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    expect(params.audioActions.seekTo).toHaveBeenLastCalledWith(10, undefined);
   });
 
   it("locates with bare F without seeking and leaves modified F available", () => {

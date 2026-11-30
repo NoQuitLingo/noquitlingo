@@ -30,7 +30,7 @@ jest.mock("lucide-react-native", () => {
     FileUp: Icon,
     Pause: Icon,
     Play: Icon,
-    RotateCcw: Icon,
+    RefreshCw: Icon,
     X: Icon,
   };
 });
@@ -114,6 +114,27 @@ function snapshot(
 const noop = () => undefined;
 
 describe("MobileContentUploadProgressBubble", () => {
+  it("offers an icon-only picker without a progress animation when a file must be reselected", () => {
+    const onReselect = jest.fn();
+    render(
+      <MobileContentUploadProgressCard
+        onChooseFiles={noop}
+        onDismiss={noop}
+        onReselect={onReselect}
+        onRetry={noop}
+        snapshot={snapshot([item("book", "Book.epub", "reselect")])}
+      />,
+    );
+    expect(
+      screen.queryByTestId("mobile-content-upload-indeterminate", {
+        includeHiddenElements: true,
+      }),
+    ).toBeNull();
+    expect(screen.queryByText("Select files")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Select files" }));
+    expect(onReselect).toHaveBeenCalledWith("book");
+  });
+
   it("shows the current filename and preparation phase with one visible batch position", () => {
     render(
       <MobileContentUploadProgressCard
@@ -274,7 +295,9 @@ describe("MobileContentUploadProgressBubble", () => {
       />,
     );
     expect(screen.getByText("Failed book.epub")).toBeTruthy();
-    expect(screen.getByText("Try again")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Retry uploading Failed book.epub" }),
+    ).toBeTruthy();
     expect(screen.queryByText(/^Canceled$/)).toBeNull();
   });
 
@@ -292,13 +315,18 @@ describe("MobileContentUploadProgressBubble", () => {
       />,
     );
 
-    fireEvent.press(screen.getByText("Try again"));
+    expect(screen.queryByText(/^try again$/i)).toBeNull();
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: "Retry uploading Weekend Reader.epub",
+      }),
+    );
     expect(retry).toHaveBeenCalledWith("failed");
     fireEvent.press(screen.getByLabelText("Dismiss upload status"));
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("offers Cancel during onboarding book transfer until the server starts processing", () => {
+  it("offers icon-only Cancel during onboarding book transfer until the server starts processing", () => {
     const cancel = jest.fn();
     const card = (phase: ContentUploadQueueItem["phase"]) => (
       <MobileContentUploadProgressCard
@@ -315,7 +343,10 @@ describe("MobileContentUploadProgressBubble", () => {
 
     expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
     const cancelButton = screen.getByRole("button", { name: "Cancel" });
-    expect(screen.getByText("Cancel")).toBeVisible();
+    expect(screen.queryByText("Cancel")).toBeNull();
+    expect(
+      StyleSheet.flatten(cancelButton.props.style).borderWidth,
+    ).toBeUndefined();
     fireEvent.press(cancelButton);
     expect(cancel).toHaveBeenCalledWith("book");
 

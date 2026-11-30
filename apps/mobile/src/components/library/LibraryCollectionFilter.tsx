@@ -132,6 +132,8 @@ export function LibraryCollectionFilter({
         // Do not activate on DOWN: the RN chips must still receive taps.
         shouldActivateOnStart={false}
         disallowInterruption
+        // The organizer modal remains a React child of this scroll view.
+        keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         removeClippedSubviews={false}
         showsHorizontalScrollIndicator={false}

@@ -4,6 +4,8 @@ deploy/self-host/runtime-version text eol=lf
 *.sh text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+# Keep the pnpm patch hash portable; a unified diff uses a space for blank context lines.
+patches/expo-android-glass-view@1.0.2.patch text eol=lf whitespace=-blank-at-eol
 patches/mediabunny@1.55.2.patch text eol=lf
 patches/pdfjs-dist@6.2.108.patch text eol=lf
 patches/query-string@7.1.3.patch text eol=lf

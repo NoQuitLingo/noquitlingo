@@ -19,6 +19,20 @@
     "learnerFallback": "学習者"
   },
   "dashboard": {
+    "tour": {
+      "library": "本やポッドキャストで英語を学ぶ",
+      "reading": "文脈から理解を深める",
+      "listening": "文字起こしを見ながら一文ずつ聴く",
+      "progress": "読む時間と聴く時間を記録する",
+      "books": "本",
+      "podcasts": "ポッドキャストライブラリ",
+      "reader": "リーダー",
+      "lookup": "フレーズ検索",
+      "listen": "聴く",
+      "intensive": "精聴",
+      "studyTime": "学習時間",
+      "ranking": "再生時間ランキング"
+    },
     "setup": {
       "title": "セットアップガイド",
       "progress": "2 ステップ中 {{completed}} ステップ完了",
@@ -74,7 +88,7 @@
       },
       "podcast": {
         "description": "通常または集中リスニング用の Podcast チャンネルを探します。",
-        "setup": "Podcast を探す",
+        "setup": "ポッドキャストを探す",
         "browse": "Podcast ハブを開く",
         "hero": "Podcast ハブを開く"
       },
@@ -92,16 +106,16 @@
       }
     },
     "home": {
-      "continueTitle": "前回の続きから始めましょう。",
-      "allEmptyTitle": "コンテンツを追加して学習を始める",
-      "allEmptyDescription": "本、Podcast、オーディオブック、コミックから選んでください。開始したセッションはここに表示されます。",
+      "continueTitle": "学習を続ける",
+      "allEmptyTitle": "学習を始める",
+      "allEmptyDescription": "次回はここから読書やリスニングを再開できます。",
       "firstSessionTitle": "最初の5分間セッションを始める",
       "firstSessionDescription": "項目を選ぶと、LumoraLingo が進捗をここに記録します。",
       "oneTapDescription": "1回タップすると学習ワークスペースが開きます。",
       "quickActions": "クイックアクション"
     },
     "actions": {
-      "findPodcasts": "Podcast を探す",
+      "findPodcasts": "ポッドキャストを探す",
       "openSources": "ライブラリを開く",
       "openVisualReading": "コミックを開く",
       "browse": "表示",
@@ -135,6 +149,7 @@
       "homeReadFailed": "ホームを読み込めませんでした。",
       "recentActivityReadFailed": "最近のアクティビティを読み込めませんでした。",
       "homeMessage": "ホーム画面を読み込めませんでした。もう一度お試しください。",
+      "homeNotice": "ホームを読み込めません",
       "dashboardTitle": "ダッシュボードを利用できません",
       "dashboardMessage": "ダッシュボードを読み込めませんでした。再試行してください。",
       "sourcesTitle": "ライブラリを利用できません",

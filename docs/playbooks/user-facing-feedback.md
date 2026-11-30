@@ -43,26 +43,36 @@ Client code uses `getActionFailureDiagnostics` through its platform reporter. Ba
 | Situation                           | Surface                              | Required behavior                                                |
 | ----------------------------------- | ------------------------------------ | ---------------------------------------------------------------- |
 | Successful, non-critical completion | Notice/toast                         | Brief, non-blocking, dismissible                                 |
-| Recoverable action failure          | Inline feedback or actionable notice | Keep context; offer **Try again** when safe                      |
-| Whole-screen load failure           | Persistent error state               | Explain the task; offer **Try again** and a safe exit            |
+| Recoverable action failure          | Inline feedback or actionable notice | Keep context and offer one safe recovery action                  |
+| Whole-screen load failure           | Persistent error state               | Explain the failed task and provide recovery and a way back      |
 | Destructive or irreversible choice  | Confirmation dialog                  | Name the exact action and consequence                            |
 | Permission needed                   | Dialog or inline guidance            | Explain the benefit; offer **Open Settings** when applicable     |
 | Long-running task                   | Persistent progress/status           | Do not use a sequence of short-lived toasts as the only status   |
 | Fatal application failure           | Recovery screen                      | Calm language; **Reload/Relaunch** plus optional support details |
 
-Shared notices use a compact, opaque capsule with a neutral border, soft shadow,
-status icon, and primary-color text. Short messages size to their content; longer
-messages wrap without truncation. Ordinary notices have no visible action or close
-button; selecting the capsule dismisses it. Recovery notices can use the capsule
-body as an action without a second text button. An indefinite notice keeps a
-separate close control; a timed recovery notice can omit it when a durable recovery
-entry remains available after it disappears. Preserve queueing and screen-reader
+Ordinary notices begin with the message or title, without a leading status icon.
+They use an opaque surface with a soft shadow. Short messages size to their
+content and longer messages wrap without truncation. Tap-to-dismiss Mobile
+notices with only a message use a centered inverse capsule. Dismiss-only Mobile
+notices with a title and Web toasts use a neutral border and primary text. Tap or
+select the capsule to dismiss it. Recovery notices can use the capsule body as
+an action without a second text button. An indefinite notice keeps a separate
+close control. A timed recovery notice can omit it when a durable recovery entry
+remains available after it disappears. Preserve queueing and screen-reader
 behavior.
 Native Mobile and narrow Web place notices below the top safe area/header;
 desktop Web defaults to the bottom end, above the player. Explicit top/bottom
 placement remains available on desktop Web and native hosts for specialized callers.
+Native dialogs are overlays: keep their presentation anchors out of the root
+navigator’s layout. A SwiftUI alert trigger can have a measured height even
+when it only contains empty text.
 
 Do not use a blocking alert merely to acknowledge an ordinary failure. Do not tell users to retry without presenting a retry control when the app can safely perform it.
+
+Mobile signup keeps field validation inline. A failed submission shows one
+single-line, icon-free notice: the retry wait when one applies, otherwise the
+mapped failure message. Both signup routes keep the draft and enforce the same
+wait; the challenge must not show another countdown for that signup wait.
 
 Healthy cache restoration and background revalidation are silent, including stale
 content that remains usable while a refresh is pending. A failed automatic refresh
@@ -98,6 +108,19 @@ Use contextual update feedback with a retry that does not restart healthy audio
 or learning sessions. Automatic optional OCR status checks remain quiet; an
 explicit scan may report its own failure. Pull-to-refresh indicators track the
 user's refresh gesture, not all background cache reads.
+
+## Mobile Retry Controls
+
+Reuse the form's submit button to repeat the same submission when safe. When
+recovery needs a separate control, place one retry icon button next to the
+affected item or load state. Visible **Try again**, **Retry**, and localized
+equivalents are prohibited on retry buttons, including buttons with an icon.
+State the failure once and omit instructions that repeat the adjacent action.
+
+Give the button a localized accessibility label that names the task and a
+reachable touch target. Indicate progress in place and prevent duplicate
+requests while retrying. Keep task-specific labels for distinct actions such
+as **Choose another file** or **Open Settings**.
 
 ## Session Recovery
 

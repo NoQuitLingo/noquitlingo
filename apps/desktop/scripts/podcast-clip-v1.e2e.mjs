@@ -22,6 +22,23 @@ const episodeId = "9308";
 const clipPlanScopeKey = `podcast-episode:${episodeId}`;
 const sessionId = 930800;
 const clipId = 930801;
+const episodeUnit = `episode:${episodeId}`;
+const selection = {
+  clip_id: clipId,
+  basis: `sha256:${"b".repeat(64)}`,
+  content_revision: `sha256:${"c".repeat(64)}`,
+};
+function assetHeaders(bytes) {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  return {
+    "cache-control": "private, max-age=0",
+    "content-length": String(bytes.byteLength),
+    "x-lumora-local-retention": "v1",
+    "x-lumora-content-key": "podcast-review-audio/930802/v1",
+    "x-lumora-content-revision": digest,
+    etag: `"${digest}"`,
+  };
+}
 const sourceDurationSeconds = 4.108;
 const staleRssDurationSeconds = 2.5;
 const resumePositionSeconds = 2.6;
@@ -104,8 +121,7 @@ function startStaticServer(sourceAudioBytes, state) {
         const assetBytes = state.uploadedAsset || sourceAudioBytes;
         res.writeHead(200, {
           "Content-Type": state.uploadedAsset ? "audio/mp4" : "audio/webm",
-          "Content-Length": String(assetBytes.byteLength),
-          "Cache-Control": "no-store",
+          ...assetHeaders(assetBytes),
           "Accept-Ranges": "bytes",
         });
         res.end(assetBytes);
@@ -179,7 +195,7 @@ function planResponse(manual, confirmed = false) {
   };
 }
 
-function clipResponse(status) {
+function clipResponse(status, hash = null) {
   return {
     id: clipId,
     episode_id: Number(episodeId),
@@ -197,7 +213,7 @@ function clipResponse(status) {
     status,
     upload_error: null,
     asset_id: status === "ready_new" ? 930802 : null,
-    asset_sha256: status === "ready_new" ? "a".repeat(64) : null,
+    asset_sha256: hash,
     source_sha256: status === "ready_new" ? "b".repeat(64) : null,
     asset_url:
       status === "ready_new" ? "/api/podcast-review/assets/930802" : null,
@@ -460,8 +476,14 @@ function installApiRoutes(page, sourceAudioBytes, state) {
         state.uploadedMultipart,
         state.uploadContentType,
       );
+      state.assetHash = createHash("sha256")
+        .update(state.uploadedAsset)
+        .digest("hex");
       state.assetReady = true;
-      await json(route, { clip: clipResponse("ready_new"), reused: false });
+      await json(route, {
+        clip: clipResponse("ready_new", state.assetHash),
+        reused: false,
+      });
       return;
     }
     if (url.pathname === "/api/podcast-review/inventory") {
@@ -474,60 +496,130 @@ function installApiRoutes(page, sourceAudioBytes, state) {
         first_due_clip: null,
         first_new_clip:
           state.assetReady && !state.answered
-            ? clipResponse("ready_new")
+            ? clipResponse("ready_new", state.assetHash)
             : null,
       });
       return;
     }
-    if (url.pathname === "/api/podcast-review/sessions") {
+    if (url.pathname === "/api/review-workspace/entries") {
+      assert.equal(url.searchParams.get("unit_id"), episodeUnit);
+      const clip = clipResponse("ready_new", state.assetHash);
+      const task = {
+        key: `podcast_clip:${clipId}`,
+        kind: "podcast_clip",
+        item_id: clipId,
+        source_id: "podcast:93",
+        unit_id: episodeUnit,
+        eligible: !state.answered,
+        queue_kind: state.answered ? "due" : "new",
+        cycle: state.answered ? 93088 : 0,
+        due_at: state.nextDueAt,
+      };
       await json(route, {
-        id: 93084,
-        queue_kind: "new",
-        status: "active",
-        started_at: "2026-08-29T00:02:00.000Z",
-        completed_at: null,
-        current_position: 0,
-        total_count: 1,
         items: [
           {
-            id: 93085,
-            position: 0,
-            status: "pending",
-            clip: clipResponse("ready_new"),
+            id: task.key,
+            kind: "clip",
+            task,
+            text: clip.transcript,
+            context: clip.transcript,
+            start_seconds: clip.start_seconds,
+            end_seconds: clip.end_seconds,
+            clip,
+            material_status: "canonical",
           },
         ],
+        total_count: 1,
+        entry_count: 1,
+        eligible_task_count: Number(task.eligible),
+        next_cursor: null,
+        version: state.answered ? "scheduled" : "ready",
+        complete: true,
+        contributions: url.searchParams
+          .getAll("probe_task_keys")
+          .map((key) => ({
+            key,
+            counted: task.eligible,
+            task: task.eligible ? task : null,
+          })),
       });
       return;
     }
     if (
-      url.pathname === "/api/podcast-review/sessions/93084/items/93085/answer"
+      [
+        "/api/podcast-review/local/prepare/new",
+        "/api/podcast-review/local/prepare/due",
+      ].includes(url.pathname)
     ) {
-      state.answered = true;
+      const queue = url.pathname.split("/").at(-1);
+      const episode = url.searchParams.get("episode_id");
+      if (episode !== null) assert.equal(episode, episodeId);
+      const ready = state.assetReady && !state.answered;
       await json(route, {
-        answer_id: 93086,
-        review_item_id: 93087,
-        transition_id: 93088,
-        rating: "Hard",
-        answered_at: "2026-08-29T00:03:00.000Z",
-        next_due_at: "2026-08-30T00:03:00.000Z",
-        session: {
-          id: 93084,
-          queue_kind: "new",
-          status: "completed",
-          started_at: "2026-08-29T00:02:00.000Z",
-          completed_at: "2026-08-29T00:03:00.000Z",
-          current_position: 1,
-          total_count: 1,
-          items: [
-            {
-              id: 93085,
-              position: 0,
-              status: "answered",
-              clip: clipResponse("ready_new"),
-            },
-          ],
+        protocol_version: 1,
+        queue_kind: queue,
+        episode_id: episode ? Number(episode) : null,
+        session_id: null,
+        prepared_at: new Date().toISOString(),
+        inventory: {
+          due_count: 0,
+          new_count: Number(ready),
+          pending_sync_count: 0,
+          upload_failed_count: 0,
+          next_due_at: state.nextDueAt,
         },
+        items:
+          ready && queue === "new"
+            ? [
+                {
+                  ...selection,
+                  clip: clipResponse("ready_new", state.assetHash),
+                },
+              ]
+            : [],
       });
+      return;
+    }
+    if (
+      url.pathname === "/api/podcast-review/local/evidence" &&
+      method === "POST"
+    ) {
+      const { operation_id, command } = request.postDataJSON();
+      const previous = state.receipts.get(operation_id);
+      if (previous) {
+        await json(route, previous);
+        return;
+      }
+      let result;
+      if (command.type === "clip.start") {
+        assert.equal(command.episode_id, Number(episodeId));
+        assert.deepEqual(command.selection, [selection]);
+        state.clipStart = operation_id;
+        result = { session_id: 93084 };
+      } else {
+        assert.equal(command.type, "clip.answer");
+        assert.equal(command.session, state.clipStart);
+        assert.deepEqual(command.subject, selection);
+        assert.equal(command.outcome, "understood");
+        state.answered = true;
+        state.nextDueAt = new Date(Date.now() + 86_400_000).toISOString();
+        result = {
+          answer_id: 93086,
+          review_item_id: 93087,
+          transition_id: 93088,
+          rating: "Hard",
+          answered_at: new Date().toISOString(),
+          next_due_at: state.nextDueAt,
+        };
+      }
+      const receipt = {
+        protocol_version: 1,
+        operation_id,
+        command_type: command.type,
+        result,
+      };
+      state.receipts.set(operation_id, receipt);
+      await json(route, receipt);
       return;
     }
     if (url.pathname === "/api/podcast-review/assets/930802") {
@@ -535,6 +627,7 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       await route.fulfill({
         status: 200,
         contentType: state.uploadedAsset ? "audio/mp4" : "audio/webm",
+        headers: assetHeaders(state.uploadedAsset || sourceAudioBytes),
         body: state.uploadedAsset || sourceAudioBytes,
       });
       return;
@@ -588,6 +681,8 @@ async function run() {
     answered: false,
     assetReady: false,
     assetPlaybackRequests: 0,
+    receipts: new Map(),
+    nextDueAt: null,
     manualEvidence: false,
     planRequests: [],
     remoteSourceRequests: 0,
@@ -890,17 +985,24 @@ async function run() {
       "Desktop Clip upload was not M4A/AAC audio",
     );
 
-    await page.goto(`${baseUrl}/review/podcast-clips?queue=new`, {
-      waitUntil: "domcontentloaded",
-      timeout: 30_000,
-    });
-    await page
+    await page.goto(
+      `${baseUrl}/review/podcast-clips?episode=${episodeId}&clip=${clipId}`,
+      {
+        waitUntil: "domcontentloaded",
+        timeout: 30_000,
+      },
+    );
+    const review = page.getByRole("main");
+    await review
       .getByRole("heading", { name: "Clip verification sentence 3." })
       .waitFor({ state: "visible", timeout: 20_000 });
-    await page.getByRole("button", { name: "Play Clip", exact: true }).click();
+    await review.locator("audio[src]").waitFor({ state: "attached" });
+    await review
+      .getByRole("button", { name: "Play Clip", exact: true })
+      .click();
     await page.waitForTimeout(750);
     const reviewAudioState = await page.evaluate(() => {
-      const audio = document.querySelector("audio");
+      const audio = document.querySelector("main audio");
       return audio
         ? {
             currentTime: audio.currentTime,
@@ -924,13 +1026,13 @@ async function run() {
       `Desktop review audio did not start: ${JSON.stringify(reviewAudioState)}`,
     );
     await page.getByRole("button", { name: "Reveal transcript" }).click();
-    await page
+    await review
       .getByRole("paragraph")
       .filter({ hasText: "Clip verification sentence 3." })
       .waitFor({ state: "visible", timeout: 10_000 });
     await page.getByRole("button", { name: "Understood" }).click();
     await page
-      .getByRole("heading", { name: "Review complete" })
+      .getByText("Review complete", { exact: true })
       .waitFor({ state: "visible", timeout: 10_000 });
 
     assert.equal(

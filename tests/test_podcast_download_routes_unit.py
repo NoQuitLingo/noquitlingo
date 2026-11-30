@@ -7,9 +7,11 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
+from app.app_factory import register_exception_handlers
+from app.config import settings
 from app.services.content.podcast import podcast_outbound
 from app.services.content.podcast import podcast_slice_proxy
 from app.services.content.podcast import podcast_upstream
@@ -170,6 +172,25 @@ async def test_media_identity_resolver_owns_normalization_and_revision(monkeypat
         identity.upstream_audio_url,
         enclosure_length=2_097_152,
     )
+
+
+def test_device_cache_tag_binds_the_publisher_resource_and_strong_version():
+    def tag(url="https://publisher.example/episode.mp3", *, etag='"v1"', **headers):
+        response = httpx.Response(
+            206,
+            headers={"ETag": etag, **headers},
+            extensions={"podcast_logical_media_url": url},
+        )
+        return podcast_slice_proxy.podcast_device_cache_tag(response)
+
+    original = tag()
+    assert original is not None
+    assert original == tag(Vary="Accept-Encoding")
+    assert original != tag("https://other.example/episode.mp3")
+    assert original != tag(etag='"v2"')
+    assert tag(etag='W/"v1"') is None
+    assert tag(**{"Cache-Control": "max-age=60, No-Store"}) is None
+    assert tag(Vary="Cookie") is None
 
 
 def test_slice_validation_rejects_short_non_eof_response():
@@ -389,6 +410,44 @@ async def test_internal_authorize_restores_media_token_from_original_uri(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_disabled_relay_denies_a_previously_authorized_media_token(monkeypatch):
+    async def get_active_user(_db, user_id):
+        return SimpleNamespace(id=user_id, is_active=True)
+
+    monkeypatch.setattr(router, "get_user_by_id", get_active_user)
+    monkeypatch.setattr(settings, "PODCAST_AUDIO_RELAY_ALLOWED", True)
+    _patch_internal_media_identity(monkeypatch, "https://cdn.example.com/audio.mp3")
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(router.router, prefix="/api/podcast")
+    app.include_router(router.internal_router)
+    app.dependency_overrides[router.get_db] = object
+    app.dependency_overrides[router.get_async_session_factory] = lambda: (
+        _session_factory
+    )
+    token, _ = router.create_podcast_playback_token(user_id="7", episode_id=42)
+    download = f"/api/podcast/episode/42/download?media_token={token}"
+    authorization = "/_internal/podcast/episode/42/authorize"
+    original = {"X-Original-URI": download}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        before = await client.get(authorization, headers=original)
+        assert before.status_code == 204
+
+        monkeypatch.setattr(settings, "PODCAST_AUDIO_RELAY_ALLOWED", False)
+        for method, path, headers in (
+            ("GET", authorization, original),
+            ("GET", download, {}),
+            ("HEAD", download, {}),
+        ):
+            denied = await client.request(method, path, headers=headers)
+            assert denied.status_code == 403
+            assert denied.headers["x-podcast-error-code"] == "relay_disabled"
+
+
+@pytest.mark.asyncio
 async def test_internal_media_requires_authorized_revision_and_bounded_range(
     monkeypatch,
 ):
@@ -448,6 +507,7 @@ async def test_internal_media_streams_one_validated_slice(monkeypatch):
                 "Content-Length": "4",
                 "Content-Range": "bytes 1048576-1048579/2097152",
                 "Content-Type": "audio/mpeg",
+                "ETag": '"version-1"',
             },
             chunks=[b"data"],
         )
@@ -471,6 +531,7 @@ async def test_internal_media_streams_one_validated_slice(monkeypatch):
     assert response.status_code == 206
     assert response.headers["Content-Range"] == "bytes 1048576-1048579/2097152"
     assert response.headers["Cache-Control"] == "public, max-age=604800, immutable"
+    assert len(response.headers["X-Lumora-Podcast-Device-Cache-Tag"]) == 64
     assert "X-Accel-Buffering" not in response.headers
     assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=1048576-1048579"
     assert [chunk async for chunk in response.body_iterator] == [b"data"]
@@ -549,6 +610,7 @@ class _FakeStreamResponse:
     def __init__(self, status_code=200, headers=None, chunks=None):
         self.status_code = status_code
         self.headers = headers or {}
+        self.extensions = {}
         self._chunks = chunks or [b"a", b"b"]
         self.closed = False
 
@@ -1020,6 +1082,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
             "Content-Length": "2",
             "Content-Range": "bytes 0-1/2",
             "Content-Type": "audio/mpeg",
+            "ETag": '"version-1"',
         },
         chunks=[b"x", b"y"],
     )
@@ -1027,6 +1090,7 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
     assert resp.status_code == 206
     assert resp.headers["Content-Range"] == "bytes 0-1/2"
     assert resp.headers["Cache-Control"] == "private, no-store"
+    assert len(resp.headers["X-Lumora-Podcast-Device-Cache-Tag"]) == 64
     assert resp.media_type == "audio/mpeg"
 
     # Ensure iterator closes upstream response/client.

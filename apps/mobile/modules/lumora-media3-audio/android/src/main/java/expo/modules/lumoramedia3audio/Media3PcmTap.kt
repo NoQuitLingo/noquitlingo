@@ -122,6 +122,7 @@ private class TappedAudioSink(
 internal class Media3PcmTap(
   val sourceGeneration: Int,
   emitPcm: Boolean,
+  retainRecentReplay: Boolean,
   private val emitChunk: (Map<String, Any?>) -> Unit,
   private val emitProbeEvent: (String, Map<String, Any?>) -> Unit
 ) {
@@ -147,6 +148,7 @@ internal class Media3PcmTap(
   @Volatile private var tapFormat: TapFormat? = null
   private var bufferKey: BufferKey? = null
   private var bufferFirstPosition = 0
+  private val replayHistory = if (retainRecentReplay) Media3ReplayPcmHistory() else null
   private val chunkAccumulator = Media3PcmChunkAccumulator(
     maxFrames = MAX_OUTPUT_CHUNK_FRAMES,
     sampleRate = TARGET_SAMPLE_RATE,
@@ -304,6 +306,23 @@ internal class Media3PcmTap(
     )
   }
 
+  fun snapshotRecentReplayAudio(
+    startSeconds: Double,
+    endSeconds: Double,
+    expectedSource: Int,
+    expectedTap: Int
+  ): Map<String, Any>? {
+    if (!running || sourceGeneration != expectedSource || tapGeneration != expectedTap) return null
+    val replay = replayHistory?.snapshot(startSeconds, endSeconds, expectedTap) ?: return null
+    val encoded = Base64.encodeToString(replay.bytes, Base64.NO_WRAP)
+    if (!running || tapGeneration != expectedTap) return null
+    return mapOf(
+      "pcm16Base64" to encoded,
+      "sampleRate" to replay.sampleRate,
+      "channelCount" to replay.channelCount
+    )
+  }
+
   fun snapshotStats(): Map<String, Any> = mapOf(
     "copiedByteCount" to copiedByteCount.get(),
     "droppedPacketCount" to droppedPacketCount.get(),
@@ -319,6 +338,7 @@ internal class Media3PcmTap(
     running = false
     workerFuture.cancel(true)
     worker.shutdownNow()
+    replayHistory?.clear()
     synchronized(queueLock) {
       queue.clear()
     }
@@ -400,6 +420,7 @@ internal class Media3PcmTap(
 
   private fun processDiscontinuity(discontinuity: TapDiscontinuity) {
     chunkAccumulator.reset()
+    replayHistory?.clear()
     emitProbeEvent(
       "tap_discontinuity",
       mapOf(
@@ -412,6 +433,10 @@ internal class Media3PcmTap(
 
   private fun processPacket(packet: TapPacket) {
     if (!running) return
+    replayHistory?.append(
+      packet.bytes, packet.mediaStartUs, packet.sampleRate, packet.channelCount,
+      packet.tapGeneration, packet.sequence
+    )
     val pcm16Mono = resampleToPcm16Mono(packet)
     if (pcm16Mono.isEmpty()) return
 

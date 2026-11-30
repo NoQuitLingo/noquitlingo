@@ -78,6 +78,33 @@ async def test_import_rejects_unsupported_file_with_422():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("wire_filename", "native_encoding", "expected_name"),
+    [
+        ("Harbor%20Words.txt", True, "Harbor Words"),
+        ("Harbor%2520Words.txt", True, "Harbor%20Words"),
+        ("%E6%B8%AF%2050%25.txt", True, "港 50%"),
+        ("Harbor%20Words.txt", False, "Harbor%20Words"),
+    ],
+)
+async def test_wordbook_import_names_decode_only_native_filename_encoding(
+    client, wire_filename, native_encoding, expected_name
+):
+    response = await client.post(
+        "/api/settings/wordbooks/import",
+        headers=(
+            {"X-Lumora-Wordbook-Filename-Encoding": "percent-utf8"}
+            if native_encoding
+            else {}
+        ),
+        files={"file": (wire_filename, b"harbor\nquiet\nriver\n", "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["item"]["name"] == expected_name
+
+
+@pytest.mark.asyncio
 async def test_single_wordbook_activation(monkeypatch):
     async def _set(_db, _user_id, _book_id, lifetime_id, is_active):
         assert lifetime_id == "11111111-1111-4111-8111-111111111111"

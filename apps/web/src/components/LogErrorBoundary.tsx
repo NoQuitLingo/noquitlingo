@@ -3,6 +3,8 @@ import type { ErrorInfo, ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
+import { AuthPageFrame, AuthPanel } from "./layout/AuthPageFrame";
+import { authSubmitClass } from "./layout/authFormStyles";
 
 interface LogErrorBoundaryProps {
   children: ReactNode;
@@ -22,21 +24,22 @@ export function ApplicationRecoveryState({
   const { t } = useI18n();
 
   return (
-    <div className="flex h-screen flex-col items-center justify-center bg-surface-canvas p-8 text-center">
-      <h2 className="mb-4 text-xl font-bold text-text-primary">
-        {t("common:recovery.title")}
-      </h2>
-      <p className="mb-8 max-w-lg text-sm leading-6 text-text-secondary">
-        {t("common:recovery.message")}
-      </p>
-      <button
-        type="button"
-        onClick={onReload}
-        className="rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg transition-colors hover:bg-action-primary-bg/90"
-      >
-        {t("common:recovery.action")}
-      </button>
-    </div>
+    <AuthPageFrame>
+      <AuthPanel aria-labelledby="app-recovery-title" className="space-y-5">
+        <h1
+          id="app-recovery-title"
+          className="text-2xl font-bold leading-tight"
+        >
+          {t("common:recovery.title")}
+        </h1>
+        <p className="text-base leading-relaxed text-text-secondary">
+          {t("common:recovery.message")}
+        </p>
+        <button type="button" onClick={onReload} className={authSubmitClass}>
+          {t("common:recovery.action")}
+        </button>
+      </AuthPanel>
+    </AuthPageFrame>
   );
 }
 

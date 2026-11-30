@@ -76,6 +76,7 @@ export interface RealtimeCaptionSocket {
 }
 
 export interface RealtimeCaptionClientDependencies {
+  canUse?: () => boolean;
   connectTimeoutMs?: number;
   createWebSocket: (url: string) => RealtimeCaptionSocket;
   resolveUrl: (path: string) => Promise<string>;
@@ -100,6 +101,12 @@ export class RealtimeCaptionClientError extends Error {
   }
 }
 
+const permissionError = () =>
+  new RealtimeCaptionClientError(
+    "Turn on this feature in Settings → AI permissions to use it.",
+    "ai.consent.required",
+  );
+
 export class ProviderNeutralRealtimeCaptionClient {
   private socket: RealtimeCaptionSocket | null = null;
   private state: RealtimeCaptionConnectionState = "disconnected";
@@ -114,6 +121,7 @@ export class ProviderNeutralRealtimeCaptionClient {
   private readonly resolveUrl: (path: string) => Promise<string>;
   private readonly createWebSocket: (url: string) => RealtimeCaptionSocket;
   private readonly connectTimeoutMs: number;
+  private readonly canUse: () => boolean;
 
   constructor(
     private readonly callbacks: RealtimeCaptionClientCallbacks,
@@ -122,6 +130,7 @@ export class ProviderNeutralRealtimeCaptionClient {
     this.resolveUrl = dependencies.resolveUrl;
     this.createWebSocket = dependencies.createWebSocket;
     this.connectTimeoutMs = dependencies.connectTimeoutMs ?? 10_000;
+    this.canUse = dependencies.canUse ?? (() => true);
   }
 
   get connectionState(): RealtimeCaptionConnectionState {
@@ -135,6 +144,7 @@ export class ProviderNeutralRealtimeCaptionClient {
         "invalid_state",
       );
     }
+    if (!this.canUse()) throw permissionError();
     const generation = this.generation + 1;
     this.generation = generation;
     this.setState("connecting");
@@ -142,6 +152,7 @@ export class ProviderNeutralRealtimeCaptionClient {
     let url: string;
     try {
       url = await this.resolveUrl(REALTIME_CAPTION_WS_PATH);
+      if (!this.canUse()) throw permissionError();
     } catch (error) {
       if (this.generation === generation) this.setState("disconnected");
       throw error;
@@ -169,6 +180,10 @@ export class ProviderNeutralRealtimeCaptionClient {
 
       socket.onopen = () => {
         if (this.generation !== generation) return;
+        if (!this.canUse()) {
+          this.failConnection(permissionError(), false);
+          return;
+        }
         socket.send(
           JSON.stringify({
             type: "session.start",
@@ -185,6 +200,10 @@ export class ProviderNeutralRealtimeCaptionClient {
         const message = parseControlEvent(event.data);
         if (!message) return;
         if (message.type === "session.ready") {
+          if (!this.canUse()) {
+            this.failConnection(permissionError(), false);
+            return;
+          }
           const sessionId = getSafeVoiceProtocolId(message.session_id);
           const inputAudio = asRecord(message.input_audio);
           const limits = asRecord(message.limits);
@@ -267,12 +286,20 @@ export class ProviderNeutralRealtimeCaptionClient {
   }
 
   sendAudio(audio: ArrayBuffer): void {
+    if (!this.canUse()) {
+      this.disconnect();
+      return;
+    }
     if (this.state !== "ready" || !this.sessionId) return;
     if (!audio.byteLength || audio.byteLength % 2) return;
     if (this.socket?.readyState === OPEN) this.socket.send(audio);
   }
 
   finishInput(): Promise<CaptionCompletedEvent> {
+    if (!this.canUse()) {
+      this.disconnect();
+      return Promise.reject(permissionError());
+    }
     if (this.completionPromise) return this.completionPromise;
     if (this.state !== "ready" || !this.sessionId) {
       return Promise.reject(
@@ -353,13 +380,17 @@ export class ProviderNeutralRealtimeCaptionClient {
       return;
     }
     if (message.type === "error") {
+      const code = message.code;
+      const consentRequired = code === "ai.consent.required";
       const event: CaptionErrorEvent = {
         type: "error",
-        code: getSafeVoiceErrorCode(message.code),
+        code: consentRequired ? code : getSafeVoiceErrorCode(code),
         message: "realtime_caption_error",
         retryable:
-          !isUsageErrorCode(message.code) && message.retryable === true,
-        ...(isUsageErrorCode(message.code)
+          !consentRequired &&
+          !isUsageErrorCode(code) &&
+          message.retryable === true,
+        ...(isUsageErrorCode(code)
           ? { params: safeUsageParams(message.params) }
           : {}),
       };

@@ -1,5 +1,6 @@
 import React from "react";
-import { StyleSheet } from "react-native";
+import type { SegmentedControlProps } from "@expo/ui/community/segmented-control";
+import { Platform, StyleSheet } from "react-native";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -29,11 +30,7 @@ import {
 } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
-import {
-  colorTokensByTheme,
-  rgbaToken,
-  shadowTokensByTheme,
-} from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
 const activityProbe = createCurrentActivityTestProbe();
@@ -130,6 +127,7 @@ vi.mock("expo-router", () => ({
   useFocusEffect: vi.fn(),
   useRouter: () => ({
     back: comicReaderMocks.back,
+    canGoBack: () => true,
     replace: comicReaderMocks.replace,
   }),
 }));
@@ -138,12 +136,83 @@ vi.mock("../../lib/mmkvStorage", () => ({
   mobileStorageAsync,
 }));
 
+vi.mock("@expo/ui/community/segmented-control", async () => {
+  const { Pressable, Text, View } = await import("react-native");
+
+  return {
+    default: ({
+      values,
+      selectedIndex,
+      onChange,
+      testID,
+    }: SegmentedControlProps) => (
+      <View testID={testID}>
+        {values?.map((value, selectedSegmentIndex) => (
+          <Pressable
+            accessible
+            accessibilityLabel={value}
+            accessibilityRole="button"
+            accessibilityState={{
+              selected: selectedIndex === selectedSegmentIndex,
+            }}
+            key={value}
+            onPress={() =>
+              onChange?.({ nativeEvent: { selectedSegmentIndex, value } })
+            }
+          >
+            <Text>{value}</Text>
+          </Pressable>
+        ))}
+      </View>
+    ),
+  };
+});
+
+vi.mock(
+  "./AndroidComicReaderSegments",
+  () => import("./AndroidComicReaderSegments.android"),
+);
+
+vi.mock("@expo/ui", async () => {
+  const { View } = await import("react-native");
+  return { Host: View };
+});
+
+vi.mock("@expo/ui/jetpack-compose", async () => {
+  const { Pressable, Text, View } = await import("react-native");
+  const SegmentedButton = Object.assign(
+    ({
+      children,
+      onClick,
+      selected,
+    }: React.PropsWithChildren<{ onClick: () => void; selected: boolean }>) => (
+      <Pressable
+        accessible
+        accessibilityRole="radio"
+        accessibilityState={{ selected }}
+        onPress={onClick}
+      >
+        {children}
+      </Pressable>
+    ),
+    { Label: View },
+  );
+  return { SegmentedButton, SingleChoiceSegmentedButtonRow: View, Text };
+});
+
+vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
+  defaultMinSize: vi.fn(),
+  fillMaxWidth: vi.fn(),
+  height: vi.fn(),
+}));
+
 vi.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
     ChevronLeft: Icon,
     ChevronRight: Icon,
-    RotateCcw: Icon,
+    MoreHorizontal: Icon,
+    RefreshCw: Icon,
     SlidersHorizontal: Icon,
     X: Icon,
   };
@@ -367,6 +436,7 @@ const multilineOcrResponse = {
 };
 
 describe("ComicReaderScreen OCR", () => {
+  const originalPlatform = Platform.OS;
   const renderReaderAndFlushEffects = async (element: React.ReactElement) => {
     const rendered = renderWithProviders(
       <QueryClientProvider client={queries.client}>
@@ -389,6 +459,7 @@ describe("ComicReaderScreen OCR", () => {
     queries.dispose();
     cache.dispose();
     business.dispose();
+    Platform.OS = originalPlatform;
     vi.restoreAllMocks();
   });
 
@@ -595,7 +666,7 @@ describe("ComicReaderScreen OCR", () => {
     ).toBe(false);
   });
 
-  it("keeps the visual reader canvas and loading overlay on exact generated tokens", async () => {
+  it("keeps the light visual reader canvas and loading overlay on the reading palette", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
@@ -614,16 +685,16 @@ describe("ComicReaderScreen OCR", () => {
     ) as Record<string, unknown>;
 
     expect(rootStyle.backgroundColor).toBe(
-      colorTokensByTheme.light.surface.mediaCanvas,
+      colorTokensByTheme.light.surface.canvas,
     );
     expect(canvasStyle.backgroundColor).toBe(
-      colorTokensByTheme.light.surface.mediaCanvas,
+      colorTokensByTheme.light.surface.canvas,
     );
     expect(backdropStyle.backgroundColor).toBe(
-      colorTokensByTheme.light.surface.mediaCanvas,
+      colorTokensByTheme.light.surface.canvas,
     );
-    expect(loadingCardStyle).toMatchObject(
-      shadowTokensByTheme.light.mediaOverlay,
+    expect(loadingCardStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.card,
     );
 
     await act(async () => {
@@ -1066,82 +1137,98 @@ describe("ComicReaderScreen OCR", () => {
     expect(screen.queryByLabelText("Show comic controls")).toBeNull();
   });
 
-  it("keeps bottom navigation compact and expands reading options from the header", async () => {
-    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+  it.each(["ios", "android"] as const)(
+    "keeps bottom navigation compact and expands reading options on %s",
+    async (platform) => {
+      Platform.OS = platform;
+      const { default: ComicReaderScreen } =
+        await import("./ComicReaderScreen");
 
-    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
+      await renderReaderAndFlushEffects(
+        <ComicReaderScreen itemId="book-one" />,
+      );
 
-    await waitFor(() => {
-      expect(screen.getByLabelText("Show comic controls")).toBeTruthy();
-    });
-    await act(async () => {
+      await waitFor(() => {
+        expect(screen.getByLabelText("Show comic controls")).toBeTruthy();
+      });
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText("Show comic controls"));
+      });
+
+      const controlsSurface = StyleSheet.flatten(
+        screen.getByTestId("comic-reader-bottom-controls").props.style,
+      ) as Record<string, unknown>;
+      const progressPill = StyleSheet.flatten(
+        screen.getByLabelText("Jump to comic page. Page 1/1").props.style,
+      ) as Record<string, unknown>;
+
+      expect(controlsSurface.backgroundColor).toBeUndefined();
+      expect(progressPill.backgroundColor).toBe(
+        rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
+      );
+      expect(screen.queryByText("Fit page")).toBeNull();
+      expect(screen.queryByText("Fit width")).toBeNull();
+      expect(
+        screen.queryByLabelText("Scan current comic page with OCR"),
+      ).toBeNull();
+      expect(
+        screen.getByLabelText("Open reading settings").props.accessibilityState
+          .expanded,
+      ).toBe(false);
+
+      fireEvent.press(screen.getByLabelText("Open reading settings"));
+      expect(
+        screen.getByLabelText("Open reading settings").props.accessibilityState
+          .expanded,
+      ).toBe(true);
+      expect(screen.queryByTestId("comic-reader-mode")).not.toBeNull();
+      expect(screen.queryByTestId("comic-reader-fit")).not.toBeNull();
+      const getOption = (name: string) =>
+        screen.getByRole(platform === "android" ? "radio" : "button", { name });
+      expect(getOption("Paged").props.accessibilityState.selected).toBe(true);
+      expect(getOption("Fit page").props.accessibilityState.selected).toBe(
+        true,
+      );
+
+      fireEvent.press(getOption("Fit width"));
+      expect(getOption("Fit width").props.accessibilityState.selected).toBe(
+        true,
+      );
+
+      fireEvent.press(getOption("Scroll"));
+      expect(getOption("Scroll").props.accessibilityState.selected).toBe(true);
+      expect(screen.queryByText("Fit width")).toBeNull();
+      expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
+        "lumoralingo:comic-reader-mode:book-one",
+        "scroll",
+      );
+      expect(
+        screen.getByLabelText("Show or hide reading controls"),
+      ).toBeTruthy();
+      fireEvent.press(getOption("Paged"));
+      expect(getOption("Fit width").props.accessibilityState.selected).toBe(
+        true,
+      );
+      expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
+        "lumoralingo:comic-reader-mode:book-one",
+        "paged",
+      );
+
+      fireEvent.press(screen.getByLabelText("Open reading settings"));
+      expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
+      fireEvent.press(screen.getByLabelText("Open reading settings"));
+      fireEvent.press(screen.getByTestId("comic-reader-tools-backdrop"));
+      expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
+      expect(
+        screen.queryByTestId("comic-reader-bottom-controls"),
+      ).not.toBeNull();
       fireEvent.press(screen.getByLabelText("Show comic controls"));
-    });
-
-    const controlsSurface = StyleSheet.flatten(
-      screen.getByTestId("comic-reader-bottom-controls").props.style,
-    ) as Record<string, unknown>;
-    const progressPill = StyleSheet.flatten(
-      screen.getByLabelText("Jump to comic page. Page 1/1").props.style,
-    ) as Record<string, unknown>;
-
-    expect(controlsSurface.backgroundColor).toBeUndefined();
-    expect(progressPill.backgroundColor).toBe(
-      rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
-    );
-    expect(screen.queryByText("Fit page")).toBeNull();
-    expect(screen.queryByText("Fit width")).toBeNull();
-    expect(
-      screen.queryByLabelText("Scan current comic page with OCR"),
-    ).toBeNull();
-    expect(
-      screen.getByLabelText("Open reading settings").props.accessibilityState
-        .expanded,
-    ).toBe(false);
-
-    fireEvent.press(screen.getByLabelText("Open reading settings"));
-    expect(
-      screen.getByLabelText("Open reading settings").props.accessibilityState
-        .expanded,
-    ).toBe(true);
-    expect(
-      screen.getByLabelText("Paged").props.accessibilityState.selected,
-    ).toBe(true);
-    expect(
-      screen.getByLabelText("Fit page").props.accessibilityState.selected,
-    ).toBe(true);
-    fireEvent.press(screen.getByLabelText("Fit width"));
-    expect(
-      screen.getByLabelText("Fit width").props.accessibilityState.selected,
-    ).toBe(true);
-
-    fireEvent.press(screen.getByLabelText("Scroll"));
-    expect(
-      screen.getByLabelText("Scroll").props.accessibilityState.selected,
-    ).toBe(true);
-    expect(screen.queryByText("Fit width")).toBeNull();
-    expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
-      "lumoralingo:comic-reader-mode:book-one",
-      "scroll",
-    );
-    fireEvent.press(screen.getByLabelText("Paged"));
-    expect(
-      screen.getByLabelText("Fit width").props.accessibilityState.selected,
-    ).toBe(true);
-    expect(mobileStorageAsync.setItem).toHaveBeenLastCalledWith(
-      "lumoralingo:comic-reader-mode:book-one",
-      "paged",
-    );
-
-    fireEvent.press(screen.getByLabelText("Open reading settings"));
-    expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Open reading settings"));
-    fireEvent.press(screen.getByLabelText("Show comic controls"));
-    expect(screen.queryByTestId("comic-reader-tools-toggle")).toBeNull();
-    fireEvent.press(screen.getByLabelText("Show comic controls"));
-    expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
-    expect(comicReaderMocks.scanComicOcrPage).not.toHaveBeenCalled();
-  });
+      expect(screen.queryByTestId("comic-reader-tools-toggle")).toBeNull();
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+      expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
+      expect(comicReaderMocks.scanComicOcrPage).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps disabled page navigation pills visually consistent with enabled ones", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");

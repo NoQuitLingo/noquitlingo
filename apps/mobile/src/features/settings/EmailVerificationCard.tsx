@@ -1,12 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { CircleAlert, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { authService } from "@lumoralingo/api";
@@ -98,26 +91,57 @@ export function EmailVerificationCard({
       </View>
     );
   }
-  if (!compact && !flow.visible) return null;
+  if (!compact && !required && !flow.visible) return null;
   const busy = flow.pending !== null;
-  const failed =
-    flow.feedback !== null &&
-    flow.feedback !== "sent" &&
-    flow.feedback !== "wait";
+  const enteringCode = flow.challengeSettings !== null && flow.codeActive;
+  const sendPending =
+    (!flow.challengeSettings && !flow.statusFailed) || flow.pending === "send";
   const sendDisabled =
-    busy || showingSecurity || !flow.available || flow.retrySeconds > 0;
+    busy ||
+    sendPending ||
+    (flow.available && (showingSecurity || flow.retrySeconds > 0));
+  const sendLabel = sendPending
+    ? t("common:status.loading")
+    : flow.statusFailed
+      ? t("auth:verification.checkStatus")
+      : !flow.available
+        ? t("auth:verification.sendUnavailable")
+        : flow.retrySeconds > 0
+          ? t("auth:verification.wait", { seconds: flow.retrySeconds })
+          : t(
+              enteringCode
+                ? "auth:verification.resend"
+                : "auth:verification.send",
+            );
+  const clearChallenge = () => {
+    pendingSend.current = null;
+    setSecurityScope(null);
+  };
+  const requestCode = () => {
+    if (!flow.available) {
+      clearChallenge();
+      flow.reload();
+    } else if (flow.challengeSettings?.turnstile_required) {
+      pendingSend.current = {
+        scope,
+        current: authService.captureRuntimeGuard(),
+      };
+      setSecurityScope(scope);
+    } else void flow.send();
+  };
+  const feedback =
+    !flow.statusFailed && flow.feedback !== "wait" ? flow.feedback : null;
+  const failed = feedback !== null && feedback !== "sent";
   const confirmDisabled =
     busy ||
     flow.code.length !== 6 ||
     flow.confirmRetrySeconds > 0 ||
     flow.feedback === "exhausted";
   if (compact) {
-    const enteringCode = flow.challengeSettings !== null && flow.codeActive;
     const submitting = flow.pending === "send" || flow.pending === "confirm";
     const close = () => {
       if (submitting) return;
-      pendingSend.current = null;
-      setSecurityScope(null);
+      clearChallenge();
       setOpen(false);
     };
     return (
@@ -172,155 +196,115 @@ export function EmailVerificationCard({
                 </Pressable>
               </View>
               <Text className="text-sm text-text-secondary">{email}</Text>
-              {flow.pending === "status" ? (
-                <View className="flex-row items-center gap-3">
-                  <ActivityIndicator color={colors.text.primary} />
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    className="text-text-muted"
-                  >
-                    {t("common:status.loading")}
-                  </Text>
-                </View>
-              ) : flow.statusFailed ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={flow.reload}
-                  className="min-h-11 justify-center"
-                >
-                  <Text className="font-semibold text-text-primary">
-                    {t("common:actions.retry")}
-                  </Text>
-                </Pressable>
-              ) : (
+              {enteringCode ? (
                 <>
-                  {enteringCode ? (
-                    <>
-                      <View>
-                        <Text className="mb-2 text-sm font-medium text-text-primary">
-                          {t("auth:verification.codeLabel")}
-                        </Text>
-                        <View>
-                          <View
-                            accessible={false}
-                            accessibilityElementsHidden
-                            importantForAccessibility="no-hide-descendants"
-                            className="flex-row gap-2"
-                            style={{ direction: "ltr" }}
-                          >
-                            {Array.from({ length: 6 }, (_, index) => (
-                              <View
-                                key={index}
-                                className="h-14 min-w-0 flex-1 items-center justify-center rounded-lg border bg-surface-card"
-                                style={{
-                                  borderColor:
-                                    codeFocused &&
-                                    index === Math.min(flow.code.length, 5)
-                                      ? colors.text.primary
-                                      : colors.border.default,
-                                }}
-                              >
-                                <Text className="font-mono text-2xl text-text-primary">
-                                  {flow.code[index] || ""}
-                                </Text>
-                              </View>
-                            ))}
-                          </View>
-                          <TextInput
-                            accessibilityLabel={t(
-                              "auth:verification.codeLabel",
-                            )}
-                            keyboardType="number-pad"
-                            autoComplete="one-time-code"
-                            textContentType="oneTimeCode"
-                            autoFocus
-                            caretHidden
-                            maxLength={6}
-                            value={flow.code}
-                            onChangeText={flow.setCode}
-                            editable={!busy}
-                            onFocus={() => setCodeFocused(true)}
-                            onBlur={() => setCodeFocused(false)}
-                            onSubmitEditing={() => {
-                              if (!confirmDisabled) void flow.confirm();
-                            }}
-                            style={{
-                              position: "absolute",
-                              width: "100%",
-                              height: "100%",
-                              opacity: 0.02,
-                              writingDirection: "ltr",
-                            }}
-                          />
-                        </View>
-                      </View>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: confirmDisabled }}
-                        disabled={confirmDisabled}
-                        onPress={() => void flow.confirm()}
-                        className="min-h-11 items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
-                        style={{ opacity: confirmDisabled ? 0.5 : 1 }}
+                  <View>
+                    <Text className="mb-2 text-sm font-medium text-text-primary">
+                      {t("auth:verification.codeLabel")}
+                    </Text>
+                    <View>
+                      <View
+                        accessible={false}
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                        className="flex-row gap-2"
+                        style={{ direction: "ltr" }}
                       >
-                        <Text className="font-semibold text-action-primary-fg">
-                          {flow.pending === "confirm"
-                            ? t("common:status.loading")
-                            : t("auth:verification.confirm")}
-                        </Text>
-                      </Pressable>
-                    </>
-                  ) : null}
+                        {Array.from({ length: 6 }, (_, index) => (
+                          <View
+                            key={index}
+                            className="h-14 min-w-0 flex-1 items-center justify-center rounded-lg border bg-surface-card"
+                            style={{
+                              borderColor:
+                                codeFocused &&
+                                index === Math.min(flow.code.length, 5)
+                                  ? colors.text.primary
+                                  : colors.border.default,
+                            }}
+                          >
+                            <Text className="font-mono text-2xl text-text-primary">
+                              {flow.code[index] || ""}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                      <TextInput
+                        accessibilityLabel={t("auth:verification.codeLabel")}
+                        keyboardType="number-pad"
+                        autoComplete="one-time-code"
+                        textContentType="oneTimeCode"
+                        autoFocus
+                        caretHidden
+                        maxLength={6}
+                        value={flow.code}
+                        onChangeText={flow.setCode}
+                        editable={!busy}
+                        onFocus={() => setCodeFocused(true)}
+                        onBlur={() => setCodeFocused(false)}
+                        onSubmitEditing={() => {
+                          if (!confirmDisabled) void flow.confirm();
+                        }}
+                        style={{
+                          position: "absolute",
+                          width: "100%",
+                          height: "100%",
+                          opacity: 0.02,
+                          writingDirection: "ltr",
+                        }}
+                      />
+                    </View>
+                  </View>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityState={{ disabled: sendDisabled }}
-                    disabled={sendDisabled}
-                    onPress={() => {
-                      if (flow.challengeSettings?.turnstile_required) {
-                        pendingSend.current = {
-                          scope,
-                          current: authService.captureRuntimeGuard(),
-                        };
-                        setSecurityScope(scope);
-                      } else void flow.send();
-                    }}
-                    className={
-                      enteringCode
-                        ? "min-h-11 items-center justify-center"
-                        : "min-h-11 items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
-                    }
-                    style={{ opacity: sendDisabled ? 0.5 : 1 }}
+                    accessibilityState={{ disabled: confirmDisabled }}
+                    disabled={confirmDisabled}
+                    onPress={() => void flow.confirm()}
+                    className="min-h-11 items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
+                    style={{ opacity: confirmDisabled ? 0.5 : 1 }}
                   >
-                    <Text
-                      className={
-                        enteringCode
-                          ? "text-sm font-medium text-text-secondary"
-                          : "font-semibold text-action-primary-fg"
-                      }
-                    >
-                      {flow.pending === "send"
+                    <Text className="font-semibold text-action-primary-fg">
+                      {flow.pending === "confirm"
                         ? t("common:status.loading")
-                        : flow.retrySeconds > 0
-                          ? t("auth:verification.wait", {
-                              seconds: flow.retrySeconds,
-                            })
-                          : t(
-                              enteringCode
-                                ? "auth:verification.resend"
-                                : "auth:verification.send",
-                            )}
+                        : t("auth:verification.confirm")}
                     </Text>
                   </Pressable>
-                  {showingSecurity && flow.challengeSettings ? (
-                    <RegistrationChallenge
-                      key={scope}
-                      settings={flow.challengeSettings}
-                      attempt={attempt}
-                      onToken={onToken}
-                    />
-                  ) : null}
                 </>
-              )}
-              {flow.feedback && flow.feedback !== "wait" ? (
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: sendDisabled,
+                  busy: sendPending,
+                }}
+                disabled={sendDisabled}
+                onPress={requestCode}
+                className={
+                  enteringCode
+                    ? "min-h-11 items-center justify-center"
+                    : "min-h-11 items-center justify-center rounded-xl bg-action-primary-bg px-4 py-3"
+                }
+                style={{ opacity: sendDisabled ? 0.5 : 1 }}
+              >
+                <Text
+                  accessibilityLiveRegion={flow.available ? "none" : "polite"}
+                  className={
+                    enteringCode
+                      ? "text-center text-sm font-medium text-text-secondary"
+                      : "text-center font-semibold text-action-primary-fg"
+                  }
+                >
+                  {sendLabel}
+                </Text>
+              </Pressable>
+              {showingSecurity && flow.available && flow.challengeSettings ? (
+                <RegistrationChallenge
+                  key={scope}
+                  settings={flow.challengeSettings}
+                  attempt={attempt}
+                  onToken={onToken}
+                />
+              ) : null}
+              {feedback ? (
                 <Text
                   accessibilityRole={failed ? "alert" : undefined}
                   accessibilityLiveRegion="polite"
@@ -330,29 +314,8 @@ export function EmailVerificationCard({
                       : "text-sm text-text-secondary"
                   }
                 >
-                  {t(`auth:verification.${flow.feedback}`)}
+                  {t(`auth:verification.${feedback}`)}
                 </Text>
-              ) : null}
-              {!flow.available && !busy && !flow.statusFailed ? (
-                <View>
-                  {flow.feedback !== "unavailable" ? (
-                    <Text
-                      accessibilityLiveRegion="polite"
-                      className="text-sm text-text-secondary"
-                    >
-                      {t("auth:verification.unavailable")}
-                    </Text>
-                  ) : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={flow.reload}
-                    className="min-h-11 justify-center"
-                  >
-                    <Text className="font-semibold text-text-primary">
-                      {t("common:actions.retry")}
-                    </Text>
-                  </Pressable>
-                </View>
               ) : null}
               {flow.confirmRetrySeconds > 0 ? (
                 <Text className="text-sm text-text-muted">
@@ -381,66 +344,46 @@ export function EmailVerificationCard({
       <Text className="mb-3 text-text-secondary">
         {t("auth:verification.description", { email })}
       </Text>
-      {flow.statusFailed ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={flow.reload}
-          className="min-h-11 justify-center"
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: sendDisabled, busy: sendPending }}
+        disabled={sendDisabled}
+        onPress={requestCode}
+        className="min-h-11 justify-center rounded-lg border border-border-default px-3 py-2"
+        style={[
+          nativeWindFallbacks.borderDefault,
+          { opacity: sendDisabled ? 0.5 : 1 },
+        ]}
+      >
+        <Text
+          accessibilityLiveRegion={flow.available ? "none" : "polite"}
+          className="font-semibold text-text-primary"
         >
-          <Text className="font-semibold text-text-primary">
-            {t("common:actions.retry")}
-          </Text>
-        </Pressable>
-      ) : (
+          {sendLabel}
+        </Text>
+      </Pressable>
+      {showingSecurity && flow.available && flow.challengeSettings ? (
         <>
+          <RegistrationChallenge
+            key={scope}
+            settings={flow.challengeSettings}
+            attempt={attempt}
+            onToken={onToken}
+          />
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: sendDisabled }}
-            disabled={sendDisabled}
-            onPress={() => {
-              if (flow.challengeSettings?.turnstile_required) {
-                pendingSend.current = {
-                  scope,
-                  current: authService.captureRuntimeGuard(),
-                };
-                setSecurityScope(scope);
-              } else void flow.send();
-            }}
-            className="mb-3 min-h-11 justify-center rounded-lg border border-border-default px-3"
-            style={[
-              nativeWindFallbacks.borderDefault,
-              { opacity: sendDisabled ? 0.5 : 1 },
-            ]}
+            onPress={clearChallenge}
+            className="min-h-11 items-center justify-center"
           >
-            <Text className="font-semibold text-text-primary">
-              {flow.pending === "send"
-                ? t("common:status.loading")
-                : t("auth:verification.send")}
+            <Text className="text-text-secondary">
+              {t("common:actions.cancel")}
             </Text>
           </Pressable>
-          {showingSecurity && flow.challengeSettings ? (
-            <>
-              <RegistrationChallenge
-                key={scope}
-                settings={flow.challengeSettings}
-                attempt={attempt}
-                onToken={onToken}
-              />
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  pendingSend.current = null;
-                  setSecurityScope(null);
-                }}
-                className="min-h-11 items-center justify-center"
-              >
-                <Text className="text-text-secondary">
-                  {t("common:actions.cancel")}
-                </Text>
-              </Pressable>
-            </>
-          ) : null}
-          <Text className="mb-1 text-text-secondary">
+        </>
+      ) : null}
+      {enteringCode ? (
+        <>
+          <Text className="mb-1 mt-3 text-text-secondary">
             {t("auth:verification.codeLabel")}
           </Text>
           <TextInput
@@ -480,8 +423,8 @@ export function EmailVerificationCard({
             </Text>
           </Pressable>
         </>
-      )}
-      {flow.feedback && flow.feedback !== "wait" ? (
+      ) : null}
+      {feedback ? (
         <Text
           accessibilityRole={failed ? "alert" : undefined}
           accessibilityLiveRegion="polite"
@@ -489,41 +432,14 @@ export function EmailVerificationCard({
             failed ? "mt-3 text-status-error-fg" : "mt-3 text-text-secondary"
           }
         >
-          {t(`auth:verification.${flow.feedback}`)}
+          {t(`auth:verification.${feedback}`)}
         </Text>
-      ) : null}
-      {!flow.available &&
-      !busy &&
-      !flow.statusFailed &&
-      flow.feedback !== "unavailable" ? (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="mt-3 text-text-secondary"
-        >
-          {t("auth:verification.unavailable")}
-        </Text>
-      ) : null}
-      {!flow.available && !busy && !flow.statusFailed ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={flow.reload}
-          className="min-h-11 justify-center"
-        >
-          <Text className="font-semibold text-text-primary">
-            {t("common:actions.retry")}
-          </Text>
-        </Pressable>
       ) : null}
       {flow.attemptsRemaining !== undefined && flow.codeActive ? (
         <Text className="mt-3 text-text-muted">
           {t("auth:verification.attempts", {
             remaining: flow.attemptsRemaining,
           })}
-        </Text>
-      ) : null}
-      {flow.retrySeconds > 0 ? (
-        <Text className="mt-3 text-text-muted">
-          {t("auth:verification.wait", { seconds: flow.retrySeconds })}
         </Text>
       ) : null}
       {flow.confirmRetrySeconds > 0 ? (

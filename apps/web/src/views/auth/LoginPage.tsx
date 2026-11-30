@@ -1,9 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { MessageKey } from "@lumoralingo/i18n";
+import {
+  authService,
+  AuthRuntimeChangedError,
+  getSocialSignInOptions,
+  SIGNUP_TERMS_VERSION,
+  finishSocialLogin,
+  isSocialCancellation,
+  type ProviderSession,
+  type SocialProvider,
+} from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getSignInErrorFeedback,
+  readAccountOwnerSubject,
+  socialSignInErrorKey,
   validateBackendOriginInput,
 } from "@lumoralingo/shared";
 
@@ -38,10 +50,20 @@ import {
   readExtensionTransaction,
 } from "./extensionAuthorization";
 import { LoginSurface, type LoginServerSettings } from "./LoginSurface";
+import { ProviderSignInButtons } from "./ProviderSignInButtons";
+import { SignupLegalNotice } from "./SignupLegalNotice";
+import {
+  forgetBrowserProviderSignIn,
+  providerReturnReceipt,
+  startBrowserProviderSignIn,
+  takeBrowserProviderSignIn,
+} from "./browserProviderSignIn";
+import { useOptionalToast } from "../../components/ui/Toast";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   setUser?: (nextUser: unknown | null) => void;
+  loginWithProvider?: (session: ProviderSession) => Promise<void>;
   restoreRetainedLocalAccess: () => Promise<boolean>;
 }
 
@@ -55,8 +77,19 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { formatMessage, t } = useI18n();
-  const { login, setUser, restoreRetainedLocalAccess } =
+  const { login, loginWithProvider, setUser, restoreRetainedLocalAccess } =
     useAuth() as AuthContextValue;
+  const toast = useOptionalToast();
+  const [providerOptions, setProviderOptions] = useState<Awaited<
+    ReturnType<typeof getSocialSignInOptions>
+  > | null>(null);
+  const providers = providerOptions?.providers ?? [];
+  const [providerPending, setProviderPending] = useState(false);
+  const routeActive = useRef(false);
+  const providerFinish = useRef<AbortController | null>(null);
+  const providerBusy = useRef(false);
+  const providerStart = useRef<AbortController | null>(null);
+  const returnHandled = useRef(false);
   const isAddAccountMode = isAddAccountLoginMode(location.search);
   const continuation = extensionContinuation(location.search);
   const extensionHandle = continuation?.handle;
@@ -129,6 +162,225 @@ export default function LoginPage() {
     };
   }, [extensionHandle]);
 
+  const providerEnabled = Boolean(
+    loginWithProvider &&
+    !extensionHandle &&
+    !isDesktopRuntime() &&
+    (!backendOverrideEnabled || backendBaseUrl === getRuntimeOrigin()) &&
+    (!isReauthenticationMode ||
+      savedAccountRegistry.accounts.some(
+        (account) =>
+          account.id === savedAccountRegistry.activeAccountId &&
+          account.backendBaseUrl === getRuntimeOrigin(),
+      )),
+  );
+  const providerMayCreateAccount =
+    providerEnabled &&
+    !isReauthenticationMode &&
+    providers.length > 0 &&
+    providerOptions?.providerRegistrationAllowed !== false;
+  useEffect(() => {
+    setProviderOptions(null);
+    if (!providerEnabled) return;
+    const controller = new AbortController();
+    void getSocialSignInOptions(getRuntimeOrigin(), "web", controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setProviderOptions(result);
+      })
+      .catch(() => {
+        /* An older/offline backend keeps password sign-in. */
+      });
+    return () => controller.abort();
+  }, [providerEnabled]);
+  useEffect(() => {
+    routeActive.current = true;
+    const restore = (event: PageTransitionEvent) => {
+      if (!event.persisted || !providerStart.current) return;
+      providerStart.current.abort();
+      providerStart.current = null;
+      forgetBrowserProviderSignIn();
+      providerBusy.current = false;
+      setProviderPending(false);
+      setLoading(false);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => {
+      routeActive.current = false;
+      providerStart.current?.abort();
+      window.removeEventListener("pageshow", restore);
+      // StrictMode immediately re-runs setup for the same committed route.
+      queueMicrotask(() => {
+        if (!routeActive.current) providerFinish.current?.abort();
+      });
+    };
+  }, []);
+
+  const showProviderError = (failure: unknown) => {
+    if (
+      !isSocialCancellation(failure) &&
+      !(failure instanceof AuthRuntimeChangedError)
+    )
+      toast?.addToast(t(socialSignInErrorKey(failure)), "warning");
+  };
+
+  const handleProviderLogin = async (provider: SocialProvider) => {
+    if (
+      !providerEnabled ||
+      providerBusy.current ||
+      loading ||
+      switchingAccountId
+    )
+      return;
+    const previousAccount = readAccountRegistry().activeAccountId;
+    const current = authService.captureLocalAdmissionGuard();
+    const controller = new AbortController();
+    providerStart.current = controller;
+    providerBusy.current = true;
+    setLoading(true);
+    setProviderPending(true);
+    setError(null);
+    try {
+      const scope = isReauthenticationMode
+        ? authService.getSessionScope()
+        : null;
+      const subject =
+        scope && readAccountOwnerSubject(scope, window.localStorage);
+      if (isReauthenticationMode && (!scope || !subject))
+        throw new Error("No verified account to reauthenticate.");
+      await startBrowserProviderSignIn(
+        provider,
+        scope && subject
+          ? {
+              kind: "reauthenticate",
+              returnTo: afterSignIn,
+              subject,
+              scope,
+              previousAccount,
+            }
+          : {
+              kind: "login",
+              returnTo: afterSignIn,
+              addAccount: isAddAccountMode,
+              previousAccount,
+              termsVersion: providerMayCreateAccount
+                ? SIGNUP_TERMS_VERSION
+                : undefined,
+            },
+        () =>
+          current() &&
+          readAccountRegistry().activeAccountId === previousAccount,
+        controller.signal,
+      );
+    } catch (failure) {
+      providerStart.current = null;
+      providerBusy.current = false;
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setProviderPending(false);
+        showProviderError(failure);
+      }
+    }
+  };
+
+  const completeProviderLogin = useEffectEvent(async (receipt: string) => {
+    if (
+      !loginWithProvider ||
+      extensionHandle ||
+      isDesktopRuntime() ||
+      returnHandled.current
+    )
+      return;
+    returnHandled.current = true;
+    providerBusy.current = true;
+    setProviderPending(true);
+    setLoading(true);
+    const origin = getRuntimeOrigin();
+    const controller = new AbortController();
+    providerFinish.current = controller;
+    const callbackPath = window.location.pathname + window.location.search;
+    const onCallback = () =>
+      routeActive.current &&
+      !controller.signal.aborted &&
+      callbackPath === window.location.pathname + window.location.search;
+    // Strip the one-use fragment before any later navigation or reload.
+    window.history.replaceState(window.history.state, "", callbackPath);
+    let fallback = "/login";
+    let fallbackState:
+      { reauthenticate: boolean; returnTo: string } | undefined;
+    let attempt: LoginAccountAttempt | undefined;
+    try {
+      const pending = takeBrowserProviderSignIn();
+      if (!pending) throw new Error("Sign-in expired.");
+      const intent = pending.intent;
+      if (intent.kind === "delete") fallback = "/settings";
+      else if (intent.kind === "reauthenticate")
+        fallbackState = { reauthenticate: true, returnTo: intent.returnTo };
+      else if (intent.addAccount) fallback = "/login?mode=add-account";
+      const current = authService.captureLocalAdmissionGuard();
+      const ownsIntent = () =>
+        onCallback() &&
+        current() &&
+        readAccountRegistry().activeAccountId === intent.previousAccount &&
+        (intent.kind === "login" ||
+          authService.getSessionScope() === intent.scope);
+      if (!ownsIntent()) throw new AuthRuntimeChangedError();
+      const session = await finishSocialLogin(
+        origin,
+        {
+          attempt_id: pending.attemptId,
+          verifier: pending.verifier,
+          callback_receipt: receipt,
+          expected_user_id:
+            intent.kind === "login" ? undefined : Number(intent.subject),
+        },
+        controller.signal,
+      );
+      if (!ownsIntent()) throw new AuthRuntimeChangedError();
+      if (intent.kind === "delete") {
+        await loginWithProvider(session);
+        if (!ownsIntent()) throw new AuthRuntimeChangedError();
+        await authService.deleteAccount(null, intent.scope, ownsIntent);
+        if (onCallback()) {
+          const nextAccount = readAccountRegistry().activeAccountId;
+          if (!nextAccount) setUser?.(null);
+          navigate(nextAccount ? "/settings" : "/login", { replace: true });
+        }
+      } else {
+        if (intent.kind === "login") {
+          attempt = beginLoginAccountAttempt({
+            email: session.email,
+            backendBaseUrl: origin,
+          });
+          activateAccountById(attempt.accountId);
+        }
+        await loginWithProvider(session);
+        if (onCallback())
+          navigate(getLoginReturnPath(intent.returnTo), { replace: true });
+      }
+    } catch (failure) {
+      if (attempt) {
+        rollbackLoginAccountAttempt(attempt);
+        initializeAuthBaseUrlFromStorage();
+      }
+      if (onCallback() && !(failure instanceof AuthRuntimeChangedError)) {
+        showProviderError(failure);
+        navigate(fallback, { replace: true, state: fallbackState });
+      }
+    } finally {
+      providerFinish.current = null;
+      providerBusy.current = false;
+      if (routeActive.current) {
+        setProviderPending(false);
+        setLoading(false);
+      }
+    }
+  });
+
+  const receipt = providerReturnReceipt(location.hash);
+  useEffect(() => {
+    if (receipt) void completeProviderLogin(receipt);
+  }, [receipt]);
+
   const applyConnectionSettings = (
     nextSettings: Required<BackendOverrideSettingsLike>,
   ) => {
@@ -169,6 +421,7 @@ export default function LoginPage() {
   };
 
   const handleSaveServerSettings = (settings: LoginServerSettings) => {
+    if (providerBusy.current) return;
     const nextSettings = {
       backendOverrideEnabled: settings.backendOverrideEnabled,
       backendBaseUrl: settings.backendBaseUrl.trim(),
@@ -198,7 +451,7 @@ export default function LoginPage() {
   };
 
   const handleUseSavedAccount = async (accountId: string) => {
-    if (loading || switchingAccountId) return;
+    if (loading || switchingAccountId || providerBusy.current) return;
 
     setError(null);
     setConnectionError(null);
@@ -238,7 +491,7 @@ export default function LoginPage() {
   };
 
   const handleSubmit = async () => {
-    if (loading) return;
+    if (loading || providerBusy.current) return;
     if (extensionHandle && !readExtensionTransaction(extensionHandle)) {
       navigate(afterSignIn);
       return;
@@ -308,6 +561,20 @@ export default function LoginPage() {
         }`}
       >
         <LoginSurface
+          providerPending={providerPending}
+          providerButtons={
+            providerEnabled && providers.length ? (
+              <>
+                {providerMayCreateAccount ? <SignupLegalNotice /> : null}
+                <ProviderSignInButtons
+                  providers={providers}
+                  disabled={loading || Boolean(switchingAccountId)}
+                  pending={providerPending}
+                  onPress={(provider) => void handleProviderLogin(provider)}
+                />
+              </>
+            ) : null
+          }
           state={{
             activeSavedAccountId: savedAccountRegistry.activeAccountId,
             advancedOpen: advancedOptionsOpen,
