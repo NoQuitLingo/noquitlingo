@@ -394,25 +394,9 @@ function PreviewCollectionList({
   );
 }
 
-function PreviewOverview({
-  description,
-  meta,
-  title,
-}: {
-  description?: string;
-  meta: string[];
-  title?: string;
-}) {
+function PreviewOverview({ meta }: { meta: string[] }) {
   const themedStyles = useThemedStyles(organizerStyles);
-  return (
-    <View style={themedStyles.previewHeader}>
-      {title ? <Text style={themedStyles.previewHeadline}>{title}</Text> : null}
-      <Text style={themedStyles.previewMeta}>{meta.join("  ·  ")}</Text>
-      {description ? (
-        <Text style={themedStyles.previewDescription}>{description}</Text>
-      ) : null}
-    </View>
-  );
+  return <Text style={themedStyles.previewMeta}>{meta.join("  ·  ")}</Text>;
 }
 
 function InitialPreview({
@@ -510,7 +494,6 @@ function PendingPreview({
   return (
     <View>
       <PreviewOverview
-        description={t("sources:organizer.pending.description")}
         meta={[
           t("sources:organizer.counts.newBook", {
             count: preview.pending_item_count,
@@ -527,7 +510,6 @@ function PendingPreview({
             formattedCount: formatter.formatNumber(unclassifiedItems.length),
           }),
         ]}
-        title={t("sources:organizer.pending.title")}
       />
       <PreviewCollectionList fallbackItemIds={fallbackItemIds} rows={rows} />
     </View>

@@ -300,7 +300,7 @@
       "preview": "Pratinjau penataan"
     },
     "loading": {
-      "creating": "Membuat dan memeriksa saran…",
+      "creating": "Memperbarui koleksi",
       "creatingMessage": "Tidak ada yang berubah sampai Anda meninjau dan menerapkan hasilnya.",
       "applying": "Menerapkan koleksi yang telah ditinjau…"
     },
@@ -325,7 +325,7 @@
       "reviewNew": "Tinjau {{formattedCount}} baru",
       "reorganize": "Tata ulang dengan AI",
       "organize": "Tata dengan AI",
-      "pendingTitle": "{{shelf}}: tinjau item baru",
+      "pendingTitle": "{{shelf}}: perbarui koleksi",
       "reorganizeTitle": "{{shelf}}: tata ulang dengan AI",
       "organizeTitle": "{{shelf}}: tata dengan AI",
       "limit": "Penataan AI mendukung hingga {{formattedCount}} item per pratinjau."

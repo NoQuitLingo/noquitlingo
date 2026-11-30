@@ -245,28 +245,12 @@ export const organizerStyles = createThemedStyles(({ colors }) => ({
     maxHeight: "100%",
     overflow: "hidden",
   },
-  previewDescription: {
-    color: colors.text.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 2,
-  },
-  previewHeader: {
-    gap: 3,
-    marginBottom: 16,
-  },
-  previewHeadline: {
-    color: colors.text.primary,
-    fontSize: 17,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-    lineHeight: 22,
-  },
   previewMeta: {
     color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
     lineHeight: 18,
+    marginBottom: 16,
   },
   previewList: {
     backgroundColor: colors.surface.card,

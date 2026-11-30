@@ -300,7 +300,7 @@
       "preview": "預覽整理結果"
     },
     "loading": {
-      "creating": "正在生成並檢查建議…",
+      "creating": "正在更新分類",
       "creatingMessage": "在你檢查並應用結果前，不會更改任何內容。",
       "applying": "正在應用已檢查的分類…"
     },
@@ -325,7 +325,7 @@
       "reviewNew": "檢查 {{formattedCount}} 項新內容",
       "reorganize": "使用 AI 重新整理",
       "organize": "使用 AI 整理",
-      "pendingTitle": "{{shelf}}：檢查新內容",
+      "pendingTitle": "{{shelf}}：更新分類",
       "reorganizeTitle": "{{shelf}}：使用 AI 重新整理",
       "organizeTitle": "{{shelf}}：使用 AI 整理",
       "limit": "每次 AI 整理預覽最多支援 {{formattedCount}} 項內容。"

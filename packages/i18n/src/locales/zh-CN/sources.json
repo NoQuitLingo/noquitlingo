@@ -300,7 +300,7 @@
       "preview": "预览整理结果"
     },
     "loading": {
-      "creating": "正在生成并检查建议…",
+      "creating": "正在更新分类",
       "creatingMessage": "在你检查并应用结果前，不会更改任何内容。",
       "applying": "正在应用已检查的分类…"
     },
@@ -325,7 +325,7 @@
       "reviewNew": "检查 {{formattedCount}} 项新内容",
       "reorganize": "使用 AI 重新整理",
       "organize": "使用 AI 整理",
-      "pendingTitle": "{{shelf}}：检查新内容",
+      "pendingTitle": "{{shelf}}: 更新分类",
       "reorganizeTitle": "{{shelf}}：使用 AI 重新整理",
       "organizeTitle": "{{shelf}}：使用 AI 整理",
       "limit": "每次 AI 整理预览最多支持 {{formattedCount}} 项内容。"

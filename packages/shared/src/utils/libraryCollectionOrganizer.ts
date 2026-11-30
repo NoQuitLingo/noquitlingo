@@ -48,7 +48,7 @@ export const libraryCollectionOrganizerTitle = (
       ? "sources:library.sourceTypes.visualReading"
       : sourceType === "audiobook"
         ? "sources:library.sourceTypes.audiobook"
-        : "sources:library.sourceTypes.reading",
+        : "sources:library.title",
   );
   return t(
     mode === "pending"

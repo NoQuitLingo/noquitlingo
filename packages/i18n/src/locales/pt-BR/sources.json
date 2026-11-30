@@ -326,7 +326,7 @@
       "preview": "Visualizar organização"
     },
     "loading": {
-      "creating": "Criando e verificando sugestões…",
+      "creating": "Atualizando coleções",
       "creatingMessage": "Nada será alterado até você revisar e aplicar o resultado.",
       "applying": "Aplicando as coleções revisadas…"
     },
@@ -351,7 +351,7 @@
       "reviewNew": "Revisar {{formattedCount}} novos",
       "reorganize": "Reorganizar com IA",
       "organize": "Organizar com IA",
-      "pendingTitle": "{{shelf}}: revisar novos itens",
+      "pendingTitle": "{{shelf}}: atualizar coleções",
       "reorganizeTitle": "{{shelf}}: reorganizar com IA",
       "organizeTitle": "{{shelf}}: organizar com IA",
       "limit": "A organização por IA aceita até {{formattedCount}} itens por prévia."

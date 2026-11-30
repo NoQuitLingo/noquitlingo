@@ -300,7 +300,7 @@
       "preview": "Xem trước cách sắp xếp"
     },
     "loading": {
-      "creating": "Đang tạo và kiểm tra đề xuất…",
+      "creating": "Đang cập nhật bộ sưu tập",
       "creatingMessage": "Không có gì thay đổi cho đến khi bạn xem lại và áp dụng kết quả.",
       "applying": "Đang áp dụng các bộ sưu tập đã xem lại…"
     },
@@ -325,7 +325,7 @@
       "reviewNew": "Xem lại {{formattedCount}} mục mới",
       "reorganize": "Sắp xếp lại bằng AI",
       "organize": "Sắp xếp bằng AI",
-      "pendingTitle": "{{shelf}}: xem lại mục mới",
+      "pendingTitle": "{{shelf}}: cập nhật bộ sưu tập",
       "reorganizeTitle": "{{shelf}}: sắp xếp lại bằng AI",
       "organizeTitle": "{{shelf}}: sắp xếp bằng AI",
       "limit": "Mỗi bản xem trước sắp xếp bằng AI hỗ trợ tối đa {{formattedCount}} mục."

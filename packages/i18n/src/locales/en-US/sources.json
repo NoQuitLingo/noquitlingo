@@ -313,7 +313,7 @@
       "preview": "Preview organization"
     },
     "loading": {
-      "creating": "Creating and checking suggestions…",
+      "creating": "Updating collections",
       "creatingMessage": "Nothing changes until you review and apply the result.",
       "applying": "Applying the reviewed collections…"
     },
@@ -338,7 +338,7 @@
       "reviewNew": "Review {{formattedCount}} new",
       "reorganize": "Reorganize with AI",
       "organize": "Organize with AI",
-      "pendingTitle": "{{shelf}}: review new items",
+      "pendingTitle": "{{shelf}}: update collections",
       "reorganizeTitle": "{{shelf}}: reorganize with AI",
       "organizeTitle": "{{shelf}}: organize with AI",
       "limit": "AI organization supports up to {{formattedCount}} items per preview."
