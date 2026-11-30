@@ -59,6 +59,7 @@ def extension_request_allowed(method: str, path: str) -> bool:
             "/api/auth/me",
             "/api/learning/highlight-state",
             "/api/dictionary/sources",
+            "/api/settings/ai-consent",
             "/api/settings/preferences",
             "/api/settings/wordbooks",
             "/api/vocabulary/logs",

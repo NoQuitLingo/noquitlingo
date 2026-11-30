@@ -292,6 +292,17 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
     )
     assert tokens.status_code == 200
     extension_headers = {"Authorization": f"Bearer {tokens.json()['access_token']}"}
+    phrase_choice = (await snapshot(client, extension_headers))["phrase"]
+    assert not phrase_choice["enabled"]
+    assert (
+        await change(
+            client,
+            extension_headers,
+            "phrase",
+            True,
+            phrase_choice["disclosure_version"],
+        )
+    ).status_code == 403
 
     selection = "/api/dictionary/explain-selection"
     requests = {
@@ -308,6 +319,7 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
     assert (
         await change(client, web_headers, "phrase", True, version)
     ).status_code == 200
+    assert (await snapshot(client, extension_headers))["phrase"]["enabled"]
     contextual = await client.post(WORD, json=requests[WORD], headers=extension_headers)
     assert contextual.status_code == 200
     assert "fixture explanation" in contextual.text
@@ -316,7 +328,8 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
     )
     assert standalone.status_code == 200
     assert standalone.json() == {"stage": "brief", "explanation": "fixture explanation"}
-    assert (await client.get(PATH, headers=extension_headers)).status_code == 403
+    assert (await change(client, web_headers, "phrase", False)).status_code == 200
+    assert not (await snapshot(client, extension_headers))["phrase"]["enabled"]
 
 
 async def test_sentence_help_and_collocations_reuse_cache_without_permission(
