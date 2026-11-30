@@ -21,7 +21,7 @@ import {
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   authService,
   podcastApi,
@@ -163,6 +163,9 @@ const CAPTION_LOOKAHEAD_MIN = -3;
 const CAPTION_LOOKAHEAD_MAX = 8;
 const CAPTION_LOOKAHEAD_STEP = 0.5;
 const CAPTION_LOOKAHEAD_DEFAULT = 4;
+
+const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
+const getIsOnline = () => onlineManager.isOnline();
 
 const formatPlaybackRateLabel = (rate: number, formatter: LocaleFormatter) => {
   const fractionDigits = Number.isInteger(rate * 10) ? 1 : 2;
@@ -490,13 +493,24 @@ function PodcastPlayerScreen() {
   const isInitializingRoute =
     routeSyncRef.current.routeEpisodeId !== id ||
     !routeSyncRef.current.hasInitializedRoute;
-  const isInitialEpisodeRefresh = isInitializingRoute && isEpisodeFetching;
-  // A failed or offline-paused refresh can still expose old query data.
-  // That data must not choose the starting cursor for a new Home Resume.
+  const isOnline = useSyncExternalStore(
+    subscribeOnline,
+    getIsOnline,
+    getIsOnline,
+  );
+  // A query started before native connectivity hydrated can stay fetching
+  // after the device reports offline. Don't let it hold an admitted download.
+  const startFromOfflineDownload =
+    isInitializingRoute && !!download && !isOnline;
+  const isInitialEpisodeRefresh =
+    isInitializingRoute && isEpisodeFetching && !startFromOfflineDownload;
+  // Cached server data cannot choose the initial position of an offline
+  // download or a Home Resume whose refresh failed/paused.
   const episodeForPlayback =
-    isResumeRoute &&
-    isInitializingRoute &&
-    (isEpisodeError || episodeFetchStatus === "paused")
+    startFromOfflineDownload ||
+    (isResumeRoute &&
+      isInitializingRoute &&
+      (isEpisodeError || episodeFetchStatus === "paused"))
       ? undefined
       : episode;
   const routeEpisode = useMemo(() => {
