@@ -164,6 +164,7 @@ type SessionSyncOptions = {
 type PlayEpisodeOptions = {
   allowProxyDirectFallback?: boolean;
   bypassProxy?: boolean;
+  preferLocalDownloadProgress?: boolean;
   preservePlaybackErrorUntilSuccess?: boolean;
 };
 
@@ -813,12 +814,13 @@ class AudioService {
   }
 
   async playEpisode(
-    episode: PodcastEpisode,
+    requestedEpisode: PodcastEpisode,
     startPosition?: number,
     listeningMode: ListeningMode = "normal",
     playbackContext?: PodcastPlaybackContext,
     options: PlayEpisodeOptions = {},
   ) {
+    let episode = requestedEpisode;
     const playbackRuntimeCurrent = authService.captureRuntimeGuard();
     const cacheOwnerScope = authService.getSessionScope();
     const store = usePodcastStore.getState();
@@ -826,7 +828,7 @@ class AudioService {
     const savedPosition = Number(
       episode.position_seconds ?? (episode as any).current_position ?? 0,
     );
-    const savedDuration = Number(episode.duration_seconds ?? 0);
+    let savedDuration = Number(episode.duration_seconds ?? 0);
     const hasExplicitStartPosition =
       typeof startPosition === "number" && Number.isFinite(startPosition);
     const shouldReplayFinishedFromBeginning =
@@ -836,7 +838,7 @@ class AudioService {
         savedPosition,
         savedDuration,
       );
-    const resolvedStartPosition = hasExplicitStartPosition
+    let resolvedStartPosition = hasExplicitStartPosition
       ? Math.max(0, startPosition)
       : shouldReplayFinishedFromBeginning
         ? 0
@@ -1009,6 +1011,35 @@ class AudioService {
       return;
     }
 
+    const useMedia3 = this.shouldUseMedia3PodcastBackend();
+    const startWithLocalDownload = Boolean(
+      useMedia3 &&
+      localAudioUri &&
+      options.preferLocalDownloadProgress &&
+      !hasExplicitStartPosition,
+    );
+    if (startWithLocalDownload) {
+      const withProgress = await this.readMedia3DownloadResumeEpisode(episode);
+      if (!isCurrentPlayback()) return;
+      if (withProgress) {
+        episode = withProgress;
+        savedDuration = Number(episode.duration_seconds ?? 0);
+        resolvedStartPosition = this.shouldReplayFinishedEpisodeFromBeginning(
+          episode,
+        )
+          ? 0
+          : (episode.position_seconds ?? 0);
+        const durationMillis = getDurationMillis(episode.duration_seconds);
+        store.setEpisodeProgress(
+          episode,
+          durationMillis > 0
+            ? Math.min(resolvedStartPosition * 1000, durationMillis)
+            : 0,
+          durationMillis > 0 ? durationMillis : 1,
+        );
+      }
+    }
+
     const fetchCurrentList = (limit: number) => {
       if (!isCurrentPlayback()) {
         return Promise.reject(new Error("playback_request_retired"));
@@ -1088,16 +1119,16 @@ class AudioService {
       return isCurrentPlayback() ? repaired : null;
     };
 
-    const useMedia3 = this.shouldUseMedia3PodcastBackend();
-    // A downloaded current item needs no upcoming-list request to start.
-    // Explicit queues and near-end resumes keep native successors ready before
-    // play; Expo retains its existing preparation order.
+    // A retained file must be playable even when its successor lookup is
+    // unavailable. Online near-end resumes and explicit queues keep their
+    // existing native queue preparation order.
     const deferUpcomingQueue = Boolean(
       useMedia3 &&
       localAudioUri &&
       listeningMode === "normal" &&
       getInitialPlaybackQueueEpisodes(initialPlaybackContext).length === 0 &&
-      !isPodcastPlaybackNearCompletion(resolvedStartPosition, savedDuration),
+      (startWithLocalDownload ||
+        !isPodcastPlaybackNearCompletion(resolvedStartPosition, savedDuration)),
     );
     const prepared = deferUpcomingQueue
       ? null
@@ -1778,6 +1809,64 @@ class AudioService {
     } catch (error) {
       reportMobileActionFailure(error, {
         operation: "podcast.native_sync_scope.resolve",
+        severity: "warning",
+      });
+      return null;
+    }
+  }
+
+  private async readMedia3DownloadResumeEpisode(episode: PodcastEpisode) {
+    try {
+      const syncScopeId = await this.resolveActiveNativePodcastSyncScopeId();
+      if (!syncScopeId) return null;
+      const snapshots = await getPendingMedia3PodcastProgressSnapshots();
+      if (!this.isActiveNativePodcastSyncScope(syncScopeId)) return null;
+      const snapshot = snapshots.find(
+        (item) =>
+          item.syncScopeId === syncScopeId && item.episodeId === episode.id,
+      );
+      const progress = snapshot?.progress;
+      const completion = snapshot?.completion;
+      const latest =
+        completion &&
+        (!progress || completion.snapshotSeq >= progress.snapshotSeq)
+          ? completion
+          : progress;
+      if (
+        !latest ||
+        latest.syncScopeId !== syncScopeId ||
+        latest.episodeId !== episode.id
+      )
+        return null;
+
+      // Reading the native journal is local-only. Leave reconciliation and
+      // acknowledgement to the existing guarded progress owner.
+      const finished = latest.fact === "completion";
+      const seconds = finished
+        ? latest.completedPositionSeconds
+        : latest.positionSeconds;
+      if (!Number.isFinite(seconds) || seconds < 0) return null;
+      const durationSeconds = finished
+        ? latest.completedDurationSeconds
+        : latest.durationSeconds;
+      const duration =
+        typeof durationSeconds === "number" &&
+        Number.isFinite(durationSeconds) &&
+        durationSeconds > 0
+          ? durationSeconds
+          : finished && seconds > 0
+            ? seconds
+            : episode.duration_seconds;
+      return {
+        ...episode,
+        duration_seconds: duration,
+        position_seconds:
+          duration && duration > 0 ? Math.min(seconds, duration) : seconds,
+        is_finished: finished || episode.is_finished,
+      };
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.native_progress.download_resume",
         severity: "warning",
       });
       return null;

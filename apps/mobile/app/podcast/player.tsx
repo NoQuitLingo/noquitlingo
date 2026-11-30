@@ -163,6 +163,7 @@ const CAPTION_LOOKAHEAD_MIN = -3;
 const CAPTION_LOOKAHEAD_MAX = 8;
 const CAPTION_LOOKAHEAD_STEP = 0.5;
 const CAPTION_LOOKAHEAD_DEFAULT = 4;
+const ANDROID_DOWNLOAD_PROGRESS_GRACE_MS = 1_000;
 
 const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
 const getIsOnline = () => onlineManager.isOnline();
@@ -498,16 +499,43 @@ function PodcastPlayerScreen() {
     getIsOnline,
     getIsOnline,
   );
-  // A query started before native connectivity hydrated can stay fetching
-  // after the device reports offline. Don't let it hold an admitted download.
-  const startFromOfflineDownload =
-    isInitializingRoute && !!download && !isOnline;
+  // A connected interface (including a VPN) doesn't prove that the server
+  // can answer. Give Android downloads a short window for fresh progress;
+  // the retained file should not have to wait for the API request to fail.
+  const downloadRefreshKey =
+    Platform.OS === "android" &&
+    isInitializingRoute &&
+    download &&
+    isOnline &&
+    isEpisodeFetching
+      ? `${scopeKey}:${id}`
+      : null;
+  const [expiredDownloadRefreshKey, setExpiredDownloadRefreshKey] = useState<
+    string | null
+  >(null);
+  useEffect(() => {
+    if (!downloadRefreshKey) {
+      setExpiredDownloadRefreshKey(null);
+      return;
+    }
+    const timer = setTimeout(
+      () => setExpiredDownloadRefreshKey(downloadRefreshKey),
+      ANDROID_DOWNLOAD_PROGRESS_GRACE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [downloadRefreshKey]);
+  const startFromLocalDownload =
+    isInitializingRoute &&
+    !!download &&
+    (!isOnline ||
+      (downloadRefreshKey !== null &&
+        expiredDownloadRefreshKey === downloadRefreshKey));
   const isInitialEpisodeRefresh =
-    isInitializingRoute && isEpisodeFetching && !startFromOfflineDownload;
-  // Cached server data cannot choose the initial position of an offline
+    isInitializingRoute && isEpisodeFetching && !startFromLocalDownload;
+  // Cached server data cannot choose the initial position of a retained
   // download or a Home Resume whose refresh failed/paused.
   const episodeForPlayback =
-    startFromOfflineDownload ||
+    startFromLocalDownload ||
     (isResumeRoute &&
       isInitializingRoute &&
       (isEpisodeError || episodeFetchStatus === "paused"))
@@ -655,6 +683,9 @@ function PodcastPlayerScreen() {
           undefined,
           "normal",
           routePlaybackContext,
+          ...(Platform.OS === "android" && startFromLocalDownload
+            ? [{ preferLocalDownloadProgress: true }]
+            : []),
         );
         return;
       }
@@ -686,6 +717,7 @@ function PodcastPlayerScreen() {
       returnTo,
       isResumeRoute,
       routePlaybackContext,
+      startFromLocalDownload,
       router,
     ]),
   );
