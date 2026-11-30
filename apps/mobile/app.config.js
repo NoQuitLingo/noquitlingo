@@ -1,8 +1,6 @@
-const base = require("./app.json").expo;
-
 // Explicit, isolated acceptance variant. Production identity/signing is never
 // changed to overwrite another app. Capability availability is independent.
-module.exports = () => {
+module.exports = ({ config: base }) => {
   const acceptance =
     process.env.LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE === "1";
   // Bundled/offline checks get fresh app storage without replacing linkeddev.

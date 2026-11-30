@@ -60,6 +60,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-asset",
       [
         "expo-localization",
         {
