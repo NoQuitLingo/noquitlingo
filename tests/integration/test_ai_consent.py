@@ -306,11 +306,15 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
 
     selection = "/api/dictionary/explain-selection"
     requests = {
-        WORD: word_request(),
-        selection: {"text": "spill the beans", "explanation_locale": "en-US"},
+        WORD: {**word_request(), "explanation_locale": "zh-CN"},
+        selection: {"text": "spill the beans", "explanation_locale": "zh-CN"},
+    }
+    staged_headers = {
+        **extension_headers,
+        "Accept": "text/event-stream; profile=lumora-context-stages-v1",
     }
     for path, payload in requests.items():
-        blocked = await client.post(path, json=payload, headers=extension_headers)
+        blocked = await client.post(path, json=payload, headers=staged_headers)
         assert blocked.status_code == 403
         assert blocked.json()["error"] == "ai.consent.required"
     primary.assert_not_awaited()
@@ -328,6 +332,29 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
     )
     assert standalone.status_code == 200
     assert standalone.json() == {"stage": "brief", "explanation": "fixture explanation"}
+    assert primary.await_count == 2
+
+    # The staged contextual response must not reuse the legacy answer cached above.
+    for count, (path, payload) in enumerate(requests.items(), 3):
+        staged = await client.post(path, json=payload, headers=staged_headers)
+        assert staged.status_code == 200
+        assert staged.headers["content-type"].startswith("text/event-stream")
+        assert staged.headers["x-accel-buffering"] == "no"
+        assert [
+            json.loads(line.removeprefix("data: "))
+            for line in staged.text.splitlines()
+            if line.startswith("data: ")
+        ] == [{"type": "chunk", "content": "fixture explanation"}, {"type": "done"}]
+        assert primary.await_count == count
+        assert primary.await_args.kwargs["stream"] is True
+        prompt = primary.await_args.kwargs["messages"][-1]["content"]
+        assert "## EN\n" in prompt and "## SE\n" in prompt and "## LOCAL\n" in prompt
+        assert "Simplified Chinese (zh-CN)" in prompt
+        assert payload["text"] in prompt
+        if path == WORD:
+            assert payload["sentence"] in prompt
+        else:
+            assert "No surrounding document context was supplied" in prompt
     assert (await change(client, web_headers, "phrase", False)).status_code == 200
     assert not (await snapshot(client, extension_headers))["phrase"]["enabled"]
 

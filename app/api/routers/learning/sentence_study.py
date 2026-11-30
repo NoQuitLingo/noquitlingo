@@ -8,7 +8,7 @@ Schemas extracted to: app/models/sentence_study_schemas.py
 
 import asyncio
 import logging
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import StreamingResponse
 from typing import Any, Dict, Optional, List
 from uuid import uuid4
@@ -28,6 +28,10 @@ from app.services.learning.sentence_study_service import (
 )
 from app.services.learning import sentence_study_recording_service
 from app.services.learning.sentence_study_projection import study_projection
+from app.services.learning.sentence_study_prompts import (
+    STAGED_EXPLANATION_ACCEPT,
+    STAGED_EXPLANATION_STYLE,
+)
 from app.models.learning.sentence_study_schemas import (
     StudyProgressResponse,
     RecordRequest,
@@ -347,6 +351,7 @@ async def simplify_sentence(
 @router.post("/explain-word", dependencies=[ai_consent_scope("phrase")])
 async def explain_word_in_context(
     req: ExplainWordRequest,
+    request: Request,
     user_id: str = Depends(get_current_user_id),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
@@ -360,10 +365,14 @@ async def explain_word_in_context(
             safe_message="A word or phrase is required for explanation.",
         )
 
+    accept = request.headers.get("accept", "").strip().lower()
+    style = (
+        STAGED_EXPLANATION_STYLE if accept == STAGED_EXPLANATION_ACCEPT else req.style
+    )
     identity = sentence_study_service.build_explanation_cache_identity(
         text=text_to_explain,
         sentence=req.sentence,
-        style=req.style,
+        style=style,
         learning_language=req.learning_language,
         explanation_locale=req.explanation_locale,
         prev_sentence=req.prev_sentence,
@@ -397,7 +406,7 @@ async def explain_word_in_context(
         async for chunk in sentence_study_service.stream_word_explanation(
             text=text_to_explain,
             sentence=req.sentence,
-            style=req.style,
+            style=style,
             learning_language=req.learning_language,
             explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,

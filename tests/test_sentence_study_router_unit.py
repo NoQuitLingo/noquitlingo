@@ -117,7 +117,8 @@ async def test_streaming_explanation_requires_a_target():
                 sentence="s",
                 learning_language="en",
                 explanation_locale="zh-CN",
-            )
+            ),
+            request=router.Request({"type": "http", "headers": []}),
         )
     assert exc.value.status_code == 400
 
@@ -496,7 +497,8 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
             sentence="They take off at noon.",
             learning_language="en",
             explanation_locale="zh-CN",
-        )
+        ),
+        request=router.Request({"type": "http", "headers": []}),
     )
     explain_chunks = [chunk async for chunk in explain_resp.body_iterator]
     explain_text = "".join(explain_chunks)

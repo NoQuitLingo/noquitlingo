@@ -49,6 +49,9 @@ from app.services.learning.sentence_study_prompts import (
     REVIEW_ASSISTANCE_PROMPT_VERSION,
     REVIEW_CONTEXTUAL_ASSISTANCE_PROMPT,
     EXPLAIN_PROMPTS,
+    STAGED_EXPLANATION_MAX_TOKENS,
+    STAGED_EXPLANATION_PROMPT,
+    STAGED_EXPLANATION_STYLE,
     COLLOCATION_PROMPT,
     COLLOCATION_RETRY_PROMPT,
     IMAGE_DETECTION_PROMPT,
@@ -1343,6 +1346,16 @@ class SentenceStudyService:
         learning_language: LearningLanguage,
         explanation_locale: ExplanationLocale,
     ) -> tuple[str, int]:
+        if style == STAGED_EXPLANATION_STYLE:
+            return (
+                STAGED_EXPLANATION_PROMPT.format(
+                    text=text,
+                    context=context,
+                    output_language=language_instruction(explanation_locale),
+                ),
+                STAGED_EXPLANATION_MAX_TOKENS,
+            )
+
         is_phrase = " " in text.strip()
         item_type = "phrase" if is_phrase else "word"
         output_language = language_instruction(

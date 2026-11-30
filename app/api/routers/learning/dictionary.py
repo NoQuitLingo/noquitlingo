@@ -29,6 +29,7 @@ from app.models.learning.standalone_lookup_schemas import (
     StandaloneLookupExplainRequest,
     StandaloneLookupExplainResponse,
 )
+from app.services.learning.sentence_study_prompts import STAGED_EXPLANATION_ACCEPT
 from app.services.learning.standalone_lookup_service import (
     explain_selection,
     stream_selection,
@@ -204,10 +205,12 @@ async def explain_standalone_selection(
     """Explain only the submitted selection, without retained history or cache."""
     _ = user_id
     response.headers["Cache-Control"] = "no-store"
-    if "text/event-stream" in request.headers.get("accept", "").lower():
+    accept = request.headers.get("accept", "").strip().lower()
+    if "text/event-stream" in accept:
+        staged = accept == STAGED_EXPLANATION_ACCEPT
 
         async def generate():
-            async for event in stream_selection(payload):
+            async for event in stream_selection(payload, staged=staged):
                 yield (
                     "data: "
                     + json.dumps(event, ensure_ascii=False, separators=(",", ":"))
