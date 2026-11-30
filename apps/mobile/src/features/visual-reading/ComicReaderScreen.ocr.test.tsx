@@ -1192,6 +1192,11 @@ describe("ComicReaderScreen OCR", () => {
       fireEvent.press(screen.getByLabelText("Open reading settings"));
       expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
       fireEvent.press(screen.getByLabelText("Open reading settings"));
+      fireEvent.press(screen.getByTestId("comic-reader-tools-backdrop"));
+      expect(screen.queryByTestId("comic-reader-tools-panel")).toBeNull();
+      expect(
+        screen.queryByTestId("comic-reader-bottom-controls"),
+      ).not.toBeNull();
       fireEvent.press(screen.getByLabelText("Show comic controls"));
       expect(screen.queryByTestId("comic-reader-tools-toggle")).toBeNull();
       fireEvent.press(screen.getByLabelText("Show comic controls"));

@@ -449,6 +449,25 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+it("dismisses Session Tools on an outside tap without clearing a replay choice", async () => {
+  await renderPlayer();
+  const toolsButton = () =>
+    screen.getByRole("button", { name: "Session tools" });
+  const replayChoice = () =>
+    screen.getByRole("button", { name: "Replay 3 total plays" });
+
+  fireEvent.press(toolsButton());
+  fireEvent.press(replayChoice());
+  expect(replayChoice().props.accessibilityState.selected).toBe(true);
+
+  fireEvent.press(screen.getByTestId("player-session-tools-backdrop"));
+  expect(screen.queryByTestId("player-session-tools-panel")).toBeNull();
+  expect(toolsButton().props.accessibilityState.expanded).toBe(false);
+
+  fireEvent.press(toolsButton());
+  expect(replayChoice().props.accessibilityState.selected).toBe(true);
+});
+
 it("keeps multiple manually revealed rows visible through time/navigation and resets only on visibility or episode changes", async () => {
   const player = await renderPlayer();
   fireEvent.press(

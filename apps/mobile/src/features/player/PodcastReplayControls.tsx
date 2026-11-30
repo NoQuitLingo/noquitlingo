@@ -38,7 +38,7 @@ export function PodcastReplayControls({
           value={count > 0}
         />
       </View>
-      <View className="mt-3 flex-row gap-1.5">
+      <View className="mt-1 flex-row gap-1.5">
         {[1, 2, 3, 4, 5].map((option) => (
           <Pressable
             key={option}
@@ -61,7 +61,7 @@ export function PodcastReplayControls({
         ))}
       </View>
       <View
-        className="my-3 h-px bg-border-default"
+        className="my-2 h-px bg-border-default"
         style={{ backgroundColor: colors.border.default }}
       />
       <View className="flex-row items-center justify-between gap-3">

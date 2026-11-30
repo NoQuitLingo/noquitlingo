@@ -220,9 +220,11 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.surface.canvas,
   },
   readerHeader: {
+    zIndex: 50,
     backgroundColor: colors.surface.canvas,
     paddingBottom: 2,
   },
+  readerToolsBackdrop: { ...StyleSheet.absoluteFill, zIndex: 49 },
   readerToolsPanel: {
     alignSelf: "flex-end",
     width: "100%",
@@ -2282,7 +2284,8 @@ function VisualPageReaderScreen({
         </View>
       ) : controlsVisible ? (
         <View
-          className="z-50 border-b border-border-default px-3"
+          className="border-b border-border-default px-3"
+          pointerEvents={showReaderTools ? "box-none" : "auto"}
           style={[
             themedStyles.readerHeader,
             nativeWindFallbacks.borderBottomDefault,
@@ -2297,7 +2300,10 @@ function VisualPageReaderScreen({
             },
           ]}
         >
-          <View className="flex-row items-center justify-between gap-3">
+          <View
+            className="flex-row items-center justify-between gap-3"
+            pointerEvents={showReaderTools ? "box-none" : "auto"}
+          >
             <CompactHeaderButton
               accessibilityLabel={t("common:actions.back")}
               onPress={leaveReader}
@@ -2312,7 +2318,10 @@ function VisualPageReaderScreen({
               </Text>
             </CompactHeaderButton>
 
-            <View className="min-w-0 flex-1 items-center">
+            <View
+              className="min-w-0 flex-1 items-center"
+              pointerEvents={showReaderTools ? "none" : "auto"}
+            >
               <Text
                 className="text-text-primary text-sm font-bold"
                 numberOfLines={1}
@@ -2370,6 +2379,19 @@ function VisualPageReaderScreen({
             </View>
           ) : null}
         </View>
+      ) : null}
+
+      {currentPageData && controlsVisible && showReaderTools ? (
+        <Pressable
+          accessible={false}
+          focusable={false}
+          onPress={() => {
+            setShowReaderTools(false);
+            recordInteraction();
+          }}
+          style={themedStyles.readerToolsBackdrop}
+          testID="comic-reader-tools-backdrop"
+        />
       ) : null}
 
       <PageProgressChoice

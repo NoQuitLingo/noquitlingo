@@ -207,6 +207,8 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
   },
   transcriptViewport: { flex: 1, minHeight: 0 },
   transcriptList: { flex: 1 },
+  sessionToolsBackdrop: { ...StyleSheet.absoluteFill, zIndex: 51 },
+  sessionToolsViewport: { zIndex: 52 },
   sessionToolsPanel: {
     position: "absolute",
     top: 4,
@@ -3201,7 +3203,24 @@ export default function UnifiedPlayerRoute() {
         </View>
       </View>
 
-      <View style={themedPlayerRouteStyles.transcriptViewport}>
+      {showSessionTools ? (
+        <Pressable
+          accessible={false}
+          focusable={false}
+          onPress={() => setShowSessionTools(false)}
+          style={themedPlayerRouteStyles.sessionToolsBackdrop}
+          testID="player-session-tools-backdrop"
+        />
+      ) : null}
+
+      {/* Only the tools panel takes touches above the backdrop, not the list. */}
+      <View
+        pointerEvents="box-none"
+        style={[
+          themedPlayerRouteStyles.transcriptViewport,
+          showSessionTools && themedPlayerRouteStyles.sessionToolsViewport,
+        ]}
+      >
         {showSessionTools ? (
           <ScrollView
             testID="player-session-tools-panel"
@@ -3223,7 +3242,7 @@ export default function UnifiedPlayerRoute() {
                 />
 
                 <View
-                  className="my-3 h-px bg-border-default"
+                  className="my-2 h-px bg-border-default"
                   style={{ backgroundColor: colors.border.default }}
                 />
               </>
@@ -3316,6 +3335,7 @@ export default function UnifiedPlayerRoute() {
         <LegendList
           key={transcriptListKey}
           testID="intensive-transcript"
+          pointerEvents={showSessionTools ? "none" : "auto"}
           ref={transcriptListRef}
           data={adjustedSegments}
           keyExtractor={(segment) => segment.id}
