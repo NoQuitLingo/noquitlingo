@@ -1413,13 +1413,12 @@ export default function UnifiedPlayerRoute() {
       : null,
   );
 
-  const loopModeLabel = t(
-    loopMode === "segment"
-      ? "player:loop.line"
-      : loopMode === "ab"
-        ? "player:loop.ab"
-        : "player:loop.off",
-  );
+  const loopStartLabel =
+    loopStart == null ? undefined : formatSeconds(loopStart);
+  const loopEndLabel = loopEnd == null ? undefined : formatSeconds(loopEnd);
+  const hasABRange =
+    loopStart != null && loopEnd != null && loopEnd > loopStart;
+  const isABLoopActive = loopMode === "ab" && hasABRange;
   const loopSegment = loopSegmentId
     ? (adjustedSegments.find((segment) => segment.id === loopSegmentId) ?? null)
     : null;
@@ -3585,6 +3584,7 @@ export default function UnifiedPlayerRoute() {
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={t("player:loop.currentSegment")}
+                  accessibilityState={{ selected: loopMode === "segment" }}
                   className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
                   style={
                     loopMode === "segment"
@@ -3616,6 +3616,9 @@ export default function UnifiedPlayerRoute() {
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={t("player:loop.setA")}
+                  accessibilityValue={
+                    loopStartLabel ? { text: loopStartLabel } : undefined
+                  }
                   className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
                   style={
                     loopStart != null
@@ -3639,14 +3642,18 @@ export default function UnifiedPlayerRoute() {
                         ? "text-action-primary-bg"
                         : "text-text-secondary"
                     }`}
+                    style={{ writingDirection: "ltr" }}
                   >
-                    A
+                    {loopStartLabel ? `A ${loopStartLabel}` : "A"}
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={t("player:loop.setB")}
+                  accessibilityValue={
+                    loopEndLabel ? { text: loopEndLabel } : undefined
+                  }
                   className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
                   style={
                     loopEnd != null
@@ -3670,42 +3677,37 @@ export default function UnifiedPlayerRoute() {
                         ? "text-action-primary-bg"
                         : "text-text-secondary"
                     }`}
+                    style={{ writingDirection: "ltr" }}
                   >
-                    B
+                    {loopEndLabel ? `B ${loopEndLabel}` : "B"}
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={t("player:loop.toggleAb")}
+                  accessibilityState={{ selected: isABLoopActive }}
                   className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
                   style={[
-                    loopMode === "ab"
+                    isABLoopActive
                       ? nativeWindFallbacks.primarySoft
                       : nativeWindFallbacks.borderDefault,
-                    loopStart == null || loopEnd == null || loopEnd <= loopStart
-                      ? { opacity: 0.4 }
-                      : null,
+                    !hasABRange ? { opacity: 0.4 } : null,
                   ]}
-                  disabled={
-                    !hasPlaybackUrl ||
-                    loopStart == null ||
-                    loopEnd == null ||
-                    loopEnd <= loopStart
-                  }
+                  disabled={!hasPlaybackUrl || !hasABRange}
                   onPress={toggleABLoop}
                 >
                   <Repeat
                     size={12}
                     color={
-                      loopMode === "ab"
+                      isABLoopActive
                         ? colors.action.primaryBg
                         : colors.text.secondary
                     }
                   />
                   <Text
                     className={`text-[10px] font-bold ${
-                      loopMode === "ab"
+                      isABLoopActive
                         ? "text-action-primary-bg"
                         : "text-text-secondary"
                     }`}
@@ -3714,34 +3716,16 @@ export default function UnifiedPlayerRoute() {
                   </Text>
                 </TouchableOpacity>
 
-                <View
-                  className="h-7 rounded-full border border-border-default bg-surface-canvas px-2 flex-row items-center"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-muted text-[10px] font-bold">
-                    {t("player:loop.label")} {loopModeLabel}
-                  </Text>
-                  {loopStart != null ? (
-                    <Text className="ml-2 text-text-muted text-[10px] font-bold">
-                      A {formatSeconds(loopStart)}
-                    </Text>
-                  ) : null}
-                  {loopEnd != null ? (
-                    <Text className="ml-2 text-text-muted text-[10px] font-bold">
-                      B {formatSeconds(loopEnd)}
-                    </Text>
-                  ) : null}
-                  {loopStart != null || loopEnd != null ? (
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel={t("player:loop.clearPoints")}
-                      className="ml-1 h-5 w-5 rounded-full items-center justify-center"
-                      onPress={clearABLoop}
-                    >
-                      <X size={12} color={colors.text.muted} />
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
+                {loopStart != null || loopEnd != null ? (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={t("player:loop.clearPoints")}
+                    className="h-7 w-7 items-center justify-center"
+                    onPress={clearABLoop}
+                  >
+                    <X size={14} color={colors.text.secondary} />
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
           </>

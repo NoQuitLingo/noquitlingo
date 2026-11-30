@@ -612,17 +612,56 @@ it("shows a busy Play control, not an unavailable message, while the media URL r
   expect(mockAudio.toggleAudioPlay).toHaveBeenCalledTimes(1);
 });
 
-it("shows a localized loop action and a separate single-sentence status", async () => {
+it("shows the localized Loop button and exposes its selection without a status pill", async () => {
   const runtime = await createI18nRuntime({ locale: "zh-CN" });
   await renderPlayer(runtime);
 
-  const loop = screen.getByRole("button", { name: "循环当前字幕片段" });
-  expect(within(loop).getByText("循环")).toBeVisible();
-  expect(screen.getByText(/^循环：\s*关闭$/)).toBeVisible();
+  const loop = () => screen.getByRole("button", { name: "循环当前字幕片段" });
+  expect(within(loop()).getByText("循环")).toBeVisible();
+  expect(loop()).not.toBeSelected();
 
-  await act(async () => fireEvent.press(loop));
+  await act(async () => fireEvent.press(loop()));
+  expect(loop()).toBeSelected();
+  expect(screen.queryByText(/^循环：/)).toBeNull();
 
-  expect(screen.getByText(/^循环：\s*单句$/)).toBeVisible();
+  await act(async () => fireEvent.press(loop()));
+  expect(loop()).not.toBeSelected();
+});
+
+it("keeps A–B times and clearing available in the loop controls", async () => {
+  const player = await renderPlayer();
+  const pointA = () => screen.getByRole("button", { name: "Set A point" });
+  const pointB = () => screen.getByRole("button", { name: "Set B point" });
+  const toggle = () => screen.getByRole("button", { name: "Toggle A-B loop" });
+  const clear = () =>
+    screen.queryByRole("button", { name: "Clear A-B points" });
+
+  expect(toggle()).toBeDisabled();
+  expect(clear()).toBeNull();
+
+  await act(async () => fireEvent.press(pointA()));
+  expect(within(pointA()).getByText("A 0:03")).toBeVisible();
+  expect(pointA()).toHaveAccessibilityValue({ text: "0:03" });
+  expect(toggle()).toBeDisabled();
+  expect(toggle()).not.toBeSelected();
+  expect(clear()).toBeVisible();
+
+  await player.tick(83);
+  await act(async () => fireEvent.press(pointB()));
+  expect(toggle()).toBeSelected();
+
+  await act(async () => fireEvent.press(toggle()));
+  expect(toggle()).not.toBeSelected();
+  expect(within(pointB()).getByText("B 1:23")).toBeVisible();
+  expect(pointB()).toHaveAccessibilityValue({ text: "1:23" });
+
+  await act(async () =>
+    fireEvent.press(screen.getByRole("button", { name: "Clear A-B points" })),
+  );
+  expect(within(pointA()).getByText("A")).toBeVisible();
+  expect(within(pointB()).getByText("B")).toBeVisible();
+  expect(toggle()).toBeDisabled();
+  expect(clear()).toBeNull();
 });
 
 it.each(["podcast", "audiobook"])(
