@@ -39,6 +39,16 @@ export function isReadingBookmarkMutation(event: Mutation): boolean {
     )
   );
 }
+export function isAudiobookProgressMutation({
+  method,
+  path,
+}: Mutation): boolean {
+  return (
+    method === "PUT" &&
+    /^\/api\/content\/audiobook\/[^/]+\/progress$/.test(path)
+  );
+}
+
 type Change = {
   domains: readonly CacheDomain[];
   mode: "refresh" | "invalidate";
@@ -59,7 +69,8 @@ const invalidate = (
 
 /** Intent belongs to the authoritative operation, never to a guessed property
  * of its domain list. Metadata can change without withdrawing source content. */
-function changeForMutation({ method, path }: Mutation): Change | null {
+function changeForMutation(event: Mutation): Change | null {
+  const { method, path } = event;
   if (
     /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync)|POST \/api\/content\/activity)$/.test(
       `${method} ${path}`,
@@ -90,8 +101,7 @@ function changeForMutation({ method, path }: Mutation): Change | null {
       /^\/api\/podcast\/(?:session\/(?:start|ingest|end)-v2|episode\/\d+\/(?:position\/(?:sync|completion-sync|progress-repair)|listening\/native-catchup))$/.test(
         path,
       )) ||
-    (method === "PUT" &&
-      /^\/api\/content\/audiobook\/[^/]+\/progress$/.test(path))
+    isAudiobookProgressMutation(event)
   )
     return refresh(progress);
   if (
@@ -187,8 +197,13 @@ export function bindClientCacheMutations(
     const mode = options.localRecords
       ? (change.localMode ?? change.mode)
       : change.mode;
-    if (mode === "invalidate")
-      void cache.invalidateScope(event.scope, change.domains);
-    else void cache.refreshScope(event.scope, change.domains);
+    // Retained Navigation refreshes Continue directly. The broad preview
+    // domain also owns library classification, which a cursor cannot change.
+    const domains =
+      options.localRecords && isAudiobookProgressMutation(event)
+        ? (["statistics"] as const)
+        : change.domains;
+    if (mode === "invalidate") void cache.invalidateScope(event.scope, domains);
+    else void cache.refreshScope(event.scope, domains);
   });
 }

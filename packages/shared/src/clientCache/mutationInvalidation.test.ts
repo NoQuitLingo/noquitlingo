@@ -147,6 +147,34 @@ describe("explicit mutation to cache-domain map", () => {
     }
   });
 
+  it("keeps audiobook progress out of the retained library state while still refreshing statistics", () => {
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    const refresh = vi.spyOn(cache, "refreshScope").mockResolvedValue(true);
+    const remove = bindClientCacheMutations(cache, { localRecords: true });
+    try {
+      publishApiMutation(
+        "account-a",
+        "PUT",
+        "/api/content/audiobook/book/progress",
+      );
+      expect(refresh).toHaveBeenCalledExactlyOnceWith("account-a", [
+        "statistics",
+      ]);
+      publishApiMutation(
+        "account-a",
+        "POST",
+        "/api/content/library-collections/ai/pending/apply",
+      );
+      expect(refresh).toHaveBeenLastCalledWith("account-a", [
+        "navigation",
+        "user-state-preview",
+      ]);
+    } finally {
+      remove();
+      cache.dispose();
+    }
+  });
+
   it("does not treat OCR reads or nonexistent artifact routes as mutations", () => {
     expect(
       cacheDomainsForMutation({
