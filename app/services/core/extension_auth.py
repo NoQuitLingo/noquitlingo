@@ -67,6 +67,8 @@ def extension_request_allowed(method: str, path: str) -> bool:
             "/api/settings/wordbooks/import",
             "/api/vocabulary/log",
             "/api/content/activity",
+            "/api/dictionary/explain-selection",
+            "/api/sentence-study/explain-word",
         },
         "PUT": {"/api/vocabulary/mastery"},
     }
