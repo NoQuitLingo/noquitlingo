@@ -1,3 +1,4 @@
+// @vitest-environment-options {"url":"https://website.example/"}
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { authService } from "@lumoralingo/api";
 import userEvent from "@testing-library/user-event";
@@ -13,6 +14,8 @@ import {
   extensionSignInPath,
   startExtensionTransaction,
 } from "./extensionAuthorization";
+
+const WEBSITE_ORIGIN = "https://website.example";
 
 const authMocks = vi.hoisted(() => ({
   login: vi.fn(),
@@ -273,7 +276,7 @@ describe("LoginPage behavior", () => {
       );
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "reader@test.com",
-        backendBaseUrl: new URL(globalThis.location.href).origin,
+        backendBaseUrl: WEBSITE_ORIGIN,
       });
       await userEvent.click(
         screen.getByRole("button", {
@@ -369,7 +372,7 @@ describe("LoginPage behavior", () => {
       });
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "new@test.com",
-        backendBaseUrl: new URL(globalThis.location.href).origin,
+        backendBaseUrl: WEBSITE_ORIGIN,
       });
       expect(authMocks.checkRegistrationStatus).not.toHaveBeenCalled();
     } finally {
@@ -444,7 +447,7 @@ describe("LoginPage behavior", () => {
     ).toBeNull();
     expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
     expect(authMocks.getSocialSignInOptions).toHaveBeenCalledWith(
-      window.location.origin,
+      WEBSITE_ORIGIN,
       "web",
       expect.any(AbortSignal),
     );
@@ -464,7 +467,7 @@ describe("LoginPage behavior", () => {
       const receipt = "r".repeat(43);
       const session = {
         email: "reader@test.com",
-        origin: window.location.origin,
+        origin: WEBSITE_ORIGIN,
       };
       const loginWithProvider = vi.fn().mockResolvedValue(undefined);
       authMocks.loginWithProvider = loginWithProvider;
@@ -491,13 +494,13 @@ describe("LoginPage behavior", () => {
       );
       if (active) {
         expect(authMocks.finishSocialLogin).toHaveBeenCalledWith(
-          window.location.origin,
+          WEBSITE_ORIGIN,
           expect.objectContaining({ callback_receipt: receipt }),
           expect.any(AbortSignal),
         );
         expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
           email: session.email,
-          backendBaseUrl: window.location.origin,
+          backendBaseUrl: WEBSITE_ORIGIN,
         });
         expect(loginWithProvider).toHaveBeenCalledWith(session);
       } else {
