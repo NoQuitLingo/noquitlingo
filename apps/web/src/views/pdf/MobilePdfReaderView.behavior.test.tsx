@@ -836,6 +836,29 @@ describe("MobilePdfReaderView", () => {
     );
   });
 
+  it("does not discard a live native PDF range when a handle touch reaches the page", async () => {
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const page = await screen.findByRole("button", { name: "mock page" });
+    fireEvent.click(page);
+    const range = document.createRange();
+    range.selectNodeContents(page);
+    const selection = window.getSelection()!;
+    selection.addRange(range);
+
+    fireEvent.touchStart(page);
+    expect(selection.toString()).toBe("mock page");
+    expect(document.querySelector("[data-pdf-selection-menu]")).not.toBeNull();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(selection.isCollapsed).toBe(true);
+  });
+
   it("looks up selected PDF text only when the custom Lookup action is tapped", async () => {
     render(
       <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>

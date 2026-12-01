@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import type { PdfTextPage } from "../../api/pdf";
+import type { PdfTextPage, PdfTextToken } from "../../api/pdf";
 import {
   getPdfHighlightSwatch,
   type PdfHighlightColor,
@@ -364,8 +364,7 @@ const renderStructuredTextLayer = (
   textPage: PdfTextPage,
   viewport: PdfViewportLike,
 ) => {
-  textLayer.replaceChildren();
-  textLayer.classList.add("textLayer");
+  textLayer.classList.add("lumora-pdf-structured-text");
   const sourceWidth = Math.max(
     1,
     Number(textPage.coordinate_space?.width ?? viewport.width),
@@ -374,29 +373,89 @@ const renderStructuredTextLayer = (
     1,
     Number(textPage.coordinate_space?.height ?? viewport.height),
   );
+  const scaleX = viewport.width / sourceWidth;
+  const scaleY = viewport.height / sourceHeight;
   const fragment = document.createDocumentFragment();
+  type Word = { text: string; box: NonNullable<PdfTextToken["bbox"]> };
+  let words: Word[] = [];
+  let top = 0;
+  let bottom = 0;
+  let previousLineBottom = 0;
+  let direction: "ltr" | "rtl" | null = null;
 
-  (textPage.spans || []).forEach((span) => {
-    (span.tokens || []).forEach((token) => {
-      const bbox = token.bbox;
-      const text = String(token.text || "");
-      if (!bbox || !text.trim()) return;
+  const appendLine = () => {
+    if (!words.length) return;
+    const line = document.createElement("div");
+    const rtl = direction === "rtl";
+    const first = words[0]!.box;
+    const last = words[words.length - 1]!.box;
+    line.dir = rtl ? "rtl" : "ltr";
+    // Use block flow between lines and inline flow within a line. WebKit can
+    // start an initial long-press range on an earlier line with absolute boxes.
+    Object.assign(line.style, {
+      marginLeft: `${(rtl ? last.x : first.x) * scaleX}px`,
+      marginTop: `${(top - previousLineBottom) * scaleY}px`,
+      width: "max-content",
+      height: `${(bottom - top) * scaleY}px`,
+      flex: "none",
+      whiteSpace: "pre",
+      fontSize: "0",
+      lineHeight: "0",
+    });
+    let edge = rtl ? first.x + first.width : first.x;
+    for (const { text, box } of words) {
       const element = document.createElement("span");
       element.textContent = text + " ";
-      element.style.position = "absolute";
-      element.style.left = `${(bbox.x / sourceWidth) * viewport.width}px`;
-      element.style.top = `${(bbox.y / sourceHeight) * viewport.height}px`;
-      element.style.width = `${(bbox.width / sourceWidth) * viewport.width}px`;
-      element.style.height = `${(bbox.height / sourceHeight) * viewport.height}px`;
-      element.style.fontSize = `${Math.max(8, (bbox.height / sourceHeight) * viewport.height)}px`;
-      element.style.lineHeight = element.style.height;
-      element.style.whiteSpace = "pre";
-      element.style.userSelect = "text";
-      element.style.pointerEvents = "auto";
-      fragment.append(element);
-    });
-  });
+      const height = box.height * scaleY;
+      const gap = rtl ? edge - box.x - box.width : box.x - edge;
+      Object.assign(element.style, {
+        position: "relative",
+        display: "inline-block",
+        verticalAlign: "top",
+        marginInlineStart: `${gap * scaleX}px`,
+        top: `${(box.y - top) * scaleY}px`,
+        width: `${box.width * scaleX}px`,
+        height: `${height}px`,
+        fontSize: `${Math.max(8, height)}px`,
+        lineHeight: `${height}px`,
+        userSelect: "text",
+        pointerEvents: "auto",
+      });
+      line.append(element);
+      edge = rtl ? box.x : box.x + box.width;
+    }
+    fragment.append(line);
+    previousLineBottom = bottom;
+  };
 
+  for (const span of textPage.spans ?? []) {
+    for (const token of span.tokens ?? []) {
+      const box = token.bbox;
+      const text = String(token.text || "");
+      if (!box || !text.trim()) continue;
+      const previous = words.at(-1)?.box;
+      const nextBottom = box.y + box.height;
+      const overlap = Math.min(bottom, nextBottom) - Math.max(top, box.y);
+      const nextDirection = previous && box.x < previous.x ? "rtl" : "ltr";
+      if (
+        !previous ||
+        overlap < Math.min(bottom - top, box.height) / 2 ||
+        (direction !== null && direction !== nextDirection)
+      ) {
+        appendLine();
+        words = [];
+        top = box.y;
+        bottom = nextBottom;
+        direction = null;
+      } else {
+        top = Math.min(top, box.y);
+        bottom = Math.max(bottom, nextBottom);
+        direction = nextDirection;
+      }
+      words.push({ text, box });
+    }
+  }
+  appendLine();
   textLayer.append(fragment);
 };
 
@@ -744,6 +803,7 @@ export function PdfJsPage({
     let textLayerTask: PdfTextLayerRenderTask | null = null;
     pageTextRef.current = "";
     setOverlayRects([]);
+    textLayerRef.current?.classList.remove("lumora-pdf-structured-text");
     textLayerRef.current?.replaceChildren();
     // Never apply an old page's text while a new document/page/zoom is painting.
     if (

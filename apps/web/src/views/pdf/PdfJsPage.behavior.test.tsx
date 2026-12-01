@@ -949,6 +949,95 @@ describe("PdfJsPage", () => {
     expect(props.onCanvasRenderSuccess).toHaveBeenCalledOnce();
   });
 
+  it("keeps structured words in visual lines without losing a cross-line range", async () => {
+    const page = {
+      getViewport: () => ({ width: 300, height: 200 }),
+      render: () => ({ promise: Promise.resolve() }),
+      getTextContent: vi.fn(),
+    };
+    const onTextSelection = vi.fn();
+    render(
+      <PdfJsPage
+        pdfDocument={{ getPage: vi.fn().mockResolvedValue(page) }}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+        fallbackTextPage={{
+          page_index: 0,
+          spans: [
+            {
+              id: "span",
+              text: "A garden has orange flowers",
+              tokens: [
+                {
+                  id: "a",
+                  text: "A",
+                  bbox: { x: 20, y: 28, width: 8, height: 12 },
+                },
+                {
+                  id: "g",
+                  text: "garden",
+                  bbox: { x: 32, y: 30, width: 42, height: 14 },
+                },
+                {
+                  id: "h",
+                  text: "has",
+                  bbox: { x: 80, y: 31, width: 20, height: 12 },
+                },
+                {
+                  id: "o",
+                  text: "orange",
+                  bbox: { x: 20, y: 58, width: 48, height: 14 },
+                },
+                {
+                  id: "f",
+                  text: "flowers",
+                  bbox: { x: 73, y: 56, width: 54, height: 16 },
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    const garden = await screen.findByText("garden");
+    const orange = screen.getByText("orange");
+    expect(garden.parentElement).toBe(screen.getByText("has").parentElement);
+    expect(orange.parentElement).not.toBe(garden.parentElement);
+    expect(garden.closest(".lumora-pdf-text-layer")).toHaveClass(
+      "lumora-pdf-structured-text",
+    );
+    expect(garden.parentElement?.style.marginTop).toBe("28px");
+    expect(orange.parentElement?.style.marginTop).toBe("12px");
+    expect(garden.style.top).toBe("2px");
+    expect(garden.style.marginInlineStart).toBe("4px");
+
+    mockRangeRects([
+      { left: 32, top: 30, width: 68, height: 14 },
+      { left: 20, top: 58, width: 48, height: 14 },
+    ]);
+    const range = document.createRange();
+    range.setStart(garden.firstChild!, 0);
+    range.setEnd(orange.firstChild!, 6);
+    window.getSelection()!.addRange(range);
+    fireEvent.mouseUp(orange);
+    expect(onTextSelection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "garden has orange",
+        selector: expect.objectContaining({
+          exact: "garden has orange",
+          startOffset: 2,
+          endOffset: 19,
+        }),
+        rects: [
+          { left: 32, top: 30, width: 68, height: 14 },
+          { left: 20, top: 58, width: 48, height: 14 },
+        ],
+      }),
+    );
+  });
+
   it("cancels and observes a text task handed back after unmount", async () => {
     let handBackTask!: (task: {
       promise: Promise<void>;

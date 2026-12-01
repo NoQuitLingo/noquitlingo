@@ -275,6 +275,13 @@
     caret-color: transparent;
   }
 
+  .lumora-pdf-text-layer.lumora-pdf-structured-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    direction: ltr;
+  }
+
   .lumora-pdf-text-layer :is(span, br) {
     color: transparent;
     position: absolute;

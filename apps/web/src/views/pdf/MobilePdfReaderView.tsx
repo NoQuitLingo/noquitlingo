@@ -948,13 +948,17 @@ function MobilePdfReaderLifetime({
         return;
       clearSelection();
     };
+    const handleTouchStart = (event: TouchEvent) => {
+      // WebKit can dispatch touchstart to the page under a native selection
+      // handle. Keep that live range for the drag; a tap can still dismiss it.
+      if (textSelection && window.getSelection()?.isCollapsed === false) return;
+      handlePointerOutside(event);
+    };
     window.addEventListener("mousedown", handlePointerOutside);
-    window.addEventListener("touchstart", handlePointerOutside, {
-      passive: true,
-    });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
     return () => {
       window.removeEventListener("mousedown", handlePointerOutside);
-      window.removeEventListener("touchstart", handlePointerOutside);
+      window.removeEventListener("touchstart", handleTouchStart);
     };
   }, [clearSelection, highlightSelection, textSelection]);
 
