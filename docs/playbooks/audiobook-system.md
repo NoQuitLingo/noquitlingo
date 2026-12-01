@@ -698,7 +698,12 @@ old-scope cleanup completes.
   Missing next chapters stop advancement; they are not filtered into silent skips.
 - Native audiobook progress facts are durable per account/book. JS stages each
   fact into the ordinary audiobook progress outbox before acknowledging the
-  native ledger. A fact for another account remains pending.
+  native ledger. While playing and delivering JS status, Media3 drains at a
+  bounded 30-second cadence. Reconnect retries the active book's durable pending
+  event even if its native fact was already acknowledged. Per-book sends use the
+  latest local event and server basis; HTTP acknowledgements do not supersede
+  native pause or rewind observations. A fact for another account remains pending.
+  This does not keep JS awake or guarantee HTTP writes while JS is suspended.
 - Podcast Media3 cache/session-v2 identity remains byte-compatible and is not
   routed through audiobook persistence.
 - iOS and non-Media3 fallback use app-lived `expo-audio`, lock-screen metadata,

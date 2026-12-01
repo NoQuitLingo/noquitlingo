@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
 import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
 
 const mocks = vi.hoisted(() => ({
@@ -107,6 +108,7 @@ const acknowledged: LocalAudiobookProgressRecord = {
 describe("AudiobookProgressService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    onlineManager.setOnline(true);
     mocks.activeScope = "account-a";
     mocks.runtimeCurrent = true;
     mocks.stageProgress.mockResolvedValue(pending);
@@ -265,6 +267,69 @@ describe("AudiobookProgressService", () => {
     ]);
     expect(mocks.stageProgress.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.ackNativeSnapshots.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("sends the durable pending rewind on reconnect even after native ACK", async () => {
+    const rewind = { ...pending, positionSeconds: 4 };
+    mocks.getStoredProgress.mockResolvedValue(rewind);
+    await expect(
+      audiobookProgressService.reconcileNativeSnapshots(undefined, {
+        ownerScope: rewind.ownerScope,
+        bookId: rewind.bookId,
+        origin: rewind.origin,
+      }),
+    ).resolves.toBe(0);
+    expect(mocks.putProgress).toHaveBeenCalledWith(
+      rewind.bookId,
+      expect.objectContaining({
+        position_seconds: 4,
+        progress_event_id: "event-1",
+      }),
+      rewind.origin,
+    );
+    expect(mocks.ackNativeSnapshots).not.toHaveBeenCalled();
+  });
+
+  it("uses the first ACK's basis before sending a concurrently staged rewind", async () => {
+    const rewind: LocalAudiobookProgressRecord = {
+      ...pending,
+      positionSeconds: 4,
+      pending: { ...pending.pending!, eventId: "rewind" },
+    };
+    let stored = pending;
+    mocks.getStoredProgress.mockImplementation(async () => stored);
+    let settle!: (value: typeof serverResponse) => void;
+    mocks.putProgress.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+    );
+    mocks.acknowledgeProgress.mockImplementationOnce(async () => {
+      stored = {
+        ...rewind,
+        pending: { ...rewind.pending!, basisUpdatedAt: "server-v2" },
+      };
+      return stored;
+    });
+    const first = audiobookProgressService.sync(pending);
+    await vi.waitFor(() => expect(mocks.putProgress).toHaveBeenCalledOnce());
+    stored = rewind;
+    const second = audiobookProgressService.sync(rewind);
+    await Promise.resolve();
+    expect(mocks.putProgress).toHaveBeenCalledOnce();
+    settle(serverResponse);
+    await Promise.all([first, second]);
+    expect(mocks.putProgress).toHaveBeenNthCalledWith(
+      2,
+      rewind.bookId,
+      expect.objectContaining({
+        position_seconds: 4,
+        if_updated_at: "server-v2",
+        progress_event_id: "rewind",
+      }),
+      rewind.origin,
     );
   });
 

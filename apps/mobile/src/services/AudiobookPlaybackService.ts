@@ -37,6 +37,8 @@ import {
 
 const STATUS_INTERVAL_MS = 500;
 const PLAYBACK_LOOKAHEAD_CHAPTERS = 10;
+// Read the native 30 s ledger on active status delivery, not a background JS timer.
+const MEDIA3_PROGRESS_DRAIN_INTERVAL_MS = 30_000;
 const IOS_CHECKPOINT_INTERVAL_MS = 5_000;
 const CLIP_END_EPSILON_SECONDS = 0.25;
 const LOCK_SCREEN_OPTIONS = {
@@ -124,6 +126,9 @@ class AudiobookPlaybackService {
     typeof mobileUsageActivity.beginAttempt
   > | null = null;
   private media3Session: Media3AudioSession | null = null;
+  private unsubscribeMedia3Reconnect: (() => void) | null = null;
+  private media3ProgressDrainInFlight = false;
+  private nextMedia3ProgressDrainAt = 0;
   private expoPlayer: AudioPlayer | null = null;
   private expoSubscription: { remove: () => void } | null = null;
   private iosCheckpointTimer: ReturnType<typeof setInterval> | null = null;
@@ -438,9 +443,11 @@ class AudiobookPlaybackService {
               event.type === "item_completed" ||
               event.type === "media_item_transition"
             ) {
-              void audiobookProgressService.reconcileNativeSnapshots(
-                runtimeCurrent,
-              );
+              void audiobookProgressService
+                .reconcileNativeSnapshots(() =>
+                  this.isCurrent(generation, lease),
+                )
+                .catch((error) => this.reportNativeProgressFailure(error));
             }
           },
           onStatus: (status) =>
@@ -453,6 +460,21 @@ class AudiobookPlaybackService {
       }
       if (session) {
         this.media3Session = session;
+        // The first native tick can precede its first checkpoint write.
+        this.nextMedia3ProgressDrainAt =
+          Date.now() + MEDIA3_PROGRESS_DRAIN_INTERVAL_MS;
+        this.unsubscribeMedia3Reconnect = onlineManager.subscribe((online) => {
+          if (!online || !this.isCurrent(generation, lease)) return;
+          const item = this.currentItem();
+          if (!item) return;
+          void audiobookProgressService
+            .reconcileNativeSnapshots(() => this.isCurrent(generation, lease), {
+              ownerScope: persistenceScope.scopeId,
+              bookId: item.bookId,
+              origin: item.origin,
+            })
+            .catch((error) => this.reportNativeProgressFailure(error));
+        });
         this.invitationAudio = observeMobileActualAudio(
           () => session.getActualPlayingSnapshot(),
           () =>
@@ -630,6 +652,8 @@ class AudiobookPlaybackService {
         // The player may already have been detached by the native runtime.
       }
     }
+    this.unsubscribeMedia3Reconnect?.();
+    this.unsubscribeMedia3Reconnect = null;
     const media3 = this.media3Session;
     this.media3Session = null;
     if (media3) {
@@ -829,6 +853,7 @@ class AudiobookPlaybackService {
     const item = this.queue[nextIndex] ?? this.currentItem();
     if (!item) return;
     const changedChapter = this.currentIndex !== nextIndex;
+    const wasPlaying = this.state.isAudioPlaying;
     this.currentIndex = nextIndex;
     this.publishForItem(item, {
       audioDurationMillis: Math.max(
@@ -849,12 +874,34 @@ class AudiobookPlaybackService {
       playbackRate: this.state.playbackRate,
     });
     if (changedChapter) void this.fillLookahead(generation, lease);
-    if (status.didJustFinish) {
-      const runtimeCurrent = this.runtimeCurrent;
-      void (runtimeCurrent
-        ? audiobookProgressService.reconcileNativeSnapshots(runtimeCurrent)
-        : audiobookProgressService.reconcileNativeSnapshots());
+    if (status.didJustFinish && wasPlaying) {
+      void audiobookProgressService
+        .reconcileNativeSnapshots(() => this.isCurrent(generation, lease))
+        .catch((error) => this.reportNativeProgressFailure(error));
+    } else if (status.playing && !status.isBuffering && this.media3Session) {
+      const now = Date.now();
+      if (
+        !this.media3ProgressDrainInFlight &&
+        now >= this.nextMedia3ProgressDrainAt
+      ) {
+        this.nextMedia3ProgressDrainAt =
+          now + MEDIA3_PROGRESS_DRAIN_INTERVAL_MS;
+        this.media3ProgressDrainInFlight = true;
+        void audiobookProgressService
+          .reconcileNativeSnapshots(() => this.isCurrent(generation, lease))
+          .catch((error) => this.reportNativeProgressFailure(error))
+          .finally(() => {
+            this.media3ProgressDrainInFlight = false;
+          });
+      }
     }
+  }
+
+  private reportNativeProgressFailure(error: unknown) {
+    reportMobileActionFailure(error, {
+      operation: "audiobook.progress.native_owner",
+      severity: "warning",
+    });
   }
 
   private queueProgress(item: AudiobookPlaybackQueueItem, finished: boolean) {

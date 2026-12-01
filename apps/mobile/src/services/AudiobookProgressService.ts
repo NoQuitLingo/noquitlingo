@@ -97,6 +97,9 @@ function nativeSnapshotAck(snapshot: NativeAudiobookProgressSnapshot) {
 }
 
 class AudiobookProgressService {
+  private nativeReconciliation = Promise.resolve(0);
+  private syncWrites = new Map<string, Promise<LocalAudiobookProgressRecord>>();
+
   async stage(input: {
     snapshot: Omit<AudiobookProgressSnapshot, "updatedAt">;
     scopeId?: string;
@@ -123,6 +126,38 @@ class AudiobookProgressService {
     record: LocalAudiobookProgressRecord,
     isCurrent = authService.captureRuntimeGuard(),
   ): Promise<LocalAudiobookProgressRecord> {
+    if (!onlineManager.isOnline() || !record.pending || record.conflict)
+      return record;
+
+    const key = JSON.stringify([
+      record.ownerScope,
+      record.origin,
+      record.bookId,
+    ]);
+    const write = (this.syncWrites.get(key) ?? Promise.resolve(record))
+      .catch(() => record)
+      .then(async () => {
+        if (!(await runtimeMatches(record.ownerScope, isCurrent)))
+          return record;
+        // A native checkpoint, a reconnect, and a screen read can all reach
+        // the same outbox. Send its latest event only after the previous ACK.
+        const stored = await (
+          await getProgressStore()
+        ).getProgress(record.bookId, record.origin, record.ownerScope);
+        return this.sendPendingProgress(stored ?? record, isCurrent);
+      });
+    this.syncWrites.set(key, write);
+    try {
+      return await write;
+    } finally {
+      if (this.syncWrites.get(key) === write) this.syncWrites.delete(key);
+    }
+  }
+
+  private async sendPendingProgress(
+    record: LocalAudiobookProgressRecord,
+    isCurrent: () => boolean,
+  ) {
     if (
       !onlineManager.isOnline() ||
       !record.pending ||
@@ -221,9 +256,28 @@ class AudiobookProgressService {
     }
   }
 
-  async reconcileNativeSnapshots(
+  reconcileNativeSnapshots(
     isCurrent = authService.captureRuntimeGuard(),
+    reconnect?: Pick<
+      LocalAudiobookProgressRecord,
+      "ownerScope" | "bookId" | "origin"
+    >,
   ): Promise<number> {
+    const next = this.nativeReconciliation
+      .catch(() => 0)
+      .then(() => this.drainNativeSnapshots(isCurrent, reconnect));
+    this.nativeReconciliation = next;
+    return next;
+  }
+
+  private async drainNativeSnapshots(
+    isCurrent: () => boolean,
+    reconnect?: Pick<
+      LocalAudiobookProgressRecord,
+      "ownerScope" | "bookId" | "origin"
+    >,
+  ) {
+    if (!isCurrent()) return 0;
     const active = await getActiveMobilePersistenceScope();
     if (!(await runtimeMatches(active.scopeId, isCurrent))) return 0;
     const snapshots = (await getPendingMedia3AudiobookProgressSnapshots()).sort(
@@ -259,6 +313,24 @@ class AudiobookProgressService {
       if (!ack || ack.status === "failed") continue;
       reconciled += 1;
       await this.sync(staged, isCurrent);
+      if (
+        snapshot.bookId === reconnect?.bookId &&
+        snapshot.origin === reconnect.origin
+      ) {
+        reconnect = undefined;
+      }
+    }
+    // Native ACK means staged locally, not sent. A quiet native ledger can
+    // still have a pending mutation when this audiobook's network returns.
+    if (
+      reconnect?.ownerScope === active.scopeId &&
+      onlineManager.isOnline() &&
+      isCurrent()
+    ) {
+      const stored = await (
+        await getProgressStore()
+      ).getProgress(reconnect.bookId, reconnect.origin, reconnect.ownerScope);
+      if (stored) await this.sync(stored, isCurrent);
     }
     return reconciled;
   }

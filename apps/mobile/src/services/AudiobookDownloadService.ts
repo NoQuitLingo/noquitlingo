@@ -619,6 +619,9 @@ class AudiobookDownloadService {
               record: current,
               eventId: input.eventId,
               server: input.server,
+              // An HTTP receipt is not a newer playback observation than a
+              // native pause or rewind recorded while the request was in flight.
+              now: current.localUpdatedAt,
             })
           : acceptServerAudiobookProgress({
               ownerScope: input.scopeId,
