@@ -7,6 +7,7 @@ import {
   authService,
   AuthRuntimeChangedError,
   ApiError,
+  type ApiRequestInit,
   type FetchImplementation,
 } from "../auth";
 
@@ -603,7 +604,7 @@ function syncObservedPosition(
     components["schemas"]["PositionSyncRequest"],
     "is_finished"
   > & { is_finished?: boolean },
-  options?: RequestInit,
+  options?: RequestInit & Pick<ApiRequestInit, "mutationNotification">,
 ) {
   return apiPost(
     `/api/podcast/episode/${episodeId}/position/sync`,

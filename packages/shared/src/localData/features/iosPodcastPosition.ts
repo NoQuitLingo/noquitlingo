@@ -1,16 +1,21 @@
 import {
   ApiError,
+  authFetch,
   authService,
   podcastApi,
   type PodcastEpisode,
 } from "@lumoralingo/api";
+import { navigationContinueResource } from "../../clientCache/resources/navigation";
+import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord } from "../records";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
+import { snapshotLocalResource } from "../snapshot";
 
 const command = "podcast.ios-position";
 const rowId = (episodeId: number) => `podcast:position:${episodeId}`;
+type PositionReason = "playing" | "pause" | "seek" | "finish";
 type Position = {
   position_seconds: number;
   timestamp: number;
@@ -23,13 +28,23 @@ type Position = {
 
 /** The v3 activity journal measures listening time, not the playback cursor. */
 export function registerIosPodcastPositionReplay(runtime: LocalDataRuntime) {
+  // These Mobile resources use locale-neutral snapshot identities.
+  const previews = [
+    snapshotLocalResource(
+      "navigation",
+      navigationContinueResource(authFetch, { locale: "en-US" }),
+    ),
+    snapshotLocalResource("podcast", podcastRecentResource(authFetch, "en-US")),
+  ];
   runtime.registerCommand({
     id: command,
     async execute(operation, context) {
-      const { episodeId, position } = operation.payload as unknown as {
+      const { episodeId, position, reason } = operation.payload as unknown as {
         episodeId: number;
         position: Position;
+        reason?: PositionReason;
       };
+      const periodic = reason === "playing" && !position.is_finished;
       // A later pause/seek supersedes an unsent tick, but not an explicit finish.
       const row = await readRecord(
         context,
@@ -41,7 +56,14 @@ export function registerIosPodcastPositionReplay(runtime: LocalDataRuntime) {
       try {
         await podcastApi.syncObservedPosition(episodeId, position, {
           signal: context.signal,
+          ...(periodic ? { mutationNotification: "none" } : {}),
         });
+        // Continue and Recently Played should catch up on the next read,
+        // not wake hidden shelves, statistics, or preparation on each tick.
+        if (periodic && !context.signal.aborted)
+          previews.forEach((preview) =>
+            runtime.expireResourceOnNextRead(preview),
+          );
         // The endpoint also acknowledges a stale timestamp while keeping the
         // newer server position. Never restamp a retry or replay a high-water mark.
         return { status: "acknowledged" };
@@ -69,7 +91,7 @@ export function captureIosPodcastPositionWriter(
     seconds: number,
     duration: number,
     rate: number,
-    reason: "playing" | "pause" | "seek" | "finish",
+    reason: PositionReason,
   ) => {
     if (!Number.isFinite(seconds) || seconds < 0 || !current()) return;
     const timestamp = Date.now();
@@ -105,7 +127,7 @@ export function captureIosPodcastPositionWriter(
           command,
           collection: row.collection,
           entityId: row.id,
-          payload: { episodeId, position },
+          payload: { episodeId, position, reason },
           basis: null,
         },
       });
