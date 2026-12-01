@@ -79,6 +79,7 @@ class BlueGreen:
         self.expansion = self.routing / "expansion.json"
         self.timeout, self.ready_timeout = timeout, ready_timeout
         self.environment = os.environ | {
+            "LUMORA_SHARED_ROOT": str(self.shared),
             "LUMORA_SERVICE_ENV_ROOT": str(self.shared / "service-envs"),
             "LUMORA_MAINTENANCE_ROOT": str(self.shared / "maintenance"),
             "LUMORA_ROUTING_ROOT": str(self.routing),

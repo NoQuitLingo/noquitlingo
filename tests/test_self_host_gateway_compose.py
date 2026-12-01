@@ -101,6 +101,19 @@ def test_gateway_dependency_follows_active_backend(runtime_host, slot, entrypoin
     assert dependencies[slot]["condition"] == "service_healthy"
     assert not services[slot].get("profiles")
     assert services["gateway"]["labels"]["operator-check"] == "preserved"
+
+    # Both entrypoints must mount the operator config and publisher data
+    # separately, retaining the release parent across symlink switches.
+    expected_mounts = {
+        "/etc/nginx/sites-enabled": root / "shared" / "gateway" / "sites-enabled",
+        "/usr/share/nginx/landing": root / "shared" / "landing",
+    }
+    mounts = {mount["target"]: mount for mount in services["gateway"]["volumes"]}
+    for target, source in expected_mounts.items():
+        assert mounts[target]["type"] == "bind"
+        assert Path(mounts[target]["source"]) == source
+        assert mounts[target]["read_only"] is True
+
     reachable = set()
 
     def visit(service):

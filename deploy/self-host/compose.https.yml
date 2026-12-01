@@ -12,3 +12,5 @@ services:
       TLS_PRIVATE_KEY_FILE: ${TLS_PRIVATE_KEY_FILE:-privkey.pem}
     volumes:
       - ${TLS_CERTS_PATH:-./data/tls}:/etc/lumoralingo/tls:ro
+      - ${LUMORA_SHARED_ROOT:?LUMORA_SHARED_ROOT must be set}/gateway/sites-enabled:/etc/nginx/sites-enabled:ro
+      - ${LUMORA_SHARED_ROOT:?LUMORA_SHARED_ROOT must be set}/landing:/usr/share/nginx/landing:ro

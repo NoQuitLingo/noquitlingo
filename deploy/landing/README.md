@@ -2,15 +2,17 @@
 
 The public site's source, native screenshots and browser tests live in the
 standalone **`lumoralingo-website`** repository. It also owns the approved
-`docs/legal/terms-of-use.md` and `docs/legal/privacy-policy.md`. Build it there
-with `python build.py`.
+`docs/legal/terms-of-use.md` and `docs/legal/privacy-policy.md`. Build the product
+edition there with `python build.py`, or the personal-study homepage with
+`python build.py --domain lumoralingo.cn`.
 
-## Set up the target gateway once
+## Set up the target Gateway
 
-Set `website_domain` in the target configuration and enable `USE_HTTPS=true`
-on the Gateway. Verify that public DNS points to the intended origin and that
-clients can reach it. Generate the website virtual hosts locally from the
-selected target's configuration and the website checkout.
+Use a Gateway image with the `sites-enabled` include and the matching HTTPS
+Runtime (2.5.12 or later). Set `website_domain` in the target configuration and
+enable `USE_HTTPS=true`. Verify that public DNS points to the intended origin
+and clients can reach it. Render one `.conf` for the selected target from the
+website checkout:
 
 ```powershell
 uv run scripts/deploy_website.py --config deployment.local.json --target staging --render-gateway landing.conf
@@ -22,40 +24,43 @@ Gateway's mounted TLS tree, using the filenames `fullchain.pem` and
 website domain. The HTTP virtual host serves the existing ACME webroot for
 HTTP-01 renewals.
 
-On the target, create `/opt/lumoralingo/shared/landing`. Find the running Gateway
-image with `sudo lumora compose images gateway` and copy its stock
-`/etc/nginx/templates/servers-https.conf.template` from the image. Keep the App
-virtual host first with its configured `HTTPS_SERVER_NAME`. Append the
-generated `landing.conf` to that template and save the combined file as
-`/opt/lumoralingo/shared/site-https.conf.template`.
+The HTTPS Runtime provides two read-only directory mounts from
+`/opt/lumoralingo/shared`:
 
-Merge these volumes into the operator's `shared/compose.override.yml`, keeping
-other services and settings intact. Mount the parent, **not** `current` or an
-individual release, so switching releases doesn't require a gateway reload.
+| Host directory           | Gateway mount               | Owner                                                    |
+| ------------------------ | --------------------------- | -------------------------------------------------------- |
+| `gateway/sites-enabled/` | `/etc/nginx/sites-enabled/` | Gateway operator; one generated `.conf` per target       |
+| `landing/`               | `/usr/share/nginx/landing/` | Website publisher; `releases/` and the `current` symlink |
 
-```yaml
-services:
-  gateway:
-    volumes:
-      - /opt/lumoralingo/shared/landing:/usr/share/nginx/landing:ro
-      - /opt/lumoralingo/shared/site-https.conf.template:/etc/nginx/templates/servers-https.conf.template:ro
-```
-
-### Apply the gateway configuration
-
-Back up operator configuration before applying it. On the target, during an
-operator-approved gateway change, validate Compose and recreate only the
-Gateway to render the new template. This may briefly interrupt HTTPS traffic.
+With the rendered file on the target, install it as operator-owned configuration:
 
 ```bash
-sudo lumora compose config --quiet
-sudo lumora compose up -d --no-build --no-deps --force-recreate gateway
-sudo lumora compose exec -T gateway nginx -t
+sudo install -d -o root -g root -m 0755 /opt/lumoralingo/shared/gateway/sites-enabled
+sudo install -o root -g root -m 0644 landing.conf /opt/lumoralingo/shared/gateway/sites-enabled/landing.conf
 ```
 
-Verify the app hostname still works. The apex can return 404 until the first
-website release is published. Website publishing does not change DNS or apply
-gateway configuration.
+Do not grant a website-only publishing account write access to the Gateway
+configuration. The App's default virtual host comes from the image. An empty
+`sites-enabled/` directory leaves the App as the only site. The `landing/`
+mount must remain the parent, not `current` or a particular release.
+
+### Apply the Gateway configuration
+
+The initial upgrade needs both the new Runtime and the new Gateway image;
+reloading an old Gateway does not add the include. If the target used a
+combined App-and-website template, back up `shared/compose.override.yml` and
+remove the old template mount and redundant landing mount as part of the
+upgrade. Preserve other operator settings and the existing landing files.
+Validate the configuration with the candidate Gateway and target certificate
+mounts before replacing the running Gateway. A Gateway image update can briefly
+interrupt ingress; upgrade targets separately.
+
+Once the new Gateway is running, changes to a site's `.conf` or certificates
+at the same paths can use `sudo lumora reload-tls`. It validates Nginx config
+before reloading and checks App ingress. Also check the website over HTTPS by
+its own hostname; restore the previous `.conf` and reload if it fails. The
+apex can return 404 until the first site content publish. Website publishing
+does not change DNS or reload the Gateway.
 
 ## Preview, publish or roll back
 
@@ -72,11 +77,13 @@ uv run .\.agents\skills\deploy-to-prd\scripts\deploy-website.py --target staging
 
 `--target` uses the app deployer's names, aliases, SSH `host`, and `use_sudo`.
 Each website target requires `website_domain` as a hostname such as
-`example.com`. Both publish and rollback use it to verify that Gateway serves
-the selected website release. When `use_sudo` is enabled, the launcher prompts
-for the sudo password if needed and writes to the prepared directory under
-`/opt/lumoralingo/shared/landing`. A target with `website_host` instead uses that login
-without sudo; grant it access to the landing directory before publishing.
+`example.com`. Publishing passes this domain to the website builder and archives
+only the selected edition from a fresh output directory, not a local preview.
+Both publish and rollback use the domain to verify the selected release.
+When `use_sudo` is enabled, the launcher prompts for the sudo password if
+needed and writes to the prepared directory under `/opt/lumoralingo/shared/landing`.
+A target with `website_host` instead uses that login without sudo; grant it
+access to the landing directory before publishing.
 
 There is no default remote target. Without the skill, run
 `uv run scripts/deploy_website.py` with `--config FILE --target NAME` for remote
@@ -91,16 +98,19 @@ but no website checkout. Publish to production only after explicit approval.
 
 The website build checks the generated pages. After switching `current`,
 the publisher compares the homepage served over loopback HTTPS with the
-release's `index.html` and requires `/api` to return 404. A failed check restores
+release's `index.html` and requires `/api` to return 404. If the release has
+study tools, it also checks the homepage's content policy and verifies that
+the script is served with the correct bytes and MIME type. A failed check restores
 the previous `current` link (or removes it on first publish) and retains the
 uploaded release for retry. Use `--origin-port PORT` if the host publishes HTTPS
 on a port other than 443.
 
 Origin verification does not check public TLS, Cloudflare, or browser caches.
-After publishing to the public origin, separately check
-the homepage and signed-out `/terms` and `/privacy` at `website_domain`, then
-check the App origin as well. Match the legal text and dates to the published
-release.
+After publishing, check the signed-out homepage at `website_domain` and the
+separate App origin. For the product edition, also check `/terms` and `/privacy`
+against the published legal text and dates. For the personal-study edition,
+verify the ICP link, try the tools with local test files, and keep a
+personal-study release as the rollback candidate.
 
 The application still uses this repository’s normal
 self-host release process. App releases do not build, deploy or roll back the

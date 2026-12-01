@@ -111,29 +111,32 @@ def test_remote_website_requires_configured_domain(config, transport, capsys):
     [("east", "landing.example"), ("direct", "direct.example")],
 )
 def test_render_gateway_uses_configured_domain_locally(
-    config, transport, tmp_path, monkeypatch, target, domain
+    config, tmp_path, monkeypatch, target, domain
 ):
     site = tmp_path / "website"
     (site / "src").mkdir(parents=True)
     (site / "src/languages.json").touch()
     (site / "build.py").touch()
-    (site / "deploy").mkdir()
-    (site / "deploy/servers.conf.template").write_text(
-        "server_name __WEBSITE_DOMAIN__;\n"
-        "ssl_certificate /etc/lumoralingo/tls/live/__WEBSITE_DOMAIN__/fullchain.pem;\n",
-        encoding="utf-8",
-    )
     monkeypatch.setenv("WEBSITE_REPO", str(site))
-    output = tmp_path / "landing.conf"
+    monkeypatch.chdir(tmp_path)
 
-    args = ["--target", target, "--render-gateway", str(output)]
-    expected = (
-        f"server_name {domain};\n"
-        f"ssl_certificate /etc/lumoralingo/tls/live/{domain}/fullchain.pem;\n"
-    )
+    def render(argv, *, cwd, check):
+        assert argv == [
+            sys.executable,
+            "build.py",
+            "--domain",
+            domain,
+            "--render-gateway",
+            str((tmp_path / "landing.conf").resolve()),
+        ]
+        assert cwd == site.resolve() and check
+        Path(argv[-1]).write_text(f"server_name {domain};", encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(website.subprocess, "run", render)
+    args = ["--target", target, "--render-gateway", "landing.conf"]
     assert website.main(args, default_config=config) == 0
-    assert output.read_bytes() == expected.encode()
-    assert not transport
+    assert (tmp_path / "landing.conf").read_text() == f"server_name {domain};"
 
 
 def test_failed_activation_does_not_report_verified_origin(config, monkeypatch, capsys):
@@ -162,6 +165,8 @@ def test_publish_builds_and_uploads_before_activation(
     (site / "build.py").touch()
     monkeypatch.setenv("WEBSITE_REPO", str(site))
     monkeypatch.setenv("GIT_INDEX_FILE", "other-checkout-index")
+    (site / "dist").mkdir()
+    (site / "dist" / "index.html").write_bytes(b"Unrelated local preview")
     files = {
         "index.html": b"<p>Landing</p>\n",
         "terms/index.html": b"<p>Terms of Use</p>\n",
@@ -187,14 +192,20 @@ def test_publish_builds_and_uploads_before_activation(
             steps.append(argv[1])
             stdout = "" if argv[1] == "status" else SHA + "\n"
             return subprocess.CompletedProcess(argv, 0, stdout=stdout)
-        if argv == [sys.executable, "build.py"]:
-            steps.append("build")
-            for name, body in files.items():
-                output = site / "dist" / name
-                output.parent.mkdir(parents=True, exist_ok=True)
-                output.write_bytes(body)
-        elif argv == [sys.executable, "build.py", "--check"]:
-            steps.append("check")
+        if argv[:2] == [sys.executable, "build.py"]:
+            assert argv[2:5] == ["--domain", domain, "--output-dir"]
+            output = Path(argv[5])
+            if argv[6:] == ["--check"]:
+                steps.append("check")
+                assert (output / "index.html").read_bytes() == files["index.html"]
+            else:
+                assert not argv[6:]
+                assert not output.exists()
+                steps.append("build")
+                for name, body in files.items():
+                    path = output / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(body)
         else:
             assert argv[0] == "ssh", "Publish must not invoke local Bash or tar"
             command, payload, stdin = argv[-1], kwargs["input"], kwargs["stdin"]
