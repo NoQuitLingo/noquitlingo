@@ -1,8 +1,13 @@
 import { apiPut } from "../auth";
+import type { components } from "../schema";
+
+export type ReadingMasteryTarget =
+  components["schemas"]["ReadingMasteryTarget"];
 
 export interface SetLexicalMasteryRequest {
   text: string;
   mastered: boolean;
+  reading_target?: ReadingMasteryTarget;
 }
 
 export interface LexicalMasteryResponse {

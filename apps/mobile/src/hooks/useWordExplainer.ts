@@ -3,6 +3,7 @@ import {
   apiErrorFromResponse,
   authService,
   lexicalMasteryApi,
+  type ReadingMasteryTarget,
   ApiError,
   isUsageErrorCode,
   safeUsageParams,
@@ -418,11 +419,15 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   });
 
   const addToReview = useCallback(
-    async (word: string) => {
+    async (word: string, readingTarget?: ReadingMasteryTarget) => {
       const term = word.trim();
       if (!term) return;
       const current = authService.captureRuntimeGuard();
-      await lexicalMasteryApi.set({ text: term, mastered: false });
+      await lexicalMasteryApi.set({
+        text: term,
+        mastered: false,
+        ...(readingTarget ? { reading_target: readingTarget } : {}),
+      });
       playMobileHaptic("confirm", current);
       explainer.recordLookupInteraction({
         type: "vocabulary_review_enrolled",

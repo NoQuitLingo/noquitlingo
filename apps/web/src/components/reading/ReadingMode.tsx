@@ -722,6 +722,7 @@ const ScopedReadingMode = () => {
     explainStyle,
     currentSentenceContext,
     contextualLookupSession,
+    getReadingMasteryTarget,
     conversation,
     openLookup: hookOpenLookup,
     closeInspector,
@@ -2667,7 +2668,20 @@ const ScopedReadingMode = () => {
       masteryInFlight.current.add(lowerWord);
       if (source === "quick-mark") closeInspector();
       try {
-        await setLexicalMastery({ text: word, mastered });
+        const readingTarget =
+          !mastered && !isContentReviewMode && selectedArticle
+            ? getReadingMasteryTarget(
+                selectedArticle.id,
+                reviewContentRevision,
+                reviewArticleSentences,
+                word,
+              )
+            : undefined;
+        await setLexicalMastery({
+          text: word,
+          mastered,
+          ...(readingTarget ? { reading_target: readingTarget } : {}),
+        });
         if (!isCurrent()) return false;
 
         if (selectedArticle) {
@@ -2755,8 +2769,11 @@ const ScopedReadingMode = () => {
       addToast,
       closeInspector,
       formatMessage,
+      getReadingMasteryTarget,
       isContentReviewMode,
       recordLookupInteraction,
+      reviewArticleSentences,
+      reviewContentRevision,
       selectedArticle,
       t,
     ],

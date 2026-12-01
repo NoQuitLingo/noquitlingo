@@ -2710,7 +2710,17 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         if (source === "marker") {
           await lexicalMasteryApi.set({ text: word, mastered: false });
         } else {
-          await explainer.addToReview(word);
+          await explainer.addToReview(
+            word,
+            isContentReviewMode
+              ? undefined
+              : explainer.getReadingMasteryTarget(
+                  articleSourceId,
+                  reviewContentRevision,
+                  allSentences,
+                  word,
+                ),
+          );
         }
         if (!isCurrent()) return false;
         // Release the route's Mark Known overlays after the durable inverse.
@@ -2731,7 +2741,15 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         masteryInFlight.current.delete(term);
       }
     },
-    [captureMasteryGuard, explainer.addToReview],
+    [
+      allSentences,
+      articleSourceId,
+      captureMasteryGuard,
+      explainer.addToReview,
+      explainer.getReadingMasteryTarget,
+      isContentReviewMode,
+      reviewContentRevision,
+    ],
   );
 
   const lookupSelectionGeneration = useRef(0);

@@ -46,6 +46,7 @@ import {
 } from "../language/learningLanguage";
 import {
   freezeContextualLookupSession,
+  readingMasteryTarget,
   useContextualLookupConversation,
   type ContextualLookupSession,
   type ContextualLookupStreamClient,
@@ -388,8 +389,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     sourceId: null,
   });
   const [lookupOrigin, setLookupOrigin] = useState<LookupOrigin | null>(null);
-  const [contextualLookupSession, setContextualLookupSession] =
-    useState<ContextualLookupSession | null>(null);
+  const [frozenLookup, setFrozenLookup] = useState<{
+    session: ContextualLookupSession;
+    contentRevision?: string;
+  } | null>(null);
+  const contextualLookupSession = frozenLookup?.session ?? null;
   const [lookupObservationContext, setLookupObservationContext] =
     useState<LookupObservationContext | null>(null);
   const [activeInspectorSection, setActiveInspectorSection] =
@@ -966,7 +970,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         // Context collection is best-effort and must never block dictionary
         // lookup or the existing initial explanation.
       }
-      setContextualLookupSession(frozenSession);
+      setFrozenLookup(
+        frozenSession
+          ? { session: frozenSession, contentRevision: options.contentRevision }
+          : null,
+      );
 
       const sentence = input.sentence || "";
       const sourceMeta = input.source;
@@ -1129,7 +1137,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     cancelActiveExplanation();
     resetConversation();
     clearPendingDictionaryLookup();
-    setContextualLookupSession(null);
+    setFrozenLookup(null);
     lookupObservationContextRef.current = null;
     setLookupObservationContext(null);
     setActiveInspectorSection("dictionary");
@@ -1332,7 +1340,27 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [explanationLocale, learningLanguage, prefetchExplanation, canUseAi],
   );
 
+  const getReadingMasteryTarget = useCallback(
+    (
+      sourceId: string,
+      revision: string,
+      sentences: readonly string[],
+      term: string,
+    ) =>
+      revision === frozenLookup?.contentRevision
+        ? readingMasteryTarget(
+            frozenLookup.session.context,
+            sourceId,
+            revision,
+            sentences,
+            term,
+          )
+        : undefined,
+    [frozenLookup],
+  );
+
   return {
+    getReadingMasteryTarget,
     selectedWord,
     dictionaryQuery: lookupRequest?.dictionaryQuery ?? null,
     lookupPolicy,

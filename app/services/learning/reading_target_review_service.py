@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.db.upsert import with_for_update_if_supported
+from app.models.learning.lexical_mastery_schemas import ReadingMasteryTarget
 from app.models.learning.local_learning_schemas import LocalLearningSnapshot
 from app.models.learning.reading_target_review_orm import (
     ReadingReviewTarget,
@@ -41,7 +42,10 @@ from app.models.orm import (
     SourceItemUnit,
     UserMasteredLexicalItem,
 )
-from app.services.learning.lexical_item import canonicalize_lexical_item
+from app.services.learning.lexical_item import (
+    LexicalItemIdentity,
+    canonicalize_lexical_item,
+)
 from app.services.learning.review_scheduling_service import (
     SCHEDULER_VERSION,
     accept_rating_on_locked_schedule,
@@ -539,6 +543,47 @@ async def apply_target(db: AsyncSession, *, user_id: str, request, snapshot):
     attempt.completed_response = result
     await db.flush()
     return result
+
+
+async def reactivate_existing_lexical_target(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    identity: LexicalItemIdentity,
+    selection: ReadingMasteryTarget,
+) -> None:
+    """Restore an existing exact occurrence without creating lookup or rating history."""
+    try:
+        source = await _source(db, user_id, selection.source_id)
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        return
+    if (
+        source["revision"] != selection.content_revision
+        or selection.sentence_index >= source["progress_total"]
+    ):
+        return
+    await lock_target_account(db, user_id)
+    target = await db.scalar(
+        with_for_update_if_supported(
+            select(ReadingReviewTarget).where(
+                ReadingReviewTarget.user_id == user_id,
+                ReadingReviewTarget.source_id == selection.source_id,
+                ReadingReviewTarget.source_type == source["source_type"],
+                ReadingReviewTarget.sentence_index == selection.sentence_index,
+                ReadingReviewTarget.sentence_text == selection.sentence_text,
+                ReadingReviewTarget.material_status == "canonical",
+                ReadingReviewTarget.kind == identity.item_type,
+                ReadingReviewTarget.lexical_key == identity.canonical_text,
+            ),
+            db,
+        ).execution_options(populate_existing=True)
+    )
+    if target is not None:
+        schedule = await lock_schedule(db, target.schedule_id)
+        if schedule.status == "paused":
+            reactivate_schedule(schedule, observed_at=utc_now())
 
 
 async def reconcile_target_mastery(

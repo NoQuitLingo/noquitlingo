@@ -567,7 +567,12 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
   const unbindMastery = bindLocalLexicalMastery((input) => {
     const text = canonicalizeLexicalText(input.text),
       mastered = input.mastered;
-    if (!text || [...text].length > 2048 || typeof mastered !== "boolean")
+    if (
+      !text ||
+      [...text].length > 2048 ||
+      typeof mastered !== "boolean" ||
+      (mastered && input.reading_target)
+    )
       return Promise.reject(new LocalDataError("invalid-data"));
     return serialized(`mastery:${text}`, async (context) => {
       const value: LexicalMasteryResponse = {
@@ -588,7 +593,13 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
           command: "vocabulary.mastery",
           collection: "vocabulary",
           entityId: id,
-          payload: { text, mastered },
+          payload: {
+            text,
+            mastered,
+            ...(input.reading_target
+              ? { reading_target: input.reading_target }
+              : {}),
+          },
           basis: null,
         },
       });

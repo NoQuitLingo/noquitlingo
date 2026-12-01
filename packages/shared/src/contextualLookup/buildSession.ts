@@ -1,3 +1,5 @@
+import type { ReadingMasteryTarget } from "@lumoralingo/api";
+import { canonicalizeLexicalText } from "../utils/lexicalIdentity";
 import {
   getCurrentActivityContext,
   isActivitySceneKind,
@@ -45,6 +47,41 @@ function cleanText(value: unknown, maxChars = TEXT_FIELD_CHARS): string {
 /** The bounded prompt copy is not the full canonical sentence identity. */
 export function normalizeContextualLookupSentence(value: unknown): string {
   return cleanText(value, SELECTION_SENTENCE_CHARS);
+}
+
+/** Bind an explicit Add to Review to the ordinary reader's real sentence. */
+export function readingMasteryTarget(
+  context: ContextualLookupContext | undefined,
+  sourceId: string,
+  revision: string,
+  sentences: readonly string[],
+  term: string,
+): ReadingMasteryTarget | undefined {
+  const index = context?.selection.sentence_index;
+  if (
+    context?.scene.kind !== "reading" ||
+    !sourceId ||
+    context.source?.id !== sourceId ||
+    !revision ||
+    typeof index !== "number" ||
+    !Number.isSafeInteger(index) ||
+    index < 0 ||
+    canonicalizeLexicalText(context.target.text) !==
+      canonicalizeLexicalText(term)
+  )
+    return;
+  const sentence = sentences[index];
+  if (
+    !sentence ||
+    normalizeContextualLookupSentence(sentence) !== context.selection.sentence
+  )
+    return;
+  return {
+    source_id: sourceId,
+    content_revision: revision,
+    sentence_index: index,
+    sentence_text: sentence,
+  };
 }
 
 function cleanId(value: unknown): string | undefined {

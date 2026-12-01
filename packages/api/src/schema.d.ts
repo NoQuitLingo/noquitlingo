@@ -9526,6 +9526,7 @@ export interface components {
             text: string;
             /** Mastered */
             mastered: boolean;
+            reading_target?: components["schemas"]["ReadingMasteryTarget"] | null;
         };
         /** LexicalMasteryResponse */
         LexicalMasteryResponse: {
@@ -12801,6 +12802,17 @@ export interface components {
             chapter_title?: string | null;
             /** Sentence Index */
             sentence_index: number;
+        };
+        /** ReadingMasteryTarget */
+        ReadingMasteryTarget: {
+            /** Source Id */
+            source_id: string;
+            /** Content Revision */
+            content_revision: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
         };
         /**
          * ReadingProgressReplayRequest

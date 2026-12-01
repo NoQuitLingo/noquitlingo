@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
+from app.models.learning.lexical_mastery_schemas import ReadingMasteryTarget
 from app.services.core.cache_invalidation import invalidate_vocab_review_content
 from app.services.learning.lexical_item import (
     LexicalItemIdentity,
@@ -83,15 +84,23 @@ async def set_lexical_mastery(
     user_id: str,
     text: str,
     mastered: bool,
+    reading_target: ReadingMasteryTarget | None = None,
     commit: bool = True,
     invalidate: bool = True,
 ) -> LexicalItemIdentity:
     from app.services.learning.reading_target_review_service import (
         lock_target_account,
+        reactivate_existing_lexical_target,
         reconcile_target_mastery,
     )
 
     identity = canonicalize_lexical_item(text)
+    if not mastered and reading_target is not None:
+        # Source publication must be locked before account and target. Both
+        # effects commit together; stale material only clears lexical mastery.
+        await reactivate_existing_lexical_target(
+            db=db, user_id=user_id, identity=identity, selection=reading_target
+        )
     await lock_target_account(db, user_id)
     identity_filters = (
         UserMasteredLexicalItem.user_id == user_id,
