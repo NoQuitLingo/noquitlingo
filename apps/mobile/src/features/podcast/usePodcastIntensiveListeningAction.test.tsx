@@ -360,6 +360,22 @@ describe("usePodcastIntensiveListeningAction", () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
+  it("announces only transcription started when the first status check finds the job running", async () => {
+    mocks.getCurrentTranscriptionJob
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "job-42", status: "running" });
+
+    await openEpisode(renderAction());
+
+    expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
+      message: { id: "podcast:transcription.startedNotice" },
+      tone: "success",
+    });
+    expect(mocks.storeState.downloads.episode.episode.transcript_status).toBe(
+      "processing",
+    );
+  });
+
   it("announces start once the queued job begins and still opens the ready transcript", async () => {
     vi.useFakeTimers();
     const hook = renderAction();
@@ -425,7 +441,7 @@ describe("usePodcastIntensiveListeningAction", () => {
       expect(mocks.downloadEpisode).not.toHaveBeenCalled();
       expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
       await waitFor(() =>
-        expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+        expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
           message: { id: notice },
           tone: "warning",
           dedupeKey: "podcast-transcription-failed:42:publisher-42",

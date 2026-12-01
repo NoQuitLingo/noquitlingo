@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { File } from "expo-file-system";
 import { authService, podcastApi, type PodcastEpisode } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 
 import {
   podcastTaskActivity,
@@ -142,7 +145,7 @@ export function usePodcastIntensiveListeningAction({
       status,
       jobId,
       activityRef,
-      queuedNoticeId,
+      queuedMessage,
     }: {
       episode: PodcastEpisode;
       isCurrent: () => boolean;
@@ -150,9 +153,10 @@ export function usePodcastIntensiveListeningAction({
       status: TranscriptStatus;
       jobId?: string;
       activityRef?: TranscriptActivity;
-      queuedNoticeId?: number;
+      queuedMessage?: MessageDescriptor;
     }) => {
       const episodeId = episode.id;
+      let queuedNoticeId: number | undefined;
       while (isCurrent()) {
         try {
           const currentJob =
@@ -213,9 +217,10 @@ export function usePodcastIntensiveListeningAction({
             onTranscriptStatusPolled?.();
           }
 
-          if (queuedNoticeId !== undefined && status !== "pending") {
-            dismissNativeNotice(queuedNoticeId);
-            queuedNoticeId = undefined;
+          if (queuedMessage && status !== "pending") {
+            if (queuedNoticeId !== undefined)
+              dismissNativeNotice(queuedNoticeId);
+            queuedMessage = undefined;
             if (
               isSurfaceCurrent() &&
               status === "processing" &&
@@ -273,6 +278,18 @@ export function usePodcastIntensiveListeningAction({
           reportMobileActionFailure(pollError, {
             operation: "podcast.transcription.status_poll",
             severity: "warning",
+          });
+        }
+        // Give the immediate status check a chance to supersede the queue receipt.
+        if (
+          status === "pending" &&
+          queuedMessage &&
+          queuedNoticeId === undefined &&
+          isSurfaceCurrent()
+        ) {
+          queuedNoticeId = showNativeNotice({
+            message: queuedMessage,
+            tone: "success",
           });
         }
         await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -338,7 +355,7 @@ export function usePodcastIntensiveListeningAction({
         status: TranscriptStatus,
         jobId?: string,
         activityRef?: TranscriptActivity,
-        queuedNoticeId?: number,
+        queuedMessage?: MessageDescriptor,
       ) => {
         polling = true;
         void trackTranscript({
@@ -346,7 +363,7 @@ export function usePodcastIntensiveListeningAction({
           status,
           jobId,
           activityRef,
-          queuedNoticeId,
+          queuedMessage,
           isCurrent: request.isCurrent,
           isSurfaceCurrent,
         }).finally(request.release);
@@ -561,24 +578,20 @@ export function usePodcastIntensiveListeningAction({
             });
           }
         } else if (isBusy(nextStatus)) {
-          const noticeId = isSurfaceCurrent()
-            ? showNativeNotice({
-                message: describeMessage(
-                  nextStatus === "processing"
-                    ? "podcast:transcription.startedNotice"
-                    : action.kind === "retry"
-                      ? "podcast:transcription.retryQueuedTitle"
-                      : "podcast:transcription.queuedTitle",
-                ),
-                tone: "success",
-              })
-            : undefined;
-          followJob(
-            nextStatus,
-            response.job_id || undefined,
-            activityRef,
-            nextStatus === "pending" && response.job_id ? noticeId : undefined,
+          const message = describeMessage(
+            nextStatus === "processing"
+              ? "podcast:transcription.startedNotice"
+              : action.kind === "retry"
+                ? "podcast:transcription.retryQueuedTitle"
+                : "podcast:transcription.queuedTitle",
           );
+          const acceptedJobId = response.job_id || undefined;
+          const queuedMessage =
+            nextStatus === "pending" && acceptedJobId ? message : undefined;
+          if (!queuedMessage && isSurfaceCurrent()) {
+            showNativeNotice({ message, tone: "success" });
+          }
+          followJob(nextStatus, acceptedJobId, activityRef, queuedMessage);
         }
       } catch (error) {
         if (!isSurfaceCurrent()) return;
