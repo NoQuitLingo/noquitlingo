@@ -2297,7 +2297,7 @@ export default function UnifiedPlayerRoute() {
         setActiveReplayInfo(null);
         return;
       }
-      const playbackResumed = await resumeAudio();
+      const playbackResumed = await resumeAudio("play");
       if (!playbackResumed) {
         setActiveReplayInfo(null);
         return;

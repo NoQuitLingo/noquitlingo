@@ -98,6 +98,7 @@ export function useInlineExpoAudioPlayer({
   > | null>(null);
   const observeCurrentAudioRef = useRef<() => void>(() => {});
   const ownershipLeaseRef = useRef<MobileAudioOwnershipLease | null>(null);
+  const claimPlaybackRef = useRef<(() => Promise<boolean>) | null>(null);
   const ownershipIdRef = useRef(`unified-inline:${++nextInlineAudioOwnerId}`);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
     null,
@@ -202,50 +203,63 @@ export function useInlineExpoAudioPlayer({
     }
   }, []);
 
-  const resumeAudio = useCallback(async () => {
-    if (!soundRef.current) return false;
-    if (sourceType && !learningAttemptRef.current) {
-      learningAttemptRef.current = mobileUsageActivity.beginAttempt(
-        sourceType,
-        authService.captureLocalAdmissionGuard(),
-      );
-      observeCurrentAudioRef.current();
-    }
-    const previousPlaying = isAudioPlayingRef.current;
-    setIsAudioPlaying(true);
-    isAudioPlayingRef.current = true;
-    setIsAudioBuffering(false);
-    committedAudioStatusRef.current = {
-      ...committedAudioStatusRef.current,
-      isPlaying: true,
-      isBuffering: false,
-    };
-    optimisticPlaybackRef.current = {
-      isPlaying: true,
-      until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
-    };
-    try {
-      await Promise.resolve(soundRef.current.play());
-      return true;
-    } catch (error) {
-      reportMobileActionFailure(error, {
-        operation: "player.audio.play",
-      });
-      optimisticPlaybackRef.current = null;
-      setIsAudioPlaying(previousPlaying);
-      isAudioPlayingRef.current = previousPlaying;
+  const resumeAudio = useCallback(
+    async (reason: "resume" | "play" = "resume") => {
+      const player = soundRef.current;
+      if (!player) return false;
+      if (reason === "play") {
+        if (
+          !(await claimPlaybackRef.current?.()) ||
+          soundRef.current !== player
+        )
+          return false;
+      }
+      if (!ownershipLeaseRef.current?.isCurrent()) return false;
+      if (isAudioPlayingRef.current) return true;
+      if (sourceType && !learningAttemptRef.current) {
+        learningAttemptRef.current = mobileUsageActivity.beginAttempt(
+          sourceType,
+          authService.captureLocalAdmissionGuard(),
+        );
+        observeCurrentAudioRef.current();
+      }
+      const previousPlaying = isAudioPlayingRef.current;
+      setIsAudioPlaying(true);
+      isAudioPlayingRef.current = true;
+      setIsAudioBuffering(false);
       committedAudioStatusRef.current = {
         ...committedAudioStatusRef.current,
-        isPlaying: previousPlaying,
+        isPlaying: true,
+        isBuffering: false,
       };
-      showNativeNotice({
-        message: describeMessage("player:errors.playAudio"),
-        tone: "warning",
-        dedupeKey: "unified-player-play-failed",
-      });
-      return false;
-    }
-  }, [sourceType]);
+      optimisticPlaybackRef.current = {
+        isPlaying: true,
+        until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
+      };
+      try {
+        await Promise.resolve(player.play());
+        return true;
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "player.audio.play",
+        });
+        optimisticPlaybackRef.current = null;
+        setIsAudioPlaying(previousPlaying);
+        isAudioPlayingRef.current = previousPlaying;
+        committedAudioStatusRef.current = {
+          ...committedAudioStatusRef.current,
+          isPlaying: previousPlaying,
+        };
+        showNativeNotice({
+          message: describeMessage("player:errors.playAudio"),
+          tone: "warning",
+          dedupeKey: "unified-player-play-failed",
+        });
+        return false;
+      }
+    },
+    [sourceType],
+  );
 
   const seekAudio = useCallback(
     async (seconds: number, reason: "manual" | "replay" = "manual") => {
@@ -340,9 +354,14 @@ export function useInlineExpoAudioPlayer({
     if (sound) {
       try {
         await Promise.resolve(sound.pause());
-        sound.remove();
       } catch {
-        // Ignore teardown races from already-removed players.
+        // Still remove a handle whose native pause lost a teardown race.
+      } finally {
+        try {
+          sound.remove();
+        } catch {
+          // The native runtime may already have detached the handle.
+        }
       }
     }
   }, []);
@@ -364,7 +383,7 @@ export function useInlineExpoAudioPlayer({
       return;
     }
 
-    await resumeAudio();
+    if (!(await resumeAudio("play"))) return;
     trackEvent({
       event_name: "unified_player_play",
       module: "player",
@@ -400,23 +419,42 @@ export function useInlineExpoAudioPlayer({
         return;
       }
 
-      const lease = await mobileAudioOwnership.claim({
-        kind: "unified-intensive",
-        ownerId: ownershipIdRef.current,
-        pause: async () => {
-          if (soundRef.current && !(await pauseAudio()))
-            throw new Error("Could not pause audio");
-        },
-        beforeRetire: () => invitationAudioRef.current?.dispose(),
-        stop: () => stopOwnedPlayer(true),
-      });
-      if (cancelled || !lease.isCurrent()) {
-        lease.release();
+      let lease: MobileAudioOwnershipLease | null = null;
+      let claimInFlight: Promise<boolean> | null = null;
+      // Opening Podcast Intensive may prepare/seek a paused player, but must
+      // not displace an audiobook (or another playing owner) without Play.
+      const isAdmitted = () =>
+        !cancelled && localIdentityCurrent() && (lease?.isCurrent() ?? true);
+      const claim = async () => {
+        if (!isAdmitted()) return false;
+        const acquired = await mobileAudioOwnership.claim({
+          kind: "unified-intensive",
+          ownerId: ownershipIdRef.current,
+          pause: async () => {
+            if (soundRef.current && !(await pauseAudio()))
+              throw new Error("Could not pause audio");
+          },
+          beforeRetire: () => invitationAudioRef.current?.dispose(),
+          stop: () => stopOwnedPlayer(true),
+        });
+        if (!isAdmitted() || !acquired.isCurrent()) {
+          acquired.release();
+          return false;
+        }
+        lease = acquired;
+        ownershipLeaseRef.current = acquired;
+        return true;
+      };
+      claimPlaybackRef.current = () => {
+        if (lease?.isCurrent()) return Promise.resolve(true);
+        return (claimInFlight ??= claim().finally(() => {
+          claimInFlight = null;
+        }));
+      };
+      if (sourceType !== "podcast" && !(await claimPlaybackRef.current()))
         return;
-      }
-      ownershipLeaseRef.current = lease;
       await stopOwnedPlayer(false);
-      if (cancelled || !lease.isCurrent()) return;
+      if (!isAdmitted()) return;
 
       setIsAudioReady(false);
       setAudioLoadFailed(false);
@@ -473,7 +511,7 @@ export function useInlineExpoAudioPlayer({
         const subscription = sound.addListener(
           "playbackStatusUpdate",
           (status: AudioStatus) => {
-            if (cancelled || !lease.isCurrent()) return;
+            if (!isAdmitted()) return;
             // Android reports a native source error separately from the idle
             // playback state. Do not leave the optimistic Play state active.
             if (status.error || isUnloadedFailureStatus(status)) {
@@ -492,7 +530,7 @@ export function useInlineExpoAudioPlayer({
             audioFailureReportedRef.current = false;
             const now = Date.now();
             const playbackOverride = optimisticPlaybackRef.current;
-            let nextIsPlaying = status.playing;
+            let nextIsPlaying = Boolean(lease?.isCurrent() && status.playing);
             if (playbackOverride) {
               if (
                 playbackOverride.isPlaying === status.playing ||
@@ -578,7 +616,7 @@ export function useInlineExpoAudioPlayer({
         );
 
         pendingSubscription = subscription;
-        if (cancelled || !lease.isCurrent()) return;
+        if (!isAdmitted()) return;
 
         const safeInitialPosition = Math.max(
           0,
@@ -586,7 +624,7 @@ export function useInlineExpoAudioPlayer({
         );
         if (safeInitialPosition > 0) {
           await sound.seekTo(safeInitialPosition);
-          if (cancelled || !lease.isCurrent()) return;
+          if (!isAdmitted()) return;
           const initialMillis = safeInitialPosition * 1000;
           audioPositionSecondsRef.current = safeInitialPosition;
           setAudioPositionMillis(initialMillis);
@@ -595,7 +633,7 @@ export function useInlineExpoAudioPlayer({
             positionBucket: getInlineExpoAudioPositionBucket(initialMillis),
           };
         }
-        if (cancelled || !lease.isCurrent()) return;
+        if (!isAdmitted()) return;
         if (sound.isLoaded) {
           audioObservationRef.current = {
             sessionKey,
@@ -609,7 +647,7 @@ export function useInlineExpoAudioPlayer({
           if (
             cancelled ||
             soundRef.current !== sound ||
-            !lease.isCurrent() ||
+            !lease?.isCurrent() ||
             !localIdentityCurrent()
           )
             return;
@@ -619,7 +657,7 @@ export function useInlineExpoAudioPlayer({
             () =>
               !cancelled &&
               soundRef.current === sound &&
-              lease.isCurrent() &&
+              lease?.isCurrent() === true &&
               localIdentityCurrent(),
             sourceType,
           );
@@ -642,7 +680,7 @@ export function useInlineExpoAudioPlayer({
           isBuffering: !sound.isLoaded,
         };
       } catch (error) {
-        if (cancelled || !lease.isCurrent()) return;
+        if (!isAdmitted()) return;
         commitAudioLoadFailure(error);
       } finally {
         // A canceled/failed initial seek never installs or leaks its handle.
@@ -668,6 +706,7 @@ export function useInlineExpoAudioPlayer({
       invitationAudioRef.current?.dispose();
       invitationAudioRef.current = null;
       cancelled = true;
+      claimPlaybackRef.current = null;
       ownershipLeaseRef.current?.release();
       ownershipLeaseRef.current = null;
       void stopOwnedPlayer(false);
@@ -677,6 +716,7 @@ export function useInlineExpoAudioPlayer({
     onResetReplay,
     playbackAvailable,
     podcastPlaybackUrl,
+    pauseAudio,
     sessionKey,
     reloadGeneration,
     sourceType,

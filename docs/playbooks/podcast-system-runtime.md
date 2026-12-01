@@ -312,6 +312,11 @@ flowchart LR
   physical owner rotates generation without stopping it. Account/runtime change
   withdraws playback synchronously. Leaving Intensive may restore displaced
   owner visibility, but never restarts it without current domain play intent.
+- Mobile Podcast Intensive prepares its paused audio without claiming playback.
+  Opening, seeking, or closing it without Play does not retire the current
+  owner. Play and explicit segment replay claim ownership and wait for the
+  previous owner to stop before starting audio. This does not change the Web
+  handoff or Mobile audiobook Intensive entry behavior.
 - This shares playback mechanics only. Podcast retains
   `podcast_episode_progress`, ordered session-v2 ingest, Podcast cache keys,
   downloads, Clip Plans, and Live CC. Audiobook routes typed
