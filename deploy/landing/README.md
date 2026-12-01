@@ -62,6 +62,36 @@ its own hostname; restore the previous `.conf` and reload if it fails. The
 apex can return 404 until the first site content publish. Website publishing
 does not change DNS or reload the Gateway.
 
+### Optional: extension sign-in on the landing origin
+
+Use a Web/Gateway release containing `dist/extension-auth/` and the dedicated
+Gateway include (a backend-only update keeps the old Gateway). After release
+approval, add this line **inside the existing landing TLS server** only:
+
+```nginx
+include /etc/nginx/includes/extension-sign-in.conf;
+```
+
+Keep the homepage root, catch-all `404`, and existing same-origin `/api/`
+proxy unchanged. The include serves only `/login`, `/auth/extension/authorize`,
+and `/extension-auth/assets/`; it does not provide Web App routes, registration,
+or a service worker. `/login` needs an active extension request or a provider
+return from that request. Do not include the App's `server-locations.conf`.
+
+Verify the backend already allows the installed extension's exact redirect
+URI. If social sign-in is configured, its public origin and registered provider
+callback URLs must use the landing origin. No provider or signup configuration
+is changed by this release. If enabling Turnstile for email verification later,
+verify the configured challenge document is reachable; this include does not
+publish `/auth/bot-check`.
+
+Validate and reload with `sudo lumora reload-tls`. Check over HTTPS that `/`
+is unchanged, both sign-in pages and their assets load, `/readyz` stays healthy,
+and `/nav`, `/library` and `/register` still return `404`. On the installed
+extension, manually sign in and approve; test each advertised provider and
+email/password with existing accounts. Remove the include and reload (or
+restore the previous site config) before rolling back to an image without it.
+
 ## Preview, publish or roll back
 
 Run the [website launcher](../../scripts/deploy_website.py) from **this app

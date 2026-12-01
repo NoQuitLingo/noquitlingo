@@ -22,7 +22,7 @@ import {
 import { AuthTopBar } from "../../components/layout/AuthTopBar";
 import { getDesktopWindowControls } from "../../components/layout/desktopTitlebar";
 import { useAuth } from "../../context/AuthContext";
-import { useGlobalState } from "../../context/GlobalContext";
+import { useOptionalGlobalState } from "../../context/GlobalContext";
 import {
   type BackendOverrideSettingsLike,
   activateAccountById,
@@ -34,7 +34,10 @@ import {
   readStoredBackendOverrideSettings,
 } from "../../api/auth";
 import { readAccountRegistry } from "../../auth/accountProfiles";
-import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
+import {
+  getRuntimeOrigin,
+  isWebsiteAuthBackend,
+} from "../../utils/runtimeOrigin";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import {
   beginLoginAccountAttempt,
@@ -43,10 +46,10 @@ import {
 } from "./loginAccountPersistence";
 import { getLoginReturnPath, isAddAccountLoginMode } from "./loginRouteMode";
 import {
+  extensionAuthorizationPath,
   extensionContinuation,
   extensionRegistrationStatus,
   extensionSignInPath,
-  isExtensionWebsiteBackend,
   readExtensionTransaction,
 } from "./extensionAuthorization";
 import { LoginSurface, type LoginServerSettings } from "./LoginSurface";
@@ -73,7 +76,11 @@ class SignInConfigurationError extends Error {
   }
 }
 
-export default function LoginPage() {
+export default function LoginPage({
+  signInOnly = false,
+}: {
+  signInOnly?: boolean;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const { formatMessage, t } = useI18n();
@@ -93,13 +100,15 @@ export default function LoginPage() {
   const isAddAccountMode = isAddAccountLoginMode(location.search);
   const continuation = extensionContinuation(location.search);
   const extensionHandle = continuation?.handle;
+  const isExtensionLogin = signInOnly || continuation !== null;
   const isReauthenticationMode =
-    !continuation && location.state?.reauthenticate === true;
+    !isExtensionLogin && location.state?.reauthenticate === true;
   const afterSignIn =
-    continuation?.path ?? getLoginReturnPath(location.state?.returnTo);
-  const {
-    actions: { updateSetting },
-  } = useGlobalState();
+    continuation?.path ??
+    (signInOnly
+      ? extensionAuthorizationPath("")
+      : getLoginReturnPath(location.state?.returnTo));
+  const updateSetting = useOptionalGlobalState()?.actions.updateSetting;
   const [savedAccountRegistry, setSavedAccountRegistry] = useState(() =>
     readAccountRegistry(),
   );
@@ -139,10 +148,11 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
+    if (signInOnly) return;
     let cancelled = false;
 
     void (
-      extensionHandle
+      extensionHandle !== undefined
         ? extensionRegistrationStatus()
         : checkRegistrationStatus()
     )
@@ -160,22 +170,24 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [extensionHandle]);
+  }, [extensionHandle, signInOnly]);
 
   const providerEnabled = Boolean(
     loginWithProvider &&
-    !extensionHandle &&
     !isDesktopRuntime() &&
-    (!backendOverrideEnabled || backendBaseUrl === getRuntimeOrigin()) &&
-    (!isReauthenticationMode ||
-      savedAccountRegistry.accounts.some(
-        (account) =>
-          account.id === savedAccountRegistry.activeAccountId &&
-          account.backendBaseUrl === getRuntimeOrigin(),
-      )),
+    (isExtensionLogin
+      ? continuation?.transaction
+      : (!backendOverrideEnabled || backendBaseUrl === getRuntimeOrigin()) &&
+        (!isReauthenticationMode ||
+          savedAccountRegistry.accounts.some(
+            (account) =>
+              account.id === savedAccountRegistry.activeAccountId &&
+              account.backendBaseUrl === getRuntimeOrigin(),
+          ))),
   );
   const providerMayCreateAccount =
     providerEnabled &&
+    !isExtensionLogin &&
     !isReauthenticationMode &&
     providers.length > 0 &&
     providerOptions?.providerRegistrationAllowed !== false;
@@ -249,26 +261,30 @@ export default function LoginPage() {
         throw new Error("No verified account to reauthenticate.");
       await startBrowserProviderSignIn(
         provider,
-        scope && subject
-          ? {
-              kind: "reauthenticate",
-              returnTo: afterSignIn,
-              subject,
-              scope,
-              previousAccount,
-            }
-          : {
-              kind: "login",
-              returnTo: afterSignIn,
-              addAccount: isAddAccountMode,
-              previousAccount,
-              termsVersion: providerMayCreateAccount
-                ? SIGNUP_TERMS_VERSION
-                : undefined,
-            },
+        continuation
+          ? { kind: "extension", handle: continuation.handle, previousAccount }
+          : scope && subject
+            ? {
+                kind: "reauthenticate",
+                returnTo: afterSignIn,
+                subject,
+                scope,
+                previousAccount,
+              }
+            : {
+                kind: "login",
+                returnTo: afterSignIn,
+                addAccount: isAddAccountMode,
+                previousAccount,
+                termsVersion: providerMayCreateAccount
+                  ? SIGNUP_TERMS_VERSION
+                  : undefined,
+              },
         () =>
           current() &&
-          readAccountRegistry().activeAccountId === previousAccount,
+          readAccountRegistry().activeAccountId === previousAccount &&
+          (!continuation ||
+            Boolean(readExtensionTransaction(continuation.handle))),
         controller.signal,
       );
     } catch (failure) {
@@ -285,7 +301,7 @@ export default function LoginPage() {
   const completeProviderLogin = useEffectEvent(async (receipt: string) => {
     if (
       !loginWithProvider ||
-      extensionHandle ||
+      continuation ||
       isDesktopRuntime() ||
       returnHandled.current
     )
@@ -304,15 +320,21 @@ export default function LoginPage() {
       callbackPath === window.location.pathname + window.location.search;
     // Strip the one-use fragment before any later navigation or reload.
     window.history.replaceState(window.history.state, "", callbackPath);
-    let fallback = "/login";
+    let fallback = signInOnly ? extensionAuthorizationPath("") : "/login";
     let fallbackState:
       { reauthenticate: boolean; returnTo: string } | undefined;
+    let resumeHandle: string | undefined;
     let attempt: LoginAccountAttempt | undefined;
     try {
       const pending = takeBrowserProviderSignIn();
       if (!pending) throw new Error("Sign-in expired.");
       const intent = pending.intent;
-      if (intent.kind === "delete") fallback = "/settings";
+      if (intent.kind === "extension") {
+        resumeHandle = intent.handle;
+        fallback = extensionSignInPath(resumeHandle);
+      } else if (signInOnly) {
+        throw new Error("No pending extension sign-in.");
+      } else if (intent.kind === "delete") fallback = "/settings";
       else if (intent.kind === "reauthenticate")
         fallbackState = { reauthenticate: true, returnTo: intent.returnTo };
       else if (intent.addAccount) fallback = "/login?mode=add-account";
@@ -322,8 +344,17 @@ export default function LoginPage() {
         current() &&
         readAccountRegistry().activeAccountId === intent.previousAccount &&
         (intent.kind === "login" ||
+          intent.kind === "extension" ||
           authService.getSessionScope() === intent.scope);
+      const requireExtensionTransaction = () => {
+        if (
+          intent.kind === "extension" &&
+          !readExtensionTransaction(intent.handle)
+        )
+          throw new Error("Extension sign-in expired.");
+      };
       if (!ownsIntent()) throw new AuthRuntimeChangedError();
+      requireExtensionTransaction();
       const session = await finishSocialLogin(
         origin,
         {
@@ -331,11 +362,14 @@ export default function LoginPage() {
           verifier: pending.verifier,
           callback_receipt: receipt,
           expected_user_id:
-            intent.kind === "login" ? undefined : Number(intent.subject),
+            intent.kind === "delete" || intent.kind === "reauthenticate"
+              ? Number(intent.subject)
+              : undefined,
         },
         controller.signal,
       );
       if (!ownsIntent()) throw new AuthRuntimeChangedError();
+      requireExtensionTransaction();
       if (intent.kind === "delete") {
         await loginWithProvider(session);
         if (!ownsIntent()) throw new AuthRuntimeChangedError();
@@ -346,7 +380,7 @@ export default function LoginPage() {
           navigate(nextAccount ? "/settings" : "/login", { replace: true });
         }
       } else {
-        if (intent.kind === "login") {
+        if (intent.kind === "login" || intent.kind === "extension") {
           attempt = beginLoginAccountAttempt({
             email: session.email,
             backendBaseUrl: origin,
@@ -355,16 +389,30 @@ export default function LoginPage() {
         }
         await loginWithProvider(session);
         if (onCallback())
-          navigate(getLoginReturnPath(intent.returnTo), { replace: true });
+          navigate(
+            intent.kind === "extension"
+              ? extensionAuthorizationPath(intent.handle)
+              : getLoginReturnPath(intent.returnTo),
+            { replace: true },
+          );
       }
     } catch (failure) {
       if (attempt) {
         rollbackLoginAccountAttempt(attempt);
         initializeAuthBaseUrlFromStorage();
       }
-      if (onCallback() && !(failure instanceof AuthRuntimeChangedError)) {
+      if (
+        onCallback() &&
+        (resumeHandle !== undefined ||
+          !(failure instanceof AuthRuntimeChangedError))
+      ) {
         showProviderError(failure);
-        navigate(fallback, { replace: true, state: fallbackState });
+        navigate(
+          resumeHandle !== undefined && !readExtensionTransaction(resumeHandle)
+            ? extensionAuthorizationPath(resumeHandle)
+            : fallback,
+          { replace: true, state: fallbackState },
+        );
       }
     } finally {
       providerFinish.current = null;
@@ -386,11 +434,11 @@ export default function LoginPage() {
   ) => {
     persistStoredBackendOverrideSettings(nextSettings);
     initializeAuthBaseUrlFromSettings(nextSettings);
-    updateSetting(
+    updateSetting?.(
       "backendOverrideEnabled",
       nextSettings.backendOverrideEnabled,
     );
-    updateSetting("backendBaseUrl", nextSettings.backendBaseUrl);
+    updateSetting?.("backendBaseUrl", nextSettings.backendBaseUrl);
     setAppliedConnectionSettings(nextSettings);
     setBackendOverrideEnabled(nextSettings.backendOverrideEnabled);
     setBackendBaseUrl(nextSettings.backendBaseUrl);
@@ -398,8 +446,9 @@ export default function LoginPage() {
   };
 
   const resolveTargetBackendOrigin = (): string => {
-    if (extensionHandle) {
-      const transaction = readExtensionTransaction(extensionHandle);
+    if (isExtensionLogin) {
+      const transaction =
+        extensionHandle && readExtensionTransaction(extensionHandle);
       if (!transaction)
         throw new SignInConfigurationError("auth:extension.invalid");
       return transaction.webOrigin;
@@ -421,7 +470,7 @@ export default function LoginPage() {
   };
 
   const handleSaveServerSettings = (settings: LoginServerSettings) => {
-    if (providerBusy.current) return;
+    if (isExtensionLogin || providerBusy.current) return;
     const nextSettings = {
       backendOverrideEnabled: settings.backendOverrideEnabled,
       backendBaseUrl: settings.backendBaseUrl.trim(),
@@ -458,19 +507,20 @@ export default function LoginPage() {
     setSavedAccountError(null);
     setSwitchingAccountId(accountId);
     try {
-      if (extensionHandle) {
+      if (isExtensionLogin) {
         const account = savedAccountRegistry.accounts.find(
           (item) => item.id === accountId,
         );
         if (
+          !extensionHandle ||
           !readExtensionTransaction(extensionHandle) ||
           !account ||
-          !isExtensionWebsiteBackend(account.backendBaseUrl)
+          !isWebsiteAuthBackend(account.backendBaseUrl)
         )
           throw new Error("Authorization account mismatch");
       }
       activateAccountById(accountId);
-      if (!extensionHandle && (await restoreRetainedLocalAccess())) {
+      if (!isExtensionLogin && (await restoreRetainedLocalAccess())) {
         navigate(afterSignIn);
         return;
       }
@@ -492,7 +542,10 @@ export default function LoginPage() {
 
   const handleSubmit = async () => {
     if (loading || providerBusy.current) return;
-    if (extensionHandle && !readExtensionTransaction(extensionHandle)) {
+    if (
+      isExtensionLogin &&
+      (!extensionHandle || !readExtensionTransaction(extensionHandle))
+    ) {
       navigate(afterSignIn);
       return;
     }
@@ -535,7 +588,7 @@ export default function LoginPage() {
 
   const savedAccounts = savedAccountRegistry.accounts.filter(
     (account) =>
-      (!extensionHandle || isExtensionWebsiteBackend(account.backendBaseUrl)) &&
+      (!isExtensionLogin || isWebsiteAuthBackend(account.backendBaseUrl)) &&
       (isDesktopRuntime() ||
         Boolean(
           savedAccountRegistry.tokensByAccountId[account.id]?.accessToken,
@@ -546,7 +599,7 @@ export default function LoginPage() {
   return (
     <div
       className={`custom-scrollbar relative flex h-screen items-start justify-center overflow-x-hidden overflow-y-auto bg-surface-canvas font-sans ${
-        extensionHandle
+        isExtensionLogin
           ? "px-4 py-3"
           : hasDesktopTitlebar
             ? "px-6 pb-8 pt-20"
@@ -557,7 +610,7 @@ export default function LoginPage() {
       <AuthTopBar />
       <div
         className={`relative z-10 flex w-full max-w-[400px] shrink-0 justify-center ${
-          isAddAccountMode && !extensionHandle ? "my-8 sm:my-auto" : "my-auto"
+          isAddAccountMode && !isExtensionLogin ? "my-8 sm:my-auto" : "my-auto"
         }`}
       >
         <LoginSurface
@@ -578,13 +631,11 @@ export default function LoginPage() {
           state={{
             activeSavedAccountId: savedAccountRegistry.activeAccountId,
             advancedOpen: advancedOptionsOpen,
-            backendBaseUrl: extensionHandle
+            backendBaseUrl: isExtensionLogin
               ? getRuntimeOrigin()
               : backendBaseUrl,
-            backendOverrideEnabled: extensionHandle
-              ? false
-              : backendOverrideEnabled,
-            extensionAuthorization: Boolean(extensionHandle),
+            backendOverrideEnabled: !isExtensionLogin && backendOverrideEnabled,
+            extensionAuthorization: isExtensionLogin,
             connectionError,
             email,
             error,
@@ -595,7 +646,7 @@ export default function LoginPage() {
                 ? "reauthenticate"
                 : "normal",
             password,
-            registrationAllowed,
+            registrationAllowed: !signInOnly && registrationAllowed,
             reviewOptionsForError,
             savedAccounts,
             savedAccountError,

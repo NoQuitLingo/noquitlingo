@@ -8,7 +8,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./LoginPage";
 import RegisterPage from "./RegisterPage";
 import {
+  clearExtensionTransaction,
   extensionAuthorizationPath,
+  extensionSignInPath,
   startExtensionTransaction,
 } from "./extensionAuthorization";
 
@@ -18,6 +20,8 @@ const authMocks = vi.hoisted(() => ({
     ((session: unknown) => Promise<void>) | undefined,
   getSocialSignInOptions: vi.fn(),
   startBrowserProviderSignIn: vi.fn(),
+  takeBrowserProviderSignIn: vi.fn(),
+  finishSocialLogin: vi.fn(),
   register: vi.fn(),
   navigate: vi.fn(),
   updateSetting: vi.fn(),
@@ -51,7 +55,7 @@ vi.mock("../../context/AuthContext", () => ({
 }));
 
 vi.mock("../../context/GlobalContext", () => ({
-  useGlobalState: () => ({
+  useOptionalGlobalState: () => ({
     actions: {
       updateSetting: authMocks.updateSetting,
     },
@@ -61,11 +65,13 @@ vi.mock("../../context/GlobalContext", () => ({
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   getSocialSignInOptions: authMocks.getSocialSignInOptions,
+  finishSocialLogin: authMocks.finishSocialLogin,
 }));
 
 vi.mock("./browserProviderSignIn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./browserProviderSignIn")>()),
   startBrowserProviderSignIn: authMocks.startBrowserProviderSignIn,
+  takeBrowserProviderSignIn: authMocks.takeBrowserProviderSignIn,
 }));
 
 vi.mock("../../api/auth", async (importOriginal) => ({
@@ -96,14 +102,39 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function createExtensionRequest() {
+  const callback = `https://${"a".repeat(32)}.chromiumapp.org/oauth/callback`;
+  const state = "s".repeat(32);
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        request_token: "request",
+        expires_at: Math.floor(Date.now() / 1000) + 900,
+        cancel_url: `${callback}?error=access_denied&state=${state}`,
+      }),
+    ),
+  );
+  try {
+    return await startExtensionTransaction(
+      `?${new URLSearchParams({ redirect_uri: callback, state })}`,
+      new AbortController().signal,
+    );
+  } finally {
+    fetchMock.mockRestore();
+  }
+}
+
 describe("LoginPage behavior", () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     delete window.lumoraDesktop;
     authMocks.login.mockReset();
     authMocks.loginWithProvider = undefined;
     authMocks.getSocialSignInOptions.mockReset();
     authMocks.startBrowserProviderSignIn.mockReset();
+    authMocks.takeBrowserProviderSignIn.mockReset();
+    authMocks.finishSocialLogin.mockReset();
     authMocks.navigate.mockReset();
     authMocks.updateSetting.mockReset();
     authMocks.beginLoginAccountAttempt.mockReset();
@@ -382,6 +413,97 @@ describe("LoginPage behavior", () => {
         expect.any(Function),
         expect.any(AbortSignal),
       );
+    },
+  );
+
+  it("offers the same-origin provider without offering signup on the auth-only entry", async () => {
+    const handle = await createExtensionRequest();
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://different.example",
+      }),
+    );
+    authMocks.loginWithProvider = vi.fn();
+    authMocks.getSocialSignInOptions.mockResolvedValue({
+      providers: ["apple"],
+      providerRegistrationAllowed: true,
+    });
+    render(
+      <MemoryRouter initialEntries={[extensionSignInPath(handle)]}>
+        <LoginPage signInOnly />
+      </MemoryRouter>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: /apple/i }),
+    );
+    expect(screen.getByLabelText("Password")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /google|create account/i }),
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
+    expect(authMocks.getSocialSignInOptions).toHaveBeenCalledWith(
+      window.location.origin,
+      "web",
+      expect.any(AbortSignal),
+    );
+    expect(authMocks.startBrowserProviderSignIn).toHaveBeenCalledWith(
+      "apple",
+      { kind: "extension", handle, previousAccount: null },
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it.each([true, false])(
+    "requires the extension request to admit a provider return (active = %s)",
+    async (active) => {
+      const handle = await createExtensionRequest();
+      if (!active) clearExtensionTransaction(handle);
+      const receipt = "r".repeat(43);
+      const session = {
+        email: "reader@test.com",
+        origin: window.location.origin,
+      };
+      const loginWithProvider = vi.fn().mockResolvedValue(undefined);
+      authMocks.loginWithProvider = loginWithProvider;
+      authMocks.takeBrowserProviderSignIn.mockReturnValue({
+        intent: { kind: "extension", handle, previousAccount: null },
+        attemptId: "a".repeat(43),
+        verifier: "a".repeat(64),
+      });
+      authMocks.finishSocialLogin.mockResolvedValue(session);
+      render(
+        <MemoryRouter
+          initialEntries={[
+            `/login?mode=add-account#provider-return=${receipt}`,
+          ]}
+        >
+          <LoginPage signInOnly />
+        </MemoryRouter>,
+      );
+      await waitFor(() =>
+        expect(authMocks.navigate).toHaveBeenCalledWith(
+          `/auth/extension/authorize?transaction=${handle}`,
+          expect.objectContaining({ replace: true }),
+        ),
+      );
+      if (active) {
+        expect(authMocks.finishSocialLogin).toHaveBeenCalledWith(
+          window.location.origin,
+          expect.objectContaining({ callback_receipt: receipt }),
+          expect.any(AbortSignal),
+        );
+        expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+          email: session.email,
+          backendBaseUrl: window.location.origin,
+        });
+        expect(loginWithProvider).toHaveBeenCalledWith(session);
+      } else {
+        expect(authMocks.finishSocialLogin).not.toHaveBeenCalled();
+        expect(loginWithProvider).not.toHaveBeenCalled();
+      }
     },
   );
 

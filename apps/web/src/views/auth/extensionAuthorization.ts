@@ -97,23 +97,6 @@ export function extensionSignInPath(
   return `${route}?mode=add-account&extension=${HANDLE.test(handle) ? handle : "invalid"}`;
 }
 
-export function isExtensionWebsiteBackend(baseUrl: string) {
-  try {
-    const websiteOrigin = getRuntimeOrigin();
-    const url = new URL(baseUrl || websiteOrigin);
-    return (
-      url.origin === websiteOrigin &&
-      url.pathname === "/" &&
-      !url.search &&
-      !url.hash &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
-
 export async function startExtensionTransaction(
   search: string,
   signal: AbortSignal,

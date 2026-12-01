@@ -39,6 +39,7 @@ COPY deploy/self-host/gateway/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/self-host/gateway/podcast-download.conf /etc/nginx/conf.d/podcast-download.conf
 COPY deploy/self-host/gateway/acme-challenge.conf /etc/nginx/includes/acme-challenge.conf
 COPY deploy/self-host/gateway/server-locations.conf /etc/nginx/includes/server-locations.conf
+COPY deploy/self-host/gateway/extension-sign-in.conf /etc/nginx/includes/extension-sign-in.conf
 COPY deploy/self-host/gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
 COPY deploy/self-host/gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template
 COPY --chmod=755 deploy/self-host/gateway/entrypoint.sh /usr/local/bin/lumoralingo-gateway

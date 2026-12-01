@@ -13,3 +13,20 @@ export function getRuntimeOrigin(): string {
     return "http://localhost";
   }
 }
+
+export function isWebsiteAuthBackend(baseUrl: string): boolean {
+  try {
+    const websiteOrigin = getRuntimeOrigin();
+    const url = new URL(baseUrl || websiteOrigin);
+    return (
+      url.origin === websiteOrigin &&
+      url.pathname === "/" &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
