@@ -109,6 +109,11 @@ import {
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
+import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
+import {
+  isLocalDictionaryAvailable,
+  localDictionaryPort,
+} from "../../../modules/local-dictionaries";
 import {
   useBetaOptInAvailable,
   usePodcastAudioRelayAllowed,
@@ -140,6 +145,7 @@ import { AccountServerAddress } from "./AccountServerAddress";
 import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 import { DeviceDictionarySettings } from "./DeviceDictionarySettings";
+import { resolveDictionarySourceSelection } from "./dictionarySourceSelection";
 import { getIosDictationLanguages } from "../contextualLookup/iosDictationLanguages";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import { UsageAnalyticsPanel } from "./UsageAnalyticsPanel";
@@ -1054,6 +1060,34 @@ function SettingsScreen({
     enabledDictionarySourceIds.length > 0
       ? enabledDictionarySourceIds
       : defaultDictionarySourceIds;
+  const deviceDictionaryAvailable =
+    screen === "index" && isLocalDictionaryAvailable();
+  const {
+    data: { catalog: deviceDictionaryCatalog },
+  } = useDeviceDictionaryCatalog(
+    deviceDictionaryAvailable ? localDictionaryPort : undefined,
+  );
+  const enabledDictionaryCount =
+    dictionarySourceQuery.isLoading ||
+    (deviceDictionaryAvailable && !deviceDictionaryCatalog)
+      ? undefined
+      : resolveDictionarySourceSelection(
+          selectedDictionarySourceIds,
+          dictionaryRuntimeState === "ready"
+            ? dictionarySources
+                .filter(
+                  (source) =>
+                    source.status === "ready" &&
+                    source.capabilities.includes("entry"),
+                )
+                .map((source) => source.source_id)
+            : [],
+        ).length +
+        new Set(
+          deviceDictionaryCatalog?.sources
+            .filter((source) => source.enabled && source.status === "ready")
+            .map((source) => source.installationId),
+        ).size;
   const renderAvatar = (size: "small" | "large") => {
     const containerStyle =
       size === "large"
@@ -1754,12 +1788,16 @@ function SettingsScreen({
           <CategoryRow
             icon={Database}
             label={t("settings:screen.categories.dictionaries")}
-            summary={t("settings:dictionaries.enabled", {
-              count: selectedDictionarySourceIds.length,
-              formattedCount: formatter.formatNumber(
-                selectedDictionarySourceIds.length,
-              ),
-            })}
+            summary={
+              enabledDictionaryCount === undefined
+                ? undefined
+                : t("settings:dictionaries.enabled", {
+                    count: enabledDictionaryCount,
+                    formattedCount: formatter.formatNumber(
+                      enabledDictionaryCount,
+                    ),
+                  })
+            }
             onPress={() => router.push("/settings/dictionaries" as never)}
             testID="settings-category-dictionaries"
           />

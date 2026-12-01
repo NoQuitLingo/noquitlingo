@@ -59,6 +59,9 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   selections or enable a disabled local source. Unset online selection uses normal
   defaults; explicit `[]` disables online dictionaries.
   A pending/failed device catalog must not block selected online sources.
+  Mobile Settings counts enabled, ready device installations and selected,
+  ready online entry sources separately. It omits the combined summary until
+  both catalogs have settled and a supported device catalog has been read.
 - Only one source-scoped viewer may be mounted. Close/source/account/background
   retirement cancels owned work and disposes the viewer/audio; reservations remain
   owned until running reads finish. Theme changes do not reread records.
