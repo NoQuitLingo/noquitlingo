@@ -1,9 +1,11 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import {
   createReadingWordWise,
   ReadingWordWiseContext,
 } from "@lumoralingo/shared";
+import { applyReadingMarkerTap } from "../markerMode";
 import {
   broadcastReadingMarkerHighlightRemoval,
   NativeSentence,
@@ -124,7 +126,7 @@ it("preserves a highlighted single activation and retires pending work on unmoun
 });
 
 it.each([false, true])(
-  "removes a manually revealed WordWise hint in the same mounted chapter after double-tap mastery (automatic=%s)",
+  "restores both the highlight and the Word Wise hint when quick-marking after double-tap mastery (automatic=%s)",
   async (autoEnabled) => {
     const sentence = "A fragile box.";
     const owner = createReadingWordWise(async (items) => ({
@@ -136,6 +138,11 @@ it.each([false, true])(
     }));
     owner.configure({ active: true, autoEnabled });
     owner.setVisibleRange({ start: 0, end: 0 });
+    let finishWrite: (saved: boolean) => void = () => {};
+    const persistKeepLearning = jest.fn(
+      () => new Promise<boolean>((resolve) => (finishWrite = resolve)),
+    );
+    const saveLookup = jest.fn();
     function Reader() {
       const [known, setKnown] = React.useState(new Set<string>());
       return (
@@ -154,24 +161,61 @@ it.each([false, true])(
               sentenceIndex={0}
               studyWordSet={new Set(["fragile"])}
               knownWords={known}
-              onWordPress={jest.fn()}
+              onWordPress={(text) =>
+                applyReadingMarkerTap({
+                  lookup: {
+                    key: "lookup",
+                    text,
+                    sentence,
+                    sentenceIndex: 0,
+                    sourceId: "epub:book:0",
+                  },
+                  wordWise: owner,
+                  isCurrent: () => true,
+                  keepLearning: known.has(text)
+                    ? async () => {
+                        const saved = await persistKeepLearning();
+                        if (saved) setKnown(new Set());
+                        return saved;
+                      }
+                    : undefined,
+                  saveLookup,
+                })
+              }
             />
           </ReadingLexicalGestureContext.Provider>
         </ReadingWordWiseContext.Provider>
       );
     }
+    const background = () =>
+      StyleSheet.flatten(screen.getByTestId("token-0-fragile").props.style)
+        .backgroundColor;
     render(<Reader />);
     act(() => owner.reveal("fragile", sentence));
     await act(async () => {
       await jest.advanceTimersByTimeAsync(200);
     });
+    const highlightedBackground = background();
+    expect(highlightedBackground).toBeTruthy();
     expect(owner.getSnapshot(sentence)[0].gloss).toBe("easily broken");
+
     tap("fragile");
     tap("fragile");
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(500);
-    });
+    advance(500);
+    expect(background()).not.toBe(highlightedBackground);
     expect(owner.getSnapshot(sentence)).toEqual([]);
+    expect(saveLookup).not.toHaveBeenCalled();
+
+    tap("fragile");
+    expect(background()).not.toBe(highlightedBackground);
+    expect(owner.getSnapshot(sentence)).toEqual([]);
+    expect(persistKeepLearning).toHaveBeenCalledTimes(1);
+    expect(saveLookup).not.toHaveBeenCalled();
+
+    await act(async () => finishWrite(true));
+    expect(background()).toBe(highlightedBackground);
+    expect(owner.getSnapshot(sentence)[0].gloss).toBe("easily broken");
+    expect(saveLookup).toHaveBeenCalledTimes(1);
     owner.configure({ active: false, autoEnabled: false });
   },
 );

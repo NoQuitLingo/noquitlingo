@@ -11,6 +11,7 @@ import {
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  canonicalizeLexicalText,
   layoutWordWiseHints,
   useReadingWordWiseSentence,
   type ReadingWordWiseHint,
@@ -118,6 +119,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
   sentence,
   sentenceIndex,
   spans,
+  knownWords,
   geometry,
   onGapChange,
   flow,
@@ -126,6 +128,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
   sentence: string;
   sentenceIndex: number;
   spans: readonly NativeSentenceTokenSpan[];
+  knownWords?: ReadonlySet<string>;
   geometry: NativeWordWiseGeometry;
   onGapChange: (gap: number) => void;
   flow?: NativeWordWiseFlow;
@@ -156,8 +159,14 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
     collocationTerms,
   );
   const visibleHints = useMemo(
-    () => hints.filter((hint) => hint.status !== "error"),
-    [hints],
+    () =>
+      hints.filter(
+        (hint) =>
+          hint.status !== "error" &&
+          !knownWords?.has(hint.term) &&
+          !knownWords?.has(canonicalizeLexicalText(hint.term)),
+      ),
+    [hints, knownWords],
   );
   const rows = useMemo(
     () =>

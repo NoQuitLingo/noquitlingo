@@ -13,6 +13,7 @@ import {
   parseReviewChapterLocation,
   canonicalizeLexicalText,
   normalizeContextualLookupSentence,
+  normalizeReadingLookupText,
   resolveReadingReviewTarget,
   type SentenceHelpTarget,
 } from "@lumoralingo/shared";
@@ -133,6 +134,7 @@ import {
   removeSuppressedReadingHighlight,
 } from "../../src/features/reading/readingHighlights";
 import {
+  applyReadingMarkerTap,
   buildMarkerModeLookupInput,
   getNextReadingMarkerTapMode,
   openReadingDictionaryTap,
@@ -914,10 +916,8 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const viewableCollocationFlushTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
-  // Words currently in-flight to an explicit mastery PUT.
-  // Why: avoid a race where a server-side log refresh runs before the mastery
-  // write commits and overwrites the optimistic mastered set with stale data.
-  // Confirmed local writes fence older lookup-log reads, never pending requests.
+  // Confirmed local mastery writes fence older lookup-log reads.
+  // Pending writes keep the current highlight until they settle.
   const locallyMasteredRef = useRef<Set<string>>(new Set());
   const masteryInFlight = useRef<Set<string>>(new Set());
 
@@ -1245,13 +1245,10 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           const mapped =
             confirmedMastered.size === 0
               ? baseMapped
-              : baseMapped.filter((item) => {
-                  const normalized = item.text
-                    .toLowerCase()
-                    .trim()
-                    .replace(/\s+/g, " ");
-                  return !confirmedMastered.has(normalized);
-                });
+              : baseMapped.filter(
+                  (item) =>
+                    !confirmedMastered.has(canonicalizeLexicalText(item.text)),
+                );
           setLookupItems((prev) =>
             append ? mergeLookupItems(prev, mapped) : mapped,
           );
@@ -1360,14 +1357,15 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     ],
   );
 
+  const lookupContentRevision = String(
+    article?.metadata?.artifact_key ??
+      article?.metadata?.document_revision ??
+      "",
+  );
   const explainer = useWordExplainer({
     onLookupLogged: handleLookupLogged,
     logLookups: !isContentReviewMode,
-    contentRevision: String(
-      article?.metadata?.artifact_key ??
-        article?.metadata?.document_revision ??
-        "",
-    ),
+    contentRevision: lookupContentRevision,
   });
   const activityRecentLookups = useMemo(
     () =>
@@ -1489,6 +1487,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       masteredLookupTexts,
     ],
   );
+
+  const knownWordsRef = useRef(effectiveKnownWords);
+  useLayoutEffect(() => {
+    knownWordsRef.current = effectiveKnownWords;
+  }, [effectiveKnownWords]);
 
   const readerChromeState = useMemo(
     () => getMobileReaderChromeState(renderArticle),
@@ -2676,6 +2679,61 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     ],
   );
 
+  const [masteryFailure, setMasteryFailure] = useState<{
+    message: string;
+    retry: () => void;
+  } | null>(null);
+  const masteryOwner = useRef(0);
+  useLayoutEffect(() => {
+    masteryOwner.current += 1;
+    locallyMasteredRef.current.clear();
+    setMasteryFailure(null);
+    return () => {
+      masteryOwner.current += 1;
+    };
+  }, [articleSourceId]);
+  const captureMasteryGuard = useCallback(() => {
+    const runtimeCurrent = authService.captureLocalAdmissionGuard();
+    const owner = masteryOwner.current;
+    return () => runtimeCurrent() && masteryOwner.current === owner;
+  }, []);
+
+  const handleAddToReview = useCallback(
+    async (word: string, source: "lookup" | "marker" = "lookup") => {
+      const lowerWord = normalizeReadingLookupText(word);
+      const term = canonicalizeLexicalText(word);
+      if (!term || masteryInFlight.current.has(term)) return false;
+      const isCurrent = captureMasteryGuard();
+      masteryInFlight.current.add(term);
+      setMasteryFailure(null);
+      try {
+        if (source === "marker") {
+          await lexicalMasteryApi.set({ text: word, mastered: false });
+        } else {
+          await explainer.addToReview(word);
+        }
+        if (!isCurrent()) return false;
+        // Release the route's Mark Known overlays after the durable inverse.
+        locallyMasteredRef.current.delete(term);
+        startTransition(() => {
+          setMasteredLookupTexts((prev) =>
+            removeMasteredReadingText(prev, lowerWord),
+          );
+          setSuppressedLookupTexts((prev) =>
+            removeSuppressedReadingHighlight(prev, lowerWord),
+          );
+        });
+        return true;
+      } catch (error) {
+        if (!isCurrent()) return false;
+        throw error;
+      } finally {
+        masteryInFlight.current.delete(term);
+      }
+    },
+    [captureMasteryGuard, explainer.addToReview],
+  );
+
   const lookupSelectionGeneration = useRef(0);
   const handleWordClick = useCallback(
     async (
@@ -2687,7 +2745,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       activation: "tap" | "long-press" = "tap",
     ) => {
       recordArticleReviewInteraction();
-      const normalizedText = word.toLowerCase().trim();
+      const normalizedText = normalizeReadingLookupText(word);
       const sentenceIndex = isContentReviewMode
         ? typeof rendererSentenceIndex === "number" &&
           Number.isSafeInteger(rendererSentenceIndex) &&
@@ -2790,20 +2848,33 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       trackWordClick();
       lastKnownSentenceIndexRef.current = sentenceIndex;
 
+      if (shouldOpenDictionary) return;
       const optimisticLookupInput = buildMarkerModeLookupInput({
         sourceId: normalizedSourceId,
         sentenceIndex,
         text: normalizedText,
         sentence,
       });
+      if (!optimisticLookupInput) return;
 
-      if (!shouldOpenDictionary) {
-        if (!optimisticLookupInput) {
-          return;
+      const term = canonicalizeLexicalText(optimisticLookupInput.text);
+      if (masteryInFlight.current.has(term)) return;
+      const wasMastered =
+        locallyMasteredRef.current.has(term) ||
+        knownWordsRef.current.has(term) ||
+        knownWordsRef.current.has(optimisticLookupInput.text);
+      const isCurrent = captureMasteryGuard();
+      const saveLookup = () => {
+        if (wasMastered) {
+          // Keep the restored highlight when the native sentence is recycled.
+          startTransition(() => {
+            setRenderLookupItems((prev) =>
+              upsertLookupItem(prev, optimisticLookupInput),
+            );
+          });
         }
-
-        wordWise.reveal(optimisticLookupInput.text, sentence);
         scheduleDeferredMarkerWork(() => {
+          if (!isCurrent() || locallyMasteredRef.current.has(term)) return;
           setLookupItems((prev) =>
             upsertLookupItem(prev, optimisticLookupInput),
           );
@@ -2811,11 +2882,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
 
           void vocabularyApi
             .logLookup({
-              content_revision: String(
-                article?.metadata?.artifact_key ??
-                  article?.metadata?.document_revision ??
-                  "",
-              ),
+              content_revision: lookupContentRevision,
               word: optimisticLookupInput.text,
               context_sentence: sentence,
               source_type: article?.source_type || "epub",
@@ -2829,9 +2896,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
                 response && "id" in response && typeof response.id === "number"
                   ? response.id
                   : null;
-              if (lookupId === null) {
-                return;
-              }
+              if (lookupId === null || !isCurrent()) return;
               setLookupItems((prev) =>
                 attachLookupId(prev, optimisticLookupInput.key, lookupId),
               );
@@ -2851,7 +2916,32 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             );
           }
         });
-        return;
+      };
+      try {
+        await applyReadingMarkerTap({
+          lookup: optimisticLookupInput,
+          wordWise,
+          keepLearning: wasMastered
+            ? () => handleAddToReview(word, "marker")
+            : undefined,
+          isCurrent,
+          saveLookup,
+        });
+      } catch (error) {
+        if (!isCurrent()) return;
+        const feedback = getMobileActionFailureFeedback(
+          error,
+          {
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.wordNotAddedMessage",
+            ),
+          },
+          { operation: "reading.lexical_mastery.keep_learning" },
+        );
+        showNativeNotice({
+          message: feedback.messageDescriptor,
+          tone: "warning",
+        });
       }
     },
     [
@@ -2860,8 +2950,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       article?.source_type,
       article?.title,
       accessToken,
+      captureMasteryGuard,
       explainWordClick,
+      handleAddToReview,
       id,
+      lookupContentRevision,
       markerModePrefetchExplanation,
       wordWise,
       lookupSourceTitle,
@@ -2980,28 +3073,13 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     [],
   );
 
-  const [masteryFailure, setMasteryFailure] = useState<{
-    message: string;
-    retry: () => void;
-  } | null>(null);
-  const masteryOwner = useRef(0);
-  useLayoutEffect(() => {
-    masteryOwner.current += 1;
-    locallyMasteredRef.current.clear();
-    setMasteryFailure(null);
-    return () => {
-      masteryOwner.current += 1;
-    };
-  }, [articleSourceId]);
   const handleMarkAsKnown = useCallback(
     async (word: string, source: "lookup" | "gesture" = "lookup") => {
-      const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
-      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return false;
-      const runtimeCurrent = authService.captureLocalAdmissionGuard();
-      const owner = masteryOwner.current;
-      const isCurrent = () =>
-        runtimeCurrent() && masteryOwner.current === owner;
-      masteryInFlight.current.add(lowerWord);
+      const lowerWord = normalizeReadingLookupText(word);
+      const term = canonicalizeLexicalText(word);
+      if (!term || masteryInFlight.current.has(term)) return false;
+      const isCurrent = captureMasteryGuard();
+      masteryInFlight.current.add(term);
       setMasteryFailure(null);
 
       if (source === "gesture") {
@@ -3016,7 +3094,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           source === "gesture" ? "double-confirm" : "confirm",
           isCurrent,
         );
-        locallyMasteredRef.current.add(lowerWord);
+        locallyMasteredRef.current.add(term);
         startTransition(() => {
           setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
           setRenderLookupItems((prev) =>
@@ -3062,11 +3140,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         });
         return false;
       } finally {
-        masteryInFlight.current.delete(lowerWord);
+        masteryInFlight.current.delete(term);
       }
     },
     [
-      articleSourceId,
+      captureMasteryGuard,
       closeWordInspector,
       explainer.recordLookupInteraction,
       formatMessage,
@@ -3095,41 +3173,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         ),
     }),
     [handleMarkAsKnown, handleWordClick],
-  );
-
-  const handleAddToReview = useCallback(
-    async (word: string) => {
-      const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
-      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return false;
-      const runtimeCurrent = authService.captureLocalAdmissionGuard();
-      const owner = masteryOwner.current;
-      const isCurrent = () =>
-        runtimeCurrent() && masteryOwner.current === owner;
-      masteryInFlight.current.add(lowerWord);
-      setMasteryFailure(null);
-      try {
-        await explainer.addToReview(word);
-        if (!isCurrent()) return false;
-        // The durable false override cannot beat these earlier screen-local
-        // Mark Known overrides until they are released as well.
-        locallyMasteredRef.current.delete(lowerWord);
-        startTransition(() => {
-          setMasteredLookupTexts((prev) =>
-            removeMasteredReadingText(prev, lowerWord),
-          );
-          setSuppressedLookupTexts((prev) =>
-            removeSuppressedReadingHighlight(prev, lowerWord),
-          );
-        });
-        return true;
-      } catch (error) {
-        if (!isCurrent()) return false;
-        throw error;
-      } finally {
-        masteryInFlight.current.delete(lowerWord);
-      }
-    },
-    [explainer.addToReview],
   );
 
   const handleCloseModal = () => {

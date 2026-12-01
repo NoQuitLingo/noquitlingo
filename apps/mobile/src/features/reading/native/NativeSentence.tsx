@@ -1788,6 +1788,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     sentence: text,
     sentenceIndex,
     spans,
+    knownWords,
     geometry: wordWiseGeometry,
     onGapChange: setWordWiseGap,
   };

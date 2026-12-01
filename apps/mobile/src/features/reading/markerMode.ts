@@ -1,5 +1,8 @@
 import type { UpsertLookupInput } from "./lookupItems";
-import type { OpenLookupInput } from "@lumoralingo/shared";
+import type {
+  OpenLookupInput,
+  ReadingWordWiseController,
+} from "@lumoralingo/shared";
 
 export type ReadingMarkerTapMode = {
   markerModeEnabled: boolean;
@@ -70,6 +73,25 @@ export const buildMarkerModeLookupInput = ({
     sentenceIndex: safeSentenceIndex,
     sourceId: normalizedSourceId,
   };
+};
+
+export const applyReadingMarkerTap = async ({
+  lookup,
+  wordWise,
+  keepLearning,
+  isCurrent,
+  saveLookup,
+}: {
+  lookup: UpsertLookupInput;
+  wordWise: Pick<ReadingWordWiseController, "reveal">;
+  keepLearning?: () => Promise<boolean>;
+  isCurrent: () => boolean;
+  saveLookup: () => void;
+}) => {
+  if (keepLearning && !(await keepLearning())) return;
+  if (!isCurrent()) return;
+  saveLookup();
+  wordWise.reveal(lookup.text, lookup.sentence);
 };
 
 export const openReadingDictionaryTap = ({

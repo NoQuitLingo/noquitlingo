@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  applyReadingMarkerTap,
   buildMarkerModeLookupInput,
   getNextReadingMarkerTapMode,
   openReadingDictionaryTap,
@@ -104,6 +105,34 @@ describe("buildMarkerModeLookupInput", () => {
         sentence: "Clarity matters.",
       }),
     ).toBeNull();
+  });
+});
+
+describe("applyReadingMarkerTap", () => {
+  it("discards a restored mark when its chapter changes during the save", async () => {
+    const reveal = vi.fn();
+    const saveLookup = vi.fn();
+    let current = true;
+
+    await applyReadingMarkerTap({
+      lookup: {
+        key: "lookup",
+        text: "clarity",
+        sentence: "Clarity matters.",
+        sentenceIndex: 0,
+        sourceId: "epub:book:1",
+      },
+      wordWise: { reveal },
+      keepLearning: async () => {
+        current = false;
+        return true;
+      },
+      isCurrent: () => current,
+      saveLookup,
+    });
+
+    expect(saveLookup).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
   });
 });
 

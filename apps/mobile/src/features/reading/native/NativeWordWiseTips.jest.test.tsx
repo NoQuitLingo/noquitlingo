@@ -367,6 +367,15 @@ it("auto-loads highlighted collocations, excludes mastered terms and hides annot
     screen.getByRole("button", { name: "takes off: easily broken" }).props
       .accessibilityState.expanded,
   ).toBe(false);
+
+  act(() => controller.reveal("box", sentence));
+  await settle();
+  expect(controller.getSnapshot(sentence)).toContainEqual(
+    expect.objectContaining({ term: "box", status: "ready" }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "box: easily broken" }),
+  ).toBeNull();
   act(() => controller.configure({ autoEnabled: false, active: false }));
 });
 

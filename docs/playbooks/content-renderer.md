@@ -183,8 +183,9 @@ page/image readers.
 
 ### Product Behavior
 
-- A marker tap keeps the existing highlight/save action and reveals a hint
-  without opening lookup. A normal click still opens lookup.
+- A marker tap saves a highlight and reveals a hint without opening lookup.
+  On Mobile, quick-marking a mastered target commits Keep Learning before
+  restoring its highlight and hint. A normal click opens lookup.
 - Web/Desktop Ctrl/Command-click quick-marks while Marker Mode is off. Two short
   Ctrl/Command key taps toggle automatic hints; ignore editing, dialogs,
   held/repeated keys, unrelated shortcuts, pointer gestures, and window blur.
