@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api.routers.content_interfaces import reading
 from app.api.routers.learning import sentence_study
 from app.api.routers.voice_interfaces import realtime_caption
 from app.config import Settings, settings
@@ -29,6 +30,7 @@ from app.realtime_asr_config import RealtimeAsrConfig
 from app.services.content.podcast import alignment_service, qwen_flash_clip
 from app.services.core.auth import verify_token
 from app.services.core.llm import llm_service
+from app.services.learning.reading_wordwise_service import ReadingWordWiseService
 from app.services.usage.chat import GuardedChatClient
 from app.services.voice.realtime_caption.models import CaptionProviderTerminal
 from app.services.voice.realtime_caption.module import RealtimeCaptionModule
@@ -246,12 +248,7 @@ async def test_phrase_stays_enabled_after_model_change_until_turned_off(
     fallback.assert_not_awaited()
 
 
-async def test_extension_can_request_explanations_only_with_ai_consent(
-    db_only_client, monkeypatch, providers
-):
-    client = db_only_client
-    primary, _, _ = providers
-    web_headers = await account(client)
+async def extension_account(client, monkeypatch, web_headers):
     client_id = "explanation-extension"
     redirect_uri = f"https://{'a' * 32}.chromiumapp.org/oauth/callback"
     monkeypatch.setattr(settings, "AUTH_EXTENSION_CLIENTS", {client_id: [redirect_uri]})
@@ -291,7 +288,16 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
         },
     )
     assert tokens.status_code == 200
-    extension_headers = {"Authorization": f"Bearer {tokens.json()['access_token']}"}
+    return {"Authorization": f"Bearer {tokens.json()['access_token']}"}
+
+
+async def test_extension_can_request_explanations_only_with_ai_consent(
+    db_only_client, monkeypatch, providers
+):
+    client = db_only_client
+    primary, _, _ = providers
+    web_headers = await account(client)
+    extension_headers = await extension_account(client, monkeypatch, web_headers)
     phrase_choice = (await snapshot(client, extension_headers))["phrase"]
     assert not phrase_choice["enabled"]
     assert (
@@ -357,6 +363,74 @@ async def test_extension_can_request_explanations_only_with_ai_consent(
             assert "No surrounding document context was supplied" in prompt
     assert (await change(client, web_headers, "phrase", False)).status_code == 200
     assert not (await snapshot(client, extension_headers))["phrase"]["enabled"]
+
+
+async def test_extension_wordwise_checks_phrase_permission_before_provider_send(
+    db_only_client, monkeypatch, providers
+):
+    client = db_only_client
+    primary, fallback, _ = providers
+    web_headers = await account(client)
+    extension_headers = await extension_account(client, monkeypatch, web_headers)
+    path = "/api/reading/wordwise/extension"
+    item = {"id": "one", "term": "fragile", "context": "This box is not fragile."}
+    payload = {"items": [item]}
+    service = ReadingWordWiseService()
+    monkeypatch.setattr(reading, "reading_wordwise_service", service)
+
+    assert (await client.post(path, json=payload)).status_code == 401
+    denied = await client.post(path, json=payload, headers=extension_headers)
+    assert denied.status_code == 403 and denied.json()["error"] == "ai.consent.required"
+    primary.assert_not_awaited()
+
+    version = (await snapshot(client, web_headers))["phrase"]["disclosure_version"]
+    assert (
+        await change(client, web_headers, "phrase", True, version)
+    ).status_code == 200
+    assert (
+        await client.post(
+            "/api/reading/wordwise", json=payload, headers=extension_headers
+        )
+    ).status_code == 403
+    assert (
+        await client.post(
+            path,
+            json={"items": [{**item, "lookupKind": "word"}]},
+            headers=extension_headers,
+        )
+    ).status_code == 422
+    primary.assert_not_awaited()
+    primary.side_effect = None
+    primary.return_value = NS(
+        choices=[
+            NS(message=NS(content='{"glosses":[{"id":"one","gloss":"easily broken"}]}'))
+        ]
+    )
+    allowed = await client.post(path, json=payload, headers=extension_headers)
+    assert allowed.status_code == 200
+    assert allowed.json() == {
+        "items": [{"id": "one", "status": "ready", "gloss": "easily broken"}]
+    }
+    primary.assert_awaited_once()
+    assert json.loads(primary.await_args.kwargs["messages"][-1]["content"]) == payload
+
+    generate = service.generate
+
+    async def withdraw_before_provider_send(user_id, items):
+        assert (await change(client, web_headers, "phrase", False)).status_code == 200
+        return await generate(user_id, items)
+
+    monkeypatch.setattr(service, "generate", withdraw_before_provider_send)
+    missed = {"items": [{**item, "context": "The fragile display broke."}]}
+    withdrawn = await client.post(path, json=missed, headers=extension_headers)
+    assert withdrawn.status_code == 403
+    assert withdrawn.json()["error"] == "ai.consent.required"
+    # Withdrawal also prevents returning a previously generated hint.
+    assert (
+        await client.post(path, json=payload, headers=extension_headers)
+    ).status_code == 403
+    primary.assert_awaited_once()
+    fallback.assert_not_awaited()
 
 
 async def test_sentence_help_and_collocations_reuse_cache_without_permission(
