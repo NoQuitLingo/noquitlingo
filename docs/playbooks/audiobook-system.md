@@ -740,7 +740,10 @@ Chapter lists offer individual chapter downloads, cancellation, and retries.
 there is no **Download book** action in the Mobile Chapters sheet.
 Now Playing exposes **Enter intensive listening** for the current available chapter.
 Missing/preparing/failed transcripts use Intensive's existing generation/status/retry
-surface; entry never generates automatically. It pauses/checkpoints the normal owner,
+surface; entry never generates automatically. An admitted retained RSS chapter can
+play in Intensive without transcript segments or a live media grant. The file hash
+identifies its audio session; a live transcript can supply text only when its source
+revision matches the retained chapter. It pauses/checkpoints the normal owner,
 then replaces Now Playing with Intensive so Back cannot revisit the retired normal
 owner's empty screen. It discards a late handoff after account, chapter or route retirement. Ordinary
 Library entry still starts normal listening; no deep link or prior Intensive

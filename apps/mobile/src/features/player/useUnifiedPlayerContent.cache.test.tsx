@@ -27,6 +27,9 @@ const mocks = vi.hoisted(() => ({
   statusRequest: vi.fn(),
   playback: vi.fn(),
   audiobookPlayback: vi.fn(),
+  rssBook: vi.fn(),
+  rssTrackPlayback: vi.fn(),
+  audiobookDownloads: vi.fn(),
   transcribe: vi.fn(),
   choices: vi.fn(),
   selectTranscript: vi.fn(),
@@ -43,6 +46,8 @@ vi.mock("@lumoralingo/api", async (original) => ({
   audiobookApi: {
     ...(await original<typeof import("@lumoralingo/api")>()).audiobookApi,
     getMediaAccess: mocks.audiobookPlayback,
+    getBookDetails: mocks.rssBook,
+    getTrackMediaAccess: mocks.rssTrackPlayback,
     transcribe: mocks.transcribe,
     listTranscriptChoices: mocks.choices,
     selectTranscript: mocks.selectTranscript,
@@ -51,6 +56,10 @@ vi.mock("@lumoralingo/api", async (original) => ({
     ...(await original<typeof import("@lumoralingo/api")>()).podcastApi,
     getEpisode: mocks.playback,
   },
+}));
+vi.mock("../../services/AudiobookDownloadService", () => ({
+  audiobookDownloadService: { list: mocks.audiobookDownloads },
+  subscribeMobileAudiobookDownloads: () => () => {},
 }));
 vi.mock("../../services/AudiobookProgressService", () => ({
   audiobookProgressService: { load: async () => null },
@@ -108,12 +117,12 @@ async function flush() {
     for (let i = 0; i < 12; i++) await vi.advanceTimersByTimeAsync(1);
   });
 }
-async function mount(track?: number) {
+async function mount(track?: number, contentId = "7") {
   renderer = renderHook(
     ({ track }: { track?: number }) => {
       model = useUnifiedPlayerContent({
         sourceType,
-        contentId: "7",
+        contentId,
         subtitleOffsetSeconds: 0.5,
         podcastScopeKey: downloadScope,
         audiobookTrackIndex: track,
@@ -239,6 +248,7 @@ beforeEach(async () => {
     expires_in: 43_200,
   });
   mocks.downloads = {};
+  mocks.audiobookDownloads.mockResolvedValue([]);
   sourceType = "podcast";
   downloadScope = "download-a";
   client = new QueryClient({
@@ -427,6 +437,73 @@ describe("mobile player durable content and live playback", () => {
     expect(mocks.audiobookPlayback).toHaveBeenCalledTimes(2);
     expect(model.playbackSessionKey).not.toBe(audioSession);
   });
+
+  it.each(["missing", "unavailable", "different revision"])(
+    "plays the exact retained RSS chapter when the remote transcript is %s",
+    async (status) => {
+      sourceType = "audiobook";
+      const bookId = "rss-fixture";
+      const trackId = "retained-track";
+      const storageRef = "file:///retained-chapter.mp3";
+      const sourceRevision = "a".repeat(64);
+      const mediaRevision = "b".repeat(64);
+      mocks.audiobookDownloads.mockResolvedValue([
+        {
+          parentId: bookId,
+          resourceId: trackId,
+          chapterIndex: 2,
+          parentTitle: "Retained book",
+          title: "Saved chapter",
+          storageRef,
+          durationSeconds: 163,
+          sourceRevision,
+          mediaRevision,
+        },
+      ]);
+      if (status === "unavailable") {
+        mocks.rssBook.mockRejectedValue(new Error("No connection"));
+        mocks.request.mockRejectedValue(new Error("No connection"));
+      } else {
+        mocks.rssBook.mockResolvedValue({
+          id: bookId,
+          chapters: [
+            { track_index: 2, track_id: trackId, availability: "available" },
+          ],
+        });
+        mocks.request.mockResolvedValue(
+          Response.json(
+            status === "missing"
+              ? { track_id: trackId, status: "missing", segments: [] }
+              : {
+                  track_id: trackId,
+                  status: "ready",
+                  source_revision: "c".repeat(64),
+                  transcript_revision: "d".repeat(64),
+                  segments: [
+                    {
+                      start_time: 1,
+                      end_time: 2,
+                      text: "Different recording.",
+                    },
+                  ],
+                },
+          ),
+        );
+      }
+      await mount(2, bookId);
+      expect(model).toMatchObject({
+        title: "Saved chapter",
+        audiobookTrackId: trackId,
+        audiobookMediaRevision: mediaRevision,
+        transcriptionStatus: "missing",
+        playbackUrl: storageRef,
+        segments: [],
+        loading: false,
+        error: null,
+      });
+      expect(mocks.rssTrackPlayback).not.toHaveBeenCalled();
+    },
+  );
 
   it("uses the selected nonzero chapter for core, live transcription, playback and ASR", async () => {
     setupAudiobook();
