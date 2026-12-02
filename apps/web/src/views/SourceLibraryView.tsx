@@ -9,6 +9,7 @@ import { useAnalyticsStoppingPoint } from "../telemetry/useActiveLearning";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -843,6 +844,11 @@ export default function SourceLibraryView() {
     string | null
   >(() => getSearchParamValue(searchParams, "collection"));
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const openIntent = useRef<object | null>(null);
+  const selectShelfItem = useCallback((itemId: number | null) => {
+    openIntent.current = null;
+    setSelectedItemId(itemId);
+  }, []);
   const removalDetailRef = useRef<{ itemId: string; itemDbId: number } | null>(
     null,
   );
@@ -1057,6 +1063,12 @@ export default function SourceLibraryView() {
           null),
     [filteredItems, selectedItemId],
   );
+  useLayoutEffect(
+    () => () => {
+      openIntent.current = null;
+    },
+    [selectedItem?.item_id],
+  );
   const removal = useLibraryEntryRemoval({
     cache: getWebClientCache(),
     onRemoved: (target) => {
@@ -1067,7 +1079,7 @@ export default function SourceLibraryView() {
       if (detail?.itemId === target.itemId) {
         removalDetailRef.current = null;
         if (selectedItemId === detail.itemDbId) {
-          setSelectedItemId(null);
+          selectShelfItem(null);
           updateLibrarySearchParams(activeLibraryCollectionKey);
         }
       }
@@ -1148,17 +1160,17 @@ export default function SourceLibraryView() {
 
   useEffect(() => {
     if (selectedItemId != null && !selectedItem) {
-      setSelectedItemId(null);
+      selectShelfItem(null);
     }
-  }, [selectedItem, selectedItemId]);
+  }, [selectedItem, selectedItemId, selectShelfItem]);
 
   const handleSelectLibraryCollection = useCallback(
     (collectionKey: string | null) => {
       setActiveLibraryCollectionKey(collectionKey);
-      setSelectedItemId(null);
+      selectShelfItem(null);
       updateLibrarySearchParams(collectionKey);
     },
-    [updateLibrarySearchParams],
+    [selectShelfItem, updateLibrarySearchParams],
   );
 
   const { loadMore: loadMoreShelf } = shelf.actions;
@@ -1359,14 +1371,14 @@ export default function SourceLibraryView() {
   const handleLibraryCollectionsApplied = useCallback(
     async (successMessage: string) => {
       setActiveLibraryCollectionKey(null);
-      setSelectedItemId(null);
+      selectShelfItem(null);
       setShelfSearchQuery("");
       setMessage(null);
       updateLibrarySearchParams(null);
       await loadData({ showLoading: false });
       setCollectionConfirmation(successMessage);
     },
-    [loadData, updateLibrarySearchParams],
+    [loadData, selectShelfItem, updateLibrarySearchParams],
   );
 
   const handleSelectItem = useCallback(
@@ -1389,9 +1401,9 @@ export default function SourceLibraryView() {
         navigate(`/comic/${encodeURIComponent(item.item_id)}`);
         return;
       }
-      setSelectedItemId(item.item_db_id);
+      selectShelfItem(item.item_db_id);
     },
-    [activeSource, navigate],
+    [activeSource, navigate, selectShelfItem],
   );
 
   const handleOpen = useCallback(
@@ -1410,8 +1422,17 @@ export default function SourceLibraryView() {
         navigate(`/pdf/${encodeURIComponent(item.item_id)}`);
         return;
       }
+      const intent = {};
+      openIntent.current = intent;
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const admission = cache.getAdmission();
+      const isCurrent = () =>
+        openIntent.current === intent &&
+        runtimeCurrent() &&
+        cache.getAdmission() === admission;
       try {
         const data = await sourceLibraryAdapter.openItem(item.item_db_id, mode);
+        if (!isCurrent()) return;
         const query = new URLSearchParams(data.query ?? {}).toString();
         libraryActivity.itemOpened({
           sourceId: "web:source-library",
@@ -1429,6 +1450,7 @@ export default function SourceLibraryView() {
         });
         navigate(query ? `${data.path}?${query}` : data.path);
       } catch (error) {
+        if (!isCurrent()) return;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -1441,10 +1463,12 @@ export default function SourceLibraryView() {
           },
           { operation: "source_library.item.open" },
         );
-        setMessage(formatMessage(feedback.messageDescriptor));
+        addToast(formatMessage(feedback.messageDescriptor), "error");
+      } finally {
+        if (openIntent.current === intent) openIntent.current = null;
       }
     },
-    [activeSource, formatMessage, navigate],
+    [activeSource, addToast, cache, formatMessage, navigate],
   );
 
   const shelfIndexingActionLabel = shelfIndexingActive
@@ -1486,7 +1510,7 @@ export default function SourceLibraryView() {
             activeSourceType={activeSource.source_type}
             item={selectedItem}
             onCoverRevisionChanged={shelf.actions.recoverCover}
-            onBack={() => setSelectedItemId(null)}
+            onBack={() => selectShelfItem(null)}
             onOpen={handleOpen}
             onRemove={() => {
               if (removal.data.isRemoving) return;

@@ -923,6 +923,48 @@ describe("SourceLibraryView", () => {
     },
   );
 
+  it.each(["success", "failure"])(
+    "ignores a retired book open (%s) after Back and reopening the same detail",
+    async (outcome) => {
+      const pending = Promise.withResolvers<{
+        path: string;
+        query: Record<string, string>;
+      }>();
+      sourcesApiMocks.openItem.mockReturnValueOnce(pending.promise);
+      render(
+        <MemoryRouter initialEntries={["/library"]}>
+          <SourceLibraryView />
+        </MemoryRouter>,
+      );
+      const openDetails = () =>
+        screen.findByRole("button", { name: "Open Local Book details" });
+      fireEvent.click(await openDetails());
+      fireEvent.click(screen.getByRole("button", { name: /Sentence Study/i }));
+      await waitFor(() =>
+        expect(sourcesApiMocks.openItem).toHaveBeenCalledOnce(),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /back to library/i }));
+      expect(screen.getByRole("heading", { name: "Books" })).toBeVisible();
+      fireEvent.click(await openDetails());
+      await act(async () => {
+        if (outcome === "success")
+          pending.resolve({
+            path: "/sentence-study",
+            query: { book_id: "local-book" },
+          });
+        else pending.reject(new Error("Retired request"));
+        await pending.promise.catch(() => undefined);
+      });
+
+      expect(screen.getByRole("heading", { name: "Local Book" })).toBeVisible();
+      expect(routerMocks.navigate).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText(/couldn't open this learning mode/i),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("reopens committed Books and trusted open targets with a new empty cache during an outage", async () => {
     const user = userEvent.setup();
     const view = render(
