@@ -12,7 +12,7 @@ import {
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
 } from "@lumoralingo/api";
-import { useRetryCountdown } from "@lumoralingo/shared";
+import { signupInviteErrorKey, useRetryCountdown } from "@lumoralingo/shared";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -48,6 +48,7 @@ import {
 } from "./loginAccountPersistence";
 import { useAuth } from "../../context/AuthContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 import { SignupLegalNotice } from "./SignupLegalNotice";
@@ -94,7 +95,13 @@ const fields = [
     autoComplete: "new-password",
   },
 ] as const;
-type FieldName = (typeof fields)[number]["name"];
+const invitationField = {
+  name: "invitationCode",
+  labelKey: "auth:register.invitationLabel",
+  type: "password",
+  autoComplete: "off",
+} as const;
+type FieldName = (typeof fields)[number]["name"] | typeof invitationField.name;
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -124,6 +131,7 @@ export default function RegisterPage() {
     password: "",
     confirmPassword: "",
     username: "",
+    invitationCode: "",
   });
   const [fieldError, setFieldError] = useState<{
     field: FieldName;
@@ -142,6 +150,12 @@ export default function RegisterPage() {
     status: RegistrationStatus;
   } | null>(null);
   const settings = availability?.origin === origin ? availability.status : null;
+  const inviteSignup =
+    isDesktopRuntime() &&
+    !continuation &&
+    settings?.invite_signup_available === true;
+  const registrationOpen =
+    settings?.registration_allowed === true || inviteSignup;
   const retry = useRetryCountdown(
     origin ?? "",
     settings?.retry_after_seconds ?? 0,
@@ -151,13 +165,19 @@ export default function RegisterPage() {
   const statusIsCurrent = useRef<() => boolean>(() => false);
   const submission = useRef<SignupSubmission | null>(null);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // The invitation is a bearer secret tied to this signup route and server.
+    setFormData((draft) =>
+      draft.invitationCode ? { ...draft, invitationCode: "" } : draft,
+    );
+    setFieldError((error) =>
+      error?.field === "invitationCode" ? null : error,
+    );
+    return () => {
       submission.current?.controller.abort();
       submission.current = null;
-    },
-    [location.key, origin],
-  );
+    };
+  }, [location.key, origin]);
 
   useEffect(() => {
     // The submit's own account binding must not reload the outgoing form.
@@ -237,17 +257,26 @@ export default function RegisterPage() {
       setStatusReloadVersion((value) => value + 1);
       return;
     }
-    if (!settings.registration_allowed) return;
+    if (!registrationOpen) return;
     if (settings.turnstile_required && !turnstileToken) {
       addToast(t("auth:register.botCheck.required"), "warning");
       return;
     }
 
+    const form = e.currentTarget;
     const invalidateField = (field: FieldName, messageKey: MessageKey) => {
       setFieldError({ field, messageKey });
-      const control = e.currentTarget.elements.namedItem(field);
+      const control = form.elements.namedItem(field);
       if (control instanceof HTMLInputElement) control.focus();
     };
+    const invitationCode = formData.invitationCode.trim();
+    if (inviteSignup && !invitationCode) {
+      invalidateField(
+        "invitationCode",
+        "auth:register.errors.invitationRequired",
+      );
+      return;
+    }
     if (formData.username && !/^[A-Za-z0-9_-]{3,50}$/.test(formData.username)) {
       invalidateField("username", "auth:register.errors.invalidUsername");
       return;
@@ -293,10 +322,13 @@ export default function RegisterPage() {
           username: formData.username || null,
           turnstile_token: turnstileToken,
           terms_version: SIGNUP_TERMS_VERSION,
+          ...(inviteSignup ? { invitation_code: invitationCode } : {}),
         },
         origin,
       );
       if (signal.aborted || !isStatusCurrent()) return;
+      if (inviteSignup)
+        setFormData((draft) => ({ ...draft, invitationCode: "" }));
       attempt.handoffOrigin = origin;
       loginAttempt = beginLoginAccountAttempt({
         email,
@@ -318,6 +350,13 @@ export default function RegisterPage() {
         (!loginAttempt && !isStatusCurrent())
       )
         return;
+      const inviteError =
+        inviteSignup && !loginAttempt ? signupInviteErrorKey(err) : undefined;
+      if (inviteError) {
+        setFormData((draft) => ({ ...draft, invitationCode: "" }));
+        invalidateField("invitationCode", inviteError);
+        return;
+      }
       if (!loginAttempt) retry.fail(err);
       const feedback = resolveWebActionFailure(
         err,
@@ -342,7 +381,7 @@ export default function RegisterPage() {
     }
   };
 
-  if (localOnly || (settings && !settings.registration_allowed)) {
+  if (localOnly || (settings && !registrationOpen)) {
     return (
       <AuthPageFrame>
         <RegistrationClosedPanel
@@ -407,6 +446,7 @@ export default function RegisterPage() {
   }
 
   const placeholders: Record<FieldName, string> = {
+    invitationCode: "",
     email: t("auth:login.email.placeholder"),
     username: "reader_123",
     password: t("auth:register.passwordPlaceholder"),
@@ -424,57 +464,63 @@ export default function RegisterPage() {
         </h1>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {fields.map(({ name, labelKey, type, autoComplete }) => {
-            const invalid = fieldError?.field === name;
-            const isPassword = name === "password";
-            const hintId = `${name}-hint`;
-            const errorId = `${name}-error`;
-            const descriptionIds = [
-              invalid ? errorId : "",
-              isPassword ? hintId : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
-            return (
-              <div key={name} className="space-y-1.5">
-                <label htmlFor={name} className="block text-base font-semibold">
-                  {t(labelKey)}
-                </label>
-                <input
-                  id={name}
-                  name={name}
-                  type={type}
-                  autoComplete={autoComplete}
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  value={formData[name]}
-                  onChange={(event) => handleChange(name, event.target.value)}
-                  required={name !== "username"}
-                  aria-invalid={invalid || undefined}
-                  aria-describedby={descriptionIds || undefined}
-                  className={authInputClass}
-                  placeholder={placeholders[name]}
-                />
-                {isPassword ? (
-                  <p
-                    id={hintId}
-                    className="text-sm leading-6 text-text-secondary"
+          {(inviteSignup ? [invitationField, ...fields] : fields).map(
+            ({ name, labelKey, type, autoComplete }) => {
+              const invalid = fieldError?.field === name;
+              const isPassword = name === "password";
+              const hintId = `${name}-hint`;
+              const errorId = `${name}-error`;
+              const descriptionIds = [
+                invalid ? errorId : "",
+                isPassword ? hintId : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              return (
+                <div key={name} className="space-y-1.5">
+                  <label
+                    htmlFor={name}
+                    className="block text-base font-semibold"
                   >
-                    {t("auth:register.passwordHint")}
-                  </p>
-                ) : null}
-                {invalid ? (
-                  <p
-                    id={errorId}
-                    role="alert"
-                    className="text-sm leading-6 text-status-error-fg"
-                  >
-                    {t(fieldError.messageKey)}
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
+                    {t(labelKey)}
+                  </label>
+                  <input
+                    id={name}
+                    name={name}
+                    type={type}
+                    autoComplete={autoComplete}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={formData[name]}
+                    onChange={(event) => handleChange(name, event.target.value)}
+                    required={name !== "username"}
+                    maxLength={name === "invitationCode" ? 64 : undefined}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={descriptionIds || undefined}
+                    className={authInputClass}
+                    placeholder={placeholders[name]}
+                  />
+                  {isPassword ? (
+                    <p
+                      id={hintId}
+                      className="text-sm leading-6 text-text-secondary"
+                    >
+                      {t("auth:register.passwordHint")}
+                    </p>
+                  ) : null}
+                  {invalid ? (
+                    <p
+                      id={errorId}
+                      role="alert"
+                      className="text-sm leading-6 text-status-error-fg"
+                    >
+                      {t(fieldError.messageKey)}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            },
+          )}
 
           {origin && settings?.turnstile_required ? (
             <RegistrationChallenge
@@ -499,8 +545,9 @@ export default function RegisterPage() {
             disabled={
               loading ||
               retry.retrySeconds > 0 ||
-              !settings ||
-              (settings.turnstile_required && !turnstileToken)
+              !registrationOpen ||
+              (inviteSignup && !formData.invitationCode.trim()) ||
+              (settings?.turnstile_required && !turnstileToken)
             }
             className={authSubmitClass}
           >

@@ -167,6 +167,7 @@ export default function LoginPage({
   const registrationAllowed =
     registrationAvailability?.key === registrationKey &&
     registrationAvailability.allowed;
+  const allowInviteSignup = isDesktopRuntime() && !isExtensionLogin;
 
   useEffect(() => {
     if (!registrationOrigin || !registrationKey) return;
@@ -181,7 +182,9 @@ export default function LoginPage({
         if (!signal.aborted) {
           setRegistrationAvailability({
             key: registrationKey,
-            allowed: status.registration_allowed,
+            allowed:
+              status.registration_allowed ||
+              (allowInviteSignup && status.invite_signup_available === true),
           });
         }
       },
@@ -190,7 +193,7 @@ export default function LoginPage({
       },
     );
     return () => controller.abort();
-  }, [extensionHandle, registrationKey, registrationOrigin]);
+  }, [allowInviteSignup, extensionHandle, registrationKey, registrationOrigin]);
 
   const providerEnabled = Boolean(
     loginWithProvider &&

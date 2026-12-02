@@ -1,6 +1,10 @@
 // @vitest-environment-options {"url":"https://website.example/"}
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { authService, REGISTRATION_CHALLENGE_MESSAGE } from "@lumoralingo/api";
+import {
+  ApiError,
+  authService,
+  REGISTRATION_CHALLENGE_MESSAGE,
+} from "@lumoralingo/api";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "../../components/ui/Toast";
 import { MemoryRouter } from "react-router-dom";
@@ -39,6 +43,7 @@ const authMocks = vi.hoisted(() => ({
   setUser: vi.fn(),
   readAccountRegistry: vi.fn(),
   scopeListeners: new Set<() => void>(),
+  localOnly: false,
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -56,6 +61,14 @@ vi.mock("../../context/AuthContext", () => ({
     restoreRetainedLocalAccess: authMocks.restoreRetainedLocalAccess,
     setUser: authMocks.setUser,
   }),
+}));
+
+vi.mock("../../context/DesktopRuntimeContext", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../context/DesktopRuntimeContext")
+  >()),
+  useOptionalDesktopRuntime: () =>
+    authMocks.localOnly ? { desktopRuntimeMode: "local-only" } : null,
 }));
 
 vi.mock("../../context/GlobalContext", () => ({
@@ -110,6 +123,24 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function sendSignupProof(frame: HTMLIFrameElement, token: string) {
+  const url = new URL(frame.src);
+  act(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: url.origin,
+        source: frame.contentWindow,
+        data: {
+          type: REGISTRATION_CHALLENGE_MESSAGE,
+          requestId: new URLSearchParams(url.hash.slice(1)).get("request_id"),
+          status: "token",
+          token,
+        },
+      }),
+    ),
+  );
+}
+
 async function createExtensionRequest() {
   const callback = `https://${"a".repeat(32)}.chromiumapp.org/oauth/callback`;
   const state = "s".repeat(32);
@@ -137,6 +168,7 @@ describe("LoginPage behavior", () => {
     localStorage.clear();
     sessionStorage.clear();
     delete window.lumoraDesktop;
+    authMocks.localOnly = false;
     authMocks.login.mockReset();
     authMocks.loginWithProvider = undefined;
     authMocks.getSocialSignInOptions.mockReset();
@@ -635,23 +667,7 @@ describe("LoginPage behavior", () => {
           "href",
           "/login?mode=add-account",
         );
-        const url = new URL(frame.src);
-        act(() =>
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              origin: url.origin,
-              source: frame.contentWindow,
-              data: {
-                type: REGISTRATION_CHALLENGE_MESSAGE,
-                requestId: new URLSearchParams(url.hash.slice(1)).get(
-                  "request_id",
-                ),
-                status: "token",
-                token: "fixture-proof",
-              },
-            }),
-          ),
-        );
+        sendSignupProof(frame, "fixture-proof");
         await user.type(screen.getByLabelText("Email *"), "new@test.com");
         await user.type(screen.getByLabelText("Password *"), "Password123");
         await user.type(
@@ -703,6 +719,131 @@ describe("LoginPage behavior", () => {
       }
     },
   );
+
+  it.each(["connected", "web", "local-only"])(
+    "offers invite-only signup only on connected Desktop (%s)",
+    async (mode) => {
+      if (mode !== "web")
+        window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+      authMocks.localOnly = mode === "local-only";
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({
+          backendOverrideEnabled: true,
+          backendBaseUrl: "https://selected.example",
+        }),
+      );
+      authMocks.checkRegistrationStatus.mockResolvedValue({
+        registration_allowed: false,
+        invite_signup_available: true,
+      });
+      await act(async () => {
+        render(
+          <MemoryRouter initialEntries={["/login"]}>
+            <LoginPage />
+          </MemoryRouter>,
+        );
+      });
+      expect(
+        Boolean(screen.queryByRole("button", { name: "Create account" })),
+      ).toBe(mode === "connected");
+      expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(
+        mode === "local-only" ? 0 : 1,
+      );
+    },
+  );
+
+  it("submits an invitation with the selected server's proof and allows an invalid code to be replaced", async () => {
+    const user = userEvent.setup();
+    const origin = "https://invite-only.example";
+    window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: origin,
+      }),
+    );
+    authMocks.checkRegistrationStatus.mockResolvedValue({
+      registration_allowed: false,
+      invite_signup_available: true,
+      turnstile_required: true,
+      turnstile_site_key: "public-key",
+      challenge_page_url: `${origin}/bot-check`,
+    });
+    authMocks.register.mockRejectedValueOnce(
+      new ApiError(403, "Raw server response", undefined, {
+        code: "auth.invite.invalid",
+        params: {},
+        retryable: false,
+      }),
+    );
+    const security = vi
+      .spyOn(authService, "getSecurityRetry")
+      .mockResolvedValue({ retry_after_seconds: 0 });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/register"]}>
+          <ToastProvider>
+            <RegisterPage />
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+      const invite = await screen.findByLabelText("Enter your invitation code");
+      expect(invite).toHaveAttribute("type", "password");
+      const create = screen.getByRole("button", { name: "Create account" });
+      const frame = (await screen.findByTitle(
+        "Security check",
+      )) as HTMLIFrameElement;
+      sendSignupProof(frame, "first-proof");
+      expect(create).toBeDisabled();
+      await user.type(invite, "old-invite");
+      await user.type(screen.getByLabelText("Email *"), "new@test.com");
+      await user.type(screen.getByLabelText("Password *"), "Password123");
+      await user.type(
+        screen.getByLabelText("Confirm password *"),
+        "Password123",
+      );
+      await user.click(create);
+      expect(authMocks.register).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          invitation_code: "old-invite",
+          turnstile_token: "first-proof",
+        }),
+        origin,
+      );
+      expect(
+        await screen.findByText("Check your invitation code and try again."),
+      ).toBeVisible();
+      expect(invite).toHaveValue("");
+      expect(authMocks.activateAccountById).not.toHaveBeenCalled();
+
+      await user.type(invite, " new-invite ");
+      expect(create).toBeDisabled();
+      sendSignupProof(
+        (await screen.findByTitle("Security check")) as HTMLIFrameElement,
+        "second-proof",
+      );
+      await user.click(create);
+      expect(authMocks.register).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          invitation_code: "new-invite",
+          turnstile_token: "second-proof",
+        }),
+        origin,
+      );
+      expect(authMocks.login).toHaveBeenCalledWith(
+        "new@test.com",
+        "Password123",
+      );
+      expect(authMocks.navigate).toHaveBeenCalledWith("/nav", {
+        replace: true,
+      });
+      expect(screen.queryByText("Raw server response")).not.toBeInTheDocument();
+    } finally {
+      security.mockRestore();
+    }
+  });
 
   it("keeps the password requirements available after a field error", async () => {
     const user = userEvent.setup();

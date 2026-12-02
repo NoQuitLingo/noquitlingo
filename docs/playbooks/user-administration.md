@@ -45,12 +45,13 @@ For PostgreSQL, use the normal maintenance upgrade through
 schema change at startup. The upgrade invalidates pending email-bound invites;
 issue new codes for those testers. Existing accounts are unaffected.
 
-With a compatible Mobile build, configure the tester-facing App with
+For compatible Mobile and connected Desktop builds, configure the tester-facing App with
 `ALLOW_REGISTRATION=false` and `AUTH_INVITE_SIGNUP_ENABLED=true`. For first-time
 Apple/Google signup, also set `AUTH_SOCIAL_ALLOW_REGISTRATION=true` and configure
 the [providers](provider-sign-in.md). Keep existing email verification and bot
-protection settings. Invite mode exposes signup in compatible Mobile builds;
-Web and older clients still see public signup as closed.
+protection settings. Invite mode exposes email signup in compatible Mobile and
+connected Desktop builds; browser Web and older clients still see public signup
+as closed. Local-Only Desktop does not use server signup.
 
 On installed Self-host, edit `/opt/lumoralingo/shared/.env` and
 [recreate App](environment-configuration.md#self-host-quoting-and-reload-semantics).
@@ -81,8 +82,9 @@ Sign in screen. They can select **Sign in with Apple** (including Hide My
 Email), **Continue with Google**, or **Create account** to sign up by email,
 depending on what the server offers. Going back from the email form keeps the
 code for that server. If testers dismiss the popup or the server rejects the
-code, **Enter your invitation code** opens it again. Returning sign-in never
-spends a code.
+code, **Enter your invitation code** opens it again. On connected Desktop,
+choose **Create account** and enter the code in the signup form for the selected
+server. Returning sign-in never spends a code.
 
 The App stores only each code's keyed digest and expiration and deletes it in
 the same transaction as the account and Terms record. `revoke-invite` prompts
