@@ -55,6 +55,7 @@ import {
 } from "../../api/contentUploads";
 import { getAuthSessionScope, subscribeAuthSessionScope } from "../../api/auth";
 import { libraryHubPrimaryActionClass } from "../../components/library/libraryHubStyles";
+import { useOptionalToast } from "../../components/ui/Toast";
 import { useAuth } from "../../context/AuthContext";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
@@ -101,17 +102,38 @@ function isFileDrag(event: DragEvent): boolean {
   );
 }
 
+function getUploadFailureCode(item: ContentUploadQueueItem): string {
+  const failureCode =
+    item.failure && typeof item.failure === "object" && "code" in item.failure
+      ? item.failure.code
+      : undefined;
+  return (
+    (typeof failureCode === "string" ? failureCode : undefined) ??
+    item.upload?.error?.code ??
+    ""
+  );
+}
+
+function isFormatRejection(code: string): boolean {
+  return (
+    code === "content_upload.unsupported_format" ||
+    code === "content_upload.format_mismatch" ||
+    code === "content_upload.unsupported_audio_format"
+  );
+}
+
+function isDefinitiveFormatRejection(item: ContentUploadQueueItem): boolean {
+  return (
+    item.phase === "failed" &&
+    !item.retryable &&
+    isFormatRejection(getUploadFailureCode(item))
+  );
+}
+
 function getUploadErrorDescriptor(
   item: ContentUploadQueueItem,
 ): MessageDescriptor {
-  const failureCode =
-    item.failure && typeof item.failure === "object" && "code" in item.failure
-      ? (item.failure as { code?: unknown }).code
-      : undefined;
-  const code =
-    (typeof failureCode === "string" ? failureCode : undefined) ??
-    item.upload?.error?.code ??
-    "";
+  const code = getUploadFailureCode(item);
   if (code === "content_upload.session_expired") {
     return describeMessage("sources:uploads.errors.expired");
   }
@@ -124,11 +146,7 @@ function getUploadErrorDescriptor(
   if (code === "content_upload.protected_file") {
     return describeMessage("sources:uploads.errors.protectedFile");
   }
-  if (
-    code === "content_upload.unsupported_format" ||
-    code === "content_upload.format_mismatch" ||
-    code === "content_upload.unsupported_audio_format"
-  ) {
+  if (isFormatRejection(code)) {
     return describeMessage("sources:uploads.errors.unsupportedFormat");
   }
   if (
@@ -652,6 +670,8 @@ export function WebContentUploadProvider({
   comicsEnabled = true,
   executor = uploadWebContentSourceAndWait,
 }: WebContentUploadProviderProps) {
+  const { formatMessage } = useI18n();
+  const addToast = useOptionalToast()?.addToast;
   const ownerToken = useMemo(
     () => ({ enabled, scopeKey }),
     [enabled, scopeKey],
@@ -888,17 +908,40 @@ export function WebContentUploadProvider({
   }, [enabled, isCurrentOwner, queue, scopeKey]);
 
   useEffect(() => {
+    if (!isCurrentOwner()) return;
     for (const item of snapshot.items) {
-      if (item.phase !== "failed" || !item.failure) continue;
+      if (item.phase !== "failed") continue;
+      const isFormatNotice = addToast && isDefinitiveFormatRejection(item);
+      if (!item.failure && !isFormatNotice) continue;
       const reportKey = `${item.id}:${item.attempt}`;
       if (reportedFailuresRef.current.has(reportKey)) continue;
       reportedFailuresRef.current.add(reportKey);
-      reportWebActionFailure(item.failure, {
-        operation: "content_upload.file.add",
-      });
+      if (item.failure) {
+        reportWebActionFailure(item.failure, {
+          operation: "content_upload.file.add",
+        });
+      }
+      if (isFormatNotice)
+        addToast(formatMessage(getUploadErrorDescriptor(item)), "warning");
     }
     if (snapshot.totalCount === 0) reportedFailuresRef.current.clear();
-  }, [snapshot]);
+  }, [addToast, formatMessage, isCurrentOwner, snapshot]);
+
+  const progressSnapshot = useMemo(() => {
+    if (!addToast) return snapshot;
+    const items = snapshot.items.filter(
+      (item) => !isDefinitiveFormatRejection(item),
+    );
+    const skipped = snapshot.items.length - items.length;
+    if (!skipped) return snapshot;
+    return {
+      ...snapshot,
+      items,
+      totalCount: snapshot.totalCount - skipped,
+      finishedCount: snapshot.finishedCount - skipped,
+      failedCount: snapshot.failedCount - skipped,
+    };
+  }, [addToast, snapshot]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -1123,7 +1166,7 @@ export function WebContentUploadProvider({
         reselect={reselect}
         resume={(id) => queue.resume(id)}
         retry={retry}
-        snapshot={snapshot}
+        snapshot={progressSnapshot}
       />
     </WebContentUploadContext.Provider>
   );

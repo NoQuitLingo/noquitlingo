@@ -41,6 +41,7 @@ vi.mock("../../api/contentUploads", async (importOriginal) => {
 });
 
 import type { WebContentUploadSource } from "../../api/contentUploads";
+import { ToastProvider } from "../../components/ui/Toast";
 import {
   WebContentUploadPickerButton,
   WebContentUploadProvider,
@@ -100,14 +101,16 @@ function renderExperience(
   comicsEnabled = true,
 ) {
   return render(
-    <WebContentUploadProvider
-      enabled
-      scopeKey="https://api.test::account-1"
-      comicsEnabled={comicsEnabled}
-      executor={executor}
-    >
-      <main>Library</main>
-    </WebContentUploadProvider>,
+    <ToastProvider>
+      <WebContentUploadProvider
+        enabled
+        scopeKey="https://api.test::account-1"
+        comicsEnabled={comicsEnabled}
+        executor={executor}
+      >
+        <main>Library</main>
+      </WebContentUploadProvider>
+    </ToastProvider>,
   );
 }
 
@@ -798,24 +801,34 @@ describe("Web content upload experience", () => {
     expect(executor).toHaveBeenCalledExactlyOnceWith(book, expect.any(Object));
   });
 
-  it("shows a server format rejection in progress, not as a skipped file", async () => {
-    const executor = vi.fn(async () =>
-      upload("failed", {
-        original_filename: "mislabeled.pdf",
-        error: {
-          code: "content_upload.format_mismatch",
-          retryable: false,
-        },
-      }),
-    );
-    renderExperience(executor);
-    fireEvent(
-      window,
-      fileDragEvent("drop", [new File(["not pdf"], "mislabeled.pdf")]),
-    );
+  it.each([false, true])(
+    "keeps only retryable server format failures in progress (retryable: %s)",
+    async (retryable) => {
+      const executor = vi.fn(async () =>
+        upload("failed", {
+          original_filename: "mislabeled.pdf",
+          error: { code: "content_upload.format_mismatch", retryable },
+        }),
+      );
+      renderExperience(executor);
+      fireEvent(
+        window,
+        fileDragEvent("drop", [new File(["not pdf"], "mislabeled.pdf")]),
+      );
 
-    const progress = screen.getByTestId("content-upload-progress");
-    await within(progress).findByText("Unsupported file format");
-    expect(screen.queryByTestId("content-upload-unsupported")).toBeNull();
-  });
+      const message = await screen.findByText("Unsupported file format");
+      if (retryable) {
+        const progress = screen.getByTestId("content-upload-progress");
+        expect(progress).toContainElement(message);
+        expect(
+          within(progress).getByRole("button", { name: "Try again" }),
+        ).toBeVisible();
+      } else {
+        expect(message.closest('[role="alert"]')).not.toBeNull();
+        expect(screen.queryByTestId("content-upload-progress")).toBeNull();
+        expect(screen.getAllByText("Unsupported file format")).toHaveLength(1);
+      }
+      expect(screen.queryByTestId("content-upload-unsupported")).toBeNull();
+    },
+  );
 });
