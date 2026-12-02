@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -313,6 +314,16 @@ function ScopedReviewHub({
     !units.data.hasMore &&
     units.data.items.length === 0;
   const hasFilters = Boolean(value.source || value.query || value.initial);
+  const retainedEmptyPodcastError =
+    value.category === "podcast" && confirmedEmpty ? units.data.error : null;
+  const notifyRetainedRefreshFailure = useEffectEvent(() => {
+    toast?.addToast(t("learning:reviewHub.listLoadFailed"), "info");
+  });
+  useEffect(() => {
+    // Background refreshes do not pass through refreshUnits. Report the failed
+    // read without replacing a confirmed empty result with a blocking error.
+    if (retainedEmptyPodcastError) notifyRetainedRefreshFailure();
+  }, [retainedEmptyPodcastError]);
   const [busy, setBusy] = useState(false);
   const unitsRefresh = useRef<object | null>(null);
   const reviewFlight = useRef<object | null>(null);

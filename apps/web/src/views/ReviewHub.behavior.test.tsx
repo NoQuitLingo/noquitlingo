@@ -30,6 +30,7 @@ import {
   businessJson,
   type WebLocalFixture,
 } from "../test/localDataFixture";
+import { ToastProvider } from "../components/ui/Toast";
 import ReviewHub from "./ReviewHub";
 
 const mocks = vi.hoisted(() => ({
@@ -154,7 +155,9 @@ function Location() {
 function mount(query = "tab=sentence") {
   return render(
     <MemoryRouter initialEntries={[`/review?${query}`]}>
-      <ReviewHub showTopNav={false} />
+      <ToastProvider>
+        <ReviewHub showTopNav={false} />
+      </ToastProvider>
       <Location />
     </MemoryRouter>,
     { wrapper: local.wrapper },
@@ -531,6 +534,12 @@ describe("Review workspace browsing", () => {
       episodes.getByRole("heading", { name: "No reviews yet" }),
     ).toBeVisible();
     expect(episodes.queryByRole("alert")).not.toBeInTheDocument();
+    const notices = within(
+      screen.getByRole("region", { name: "Notifications" }),
+    );
+    expect(await notices.findByRole("status")).toHaveTextContent(
+      "We couldn't load your reviews.",
+    );
   });
 
   it("offers to clear the selection only for a confirmed filtered empty result", async () => {
