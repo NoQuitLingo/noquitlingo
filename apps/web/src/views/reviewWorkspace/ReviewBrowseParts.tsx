@@ -10,6 +10,7 @@ import {
   LayoutList,
   List,
   Loader2,
+  X,
 } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -83,8 +84,11 @@ export function ReviewBrowseToolbar({
   onChooseSource?: () => void;
 }) {
   const { t } = useI18n();
-  const [searching, setSearching] = useState(Boolean(value.query));
+  const [searching, setSearching] = useState(false);
+  const searchVisible = searching || Boolean(value.query);
   const search = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const close = (event: PointerEvent) => {
       if (!search.current?.contains(event.target as Node)) setSearching(false);
@@ -109,21 +113,27 @@ export function ReviewBrowseToolbar({
           if (!event.currentTarget.contains(event.relatedTarget as Node | null))
             setSearching(false);
         }}
-        className={`flex h-8 min-w-0 items-center rounded-lg ${searching ? "flex-1 border border-border-default bg-surface-card" : "flex-1"}`}
+        className={`flex h-8 min-w-0 flex-1 items-center rounded-lg ${searchVisible ? "border border-border-default bg-surface-card" : ""}`}
       >
         <button
+          ref={searchButton}
+          type="button"
           className="relative before:absolute before:-inset-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-          onClick={() => setSearching(true)}
+          onClick={() => {
+            setSearching(true);
+            searchInput.current?.focus();
+          }}
           aria-label={t("learning:reviewWorkspace.search")}
-          aria-expanded={searching}
+          aria-expanded={searchVisible}
         >
           <Search
             className={`h-4 w-4 ${value.query ? "text-action-primary-bg" : "text-text-muted"}`}
           />
         </button>
-        {searching ? (
+        {searchVisible ? (
           <input
-            autoFocus
+            ref={searchInput}
+            autoFocus={searching}
             className="min-w-0 flex-1 bg-transparent pe-2 text-sm outline-none"
             aria-label={t("learning:reviewWorkspace.search")}
             placeholder={t("learning:reviewWorkspace.search")}
@@ -133,10 +143,26 @@ export function ReviewBrowseToolbar({
               onChange({ ...value, query: event.target.value })
             }
             onKeyDown={(event) => {
-              if (event.key === "Escape" && !event.nativeEvent.isComposing)
+              if (event.key === "Escape" && !event.nativeEvent.isComposing) {
                 setSearching(false);
+                searchButton.current?.focus();
+              }
             }}
           />
+        ) : null}
+        {value.query ? (
+          <button
+            type="button"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted hover:text-text-primary focus-visible:outline-border-focus"
+            aria-label={t("common:actions.clear")}
+            onClick={() => {
+              onChange({ ...value, query: "" });
+              setSearching(false);
+              searchButton.current?.focus();
+            }}
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
+          </button>
         ) : null}
       </div>
       <div
