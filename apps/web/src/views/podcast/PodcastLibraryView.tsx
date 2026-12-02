@@ -135,16 +135,22 @@ export default function PodcastLibraryView() {
       (a, b) => (accessCounts[b.id] || 0) - (accessCounts[a.id] || 0),
     );
   }, [subscriptions.data.value]);
-  const recentItems = useMemo(
-    () =>
-      (recent.data.value ?? [])
-        .filter(({ episode }) => {
-          const duration = episode.duration_seconds;
-          return !duration || duration - episode.position_seconds > 3;
-        })
-        .slice(0, 5),
-    [recent.data.value],
-  );
+  const completeMembership =
+    subscriptions.data.coverage === "complete"
+      ? subscriptions.data.value
+      : undefined;
+  const recentItems = useMemo(() => {
+    // Membership commits can precede the corresponding history refresh.
+    const subscribedIds =
+      completeMembership && new Set(completeMembership.map((feed) => feed.id));
+    return (recent.data.value ?? [])
+      .filter(({ episode, feed }) => {
+        if (subscribedIds && !subscribedIds.has(feed.id)) return false;
+        const duration = episode.duration_seconds;
+        return !duration || duration - episode.position_seconds > 3;
+      })
+      .slice(0, 5);
+  }, [recent.data.value, completeMembership]);
   const recentPending =
     recent.data.value === undefined &&
     (recent.data.isLoading || recent.data.isRefreshing);

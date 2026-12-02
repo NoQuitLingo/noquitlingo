@@ -25,6 +25,7 @@ import { authService } from "@lumoralingo/api";
 import {
   podcastSubscriptionsLocalResource,
   registerPodcastPreparation,
+  unsubscribePodcastFeed,
 } from "@lumoralingo/shared/local-data";
 import {
   createWebLocalFixture,
@@ -452,6 +453,34 @@ describe("PodcastLibraryView cover actions", () => {
       expect(closeButton.className).toContain(className);
       expect(unsubscribeButton.className).toContain(className);
     }
+  });
+
+  it("hides a removed channel's saved Continue episode before history refresh", async () => {
+    const remainingFeed = { id: 8, title: "Another Podcast" };
+    mocks.getSubscriptions.mockResolvedValue([recentItem.feed, remainingFeed]);
+    mocks.getRecentlyPlayed.mockResolvedValue([
+      recentItem,
+      {
+        feed: remainingFeed,
+        episode: { ...recentItem.episode, id: 801, title: "Remaining episode" },
+      },
+    ]);
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Continue Episode");
+    mocks.getSubscriptions.mockResolvedValue([remainingFeed]);
+    await act(async () => {
+      await unsubscribePodcastFeed(7, async () => undefined, authFetch);
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("Continue Episode")).toBeNull(),
+    );
+    expect(screen.getByText("Remaining episode")).not.toBeNull();
+    expect(mocks.getRecentlyPlayed).toHaveBeenCalledTimes(1);
   });
 
   it("limits concurrent artwork requests so podcast navigation stays responsive", async () => {
