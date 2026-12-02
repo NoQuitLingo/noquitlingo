@@ -12,7 +12,13 @@ vi.mock(
   () => import("../test/uncachedImageViewMock"),
 );
 afterEach(cleanup);
-function Toolbar() {
+function Toolbar({
+  pending = false,
+  launching = false,
+}: {
+  pending?: boolean;
+  launching?: boolean;
+}) {
   const [value, setValue] = useState<ReviewBrowseLocation>({
     category: "reading",
     query: "",
@@ -25,8 +31,9 @@ function Toolbar() {
         value={value}
         onChange={setValue}
         onReview={() => {}}
-        busy={false}
-        count={1}
+        launching={launching}
+        eligibilityPending={pending}
+        count={pending ? undefined : 1}
       />
       <div data-testid="outside">outside</div>
       <output>{value.query}</output>
@@ -53,6 +60,23 @@ describe("Review workspace controls", () => {
     ).toBeNull();
     expect(screen.queryByText("curious")).toBeNull();
     expect(searchButton).toHaveFocus();
+  });
+  it("blocks Review while eligibility is pending without claiming to launch", () => {
+    const { rerender } = render(<Toolbar />);
+    const button = screen.getByRole("button", {
+      name: "Review this selection",
+    });
+    expect(button).toBeEnabled();
+
+    rerender(<Toolbar pending />);
+    expect(button).toBeDisabled();
+    expect(button).not.toHaveAttribute("aria-busy");
+    expect(screen.getByText("Review")).toBeVisible();
+
+    rerender(<Toolbar launching />);
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Review")).toBeInTheDocument();
   });
   it("offers two direct density controls", async () => {
     render(<Toolbar />);

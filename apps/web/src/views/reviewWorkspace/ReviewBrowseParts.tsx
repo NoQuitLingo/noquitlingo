@@ -26,8 +26,9 @@ import type {
 import { getWebClientCache } from "../../lib/webClientCache";
 import { CoverArtwork } from "../navDashboard/coverCard";
 
-export const browseButton =
-  "relative before:absolute before:inset-x-0 before:-inset-y-1.5 inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-lg px-[18px] text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-40";
+const browseButtonStyle =
+  "relative before:absolute before:inset-x-0 before:-inset-y-1.5 inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-lg px-[18px] text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus";
+export const browseButton = `${browseButtonStyle} disabled:opacity-40`;
 export function BrowseMore({
   root,
   hasMore,
@@ -72,14 +73,16 @@ export function ReviewBrowseToolbar({
   value,
   onChange,
   onReview,
-  busy,
+  launching,
+  eligibilityPending,
   count,
   onChooseSource,
 }: {
   value: ReviewBrowseLocation;
   onChange: (value: ReviewBrowseLocation) => void;
   onReview: () => void;
-  busy: boolean;
+  launching: boolean;
+  eligibilityPending?: boolean;
   count?: number;
   onChooseSource?: () => void;
 }) {
@@ -89,6 +92,12 @@ export function ReviewBrowseToolbar({
   const search = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
+  // Keep appearance stable while eligibility is unresolved, but never use the
+  // last count as authorization to start a Review.
+  const [confirmedCount, setConfirmedCount] = useState<number>();
+  if (!eligibilityPending && count !== undefined && count !== confirmedCount)
+    setConfirmedCount(count);
+  const visiblyEligible = Boolean(eligibilityPending ? confirmedCount : count);
   useEffect(() => {
     const close = (event: PointerEvent) => {
       if (!search.current?.contains(event.target as Node)) setSearching(false);
@@ -192,16 +201,24 @@ export function ReviewBrowseToolbar({
         })}
       </div>
       <button
+        type="button"
         onClick={onReview}
-        disabled={busy || !count}
-        className={`${browseButton} !px-3 sm:!px-[18px] bg-action-primary-bg text-text-inverse`}
+        disabled={launching || eligibilityPending || !count}
+        aria-busy={launching || undefined}
+        className={`${browseButtonStyle} !px-3 sm:!px-[18px] bg-action-primary-bg text-text-inverse ${visiblyEligible ? "" : "opacity-40"}`}
         aria-label={t("learning:reviewWorkspace.reviewScope")}
       >
-        {busy ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          t("learning:reviewWorkspace.review")
-        )}
+        <span className={launching ? "invisible" : undefined}>
+          {t("learning:reviewWorkspace.review")}
+        </span>
+        {launching ? (
+          <span
+            className="absolute inset-0 grid place-items-center"
+            aria-hidden="true"
+          >
+            <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
+          </span>
+        ) : null}
       </button>
     </div>
   );

@@ -401,8 +401,13 @@ function ScopedReviewHub({
         `/reading?${new URLSearchParams(reviewChapterParams({ ...scope, unit_id: unit.id }, unit.id, entry?.task, entry?.id, reviewBrowseHref(value)))}`,
       );
   };
+  const reviewEligibilityPending =
+    query !== value.query ||
+    units.data.isLoading ||
+    units.data.eligibleTaskCount === undefined;
   const review = async () => {
-    if (busy || query !== value.query) return;
+    if (busy || reviewEligibilityPending || !units.data.eligibleTaskCount)
+      return;
     const current = authService.captureLocalAdmissionGuard();
     setBusy(true);
     try {
@@ -493,10 +498,12 @@ function ScopedReviewHub({
           </button>
         ) : null}
         <ReviewBrowseToolbar
+          key={searchScope}
           value={value}
           onChange={change}
           onReview={() => void review()}
-          busy={busy || query !== value.query}
+          launching={busy}
+          eligibilityPending={reviewEligibilityPending}
           count={units.data.eligibleTaskCount}
         />
         <div className="flex min-h-0 flex-1 gap-5 pb-4">
