@@ -27,7 +27,9 @@ description: Use when changing /nav information architecture, no-history onboard
   projection into a resolved empty Home. Reserve Continue's card geometry until
   its read settles; a silent retry without admitted Continue is loading too. Cold cover
   restoration should retain a cover skeleton until local bytes decode, with a
-  usable fallback on failure rather than an indefinitely hidden card.
+  usable fallback on failure rather than an indefinitely hidden card. A Desktop
+  remount of the same already-displayed native cover lease can skip that skeleton;
+  an eviction, denial, or account change also discards this display proof.
   Cache age controls eligibility for a new restoration, not the lifetime of the
   mounted Home. Keep admitted Continue cards, summaries, valid empty results, and
   current Desktop overlays through age and transient refresh failure. Do not

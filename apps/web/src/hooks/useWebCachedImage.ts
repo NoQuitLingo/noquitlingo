@@ -7,12 +7,17 @@ import {
   createOriginalImageDescriptor,
   isManagedCoverDeliveryUrl,
   isManagedOriginalImageDeliveryUrl,
+  type MediaReadResult,
 } from "@lumoralingo/shared/client-cache";
 import { getWebMediaCache } from "../lib/webClientCache";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import { isOriginalImageDeliverySource } from "../utils/mediaUrl";
 import { createWebImageResource } from "../lib/webImageResource";
 import type { ImageRequestAdmission } from "./useImageRequestAdmission";
+
+// Scope display proof to a particular warm lease. A disk hit that has never
+// painted, or a replacement URL for the same artwork, is not a display hit.
+const displayedNativeCovers = new WeakSet<MediaReadResult>();
 
 export function useWebCachedImage(
   uri: string,
@@ -123,10 +128,26 @@ export function useWebCachedImage(
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [enabled, managedImage, originalCandidate]);
+  const admission = cache.getAdmission();
+  const warmCover =
+    descriptor && model.data.uri?.startsWith("lumoralingo-cover:")
+      ? cache.warm.peek(descriptor)?.result
+      : undefined;
+  const sameCover =
+    warmCover?.file?.uri === model.data.uri ? warmCover : undefined;
   return {
     ...model,
-    admission: cache.getAdmission(),
+    admission,
     displayEpoch,
+    wasCoverDisplayed: !!sameCover && displayedNativeCovers.has(sameCover),
+    markCoverDisplayed: (uri: string | null) => {
+      if (
+        sameCover &&
+        sameCover.file?.uri === uri &&
+        cache.getAdmission() === admission
+      )
+        displayedNativeCovers.add(sameCover);
+    },
     managedCover,
     managedOriginal,
     managedImage,

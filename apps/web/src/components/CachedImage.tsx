@@ -65,6 +65,8 @@ export default function CachedImage({
     requestAdmission,
   );
   const imageUri = browserRequest.uri;
+  const displayed =
+    imageUri && (loadedUri === imageUri || model.wasCoverDisplayed);
   useLayoutEffect(() => {
     const image = element.current;
     // Reveal an already-decoded warm URI before paint, not one passive effect
@@ -108,12 +110,12 @@ export default function CachedImage({
       // browser's broken-image fallback while the local URI or image is loading.
       style={{
         ...style,
-        opacity: imageUri && loadedUri === imageUri ? style?.opacity : 0,
+        opacity: displayed ? style?.opacity : 0,
       }}
       data-client-media-state={
         model.data.status === "denied" || model.data.status === "unavailable"
           ? "unavailable"
-          : imageUri && loadedUri === imageUri
+          : displayed
             ? "ready"
             : "loading"
       }
@@ -126,8 +128,11 @@ export default function CachedImage({
       }
       onLoad={(event) => {
         browserRequest.complete();
-        if (event.currentTarget.naturalWidth > 0)
-          setLoadedUri(event.currentTarget.getAttribute("src"));
+        if (event.currentTarget.naturalWidth > 0) {
+          const uri = event.currentTarget.getAttribute("src");
+          model.markCoverDisplayed(uri);
+          setLoadedUri(uri);
+        }
         settled.current?.();
         onLoad?.(event);
       }}
