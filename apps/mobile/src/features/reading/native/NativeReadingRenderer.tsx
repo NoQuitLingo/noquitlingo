@@ -426,7 +426,6 @@ const NativeReadingRendererBase = forwardRef<
   const lastScrollEndAtRef = useRef<number | null>(null);
   const lastMomentumEndAtRef = useRef<number | null>(null);
   const suppressVisualFlushUntilRef = useRef(0);
-  const hasLightweightParagraphsRef = useRef(false);
   const lightweightRowIndicesRef = useRef<Set<number>>(new Set());
   const retainedItemRangeRef = useRef<NativeReadingItemRange | null>(null);
   const viewabilityConfigRef = useRef({
@@ -569,9 +568,8 @@ const NativeReadingRendererBase = forwardRef<
       emitScrollActivityChange(isScrolling);
       if (!isScrolling) {
         flushPendingCollocationUpdates();
-        if (hasLightweightParagraphsRef.current) {
-          hasLightweightParagraphsRef.current = false;
-          lightweightRowIndicesRef.current = new Set();
+        if (lightweightRowIndicesRef.current.size > 0) {
+          lightweightRowIndicesRef.current.clear();
           setScrollRenderEpoch((previous) => previous + 1);
         }
       }
@@ -628,8 +626,7 @@ const NativeReadingRendererBase = forwardRef<
         clearTimeout(anchorReportTimerRef.current);
         anchorReportTimerRef.current = null;
       }
-      hasLightweightParagraphsRef.current = false;
-      lightweightRowIndicesRef.current = new Set();
+      lightweightRowIndicesRef.current.clear();
       setScrollActivity(false);
     },
     [setScrollActivity],
@@ -671,6 +668,15 @@ const NativeReadingRendererBase = forwardRef<
   const shouldRenderLightweightParagraph = useCallback(
     (node: NativeParagraphNode, itemIndex: number) => {
       if (!isScrollActiveRef.current) {
+        return false;
+      }
+
+      // Keep mounted rich cells rich. Shrinking them above the viewport makes
+      // Android adjust the offset, restarting the scroll/idle hydration cycle.
+      if (
+        cellNodesRef.current.has(itemIndex) &&
+        !lightweightRowIndicesRef.current.has(itemIndex)
+      ) {
         return false;
       }
 
@@ -1887,6 +1893,7 @@ const NativeReadingRendererBase = forwardRef<
           else {
             cellNodesRef.current.delete(index);
             cellRefCallbacks.current.delete(index);
+            lightweightRowIndicesRef.current.delete(index);
           }
           const geometry = reviewGeometryRef.current;
           if (
@@ -2017,8 +2024,9 @@ const NativeReadingRendererBase = forwardRef<
           restoreLayoutLockRange,
         );
         if (lightweight) {
-          hasLightweightParagraphsRef.current = true;
           lightweightRowIndicesRef.current.add(index);
+        } else {
+          lightweightRowIndicesRef.current.delete(index);
         }
 
         return (
