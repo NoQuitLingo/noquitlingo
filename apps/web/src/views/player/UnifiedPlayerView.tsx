@@ -620,6 +620,7 @@ export default function UnifiedPlayerView() {
   );
 
   const handleAudiobookTranscribe = useCallback(async () => {
+    if (!transcribeAudiobook) return;
     const current = authService.captureRuntimeGuard();
     try {
       await transcribeAudiobook();
@@ -3455,7 +3456,7 @@ export default function UnifiedPlayerView() {
         </header>
       )}
 
-      {sourceType !== "podcast" ? (
+      {sourceType !== "podcast" && subtitleSyncedSegments.length > 0 ? (
         <PlayerToolbar
           sourceType={sourceType}
           focusListening={false}
@@ -3491,7 +3492,7 @@ export default function UnifiedPlayerView() {
               getCollocations={getFilteredCollocations}
               onWordClick={handleWordClick}
               onTranscribe={
-                sourceType === "audiobook"
+                sourceType === "audiobook" && transcribeAudiobook
                   ? handleAudiobookTranscribe
                   : undefined
               }

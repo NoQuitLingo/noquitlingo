@@ -794,7 +794,10 @@ binding is not authentication and cannot authorize new server operations.
   still uses IndexedDB for its small metadata and outboxes.
 - Desktop uses the Electron main process for streaming download/hash/publication
   and `lumoralingo-audiobook://download/...` for retained playback. Large bytes
-  never cross IPC as base64. See [Desktop Runtime](desktop-runtime-release.md).
+  never cross IPC as base64. RSS Intensive can play the verified requested
+  chapter without a transcript or fresh grant. Later text must match that
+  chapter's stable ID and recording revision. See
+  [Desktop Runtime](desktop-runtime-release.md).
 - Mobile uses account-hashed app document directories and atomic JSON indexes.
   Two operation slots cover acquisition through cleanup, including cancelled
   operations. Publisher transfers omit cookies, validate each redirect, and

@@ -67,6 +67,30 @@ const actions = {
 };
 
 describe("AudioPlayerUI controls", () => {
+  it("allows audio playback but disables sentence controls without cues", () => {
+    render(
+      <AudioPlayerUI
+        bundle={{
+          id: "audio-only",
+          source_type: "audiobook",
+          title: "Audio only",
+          blocks: [],
+        }}
+        segments={[]}
+        state={state}
+        actions={actions}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Play audio" })).toBeEnabled();
+    for (const name of [
+      "Previous sentence",
+      "Next sentence",
+      "Loop current subtitle segment",
+    ]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+  });
+
   it("shows safe playback recovery copy and retries", () => {
     const retry = vi.fn();
     render(

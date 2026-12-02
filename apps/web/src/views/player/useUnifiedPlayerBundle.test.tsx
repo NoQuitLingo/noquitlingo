@@ -5,7 +5,7 @@ import {
   createClientReadQueryClient,
   useAudioPlayer,
 } from "@lumoralingo/shared";
-import { audiobookApi } from "@lumoralingo/api";
+import { audiobookApi, authService } from "@lumoralingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -27,6 +27,11 @@ const mocks = vi.hoisted(() => ({
   resolvePodcastAudioSource: vi.fn(),
   getEpisode: vi.fn(),
   getAudiobookMediaAccess: vi.fn(),
+  listAudiobookDownloads: vi.fn(),
+  getAudiobookOfflinePlaybackUrl: vi.fn(),
+  getRssBookDetails: vi.fn(),
+  getRssTrackTranscript: vi.fn(),
+  getRssTrackMediaAccess: vi.fn(),
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => mocks.cache,
@@ -48,6 +53,11 @@ vi.mock("../../api/audiobookLocalContent", () => ({
   tryGetDesktopLocalAudiobookBundle: mocks.localBundle,
   desktopLocalAudiobookSharesActiveBackend: mocks.sharesActiveBackend,
 }));
+vi.mock("../../utils/audiobookDownloads", () => ({
+  listAudiobookDownloads: mocks.listAudiobookDownloads,
+  getAudiobookOfflinePlaybackUrl: mocks.getAudiobookOfflinePlaybackUrl,
+  subscribeAudiobookDownloads: () => () => undefined,
+}));
 vi.mock("../../utils/localProgress", () => ({
   getLatestPosition: mocks.getLatestPosition,
   getLocalPosition: mocks.getLocalPosition,
@@ -62,6 +72,9 @@ vi.mock("@lumoralingo/api", async (original) => {
     audiobookApi: {
       ...actual.audiobookApi,
       getMediaAccess: mocks.getAudiobookMediaAccess,
+      getBookDetails: mocks.getRssBookDetails,
+      getTrackTranscript: mocks.getRssTrackTranscript,
+      getTrackMediaAccess: mocks.getRssTrackMediaAccess,
     },
     podcastApi: { getEpisode: mocks.getEpisode },
   };
@@ -142,6 +155,8 @@ beforeEach(() => {
   });
   mocks.localBundle.mockResolvedValue(null);
   mocks.sharesActiveBackend.mockResolvedValue(false);
+  mocks.listAudiobookDownloads.mockResolvedValue([]);
+  mocks.getAudiobookOfflinePlaybackUrl.mockResolvedValue(null);
   mocks.getEpisode.mockResolvedValue({ id: 7, audio_url: podcast.audio_url });
   mocks.getAudiobookMediaAccess.mockResolvedValue({
     audio_url: "/api/content/audiobook/Book/media?track=3&token=signed",
@@ -158,8 +173,128 @@ afterEach(() => {
   disposePreparation = undefined;
   mocks.queries.dispose();
   mocks.cache.dispose();
+  authService.setSessionScope(null);
   vi.restoreAllMocks();
 });
+
+describe("retained RSS Intensive playback", () => {
+  const rssOptions = {
+    sourceType: "audiobook",
+    contentId: "rss-story",
+    audiobookTrackIndex: 2,
+    audiobookOrigin: "remote" as const,
+    reloadVersion: 0,
+  };
+  const ownerScope = "backend-a/account-a";
+  const download = {
+    sourceType: "audiobook",
+    ownerScope,
+    parentId: rssOptions.contentId,
+    parentTitle: "Admitted book",
+    title: "Chapter three",
+    resourceId: "track-three",
+    chapterIndex: 2,
+    mediaRevision: "retained-audio-hash",
+    sourceRevision: "recording-v1",
+    storageRef: "lumoralingo-audiobook://download/retained-track",
+    transcript: null,
+  };
+
+  beforeEach(() => {
+    authService.setSessionScope(ownerScope);
+    mocks.listAudiobookDownloads.mockResolvedValue([download]);
+    mocks.getAudiobookOfflinePlaybackUrl.mockResolvedValue(download.storageRef);
+  });
+
+  it("plays the admitted file without a transcript or a completed backend read", async () => {
+    const details = deferred<unknown>();
+    mocks.getRssBookDetails.mockReturnValue(details.promise);
+    const { result } = renderHook(() => useUnifiedPlayerCore(rssOptions));
+    await waitFor(() =>
+      expect(result.current.bundle?.audio_url).toBe(download.storageRef),
+    );
+    expect(result.current.bundle?.metadata).toMatchObject({
+      track_id: "track-three",
+      track_index: 2,
+      transcript_status: "missing",
+      capabilities: { has_audio: true, has_segments: false },
+    });
+    expect(result.current.transcribeAudiobook).toBeUndefined();
+
+    await act(async () =>
+      details.resolve({
+        title: "Refreshed book",
+        chapters: [
+          {
+            track_id: "another-track",
+            track_index: 2,
+            media_revision: "recording-v2",
+          },
+        ],
+      }),
+    );
+    expect(result.current.bundle?.audio_url).toBe(download.storageRef);
+    expect(result.current.bundle?.metadata?.track_id).toBe("track-three");
+    expect(mocks.getRssTrackMediaAccess).not.toHaveBeenCalled();
+    expect(mocks.getRssTrackTranscript).not.toHaveBeenCalled();
+  });
+
+  it("does not use a different downloaded or online chapter when the requested index is missing", async () => {
+    mocks.getRssBookDetails.mockResolvedValue({
+      chapters: [
+        { track_id: "track-three", track_index: 2, availability: "available" },
+      ],
+    });
+    const { result } = renderHook(() =>
+      useUnifiedPlayerCore({ ...rssOptions, audiobookTrackIndex: 1 }),
+    );
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.bundle).toBeUndefined();
+    expect(mocks.getAudiobookOfflinePlaybackUrl).not.toHaveBeenCalled();
+    expect(mocks.getRssTrackMediaAccess).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "only adds transcript text to retained audio for the same recording (matches: %s)",
+    async (matches) => {
+      const transcript = deferred<unknown>();
+      mocks.getRssBookDetails.mockResolvedValue({
+        title: "Admitted book",
+        chapters: [
+          {
+            track_id: "track-three",
+            track_index: 2,
+            media_revision: "recording-v1",
+          },
+        ],
+      });
+      mocks.getRssTrackTranscript.mockReturnValue(transcript.promise);
+      const { result } = renderHook(() => useUnifiedPlayerCore(rssOptions));
+      await waitFor(() =>
+        expect(mocks.getRssTrackTranscript).toHaveBeenCalled(),
+      );
+      expect(result.current.bundle?.blocks).toEqual([]);
+
+      await act(async () =>
+        transcript.resolve({
+          status: "ready",
+          source_revision: matches ? "recording-v1" : "recording-v2",
+          transcript_revision: "subtitles-v1",
+          segments: [{ start_time: 0, end_time: 4, text: "The same chapter." }],
+        }),
+      );
+      expect(result.current.bundle?.audio_url).toBe(download.storageRef);
+      expect(result.current.bundle?.metadata?.media_revision).toBe(
+        download.mediaRevision,
+      );
+      expect(result.current.bundle?.blocks.map((block) => block.text)).toEqual(
+        matches ? ["The same chapter."] : [],
+      );
+      expect(mocks.getRssTrackMediaAccess).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("unified player cached core and live owners", () => {
   it("keeps a known podcast policy failure visible without retrying the same source", async () => {
     mocks.resolvePodcastAudioSource.mockRejectedValue({

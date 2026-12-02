@@ -564,6 +564,7 @@ interface PlayerControlsProps {
   onSkip: (seconds: number) => void;
   onPrevSegment: () => void;
   onNextSegment: () => void;
+  hasSegments: boolean;
   onRateChange: (rate: number) => void;
   onToggleSegmentLoop: () => void;
   onSetABStart: () => void;
@@ -589,6 +590,7 @@ function PlayerControls({
   onSkip,
   onPrevSegment,
   onNextSegment,
+  hasSegments,
   onRateChange,
   onToggleSegmentLoop,
   onSetABStart,
@@ -722,8 +724,9 @@ function PlayerControls({
           {/* Previous Sentence */}
           <button
             onClick={onPrevSegment}
+            disabled={!hasSegments}
             aria-label={t("content:audio.previousSentence")}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted enabled:hover:text-text-primary transition-all enabled:hover:bg-surface-raisedHover rounded-full enabled:hover:scale-105 active:scale-95 disabled:opacity-50"
             title={withShortcut(
               t("content:audio.previousSentence"),
               previousSentenceShortcut,
@@ -752,8 +755,9 @@ function PlayerControls({
           {/* Next Sentence */}
           <button
             onClick={onNextSegment}
+            disabled={!hasSegments}
             aria-label={t("content:audio.nextSentence")}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted enabled:hover:text-text-primary transition-all enabled:hover:bg-surface-raisedHover rounded-full enabled:hover:scale-105 active:scale-95 disabled:opacity-50"
             title={withShortcut(
               t("content:audio.nextSentence"),
               nextSentenceShortcut,
@@ -784,8 +788,9 @@ function PlayerControls({
           >
             <button
               onClick={onToggleSegmentLoop}
+              disabled={!hasSegments}
               aria-label={t("player:loop.currentSegment")}
-              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-50 ${
                 loopMode === "segment"
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
                   : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
@@ -1470,6 +1475,7 @@ export function AudioPlayerUI({
         onSkip={handleSkip}
         onPrevSegment={handlePrevSegment}
         onNextSegment={handleNextSegment}
+        hasSegments={segments.length > 0}
         onRateChange={actions.setPlaybackRate}
         onToggleSegmentLoop={actions.toggleSegmentLoop}
         onSetABStart={actions.setABStart}
