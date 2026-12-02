@@ -1,5 +1,6 @@
 import {
   memo,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -13,13 +14,20 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   canonicalizeLexicalText,
   layoutWordWiseHints,
+  ReadingWordWiseContext,
   useReadingWordWiseSentence,
+  type ReadingWordWiseController,
   type ReadingWordWiseHint,
   type WordWiseAnchor,
   type WordWiseRect,
 } from "@lumoralingo/shared";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import {
+  recordWordWisePlacement,
+  WORDWISE_TRACE_ENABLED,
+  type MobileWordWiseTraceStage,
+} from "../../diagnostics/wordWiseTrace";
 import type { NativeSentenceTokenSpan } from "./types";
 
 const nativeOnly = { cssInterop: false } as const;
@@ -49,7 +57,7 @@ export function createNativeWordWiseGeometry(horizontalInset = 0) {
     horizontalInset,
     row: null as View | null,
     tokens: new Map<string, Text>(),
-    width: 0,
+    rowWidth: 0,
     listeners: new Set<() => void>(),
     changed() {
       this.listeners.forEach((listener) => listener());
@@ -69,6 +77,30 @@ interface HintRow {
   sentenceIndex: number;
   spans: readonly NativeSentenceTokenSpan[];
   hints: readonly ReadingWordWiseHint[];
+}
+
+type HintPlacement = { hint: ReadingWordWiseHint; sentenceIndex: number };
+
+function placementTraceId(
+  controller: ReadingWordWiseController | null,
+  target: HintPlacement | undefined,
+) {
+  if (
+    !WORDWISE_TRACE_ENABLED ||
+    !target ||
+    (target.hint.status !== "ready" && target.hint.status !== "unavailable")
+  )
+    return;
+  return controller?.getTraceId(target.hint.key, target.sentenceIndex);
+}
+
+function tracePlacement(
+  controller: ReadingWordWiseController | null,
+  target: HintPlacement | undefined,
+  stage: MobileWordWiseTraceStage,
+) {
+  const id = placementTraceId(controller, target);
+  if (id !== undefined) recordWordWisePlacement(id, stage);
 }
 
 // A line can contain labels from several sentences. One paragraph layer
@@ -134,6 +166,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
   flow?: NativeWordWiseFlow;
   renderFlowTokens?: (hintedTerms: ReadonlySet<string>) => ReactElement;
 }) {
+  const controller = useContext(ReadingWordWiseContext);
   const { terms, collocationTerms } = useMemo(() => {
     const highlighted = new Set<string>();
     const detected = new Set<string>();
@@ -168,6 +201,17 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
       ),
     [hints, knownWords],
   );
+  useEffect(() => {
+    if (!WORDWISE_TRACE_ENABLED) return;
+    for (const hint of hints) {
+      if (!visibleHints.includes(hint))
+        tracePlacement(
+          controller,
+          { hint, sentenceIndex },
+          "native-known-filter",
+        );
+    }
+  }, [controller, hints, sentenceIndex, visibleHints]);
   const rows = useMemo(
     () =>
       visibleHints.length
@@ -219,6 +263,7 @@ function NativeWordWiseLayer({
 }) {
   const { t } = useI18n();
   const themed = useThemedStyles(styles);
+  const controller = useContext(ReadingWordWiseContext);
   const { fontScale, width: windowWidth } = useWindowDimensions();
   const [{ anchors, width }, setGeometry] = useState<{
     anchors: MeasuredAnchor[];
@@ -231,13 +276,7 @@ function NativeWordWiseLayer({
   const [expandedHeight, setExpandedHeight] = useState(0);
   const lineHeight = Math.ceil(16 * fontScale);
   const { targets, groups } = useMemo(() => {
-    const targets = new Map<
-      string,
-      {
-        hint: ReadingWordWiseHint;
-        sentenceIndex: number;
-      }
-    >();
+    const targets = new Map<string, HintPlacement>();
     const groups: Array<{
       id: string;
       hintId: string;
@@ -287,6 +326,12 @@ function NativeWordWiseLayer({
   useEffect(() => () => onGapChange?.(0), [onGapChange]);
 
   useLayoutEffect(() => {
+    if (WORDWISE_TRACE_ENABLED) {
+      for (const [hintId, target] of targets) {
+        if (!groups.some((group) => group.hintId === hintId))
+          tracePlacement(controller, target, "native-no-span");
+      }
+    }
     if (!groups.length) return;
     let frame: number | undefined;
     let epoch = 0;
@@ -296,11 +341,35 @@ function NativeWordWiseLayer({
       const version = ++epoch;
       frame = requestAnimationFrame(() => {
         frame = undefined;
-        const row = geometry.row;
-        const width = geometry.width;
+        const { row, rowWidth, horizontalInset } = geometry;
+        const hasUsableWidth = rowWidth > 2 * horizontalInset;
+        if (WORDWISE_TRACE_ENABLED && (!row || !hasUsableWidth)) {
+          for (const { hintId } of groups)
+            tracePlacement(
+              controller,
+              targets.get(hintId),
+              "native-row-pending",
+            );
+        }
         if (!row) return;
-        void Promise.all(
+        // A lightweight paragraph can become interactive without resizing.
+        // Its new hint layer won't necessarily receive another row onLayout.
+        const measuredRowWidth = hasUsableWidth
+          ? rowWidth
+          : new Promise<number>((resolve) =>
+              row.measure((_x, _y, width) => resolve(width)),
+            );
+        const measuredAnchors = Promise.all(
           groups.map(async ({ id, hintId, term, keys }) => {
+            if (WORDWISE_TRACE_ENABLED) {
+              tracePlacement(
+                controller,
+                targets.get(hintId),
+                keys.some((key) => geometry.tokens.has(key))
+                  ? "native-measure-start"
+                  : "native-no-token-ref",
+              );
+            }
             const rects = await Promise.all(
               keys.map(
                 (key) =>
@@ -333,15 +402,37 @@ function NativeWordWiseLayer({
               ),
             };
           }),
-        ).then((next) => {
-          if (disposed || version !== epoch) return;
-          const nextGeometry = { anchors: next, width };
-          setGeometry((previous) =>
-            JSON.stringify(previous) === JSON.stringify(nextGeometry)
-              ? previous
-              : nextGeometry,
-          );
-        });
+        );
+        void Promise.all([measuredRowWidth, measuredAnchors]).then(
+          ([width, next]) => {
+            if (disposed || version !== epoch || geometry.row !== row) return;
+            geometry.rowWidth = Number.isFinite(width) ? width : 0;
+            if (WORDWISE_TRACE_ENABLED) {
+              for (const { hintId, rects } of next) {
+                const valid = rects.some(
+                  ({ x, y, width, height }) =>
+                    [x, y, width, height].every(Number.isFinite) &&
+                    width > 0 &&
+                    height > 0,
+                );
+                tracePlacement(
+                  controller,
+                  targets.get(hintId),
+                  valid ? "native-token-measured" : "native-no-token-rect",
+                );
+              }
+            }
+            const nextGeometry = {
+              anchors: next,
+              width: Math.max(0, geometry.rowWidth - 2 * horizontalInset),
+            };
+            setGeometry((previous) =>
+              JSON.stringify(previous) === JSON.stringify(nextGeometry)
+                ? previous
+                : nextGeometry,
+            );
+          },
+        );
       });
     };
     geometry.listeners.add(measure);
@@ -352,7 +443,7 @@ function NativeWordWiseLayer({
       if (frame !== undefined) cancelAnimationFrame(frame);
       geometry.listeners.delete(measure);
     };
-  }, [geometry, groups, fontScale, windowWidth]);
+  }, [controller, geometry, groups, targets, fontScale, windowWidth]);
 
   // Keep probe identity and width validity local to its own text and metrics.
   const probes = useMemo(() => {
@@ -430,37 +521,46 @@ function NativeWordWiseLayer({
         importantForAccessibility="no-hide-descendants"
         style={themed.measureLayer}
       >
-        {Array.from(probes, ([hintId, { hint, key, text, sentenceIndex }]) => (
+        {Array.from(probes, ([hintId, probe]) => (
           <Text
             {...nativeOnly}
-            key={key}
-            testID={`wordwise-measure-${sentenceIndex}-${hint.term}`}
+            key={probe.key}
+            testID={`wordwise-measure-${probe.sentenceIndex}-${probe.hint.term}`}
             style={[textStyle, themed.measureText]}
             numberOfLines={1}
             onLayout={(event) => {
+              if (currentProbes.current.get(hintId)?.key !== probe.key) return;
               const measuredWidth = Math.ceil(event.nativeEvent.layout.width);
-              if (
-                currentProbes.current.get(hintId)?.key !== key ||
-                !Number.isFinite(measuredWidth) ||
-                measuredWidth <= 0
-              )
-                return;
+              const valid = Number.isFinite(measuredWidth) && measuredWidth > 0;
+              if (WORDWISE_TRACE_ENABLED) {
+                tracePlacement(
+                  controller,
+                  probe,
+                  valid ? "native-probe-measured" : "native-probe-invalid",
+                );
+              }
+              if (!valid) return;
               setMeasurements((previous) => {
                 if (
-                  previous[hintId]?.key === key &&
+                  previous[hintId]?.key === probe.key &&
                   previous[hintId]?.width === measuredWidth
                 )
                   return previous;
-                return { ...previous, [hintId]: { key, width: measuredWidth } };
+                return {
+                  ...previous,
+                  [hintId]: { key: probe.key, width: measuredWidth },
+                };
               });
             }}
           >
-            {text}
+            {probe.text}
           </Text>
         ))}
       </View>
       {layouts.map((label) => {
-        const { hint, sentenceIndex, text } = probesByAnchor.get(label.id)!;
+        const probe = probesByAnchor.get(label.id)!;
+        const { hint, sentenceIndex, text } = probe;
+        const traceId = placementTraceId(controller, probe);
         const feedback =
           hint.status === "unavailable"
             ? t("reading:wordWise.unavailable")
@@ -476,6 +576,17 @@ function NativeWordWiseLayer({
               meaning: hint.status === "ready" ? hint.gloss! : feedback,
             })}
             accessibilityState={{ expanded: label.active }}
+            onLayout={
+              traceId !== undefined
+                ? ({ nativeEvent: { layout } }) =>
+                    recordWordWisePlacement(
+                      traceId,
+                      layout.width > 0 && layout.height > 0
+                        ? "native-label-layout"
+                        : "native-label-zero-size",
+                    )
+                : undefined
+            }
             style={[
               themed.label,
               { left: label.left, top: label.top, width: label.width },

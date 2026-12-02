@@ -1907,7 +1907,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           wordWise || reviewGeometry
             ? (event) => {
                 if (wordWise) {
-                  wordWiseGeometry.width = event.nativeEvent.layout.width;
+                  wordWiseGeometry.rowWidth = event.nativeEvent.layout.width;
                   wordWiseGeometry.changed();
                 }
                 measureReviewTarget();

@@ -332,10 +332,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     (event: LayoutChangeEvent) => {
       if (!wordWiseFlow) return;
       const geometry = wordWiseFlow.geometry;
-      geometry.width = Math.max(
-        0,
-        event.nativeEvent.layout.width - 2 * paragraphInset,
-      );
+      geometry.rowWidth = event.nativeEvent.layout.width;
       geometry.changed();
     },
     [wordWiseFlow],

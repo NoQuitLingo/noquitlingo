@@ -15,6 +15,38 @@ export interface ReadingWordWiseHint {
   gloss?: string;
 }
 
+export const WORDWISE_CONTROLLER_TRACE_STAGES = [
+  "target-rejected",
+  "cached-ready",
+  "already-loading",
+  "waiting-for-reader",
+  "waiting-for-idle",
+  "waiting-for-registration",
+  "waiting-for-visibility",
+  "waiting-for-batch",
+  "not-presented",
+  "queued",
+  "request-start",
+  "request-cancelled",
+  "request-timeout",
+  "request-denied",
+  "request-failed",
+  "response-ready",
+  "response-unavailable",
+  "response-item-error",
+  "response-invalid",
+] as const;
+
+/** Ephemeral diagnostic observer for the latest explicit reveal. */
+export interface ReadingWordWiseTrace {
+  id: number;
+  sentenceIndex: number;
+  record: (
+    stage: (typeof WORDWISE_CONTROLLER_TRACE_STAGES)[number],
+    httpStatus?: number,
+  ) => void;
+}
+
 const EMPTY_HINTS: readonly ReadingWordWiseHint[] = [];
 const MAX_CACHE_ENTRIES = 256;
 const BATCH_SIZE = 8;
@@ -85,6 +117,25 @@ export function createReadingWordWise(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let flight: AbortController | null = null;
   let demand: PreparedTarget[] = [];
+  let traced:
+    | {
+        key: string | null;
+        sentence: string;
+        observer: ReadingWordWiseTrace;
+      }
+    | undefined;
+
+  function recordTrace(
+    key: string | null,
+    ...args: Parameters<ReadingWordWiseTrace["record"]>
+  ) {
+    if (!traced || key !== traced.key) return;
+    try {
+      traced.observer.record(...args);
+    } catch {
+      // Diagnostic observers must never change hint behavior.
+    }
+  }
 
   const isVisible = (row: Registration) =>
     row.sentenceIndex === undefined
@@ -153,6 +204,20 @@ export function createReadingWordWise(
     demand = [...wanted.values()].sort(
       (a, b) => Number(priority.has(b.key)) - Number(priority.has(a.key)),
     );
+    if (traced?.key) {
+      const { key, sentence } = traced;
+      const status = outcomes.get(key)?.status;
+      if (!status || status === "pending") {
+        const row = rows.get(sentence);
+        if (!active) recordTrace(key, "waiting-for-reader");
+        else if (paused) recordTrace(key, "waiting-for-idle");
+        else if (!row) recordTrace(key, "waiting-for-registration");
+        else if (!row.has(key)) recordTrace(key, "not-presented");
+        else if (!wanted.has(key)) recordTrace(key, "waiting-for-visibility");
+        else if (flight) recordTrace(key, "waiting-for-batch");
+        else recordTrace(key, "queued");
+      }
+    }
     for (const sentence of new Set([...snapshots.keys(), ...rows.keys()])) {
       const next = [...(rows.get(sentence)?.values() || [])];
       const previous = snapshots.get(sentence) || EMPTY_HINTS;
@@ -206,6 +271,9 @@ export function createReadingWordWise(
         term: target.term,
         context: target.context,
       }));
+      if (traced) {
+        for (const target of batch) recordTrace(target.key, "request-start");
+      }
       const response = await Promise.race([
         client(items, controller.signal),
         new Promise<never>((_resolve, reject) => {
@@ -235,6 +303,14 @@ export function createReadingWordWise(
             ? "unavailable"
             : "error";
         if (status === "error") failed = true;
+        if (target.key === traced?.key) {
+          if (ready) recordTrace(target.key, "response-ready");
+          else if (status === "unavailable")
+            recordTrace(target.key, "response-unavailable");
+          else if (result?.status === "error")
+            recordTrace(target.key, "response-item-error");
+          else recordTrace(target.key, "response-invalid");
+        }
         outcomes.set(target.key, {
           key: target.key,
           term: target.term,
@@ -249,13 +325,25 @@ export function createReadingWordWise(
       );
       if (denied) usageDenied = true;
       else failed = true;
-      batch.forEach((target) =>
+      batch.forEach((target) => {
+        if (target.key === traced?.key) {
+          const stage = denied
+            ? "request-denied"
+            : controller.signal.aborted
+              ? "request-timeout"
+              : "request-failed";
+          recordTrace(
+            target.key,
+            stage,
+            (error as { status?: number } | null)?.status,
+          );
+        }
         outcomes.set(target.key, {
           key: target.key,
           term: target.term,
           status: denied ? "denied" : "error",
-        }),
-      );
+        });
+      });
       if (denied && (!automatic || !automaticDenialReported)) {
         if (automatic) automaticDenialReported = true;
         onUsageDenied?.(error, automatic);
@@ -333,17 +421,29 @@ export function createReadingWordWise(
         flight?.abort();
         flight = null;
         for (const [key, hint] of outcomes) {
-          if (hint.status === "loading")
+          if (hint.status === "loading") {
+            if (key === traced?.key) recordTrace(key, "request-cancelled");
             outcomes.set(key, { ...hint, status: "pending" });
+          }
         }
       }
       refresh();
     },
-    reveal(term: string, sentence: string) {
+    reveal(term: string, sentence: string, observer?: ReadingWordWiseTrace) {
       const target = buildWordWiseTarget(term, sentence);
-      if (!target) return;
-      if (outcomes.get(target.key)?.status !== "ready")
-        explicit.add(target.key);
+      if (observer) traced = { key: target?.key ?? null, sentence, observer };
+      if (!target) {
+        if (observer) recordTrace(null, "target-rejected");
+        return;
+      }
+      const previous = outcomes.get(target.key);
+      if (observer) {
+        if (previous?.status === "ready")
+          recordTrace(target.key, "cached-ready");
+        else if (previous?.status === "loading")
+          recordTrace(target.key, "already-loading");
+      }
+      if (previous?.status !== "ready") explicit.add(target.key);
       const selected =
         manual.get(sentence) || new Map<string, PreparedTarget>();
       selected.set(target.term, target);
@@ -352,7 +452,6 @@ export function createReadingWordWise(
       // Explicit selections are session-local and bounded, too.
       while (manual.size > MAX_CACHE_ENTRIES)
         manual.delete(manual.keys().next().value!);
-      const previous = outcomes.get(target.key);
       if (
         previous?.status === "error" ||
         previous?.status === "unavailable" ||
@@ -360,6 +459,13 @@ export function createReadingWordWise(
       )
         outcomes.delete(target.key);
       refresh();
+    },
+    getTraceId(key: string, sentenceIndex: number) {
+      if (
+        traced?.key === key &&
+        traced.observer.sentenceIndex === sentenceIndex
+      )
+        return traced.observer.id;
     },
     /** Mastery removes explicit reveals in this mounted source as well as
      * rendered highlights. Keep cached meanings for a later intentional reveal. */

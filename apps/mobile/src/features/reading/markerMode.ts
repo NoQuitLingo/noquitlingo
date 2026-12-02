@@ -1,3 +1,4 @@
+import type { MobileWordWiseTrace } from "../diagnostics/wordWiseTrace";
 import type { UpsertLookupInput } from "./lookupItems";
 import type {
   OpenLookupInput,
@@ -81,17 +82,26 @@ export const applyReadingMarkerTap = async ({
   keepLearning,
   isCurrent,
   saveLookup,
+  trace,
 }: {
   lookup: UpsertLookupInput;
   wordWise: Pick<ReadingWordWiseController, "reveal">;
   keepLearning?: () => Promise<boolean>;
   isCurrent: () => boolean;
   saveLookup: () => void;
+  trace?: MobileWordWiseTrace;
 }) => {
-  if (keepLearning && !(await keepLearning())) return;
-  if (!isCurrent()) return;
+  if (keepLearning && !(await keepLearning())) {
+    trace?.record("keep-learning-declined");
+    return;
+  }
+  if (!isCurrent()) {
+    trace?.record("marker-stale");
+    return;
+  }
   saveLookup();
-  wordWise.reveal(lookup.text, lookup.sentence);
+  if (trace) wordWise.reveal(lookup.text, lookup.sentence, trace);
+  else wordWise.reveal(lookup.text, lookup.sentence);
 };
 
 export const openReadingDictionaryTap = ({

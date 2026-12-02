@@ -180,6 +180,48 @@ describe("Reading WordWise owner", () => {
     expect(client).toHaveBeenCalledTimes(1);
   });
 
+  it("traces the clicked target through demand gates and a successful batch with an item error", async () => {
+    const client = vi
+      .fn<WordWiseClient>()
+      .mockImplementation(async (items) => ({
+        items: items.map(({ id, term }) =>
+          term === "fragile box"
+            ? { id, status: "error" }
+            : { id, status: "ready", gloss: "a pleasant sound" },
+        ),
+      }));
+    const owner = createReadingWordWise(client);
+    const record = vi.fn();
+    const sentence = "A fragile box rattled to the melody";
+    owner.configure({ autoEnabled: true, active: true });
+    owner.reveal("fragile box", sentence, { id: 9, sentenceIndex: 4, record });
+    owner.register(Symbol(), {
+      sentence,
+      terms: ["melody"],
+      sentenceIndex: 4,
+      visible: false,
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client).not.toHaveBeenCalled();
+
+    owner.setVisibleRange({ start: 4, end: 4 });
+    await vi.advanceTimersByTimeAsync(180);
+
+    expect(record.mock.calls).toEqual([
+      ["waiting-for-registration"],
+      ["waiting-for-visibility"],
+      ["queued"],
+      ["request-start"],
+      ["response-item-error"],
+    ]);
+    const hints = owner.getSnapshot(sentence);
+    const target = hints.find((hint) => hint.term === "fragile box")!;
+    expect(target.status).toBe("error");
+    expect(hints.find((hint) => hint.term === "melody")?.status).toBe("ready");
+    expect(owner.getTraceId(target.key, 4)).toBe(9);
+    expect(owner.getTraceId(target.key, 5)).toBeUndefined();
+  });
+
   it("dismisses a mastered manual term across mounted sentences without hiding other hints or admitting late results", async () => {
     const response = deferred<WordWiseResponse>();
     const client = vi.fn<WordWiseClient>().mockReturnValue(response.promise);

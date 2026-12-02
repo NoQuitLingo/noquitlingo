@@ -126,6 +126,7 @@ import {
   isReadingCollocationBootstrapEligible,
   shouldUseReadingCollocationBootstrap,
 } from "../../src/features/reading/collocationBootstrap";
+import { startWordWiseTrace } from "../../src/features/diagnostics/wordWiseTrace";
 import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
 import {
   addSuppressedReadingHighlight,
@@ -2871,16 +2872,23 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       lastKnownSentenceIndexRef.current = sentenceIndex;
 
       if (shouldOpenDictionary) return;
+      const trace = startWordWiseTrace(sentenceIndex);
       const optimisticLookupInput = buildMarkerModeLookupInput({
         sourceId: normalizedSourceId,
         sentenceIndex,
         text: normalizedText,
         sentence,
       });
-      if (!optimisticLookupInput) return;
+      if (!optimisticLookupInput) {
+        trace?.record("marker-rejected");
+        return;
+      }
 
       const term = canonicalizeLexicalText(optimisticLookupInput.text);
-      if (masteryInFlight.current.has(term)) return;
+      if (masteryInFlight.current.has(term)) {
+        trace?.record("mastery-in-flight");
+        return;
+      }
       const wasMastered =
         locallyMasteredRef.current.has(term) ||
         knownWordsRef.current.has(term) ||
@@ -2896,12 +2904,16 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           });
         }
         scheduleDeferredMarkerWork(() => {
-          if (!isCurrent() || locallyMasteredRef.current.has(term)) return;
+          if (!isCurrent() || locallyMasteredRef.current.has(term)) {
+            trace?.record("lookup-skipped");
+            return;
+          }
           setLookupItems((prev) =>
             upsertLookupItem(prev, optimisticLookupInput),
           );
           setLookupLoadFailed(false);
 
+          trace?.record("lookup-start");
           void vocabularyApi
             .logLookup({
               content_revision: lookupContentRevision,
@@ -2918,12 +2930,16 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
                 response && "id" in response && typeof response.id === "number"
                   ? response.id
                   : null;
+              trace?.record(
+                lookupId === null ? "lookup-unconfirmed" : "lookup-confirmed",
+              );
               if (lookupId === null || !isCurrent()) return;
               setLookupItems((prev) =>
                 attachLookupId(prev, optimisticLookupInput.key, lookupId),
               );
             })
             .catch((error) => {
+              trace?.record("lookup-failed");
               reportMobileActionFailure(error, {
                 operation: "reading.lookup_log.create",
                 severity: "warning",
@@ -2948,8 +2964,10 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             : undefined,
           isCurrent,
           saveLookup,
+          ...(trace ? { trace } : {}),
         });
       } catch (error) {
+        trace?.record("marker-failed");
         if (!isCurrent()) return;
         const feedback = getMobileActionFailureFeedback(
           error,

@@ -1,14 +1,20 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { StyleSheet, type MeasureOnSuccessCallback } from "react-native";
 import {
   createReadingWordWise,
   filterCollocationsByLevel,
   ReadingWordWiseContext,
 } from "@lumoralingo/shared";
 import type { WordWiseTarget } from "@lumoralingo/api";
+import { recordWordWisePlacement } from "../../diagnostics/wordWiseTrace";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
 import { NativeSentence, type NativeSentenceProps } from "./NativeSentence";
+
+jest.mock("../../diagnostics/wordWiseTrace", () => ({
+  WORDWISE_TRACE_ENABLED: true,
+  recordWordWisePlacement: jest.fn(),
+}));
 
 const sentence = "A fragile box takes off.";
 const response = (items: WordWiseTarget[]) => ({
@@ -177,7 +183,11 @@ it("anchors a marked meaning below its token without replacing token hosts or op
   controller.configure({ autoEnabled: false, active: true });
   controller.setVisibleRange({ start: 0, end: 0 });
   const lookup = jest.fn((word: string, text: string) =>
-    controller.reveal(word, text),
+    controller.reveal(word, text, {
+      id: 9,
+      sentenceIndex: 0,
+      record: jest.fn(),
+    }),
   );
   renderSentence(controller, { onWordPress: lookup });
   expect(screen.queryByTestId("wordwise-hints-0")).toBeNull();
@@ -185,16 +195,29 @@ it("anchors a marked meaning below its token without replacing token hosts or op
   fireEvent.press(token);
   await settle();
   expect(screen.getByText("easily broken")).toBeTruthy();
-  expect(
-    screen.getByRole("button", { name: "fragile: easily broken" }),
-  ).toBeTruthy();
+  const label = screen.getByRole("button", { name: "fragile: easily broken" });
+  expect(recordWordWisePlacement).toHaveBeenCalledWith(
+    9,
+    "native-token-measured",
+  );
+  expect(recordWordWisePlacement).toHaveBeenCalledWith(
+    9,
+    "native-probe-measured",
+  );
+  fireEvent(label, "layout", {
+    nativeEvent: { layout: { x: 10, y: 24, width: 70, height: 16 } },
+  });
+  expect(recordWordWisePlacement).toHaveBeenLastCalledWith(
+    9,
+    "native-label-layout",
+  );
   expect(screen.getByTestId("token-0-fragile")).toBe(token);
   expect(lookup).toHaveBeenCalledTimes(1);
   expect(client).toHaveBeenCalledTimes(1);
   act(() => controller.configure({ autoEnabled: false, active: false }));
 });
 
-it("shares a non-overlapping hint lane across sentences on one prose line", async () => {
+it("places hints on a shared prose line when the paragraph laid out before hints were enabled", async () => {
   const controller = createReadingWordWise(async (items) => ({
     items: items.map(({ id, term }) => ({
       id,
@@ -204,9 +227,10 @@ it("shares a non-overlapping hint lane across sentences on one prose line", asyn
   }));
   controller.configure({ autoEnabled: false, active: true });
   controller.setVisibleRange({ start: 0, end: 1 });
-  const result = render(
+  const paragraph = (lightweight: boolean) => (
     <ReadingWordWiseContext.Provider value={controller}>
       <NativeParagraphBlock
+        lightweight={lightweight}
         node={{
           kind: "paragraph",
           nodeId: "paragraph:shared-line",
@@ -223,11 +247,23 @@ it("shares a non-overlapping hint lane across sentences on one prose line", asyn
         }
         onWordPress={(term, text) => controller.reveal(term, text)}
       />
-    </ReadingWordWiseContext.Provider>,
+    </ReadingWordWiseContext.Provider>
   );
+  const result = render(paragraph(true));
+  const rowId = "paragraph:shared-line:paragraph";
+  fireEvent(screen.getByTestId(rowId), "layout", {
+    nativeEvent: { layout: { width: 340, height: 62 } },
+  });
+  // Scrolling settles. The same native paragraph is now interactive, but its
+  // dimensions haven't changed, so it doesn't deliver another layout event.
+  result.rerender(paragraph(false));
   for (const host of result.UNSAFE_root.findAll(
     (node) => typeof node.instance?.measureLayout === "function",
   )) {
+    if (host.props.testID === rowId) {
+      host.instance.measure = (measured: MeasureOnSuccessCallback) =>
+        measured(0, 0, 340, 62, 0, 0);
+    }
     host.instance.measureLayout = (
       _row: unknown,
       success: (x: number, y: number, width: number, height: number) => void,
@@ -241,23 +277,26 @@ it("shares a non-overlapping hint lane across sentences on one prose line", asyn
       );
     };
   }
-  fireEvent(screen.getByTestId("paragraph:shared-line:paragraph"), "layout", {
-    nativeEvent: { layout: { width: 340, height: 62 } },
-  });
-  fireEvent.press(screen.getByText("fragile"));
   fireEvent.press(screen.getByText("takes"));
   await act(async () => jest.advanceTimersByTimeAsync(500));
   // The shared layer first mounts on reveal; let its post-commit frame
   // measure the newly attached token hosts before feeding the probe widths.
   await settle();
 
+  const phraseTip = screen.getByRole("button", {
+    name: "takes off: leaves the ground",
+  });
+  fireEvent.press(phraseTip, { stopPropagation: jest.fn() });
+  // The expanded hint spans the paragraph minus its two 20-point insets.
+  expect(StyleSheet.flatten(phraseTip.props.style).width).toBe(300);
+  fireEvent.press(phraseTip, { stopPropagation: jest.fn() });
+
+  fireEvent.press(screen.getByText("fragile"));
+  await settle();
   const first = StyleSheet.flatten(
     screen.getByRole("button", { name: "fragile: easily broken" }).props.style,
   );
-  const second = StyleSheet.flatten(
-    screen.getByRole("button", { name: "takes off: leaves the ground" }).props
-      .style,
-  );
+  const second = StyleSheet.flatten(phraseTip.props.style);
   expect(first.top).toBe(24);
   expect(second.top).toBe(first.top);
   expect(first.left + first.width).toBeLessThanOrEqual(second.left);

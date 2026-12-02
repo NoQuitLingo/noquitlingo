@@ -19,6 +19,8 @@ const ALLOWED_CONSOLE_PATHS = new Set([
   // disabled by default. Its behavioral tests enforce these bounds; importing
   // the operational reporter here would run app dependencies before JS entry.
   "src/features/diagnostics/startupTimeline.ts",
+  // Explicitly instrumented builds only, with fixed stages and numeric facts.
+  "src/features/diagnostics/wordWiseTrace.ts",
 ]);
 const ALLOWED_CONSOLE_PREFIXES = ["src/features/reading/benchmark/"];
 
