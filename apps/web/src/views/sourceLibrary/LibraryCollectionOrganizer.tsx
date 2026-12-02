@@ -414,6 +414,11 @@ function SourceCollectionOrganizer({
               phase: "initial-preview",
               title: dialogTitle,
               preview: initialPreview,
+              replacesCollections:
+                hasIntentScheme ||
+                source.library_collections?.some(
+                  ({ origin }) => origin === "fallback" || origin === "llm",
+                ),
             }
           : promptState;
       case "pending-preview":

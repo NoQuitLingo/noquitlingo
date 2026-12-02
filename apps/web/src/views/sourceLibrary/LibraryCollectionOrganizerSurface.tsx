@@ -48,6 +48,7 @@ export type LibraryCollectionOrganizerSurfaceState =
       phase: "initial-preview";
       title: string;
       preview: LibraryCollectionAIPreviewResponse;
+      replacesCollections?: boolean;
     }
   | {
       phase: "pending-preview";
@@ -137,6 +138,7 @@ function PreviewBookList({
 }
 
 function PreviewCollectionRow({
+  description,
   eyebrow,
   fallbackItemIds,
   itemCount,
@@ -144,11 +146,12 @@ function PreviewCollectionRow({
   summary,
   title,
 }: {
+  description?: string | null;
   eyebrow?: string;
   fallbackItemIds: Set<string>;
   itemCount: number;
   items: LibraryCollectionAIBook[];
-  summary?: string | null;
+  summary?: string;
   title: string;
 }) {
   const { formatter, t } = useI18n();
@@ -179,6 +182,11 @@ function PreviewCollectionRow({
           />
         </span>
       </summary>
+      {description ? (
+        <p className="px-4 pb-2 text-sm leading-relaxed text-text-muted">
+          {description}
+        </p>
+      ) : null}
       <PreviewBookList books={items} fallbackItemIds={fallbackItemIds} />
     </details>
   );
@@ -240,8 +248,10 @@ function PreviewQuality({
 
 function InitialPreview({
   preview,
+  replacesCollections,
 }: {
   preview: LibraryCollectionAIPreviewResponse;
+  replacesCollections?: boolean;
 }) {
   const { formatter, t } = useI18n();
   const collections = preview.collections ?? [];
@@ -271,9 +281,11 @@ function InitialPreview({
             formattedCount: formatter.formatNumber(unclassifiedItems.length),
           })}
         </p>
-        <p className="mt-1 text-sm text-text-secondary">
-          {t("sources:organizer.initial.description")}
-        </p>
+        {replacesCollections ? (
+          <p className="mt-1 text-sm text-text-secondary">
+            {t("sources:organizer.initial.description")}
+          </p>
+        ) : null}
       </div>
 
       <PreviewQuality quality={quality} />
@@ -282,10 +294,10 @@ function InitialPreview({
         {collections.map((collection) => (
           <PreviewCollectionRow
             key={collection.candidate_key}
+            description={collection.summary}
             fallbackItemIds={fallbackItemIds}
             itemCount={collection.item_count}
             items={collection.items ?? []}
-            summary={collection.summary}
             title={collection.title}
           />
         ))}
@@ -351,22 +363,22 @@ function PendingPreview({
         {existing.map((collection) => (
           <PreviewCollectionRow
             key={collection.collection_key}
+            description={collection.summary}
             eyebrow={t("sources:organizer.rows.joinExisting")}
             fallbackItemIds={fallbackItemIds}
             itemCount={collection.item_count}
             items={collection.items ?? []}
-            summary={collection.summary}
             title={collection.title}
           />
         ))}
         {proposed.map((collection) => (
           <PreviewCollectionRow
             key={collection.candidate_key}
+            description={collection.summary}
             eyebrow={t("sources:organizer.rows.createNew")}
             fallbackItemIds={fallbackItemIds}
             itemCount={collection.item_count}
             items={collection.items ?? []}
-            summary={collection.summary}
             title={collection.title}
           />
         ))}
@@ -553,7 +565,10 @@ export function LibraryCollectionOrganizerSurface({
             </p>
           </div>
         ) : state.phase === "initial-preview" ? (
-          <InitialPreview preview={state.preview} />
+          <InitialPreview
+            preview={state.preview}
+            replacesCollections={state.replacesCollections}
+          />
         ) : state.phase === "pending-preview" ? (
           <PendingPreview preview={state.preview} />
         ) : state.phase === "pending-error" ? (
