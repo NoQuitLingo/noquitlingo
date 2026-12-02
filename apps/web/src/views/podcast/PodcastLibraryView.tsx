@@ -2,7 +2,7 @@
  * Podcast Library View - Shows subscribed podcasts with enhanced styling.
  */
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import type { ChangeEvent } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { podcastRecentResource } from "@lumoralingo/shared/client-cache";
@@ -105,13 +105,15 @@ export default function PodcastLibraryView() {
     request: authFetch,
     queryClient: getWebClientReadQueryClient(),
   });
+  const subscriptionsRestricted =
+    subscriptions.data.availability === "restricted";
   // Read both sections before revealing the collection: inserting/removing the
   // Continue rail after the feeds paint otherwise moves every subscription card.
   const recent = useLocalSnapshotModel(
     "podcast",
     getWebClientCache(),
     podcastRecentResource(authFetch, locale),
-    subscriptions.data.value?.length !== 0,
+    !subscriptionsRestricted && subscriptions.data.value?.length !== 0,
     getWebClientReadQueryClient(),
   );
   const { refresh: loadFeeds } = subscriptions.actions;
@@ -186,6 +188,12 @@ export default function PodcastLibraryView() {
   const [openFeedMenuId, setOpenFeedMenuId] = useState<number | null>(null);
   const [unsubscribeTarget, setUnsubscribeTarget] =
     useState<PodcastFeed | null>(null);
+  useEffect(() => {
+    if (!subscriptionsRestricted) return;
+    setSelectedContinueItem(null);
+    setOpenFeedMenuId(null);
+    setUnsubscribeTarget(null);
+  }, [subscriptionsRestricted]);
   const desktopRuntime = isDesktopRuntime();
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const desktopRuntimeMode = desktopRuntimeState?.desktopRuntimeMode ?? "cloud";
@@ -608,12 +616,14 @@ export default function PodcastLibraryView() {
           <LibraryHubToolbar
             className="!mb-0"
             summary={
-              <p className="text-sm font-semibold text-text-secondary">
-                {t("podcast:counts.subscription", {
-                  count: feeds.length,
-                  formattedCount: formatter.formatNumber(feeds.length),
-                })}
-              </p>
+              !subscriptionsRestricted && (
+                <p className="text-sm font-semibold text-text-secondary">
+                  {t("podcast:counts.subscription", {
+                    count: feeds.length,
+                    formattedCount: formatter.formatNumber(feeds.length),
+                  })}
+                </p>
+              )
             }
             actions={
               <>
@@ -866,7 +876,7 @@ export default function PodcastLibraryView() {
       )}
 
       <Dialog
-        isOpen={unsubscribeTarget !== null}
+        isOpen={!subscriptionsRestricted && unsubscribeTarget !== null}
         onClose={() => setUnsubscribeTarget(null)}
         title={t("podcast:subscription.confirmWebTitle")}
         footer={

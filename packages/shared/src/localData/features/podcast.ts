@@ -7,6 +7,7 @@ import {
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
+import { CacheReadError } from "../../clientCache/errors";
 import {
   projectPodcastSubscriptions,
   type CachedPodcastFeed,
@@ -123,6 +124,20 @@ export interface LocalPodcastFeed {
   hasMoreRemote: boolean;
 }
 const subscriptionCheckpoint = "podcast:subscriptions";
+// Keep durable membership, but retire its presentation on an authoritative
+// denial for this admission, even when background preparation owns the read.
+const subscriptionDenials = new WeakMap<
+  LocalDataRuntime,
+  { epoch: number; error: CacheReadError }
+>();
+
+export function getPodcastSubscriptionDenial(runtime: LocalDataRuntime) {
+  const denial = subscriptionDenials.get(runtime);
+  return denial && denial.epoch === runtime.getAdmission()?.epoch
+    ? denial.error
+    : null;
+}
+
 const feedCheckpoint = (feedId: number, query = "", filter = "all") =>
   JSON.stringify(["podcast:feed", feedId, query, filter]);
 const membershipParent = (feedId: number, query: string, filter: string) =>
@@ -288,7 +303,7 @@ async function commitSubscriptionRemoval(
   }
   if (epoch === undefined || !isCurrent(epoch)) return;
   const admittedEpoch = epoch;
-  const subscriptions = podcastSubscriptionsLocalResource(request);
+  const subscriptions = podcastSubscriptionsLocalResource(request, runtime);
   const previousRead = runtime.requestResourceRefresh(subscriptions);
   void Promise.resolve(previousRead)
     .catch(() => undefined)
@@ -345,15 +360,18 @@ export async function synchronizePodcastSubscriptions(
         synchronizedAt: Date.now(),
       },
     });
+    return true;
   } catch (error) {
     // A subscription acknowledgement superseded this acquisition. Its refresh
     // starts a fresh read after this one settles.
     if (!(error instanceof LocalDataError) || error.code !== "conflict")
       throw error;
+    return false;
   }
 }
 export function podcastSubscriptionsLocalResource(
   request: NavigationRequest,
+  runtime?: LocalDataRuntime,
 ): LocalResource<CachedPodcastFeed[]> {
   let feedIds: Set<string> | undefined;
   return {
@@ -395,7 +413,34 @@ export function podcastSubscriptionsLocalResource(
         complete: rows.size === ids.length,
       };
     },
-    synchronize: (context) => synchronizePodcastSubscriptions(context, request),
+    async synchronize(context) {
+      const epoch = runtime?.getAdmission()?.epoch;
+      const isCurrent = () =>
+        epoch !== undefined &&
+        runtime?.getAdmission()?.epoch === epoch &&
+        !context.signal.aborted;
+      try {
+        const published = await synchronizePodcastSubscriptions(
+          context,
+          request,
+        );
+        if (runtime && published && isCurrent())
+          subscriptionDenials.delete(runtime);
+      } catch (error) {
+        if (
+          runtime &&
+          epoch !== undefined &&
+          isCurrent() &&
+          error instanceof CacheReadError &&
+          (error.code === "unauthorized" ||
+            error.code === "forbidden" ||
+            error.code === "not-found")
+        ) {
+          subscriptionDenials.set(runtime, { epoch, error });
+        }
+        throw error;
+      }
+    },
   };
 }
 
@@ -651,7 +696,7 @@ export function registerPodcastPreparation(
       return false;
     },
   });
-  const subscriptions = podcastSubscriptionsLocalResource(request);
+  const subscriptions = podcastSubscriptionsLocalResource(request, runtime);
   let disposed = false;
   const removeMutationRefresh = subscribeApiMutations((event) => {
     const admission = runtime.getAdmission();

@@ -58,8 +58,10 @@ vi.mock("../../lib/webClientCache", () => ({
 vi.mock("../../api/auth", async (importActual) => ({
   ...(await importActual<typeof import("../../api/auth")>()),
   authFetch: vi.fn(async (path: string) => {
-    if (path === "/api/podcast/feeds")
-      return businessJson(await mocks.getSubscriptions());
+    if (path === "/api/podcast/feeds") {
+      const result = await mocks.getSubscriptions();
+      return result instanceof Response ? result : businessJson(result);
+    }
     if (path === "/api/podcast/recently-played")
       return businessJson(await mocks.getRecentlyPlayed());
     throw new Error(`Unexpected Library request: ${path}`);
@@ -254,6 +256,59 @@ describe("PodcastLibraryView cover actions", () => {
     mocks.getRecentlyPlayed.mockResolvedValueOnce([recentItem]);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("button", { name: /Continue Episode/ });
+  });
+
+  it("withdraws retained cards after a background denial until a valid subscription refresh", async () => {
+    const renderLibrary = () =>
+      render(
+        <MemoryRouter>
+          <PodcastLibraryView />
+        </MemoryRouter>,
+      );
+    const view = renderLibrary();
+    await screen.findByRole("link", { name: /Library Podcast/ });
+    const subscriptions = podcastSubscriptionsLocalResource(
+      authFetch,
+      business.runtime,
+    );
+    mocks.getSubscriptions.mockResolvedValueOnce(
+      new Response(null, { status: 403 }),
+    );
+    await act(async () => {
+      await expect(
+        business.runtime.synchronize(subscriptions, true),
+      ).rejects.toMatchObject({ code: "forbidden" });
+    });
+    expect(screen.queryByRole("link", { name: /Library Podcast/ })).toBeNull();
+    expect(
+      (await subscriptions.read(await business.runtime.context())).data,
+    ).toEqual([expect.objectContaining({ title: "Library Podcast" })]);
+
+    view.unmount();
+    renderLibrary();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Podcast library unavailable",
+      }),
+    ).not.toBeNull();
+    const refresh = screen.getByRole("button", {
+      name: "Refresh podcast library",
+    });
+    mocks.getSubscriptions.mockResolvedValueOnce({ invalid: true });
+    fireEvent.click(refresh);
+    await waitFor(() => expect(mocks.addToast).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("link", { name: /Library Podcast/ })).toBeNull();
+
+    mocks.getSubscriptions.mockResolvedValueOnce([
+      { id: 7, title: "Reauthorized Podcast" },
+    ]);
+    fireEvent.click(refresh);
+    expect(
+      await screen.findByRole("link", { name: /Reauthorized Podcast/ }),
+    ).not.toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Podcast library unavailable" }),
+    ).toBeNull();
   });
 
   it("keeps the subscription layout and gives an info notice for an explicit refresh failure", async () => {
