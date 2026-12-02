@@ -1609,8 +1609,8 @@ function SentenceWordInspector({
           <LookupExplanationCard
             text={help.explanation}
             isStreaming={help.loading}
-            revealKey={`${help.sessionKey}:${help.mode}`}
-            currentStyle={help.mode}
+            revealKey={`${help.sessionKey}:${help.displayMode}`}
+            currentStyle={help.displayMode}
             onExplainStyle={(style) => {
               void help.requestMode(style);
               scrollRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });

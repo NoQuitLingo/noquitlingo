@@ -219,7 +219,9 @@ export function useSentenceHelp({
     [identity],
   );
   const [mode, setMode] = useState<SentenceHelpMode>("default");
+  const [displayMode, setDisplayMode] = useState<SentenceHelpMode>("default");
   const [explanation, setExplanation] = useState("");
+  const hasCompletedExplanation = useRef(false);
   const explanationRef = useRef(explanation);
   useLayoutEffect(() => {
     explanationRef.current = explanation;
@@ -249,7 +251,9 @@ export function useSentenceHelp({
     cancelExplanation();
     gateBusy.current = false;
     setGating(false);
+    hasCompletedExplanation.current = false;
     setMode("default");
+    setDisplayMode("default");
     setExplanation("");
     setReportedUnclear(false);
     setUnclearError(false);
@@ -348,8 +352,19 @@ export function useSentenceHelp({
       const guard = authService.captureLocalAdmissionGuard();
       const selectionCurrent = () =>
         epoch === generation.current && selectionIsCurrent() && guard();
+      // Retry owns the requested style. The visible style and text stay paired
+      // until a saved or streamed replacement has actually completed.
       setMode(requested);
-      setExplanation("");
+      const replacing = hasCompletedExplanation.current;
+      if (!replacing) {
+        setDisplayMode(requested);
+        setExplanation("");
+      }
+      const publish = (text: string) => {
+        hasCompletedExplanation.current = true;
+        setDisplayMode(requested);
+        setExplanation(text);
+      };
       setUnclearError(false);
       modeRequested.current?.(requested);
       if (!(await admit())) {
@@ -403,7 +418,7 @@ export function useSentenceHelp({
             return false;
           }
           if (!current()) return false;
-          setExplanation(restored.text);
+          publish(restored.text);
           setLoading(false);
           return true;
         } catch (failure) {
@@ -437,7 +452,7 @@ export function useSentenceHelp({
               if (!current()) return;
               if (event.type === "chunk" && !failed) {
                 text += event.content;
-                if (text.trim()) setExplanation(text);
+                if (!replacing && text.trim()) setExplanation(text);
               } else if (event.type === "error") fail(event);
               else if (event.type === "done" && !failed) {
                 if (!text.trim()) {
@@ -445,6 +460,7 @@ export function useSentenceHelp({
                   return;
                 }
                 generating.current = false;
+                publish(text);
                 setLoading(false);
                 void saved?.save(text, responseId).catch(() => undefined);
               }
@@ -474,7 +490,7 @@ export function useSentenceHelp({
       nextSentence,
     ],
   );
-  const stage = SENTENCE_HELP_STAGES[mode];
+  const stage = SENTENCE_HELP_STAGES[displayMode];
   const context = useMemo(
     () =>
       target && target.text.trim().length >= 2 && target.text.length <= 1200
@@ -592,6 +608,7 @@ export function useSentenceHelp({
     sessionKey: identity,
     sceneKind,
     mode,
+    displayMode,
     explanation,
     loading,
     gating,

@@ -2158,12 +2158,12 @@ function SentenceDictionaryModalContent({
         <DictionaryExplanationSection
           contextExplanation={help.explanation}
           isExplaining={help.loading || (!help.explanation && help.gating)}
-          explainStyle={help.mode}
+          explainStyle={help.displayMode}
           onExplainStyle={(style) => void help.requestMode(style)}
           onScrollToTop={() =>
             scrollRef.current?.scrollTo({ y: 0, animated: true })
           }
-          revealKey={`${help.sessionKey}:${help.mode}`}
+          revealKey={`${help.sessionKey}:${help.displayMode}`}
         />
         {help.error ? (
           <ReadFailureRow
