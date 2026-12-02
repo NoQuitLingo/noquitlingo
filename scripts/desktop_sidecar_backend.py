@@ -44,6 +44,11 @@ def main() -> None:
         print(json.dumps(report, ensure_ascii=True, sort_keys=True))
         raise SystemExit(0 if report["ok"] else 1)
 
+    if sys.argv[1:2] == ["--migrate-local-podcast-review-assets"]:
+        from scripts.migrate_podcast_review_assets import main as migrate_review_assets
+
+        raise SystemExit(migrate_review_assets(sys.argv[2:], local_profile_only=True))
+
     if sys.argv[1:] == ["--sqlite-runtime-probe"]:
         import json
         from app.db.sqlite_runtime_probe import probe_sqlite_runtime
