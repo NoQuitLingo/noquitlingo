@@ -202,6 +202,7 @@ export async function loadAudiobookProgress(input: {
   bookId: string;
   origin: AudiobookProgressOrigin;
   signal?: AbortSignal;
+  onPendingLocal?: (record: LocalAudiobookProgressRecord) => void;
 }): Promise<LocalAudiobookProgressRecord | null> {
   const isCurrent = authService.captureRuntimeGuard();
   const local = await getLocalAudiobookProgress(
@@ -209,7 +210,12 @@ export async function loadAudiobookProgress(input: {
     input.origin,
     input.ownerScope,
   );
-  if (local?.pending) return syncLocalAudiobookProgress(local, isCurrent);
+  input.signal?.throwIfAborted();
+  if (local?.pending) {
+    if (assertRuntime(input.ownerScope, isCurrent))
+      input.onPendingLocal?.(local);
+    return syncLocalAudiobookProgress(local, isCurrent);
+  }
   if (local?.conflict) return local;
 
   try {

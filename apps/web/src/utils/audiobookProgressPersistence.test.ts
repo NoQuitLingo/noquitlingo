@@ -49,6 +49,7 @@ vi.mock("./audiobookDownloads", () => ({
 
 import { ApiError } from "@lumoralingo/api";
 import {
+  loadAudiobookProgress,
   persistAudiobookProgress,
   resolveAudiobookProgressConflict,
   syncLocalAudiobookProgress,
@@ -176,6 +177,24 @@ describe("audiobookProgressPersistence", () => {
       ["event-1", 18, "server-v1"],
       ["rewind", 9, "server-v2"],
     ]);
+  });
+
+  it("makes a durable pending bookmark available before its reconciliation finishes", async () => {
+    const server = Promise.withResolvers<typeof serverResponse>();
+    const onPendingLocal = vi.fn();
+    mocks.getLocal.mockResolvedValue(pending);
+    mocks.saveRemote.mockReturnValueOnce(server.promise);
+    const loaded = loadAudiobookProgress({
+      ownerScope: pending.ownerScope,
+      bookId: pending.bookId,
+      origin: pending.origin,
+      onPendingLocal,
+    });
+    await vi.waitFor(() => expect(mocks.saveRemote).toHaveBeenCalledOnce());
+    expect(onPendingLocal).toHaveBeenCalledExactlyOnceWith(pending);
+    expect(mocks.acknowledge).not.toHaveBeenCalled();
+    server.resolve(serverResponse);
+    expect(await loaded).toBe(acknowledged);
   });
 
   it("preserves device and server cursors on a conditional conflict", async () => {

@@ -664,7 +664,19 @@ shared API package; Web/Desktop retain their transport adapters.
 
 The persistent audiobook player bar is the normal listening surface and owns
 the Chapters panel. Home Continue and audiobook preview cards start listening
-without opening a book detail page. Legacy book links resolve to listening. Durable Web/Desktop cover
+without opening a book detail page. Legacy book links resolve to listening.
+
+Chapters opens connected Intensive Listening for the selected track even if its
+transcript is not ready. Opening the workspace is not a generation command;
+**Generate transcript** and **Retry transcript** remain explicit actions. The
+Local-Only Intensive route remains gated. In Intensive, audio can load and
+play independently of bookmark reconciliation. Apply the initial seek once the
+admitted bookmark is known; a durable pending cursor does not need a server
+receipt. An explicit play or seek takes precedence over a later initial cursor.
+Checkpoint the owned element's live cursor before media teardown on route exit,
+using the same local outbox as pause and periodic saves.
+
+Durable Web/Desktop cover
 selection uses the shared `coverResource` resolvers and renders through
 `CachedImage`, matching Reading Sources. The media descriptor recognizes fixed
 backend audiobook cover routes, strips bearer-token query fallbacks from cache

@@ -43,11 +43,7 @@ import {
   usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
 } from "@lumoralingo/shared";
-import type {
-  AudioLoopReplayEvent,
-  LocalAudiobookProgressRecord,
-  LookupOrigin,
-} from "@lumoralingo/shared";
+import type { AudioLoopReplayEvent, LookupOrigin } from "@lumoralingo/shared";
 import {
   mediaActivity,
   type LookupSelectionActivityState,
@@ -149,17 +145,11 @@ import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
-import { getLocalAudiobookProgress } from "../../utils/audiobookDownloads";
+import { useAudiobookIntensiveProgress } from "./useAudiobookIntensiveProgress";
 import type { WebAudioOwnershipLease } from "../../services/WebAudioOwnership";
 import { claimAudioWithActivity } from "../../telemetry/claimAudioWithActivity";
 import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { useActiveLearning } from "../../telemetry/useActiveLearning";
-import {
-  loadAudiobookProgress,
-  resolveAudiobookProgressConflict,
-  stageAudiobookProgress,
-  syncLocalAudiobookProgress,
-} from "../../utils/audiobookProgressPersistence";
 
 interface AudioSegment {
   index: number;
@@ -385,13 +375,9 @@ export default function UnifiedPlayerView() {
   const prevSelectedWordRef = useRef<string | null>(null);
   const lastCollocationRangeKeyRef = useRef<string | null>(null);
   const lastFocusPrefetchBucketRef = useRef<number | null>(null);
-  const audiobookInitialSeekAppliedRef = useRef<string | null>(null);
-  const audiobookProgressIdentityRef = useRef<string | null>(null);
-  const audiobookProgressSaveChainRef = useRef<Promise<void>>(
-    Promise.resolve(),
-  );
-  const [audiobookProgressRecord, setAudiobookProgressRecord] =
-    useState<LocalAudiobookProgressRecord | null>(null);
+  const takeAudiobookTransportIntent = useRef<
+    ((intent: "play" | "seek") => void) | null
+  >(null);
 
   const phrasePermission = useAiFeaturePermission("phrase");
   const { getCollocations, loadCollocations, prefetchCollocations } =
@@ -911,6 +897,7 @@ export default function UnifiedPlayerView() {
   );
   const recordPracticeSeek = useCallback(
     ({ fromTime, toTime }: { fromTime: number; toTime: number }) => {
+      takeAudiobookTransportIntent.current?.("seek");
       if (podcastReviewEpisodeId == null || toTime >= fromTime - 0.05) return;
       const index = findActiveSegmentIndex(toTime, practiceSegmentLookup, 0.05);
       const segment = subtitleSyncedSegments[index];
@@ -1039,6 +1026,7 @@ export default function UnifiedPlayerView() {
   > | null>(null);
   const claimIntensiveOwnership = useCallback(
     (audio: HTMLAudioElement) => {
+      takeAudiobookTransportIntent.current?.("play");
       if (
         intensiveOwnershipRef.current?.isCurrent() &&
         intensiveOwnedAudioRef.current === audio
@@ -1083,15 +1071,15 @@ export default function UnifiedPlayerView() {
     Boolean(audioUrl) &&
     Boolean(podcastAudioSource) &&
     podcastAudioSource !== "remote";
-  // Audio Player Hook
+  const playerAudioUrl = resolveBackendResourceUrl(audioUrl, {
+    accessTokenFallback: "never",
+  });
   const {
     state: audioState,
     actions: audioActions,
     audioRef,
   } = useAudioPlayer({
-    audioUrl: resolveBackendResourceUrl(audioUrl, {
-      accessTokenFallback: "never",
-    }),
+    audioUrl: playerAudioUrl,
     segments: subtitleSyncedSegments,
     crossOrigin: canCapturePodcastAudio ? "anonymous" : undefined,
     initialPlaybackRate: settings.podcastSpeed || 1,
@@ -1100,6 +1088,32 @@ export default function UnifiedPlayerView() {
     onBeforePlay: claimIntensiveOwnership,
     onLoopReplay: handleAudioLoopReplay,
     onSeekApplied: recordPracticeSeek,
+  });
+  const {
+    record: audiobookProgressRecord,
+    chooseConflict: chooseAudiobookProgressConflict,
+  } = useAudiobookIntensiveProgress({
+    bookId: sourceType === "audiobook" ? contentId : undefined,
+    origin: audiobookOrigin === "local" ? "local" : "remote",
+    trackIndex: audiobookTrackIndex,
+    trackId:
+      typeof bundle?.metadata?.track_id === "string"
+        ? bundle.metadata.track_id
+        : null,
+    mediaRevision:
+      typeof bundle?.metadata?.media_revision === "string"
+        ? bundle.metadata.media_revision
+        : null,
+    fallbackPosition:
+      typeof bundle?.metadata?.current_position === "number"
+        ? bundle.metadata.current_position
+        : undefined,
+    audioUrl: playerAudioUrl,
+    audioRef,
+    duration: audioState.duration,
+    loading: audioState.isLoading,
+    seekTo: audioActions.seekTo,
+    takeTransportIntent: takeAudiobookTransportIntent,
   });
 
   const snapshotAlignmentAudio = useRecentPodcastAudio(
@@ -1762,204 +1776,6 @@ export default function UnifiedPlayerView() {
     bundle?.id,
     bundle?.metadata?.image_url,
     audioState.isPlaying,
-  ]);
-
-  const audiobookProgressOrigin =
-    audiobookOrigin === "local" ? "local" : "remote";
-  const audiobookProgressIdentity = `${contentId ?? ""}:${audiobookProgressOrigin}:${audiobookTrackIndex}`;
-  useEffect(() => {
-    if (sourceType !== "audiobook" || !contentId) {
-      setAudiobookProgressRecord(null);
-      return;
-    }
-    audiobookProgressIdentityRef.current = audiobookProgressIdentity;
-    const ownerScope = authService.getSessionScope();
-    if (!ownerScope) return;
-    const identity = audiobookProgressIdentity;
-    const controller = new AbortController();
-    void loadAudiobookProgress({
-      ownerScope,
-      bookId: contentId,
-      origin: audiobookProgressOrigin,
-      signal: controller.signal,
-    })
-      .then((progress) => {
-        if (audiobookProgressIdentityRef.current === identity) {
-          setAudiobookProgressRecord(progress);
-        }
-      })
-      .catch((progressError) => {
-        if (!controller.signal.aborted) {
-          reportWebActionFailure(progressError, {
-            operation: "unified_player.audiobook_progress.load",
-            severity: "warning",
-          });
-        }
-      });
-    return () => controller.abort();
-  }, [
-    audiobookProgressIdentity,
-    audiobookProgressOrigin,
-    contentId,
-    sourceType,
-  ]);
-
-  const queueAudiobookProgressSave = useCallback(
-    (positionSeconds: number, durationSeconds: number, operation: string) => {
-      if (sourceType !== "audiobook" || !contentId) return;
-      const trackId = bundle?.metadata?.track_id;
-      const mediaRevision = bundle?.metadata?.media_revision;
-      if (
-        contentId.startsWith("rss-") &&
-        (typeof trackId !== "string" || typeof mediaRevision !== "string")
-      )
-        return;
-      const ownerScope = authService.getSessionScope();
-      if (!ownerScope) return;
-      const identity = audiobookProgressIdentity;
-      const isCurrentRuntime = authService.captureRuntimeGuard();
-      const staged = stageAudiobookProgress({
-        ownerScope,
-        snapshot: {
-          bookId: contentId,
-          origin: audiobookProgressOrigin,
-          trackIndex: audiobookTrackIndex,
-          positionSeconds: Math.max(0, positionSeconds),
-          durationSeconds: Math.max(0, durationSeconds),
-          isFinished: false,
-          lastMode: "intensive",
-          trackId: typeof trackId === "string" ? trackId : null,
-          mediaRevision:
-            typeof mediaRevision === "string" ? mediaRevision : null,
-        },
-      });
-      void staged.then((local) => {
-        if (
-          audiobookProgressIdentityRef.current === identity &&
-          isCurrentRuntime() &&
-          authService.getSessionScope() === ownerScope
-        ) {
-          setAudiobookProgressRecord(local);
-        }
-      });
-      audiobookProgressSaveChainRef.current =
-        audiobookProgressSaveChainRef.current
-          .catch(() => undefined)
-          .then(async () => {
-            await staged;
-            if (
-              audiobookProgressIdentityRef.current !== identity ||
-              !isCurrentRuntime() ||
-              authService.getSessionScope() !== ownerScope
-            ) {
-              return;
-            }
-            const latest = await getLocalAudiobookProgress(
-              contentId,
-              audiobookProgressOrigin,
-              ownerScope,
-            );
-            if (!latest) return;
-            const synced = await syncLocalAudiobookProgress(
-              latest,
-              isCurrentRuntime,
-            );
-            if (
-              audiobookProgressIdentityRef.current === identity &&
-              isCurrentRuntime() &&
-              authService.getSessionScope() === ownerScope
-            ) {
-              setAudiobookProgressRecord(synced);
-            }
-          })
-          .catch((progressError: unknown) => {
-            reportWebActionFailure(progressError, {
-              operation,
-              severity: "warning",
-            });
-          });
-    },
-    [
-      audiobookProgressIdentity,
-      audiobookProgressOrigin,
-      audiobookTrackIndex,
-      bundle?.metadata?.media_revision,
-      bundle?.metadata?.track_id,
-      contentId,
-      sourceType,
-    ],
-  );
-
-  const chooseAudiobookProgressConflict = useCallback(
-    async (choice: "device" | "server") => {
-      if (!audiobookProgressRecord?.conflict) return;
-      const resolved = await resolveAudiobookProgressConflict({
-        record: audiobookProgressRecord,
-        choice,
-      });
-      setAudiobookProgressRecord(resolved);
-      const selected =
-        choice === "server"
-          ? audiobookProgressRecord.conflict.server
-          : resolved;
-      const bundleTrackId = bundle?.metadata?.track_id;
-      const matchesTrack =
-        typeof bundleTrackId === "string"
-          ? selected.trackId === bundleTrackId
-          : selected.trackIndex === audiobookTrackIndex;
-      if (matchesTrack && !audioState.isPlaying) {
-        audioActions.seekTo(selected.positionSeconds);
-        if (bundle?.id) {
-          audiobookInitialSeekAppliedRef.current = `${audiobookOrigin}:${bundle.id}`;
-        }
-      }
-    },
-    [
-      audioActions,
-      audioState.isPlaying,
-      audiobookOrigin,
-      audiobookProgressRecord,
-      audiobookTrackIndex,
-      bundle?.id,
-      bundle?.metadata?.track_id,
-    ],
-  );
-
-  useEffect(() => {
-    if (sourceType !== "audiobook" || !contentId || !audioState.isPlaying) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      const snapshot = audioSnapshotRef.current;
-      queueAudiobookProgressSave(
-        snapshot.currentTime || 0,
-        Number(snapshot.duration || 0),
-        "unified_player.audiobook_progress.sync",
-      );
-    }, 5000);
-
-    return () => window.clearInterval(timer);
-  }, [sourceType, contentId, audioState.isPlaying, queueAudiobookProgressSave]);
-
-  useEffect(() => {
-    if (sourceType !== "audiobook" || !contentId || audioState.isPlaying) {
-      return;
-    }
-    const position = Math.max(0, audioState.currentTime || 0);
-    if (position <= 0) return;
-    queueAudiobookProgressSave(
-      position,
-      Number(audioState.duration || 0),
-      "unified_player.audiobook_progress.pause_sync",
-    );
-  }, [
-    sourceType,
-    contentId,
-    audioState.isPlaying,
-    audioState.currentTime,
-    audioState.duration,
-    queueAudiobookProgressSave,
   ]);
 
   // Handle word click
@@ -2949,44 +2765,7 @@ export default function UnifiedPlayerView() {
 
   useEffect(() => {
     sentenceNavIndexRef.current = null;
-    audiobookInitialSeekAppliedRef.current = null;
   }, [sourceType, bundle?.id, audiobookOrigin]);
-
-  useEffect(() => {
-    if (sourceType !== "audiobook" || !bundle?.id) return;
-    const bundleIdentity = `${audiobookOrigin}:${bundle.id}`;
-    if (audiobookInitialSeekAppliedRef.current === bundleIdentity) return;
-    if (!audioState.duration || audioState.duration <= 0) return;
-    if (audioState.isPlaying) return;
-
-    const bundleTrackId = bundle.metadata?.track_id;
-    const localMatchesTrack = Boolean(
-      audiobookProgressRecord &&
-      !audiobookProgressRecord.conflict &&
-      (typeof bundleTrackId === "string"
-        ? audiobookProgressRecord.trackId === bundleTrackId
-        : audiobookProgressRecord.trackIndex === audiobookTrackIndex),
-    );
-    const currentPosition = localMatchesTrack
-      ? (audiobookProgressRecord?.positionSeconds ?? 0)
-      : typeof bundle.metadata?.current_position === "number"
-        ? Number(bundle.metadata.current_position || 0)
-        : 0;
-    if (currentPosition > 1 && currentPosition < audioState.duration - 1) {
-      audioActions.seekTo(currentPosition);
-    }
-
-    audiobookInitialSeekAppliedRef.current = bundleIdentity;
-  }, [
-    audioActions,
-    audioState.duration,
-    audioState.isPlaying,
-    audiobookOrigin,
-    audiobookProgressRecord,
-    audiobookTrackIndex,
-    bundle,
-    sourceType,
-  ]);
 
   useEffect(() => {
     if (audioState.activeSegmentIndex < 0) return;
