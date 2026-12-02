@@ -51,6 +51,9 @@ product default, not release qualification: catalogs remain `qualified: false`. 
 - Device settings use only the native capability, not server import capability,
   backend locality, tokens or synced preferences. Never upload device IDs,
   locators, definitions or resource bytes. Unlink retains all original files.
+- Desktop rebuild retries a changed MDX once under its original folder grant.
+  Verify the folder identity again before accepting the new file. A missing or
+  replaced folder requires an explicit reconnect; refresh cannot renew a grant.
 - Local dictionaries are additive: enabled device sources and selected online
   sources are queried independently, with no dictionary-mode switch or online
   consent dialog or catalog-wide lookup policy. Upgrades and catalog refreshes

@@ -425,16 +425,29 @@ export class DesktopDictionaryCatalog {
       if (ref.source === source.installationId) this.refs.delete(id);
     this.emit();
   }
+  private async assertFolderAccess(folder: Folder) {
+    if (folder.status !== "ready") fail(folder.status);
+    const { root, nativeIdentity } = folder;
+    const permitted = await stat(root, { bigint: true })
+      .then(
+        async (metadata) =>
+          metadata.isDirectory() &&
+          `${metadata.dev}:${metadata.ino}` === nativeIdentity &&
+          (await realpath(root)) === root,
+      )
+      .catch(() => false);
+    if (folder.root !== root || folder.nativeIdentity !== nativeIdentity)
+      fail("source-changed");
+    if (permitted) return;
+    folder.status = "permission-required";
+    this.emit();
+    void this.persist().catch(() => undefined);
+    fail("permission-required");
+  }
   private async assertIdentity(source: Source) {
     const folder = this.folder(source.folderId);
     try {
-      if (folder.status !== "ready") fail(folder.status);
-      const rootMetadata = await stat(folder.root, { bigint: true });
-      if (
-        `${rootMetadata.dev}:${rootMetadata.ino}` !== folder.nativeIdentity ||
-        (await realpath(folder.root)) !== folder.root
-      )
-        fail("source-changed");
+      await this.assertFolderAccess(folder);
       if (
         (await observeFile(folder.root, source.mdx.relativePath)).identity !==
         source.mdx.identity
@@ -724,7 +737,40 @@ export class DesktopDictionaryCatalog {
       throw e;
     }
   }
+  private async rebuildIndex(source: Source, signal: AbortSignal) {
+    try {
+      await this.prepareIndex(source, signal);
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof DictionaryHostError) ||
+        error.code !== "source-changed"
+      )
+        throw error;
+    }
+    // Retry the same logical original exactly once. Do not scan for another
+    // dictionary or rebind the existing grant to a different directory.
+    const folder = this.folder(source.folderId);
+    await this.assertFolderAccess(folder);
+    const previous = source.mdx;
+    const contentBytes = source.contentBytes;
+    const observed = await observeFile(folder.root, previous.relativePath);
+    alive(signal);
+    this.invalidate(source, "source-changed");
+    source.mdx = observed;
+    source.contentBytes = (
+      BigInt(contentBytes) - BigInt(previous.size) + BigInt(observed.size)
+    ).toString();
+    try {
+      await this.prepareIndex(source, signal);
+    } catch (error) {
+      source.mdx = previous;
+      source.contentBytes = contentBytes;
+      throw error;
+    }
+  }
   private async scan(folder: Folder, requestId: string, signal: AbortSignal) {
+    await this.assertFolderAccess(folder);
     this.operation = {
       requestId,
       folderId: folder.folderId,
@@ -831,6 +877,7 @@ export class DesktopDictionaryCatalog {
       }
       replacements.push(source);
     }
+    await this.assertFolderAccess(folder);
     alive(signal);
     const kept = this.stored.sources.filter(
       (s) =>
@@ -1046,7 +1093,7 @@ export class DesktopDictionaryCatalog {
       this.emit();
       const work = this.preparationTail
         .catch(() => undefined)
-        .then(() => this.prepareIndex(source, signal));
+        .then(() => this.rebuildIndex(source, signal));
       this.preparationTail = work;
       await work;
       this.operation.phase = "complete";
