@@ -678,6 +678,52 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
   );
 });
 
+const STUDY_BASKET_SECTIONS = [
+  ["lookup", "player:basket.lookupsCount"],
+  ["sentence", "player:basket.savedSentencesCount"],
+  ["unclear", "player:basket.unclearMarksCount"],
+] as const;
+
+type StudyBasketSection = (typeof STUDY_BASKET_SECTIONS)[number][0];
+
+function StudyBasketSectionJumps({
+  counts,
+  scrollRef,
+}: {
+  counts: Record<StudyBasketSection, number>;
+  scrollRef: { current: HTMLDivElement | null };
+}) {
+  const { formatter, t } = useI18n();
+  if (!counts.lookup && !counts.sentence && !counts.unclear) return null;
+  return (
+    <nav
+      aria-label={t("player:basket.title")}
+      className="flex shrink-0 flex-wrap gap-1 border-b border-border px-3 py-2"
+    >
+      {STUDY_BASKET_SECTIONS.map(([section, label]) => (
+        <button
+          key={section}
+          type="button"
+          onClick={() => {
+            const scroller = scrollRef.current;
+            const group = scroller?.querySelector(
+              `[data-study-basket-section="${section}"]`,
+            );
+            if (!scroller || !group) return;
+            group.querySelector("button")?.focus({ preventScroll: true });
+            scroller.scrollTop +=
+              group.getBoundingClientRect().top -
+              scroller.getBoundingClientRect().top;
+          }}
+          className="rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-surface-raisedHover focus-visible:outline focus-visible:outline-2"
+        >
+          {t(label, { count: formatter.formatNumber(counts[section]) })}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 const StudyBasketContent = memo(function StudyBasketContent({
   lastJumpPosition,
   returnToLastJumpPosition,
@@ -727,7 +773,11 @@ const StudyBasketContent = memo(function StudyBasketContent({
         </button>
       )}
 
-      <section className="lg:-mx-3" style={getStudyBasketSectionStyle()}>
+      <section
+        data-study-basket-section="lookup"
+        className="lg:-mx-3"
+        style={getStudyBasketSectionStyle()}
+      >
         <button
           type="button"
           onClick={() => setLookupsExpanded((expanded) => !expanded)}
@@ -771,6 +821,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
       </section>
 
       <section
+        data-study-basket-section="sentence"
         className="lg:-mx-3 lg:!mt-0"
         style={getStudyBasketSectionStyle()}
       >
@@ -819,6 +870,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
       </section>
 
       <section
+        data-study-basket-section="unclear"
         className="lg:-mx-3 lg:!mt-0"
         style={getStudyBasketSectionStyle()}
       >
@@ -1057,6 +1109,12 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     }, 140);
   };
 
+  const sectionCounts = {
+    lookup: lookupItems.length,
+    sentence: bookmarkedSentences.length,
+    unclear: sortedUnclearMarks.length,
+  };
+
   return (
     <>
       {!showStudySidebarDesktop && (
@@ -1106,6 +1164,12 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             ))}
         </div>
 
+        {showStudySidebarDesktop && (
+          <StudyBasketSectionJumps
+            counts={sectionCounts}
+            scrollRef={desktopDrawerScrollRef}
+          />
+        )}
         {showStudySidebarDesktop && (
           <div
             ref={desktopDrawerScrollRef}
@@ -1193,6 +1257,12 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
               />
             ))}
         </div>
+        {showStudySidebarMobile && (
+          <StudyBasketSectionJumps
+            counts={sectionCounts}
+            scrollRef={mobileDrawerScrollRef}
+          />
+        )}
         {showStudySidebarMobile && (
           <div
             ref={mobileDrawerScrollRef}
