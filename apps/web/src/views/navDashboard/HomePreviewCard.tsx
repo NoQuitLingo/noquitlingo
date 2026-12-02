@@ -30,10 +30,14 @@ export function HomePreviewCard({
       {layers.map((item) => {
         const pending = identity(item) !== data.shownIdentity;
         const subtitle = item.subtitle?.trim();
+        const isPodcast = item.sourceType === "podcast";
         const author =
-          item.sourceType === "podcast" &&
-          subtitle !== "Podcast channel" &&
-          subtitle !== podcastChannel
+          item.sourceType === "epub" ||
+          item.sourceType === "pdf" ||
+          item.sourceType === "audiobook" ||
+          (isPodcast &&
+            subtitle !== "Podcast channel" &&
+            subtitle !== podcastChannel)
             ? subtitle
             : undefined;
         const descriptionId = pending ? `${authorId}-pending` : authorId;
@@ -63,8 +67,8 @@ export function HomePreviewCard({
           >
             <CoverCard
               item={
-                author && !item.coverImage
-                  ? { ...item, subtitle: podcastChannel }
+                author
+                  ? { ...item, subtitle: isPodcast ? podcastChannel : "" }
                   : item
               }
               showLoadingSkeleton

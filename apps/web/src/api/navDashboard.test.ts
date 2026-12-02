@@ -75,12 +75,14 @@ describe("Desktop Home presentation adapter", () => {
           source_type: "audiobook",
           item_id: "same-id",
           title: "Remote edition",
+          subtitle: "Remote Author",
         },
         {
           id: "audiobook:mirror",
           source_type: "audiobook",
           item_id: "mirror",
           title: "Remote mirror",
+          subtitle: "Mirror Author",
           canonical_id: "urn:uuid:mirror",
           track_count: 2,
         },
@@ -92,6 +94,7 @@ describe("Desktop Home presentation adapter", () => {
         {
           id: "same-id",
           title: "Device edition",
+          author: "Device Author",
           catalog_key: "local:same-id",
           availability: ["local"],
           origin: "local",
@@ -120,20 +123,27 @@ describe("Desktop Home presentation adapter", () => {
       {
         id: "audiobook:local:same-id",
         title: "Device edition",
+        subtitle: "Device Author",
         audiobook_origin: "local",
       },
       {
         id: "audiobook:local:device-only",
         title: "Device only",
+        subtitle: null,
         audiobook_origin: "local",
       },
       {
         id: "audiobook:mirror",
         title: "Device mirror",
+        subtitle: "Mirror Author",
         audiobook_origin: "auto",
         audiobook_availability: ["local", "remote"],
       },
-      { id: "audiobook:same-id", audiobook_origin: "remote" },
+      {
+        id: "audiobook:same-id",
+        subtitle: "Remote Author",
+        audiobook_origin: "remote",
+      },
     ]);
     expect(summary.collections.audiobook.count).toBe(2);
   });

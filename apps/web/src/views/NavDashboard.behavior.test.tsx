@@ -441,6 +441,62 @@ describe("NavDashboard behavior", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows known book authors independently of cover artwork", async () => {
+    const summary = emptySourceSummary();
+    navMocks.getSourceSummary.mockResolvedValue({
+      ...summary,
+      collections: {
+        ...summary.collections,
+        reading: {
+          count: 2,
+          previews: [
+            {
+              id: "epub:1",
+              source_type: "epub",
+              item_id: "1",
+              title: "The Letter",
+              subtitle: "Amelia Reed",
+            },
+            {
+              id: "epub:2",
+              source_type: "epub",
+              item_id: "2",
+              title: "Book of Maps",
+              subtitle: null,
+            },
+          ],
+        },
+        audiobook: {
+          count: 1,
+          previews: [
+            {
+              id: "audiobook:1",
+              source_type: "audiobook",
+              item_id: "1",
+              title: "Mountain Tales",
+              subtitle: "Ray Cole",
+              cover_url: "https://example.test/mountain.jpg",
+            },
+          ],
+        },
+      },
+    });
+    render(
+      <MemoryRouter initialEntries={["/nav"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    const epub = await screen.findByRole("button", { name: "The Letter" });
+    const audiobook = screen.getByRole("button", { name: "Mountain Tales" });
+    expect(within(epub).getByText("Amelia Reed")).toBeVisible();
+    expect(epub).toHaveAccessibleDescription("Amelia Reed");
+    expect(within(audiobook).getByText("Ray Cole")).toBeVisible();
+    expect(audiobook).toHaveAccessibleDescription("Ray Cole");
+    expect(
+      screen.getByRole("button", { name: "Book of Maps" }),
+    ).not.toHaveAccessibleDescription();
+  });
+
   it("refreshes only Books when an upload batch completes", async () => {
     navMocks.getSourceSummary
       .mockResolvedValueOnce(emptySourceSummary())
