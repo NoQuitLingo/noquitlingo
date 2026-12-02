@@ -8,6 +8,7 @@ import { SettingsRow } from "./SettingsControls";
 type WordbookManagerPanelProps = {
   mode: "mobile" | "desktop";
   wordbooks: WordbookSummary[];
+  listState: "loading" | "unavailable" | "ready";
   message: string;
   importBusy: boolean;
   refreshBusy: boolean;
@@ -22,6 +23,7 @@ type WordbookManagerPanelProps = {
 export const WordbookManagerPanel = ({
   mode,
   wordbooks,
+  listState,
   message,
   importBusy,
   refreshBusy,
@@ -107,7 +109,13 @@ export const WordbookManagerPanel = ({
             : "overflow-hidden rounded-lg border border-border bg-surface-canvas"
         }
       >
-        {wordbooks.length === 0 ? (
+        {listState !== "ready" ? (
+          <div role="status" className="px-3 py-3 text-sm text-text-muted">
+            {listState === "loading"
+              ? t("common:status.loading")
+              : t("settings:wordbooks.loadError")}
+          </div>
+        ) : wordbooks.length === 0 ? (
           <div className="px-3 py-3 text-sm text-text-muted">
             {t("settings:wordbooks.empty")}
           </div>

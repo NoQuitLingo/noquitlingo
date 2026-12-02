@@ -114,7 +114,7 @@ import {
 import { getDesktopLocalBackupPayloadFromApi } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
 import LocalRecoveryControls from "../components/desktop/LocalRecoveryControls";
-import { ConfirmDialog } from "../components/ui";
+import { ConfirmDialog, useOptionalToast } from "../components/ui";
 import {
   BackChevronIcon,
   ForwardChevronIcon,
@@ -779,6 +779,7 @@ const SettingsPage = () => {
   const { formatMessage, formatter, t } = useI18n();
   const { key: historyKey } = useLocation();
   const { revalidateUserProfile } = useAuth();
+  const toast = useOptionalToast();
   const betaOptInAvailable = useBetaOptInAvailable();
   const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
   const profileRevalidationStartedRef = useRef(false);
@@ -806,6 +807,15 @@ const SettingsPage = () => {
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookImportBusy, setWordbookImportBusy] = useState(false);
   const [wordbookRefreshBusy, setWordbookRefreshBusy] = useState(false);
+  const wordbookListReady =
+    wordbooks.length > 0 || wordbookRecords.coverage === "complete";
+  const wordbookListState = wordbookListReady
+    ? "ready"
+    : wordbookRefreshBusy ||
+        wordbookRecords.isLoading ||
+        wordbookRecords.refreshStatus === "running"
+      ? "loading"
+      : "unavailable";
   const [wordbookDeleteBusy, setWordbookDeleteBusy] = useState(false);
   const [wordbookDeleteTarget, setWordbookDeleteTarget] =
     useState<WordbookSummary | null>(null);
@@ -1104,13 +1114,12 @@ const SettingsPage = () => {
       const result = await wordbookRecords.refresh();
       if (result.error) throw result.error;
     } catch (error) {
-      setWordbookMessage(
-        resolveSettingsActionFailure(
-          error,
-          "settings.wordbooks.refresh",
-          "settings:wordbooks.refreshError",
-        ),
+      const message = resolveSettingsActionFailure(
+        error,
+        "settings.wordbooks.refresh",
+        "settings:wordbooks.refreshError",
       );
+      if (wordbookListReady) toast?.addToast(formatMessage(message), "warning");
     } finally {
       setWordbookRefreshBusy(false);
     }
@@ -1740,13 +1749,10 @@ const SettingsPage = () => {
         await syncActiveWordsToGlobal();
       } catch (error) {
         if (!cancelled) {
-          setWordbookMessage(
-            resolveSettingsActionFailure(
-              error,
-              "settings.wordbooks.load",
-              "settings:wordbooks.loadError",
-            ),
-          );
+          reportWebActionFailure(error, {
+            operation: "settings.wordbooks.load",
+            severity: "warning",
+          });
         }
       }
     })();
@@ -2733,6 +2739,7 @@ const SettingsPage = () => {
                     <WordbookManagerPanel
                       mode={isDesktopSettingsLayout ? "desktop" : "mobile"}
                       wordbooks={wordbooks}
+                      listState={wordbookListState}
                       message={
                         wordbookMessage ? formatMessage(wordbookMessage) : ""
                       }

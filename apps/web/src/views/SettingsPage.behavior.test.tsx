@@ -1768,6 +1768,54 @@ describe("SettingsPage Storybook opener", () => {
     ).toHaveTextContent("");
   });
 
+  it.each(["cloud", "local-only"] as const)(
+    "does not report empty wordbooks until the first successful list read in %s mode",
+    async (mode) => {
+      const scope =
+        mode === "local-only"
+          ? createCacheScope("http://desktop.local", "local:wordbook-fixture")
+          : createCacheScope("http://127.0.0.1:8000", "account-1");
+      cache.setScope(scope);
+      authService.setSessionScope(scope);
+      settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+        desktopRuntimeMode: mode,
+        backendMode: mode === "local-only" ? "sidecar" : "external",
+      });
+      let fail!: (error: Error) => void;
+      const firstRead = new Promise((_resolve, reject) => {
+        fail = reject;
+      });
+      settingsMocks.getWordbooks.mockImplementation(() => firstRead);
+      renderSettingsPage();
+      const wordbooks = within(
+        screen
+          .getByRole("button", { name: "Refresh wordbooks" })
+          .closest<HTMLElement>('[data-settings-section="wordbooks"]')!,
+      );
+      expect(wordbooks.getByRole("status")).toHaveTextContent("Loading…");
+      expect(wordbooks.queryByText(/No wordbooks yet/)).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(settingsMocks.getWordbooks).toHaveBeenCalled(),
+      );
+      await act(async () => fail(new Error("Unavailable fixture")));
+      expect(
+        await wordbooks.findByText(
+          "We couldn't load your wordbooks. Try refreshing.",
+        ),
+      ).toBeInTheDocument();
+      expect(wordbooks.queryByText(/No wordbooks yet/)).not.toBeInTheDocument();
+
+      settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
+      await userEvent
+        .setup()
+        .click(wordbooks.getByRole("button", { name: "Refresh wordbooks" }));
+      expect(
+        await wordbooks.findByText(/No wordbooks yet/),
+      ).toBeInTheDocument();
+      expect(wordbooks.queryByRole("status")).not.toBeInTheDocument();
+    },
+  );
+
   it("refreshes a locally cached wordbook after its active state changes on the server", async () => {
     const user = userEvent.setup();
     const book = { id: 1, name: "Core", word_count: 12, is_active: true };
