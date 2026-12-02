@@ -45,7 +45,8 @@ function Preview({ file }: { file: File }) {
 export function FeedbackPanel() {
   const { user } = useAuth();
   const admission = useCacheAdmission(getWebClientCache());
-  const scope = user ? authService.getSessionScope() : null;
+  const scope =
+    user && !user.isLocalProfile ? authService.getSessionScope() : null;
   return <ScopedFeedback key={admission.epoch} scope={scope} />;
 }
 function ScopedFeedback({ scope }: { scope: string | null }) {
@@ -73,6 +74,25 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
     setSent(false);
     setError(null);
   };
+  if (!scope) return null;
+  if (capability.error || capability.retrying) {
+    return (
+      <section className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-sm">
+        <p className="text-text-secondary" role="status">
+          {t("settings:feedback.mobile.loadFailed")}
+        </p>
+        <button
+          type="button"
+          disabled={capability.retrying}
+          aria-busy={capability.retrying}
+          className={`${buttonClass} border border-border-default text-text-primary enabled:hover:bg-surface-raisedHover`}
+          onClick={capability.reload}
+        >
+          {t("settings:feedback.mobile.reload")}
+        </button>
+      </section>
+    );
+  }
   if (!capability.data?.enabled) return null;
   const send = async () => {
     if (pending || !message.trim()) return;

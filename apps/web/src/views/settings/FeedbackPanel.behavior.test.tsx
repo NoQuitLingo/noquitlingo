@@ -1,16 +1,11 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@lumoralingo/api";
 const state = vi.hoisted(() => ({
   submit: vi.fn(),
+  capability: vi.fn(),
   epoch: 1,
-  enabled: true,
+  local: false,
   current: true,
 }));
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
@@ -19,14 +14,14 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
     getSessionScope: () => "a",
     captureRuntimeGuard: () => () => state.current,
   },
-  feedbackApi: { submit: state.submit },
+  feedbackApi: { submit: state.submit, capability: state.capability },
 }));
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
   useCacheAdmission: () => ({ epoch: state.epoch }),
-  useFeedbackCapability: () => ({ data: { enabled: state.enabled } }),
 }));
 vi.mock("../../context/AuthContext", () => ({
-  useAuth: () => ({ user: { id: 1 } }),
+  useAuth: () => ({ user: { id: 1, isLocalProfile: state.local } }),
 }));
 vi.mock("../../lib/webClientCache", () => ({ getWebClientCache: () => null }));
 import { FeedbackPanel } from "./FeedbackPanel";
@@ -34,16 +29,17 @@ import { FeedbackPanel } from "./FeedbackPanel";
 beforeEach(() => {
   document.documentElement.lang = "en-US";
   state.epoch = 1;
-  state.enabled = true;
+  state.local = false;
   state.current = true;
   state.submit.mockReset();
+  state.capability.mockReset().mockResolvedValue({ enabled: true });
 });
 it("keeps the draft and submission identity after a failed send, then clears only on receipt", async () => {
   state.submit
     .mockRejectedValueOnce(new Error("failed"))
     .mockResolvedValueOnce({ received: true });
   render(<FeedbackPanel />);
-  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
   const dialog = within(screen.getByRole("dialog", { name: "Send feedback" }));
   expect(state.submit).not.toHaveBeenCalled();
   fireEvent.change(dialog.getByLabelText("Your feedback"), {
@@ -98,7 +94,7 @@ it("keeps the original HEIC attached when preview fails and lets the user remove
     .mockResolvedValueOnce({ received: true });
 
   render(<FeedbackPanel />);
-  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
   const dialog = within(screen.getByRole("dialog", { name: "Send feedback" }));
   const input = dialog.getByLabelText("Add screenshots");
   expect(input.getAttribute("accept")?.split(",")).toEqual(
@@ -126,19 +122,58 @@ it("keeps the original HEIC attached when preview fails and lets the user remove
 
 it("removes the previous account draft and hides disabled servers", async () => {
   const view = render(<FeedbackPanel />);
-  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
   fireEvent.change(screen.getByLabelText("Your feedback"), {
     target: { value: "Private account draft" },
   });
   state.epoch++;
   view.rerender(<FeedbackPanel />);
-  fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
   expect(screen.getByLabelText("Your feedback")).toHaveValue("");
-  state.enabled = false;
-  view.rerender(<FeedbackPanel />);
-  await waitFor(() =>
-    expect(
-      screen.queryByRole("button", { name: "Send feedback" }),
-    ).not.toBeInTheDocument(),
-  );
+  state.epoch++;
+  state.capability.mockResolvedValue({ enabled: false });
+  await act(async () => view.rerender(<FeedbackPanel />));
+  expect(
+    screen.queryByRole("button", { name: "Send feedback" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Reload feedback form" }),
+  ).not.toBeInTheDocument();
+});
+
+it("retries an unavailable capability without exposing the form until it is admitted", async () => {
+  let checked!: () => void;
+  state.capability
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          checked = () => resolve({ enabled: true });
+        }),
+    );
+  render(<FeedbackPanel />);
+  const reload = await screen.findByRole("button", {
+    name: "Reload feedback form",
+  });
+  expect(
+    screen.queryByRole("button", { name: "Send feedback" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(reload);
+  expect(reload).toBeDisabled();
+  expect(reload).toHaveAttribute("aria-busy", "true");
+  expect(screen.queryByLabelText("Your feedback")).not.toBeInTheDocument();
+  await act(async () => checked());
+  expect(
+    screen.queryByRole("button", { name: "Reload feedback form" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Send feedback" })).toBeEnabled();
+});
+
+it("does not probe the feedback service for Local-Only profiles", () => {
+  state.local = true;
+  render(<FeedbackPanel />);
+  expect(state.capability).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: "Send feedback" }),
+  ).not.toBeInTheDocument();
 });
