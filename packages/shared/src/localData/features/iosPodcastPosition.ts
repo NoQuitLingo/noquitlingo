@@ -1,17 +1,14 @@
 import {
   ApiError,
-  authFetch,
   authService,
   podcastApi,
   type PodcastEpisode,
 } from "@lumoralingo/api";
-import { navigationContinueResource } from "../../clientCache/resources/navigation";
-import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord } from "../records";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
-import { snapshotLocalResource } from "../snapshot";
+import { expirePodcastPositionPreviews } from "./podcastPositionPreviews";
 
 const command = "podcast.ios-position";
 const rowId = (episodeId: number) => `podcast:position:${episodeId}`;
@@ -28,14 +25,6 @@ type Position = {
 
 /** The v3 activity journal measures listening time, not the playback cursor. */
 export function registerIosPodcastPositionReplay(runtime: LocalDataRuntime) {
-  // These Mobile resources use locale-neutral snapshot identities.
-  const previews = [
-    snapshotLocalResource(
-      "navigation",
-      navigationContinueResource(authFetch, { locale: "en-US" }),
-    ),
-    snapshotLocalResource("podcast", podcastRecentResource(authFetch, "en-US")),
-  ];
   runtime.registerCommand({
     id: command,
     async execute(operation, context) {
@@ -61,9 +50,7 @@ export function registerIosPodcastPositionReplay(runtime: LocalDataRuntime) {
         // Continue and Recently Played should catch up on the next read,
         // not wake hidden shelves, statistics, or preparation on each tick.
         if (periodic && !context.signal.aborted)
-          previews.forEach((preview) =>
-            runtime.expireResourceOnNextRead(preview),
-          );
+          expirePodcastPositionPreviews(runtime);
         // The endpoint also acknowledges a stale timestamp while keeping the
         // newer server position. Never restamp a retry or replay a high-water mark.
         return { status: "acknowledged" };

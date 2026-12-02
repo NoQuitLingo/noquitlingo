@@ -1597,12 +1597,15 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!currentEpisode?.id) return;
 
+    let active = true;
+    const isCurrent = authService.captureRuntimeGuard();
     // 1. High-frequency Local Save (1s)
     const localSaveInterval = setInterval(() => {
-      if (isPlaying && audioRef.current) {
+      if (active && isCurrent() && isPlaying && audioRef.current) {
         const position = audioRef.current.currentTime;
         savePositionLocal(currentEpisode.id, position, playbackRate, false, {
           desktopLocal: localOnlyMode,
+          periodic: true,
           durationSeconds: Number.isFinite(audioRef.current.duration)
             ? audioRef.current.duration
             : null,
@@ -1632,20 +1635,24 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (localOnlyMode) {
         return;
       }
-      if (isPlaying) {
+      if (active && isCurrent() && isPlaying) {
         try {
           const localPos = await getLocalPosition(currentEpisode.id);
-          if (localPos) {
+          if (localPos && active && isCurrent()) {
             podcastApi
-              .syncPosition(currentEpisode.id, {
-                position: localPos.position,
-                timestamp: localPos.timestamp,
-                deviceId: localPos.deviceId,
-                deviceType: localPos.deviceType,
-                playbackRate: localPos.playbackRate,
-                isFinished: localPos.isFinished || false,
-                duration: Math.round(audioRef.current?.duration || 0),
-              })
+              .syncPosition(
+                currentEpisode.id,
+                {
+                  position: localPos.position,
+                  timestamp: localPos.timestamp,
+                  deviceId: localPos.deviceId,
+                  deviceType: localPos.deviceType,
+                  playbackRate: localPos.playbackRate,
+                  isFinished: localPos.isFinished || false,
+                  duration: Math.round(audioRef.current?.duration || 0),
+                },
+                { periodic: true },
+              )
               .catch((error) => {
                 reportWebActionFailure(error, {
                   operation: "podcast.progress.cloud_sync",
@@ -1745,6 +1752,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     window.addEventListener("pagehide", handlePageHide);
 
     return () => {
+      active = false;
       clearInterval(localSaveInterval);
       clearInterval(sessionHeartbeatInterval);
       clearInterval(cloudSyncInterval);

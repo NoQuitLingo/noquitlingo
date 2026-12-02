@@ -14,9 +14,15 @@ import {
   type PodcastCategory,
   type PodcastDiscoveryEntry,
   type PodcastFeed,
+  type ApiRequestInit,
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
-import { unsubscribePodcastFeed } from "@lumoralingo/shared/local-data";
+import {
+  expirePodcastPositionPreviews,
+  getLocalDataRuntime,
+  unsubscribePodcastFeed,
+} from "@lumoralingo/shared/local-data";
+import { isDesktopRuntime } from "../utils/desktopBridge";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";
 
@@ -550,16 +556,42 @@ export async function getEpisodePosition(
   return apiGet(`${BASE_URL}/episode/${episodeId}/position`, options);
 }
 
-export async function syncPosition(episodeId: number, data: PositionSyncData) {
-  return apiPost(`${BASE_URL}/episode/${episodeId}/position/sync`, {
-    position_seconds: data.position,
-    is_finished: data.isFinished || false,
-    duration: data.duration,
-    timestamp: data.timestamp,
-    device_id: data.deviceId,
-    device_type: data.deviceType,
-    playback_rate: data.playbackRate,
-  });
+export async function syncPosition(
+  episodeId: number,
+  data: PositionSyncData,
+  { periodic = false }: { periodic?: boolean } = {},
+) {
+  const isCurrent = authService.captureRuntimeGuard();
+  // A periodic sample can carry an already-finished marker when re-listening.
+  // The caller's intent, not that sticky field, identifies a finish event.
+  const runtime = periodic ? getLocalDataRuntime() : undefined;
+  const admission = runtime?.getAdmission();
+  const request: ApiRequestInit = {
+    isCurrent,
+    ...(periodic && { mutationNotification: "none" }),
+  };
+  const result = await apiPost(
+    `${BASE_URL}/episode/${episodeId}/position/sync`,
+    {
+      position_seconds: data.position,
+      is_finished: data.isFinished || false,
+      duration: data.duration,
+      timestamp: data.timestamp,
+      device_id: data.deviceId,
+      device_type: data.deviceType,
+      playback_rate: data.playbackRate,
+    },
+    request,
+  );
+  if (
+    runtime &&
+    admission &&
+    admission.scope === authService.getSessionScope() &&
+    runtime.getAdmission()?.epoch === admission.epoch &&
+    isCurrent()
+  )
+    expirePodcastPositionPreviews(runtime, isDesktopRuntime());
+  return result;
 }
 
 export async function saveTranscriptionResult(payload: {

@@ -1773,7 +1773,11 @@ describe("PodcastProvider playlist completion", () => {
       });
     }
 
-    expect(mocks.syncPosition).toHaveBeenCalled();
+    expect(mocks.syncPosition).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.objectContaining({ isFinished: false }),
+      { periodic: true },
+    );
     expect(tracker?.ingest).not.toHaveBeenCalledWith("heartbeat");
 
     for (let step = 3; step <= 6; step += 1) {

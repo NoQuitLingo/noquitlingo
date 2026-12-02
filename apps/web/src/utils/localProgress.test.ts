@@ -233,14 +233,29 @@ describe("localProgress", () => {
       playbackRate: 1.25,
       isFinished: false,
     });
-    expect(mocks.syncPosition).toHaveBeenCalledWith(7, {
-      position: 12.5,
-      duration: 60,
-      timestamp: expect.any(Number),
-      playbackRate: 1.25,
-      isFinished: false,
-      deviceId: "device-local",
-      deviceType: "desktop",
+    expect(mocks.syncPosition).toHaveBeenCalledWith(
+      7,
+      {
+        position: 12.5,
+        duration: 60,
+        timestamp: expect.any(Number),
+        playbackRate: 1.25,
+        isFinished: false,
+        deviceId: "device-local",
+        deviceType: "desktop",
+      },
+      undefined,
+    );
+
+    await savePositionLocal(7, 13.5, 1.25, false, {
+      desktopLocal: true,
+      durationSeconds: 60,
+      periodic: true,
     });
+    expect(mocks.syncPosition).toHaveBeenLastCalledWith(
+      7,
+      expect.objectContaining({ position: 13.5 }),
+      { periodic: true },
+    );
   });
 });

@@ -92,7 +92,7 @@ export async function savePositionLocal(
   position: number,
   playbackRate = 1.0,
   isFinished = false,
-  options: LocalProgressOptions = {},
+  options: LocalProgressOptions & { periodic?: boolean } = {},
 ) {
   const scope = authService.getSessionScope();
   const isCurrent = authService.captureRuntimeGuard();
@@ -140,15 +140,19 @@ export async function savePositionLocal(
   let desktopSaved = false;
   if (options.desktopLocal && isCurrent()) {
     try {
-      await podcastApi.syncPosition(episodeId, {
-        position: progressRecord.position,
-        duration: options.durationSeconds ?? undefined,
-        timestamp: progressRecord.timestamp,
-        playbackRate: progressRecord.playbackRate,
-        isFinished: progressRecord.isFinished,
-        deviceId: progressRecord.deviceId,
-        deviceType: progressRecord.deviceType,
-      });
+      await podcastApi.syncPosition(
+        episodeId,
+        {
+          position: progressRecord.position,
+          duration: options.durationSeconds ?? undefined,
+          timestamp: progressRecord.timestamp,
+          playbackRate: progressRecord.playbackRate,
+          isFinished: progressRecord.isFinished,
+          deviceId: progressRecord.deviceId,
+          deviceType: progressRecord.deviceType,
+        },
+        options.periodic ? { periodic: true } : undefined,
+      );
       desktopSaved = true;
     } catch (error) {
       reportWebActionFailure(error, {

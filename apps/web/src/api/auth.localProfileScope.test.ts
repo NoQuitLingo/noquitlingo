@@ -4,7 +4,13 @@ import {
   AuthRuntimeChangedError,
   subscribeApiMutations,
 } from "@lumoralingo/api";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import {
+  createCacheScope,
+  navigationContinueResource,
+  podcastRecentResource,
+} from "@lumoralingo/shared/client-cache";
+import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+import { createWebLocalFixture } from "../test/localDataFixture";
 import { createOrUpdateAccountProfile } from "../auth/accountProfiles";
 import { getWebClientCache } from "../lib/webClientCache";
 import { resolveApiUrl, resolveWsUrl } from "../utils/backendEndpoint";
@@ -25,6 +31,7 @@ import {
   initializeAuthBaseUrlFromStorage,
   resolveAuthenticatedWebSocketUrl,
 } from "./auth";
+import { syncPosition } from "./podcast";
 
 // This unit verifies routing, not asynchronous browser database startup.
 vi.mock("../lib/webClientCache", async () => {
@@ -192,6 +199,72 @@ describe("Desktop Local-Only central auth runtime", () => {
     await bindDesktopLocalAuthProfile("profile-b", storage);
     expect(getDesktopExportedAudioPath(44102)).toBe("D:/fixture/local-b.mp3");
     expect(current()).toBe(false);
+  });
+
+  it("writes periodic Local-Only cursors without broadcasting a mutation, but still publishes a finish", async () => {
+    await bindDesktopLocalAuthProfile("profile-cursor", storage);
+    const cache = getWebClientCache();
+    cache.setScope(getAuthSessionScope());
+    const { runtime, dispose } = await createWebLocalFixture(cache);
+    const continued = vi.fn(async () => Response.json({ items: [] }));
+    const recent = vi.fn(async () => Response.json([]));
+    const home = snapshotLocalResource(
+      "navigation",
+      navigationContinueResource(continued, {
+        includeDeviceLocal: true,
+        locale: "en-US",
+      }),
+    );
+    const played = snapshotLocalResource(
+      "podcast",
+      podcastRecentResource(recent, "en-US"),
+    );
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) =>
+      Response.json({ success: true }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const mutations = vi.fn();
+    const unsubscribe = subscribeApiMutations(mutations);
+    const path = "/api/podcast/episode/7/position/sync";
+    try {
+      await Promise.all([
+        runtime.synchronize(home),
+        runtime.synchronize(played),
+      ]);
+      await syncPosition(
+        7,
+        { position: 20, isFinished: true },
+        { periodic: true },
+      );
+      const [url, options] = fetchMock.mock.calls[0]!;
+      expect(url).toBe(`http://127.0.0.1:31801${path}`);
+      expect(
+        new Headers(options.headers).get("X-Lumora-Local-Profile-Id"),
+      ).toBe("profile-cursor");
+      expect(JSON.parse(String(options.body))).toMatchObject({
+        position_seconds: 20,
+        is_finished: true,
+      });
+      expect(mutations).not.toHaveBeenCalled();
+      expect(continued).toHaveBeenCalledTimes(1);
+      expect(recent).toHaveBeenCalledTimes(1);
+      await Promise.all([
+        runtime.synchronize(home),
+        runtime.synchronize(played),
+      ]);
+      expect(continued).toHaveBeenCalledTimes(2);
+      expect(recent).toHaveBeenCalledTimes(2);
+
+      await syncPosition(7, { position: 60, isFinished: true });
+      expect(mutations).toHaveBeenCalledExactlyOnceWith({
+        scope: getAuthSessionScope(),
+        method: "POST",
+        path,
+      });
+    } finally {
+      unsubscribe();
+      dispose();
+    }
   });
 
   it("fails closed while resolving local transport and rejects a stale ABA binding", async () => {
