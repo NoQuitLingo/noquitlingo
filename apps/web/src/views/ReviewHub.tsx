@@ -242,14 +242,25 @@ function ScopedReviewHub({
   const cache = getWebClientCache();
   const runtime = useOptionalDesktopRuntime();
   const localOnly = runtime?.desktopRuntimeMode === "local-only";
+  const localClips = useReviewBrowseReadModel({
+    cache,
+    view: "sources",
+    scope: { category: "podcast" },
+    enabled: localOnly,
+  });
+  const podcastBrowseAvailable =
+    !localOnly ||
+    (localClips.data.availability !== "restricted" &&
+      localClips.data.items.length > 0);
   const locationValue = useMemo(
     () => parseReviewBrowseLocation(new URLSearchParams(location.search)),
     [location.search],
   );
   const value =
-    localOnly && locationValue.category === "podcast"
+    !podcastBrowseAvailable && locationValue.category === "podcast"
       ? { ...locationValue, category: "reading" as const, source: undefined }
       : locationValue;
+  const localPodcastBrowse = localOnly && value.category === "podcast";
   const searchScope = JSON.stringify([value.category, value.source]);
   const [contentSearch, setContentSearch] = useState({
     scope: searchScope,
@@ -699,7 +710,9 @@ function ScopedReviewHub({
           role="tablist"
         >
           {(["reading", "podcast"] as const)
-            .filter((category) => !localOnly || category !== "podcast")
+            .filter(
+              (category) => podcastBrowseAvailable || category !== "podcast",
+            )
             .map((category) => (
               <button
                 role="tab"
@@ -785,11 +798,15 @@ function ScopedReviewHub({
                   <div className="grid grid-cols-[116px_116px] gap-[6px]">
                     <ReviewSourceCard
                       source={null}
-                      covers={directory.data.items
-                        .flatMap((source) =>
-                          source.cover_url ? [source.cover_url] : [],
-                        )
-                        .slice(0, 4)}
+                      covers={
+                        localPodcastBrowse
+                          ? []
+                          : directory.data.items
+                              .flatMap((source) =>
+                                source.cover_url ? [source.cover_url] : [],
+                              )
+                              .slice(0, 4)
+                      }
                       category={value.category}
                       selected={!value.source}
                       onSelect={() => choose()}
@@ -797,7 +814,11 @@ function ScopedReviewHub({
                     {sources.data.items.map((source) => (
                       <ReviewSourceCard
                         key={source.id}
-                        source={source}
+                        source={
+                          localPodcastBrowse
+                            ? { ...source, cover_url: null }
+                            : source
+                        }
                         category={value.category}
                         selected={value.source === source.id}
                         onSelect={() => choose(source.id)}
@@ -842,7 +863,9 @@ function ScopedReviewHub({
                 : "learning:reviewWorkspace.episodes",
             )}
           >
-            {value.category === "podcast" ? <PodcastUploadStatus /> : null}
+            {value.category === "podcast" && !localOnly ? (
+              <PodcastUploadStatus />
+            ) : null}
             {!unitsPending &&
             browse.data.error &&
             !browse.data.items.length &&
@@ -903,18 +926,20 @@ function ScopedReviewHub({
                           : "learning:reviewWorkspace.emptyReading",
                       )}
                     </p>
-                    <Link
-                      className={browseButton}
-                      to={
-                        value.category === "podcast" ? "/podcast" : "/library"
-                      }
-                    >
-                      {t(
-                        value.category === "podcast"
-                          ? "podcast:tabs.listen"
-                          : "navigation:dashboard.actions.openSources",
-                      )}
-                    </Link>
+                    {!localPodcastBrowse ? (
+                      <Link
+                        className={browseButton}
+                        to={
+                          value.category === "podcast" ? "/podcast" : "/library"
+                        }
+                      >
+                        {t(
+                          value.category === "podcast"
+                            ? "podcast:tabs.listen"
+                            : "navigation:dashboard.actions.openSources",
+                        )}
+                      </Link>
+                    ) : null}
                   </>
                 )}
               </div>
@@ -928,7 +953,9 @@ function ScopedReviewHub({
                     return (
                       <ReviewBookGroup
                         key={book.id}
-                        book={book}
+                        book={
+                          localPodcastBrowse ? { ...book, cover_url: null } : book
+                        }
                         category={value.category}
                         disabled={!unitsAdmitted}
                         expanded={bookOpen}
