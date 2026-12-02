@@ -40,6 +40,7 @@ import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
 import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleReaderChrome";
 import { OverflowMarquee } from "../../components/ui/OverflowMarquee";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
+import { useOptionalToast } from "../../components/ui/Toast";
 import { scanPdfOcrPage, type PdfBundle } from "../../api/pdf";
 import { setLexicalMastery } from "../../api/client";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
@@ -148,6 +149,46 @@ function ActivityPdfPage({
   );
 }
 
+function usePdfWriteNotice(
+  text: string | null,
+  retry?: () => Promise<void>,
+) {
+  const toast = useOptionalToast();
+  const { t } = useI18n();
+  const label = t("common:actions.retry");
+  const [attempt, setAttempt] = useState(0);
+  useLayoutEffect(() => {
+    if (!text || !toast) return;
+    let active = true;
+    let retrying = false;
+    const id = toast.addToast(
+      text,
+      "error",
+      undefined,
+      retry
+        ? {
+            label,
+            onClick: () => {
+              if (!active || retrying) return;
+              retrying = true;
+              void retry()
+                .catch(() => undefined)
+                .finally(() => {
+                  // The toast dismisses on click. Offer retry again only if
+                  // the same failure still holds after the attempt settles.
+                  if (active) setAttempt((value) => value + 1);
+                });
+            },
+          }
+        : undefined,
+    );
+    return () => {
+      active = false;
+      toast.dismissToast(id);
+    };
+  }, [attempt, label, retry, text, toast]);
+}
+
 export default function PdfReaderView() {
   const { formatMessage, formatter, t } = useI18n();
   const { itemId } = useParams<{ itemId: string }>();
@@ -156,7 +197,7 @@ export default function PdfReaderView() {
   useLearningAttempt("reading", sourceId, Boolean(sourceId));
   const reader = useWebPdfReadModel(sourceId ?? "");
   const bundle: PdfBundle | null = reader.data.manifest ?? null;
-  const loadNotice = bundle
+  const notice = bundle
     ? getVisualReaderNotice({
         sourceType: "pdf",
         localSaveFailed: reader.data.localSaveFailed,
@@ -166,6 +207,13 @@ export default function PdfReaderView() {
         progressFailed: Boolean(reader.data.progressError),
       })
     : null;
+  const bookmarkFailed =
+    reader.data.localSaveFailed && !reader.data.revisionChanged;
+  const loadNotice = bookmarkFailed ? null : notice;
+  usePdfWriteNotice(
+    bookmarkFailed && notice ? formatMessage(notice.message) : null,
+    reader.actions.retryProgress,
+  );
   const restoredIdentityRef = useRef<string | null>(null);
   const [appliedResumeIdentity, setAppliedResumeIdentity] = useState<
     string | null
@@ -272,6 +320,7 @@ export default function PdfReaderView() {
       textSelection,
       highlightSelection,
       selectionError,
+      writeFailure,
       annotationIssue,
       annotationReadError,
       pendingDeleteHighlightId,
@@ -299,6 +348,12 @@ export default function PdfReaderView() {
     pageHeight: currentPage?.height,
     zoom,
   });
+  usePdfWriteNotice(
+    writeFailure && !annotationIssue && !reader.data.revisionChanged
+      ? formatMessage(writeFailure.message)
+      : null,
+    writeFailure?.retry,
+  );
   const currentTextPage = useMemo(() => {
     const textPages = bundle?.metadata?.text_layer?.pages || [];
     return (
@@ -777,7 +832,7 @@ export default function PdfReaderView() {
             {t("content:pdf.copy")}
           </button>
         ) : null}
-        {selectionError ? (
+        {selectionError && !writeFailure ? (
           <span className="px-2 text-status-danger-fg">{selectionError}</span>
         ) : null}
       </div>
