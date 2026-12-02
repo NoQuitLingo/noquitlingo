@@ -93,6 +93,31 @@ describe("StudyTimeChart", () => {
     expect(screen.queryByText("Article Review")).toBeNull();
   });
 
+  it("keeps the shorter compact label next to a multi-unit listening duration", () => {
+    const seconds = 123 * 3600 + 45 * 60;
+    render(
+      <StudyTimeChart
+        dailyData={[
+          {
+            date: "2026-06-07",
+            total: seconds,
+            podcast_intensive: seconds,
+            reading: 0,
+            voice: 0,
+            sentence_study: 0,
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText("Podcast Intensive").parentElement,
+    ).toHaveTextContent("123h 45m");
+    expect(
+      screen.getByRole("button", { name: "Hide Podcast Intensive Listening" }),
+    ).toBeVisible();
+  });
+
   it("keeps long tooltip labels separated from values", () => {
     render(
       <StudyTimeChart

@@ -439,26 +439,32 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
 
       {activeDay ? (
         <div className="md:hidden border-t border-border/70 pt-3 text-[11px]">
-          <div className="mb-2 flex items-center justify-between font-mono">
-            <span className="font-bold tracking-wider text-text-primary">
+          <div className={`mb-2 ${TOOLTIP_ROW_CLASS} font-mono`}>
+            <span className="min-w-0 break-words font-bold tracking-wider text-text-primary">
               {formatStudyPeriod(formatter, activeDay)}
             </span>
-            <span className="font-bold text-text-primary">
+            <span className="whitespace-nowrap text-end font-bold text-text-primary">
               {t("learning:performance.chart.total", {
                 duration: formatStudyDuration(formatter, activeDay.total),
               })}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-1 font-mono min-[480px]:grid-cols-2">
             {STUDY_TIME_SERIES.filter(
               (series) => !hiddenSeries.has(series.key),
             ).map((series) => (
               <div
                 key={series.key}
-                className={`flex items-center justify-between ${series.textClassName}`}
+                className={`${TOOLTIP_ROW_CLASS} min-w-0 ${series.textClassName}`}
               >
-                <span>{t(series.labelKey)}</span>
-                <span>
+                <span className="min-w-0 break-words">
+                  {t(
+                    series.key === "podcastIntensive"
+                      ? "learning:performance.series.podcastIntensiveShort"
+                      : series.labelKey,
+                  )}
+                </span>
+                <span className="whitespace-nowrap text-end tabular-nums">
                   {formatStudyDuration(formatter, series.getSeconds(activeDay))}
                 </span>
               </div>
