@@ -239,6 +239,7 @@ function UploadQueueRing({
     );
   }
 
+  if (phase === "reselect") return null;
   const transferring =
     (phase === "uploading" || phase === "paused") && totalSizeBytes > 0;
   const progress = transferring

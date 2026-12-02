@@ -710,9 +710,15 @@ describe("Web content upload experience", () => {
       ) => request.promise,
     );
     renderExperience(executor);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select files" }),
-    );
+    const selectFiles = await screen.findByRole("button", {
+      name: "Select files",
+    });
+    expect(
+      screen
+        .getByTestId("content-upload-progress")
+        .querySelector(".animate-spin"),
+    ).toBeNull();
+    fireEvent.click(selectFiles);
     const file = new File(["pages"], "comic.zip");
     fireEvent.change(screen.getByTestId("content-upload-input"), {
       target: { files: [file] },
