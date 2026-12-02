@@ -175,25 +175,51 @@ export function DeleteOnlineAccount({
         isOpen={confirmation !== null}
         onClose={close}
         onConfirm={submit}
-        title={t("auth:account.delete.title")}
+        title={t(
+          provider
+            ? "auth:account.delete.title"
+            : "auth:account.delete.compactTitle",
+        )}
         confirmText={t(
           busy ? "auth:account.delete.busy" : "auth:account.delete.action",
         )}
         confirmVariant="danger"
         confirmDisabled={busy || (!provider && !password)}
+        cancelDisabled={busy}
         message={
           <div className="space-y-3">
-            <p className="break-words whitespace-pre-wrap font-semibold">
+            <p className="sr-only">
               {t("auth:account.delete.identity", { email, server })}
             </p>
-            <p>{t("auth:account.delete.message")}</p>
-            <p className="text-xs text-text-muted">
-              {t("auth:account.delete.retention")}
+            <p aria-hidden="true" className="[overflow-wrap:anywhere]">
+              <bdi className="block font-semibold text-text-primary">
+                {email}
+              </bdi>
+              <bdi className="block text-sm text-text-muted">{server}</bdi>
             </p>
             {provider ? (
-              <p>{t("auth:social.confirmDeletion")}</p>
+              <>
+                <p>{t("auth:account.delete.message")}</p>
+                <p className="text-xs text-text-muted">
+                  {t("auth:account.delete.retention")}
+                </p>
+                <p>{t("auth:social.confirmDeletion")}</p>
+              </>
             ) : (
               <>
+                <p>{t("auth:account.delete.summary")}</p>
+                <details>
+                  <summary
+                    tabIndex={0}
+                    className="cursor-pointer text-sm underline underline-offset-4"
+                  >
+                    {t("auth:account.delete.detailsAction")}
+                  </summary>
+                  <div className="mt-2 space-y-2 text-sm text-text-secondary">
+                    <p>{t("auth:account.delete.message")}</p>
+                    <p>{t("auth:account.delete.retention")}</p>
+                  </div>
+                </details>
                 <label
                   className="block text-sm"
                   htmlFor="delete-account-password"

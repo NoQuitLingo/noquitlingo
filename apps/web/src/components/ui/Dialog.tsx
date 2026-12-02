@@ -38,6 +38,7 @@ interface ConfirmDialogProps {
   cancelText?: ReactNode;
   confirmVariant?: "primary" | "danger";
   confirmDisabled?: boolean;
+  cancelDisabled?: boolean;
 }
 
 export const Dialog = ({
@@ -215,6 +216,7 @@ export const ConfirmDialog = ({
   cancelText,
   confirmVariant = "primary",
   confirmDisabled = false,
+  cancelDisabled = confirmDisabled,
 }: ConfirmDialogProps) => {
   const { t } = useI18n();
 
@@ -223,13 +225,13 @@ export const ConfirmDialog = ({
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      closeDisabled={confirmDisabled}
+      closeDisabled={cancelDisabled}
       footer={
         <>
           <DialogButton
             variant="ghost"
             onClick={onClose}
-            disabled={confirmDisabled}
+            disabled={cancelDisabled}
           >
             {cancelText ?? t("common:actions.cancel")}
           </DialogButton>

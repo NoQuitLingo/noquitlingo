@@ -769,6 +769,57 @@ describe("SettingsPage Storybook opener", () => {
     await waitFor(() => expect(capability).toHaveBeenCalled());
   });
 
+  it("shows the exact account and irreversible loss before password confirmation", async () => {
+    const user = userEvent.setup();
+    const request = vi.spyOn(authService, "deleteAccount").mockResolvedValue({
+      user_id: "fixture-user",
+      request_id: "fixture-request",
+      status: "pending",
+    });
+    renderSettingsPage();
+
+    const open = await screen.findByRole("button", { name: "Delete account" });
+    await user.click(open);
+    const dialog = within(
+      screen.getByRole("dialog", { name: "Delete this account?" }),
+    );
+    expect(
+      dialog.getByText(
+        /Account: ada@example\.com\s+Server: http:\/\/127\.0\.0\.1:8000/,
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByText(/learning data, unsynced changes/)).toBeVisible();
+    const retention = dialog.getByText(/Shared content may remain/);
+    expect(retention).not.toBeVisible();
+    expect(
+      dialog.getByRole("button", { name: "Delete account" }),
+    ).toBeDisabled();
+
+    await user.click(dialog.getByText("View deletion details"));
+    expect(retention).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Delete this account?" }),
+    ).not.toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+
+    await user.click(open);
+    const reopened = within(
+      screen.getByRole("dialog", { name: "Delete this account?" }),
+    );
+    expect(reopened.getByText(/Shared content may remain/)).not.toBeVisible();
+    await user.type(
+      reopened.getByLabelText("Current password"),
+      "fixture-password",
+    );
+    await user.click(reopened.getByRole("button", { name: "Delete account" }));
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      "fixture-password",
+      authService.getSessionScope(),
+      expect.any(Function),
+    );
+  });
+
   it("keeps the category index on mobile without a desktop sidebar", () => {
     setSettingsViewport(true);
     renderSettingsPage();
