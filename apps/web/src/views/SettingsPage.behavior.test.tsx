@@ -2086,6 +2086,43 @@ describe("SettingsPage Storybook opener", () => {
     ).toHaveLength(0);
   });
 
+  it("reports a confirmed wordbook import even if active entries fail to refresh", async () => {
+    const { container } = renderSettingsPage();
+    await screen.findByText("Import File");
+    const update = Promise.withResolvers<never>();
+    settingsMocks.importWordbook.mockResolvedValueOnce({
+      imported_count: 12,
+      duplicate_count: 2,
+      skipped_count: 1,
+      item: { name: "Field notes" },
+    });
+    settingsMocks.getActiveWordbookEntries.mockReturnValueOnce(update.promise);
+    const file = new File(["harbor"], "field-notes.txt", {
+      type: "text/plain",
+    });
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [file] },
+    });
+
+    const notices = within(
+      screen.getByRole("region", { name: "Notifications" }),
+    );
+    const success = await notices.findByText(
+      'Import complete for "Field notes": added 12; duplicates skipped 2; invalid rows skipped 1.',
+    );
+    await act(async () => update.reject(new Error("Entries unavailable")));
+    expect(
+      await notices.findByText(
+        "We couldn't refresh your wordbooks. Try again.",
+      ),
+    ).toBeVisible();
+    expect(success).toBeVisible();
+    expect(
+      notices.queryByText(/couldn.t import|failed to import/i),
+    ).not.toBeInTheDocument();
+    expect(settingsMocks.importWordbook).toHaveBeenCalledWith(file);
+  });
+
   it("keeps import and refresh actions visually stable while active wordbooks are updating", async () => {
     const user = userEvent.setup();
     let resolveActiveWordbooks: (() => void) | undefined;

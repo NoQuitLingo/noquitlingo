@@ -51,6 +51,7 @@ import type {
   LocalDictionaryImportPlanResponse,
   DictionarySourceSummary,
 } from "@lumoralingo/api";
+import { authService } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
@@ -1130,8 +1131,11 @@ const SettingsPage = () => {
     window.open("http://localhost:6006", "_blank", "noopener,noreferrer");
   };
 
-  const syncActiveWordsToGlobal = async () => {
+  const syncActiveWordsToGlobal = async (
+    isCurrent = authService.captureRuntimeGuard(),
+  ) => {
     const activeEntries = await getActiveWordbookEntries();
+    if (!isCurrent()) return;
     const nextWords = Array.isArray(activeEntries.snapshot?.words)
       ? activeEntries.snapshot.words
       : [];
@@ -1142,9 +1146,13 @@ const SettingsPage = () => {
     updateSetting("activeWordbookPhrases", nextPhrases);
   };
 
-  const refreshWordbooks = async () => {
+  const refreshWordbooks = async (
+    isCurrent = authService.captureRuntimeGuard(),
+  ) => {
     await getWordbooks();
-    await wordbookRecords.reread();
+    if (!isCurrent()) return;
+    const result = await wordbookRecords.reread();
+    if (result.error) throw result.error;
   };
 
   const handleRefreshWordbooks = async () => {
@@ -1867,28 +1875,43 @@ const SettingsPage = () => {
       return;
     }
 
+    const isCurrent = authService.captureRuntimeGuard();
     setWordbookBusy(true);
     setWordbookImportBusy(true);
+    setWordbookMessage(null);
     try {
       const result = await importWordbook(file);
-      await refreshWordbooks();
-      await syncActiveWordsToGlobal();
-      setWordbookMessage(
-        describeMessage("settings:wordbooks.importSummary", {
+      if (!isCurrent()) return;
+      toast?.addToast(
+        t("settings:wordbooks.importSummary", {
           duplicateCount: result.duplicate_count,
           importedCount: result.imported_count,
           name: result.item.name,
           skippedCount: result.skipped_count,
         }),
+        "success",
       );
-    } catch (error) {
-      setWordbookMessage(
-        resolveSettingsActionFailure(
+
+      try {
+        await refreshWordbooks(isCurrent);
+        if (isCurrent()) await syncActiveWordsToGlobal(isCurrent);
+      } catch (error) {
+        if (!isCurrent()) return;
+        const warning = resolveSettingsActionFailure(
           error,
-          "settings.wordbooks.import",
-          "settings:web.wordbooks.importErrorMessage",
-        ),
+          "settings.wordbooks.refresh_after_import",
+          "settings:wordbooks.refreshError",
+        );
+        toast?.addToast(formatMessage(warning), "warning");
+      }
+    } catch (error) {
+      if (!isCurrent()) return;
+      const failure = resolveSettingsActionFailure(
+        error,
+        "settings.wordbooks.import",
+        "settings:web.wordbooks.importErrorMessage",
       );
+      toast?.addToast(formatMessage(failure), "error");
     } finally {
       setWordbookImportBusy(false);
       setWordbookBusy(false);
