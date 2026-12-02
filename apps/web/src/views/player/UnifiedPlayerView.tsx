@@ -14,7 +14,12 @@ import {
   useCallback,
   useRef,
 } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { Loader2, AlertCircle } from "lucide-react";
 import { authService, podcastReviewApi } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -26,6 +31,7 @@ import {
 } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
+import { usePodcastArtworkPreview } from "../../lib/podcastArtworkPreview";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
@@ -327,6 +333,11 @@ export default function UnifiedPlayerView() {
 
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
+  const { state: navigationState } = useLocation();
+  const podcastArtworkPreview = usePodcastArtworkPreview(
+    sourceType === "podcast" ? Number(contentId) : 0,
+    navigationState?.podcastArtworkPreview,
+  );
   const [searchParams] = useSearchParams();
   const audiobookOrigin = useMemo(
     () => normalizeAudiobookContentOrigin(searchParams.get("origin")),
@@ -3161,7 +3172,8 @@ export default function UnifiedPlayerView() {
   );
   const podcastArtworkUrl =
     sourceType === "podcast"
-      ? resolveLargeCoverImageUrl({
+      ? (podcastArtworkPreview ??
+        resolveLargeCoverImageUrl({
           image_url:
             Number.isFinite(podcastArtworkEpisodeId) &&
             podcastArtworkEpisodeId > 0
@@ -3178,7 +3190,7 @@ export default function UnifiedPlayerView() {
               ? bundle.metadata.cover_url
               : undefined,
           thumbnail_url: bundle?.thumbnail_url,
-        })
+        }))
       : undefined;
 
   return (

@@ -35,7 +35,10 @@ import {
   shouldRenderPlayerBar,
   shouldReservePlayerNoticeClearance,
 } from "./playerBarVisibility";
-import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import {
+  resolveListCoverImageUrl,
+  resolvePodcastEpisodeListCover,
+} from "../../utils/coverResource";
 import { getAdjacentPlayerPlaybackRate } from "../../utils/playbackRate";
 import * as podcastApi from "../../api/podcast";
 import type {
@@ -653,8 +656,11 @@ export function PlayerBarSurface({
             ? "podcast:player.pause"
             : "podcast:player.play",
   );
-  const coverImage =
-    resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(currentFeed);
+  const coverImage = resolvePodcastEpisodeListCover(
+    episode,
+    resolveListCoverImageUrl(currentFeed),
+    currentFeed?.image_url,
+  );
   const hasEpisode = Boolean(episode);
   const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");

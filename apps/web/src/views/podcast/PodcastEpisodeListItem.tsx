@@ -20,13 +20,7 @@ import {
   formatDuration,
   formatFileSize,
 } from "./podcastFeedFormat";
-import { resolveListCoverImageUrl } from "../../utils/coverResource";
-
-const cleanOptionalString = (value: unknown): string | undefined => {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed || undefined;
-};
+import { resolvePodcastEpisodeListCover } from "../../utils/coverResource";
 
 export interface PodcastEpisodeListItemEpisode {
   id: number;
@@ -101,23 +95,11 @@ export default function PodcastEpisodeListItem({
   downloadButton,
 }: PodcastEpisodeListItemProps) {
   const { formatter, t } = useI18n();
-  const episodeImageSource =
-    cleanOptionalString(episode.artwork?.image_url) ||
-    cleanOptionalString(episode.image_url);
-  const feedImageSource =
-    cleanOptionalString(feedImageSourceUrl) ||
-    cleanOptionalString(feedImageUrl);
-  const usesFeedImage = Boolean(
-    episodeImageSource &&
-    feedImageSource &&
-    episodeImageSource === feedImageSource,
+  const imageUrl = resolvePodcastEpisodeListCover(
+    episode,
+    feedImageUrl,
+    feedImageSourceUrl,
   );
-  const imageUrl =
-    (usesFeedImage
-      ? resolveListCoverImageUrl({ image_url: feedImageUrl })
-      : undefined) ||
-    resolveListCoverImageUrl(episode) ||
-    resolveListCoverImageUrl({ image_url: feedImageUrl });
 
   return (
     <div ref={itemRef}>

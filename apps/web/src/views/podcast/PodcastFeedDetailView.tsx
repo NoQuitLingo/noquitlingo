@@ -125,7 +125,11 @@ import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import PodcastEpisodeListItem from "./PodcastEpisodeListItem";
 import { getEmptyEpisodeMessage, getErrorMessage } from "./podcastFeedFormat";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
-import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import {
+  resolveListCoverImageUrl,
+  resolvePodcastEpisodeListCover,
+} from "../../utils/coverResource";
+import { preparePodcastArtworkPreview } from "../../lib/podcastArtworkPreview";
 
 interface PodcastEpisode {
   id: number;
@@ -1028,6 +1032,13 @@ export default function PodcastFeedDetailView() {
       finishPreparing: () => void,
     ) => {
       const isCurrent = capturePageGuard();
+      const chosenArtwork = desktopRuntime
+        ? resolvePodcastEpisodeListCover(
+            episode,
+            feedArtworkUrl,
+            feed?.image_url,
+          )
+        : undefined;
       try {
         const resolved = await resolveCurrentEpisode(episode, false);
         if (!resolved.isCurrent()) return;
@@ -1051,8 +1062,15 @@ export default function PodcastFeedDetailView() {
 
       if (status === "completed" && !forceRestart) {
         dismissTranscriptActionHint();
-        // Navigate to unified player
-        navigate(`/player/podcast/${episode.id}`);
+        const preview = chosenArtwork
+          ? preparePodcastArtworkPreview(episode.id, chosenArtwork)
+          : undefined;
+        navigate(
+          `/player/podcast/${episode.id}`,
+          preview === undefined
+            ? undefined
+            : { state: { podcastArtworkPreview: preview } },
+        );
         return;
       }
 
@@ -1203,6 +1221,7 @@ export default function PodcastFeedDetailView() {
       desktopRuntime,
       dismissTranscriptActionHint,
       feed,
+      feedArtworkUrl,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
       settings.transcriptionRemoteUrl,
