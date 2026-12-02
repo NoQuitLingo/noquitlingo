@@ -533,6 +533,9 @@ const LexicalWordInspector = ({
     ? JSON.stringify([disclosureIdentity, "explanation", explanationResponseId])
     : null;
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
+  const [linkedExplanationOwner, setLinkedExplanationOwner] = useState<
+    string | null
+  >(null);
   const protectedImage = useProtectedGeneratedImageUrl(
     !localDesktopImages && !localOnly && selectedWord && !isGeneratingImage
       ? generatedImage
@@ -807,6 +810,7 @@ const LexicalWordInspector = ({
     (tab: ActiveTab) => {
       if (tab === explicitTab) return;
       setTabSelection({ owner: tabOwner, tab });
+      setLinkedExplanationOwner(null);
       onLookupInteraction?.({
         type: "section_viewed",
         section:
@@ -853,6 +857,17 @@ const LexicalWordInspector = ({
   const htmlActive =
     activeDictionarySource?.body?.kind === "html" &&
     activeDictionarySource?.source?.origin === "device";
+  const linkedExplanationKey =
+    htmlActive && !localOnly && (contextExplanation.trim() || isExplaining)
+      ? JSON.stringify([tabOwner, effectiveTab, activeDictionarySource.revision])
+      : null;
+  const showLinkedExplanation =
+    linkedExplanationKey !== null &&
+    linkedExplanationOwner === linkedExplanationKey;
+  const showHelp = !htmlActive || showLinkedExplanation;
+  const explanationLabel = t(
+    `learning:dictionary.styles.${currentStyle === "simple" || currentStyle === "deep" ? currentStyle : "default"}`,
+  );
 
   const orderedDictionaryTabs = useMemo(() => {
     const activeIndex = dictionaryTabs.findIndex(
@@ -1028,6 +1043,22 @@ const LexicalWordInspector = ({
               </button>
             )}
           </div>
+          {linkedExplanationKey !== null ? (
+            <button
+              type="button"
+              aria-label={explanationLabel}
+              title={explanationLabel}
+              aria-pressed={showLinkedExplanation}
+              onClick={() =>
+                setLinkedExplanationOwner(
+                  showLinkedExplanation ? null : linkedExplanationKey,
+                )
+              }
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg hover:bg-surface-raisedHover aria-pressed:border-action-primary-bg"
+            >
+              <FileText className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
           {showVocabularyActions && onAddToReview ? (
             <WordInspectorReviewToggle
               key={JSON.stringify([disclosureIdentity, lookupSourceKey])}
@@ -1046,86 +1077,105 @@ const LexicalWordInspector = ({
         style={{ contain: "layout paint", scrollbarGutter: "stable" }}
         onScroll={onUserActivity}
       >
-        {/* Streaming Context Explanation Section */}
-        {!localOnly && !htmlActive && (contextExplanation || isExplaining) && (
-          <ReviewHelpDisclosure
-            identity={explanationIdentity}
-            available={Boolean(contextExplanation.trim() || generatedImage)}
-            onExpose={onMeaningExposure ? beforeMeaning : undefined}
-          >
-            <LookupExplanationCard
-              text={contextExplanation}
-              isStreaming={isExplaining}
-              revealKey={
-                explanationIdentity ||
-                `${selectedWord}:${currentSentenceContext}:${currentStyle}`
-              }
-              currentStyle={currentStyle}
-              onExplainStyle={(style) => {
-                onExplainStyle(style);
-                scrollContentToTop();
-              }}
+        <div
+          className={
+            !showHelp
+              ? "hidden"
+              : htmlActive
+                ? "min-h-0 flex-1 overflow-y-auto custom-scrollbar"
+                : "contents"
+          }
+        >
+          {/* Streaming Context Explanation Section */}
+          {!localOnly && showHelp && (contextExplanation || isExplaining) && (
+            <ReviewHelpDisclosure
+              identity={explanationIdentity}
+              available={Boolean(contextExplanation.trim() || generatedImage)}
+              onExpose={onMeaningExposure ? beforeMeaning : undefined}
             >
-              {/* Generated Image Section */}
-              {showOnlineVisualization && (
-                <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    <ImageIcon className="w-3 h-3 text-status-warning-fg" />
-                    <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
-                      {t("dictionary:media.visualizationTitle")}
-                    </span>
-                  </div>
-
-                  {isGeneratingImage || protectedImage.isLoading ? (
-                    <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
-                      <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
-                      <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
-                        {t("dictionary:status.generatingImage")}
+              <LookupExplanationCard
+                text={contextExplanation}
+                isStreaming={isExplaining}
+                revealKey={
+                  explanationIdentity ||
+                  `${selectedWord}:${currentSentenceContext}:${currentStyle}`
+                }
+                currentStyle={currentStyle}
+                onExplainStyle={(style) => {
+                  onExplainStyle(style);
+                  scrollContentToTop();
+                }}
+              >
+                {/* Generated Image Section */}
+                {showOnlineVisualization && (
+                  <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <ImageIcon className="w-3 h-3 text-status-warning-fg" />
+                      <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
+                        {t("dictionary:media.visualizationTitle")}
                       </span>
                     </div>
-                  ) : visualization ?? (
-                    <button
-                      onClick={
-                        generatedImage ? protectedImage.retry : onGenerateImage
-                      }
-                      className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
-                    >
-                      <ImageIcon className="w-3 h-3" />
-                      {t("dictionary:actions.generateVisualization")}
-                    </button>
-                  )}
-                </div>
-              )}
-            </LookupExplanationCard>
-          </ReviewHelpDisclosure>
-        )}
 
-        {localDesktopImages && !htmlActive && visualization ? (
-          <ReviewHelpDisclosure
-            identity={disclosureIdentity}
-            available
-            onExpose={onMeaningExposure ? beforeMeaning : undefined}
-          >
-            {visualization}
-          </ReviewHelpDisclosure>
-        ) : null}
+                    {isGeneratingImage || protectedImage.isLoading ? (
+                      <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
+                        <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
+                        <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
+                          {t("dictionary:status.generatingImage")}
+                        </span>
+                      </div>
+                    ) : visualization ?? (
+                      <button
+                        onClick={
+                          generatedImage ? protectedImage.retry : onGenerateImage
+                        }
+                        className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
+                      >
+                        <ImageIcon className="w-3 h-3" />
+                        {t("dictionary:actions.generateVisualization")}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </LookupExplanationCard>
+            </ReviewHelpDisclosure>
+          )}
 
-        {!htmlActive && conversation ? (
-          <div
-            ref={conversationAnchorRef}
-            data-testid="contextual-conversation-scroll-anchor"
-          >
-            <ContextualLookupConversation
-              ref={conversationHandleRef}
-              conversation={conversation}
-              onBeforeResponse={onMeaningExposure ? beforeFollowUp : undefined}
-              disclosureIdentity={disclosureIdentity}
-            />
-          </div>
-        ) : null}
+          {localDesktopImages && showHelp && visualization ? (
+            <ReviewHelpDisclosure
+              identity={disclosureIdentity}
+              available
+              onExpose={onMeaningExposure ? beforeMeaning : undefined}
+            >
+              {visualization}
+            </ReviewHelpDisclosure>
+          ) : null}
 
-        {/* Dictionary section - show for both single words and phrases */}
-        <>
+          {showHelp && conversation ? (
+            <div
+              ref={conversationAnchorRef}
+              data-testid="contextual-conversation-scroll-anchor"
+            >
+              <ContextualLookupConversation
+                ref={conversationHandleRef}
+                conversation={conversation}
+                onBeforeResponse={onMeaningExposure ? beforeFollowUp : undefined}
+                disclosureIdentity={disclosureIdentity}
+              />
+            </div>
+          ) : null}
+
+        </div>
+        {/* Keep the linked page laid out at its original size. Collapsing a
+            linked iframe resets its internal scroll even without remounting. */}
+        <div
+          inert={showLinkedExplanation}
+          aria-hidden={showLinkedExplanation ? true : undefined}
+          className={
+            showLinkedExplanation
+              ? "invisible pointer-events-none absolute inset-1 flex min-h-0 flex-col"
+              : "contents"
+          }
+        >
           {!isInspecting &&
           typedInspectorData?.dictionaryState === "unavailable" &&
           onRetryDictionary ? (
@@ -1469,6 +1519,7 @@ const LexicalWordInspector = ({
                         onLookupTerm={onLookupTerm}
                         onClose={onClose}
                         scrollOffsets={dictionaryScrollOffsets}
+                        hidden={showLinkedExplanation}
                       />
                     ) : tab.entries.length > 0 ? (
                       <ReviewHelpDisclosure
@@ -1581,10 +1632,10 @@ const LexicalWordInspector = ({
               </span>
             </div>
           )}
-        </>
+        </div>
       </div>
 
-      {!htmlActive && conversation && contextualLookupSessionKey ? (
+      {showHelp && conversation && contextualLookupSessionKey ? (
         <ContextualLookupComposer
           conversation={conversation}
           sessionKey={contextualLookupSessionKey}

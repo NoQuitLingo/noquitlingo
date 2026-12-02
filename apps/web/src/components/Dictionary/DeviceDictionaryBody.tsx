@@ -22,6 +22,7 @@ interface DeviceDictionaryBodyProps {
   scrollOffsets: Map<string, number>;
   onBeforeExpose?: (eventId: string) => Promise<boolean>;
   disclosureIdentity?: string;
+  hidden?: boolean;
 }
 export function DeviceDictionaryBody(props: DeviceDictionaryBodyProps) {
   const { t } = useI18n();
