@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -266,6 +267,103 @@ describe("Review workspace browsing", () => {
         57,
       ),
     );
+  });
+  it.each(["fresh visit", "Chapters", "Choose a source"])(
+    "does not restore a saved anchor over %s",
+    async (pane) => {
+      const returning = pane !== "fresh visit";
+      const next = Promise.withResolvers<Response>();
+      const first = payload("/api/review-workspace/units");
+      const chapters = Array.from({ length: 7 }, (_, index) => ({
+        ...(first.items[0] as object),
+        id: `epub:book:${index}`,
+        title: `Section ${index + 1}`,
+        unit_index: index,
+      }));
+      const continuation = vi.fn(() => next.promise);
+      mocks.request.mockImplementation(async (path: string) => {
+        const url = new URL(path, "https://review.test");
+        if (!url.pathname.endsWith("/units"))
+          return businessJson(payload(path));
+        return url.searchParams.has("cursor")
+          ? continuation()
+          : businessJson({
+              ...first,
+              items: chapters.slice(0, 6),
+              total_count: 7,
+              complete: false,
+              next_cursor: "more",
+            });
+      });
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          observe() {}
+          disconnect() {}
+        },
+      );
+      sessionStorage.setItem(
+        `review:browse:${mocks.cache.getScope()}:/review?category=reading`,
+        JSON.stringify({
+          scroll: 167,
+          sidebar: 86,
+          expanded: [],
+          anchor: { id: "epub:book:6", offset: -12 },
+        }),
+      );
+      try {
+        mount(returning ? "category=reading&restore=1" : "category=reading");
+        const main = screen.getByRole("main", { name: "Chapters" });
+        const sidebar = (
+          await screen.findByRole("button", { name: "Book two" })
+        ).closest<HTMLElement>(".overflow-y-auto")!;
+        if (!returning) {
+          expect(
+            await within(main).findByRole("button", {
+              name: "Load more",
+            }),
+          ).toBeEnabled();
+          expect(continuation).not.toHaveBeenCalled();
+          expect(main.scrollTop).toBe(0);
+          return;
+        }
+        await waitFor(() => expect(continuation).toHaveBeenCalledOnce());
+        fireEvent.wheel(pane === "Chapters" ? main : sidebar, { deltaY: 90 });
+        main.scrollTop = 24;
+        sidebar.scrollTop = 31;
+        next.resolve(
+          businessJson({ ...first, items: chapters.slice(6), total_count: 7 }),
+        );
+        expect(
+          await within(main).findByRole("button", { name: "Section 7" }),
+        ).toBeVisible();
+        expect(main.scrollTop).toBe(24);
+        expect(sidebar.scrollTop).toBe(31);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  it("anchors an explicit density change to the current chapter", async () => {
+    mount("category=reading");
+    const chapter = await screen.findByRole("button", { name: "Chapter one" });
+    const row = chapter.closest<HTMLElement>("[data-review-unit]")!;
+    const compact = screen.getByRole("button", { name: "Compact" });
+    vi.spyOn(row, "getBoundingClientRect").mockImplementation(
+      () =>
+        new DOMRect(
+          0,
+          compact.getAttribute("aria-pressed") === "true" ? 90 : 50,
+          100,
+          100,
+        ),
+    );
+    const main = screen.getByRole("main", { name: "Chapters" });
+    main.scrollTop = 21;
+    fireEvent.scroll(main);
+    await userEvent.click(compact);
+    expect(compact).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(main.scrollTop).toBe(61));
   });
   it("keeps the old chapter and its entries visible but inert until a new query is admitted", async () => {
     const next = Promise.withResolvers<Response>();

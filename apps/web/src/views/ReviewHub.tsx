@@ -161,6 +161,9 @@ function readBrowseCheckpoint(key: string): BrowseCheckpoint | null {
     return null;
   }
 }
+function reviewReturnHref(value: ReviewBrowseLocation) {
+  return `${reviewBrowseHref(value)}&restore=1`;
+}
 function checkpointSourceQuery(checkpoint: BrowseCheckpoint | null) {
   return typeof checkpoint?.sourceQuery === "string"
     ? checkpoint.sourceQuery.slice(0, 200)
@@ -242,10 +245,12 @@ function ScopedReviewHub({
     [value.category, value.source, query],
   );
   const checkpointKey = `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(value)}`;
-  // Seed both values on return so the directory first reads the saved filter,
-  // not an unfiltered page that cannot resolve the saved sidebar anchor.
+  const returning = new URLSearchParams(location.search).get("restore") === "1";
+  // Only a Review return should reopen a saved filter on the first read.
   const [sourceQuery, setSourceQuery] = useState(() =>
-    checkpointSourceQuery(readBrowseCheckpoint(checkpointKey)),
+    checkpointSourceQuery(
+      returning ? readBrowseCheckpoint(checkpointKey) : null,
+    ),
   );
   const [sourceSearch, setSourceSearch] = useState(sourceQuery);
   useEffect(() => {
@@ -341,18 +346,51 @@ function ScopedReviewHub({
   const sidebar = useRef<HTMLDivElement>(null);
   const restoring = useRef<BrowseCheckpoint | null>(null);
   const densityCheckpoint = useRef<string | null>(null);
-  const releaseDensityCheckpoint = () => {
+  const densityTarget = useRef<string | null>(null);
+  const releaseRestoration = () => {
+    restoring.current = null;
+    densityTarget.current = null;
     densityCheckpoint.current = null;
   };
+  const scrollIntent = {
+    onWheel: releaseRestoration,
+    onTouchMove: releaseRestoration,
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      if (event.target === event.currentTarget) releaseRestoration();
+    },
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+      if (
+        [
+          "ArrowUp",
+          "ArrowDown",
+          "PageUp",
+          "PageDown",
+          "Home",
+          "End",
+          " ",
+        ].includes(event.key)
+      )
+        releaseRestoration();
+    },
+  };
   const focus = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (!unitsAdmitted) return;
-    const saved = readBrowseCheckpoint(checkpointKey);
+  useLayoutEffect(() => {
+    // Arm once for the location transition, not again when a page arrives.
+    const saved =
+      returning || densityTarget.current === checkpointKey
+        ? readBrowseCheckpoint(checkpointKey)
+        : null;
+    densityTarget.current = null;
     restoring.current = saved;
+    focus.current = saved?.focus;
+    if (!saved) return;
     setExpanded(
-      Array.isArray(saved?.expanded) ? saved.expanded.slice(0, 100) : [],
+      Array.isArray(saved.expanded) ? saved.expanded.slice(0, 100) : [],
     );
-  }, [checkpointKey, unitsAdmitted]);
+    const filter = checkpointSourceQuery(saved);
+    setSourceQuery(filter);
+    setSourceSearch(filter);
+  }, [checkpointKey, location.key, returning]);
   const save = useCallback(() => {
     if (!unitsAdmitted || restoring.current) return;
     try {
@@ -383,11 +421,12 @@ function ScopedReviewHub({
   useEffect(() => {
     const target = restoring.current;
     if (!unitsAdmitted || !target || !main.current) return;
-    const restoreSidebar =
-      sourceQuery === sourceSearch &&
-      sourceSearch === checkpointSourceQuery(target)
-        ? sidebar.current
-        : null;
+    if (
+      sourceQuery !== sourceSearch ||
+      sourceSearch !== checkpointSourceQuery(target)
+    )
+      return;
+    const restoreSidebar = sidebar.current;
     if (
       restoreSidebar &&
       !sourceSearchAdmitted &&
@@ -418,9 +457,11 @@ function ScopedReviewHub({
         : restoreSidebar.scrollHeight >=
           target.sidebar + restoreSidebar.clientHeight) ||
       !sources.data.hasMore;
-    if (!enoughContent) units.actions.loadMore();
-    if (!enoughSources) sources.actions.loadMore();
+    if (!enoughContent && !units.data.paginationError) units.actions.loadMore();
+    if (!enoughSources && !sources.data.paginationError)
+      sources.actions.loadMore();
     if (enoughContent && enoughSources && !units.data.isLoading) {
+      restoring.current = null;
       main.current.scrollTop =
         contentAnchor && target.anchor
           ? main.current.scrollTop +
@@ -439,7 +480,6 @@ function ScopedReviewHub({
       anchorElement(main.current, "data-review-open", target.focus)?.focus({
         preventScroll: true,
       });
-      restoring.current = null;
     }
   }, [
     sources,
@@ -467,16 +507,15 @@ function ScopedReviewHub({
           densityCheckpoint.current ?? sessionStorage.getItem(checkpointKey);
         if (saved) {
           densityCheckpoint.current = saved;
-          sessionStorage.setItem(
-            `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(next)}`,
-            saved,
-          );
+          const key = `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(next)}`;
+          sessionStorage.setItem(key, saved);
+          densityTarget.current = key;
         }
       } catch {
         /* The visible list remains usable when storage is unavailable. */
       }
     } else {
-      releaseDensityCheckpoint();
+      releaseRestoration();
     }
     navigate(reviewBrowseHref(next), {
       replace: next.category === value.category && next.source === value.source,
@@ -506,14 +545,14 @@ function ScopedReviewHub({
         return;
       const params = new URLSearchParams({
         episode: String(unit.episode_id),
-        returnTo: reviewBrowseHref(value),
+        returnTo: reviewReturnHref(value),
       });
       if (value.query) params.set("query", value.query);
       if (entry) params.set("clip", String(entry.task.item_id));
       navigate(`/review/podcast-clips?${params}`);
     } else
       navigate(
-        `/reading?${new URLSearchParams(reviewChapterParams({ ...scope, unit_id: unit.id }, unit.id, entry?.task, entry?.id, reviewBrowseHref(value)))}`,
+        `/reading?${new URLSearchParams(reviewChapterParams({ ...scope, unit_id: unit.id }, unit.id, entry?.task, entry?.id, reviewReturnHref(value)))}`,
       );
   };
   const reviewEligibilityPending =
@@ -550,11 +589,11 @@ function ScopedReviewHub({
         )
           throw new Error("Invalid podcast clip review ID");
         navigate(
-          `/review/podcast-clips?${new URLSearchParams(reviewPodcastParams(Number(task.unit_id.replace("episode:", "")), { clipId: task.item_id, query: value.query, scope, returnTo: reviewBrowseHref(value) }))}`,
+          `/review/podcast-clips?${new URLSearchParams(reviewPodcastParams(Number(task.unit_id.replace("episode:", "")), { clipId: task.item_id, query: value.query, scope, returnTo: reviewReturnHref(value) }))}`,
         );
       } else
         navigate(
-          `/reading?${new URLSearchParams(reviewChapterParams(scope, task.unit_id, task, undefined, reviewBrowseHref(value)))}`,
+          `/reading?${new URLSearchParams(reviewChapterParams(scope, task.unit_id, task, undefined, reviewReturnHref(value)))}`,
         );
     } catch (error) {
       if (current())
@@ -657,7 +696,10 @@ function ScopedReviewHub({
                 ) : null}
                 <input
                   value={sourceQuery}
-                  onChange={(event) => setSourceQuery(event.target.value)}
+                  onChange={(event) => {
+                    releaseRestoration();
+                    setSourceQuery(event.target.value);
+                  }}
                   maxLength={200}
                   aria-label={t("learning:reviewWorkspace.chooseSource")}
                   placeholder={t("learning:reviewWorkspace.search")}
@@ -666,6 +708,7 @@ function ScopedReviewHub({
                 <div
                   ref={sidebar}
                   onScroll={save}
+                  {...scrollIntent}
                   className="min-h-0 flex-1 overflow-y-auto px-[10px] py-1 [overflow-anchor:none]"
                 >
                   <div className="grid grid-cols-[116px_116px] gap-[6px]">
@@ -720,26 +763,7 @@ function ScopedReviewHub({
           <main
             ref={main}
             onScroll={save}
-            onWheel={releaseDensityCheckpoint}
-            onTouchMove={releaseDensityCheckpoint}
-            onPointerDown={(event) => {
-              if (event.target === event.currentTarget)
-                releaseDensityCheckpoint();
-            }}
-            onKeyDown={(event) => {
-              if (
-                [
-                  "ArrowUp",
-                  "ArrowDown",
-                  "PageUp",
-                  "PageDown",
-                  "Home",
-                  "End",
-                  " ",
-                ].includes(event.key)
-              )
-                releaseDensityCheckpoint();
-            }}
+            {...scrollIntent}
             className="min-w-0 flex-1 overflow-y-auto pb-6 pe-1 [overflow-anchor:none]"
             aria-label={t(
               value.category === "reading"
