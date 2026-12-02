@@ -560,6 +560,7 @@ interface PlayerControlsProps {
   loopStart: number | null;
   loopEnd: number | null;
   onTogglePlay: () => void;
+  onRetryAudio?: () => void;
   onSeek: (time: number) => void;
   onSkip: (seconds: number) => void;
   onPrevSegment: () => void;
@@ -586,6 +587,7 @@ function PlayerControls({
   loopStart,
   loopEnd,
   onTogglePlay,
+  onRetryAudio,
   onSeek,
   onSkip,
   onPrevSegment,
@@ -627,7 +629,11 @@ function PlayerControls({
       ? t("player:hotkeys.shortcutHint", { action: label, shortcut })
       : label;
   const playPauseLabel = t(
-    isPlaying ? "player:actions.pauseAudio" : "player:actions.playAudio",
+    onRetryAudio
+      ? "common:actions.retry"
+      : isPlaying
+        ? "player:actions.pauseAudio"
+        : "player:actions.playAudio",
   );
   const previousSentenceShortcut = keymapMode === "vim" ? "k" : "ArrowUp";
   const nextSentenceShortcut = keymapMode === "vim" ? "j" : "ArrowDown";
@@ -737,14 +743,20 @@ function PlayerControls({
 
           {/* Play/Pause - Hero Button */}
           <button
-            onClick={onTogglePlay}
+            onClick={onRetryAudio ?? onTogglePlay}
             disabled={isLoading}
             aria-label={playPauseLabel}
-            title={withShortcut(playPauseLabel, t("player:hotkeys.space"))}
+            title={
+              onRetryAudio
+                ? playPauseLabel
+                : withShortcut(playPauseLabel, t("player:hotkeys.space"))
+            }
             className="p-3 sm:p-4 bg-action-primary-bg text-text-inverse rounded-full hover:bg-action-primary-bg/90 hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_18px_rgba(var(--color-action-primary-bg-rgb),0.25)] disabled:opacity-50 disabled:scale-100"
           >
             {isLoading ? (
               <Loader2 className="w-5 h-5 sm:w-6 sm:h-6 animate-spin" />
+            ) : onRetryAudio ? (
+              <span className="text-sm font-semibold">{playPauseLabel}</span>
             ) : isPlaying ? (
               <Pause className="w-5 h-5 sm:w-6 sm:h-6 fill-current" />
             ) : (
@@ -892,6 +904,8 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   segments: AudioSegment[];
   state: AudioPlayerState;
   actions: AudioPlayerActions;
+  /** If supplied, the caller owns failure notices. Keep only Retry here. */
+  audioRecovery?: { onRetry?: () => void };
   transcriptVisibility?: PodcastTranscriptVisibility;
   replayRevealedSegmentIndexes?: ReadonlySet<number>;
   manuallyRevealedSegmentIndexes?: ReadonlySet<number>;
@@ -918,6 +932,7 @@ export function AudioPlayerUI({
   segments,
   state,
   actions,
+  audioRecovery,
   transcriptVisibility = "show",
   replayRevealedSegmentIndexes = EMPTY_SEGMENT_INDEX_SET,
   manuallyRevealedSegmentIndexes: controlledRevealedSegmentIndexes,
@@ -1423,7 +1438,7 @@ export function AudioPlayerUI({
         )}
       </div>
 
-      {state.error ? (
+      {state.error && !audioRecovery ? (
         <section
           role="alert"
           className="mx-3 mb-3 rounded-xl border border-status-error-fg/35 bg-status-error-fg/10 px-4 py-3 text-sm text-status-error-fg sm:mx-6"
@@ -1457,6 +1472,7 @@ export function AudioPlayerUI({
         loopStart={state.loopStart}
         loopEnd={state.loopEnd}
         onTogglePlay={actions.togglePlay}
+        onRetryAudio={audioRecovery?.onRetry}
         onSeek={handleSeek}
         onSkip={handleSkip}
         onPrevSegment={handlePrevSegment}

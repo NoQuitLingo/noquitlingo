@@ -350,6 +350,8 @@ export default function UnifiedPlayerView() {
   } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
   const localOnlyMode = desktopRuntime?.desktopRuntimeMode === "local-only";
+  const recoverPodcastAudioSeparately =
+    sourceType === "podcast" && desktopRuntime?.isDesktop === true;
   const {
     isPlaying: normalPodcastIsPlaying,
     isLoading: normalPodcastIsLoading,
@@ -410,7 +412,7 @@ export default function UnifiedPlayerView() {
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer();
-  const { addToast } = useToast();
+  const { addToast, dismissToast } = useToast();
   const audiobookTrackIndex = useMemo(() => {
     if (sourceType !== "audiobook") return 0;
     const raw = Number(searchParams.get("track") || 0);
@@ -422,6 +424,8 @@ export default function UnifiedPlayerView() {
     error,
     restrictionError,
     audioUrl,
+    audioRecoveryMessage: sourceAudioRecoveryMessage,
+    retryPodcastAudio,
     audioSourcePending,
     podcastAudioSource,
     transcriptionStatus,
@@ -436,6 +440,7 @@ export default function UnifiedPlayerView() {
     audiobookOrigin,
     podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
     desktopLocal: localOnlyMode,
+    recoverPodcastAudioSeparately,
   });
   const chapterId = bundle?.metadata?.track_id;
   const mediaRevision = bundle?.metadata?.media_revision;
@@ -1089,6 +1094,27 @@ export default function UnifiedPlayerView() {
     onLoopReplay: handleAudioLoopReplay,
     onSeekApplied: recordPracticeSeek,
   });
+  const mediaError =
+    recoverPodcastAudioSeparately &&
+    bundle &&
+    playerAudioUrl &&
+    !restrictionError
+      ? audioState.error
+      : null;
+  const audioRecoveryMessage =
+    sourceAudioRecoveryMessage ??
+    (mediaError
+      ? t(
+          mediaError === "play_blocked"
+            ? "content:audio.playBlocked"
+            : "content:audio.playFailed",
+        )
+      : null);
+  useEffect(() => {
+    if (!audioRecoveryMessage) return;
+    const notice = addToast(audioRecoveryMessage, "warning");
+    return () => dismissToast(notice);
+  }, [addToast, audioRecoveryMessage, contentId, dismissToast]);
   const {
     record: audiobookProgressRecord,
     chooseConflict: chooseAudiobookProgressConflict,
@@ -3300,6 +3326,19 @@ export default function UnifiedPlayerView() {
               onToggleSentenceBookmark={handleToggleSentenceBookmark}
               state={audioState}
               actions={rendererAudioActions}
+              audioRecovery={
+                recoverPodcastAudioSeparately
+                  ? {
+                      onRetry:
+                        sourceAudioRecoveryMessage ||
+                        mediaError === "source_unavailable"
+                          ? retryPodcastAudio
+                          : mediaError
+                            ? audioActions.retry
+                            : undefined,
+                    }
+                  : undefined
+              }
               isCurrentMomentClipped={isCurrentMomentClipped}
               clippedSegmentIndexes={clippedSegmentIndexes}
               onClipCurrentMoment={
