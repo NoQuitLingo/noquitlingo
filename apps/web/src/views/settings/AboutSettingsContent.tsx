@@ -65,13 +65,7 @@ export function AboutSettingsContent({
           </button>
         </div>
       ) : null}
-      <section
-        className="border-t border-border-subtle pt-4 md:border-0 md:pt-0"
-        aria-label={t("settings:about.updatesAndSupport")}
-      >
-        <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted md:hidden">
-          {t("settings:about.updatesAndSupport")}
-        </h2>
+      <section aria-label={t("settings:about.updatesAndSupport")}>
         <Link
           to="/settings/whats-new"
           onClick={onOpenDetail}
@@ -97,13 +91,7 @@ export function AboutSettingsContent({
         </div>
         {loadFeedback ? <FeedbackPanel /> : null}
       </section>
-      <section
-        className="mt-4 border-t border-border-subtle pt-4 md:mt-0 md:border-0 md:pt-0"
-        aria-label={t("settings:about.legalAndCredits")}
-      >
-        <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted md:hidden">
-          {t("settings:about.legalAndCredits")}
-        </h2>
+      <section aria-label={t("settings:about.legalAndCredits")}>
         <Link
           to="/settings/open-source-licenses"
           onClick={onOpenDetail}

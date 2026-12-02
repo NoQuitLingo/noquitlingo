@@ -930,6 +930,16 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     await user.click(screen.getByRole("link", { name: "About" }));
+    const updates = within(
+      screen.getByRole("region", { name: "Updates & support" }),
+    );
+    expect(updates.getByRole("link", { name: "What's New" })).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Updates & support" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Legal & credits" }),
+    ).not.toBeInTheDocument();
     const legal = within(
       screen.getByRole("region", { name: "Legal & credits" }),
     );
