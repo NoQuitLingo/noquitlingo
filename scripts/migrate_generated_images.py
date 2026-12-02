@@ -67,12 +67,38 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return args
 
 
-async def run(args: argparse.Namespace) -> int:
+async def run(args: argparse.Namespace, *, local_profile_only: bool = False) -> int:
     # Ordinary settings only. No .env inspection, App lifespan or schema upgrade.
     from sqlalchemy import inspect
     from sqlalchemy.engine import make_url
 
     from app.config import settings
+
+    url = make_url(settings.DATABASE_URL)
+    if local_profile_only:
+        db_path = Path(settings.LUMORALINGO_LOCAL_DATABASE_PATH)
+        content_root = Path(settings.CONTENT_ROOT)
+        if (
+            url.drivername != "sqlite+aiosqlite"
+            or url.query
+            or not url.database
+            or not db_path.is_absolute()
+            or Path(url.database) != db_path
+            or db_path.parts[-2:] != ("local", "lumoralingo.sqlite")
+            or not db_path.is_file()
+            or not content_root.is_absolute()
+            or not content_root.is_dir()
+            or settings.CONTENT_STORAGE_BACKEND != "local"
+            or any(
+                path.is_symlink() or path.is_junction()
+                for path in (db_path, db_path.parent, db_path.parents[1], content_root)
+            )
+        ):
+            print(
+                json.dumps({"code": "generated_image_migration.local_profile_required"})
+            )
+            return 1
+
     from app.core.db import engine, get_async_session_factory
     from app.services.ai_tools.generated_image_migration import (
         GeneratedImageMigration,
@@ -84,7 +110,6 @@ async def run(args: argparse.Namespace) -> int:
     engine.echo = False
     files = None
     try:
-        url = make_url(settings.DATABASE_URL)
         if url.get_backend_name() == "sqlite" and (
             not url.database
             or url.database == ":memory:"
@@ -155,11 +180,13 @@ async def run(args: argparse.Namespace) -> int:
     return exit_code
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None, *, local_profile_only: bool = False
+) -> int:
     args = parse_args(argv)
     logging.disable(logging.CRITICAL)
     try:
-        return asyncio.run(run(args))
+        return asyncio.run(run(args, local_profile_only=local_profile_only))
     except KeyboardInterrupt:
         print(json.dumps({"code": "generated_image_migration.interrupted"}))
     except Exception:

@@ -1201,7 +1201,7 @@ def test_cli_defaults_approval_validation_and_error_privacy(monkeypatch, capsys)
         == attempt
     )
 
-    async def failed(_):
+    async def failed(_, *, local_profile_only=False):
         raise OSError("private SQL/path/provider URL and payload")
 
     previous = logging.root.manager.disable

@@ -69,6 +69,7 @@ import {
   nanoPreparationMessage,
 } from "@lumoralingo/shared/speech/nano/preparation";
 import { useOptionalGlobalState } from "../../context/GlobalContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 
 type ActiveTab = string;
 
@@ -494,6 +495,8 @@ const LexicalWordInspector = ({
   const globalSettings = useOptionalGlobalState()?.state.settings;
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const localOnly = typedInspectorData?.lookupPolicy === "local-only";
+  const localDesktopImages =
+    useOptionalDesktopRuntime()?.desktopRuntimeMode === "local-only";
   const disclosureIdentity = JSON.stringify([
     meaningExposureKey,
     contextualLookupSessionKey,
@@ -531,7 +534,12 @@ const LexicalWordInspector = ({
     : null;
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
   const protectedImage = useProtectedGeneratedImageUrl(
-    !localOnly && selectedWord && !isGeneratingImage ? generatedImage : null,
+    !localDesktopImages && !localOnly && selectedWord && !isGeneratingImage
+      ? generatedImage
+      : null,
+    localDesktopImages && selectedWord && currentSentenceContext
+      ? { word: selectedWord, sentence: currentSentenceContext }
+      : null,
   );
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const conversationAnchorRef = useRef<HTMLDivElement>(null);
@@ -957,6 +965,20 @@ const LexicalWordInspector = ({
 
   if (!selectedWord) return null;
 
+  const showOnlineVisualization =
+    !localDesktopImages &&
+    (isGeneratingImage || generatedImage || canGenerateImage);
+  const visualization = protectedImage.url ? (
+    <div className="relative group overflow-hidden rounded border border-border">
+      <img
+        src={protectedImage.url}
+        onError={protectedImage.onError}
+        alt={t("dictionary:media.visualizationAlt", { term: selectedWord })}
+        className="w-full h-auto object-cover max-h-[200px]"
+      />
+    </div>
+  ) : null;
+
   return (
     <WordInspectorFrame
       label={t("dictionary:actions.lookupDialog", { term: selectedWord })}
@@ -1045,7 +1067,7 @@ const LexicalWordInspector = ({
               }}
             >
               {/* Generated Image Section */}
-              {(isGeneratingImage || generatedImage || canGenerateImage) && (
+              {showOnlineVisualization && (
                 <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
                   <div className="flex items-center gap-2 mb-2">
                     <ImageIcon className="w-3 h-3 text-status-warning-fg" />
@@ -1061,18 +1083,7 @@ const LexicalWordInspector = ({
                         {t("dictionary:status.generatingImage")}
                       </span>
                     </div>
-                  ) : protectedImage.url ? (
-                    <div className="relative group overflow-hidden rounded border border-border">
-                      <img
-                        src={protectedImage.url}
-                        onError={protectedImage.onError}
-                        alt={t("dictionary:media.visualizationAlt", {
-                          term: selectedWord,
-                        })}
-                        className="w-full h-auto object-cover max-h-[200px]"
-                      />
-                    </div>
-                  ) : (
+                  ) : visualization ?? (
                     <button
                       onClick={
                         generatedImage ? protectedImage.retry : onGenerateImage
@@ -1088,6 +1099,16 @@ const LexicalWordInspector = ({
             </LookupExplanationCard>
           </ReviewHelpDisclosure>
         )}
+
+        {localDesktopImages && !htmlActive && visualization ? (
+          <ReviewHelpDisclosure
+            identity={disclosureIdentity}
+            available
+            onExpose={onMeaningExposure ? beforeMeaning : undefined}
+          >
+            {visualization}
+          </ReviewHelpDisclosure>
+        ) : null}
 
         {!htmlActive && conversation ? (
           <div

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   authService,
   canonicalGeneratedImagePath,
@@ -9,6 +9,34 @@ import {
 } from "@lumoralingo/api";
 import { useCacheAdmission } from "@lumoralingo/shared";
 import { getWebClientCache } from "../lib/webClientCache";
+import { getDesktopLocalAuthRuntime } from "../utils/desktopLocalAuthRuntime";
+
+type LocalSavedImageLookup = { word: string; sentence: string };
+
+async function localSavedImagePath({ word, sentence }: LocalSavedImageLookup) {
+  // Match the stored word/context identity, not a word-only fallback. This is
+  // a local read of bytes already retained, never an image-generation request.
+  const text = sentence
+    .replace(
+      /^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu,
+      "",
+    )
+    .toLowerCase();
+  if (!text) return null;
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  const hash = Array.from(new Uint8Array(digest, 0, 8), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const encoded = encodeURIComponent(word).replace(/[!'()*]/g, (character) =>
+    `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return canonicalGeneratedImagePath(
+    `/api/generated-images/${encoded}?context_hash=${hash}`,
+  );
+}
 
 async function readGeneratedImage(
   response: Response,
@@ -67,10 +95,21 @@ async function readGeneratedImage(
 }
 
 /** One mounted view owns these immutable raster bytes; nothing is persisted. */
-export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
+export function useProtectedGeneratedImageUrl(
+  imagePath?: string | null,
+  localLookup?: LocalSavedImageLookup | null,
+) {
   const cache = getWebClientCache();
   const admission = useCacheAdmission(cache);
   const path = canonicalGeneratedImagePath(imagePath);
+  const runtime = localLookup ? getDesktopLocalAuthRuntime() : null;
+  const word = localLookup?.word;
+  const sentence = localLookup?.sentence;
+  const local = useMemo(
+    () => (runtime && word && sentence ? { runtime, word, sentence } : null),
+    [runtime, word, sentence],
+  );
+  const lookup = localLookup ? local : path;
   const [runtimeCurrent, setRuntimeCurrent] = useState(() =>
     authService.captureRuntimeGuard(),
   );
@@ -79,7 +118,7 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const [display, setDisplay] = useState<{
-    path: string;
+    lookup: NonNullable<typeof lookup>;
     admission: typeof admission;
     runtimeCurrent: () => boolean;
     attempt: number;
@@ -91,7 +130,7 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
 
   useEffect(() => {
     if (
-      !path ||
+      !lookup ||
       !admission.scope ||
       !runtimeCurrent() ||
       cache.getAdmission() !== admission
@@ -101,7 +140,10 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
     let retired = false;
     let objectUrl: string | null = null;
     const isCurrent = () =>
-      !retired && runtimeCurrent() && cache.getAdmission() === admission;
+      !retired &&
+      runtimeCurrent() &&
+      cache.getAdmission() === admission &&
+      (!local || getDesktopLocalAuthRuntime() === local.runtime);
     const revoke = () => {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = null;
@@ -115,7 +157,7 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
       if (!isCurrent()) return;
       revoke();
       setDisplay({
-        path,
+        lookup,
         admission,
         runtimeCurrent,
         attempt,
@@ -126,7 +168,7 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
       });
     };
     setDisplay({
-      path,
+      lookup,
       admission,
       runtimeCurrent,
       attempt,
@@ -153,7 +195,9 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
         signal.addEventListener("abort", abort, { once: true });
         try {
           signal.throwIfAborted();
-          const response = await fetchProtectedGeneratedImage(path, {
+          const requestPath = local ? await localSavedImagePath(local) : path;
+          if (!requestPath || !isCurrent()) return null;
+          const response = await fetchProtectedGeneratedImage(requestPath, {
             signal: transport.signal,
           });
           if (!isCurrent() || signal.aborted) {
@@ -170,10 +214,11 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
       lifetime.signal,
     )
       .then((blob) => {
-        if (!blob || !isCurrent()) return;
+        if (!isCurrent()) return;
+        if (!blob) return fail();
         objectUrl = URL.createObjectURL(blob);
         setDisplay({
-          path,
+          lookup,
           admission,
           runtimeCurrent,
           attempt,
@@ -189,13 +234,13 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
       unsubscribeToken();
       retire();
     };
-  }, [path, admission, cache, runtimeCurrent, attempt]);
+  }, [lookup, path, local, admission, cache, runtimeCurrent, attempt]);
 
   // No resource mutations in render: an abandoned render cannot revoke a still
   // committed image. Admission fences the first replacement paint, before effects.
   const current =
     display &&
-    display.path === path &&
+    display.lookup === lookup &&
     display.admission === admission &&
     display.runtimeCurrent === runtimeCurrent &&
     display.attempt === attempt &&
@@ -203,7 +248,7 @@ export function useProtectedGeneratedImageUrl(imagePath?: string | null) {
   return {
     url: current ? display.url : null,
     isLoading: Boolean(
-      path &&
+      lookup &&
       admission.scope &&
       runtimeCurrent() &&
       (!current || display.pending),
