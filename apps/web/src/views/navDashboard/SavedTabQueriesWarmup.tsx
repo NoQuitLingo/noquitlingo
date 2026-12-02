@@ -19,6 +19,21 @@ import {
 } from "../sourceLibrary/booksLibraryQuery";
 
 const LIBRARY_COVERS_PER_SHELF = 4;
+const REVIEW_PREVIEW_COVERS = 4;
+
+function useSavedCoverWarmup(covers: readonly string[]) {
+  useEffect(() => {
+    if (!covers.length) return;
+    const queued = new AbortController();
+    void (async () => {
+      for (const uri of covers) {
+        if (queued.signal.aborted) break;
+        if (uri) await restoreWebCoverLease(uri, queued.signal);
+      }
+    })();
+    return () => queued.abort();
+  }, [covers]);
+}
 
 function SavedLibraryQueries({ idle }: { idle: boolean }) {
   const { locale } = useI18n();
@@ -39,27 +54,38 @@ function SavedLibraryQueries({ idle }: { idle: boolean }) {
     ];
     return [...new Set(items.map(resolveListCoverImageUrl))];
   }, [books, feeds, idle]);
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      for (const uri of covers) {
-        if (!active) break;
-        if (uri) await restoreWebCoverLease(uri);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [covers]);
+  useSavedCoverWarmup(covers);
   return null;
 }
 
-function SavedTabQueries() {
+function SavedTabQueries({
+  prepareReviewCovers,
+}: {
+  prepareReviewCovers: boolean;
+}) {
   const { locale } = useI18n();
   const calendar = useStatisticsCalendar();
   const cache = getWebClientCache();
   const queryClient = getWebClientReadQueryClient();
-  useReviewBrowseWarmup({ cache, queryClient, readingBrowseView: "books" });
+  const directory = useReviewBrowseWarmup({
+    cache,
+    queryClient,
+    readingBrowseView: "books",
+  });
+  const covers = useMemo(() => {
+    // A single source has no sidebar. Otherwise warm just the artwork already
+    // used by the first All Sources tile, not an expanded directory window.
+    if (!prepareReviewCovers || !directory || directory.total_count <= 1)
+      return [];
+    return [
+      ...new Set(
+        directory.items
+          .flatMap((source) => (source.cover_url ? [source.cover_url] : []))
+          .slice(0, REVIEW_PREVIEW_COVERS),
+      ),
+    ];
+  }, [directory, prepareReviewCovers]);
+  useSavedCoverWarmup(covers);
   usePerformanceStatsWarmup({
     cache,
     queryClient,
@@ -92,7 +118,7 @@ export const SavedTabQueriesWarmup = memo(function SavedTabQueriesWarmup({
   return (
     <>
       {prepareLibrary && <SavedLibraryQueries idle={idle} />}
-      {idle && <SavedTabQueries />}
+      {idle && <SavedTabQueries prepareReviewCovers={prepareLibrary} />}
     </>
   );
 });

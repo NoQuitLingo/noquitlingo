@@ -101,7 +101,7 @@ export function useReviewBrowseWarmup({
   readingBrowseView?: "units" | "books";
 }) {
   const options = { cache, queryClient, active: false };
-  useReviewBrowseReadModel({
+  const readingSources = useReviewBrowseReadModel({
     ...options,
     view: "sources",
     scope: { category: "reading" },
@@ -121,6 +121,7 @@ export function useReviewBrowseWarmup({
     view: browseView,
     scope: { category: "podcast" },
   });
+  return readingSources.data.value;
 }
 
 /** Shared state only. Router, list virtualization, focus and gestures are platform-owned. */
