@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "@lumoralingo/api";
 import { useToast } from "../ui/Toast";
 import {
@@ -200,6 +200,33 @@ const PerformanceReport = () => {
       !yearQuery.error &&
       !contributionDaily.some((day) => day.total > 0),
   );
+
+  const detailScope = JSON.stringify([scopeKey, calendar.dateKey]);
+  const currentDetail = useMemo(
+    () =>
+      studyTimeDetail
+        ? { detailScope, visitKey, studyTimeDetail, showChart: !emptyPeriod }
+        : null,
+    [detailScope, visitKey, studyTimeDetail, emptyPeriod],
+  );
+  const [lastDetail, setLastDetail] = useState(currentDetail);
+  // A range change may keep the previous view mounted, never its visible data
+  // or export capability. An admission/date change or error drops that view.
+  const mountedDetail =
+    currentDetail ??
+    (!detailQuery.error && lastDetail?.detailScope === detailScope
+      ? lastDetail
+      : null);
+  if (mountedDetail !== lastDetail) setLastDetail(mountedDetail);
+  const deferredRanking = useDeferredValue(mountedDetail);
+  const mountedRanking =
+    mountedDetail && deferredRanking?.detailScope === detailScope
+      ? deferredRanking
+      : null;
+  const rankingReady = Boolean(
+    currentDetail && mountedRanking?.visitKey === currentDetail.visitKey,
+  );
+  const detailUnavailable = detailQuery.error && !detailQuery.isLoading;
 
   useDetailedActivitySource({
     ownerId: "web:performance-insights",
@@ -481,22 +508,32 @@ const PerformanceReport = () => {
                   }
                 >
                   <div className="pt-2">
+                    {mountedDetail?.showChart ? (
+                      <div
+                        key={detailScope}
+                        hidden={!currentDetail}
+                        inert={!currentDetail}
+                      >
+                        <StudyTimeChart
+                          active={Boolean(currentDetail)}
+                          dailyData={mountedDetail.studyTimeDetail.daily}
+                          visitKey={mountedDetail.visitKey}
+                        />
+                      </div>
+                    ) : null}
                     {emptyPeriod ? (
                       <p className="py-8 text-center text-sm text-text-muted">
                         {t("learning:performance.empty.period")}
                       </p>
-                    ) : studyTimeDetail ? (
-                      <StudyTimeChart
-                        dailyData={studyTimeDetail.daily}
-                        visitKey={visitKey}
-                      />
-                    ) : detailQuery.error && !detailQuery.isLoading ? (
-                      unavailableSection
-                    ) : (
-                      <div aria-hidden="true">
-                        <LearningTrendsSkeleton />
-                      </div>
-                    )}
+                    ) : !currentDetail ? (
+                      detailUnavailable ? (
+                        unavailableSection
+                      ) : (
+                        <div aria-hidden="true">
+                          <LearningTrendsSkeleton />
+                        </div>
+                      )
+                    ) : null}
                   </div>
                 </Card>
               </div>
@@ -530,18 +567,26 @@ const PerformanceReport = () => {
                 className="mb-8 sm:mb-10 md:mb-12"
               >
                 <Card title={t("learning:performance.sections.podcastRanking")}>
-                  {studyTimeDetail ? (
-                    <PodcastChannelRanking
-                      channels={studyTimeDetail.podcast_channels}
-                      visitKey={visitKey}
-                    />
-                  ) : detailQuery.error && !detailQuery.isLoading ? (
-                    unavailableSection
-                  ) : (
-                    <div aria-hidden="true">
-                      <PodcastRankingSkeleton />
+                  {mountedRanking ? (
+                    <div
+                      key={detailScope}
+                      hidden={!rankingReady}
+                      inert={!rankingReady}
+                    >
+                      <PodcastChannelRanking
+                        channels={mountedRanking.studyTimeDetail.podcast_channels}
+                        visitKey={mountedRanking.visitKey}
+                      />
                     </div>
-                  )}
+                  ) : null}
+                  {!rankingReady &&
+                    (detailUnavailable ? (
+                      unavailableSection
+                    ) : (
+                      <div aria-hidden="true">
+                        <PodcastRankingSkeleton />
+                      </div>
+                    ))}
                 </Card>
               </div>
             </>

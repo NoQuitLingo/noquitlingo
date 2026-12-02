@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -39,6 +40,7 @@ interface DailyStudyItem {
 interface StudyTimeChartProps {
   dailyData: DailyStudyItem[];
   visitKey?: string;
+  active?: boolean;
 }
 
 interface StudyTimeTooltipState {
@@ -237,7 +239,11 @@ const StudyTimeTooltip = ({
   );
 };
 
-const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
+const StudyTimeChart = ({
+  dailyData,
+  visitKey,
+  active = true,
+}: StudyTimeChartProps) => {
   const { formatter, t } = useI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollAlignment = useRef<{
@@ -299,6 +305,10 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
       return prevIndex >= dailyData.length ? dailyData.length - 1 : prevIndex;
     });
   }, [dailyData]);
+
+  useEffect(() => {
+    if (!active) setHoverTooltip(null);
+  }, [active]);
 
   const activeDay =
     activeBarIndex !== null && activeBarIndex < dailyData.length
@@ -420,7 +430,7 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
           </div>
         </div>
       </StatsChartReveal>
-      {hoverDay && hoverTooltip && typeof document !== "undefined"
+      {active && hoverDay && hoverTooltip && typeof document !== "undefined"
         ? createPortal(
             <StudyTimeTooltip
               day={hoverDay}
@@ -524,4 +534,4 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
   );
 };
 
-export default StudyTimeChart;
+export default memo(StudyTimeChart);

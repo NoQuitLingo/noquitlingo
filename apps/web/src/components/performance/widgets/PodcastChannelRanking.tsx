@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import { useStatsEntrance } from "../useStatsEntrance";
 import "../statsMotion.css";
 import { Radio } from "lucide-react";
@@ -202,4 +202,4 @@ const PodcastChannelRanking = ({
   );
 };
 
-export default PodcastChannelRanking;
+export default memo(PodcastChannelRanking);
