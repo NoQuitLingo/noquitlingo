@@ -299,37 +299,44 @@ describe("linked dictionary in existing Web inspector", () => {
       ),
     );
   });
-  it("keeps the local pending tab ahead of a ready remote tab and offers source recovery", () => {
-    render(
+  it("waits neutrally for linked results, then prefers a ready definition without losing explicit recovery", () => {
+    const retry = vi.fn();
+    const pending = {
+      ...source("one"),
+      found: false,
+      status: "pending",
+      body: undefined,
+    };
+    const ready = {
+      ...source("two"),
+      body: undefined,
+      entries: [
+        { headword: "us", senses: [{ definition: "backup definition" }] },
+      ],
+    };
+    const panel = (sources: object[]) => (
       <WordInspector
         {...base}
+        onRetryDictionary={retry}
         inspectorData={{
           word: "US",
-          found: true,
+          found: sources.includes(ready),
           lookupPolicy: "local-only",
-          sources: [
-            {
-              ...source("one"),
-              found: false,
-              status: "pending",
-              body: undefined,
-            },
-            {
-              sourceId: "remote",
-              displayName: "Remote",
-              found: true,
-              entries: [
-                {
-                  headword: "us",
-                  senses: [{ definition: "remote definition" }],
-                },
-              ],
-            },
-          ],
+          preferredSourceId: pending.sourceId,
+          sources,
         }}
-      />,
+      />
     );
+    const { rerender } = render(panel([pending]));
+    expect(screen.getByRole("status")).toHaveTextContent("Retrieving data…");
+
+    rerender(panel([pending, ready]));
+    expect(screen.getByText("backup definition")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "one" }));
     expect(screen.getByText("Preparing lookup…")).toBeVisible();
-    expect(screen.queryByText("remote definition")).toBeNull();
+    rerender(panel([{ ...pending, status: "error" }, ready]));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(screen.queryByText("backup definition")).toBeNull();
   });
 });

@@ -871,6 +871,44 @@ describe("WordInspector behavior", () => {
     expect(screen.getByText("the past")).toBeVisible();
   });
 
+  it.each([false, true])(
+    "uses arriving usages after a definition miss unless the learner chose a source (selected: %s)",
+    async (selected) => {
+      const usages =
+        Promise.withResolvers<Awaited<ReturnType<typeof getWordUsages>>>();
+      vi.mocked(getWordUsages).mockReturnValueOnce(usages.promise);
+      render(
+        <WordInspector
+          {...baseProps}
+          inspectorData={{
+            lookupPolicy: "selected-online",
+            found: false,
+            sources: [
+              {
+                displayName: "Dictionary service",
+                sourceId: "service",
+                status: "unavailable",
+              },
+            ],
+          }}
+        />,
+      );
+      if (selected)
+        fireEvent.click(
+          screen.getByRole("button", { name: "Dictionary service" }),
+        );
+      await act(async () => usages.resolve([usageItem]));
+      const usagesTab = await screen.findByRole("button", {
+        name: /usages \(1\)/i,
+      });
+      if (selected) {
+        expect(screen.queryByText("Other Usages")).not.toBeInTheDocument();
+        fireEvent.click(usagesTab);
+      }
+      expect(screen.getByText("Other Usages")).toBeVisible();
+    },
+  );
+
   it("hides empty usages while keeping dictionary sources and history visible", async () => {
     const { container } = render(
       <WordInspector

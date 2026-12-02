@@ -576,36 +576,10 @@ const LexicalWordInspector = ({
 
     return [];
   }, [formatter, t, typedInspectorData]);
-  // Derive default tab from inspectorData (memoized to avoid recalculation)
-  const defaultTab = useMemo(() => {
-    return (
-      dictionaryTabs.find(
-        (tab) => tab.payload.sourceId === typedInspectorData?.preferredSourceId,
-      )?.key ||
-      dictionaryTabs[0]?.key ||
-      "source:dictionary"
-    );
-  }, [dictionaryTabs, typedInspectorData?.preferredSourceId]);
-
-  const [activeTab, setActiveTab] = useState<ActiveTab>(
-    defaultTab as ActiveTab,
-  );
-  const selectTab = useCallback(
-    (tab: ActiveTab) => {
-      if (tab === activeTab) return;
-      setActiveTab(tab);
-      onLookupInteraction?.({
-        type: "section_viewed",
-        section:
-          tab === "USAGES"
-            ? "usages"
-            : tab === "HISTORY"
-              ? "history"
-              : "dictionary",
-      });
-    },
-    [activeTab, onLookupInteraction],
-  );
+  const [tabSelection, setTabSelection] = useState<{
+    owner: string;
+    tab: ActiveTab;
+  } | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [usages, setUsages] = useState<HistoryItem[]>([]);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
@@ -768,18 +742,67 @@ const LexicalWordInspector = ({
     );
   }, [usages]);
 
-  // Update tab when data changes (but only if current tab is invalid)
-  const effectiveTab = useMemo(() => {
-    if (activeTab === "HISTORY") return "HISTORY";
-    if (activeTab === "USAGES" && showUsagesTab) return "USAGES";
-    if (dictionaryTabs.some((tab) => tab.key === activeTab)) return activeTab;
-    return defaultTab;
-  }, [activeTab, dictionaryTabs, defaultTab, showUsagesTab]);
+  const tabOwner = JSON.stringify([
+    disclosureIdentity,
+    lookupSourceKey,
+    localOnly,
+  ]);
+  const selectedTab =
+    tabSelection?.owner === tabOwner ? tabSelection.tab : null;
+  const explicitTab =
+    selectedTab &&
+    ((selectedTab === "HISTORY" && !localOnly) ||
+      (selectedTab === "USAGES" && showUsagesTab) ||
+      dictionaryTabs.some((tab) => tab.key === selectedTab))
+      ? selectedTab
+      : null;
   useEffect(() => {
-    if (activeTab === "USAGES" && !showUsagesTab) {
-      setActiveTab(defaultTab as ActiveTab);
-    }
-  }, [activeTab, defaultTab, showUsagesTab]);
+    if (tabSelection && !explicitTab) setTabSelection(null);
+  }, [explicitTab, tabSelection]);
+  const selectTab = useCallback(
+    (tab: ActiveTab) => {
+      if (tab === explicitTab) return;
+      setTabSelection({ owner: tabOwner, tab });
+      onLookupInteraction?.({
+        type: "section_viewed",
+        section:
+          tab === "USAGES"
+            ? "usages"
+            : tab === "HISTORY"
+              ? "history"
+              : "dictionary",
+      });
+    },
+    [explicitTab, onLookupInteraction, tabOwner],
+  );
+  const usableDefinitions = dictionaryTabs.filter(
+    ({ entries, payload }) =>
+      entries.length > 0 ||
+      (payload.body?.kind === "html" &&
+        payload.source?.origin === "device" &&
+        payload.revision),
+  );
+  const preferredDefinition =
+    usableDefinitions.find(
+      (tab) => tab.payload.sourceId === typedInspectorData?.preferredSourceId,
+    ) ?? usableDefinitions[0];
+  const waitingForDictionary =
+    isInspecting ||
+    dictionaryTabs.some((tab) => tab.payload.status === "pending");
+  const recoveryTab = dictionaryTabs.find(
+    (tab) =>
+      tab.payload.status === "error" || tab.payload.status === "unavailable",
+  );
+  const effectiveTab =
+    explicitTab ??
+    preferredDefinition?.key ??
+    (waitingForDictionary
+      ? null
+      : showUsagesTab
+        ? "USAGES"
+        : (recoveryTab?.key ??
+          dictionaryTabs[0]?.key ??
+          (!localOnly && history.length ? "HISTORY" : null)));
   const activeDictionarySource = dictionaryTabs.find(
     (tab) => tab.key === effectiveTab,
   )?.payload;
@@ -1147,7 +1170,13 @@ const LexicalWordInspector = ({
                       {t("dictionary:linked.localOnlyHint")}
                     </p>
                   )}
+                {effectiveTab === null && waitingForDictionary ? (
+                  <p role="status" className="p-4 text-sm text-text-secondary">
+                    {t("dictionary:status.retrieving")}
+                  </p>
+                ) : null}
                 {dictionaryUnavailable &&
+                !(effectiveTab === null && waitingForDictionary) &&
                 effectiveTab !== "USAGES" &&
                 effectiveTab !== "HISTORY" ? (
                   <div className="flex flex-col items-center justify-center p-8 text-center text-text-muted">
