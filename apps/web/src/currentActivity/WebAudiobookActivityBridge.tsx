@@ -12,16 +12,45 @@ import {
   runWithRequestDeadline,
 } from "@lumoralingo/api";
 import { useCacheAdmission } from "@lumoralingo/shared";
+import {
+  audiobookShelfLocalResource,
+  getLocalDataRuntime,
+} from "@lumoralingo/shared/local-data";
 
 import { useAudiobookPlayback } from "../context/AudiobookPlaybackContext";
 import { getActivityPlatform } from "./platform";
-import { getAuthSessionScope, subscribeAuthSessionScope } from "../api/auth";
+import {
+  authFetch,
+  getAuthSessionScope,
+  subscribeAuthSessionScope,
+} from "../api/auth";
 import { reconcileAudiobookTranscriptionTasks } from "../utils/audiobookBackgroundTasks";
 import { getWebClientCache } from "../lib/webClientCache";
 import { desktopLocalAudiobookSharesActiveBackend } from "../api/audiobookLocalContent";
+import { getDesktopLocalAuthRuntime } from "../utils/desktopLocalAuthRuntime";
 
 const SOURCE_ID = "web:audiobook-player";
 const TASK_SOURCE_ID = "web:audiobook-background-tasks";
+
+async function refreshConnectedShelf(
+  cache: ReturnType<typeof getWebClientCache>,
+  scope: string,
+  isCurrent: () => boolean,
+) {
+  // The device catalog and Local-Only Home bar have different owners.
+  if (getDesktopLocalAuthRuntime() !== undefined) return;
+  const runtime = getLocalDataRuntime(cache);
+  const admission = runtime?.getAdmission();
+  if (!runtime || admission?.scope !== scope || !isCurrent()) return;
+  const shelf = audiobookShelfLocalResource(authFetch);
+  await runtime.requestResourceRefresh(shelf)?.catch(() => undefined);
+  if (
+    isCurrent() &&
+    runtime.getAdmission() === admission &&
+    runtime.canSynchronize()
+  )
+    await runtime.synchronize(shelf, true);
+}
 
 export function WebAudiobookActivityBridge() {
   const playback = useAudiobookPlayback();
@@ -85,11 +114,11 @@ export function WebAudiobookActivityBridge() {
     const controller = new AbortController();
     const bookIds = activeTranscriptionBookKey.split("\u0000");
     const runtimeIsCurrent = authService.captureRuntimeGuard();
-    const isCurrent = () =>
-      !cancelled &&
+    const admissionCurrent = () =>
       runtimeIsCurrent() &&
       authService.getSessionScope() === ownerScope &&
       cache.getAdmission() === admission;
+    const isCurrent = () => !cancelled && admissionCurrent();
     const refresh = async () => {
       // Retain this gate across effect restarts, not just timer ticks.
       if (polling.current) return;
@@ -122,6 +151,13 @@ export function WebAudiobookActivityBridge() {
                 void cache
                   .refreshScope(admission.scope, ["navigation"])
                   .catch(() => {});
+                // Task removal retires the polling effect, not this accepted
+                // refresh. Keep the admission guard after an older read settles.
+                void refreshConnectedShelf(
+                  cache,
+                  admission.scope,
+                  admissionCurrent,
+                ).catch(() => undefined);
               }
             } catch {
               // Keep the accepted task visible while its authority is unavailable.

@@ -614,10 +614,12 @@ account/platform, and private `ownerScope` is stripped before publication.
 Temporary polling/authority failure retains an accepted task; terminal or
 cancelled work removes it. Normal playback's app-lived observer refreshes the
 initiating navigation scope only when a tracked chapter is confirmed ready.
-Web/Desktop replace matching playback metadata without restarting audio or resetting
-the cursor; another Desktop local content plane must not be replaced. Poll cycles
-remain non-overlapping across task-set restarts, and runtime/admission epochs fence
-late results, including A-to-B-to-A. Mobile Intensive's core, live subtitle status,
+Web/Desktop also refresh the initiating connected account's durable Audiobook
+shelf after any older acquisition settles. Do not refresh separate device or
+download catalogs. Matching playback metadata is replaced without restarting
+audio or resetting the cursor; another Desktop local content plane must not be
+replaced. Poll cycles remain non-overlapping across task-set restarts, and
+runtime/admission epochs fence late results, including A-to-B-to-A. Mobile Intensive's core, live subtitle status,
 playback and transcription requests must all retain the selected track index.
 
 Upload queues suppress per-file mutation refreshes while reporting one settled

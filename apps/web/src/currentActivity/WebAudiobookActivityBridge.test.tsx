@@ -18,9 +18,13 @@ const mocks = vi.hoisted(() => ({
   getBook: vi.fn(),
   replaceBook: vi.fn(),
   refreshScope: vi.fn(),
+  requestResourceRefresh: vi.fn(),
+  synchronize: vi.fn(),
+  localOnly: false,
   sameBackend: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
   audiobookApi: { getBookDetails: mocks.getBook },
   authService: {
     getSessionScope: () => mocks.scope,
@@ -39,8 +43,25 @@ vi.mock("@lumoralingo/shared", () => ({
   useCacheAdmission: () => mocks.admission,
 }));
 vi.mock("../api/auth", () => ({
+  authFetch: vi.fn(),
   getAuthSessionScope: () => mocks.scope,
   subscribeAuthSessionScope: () => () => {},
+}));
+vi.mock("@lumoralingo/shared/local-data", async (original) => {
+  const runtime = {
+    getAdmission: () => mocks.admission,
+    requestResourceRefresh: mocks.requestResourceRefresh,
+    canSynchronize: () => true,
+    synchronize: mocks.synchronize,
+  };
+  return {
+    ...(await original<typeof import("@lumoralingo/shared/local-data")>()),
+    getLocalDataRuntime: () => runtime,
+  };
+});
+vi.mock("../utils/desktopLocalAuthRuntime", () => ({
+  getDesktopLocalAuthRuntime: () =>
+    mocks.localOnly ? { profileId: "device-profile" } : undefined,
 }));
 vi.mock("../context/AudiobookPlaybackContext", () => ({
   useAudiobookPlayback: () => ({
@@ -127,7 +148,10 @@ beforeEach(() => {
   mocks.epoch = 1;
   mocks.admission = { scope: "cache-a", epoch: 1 };
   mocks.origin = "remote";
+  mocks.localOnly = false;
   mocks.refreshScope.mockResolvedValue(undefined);
+  mocks.requestResourceRefresh.mockReset();
+  mocks.synchronize.mockResolvedValue(undefined);
   mocks.sameBackend.mockResolvedValue(false);
 });
 afterEach(() => {
@@ -153,6 +177,7 @@ describe("audiobook completion observation", () => {
       "remote",
     );
     expect(mocks.refreshScope).not.toHaveBeenCalled();
+    expect(mocks.requestResourceRefresh).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4_000);
     });
@@ -161,6 +186,9 @@ describe("audiobook completion observation", () => {
     expect(mocks.refreshScope).toHaveBeenCalledExactlyOnceWith("cache-a", [
       "navigation",
     ]);
+    const shelf = expect.objectContaining({ id: "library:audiobook-shelf:v1" });
+    expect(mocks.requestResourceRefresh).toHaveBeenCalledExactlyOnceWith(shelf);
+    expect(mocks.synchronize).toHaveBeenCalledExactlyOnceWith(shelf, true);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(12_000);
     });
@@ -231,6 +259,36 @@ describe("audiobook completion observation", () => {
     expect(mocks.refreshScope).toHaveBeenCalledExactlyOnceWith("cache-a", [
       "navigation",
     ]);
+  });
+
+  it("does not refresh the connected shelf from a Local-Only completion", async () => {
+    mocks.origin = "local";
+    mocks.localOnly = true;
+    mocks.sameBackend.mockResolvedValue(true);
+    mocks.getBook.mockResolvedValue(book("ready"));
+    accept();
+    render(<WebAudiobookActivityBridge />);
+    await act(async () => {});
+    expect(mocks.replaceBook).toHaveBeenCalledExactlyOnceWith(
+      book("ready"),
+      "local",
+    );
+    expect(mocks.requestResourceRefresh).not.toHaveBeenCalled();
+  });
+
+  it("does not acquire a shelf for a new admission when a pre-completion read settles", async () => {
+    const oldShelf = deferred<void>();
+    mocks.requestResourceRefresh.mockReturnValueOnce(oldShelf.promise);
+    mocks.getBook.mockResolvedValue(book("ready"));
+    accept();
+    render(<WebAudiobookActivityBridge />);
+    await act(async () => {});
+    expect(mocks.requestResourceRefresh).toHaveBeenCalledOnce();
+    expect(mocks.synchronize).not.toHaveBeenCalled();
+    mocks.epoch++;
+    mocks.admission = { scope: "cache-a", epoch: mocks.epoch };
+    await act(async () => oldShelf.resolve(undefined));
+    expect(mocks.synchronize).not.toHaveBeenCalled();
   });
 
   it("aborts observation and refuses late completion after unmount", async () => {
