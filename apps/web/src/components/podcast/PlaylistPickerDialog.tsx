@@ -4,6 +4,7 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, ListPlus, Plus } from "lucide-react";
 import { Dialog, DialogButton, Input, useToast } from "../ui";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import {
   addEpisodeToPlaylist,
   createPlaylist,
@@ -43,6 +44,13 @@ export default function PlaylistPickerDialog({
   const [saving, setSaving] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
   const playlistReadVersion = useRef(0);
+  const showSavingNotice = useDelayedLoading(isOpen && saving);
+
+  useEffect(() => {
+    if (!showSavingNotice) return;
+    const notice = addToast(t("podcast:playlists.adding"), "info");
+    return () => dismissToast(notice);
+  }, [addToast, dismissToast, showSavingNotice, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,12 +117,20 @@ export default function PlaylistPickerDialog({
         );
         return;
       }
-      await addEpisodeToPlaylist(playlist.id, episodeId, episode, feed);
+      const updated = await addEpisodeToPlaylist(
+        playlist.id,
+        episodeId,
+        episode,
+        feed,
+      );
+      playlistReadVersion.current++;
+      setPlaylists((previous) =>
+        previous.map((item) => (item.id === updated.id ? updated : item)),
+      );
       addToast(
-        t("podcast:playlists.addedTo", { name: playlist.name }),
+        t("podcast:playlists.addedTo", { name: updated.name }),
         "success",
       );
-      setPlaylists(await getPlaylists());
       onClose();
     } catch (error: unknown) {
       const feedback = resolveWebActionFailure(
@@ -205,6 +221,10 @@ export default function PlaylistPickerDialog({
         );
       }
 
+      if (added) {
+        onClose();
+        return;
+      }
       try {
         setPlaylists(await getPlaylists());
       } catch (error: unknown) {
@@ -213,7 +233,6 @@ export default function PlaylistPickerDialog({
           severity: "warning",
         });
       }
-      if (added) onClose();
     } finally {
       setSaving(false);
     }
