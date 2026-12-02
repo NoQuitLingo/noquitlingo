@@ -7,7 +7,13 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
@@ -198,6 +204,67 @@ describe("Review workspace browsing", () => {
     ).toBeVisible();
     expect(screen.getByTestId("location").textContent).toBe(
       "/review?query=curious",
+    );
+  });
+  it("restores the filtered source sidebar and its position after a chapter visit", async () => {
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://review.test");
+      const result = payload(path);
+      if (
+        url.pathname.endsWith("/sources") &&
+        url.searchParams.get("source_query") === "two"
+      ) {
+        return businessJson({
+          ...result,
+          items: [result.items[1]],
+          total_count: 1,
+        });
+      }
+      return businessJson(result);
+    });
+    function Reader() {
+      const navigate = useNavigate();
+      const { search } = useLocation();
+      const returnTo = new URLSearchParams(search).get("review_return")!;
+      return (
+        <button onClick={() => navigate(returnTo)}>Back from chapter</button>
+      );
+    }
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/review?query=curious"]}>
+        <Routes>
+          <Route path="/review" element={<ReviewHub showTopNav={false} />} />
+          <Route path="/reading" element={<Reader />} />
+        </Routes>
+      </MemoryRouter>,
+      { wrapper: local.wrapper },
+    );
+    const sidebar = () =>
+      within(screen.getByRole("complementary", { name: "Choose a source" }));
+    await sidebar().findByRole("button", { name: "Book one" });
+    await user.type(sidebar().getByRole("textbox"), "two");
+    await waitFor(() =>
+      expect(
+        sidebar().queryByRole("button", { name: "Book one" }),
+      ).not.toBeInTheDocument(),
+    );
+    const book = await sidebar().findByRole("button", { name: "Book two" });
+    book.closest<HTMLElement>(".overflow-y-auto")!.scrollTop = 57;
+    await user.click(
+      await screen.findByRole("button", { name: "Chapter one" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Back from chapter" }));
+
+    expect(sidebar().getByRole("textbox")).toHaveValue("two");
+    const restored = await sidebar().findByRole("button", { name: "Book two" });
+    expect(
+      sidebar().queryByRole("button", { name: "Book one" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(restored.closest<HTMLElement>(".overflow-y-auto")!.scrollTop).toBe(
+        57,
+      ),
     );
   });
   it("keeps the old chapter and its entries visible but inert until a new query is admitted", async () => {

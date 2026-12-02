@@ -146,10 +146,25 @@ function PodcastUploadStatus() {
 interface BrowseCheckpoint {
   scroll: number;
   sidebar: number;
+  sourceQuery?: string;
   expanded: string[];
   anchor?: { id: string; offset: number };
   sourceAnchor?: { id: string; offset: number };
   focus?: string;
+}
+function readBrowseCheckpoint(key: string): BrowseCheckpoint | null {
+  try {
+    return JSON.parse(
+      sessionStorage.getItem(key) ?? "null",
+    ) as BrowseCheckpoint | null;
+  } catch {
+    return null;
+  }
+}
+function checkpointSourceQuery(checkpoint: BrowseCheckpoint | null) {
+  return typeof checkpoint?.sourceQuery === "string"
+    ? checkpoint.sourceQuery.slice(0, 200)
+    : "";
 }
 function visibleAnchor(root: HTMLElement | null, attribute: string) {
   if (!root) return undefined;
@@ -226,8 +241,13 @@ function ScopedReviewHub({
     }),
     [value.category, value.source, query],
   );
-  const [sourceQuery, setSourceQuery] = useState("");
-  const [sourceSearch, setSourceSearch] = useState("");
+  const checkpointKey = `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(value)}`;
+  // Seed both values on return so the directory first reads the saved filter,
+  // not an unfiltered page that cannot resolve the saved sidebar anchor.
+  const [sourceQuery, setSourceQuery] = useState(() =>
+    checkpointSourceQuery(readBrowseCheckpoint(checkpointKey)),
+  );
+  const [sourceSearch, setSourceSearch] = useState(sourceQuery);
   useEffect(() => {
     const timer = setTimeout(() => setSourceSearch(sourceQuery), 180);
     return () => clearTimeout(timer);
@@ -242,6 +262,8 @@ function ScopedReviewHub({
     view: "sources",
     scope: { category: value.category, source_query: sourceSearch },
   });
+  const sourceSearchAdmitted =
+    sourceQuery === sourceSearch && sources.data.value !== undefined;
   const units = useReviewBrowseReadModel({
     cache,
     view: "units",
@@ -317,7 +339,6 @@ function ScopedReviewHub({
   const [expanded, setExpanded] = useState<string[]>([]);
   const main = useRef<HTMLElement>(null);
   const sidebar = useRef<HTMLDivElement>(null);
-  const checkpointKey = `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(value)}`;
   const restoring = useRef<BrowseCheckpoint | null>(null);
   const densityCheckpoint = useRef<string | null>(null);
   const releaseDensityCheckpoint = () => {
@@ -326,18 +347,11 @@ function ScopedReviewHub({
   const focus = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!unitsAdmitted) return;
-    try {
-      const saved = JSON.parse(
-        sessionStorage.getItem(checkpointKey) ?? "null",
-      ) as BrowseCheckpoint | null;
-      restoring.current = saved;
-      setExpanded(
-        Array.isArray(saved?.expanded) ? saved.expanded.slice(0, 100) : [],
-      );
-    } catch {
-      restoring.current = null;
-      setExpanded([]);
-    }
+    const saved = readBrowseCheckpoint(checkpointKey);
+    restoring.current = saved;
+    setExpanded(
+      Array.isArray(saved?.expanded) ? saved.expanded.slice(0, 100) : [],
+    );
   }, [checkpointKey, unitsAdmitted]);
   const save = useCallback(() => {
     if (!unitsAdmitted || restoring.current) return;
@@ -346,28 +360,48 @@ function ScopedReviewHub({
         checkpointKey,
         JSON.stringify({
           scroll: main.current?.scrollTop ?? 0,
-          sidebar: sidebar.current?.scrollTop ?? 0,
+          sidebar: sourceSearchAdmitted ? (sidebar.current?.scrollTop ?? 0) : 0,
+          sourceQuery,
           expanded: expanded.slice(0, 100),
           anchor: visibleAnchor(main.current, "data-review-unit"),
-          sourceAnchor: visibleAnchor(sidebar.current, "data-review-source"),
+          sourceAnchor: sourceSearchAdmitted
+            ? visibleAnchor(sidebar.current, "data-review-source")
+            : undefined,
           focus: focus.current,
         }),
       );
     } catch {
       /* Storage can be disabled. */
     }
-  }, [checkpointKey, expanded, unitsAdmitted]);
+  }, [
+    checkpointKey,
+    expanded,
+    sourceQuery,
+    sourceSearchAdmitted,
+    unitsAdmitted,
+  ]);
   useEffect(() => {
     const target = restoring.current;
     if (!unitsAdmitted || !target || !main.current) return;
+    const restoreSidebar =
+      sourceQuery === sourceSearch &&
+      sourceSearch === checkpointSourceQuery(target)
+        ? sidebar.current
+        : null;
+    if (
+      restoreSidebar &&
+      !sourceSearchAdmitted &&
+      (sources.data.isLoading || sources.data.isRefreshing)
+    )
+      return;
     const contentAnchor = anchorElement(
       main.current,
       "data-review-unit",
       target.anchor?.id,
     );
-    const sourceAnchor = sidebar.current
+    const sourceAnchor = restoreSidebar
       ? anchorElement(
-          sidebar.current,
+          restoreSidebar,
           "data-review-source",
           target.sourceAnchor?.id,
         )
@@ -378,11 +412,11 @@ function ScopedReviewHub({
         : main.current.scrollHeight >=
           target.scroll + main.current.clientHeight) || !units.data.hasMore;
     const enoughSources =
-      !sidebar.current ||
+      !restoreSidebar ||
       (target.sourceAnchor
         ? Boolean(sourceAnchor)
-        : sidebar.current.scrollHeight >=
-          target.sidebar + sidebar.current.clientHeight) ||
+        : restoreSidebar.scrollHeight >=
+          target.sidebar + restoreSidebar.clientHeight) ||
       !sources.data.hasMore;
     if (!enoughContent) units.actions.loadMore();
     if (!enoughSources) sources.actions.loadMore();
@@ -394,12 +428,12 @@ function ScopedReviewHub({
             main.current.getBoundingClientRect().top -
             target.anchor.offset
           : target.scroll;
-      if (sidebar.current)
-        sidebar.current.scrollTop =
+      if (restoreSidebar)
+        restoreSidebar.scrollTop =
           sourceAnchor && target.sourceAnchor
-            ? sidebar.current.scrollTop +
+            ? restoreSidebar.scrollTop +
               sourceAnchor.getBoundingClientRect().top -
-              sidebar.current.getBoundingClientRect().top -
+              restoreSidebar.getBoundingClientRect().top -
               target.sourceAnchor.offset
             : target.sidebar;
       anchorElement(main.current, "data-review-open", target.focus)?.focus({
@@ -407,7 +441,14 @@ function ScopedReviewHub({
       });
       restoring.current = null;
     }
-  }, [sources, units, unitsAdmitted]);
+  }, [
+    sources,
+    units,
+    unitsAdmitted,
+    sourceQuery,
+    sourceSearch,
+    sourceSearchAdmitted,
+  ]);
   useEffect(() => {
     if (!restoring.current) save();
   }, [expanded, save]);
