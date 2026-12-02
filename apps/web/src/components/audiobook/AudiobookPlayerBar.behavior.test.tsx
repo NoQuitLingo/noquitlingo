@@ -11,9 +11,21 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AudiobookBook } from "@lumoralingo/api";
 
-const mocks = vi.hoisted(() => ({ playback: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  playback: vi.fn(),
+  transcribe: vi.fn(),
+  localOnly: false,
+}));
 vi.mock("../../context/AudiobookPlaybackContext", () => ({
   useAudiobookPlayback: mocks.playback,
+}));
+vi.mock("../../context/DesktopRuntimeContext", () => ({
+  useOptionalDesktopRuntime: () =>
+    mocks.localOnly ? { desktopRuntimeMode: "local-only" } : undefined,
+}));
+vi.mock("../../api/audiobook", async (original) => ({
+  ...(await original<typeof import("../../api/audiobook")>()),
+  transcribeAudiobook: mocks.transcribe,
 }));
 vi.mock("../../utils/audiobookDownloads", () => ({
   listAudiobookDownloads: vi.fn().mockResolvedValue([]),
@@ -103,6 +115,7 @@ function Surfaces({ podcastVisible = false }) {
 }
 
 beforeEach(() => {
+  mocks.localOnly = false;
   mocks.playback.mockReturnValue({
     book,
     chapter: book.chapters[0],
@@ -150,9 +163,10 @@ it("names the ready chapter action Transcript independently of the responsive te
   render(<Surfaces />);
   fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
 
-  const transcript = screen.getByRole("button", { name: "Transcript" });
-  expect(transcript).toHaveTextContent(/^Transcript$/);
-  expect(transcript).toHaveAttribute("aria-label", "Transcript");
+  const actions = screen.getAllByRole("button", { name: "Transcript" });
+  expect(actions).toHaveLength(4);
+  expect(actions[0]).toHaveTextContent(/^Transcript$/);
+  expect(actions[0]).toHaveAttribute("aria-label", "Transcript");
   expect(screen.getByRole("button", { name: "Transcribing…" })).toBeDisabled();
   expect(
     screen.getByRole("button", { name: "Retry transcript" }),
@@ -192,6 +206,44 @@ it.each([false, true])(
     );
   },
 );
+
+it("opens a chapter without a transcript without queuing generation", async () => {
+  const pauseForIntensive = vi.fn().mockResolvedValue(true);
+  const second = {
+    ...book.chapters[0]!,
+    track_id: "second",
+    track_index: 1,
+    display_order: 1,
+    title: "Second",
+  };
+  mocks.playback.mockReturnValue({
+    ...mocks.playback(),
+    book: { ...book, chapters: [...book.chapters, second] },
+    pauseForIntensive,
+  });
+  render(<Surfaces />);
+  fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Transcript" })[1]!);
+  await waitFor(() =>
+    expect(screen.getByTestId("route")).toHaveTextContent(
+      "/player/audiobook/book?origin=remote&track=1",
+    ),
+  );
+  expect(pauseForIntensive).toHaveBeenCalledOnce();
+  expect(mocks.transcribe).not.toHaveBeenCalled();
+});
+
+it("keeps generation separate without linking Local-Only to gated Intensive Listening", () => {
+  mocks.localOnly = true;
+  render(<Surfaces />);
+  fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
+  expect(
+    screen.queryByRole("button", { name: "Transcript" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Generate transcript" }),
+  ).toBeEnabled();
+});
 
 it("keeps upload notices above an audiobook bar when the podcast surface is inactive", () => {
   render(<Surfaces />);

@@ -27,6 +27,7 @@ import type {
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { transcribeAudiobook } from "../../api/audiobook";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { usePlayerNoticeClearance } from "../../hooks/usePlayerNoticeClearance";
@@ -78,6 +79,8 @@ export default function AudiobookPlayerBar() {
   const { pathname, search, key: locationKey } = useLocation();
   const navigate = useNavigate();
   const { formatMessage, formatter, t } = useI18n();
+  const canOpenIntensive =
+    useOptionalDesktopRuntime()?.desktopRuntimeMode !== "local-only";
 
   const { addToast } = useToast();
   const [chaptersOpen, setChaptersOpen] = useState(false);
@@ -260,30 +263,43 @@ export default function AudiobookPlayerBar() {
 
   const openTranscript = useCallback(
     async (next: AudiobookChapter) => {
+      if (!book || !canOpenIntensive || transcriptHandoff.current) return;
+      const runtimeIsCurrent = authService.captureRuntimeGuard();
+      const handoff = {};
+      transcriptHandoff.current = handoff;
+      const isCurrent = () =>
+        runtimeIsCurrent() && transcriptHandoff.current === handoff;
+      try {
+        if (!(await playback.pauseForIntensive()) || !isCurrent()) return;
+        navigate(
+          `/player/audiobook/${encodeURIComponent(book.id)}?origin=${encodeURIComponent(playback.contentOrigin)}&track=${next.track_index}`,
+          { state: { from: `${pathname}${search}` } },
+        );
+        closeChapters();
+      } catch {
+        if (isCurrent()) addToast(t("content:audiobook.openFailed"), "error");
+      } finally {
+        if (transcriptHandoff.current === handoff)
+          transcriptHandoff.current = null;
+      }
+    },
+    [
+      addToast,
+      book,
+      canOpenIntensive,
+      closeChapters,
+      navigate,
+      pathname,
+      playback,
+      search,
+      t,
+    ],
+  );
+
+  const requestTranscript = useCallback(
+    async (next: AudiobookChapter) => {
       if (!book) return;
       const runtimeIsCurrent = authService.captureRuntimeGuard();
-      if (next.transcript_status === "ready") {
-        if (transcriptHandoff.current) return;
-        const handoff = {};
-        transcriptHandoff.current = handoff;
-        const isCurrent = () =>
-          runtimeIsCurrent() && transcriptHandoff.current === handoff;
-        try {
-          if (!(await playback.pauseForIntensive()) || !isCurrent()) return;
-          navigate(
-            `/player/audiobook/${encodeURIComponent(book.id)}?origin=${encodeURIComponent(playback.contentOrigin)}&track=${next.track_index}`,
-            { state: { from: `${pathname}${search}` } },
-          );
-          closeChapters();
-        } catch {
-          if (isCurrent()) addToast(t("content:audiobook.openFailed"), "error");
-        } finally {
-          if (transcriptHandoff.current === handoff)
-            transcriptHandoff.current = null;
-        }
-        return;
-      }
-
       try {
         const taskOwnerScope = authService.getSessionScope();
         if (isRss) {
@@ -326,18 +342,7 @@ export default function AudiobookPlayerBar() {
         );
       }
     },
-    [
-      addToast,
-      book,
-      closeChapters,
-      formatMessage,
-      isRss,
-      navigate,
-      pathname,
-      playback,
-      search,
-      t,
-    ],
+    [addToast, book, formatMessage, isRss, playback.contentOrigin, t],
   );
 
   if (!book || !chapter || !playerBarVisible) {
@@ -554,14 +559,14 @@ export default function AudiobookPlayerBar() {
                     "queued",
                     "generating",
                   ].includes(item.transcript_status);
-                  const transcriptLabel =
-                    item.transcript_status === "ready"
-                      ? t("podcast:transcription.action.label")
-                      : transcriptPending
-                        ? t("content:audiobook.transcribing")
-                        : item.transcript_status === "failed"
-                          ? t("content:audiobook.retryTranscript")
-                          : t("content:audiobook.generateTranscript");
+                  const transcriptLabel = t(
+                    "podcast:transcription.action.label",
+                  );
+                  const generationLabel = transcriptPending
+                    ? t("content:audiobook.transcribing")
+                    : item.transcript_status === "failed"
+                      ? t("content:audiobook.retryTranscript")
+                      : t("content:audiobook.generateTranscript");
                   return (
                     <div
                       key={item.track_id}
@@ -637,26 +642,51 @@ export default function AudiobookPlayerBar() {
                             </button>
                           )
                         ) : null}
-                        <button
-                          type="button"
-                          disabled={transcriptPending}
-                          aria-label={transcriptLabel}
-                          onClick={() => void openTranscript(item)}
-                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-50"
-                        >
-                          {item.transcript_status === "ready" ? (
-                            <Headphones className="h-4 w-4" />
-                          ) : transcriptPending ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : item.transcript_status === "failed" ? (
-                            <RefreshCw className="h-4 w-4" />
-                          ) : (
-                            <FileText className="h-4 w-4" />
-                          )}
-                          <span className="hidden sm:inline">
-                            {transcriptLabel}
-                          </span>
-                        </button>
+                        {canOpenIntensive ? (
+                          <button
+                            type="button"
+                            aria-label={transcriptLabel}
+                            onClick={() => void openTranscript(item)}
+                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold"
+                          >
+                            <Headphones
+                              className="h-4 w-4"
+                              aria-hidden="true"
+                            />
+                            <span className="hidden sm:inline">
+                              {transcriptLabel}
+                            </span>
+                          </button>
+                        ) : null}
+                        {item.transcript_status !== "ready" ? (
+                          <button
+                            type="button"
+                            disabled={transcriptPending}
+                            aria-label={generationLabel}
+                            onClick={() => void requestTranscript(item)}
+                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-50"
+                          >
+                            {transcriptPending ? (
+                              <Loader2
+                                className="h-4 w-4 animate-spin"
+                                aria-hidden="true"
+                              />
+                            ) : item.transcript_status === "failed" ? (
+                              <RefreshCw
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <FileText
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="hidden sm:inline">
+                              {generationLabel}
+                            </span>
+                          </button>
+                        ) : null}
                       </div>
                     </div>
                   );
