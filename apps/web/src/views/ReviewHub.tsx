@@ -569,7 +569,9 @@ function ScopedReviewHub({
                       sources.data.hasMore && !sources.data.paginationError
                     }
                     loading={
-                      sources.data.isLoading || sources.data.isRefreshing
+                      sources.data.isLoading ||
+                      sources.data.isRefreshing ||
+                      sources.data.isLoadingMore
                     }
                     onMore={sources.actions.loadMore}
                   />
@@ -691,7 +693,11 @@ function ScopedReviewHub({
               <BrowseMore
                 root={main}
                 hasMore={units.data.hasMore}
-                loading={units.data.isLoading || units.data.isRefreshing}
+                loading={
+                  units.data.isLoading ||
+                  units.data.isRefreshing ||
+                  units.data.isLoadingMore
+                }
                 onMore={units.actions.loadMore}
               />
             )}

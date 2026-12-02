@@ -198,6 +198,54 @@ describe("Review workspace browsing", () => {
       "/review?query=curious",
     );
   });
+  it("keeps the content continuation disabled and busy until the next page is shown", async () => {
+    const next = Promise.withResolvers<Response>();
+    const firstPage = payload("/api/review-workspace/units");
+    const units = Array.from({ length: 7 }, (_, index) => ({
+      ...(firstPage.items[0] as object),
+      id: `epub:book:${index}`,
+      title: `Section ${index + 1}`,
+      unit_index: index,
+    }));
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://review.test");
+      if (!url.pathname.endsWith("/units")) return businessJson(payload(path));
+      if (url.searchParams.has("cursor")) return next.promise;
+      return Response.json({
+        ...firstPage,
+        items: units.slice(0, 6),
+        total_count: 7,
+        complete: false,
+        next_cursor: "more",
+      });
+    });
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      mount();
+      const chapters = within(screen.getByRole("main", { name: "Chapters" }));
+      const more = await chapters.findByRole("button", { name: "Load more" });
+      await userEvent.click(more);
+      await waitFor(() => expect(more).toBeDisabled());
+      expect(more).toHaveAttribute("aria-busy", "true");
+      expect(chapters.getByRole("button", { name: "Section 1" })).toBeVisible();
+
+      next.resolve(
+        Response.json({ ...firstPage, items: units.slice(6), total_count: 7 }),
+      );
+      expect(
+        await chapters.findByRole("button", { name: "Section 7" }),
+      ).toBeVisible();
+      expect(more).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("shows acquisition errors with retry rather than an empty completed workspace", async () => {
     mocks.request.mockRejectedValue(new Error("offline"));
     mount();

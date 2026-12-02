@@ -58,6 +58,8 @@ export function BrowseMore({
       ref={target}
       type="button"
       disabled={loading}
+      aria-busy={loading || undefined}
+      aria-label={loading ? t("common:status.loading") : undefined}
       onClick={onMore}
       className={`${browseButton} my-4 w-full text-text-muted`}
     >
