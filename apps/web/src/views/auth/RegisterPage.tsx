@@ -8,6 +8,7 @@ import {
 import { Loader2 } from "lucide-react";
 import {
   authService,
+  AuthRuntimeChangedError,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
 } from "@lumoralingo/api";
@@ -30,17 +31,23 @@ import {
   register,
   checkRegistrationStatus,
   activateAccountById,
-  getAuthBaseUrl,
+  getAuthSessionScope,
   initializeAuthBaseUrlFromStorage,
   subscribeAuthSessionScope,
 } from "../../api/auth";
-import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
+import {
+  buildAddAccountLoginPath,
+  getLoginReturnPath,
+  isAddAccountLoginMode,
+} from "./loginRouteMode";
+import { resolveSignupBackendOrigin } from "./signInServer";
 import {
   beginLoginAccountAttempt,
   rollbackLoginAccountAttempt,
   type LoginAccountAttempt,
 } from "./loginAccountPersistence";
 import { useAuth } from "../../context/AuthContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 import { SignupLegalNotice } from "./SignupLegalNotice";
@@ -55,6 +62,11 @@ import {
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
 }
+
+type SignupSubmission = {
+  controller: AbortController;
+  handoffOrigin?: string;
+};
 
 const fields = [
   {
@@ -86,12 +98,24 @@ type FieldName = (typeof fields)[number]["name"];
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const { search } = useLocation();
-  const continuation = extensionContinuation(search);
+  const location = useLocation();
+  const continuation = extensionContinuation(location.search);
   const extensionHandle = continuation?.handle;
+  const isAddAccount = isAddAccountLoginMode(location.search);
+  const returnTo = getLoginReturnPath(location.state?.returnTo);
   const loginPath = extensionHandle
     ? extensionSignInPath(extensionHandle)
-    : "/login";
+    : isAddAccount
+      ? buildAddAccountLoginPath()
+      : "/login";
+  const loginState = extensionHandle ? undefined : { returnTo };
+  const localOnly =
+    useOptionalDesktopRuntime()?.desktopRuntimeMode === "local-only";
+  const origin = localOnly
+    ? null
+    : continuation
+      ? (continuation.transaction?.webOrigin ?? null)
+      : resolveSignupBackendOrigin();
   const { t } = useI18n();
   const { login } = useAuth() as AuthContextValue;
   const { addToast } = useToast();
@@ -106,44 +130,63 @@ export default function RegisterPage() {
     messageKey: MessageKey;
   } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [registrationClosed, setRegistrationClosed] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [statusError, setStatusError] = useState("");
   const [statusReloadVersion, setStatusReloadVersion] = useState(0);
-  const backendBaseUrl = useSyncExternalStore(
+  const sessionScope = useSyncExternalStore(
     subscribeAuthSessionScope,
-    getAuthBaseUrl,
+    getAuthSessionScope,
   );
-  const [settings, setSettings] = useState<RegistrationStatus | null>(null);
+  const [availability, setAvailability] = useState<{
+    origin: string;
+    status: RegistrationStatus;
+  } | null>(null);
+  const settings = availability?.origin === origin ? availability.status : null;
   const retry = useRetryCountdown(
-    backendBaseUrl,
+    origin ?? "",
     settings?.retry_after_seconds ?? 0,
   );
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [challengeAttempt, setChallengeAttempt] = useState(0);
   const statusIsCurrent = useRef<() => boolean>(() => false);
+  const submission = useRef<SignupSubmission | null>(null);
+
+  useEffect(
+    () => () => {
+      submission.current?.controller.abort();
+      submission.current = null;
+    },
+    [location.key, origin],
+  );
 
   useEffect(() => {
-    let cancelled = false;
-    setCheckingStatus(true);
-    setStatusError("");
+    // The submit's own account binding must not reload the outgoing form.
+    if (origin && submission.current?.handoffOrigin === origin) return;
+    if (!submission.current) setLoading(false);
+    setAvailability(null);
     setTurnstileToken(null);
+    setStatusError("");
+    if (!origin) {
+      setCheckingStatus(false);
+      setStatusError(t("auth:register.errors.statusMessage"));
+      return;
+    }
+    setCheckingStatus(true);
+    const controller = new AbortController();
+    const { signal } = controller;
     const isCurrent = authService.captureRuntimeGuard();
-    statusIsCurrent.current = isCurrent;
+    statusIsCurrent.current = () => !signal.aborted && isCurrent();
 
     void (
       extensionHandle
         ? extensionRegistrationStatus()
-        : checkRegistrationStatus()
+        : checkRegistrationStatus({ origin, signal })
     )
       .then((status) => {
-        if (!cancelled) {
-          setSettings(status);
-          setRegistrationClosed(!status.registration_allowed);
-        }
+        if (!signal.aborted) setAvailability({ origin, status });
       })
       .catch((caughtError) => {
-        if (cancelled) return;
+        if (signal.aborted) return;
         const feedback = resolveWebActionFailure(
           caughtError,
           {
@@ -157,13 +200,18 @@ export default function RegisterPage() {
         setStatusError(feedback.message);
       })
       .finally(() => {
-        if (!cancelled) setCheckingStatus(false);
+        if (!signal.aborted) setCheckingStatus(false);
       });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [backendBaseUrl, extensionHandle, statusReloadVersion, t]);
+    return () => controller.abort();
+  }, [
+    extensionHandle,
+    location.key,
+    origin,
+    sessionScope,
+    statusReloadVersion,
+    t,
+  ]);
 
   const handleChange = (field: FieldName, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -177,12 +225,14 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (loading || retry.retrySeconds > 0) return;
+    if (submission.current || retry.retrySeconds > 0) return;
+    const isStatusCurrent = statusIsCurrent.current;
     if (
+      !origin ||
       !settings ||
       checkingStatus ||
       statusError ||
-      !statusIsCurrent.current()
+      !isStatusCurrent()
     ) {
       setStatusReloadVersion((value) => value + 1);
       return;
@@ -218,40 +268,57 @@ export default function RegisterPage() {
       return;
     }
 
+    const controller = new AbortController();
+    const attempt: SignupSubmission = { controller };
+    submission.current = attempt;
+    const { signal } = controller;
     setFieldError(null);
     setLoading(true);
+    setTurnstileToken(null); // Security proofs are single-use.
+    const email = formData.email.trim();
     let loginAttempt: LoginAccountAttempt | null = null;
+    let leavingSignup = false;
 
     try {
-      const transaction = extensionHandle
-        ? readExtensionTransaction(extensionHandle)
-        : null;
-      if (extensionHandle && !transaction) {
-        navigate(continuation!.path);
+      if (extensionHandle && !readExtensionTransaction(extensionHandle)) {
+        navigate(continuation!.path, { replace: true });
+        leavingSignup = true;
         return;
       }
+      // A rejection must not switch or interrupt the existing saved account.
+      await register(
+        {
+          email,
+          password: formData.password,
+          username: formData.username || null,
+          turnstile_token: turnstileToken,
+          terms_version: SIGNUP_TERMS_VERSION,
+        },
+        origin,
+      );
+      if (signal.aborted || !isStatusCurrent()) return;
+      attempt.handoffOrigin = origin;
       loginAttempt = beginLoginAccountAttempt({
-        email: formData.email.trim(),
-        backendBaseUrl:
-          transaction?.webOrigin ?? (getAuthBaseUrl() || getRuntimeOrigin()),
+        email,
+        backendBaseUrl: origin,
       });
       activateAccountById(loginAttempt.accountId);
-      await register({
-        email: formData.email,
-        password: formData.password,
-        username: formData.username || null,
-        turnstile_token: turnstileToken,
-        terms_version: SIGNUP_TERMS_VERSION,
-      });
-      // Auto login after registration
-      await login(formData.email, formData.password);
-      navigate(continuation?.path ?? "/nav");
+      await login(email, formData.password);
+      if (signal.aborted) return;
+      navigate(continuation?.path ?? returnTo, { replace: true });
+      leavingSignup = true;
     } catch (err: unknown) {
-      retry.fail(err);
       if (loginAttempt) {
         rollbackLoginAccountAttempt(loginAttempt);
         initializeAuthBaseUrlFromStorage();
       }
+      if (
+        signal.aborted ||
+        err instanceof AuthRuntimeChangedError ||
+        (!loginAttempt && !isStatusCurrent())
+      )
+        return;
+      if (!loginAttempt) retry.fail(err);
       const feedback = resolveWebActionFailure(
         err,
         {
@@ -264,13 +331,26 @@ export default function RegisterPage() {
       );
       addToast(feedback.message, "error");
     } finally {
-      setTurnstileToken(null);
-      setChallengeAttempt((value) => value + 1);
-      if (!statusIsCurrent.current())
-        setStatusReloadVersion((value) => value + 1);
-      setLoading(false);
+      if (!signal.aborted && !leavingSignup) {
+        submission.current = null;
+        setTurnstileToken(null);
+        setChallengeAttempt((value) => value + 1);
+        if (!statusIsCurrent.current())
+          setStatusReloadVersion((value) => value + 1);
+        setLoading(false);
+      }
     }
   };
+
+  if (localOnly || (settings && !settings.registration_allowed)) {
+    return (
+      <AuthPageFrame>
+        <RegistrationClosedPanel
+          onBackToLogin={() => navigate(loginPath, { state: loginState })}
+        />
+      </AuthPageFrame>
+    );
+  }
 
   if (checkingStatus) {
     return (
@@ -313,19 +393,15 @@ export default function RegisterPage() {
             >
               {t("auth:register.actions.retry")}
             </button>
-            <Link to={loginPath} className={authTextActionClass}>
+            <Link
+              to={loginPath}
+              state={loginState}
+              className={authTextActionClass}
+            >
               {t("auth:register.actions.backToSignIn")}
             </Link>
           </div>
         </AuthPanel>
-      </AuthPageFrame>
-    );
-  }
-
-  if (registrationClosed) {
-    return (
-      <AuthPageFrame>
-        <RegistrationClosedPanel onBackToLogin={() => navigate(loginPath)} />
       </AuthPageFrame>
     );
   }
@@ -400,9 +476,10 @@ export default function RegisterPage() {
             );
           })}
 
-          {settings?.turnstile_required ? (
+          {origin && settings?.turnstile_required ? (
             <RegistrationChallenge
-              key={backendBaseUrl}
+              key={origin}
+              origin={origin}
               settings={settings}
               attempt={challengeAttempt}
               pauseSeconds={retry.retrySeconds}
@@ -443,7 +520,11 @@ export default function RegisterPage() {
 
         <footer className="border-t border-border-default pt-2 text-center text-base text-text-secondary">
           {t("auth:register.existingAccount")}{" "}
-          <Link to={loginPath} className={authTextActionClass}>
+          <Link
+            to={loginPath}
+            state={loginState}
+            className={authTextActionClass}
+          >
             {t("auth:register.actions.signIn")}
           </Link>
         </footer>

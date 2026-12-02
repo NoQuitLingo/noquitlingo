@@ -1,6 +1,9 @@
 import type { MessageKey } from "@lumoralingo/i18n";
 import { validateBackendOriginInput } from "@lumoralingo/shared";
-import type { BackendOverrideSettingsLike } from "../../api/auth";
+import {
+  readStoredBackendOverrideSettings,
+  type BackendOverrideSettingsLike,
+} from "../../api/auth";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import {
   getOfficialCloudApiOrigin,
@@ -34,4 +37,15 @@ export function resolveSignInBackendOrigin({
     );
   }
   return validation.origin;
+}
+
+export function resolveSignupBackendOrigin(
+  settings = readStoredBackendOverrideSettings(),
+): string | null {
+  try {
+    return resolveSignInBackendOrigin(settings);
+  } catch (error) {
+    if (error instanceof SignInConfigurationError) return null;
+    throw error;
+  }
 }

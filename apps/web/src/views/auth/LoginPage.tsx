@@ -21,6 +21,7 @@ import {
 import { AuthTopBar } from "../../components/layout/AuthTopBar";
 import { getDesktopWindowControls } from "../../components/layout/desktopTitlebar";
 import { useAuth } from "../../context/AuthContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { useOptionalGlobalState } from "../../context/GlobalContext";
 import {
   type BackendOverrideSettingsLike,
@@ -43,9 +44,14 @@ import {
   rollbackLoginAccountAttempt,
   type LoginAccountAttempt,
 } from "./loginAccountPersistence";
-import { getLoginReturnPath, isAddAccountLoginMode } from "./loginRouteMode";
+import {
+  buildAddAccountRegistrationPath,
+  getLoginReturnPath,
+  isAddAccountLoginMode,
+} from "./loginRouteMode";
 import {
   resolveSignInBackendOrigin,
+  resolveSignupBackendOrigin,
   SignInConfigurationError,
 } from "./signInServer";
 import {
@@ -122,7 +128,10 @@ export default function LoginPage({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [registrationAllowed, setRegistrationAllowed] = useState(true);
+  const [registrationAvailability, setRegistrationAvailability] = useState<{
+    key: string;
+    allowed: boolean;
+  } | null>(null);
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
   const [backendOverrideEnabled, setBackendOverrideEnabled] = useState(
     () => appliedConnectionSettings.backendOverrideEnabled,
@@ -144,30 +153,44 @@ export default function LoginPage({
     setSavedAccountRegistry(readAccountRegistry());
   }, []);
 
-  useEffect(() => {
-    if (signInOnly) return;
-    let cancelled = false;
+  const localOnly =
+    useOptionalDesktopRuntime()?.desktopRuntimeMode === "local-only";
+  const registrationOrigin =
+    signInOnly || isReauthenticationMode || localOnly
+      ? null
+      : isExtensionLogin
+        ? (continuation?.transaction?.webOrigin ?? null)
+        : resolveSignupBackendOrigin(appliedConnectionSettings);
+  const registrationKey = registrationOrigin
+    ? JSON.stringify([extensionHandle, registrationOrigin])
+    : null;
+  const registrationAllowed =
+    registrationAvailability?.key === registrationKey &&
+    registrationAvailability.allowed;
 
+  useEffect(() => {
+    if (!registrationOrigin || !registrationKey) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     void (
       extensionHandle !== undefined
         ? extensionRegistrationStatus()
-        : checkRegistrationStatus()
-    )
-      .then((status) => {
-        if (!cancelled) {
-          setRegistrationAllowed(status.registration_allowed);
+        : checkRegistrationStatus({ origin: registrationOrigin, signal })
+    ).then(
+      (status) => {
+        if (!signal.aborted) {
+          setRegistrationAvailability({
+            key: registrationKey,
+            allowed: status.registration_allowed,
+          });
         }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setRegistrationAllowed(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [extensionHandle, signInOnly]);
+      },
+      () => {
+        if (!signal.aborted) setRegistrationAvailability(null);
+      },
+    );
+    return () => controller.abort();
+  }, [extensionHandle, registrationKey, registrationOrigin]);
 
   const providerEnabled = Boolean(
     loginWithProvider &&
@@ -436,6 +459,8 @@ export default function LoginPage({
       nextSettings.backendOverrideEnabled,
     );
     updateSetting?.("backendBaseUrl", nextSettings.backendBaseUrl);
+    if (resolveSignupBackendOrigin(nextSettings) !== registrationOrigin)
+      setRegistrationAvailability(null);
     setAppliedConnectionSettings(nextSettings);
     setBackendOverrideEnabled(nextSettings.backendOverrideEnabled);
     setBackendBaseUrl(nextSettings.backendBaseUrl);
@@ -630,7 +655,7 @@ export default function LoginPage({
                 ? "reauthenticate"
                 : "normal",
             password,
-            registrationAllowed: !signInOnly && registrationAllowed,
+            registrationAllowed,
             reviewOptionsForError,
             savedAccounts,
             savedAccountError,
@@ -653,12 +678,23 @@ export default function LoginPage({
             },
             openAccountManager: () => navigate(afterSignIn, { replace: true }),
             openAdvanced: () => setAdvancedOptionsOpen(true),
-            openRegistration: () =>
-              navigate(
-                extensionHandle
-                  ? extensionSignInPath(extensionHandle, "/register")
-                  : "/register",
-              ),
+            openRegistration: () => {
+              if (!registrationAllowed || loading || switchingAccountId) return;
+              if (extensionHandle) {
+                navigate(extensionSignInPath(extensionHandle, "/register"));
+              } else if (isAddAccountMode || afterSignIn !== "/nav") {
+                navigate(
+                  isAddAccountMode
+                    ? buildAddAccountRegistrationPath()
+                    : "/register",
+                  {
+                    state: { returnTo: afterSignIn },
+                  },
+                );
+              } else {
+                navigate("/register");
+              }
+            },
             saveServerSettings: handleSaveServerSettings,
             submit: () => void handleSubmit(),
             useSavedAccount: (accountId) =>

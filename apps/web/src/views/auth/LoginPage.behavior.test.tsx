@@ -1,6 +1,6 @@
 // @vitest-environment-options {"url":"https://website.example/"}
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { authService } from "@lumoralingo/api";
+import { authService, REGISTRATION_CHALLENGE_MESSAGE } from "@lumoralingo/api";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "../../components/ui/Toast";
 import { MemoryRouter } from "react-router-dom";
@@ -38,6 +38,7 @@ const authMocks = vi.hoisted(() => ({
   restoreRetainedLocalAccess: vi.fn(),
   setUser: vi.fn(),
   readAccountRegistry: vi.fn(),
+  scopeListeners: new Set<() => void>(),
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -83,6 +84,10 @@ vi.mock("../../api/auth", async (importOriginal) => ({
   checkRegistrationStatus: authMocks.checkRegistrationStatus,
   getCurrentUser: authMocks.getCurrentUser,
   register: authMocks.register,
+  subscribeAuthSessionScope(listener: () => void) {
+    authMocks.scopeListeners.add(listener);
+    return () => authMocks.scopeListeners.delete(listener);
+  },
   initializeAuthBaseUrlFromSettings:
     authMocks.initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage: authMocks.initializeAuthBaseUrlFromStorage,
@@ -361,15 +366,19 @@ describe("LoginPage behavior", () => {
       await waitFor(() =>
         expect(authMocks.navigate).toHaveBeenCalledWith(
           extensionAuthorizationPath(handle),
+          { replace: true },
         ),
       );
-      expect(authMocks.register).toHaveBeenCalledWith({
-        email: "new@test.com",
-        password: "Password123",
-        username: null,
-        turnstile_token: null,
-        terms_version: "1.0",
-      });
+      expect(authMocks.register).toHaveBeenCalledWith(
+        {
+          email: "new@test.com",
+          password: "Password123",
+          username: null,
+          turnstile_token: null,
+          terms_version: "1.0",
+        },
+        WEBSITE_ORIGIN,
+      );
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "new@test.com",
         backendBaseUrl: WEBSITE_ORIGIN,
@@ -562,6 +571,138 @@ describe("LoginPage behavior", () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([true, false])(
+    "registers on the selected server before the Add Account handoff (login succeeds: %s)",
+    async (loginSucceeds) => {
+      const user = userEvent.setup();
+      const selectedOrigin = "https://selected.example";
+      const returnTo = "/settings?section=accounts";
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({
+          backendOverrideEnabled: true,
+          backendBaseUrl: selectedOrigin,
+        }),
+      );
+      const previousScope = authService.getSessionScope();
+      authService.setSessionScope("existing-account-on-another-server");
+      authMocks.checkRegistrationStatus.mockResolvedValue({
+        registration_allowed: true,
+        turnstile_required: true,
+        turnstile_site_key: "public-key",
+        challenge_page_url: "https://challenge.example/bot-check",
+      });
+      const security = vi
+        .spyOn(authService, "getSecurityRetry")
+        .mockResolvedValue({ retry_after_seconds: 0 });
+      const registered = deferred<void>();
+      const signingIn = Promise.withResolvers<void>();
+      authMocks.register.mockReturnValueOnce(registered.promise);
+      authMocks.login.mockReturnValueOnce(signingIn.promise);
+      authMocks.activateAccountById.mockImplementation(() => {
+        authService.setSessionScope("new-account-on-selected-server");
+        authMocks.scopeListeners.forEach((notify) => notify());
+      });
+      try {
+        render(
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: "/register",
+                search: "?mode=add-account",
+                state: { returnTo },
+              },
+            ]}
+          >
+            <ToastProvider>
+              <RegisterPage />
+            </ToastProvider>
+          </MemoryRouter>,
+        );
+        const frame = (await screen.findByTitle(
+          "Security check",
+        )) as HTMLIFrameElement;
+        expect(authMocks.checkRegistrationStatus).toHaveBeenCalledWith({
+          origin: selectedOrigin,
+          signal: expect.any(AbortSignal),
+        });
+        expect(security).toHaveBeenCalledWith(
+          expect.any(AbortSignal),
+          selectedOrigin,
+        );
+        expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+          "href",
+          "/login?mode=add-account",
+        );
+        const url = new URL(frame.src);
+        act(() =>
+          window.dispatchEvent(
+            new MessageEvent("message", {
+              origin: url.origin,
+              source: frame.contentWindow,
+              data: {
+                type: REGISTRATION_CHALLENGE_MESSAGE,
+                requestId: new URLSearchParams(url.hash.slice(1)).get(
+                  "request_id",
+                ),
+                status: "token",
+                token: "fixture-proof",
+              },
+            }),
+          ),
+        );
+        await user.type(screen.getByLabelText("Email *"), "new@test.com");
+        await user.type(screen.getByLabelText("Password *"), "Password123");
+        await user.type(
+          screen.getByLabelText("Confirm password *"),
+          "Password123",
+        );
+        await user.click(
+          screen.getByRole("button", { name: "Create account" }),
+        );
+        expect(authMocks.register).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ turnstile_token: "fixture-proof" }),
+          selectedOrigin,
+        );
+        expect(authMocks.activateAccountById).not.toHaveBeenCalled();
+
+        await act(async () => registered.resolve());
+        expect(authMocks.activateAccountById).toHaveBeenCalledWith("account-1");
+        expect(authMocks.login).toHaveBeenCalledWith(
+          "new@test.com",
+          "Password123",
+        );
+        expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(1);
+        expect(screen.getByTitle("Security check")).toBe(frame);
+        expect(
+          screen.getByRole("button", { name: "Creating account…" }),
+        ).toBeDisabled();
+        await act(async () => {
+          if (loginSucceeds) signingIn.resolve();
+          else signingIn.reject(new Error("Sign-in unavailable"));
+        });
+        if (loginSucceeds) {
+          expect(authMocks.navigate).toHaveBeenCalledWith(returnTo, {
+            replace: true,
+          });
+          expect(screen.getByTitle("Security check")).toBe(frame);
+        } else {
+          expect(authMocks.rollbackLoginAccountAttempt).toHaveBeenCalledWith({
+            accountId: "account-1",
+          });
+          expect(authMocks.navigate).not.toHaveBeenCalled();
+          expect(
+            await screen.findByRole("button", { name: "Create account" }),
+          ).toBeDisabled();
+          expect(screen.getByTitle("Security check")).not.toBe(frame);
+        }
+      } finally {
+        authService.setSessionScope(previousScope);
+        security.mockRestore();
+      }
+    },
+  );
 
   it("keeps the password requirements available after a field error", async () => {
     const user = userEvent.setup();
@@ -887,8 +1028,13 @@ describe("LoginPage behavior", () => {
     ).toBeInTheDocument();
   });
 
-  it("saves only a validated self-hosted server origin", async () => {
+  it("checks signup only for the applied server and ignores a superseded policy", async () => {
     const user = userEvent.setup();
+    const previousPolicy = deferred<{ registration_allowed: boolean }>();
+    const selectedPolicy = deferred<{ registration_allowed: boolean }>();
+    authMocks.checkRegistrationStatus
+      .mockReturnValueOnce(previousPolicy.promise)
+      .mockReturnValueOnce(selectedPolicy.promise);
 
     render(
       <MemoryRouter>
@@ -904,7 +1050,24 @@ describe("LoginPage behavior", () => {
       screen.getByLabelText("Server address"),
       "https://learn.example.com/",
     );
+    expect(
+      screen.queryByRole("button", { name: "Create account" }),
+    ).not.toBeInTheDocument();
+    expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Save server" }));
+    expect(authMocks.checkRegistrationStatus).toHaveBeenLastCalledWith({
+      origin: "https://learn.example.com",
+      signal: expect.any(AbortSignal),
+    });
+    await act(async () =>
+      selectedPolicy.resolve({ registration_allowed: true }),
+    );
+    await act(async () =>
+      previousPolicy.resolve({ registration_allowed: false }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeVisible();
 
     expect(authMocks.initializeAuthBaseUrlFromSettings).toHaveBeenCalledWith({
       backendOverrideEnabled: true,
@@ -1072,11 +1235,20 @@ describe("LoginPage behavior", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
-  it("shows an explicit return action in add-account mode", async () => {
+  it("preserves Add Account mode and its return destination through signup", async () => {
     const user = userEvent.setup();
+    const returnTo = "/settings?section=accounts";
 
     render(
-      <MemoryRouter initialEntries={["/login?mode=add-account"]}>
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/login",
+            search: "?mode=add-account",
+            state: { returnTo },
+          },
+        ]}
+      >
         <LoginPage />
       </MemoryRouter>,
     );
@@ -1089,8 +1261,17 @@ describe("LoginPage behavior", () => {
     ).not.toBeInTheDocument();
 
     await user.click(
+      await screen.findByRole("button", { name: /create account/i }),
+    );
+    expect(authMocks.navigate).toHaveBeenCalledWith(
+      "/register?mode=add-account",
+      { state: { returnTo } },
+    );
+    await user.click(
       screen.getByRole("button", { name: "Back to account manager" }),
     );
-    expect(authMocks.navigate).toHaveBeenCalledWith("/nav", { replace: true });
+    expect(authMocks.navigate).toHaveBeenCalledWith(returnTo, {
+      replace: true,
+    });
   });
 });
