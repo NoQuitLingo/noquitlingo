@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { BookOpen, Headphones, X, Loader2, RefreshCw } from "lucide-react";
 import {
@@ -240,6 +247,37 @@ function ScopedReviewHub({
     view: "units",
     scope,
   });
+  const confirmedEmpty = Boolean(
+    units.data.value &&
+    units.data.coverage === "complete" &&
+    !units.data.hasMore &&
+    units.data.items.length === 0,
+  );
+  const unitsRefresh = useRef<object | null>(null);
+  useLayoutEffect(
+    () => () => {
+      unitsRefresh.current = null;
+    },
+    [scope, value.query],
+  );
+  const refreshUnits = async () => {
+    if (unitsRefresh.current) return;
+    const attempt = {};
+    unitsRefresh.current = attempt;
+    const current = authService.captureLocalAdmissionGuard();
+    const notifyFailure = () => {
+      if (current() && unitsRefresh.current === attempt)
+        toast?.addToast(t("learning:reviewHub.listLoadFailed"), "info");
+    };
+    try {
+      const result = await units.actions.refresh();
+      if (result.error && result.data?.data !== undefined) notifyFailure();
+    } catch {
+      if (units.data.value) notifyFailure();
+    } finally {
+      if (unitsRefresh.current === attempt) unitsRefresh.current = null;
+    }
+  };
   const [chooser, setChooser] = useState(false);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -414,7 +452,7 @@ function ScopedReviewHub({
       const task = await resolveReviewWorkspaceTask(cache, scope);
       if (!current()) return;
       if (!task) {
-        void units.actions.refresh();
+        void refreshUnits();
         return;
       }
       save();
@@ -621,14 +659,15 @@ function ScopedReviewHub({
             )}
           >
             {value.category === "podcast" ? <PodcastUploadStatus /> : null}
-            {units.data.error && !units.data.items.length ? (
+            {units.data.error && !units.data.items.length && !confirmedEmpty ? (
               <div
                 role="alert"
                 className="mb-4 flex items-center gap-3 rounded-lg border border-border-default p-3 text-sm"
               >
                 <span>{t("learning:reviewHub.unavailableMessage")}</span>
                 <button
-                  onClick={() => void units.actions.refresh()}
+                  onClick={() => void refreshUnits()}
+                  disabled={units.data.isRefreshing}
                   aria-label={t("common:actions.retry")}
                 >
                   <RefreshCw className="h-4 w-4" />
@@ -641,9 +680,7 @@ function ScopedReviewHub({
                 aria-label={t("common:status.loading")}
               />
             ) : null}
-            {!units.data.isLoading &&
-            !units.data.error &&
-            units.data.items.length === 0 ? (
+            {!units.data.isLoading && confirmedEmpty ? (
               <p className="py-20 text-center text-text-muted">
                 {t("learning:reviewWorkspace.empty")}
               </p>
@@ -685,7 +722,8 @@ function ScopedReviewHub({
             {units.data.paginationError ? (
               <button
                 className={`${browseButton} my-4 w-full`}
-                onClick={() => void units.actions.refresh()}
+                onClick={() => void refreshUnits()}
+                disabled={units.data.isRefreshing}
               >
                 {t("common:actions.retry")}
               </button>

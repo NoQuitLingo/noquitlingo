@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -14,6 +15,7 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
 import { authService } from "@lumoralingo/api";
 import "fake-indexeddb/auto";
 import {
@@ -246,6 +248,39 @@ describe("Review workspace browsing", () => {
       vi.unstubAllGlobals();
     }
   });
+  it("keeps a confirmed empty Podcast view through a failed background refresh", async () => {
+    const empty = {
+      ...payload("/api/review-workspace/units"),
+      items: [],
+      total_count: 0,
+      entry_count: 0,
+      eligible_task_count: 0,
+    };
+    let failed = false;
+    mocks.request.mockImplementation(async (path: string) => {
+      if (new URL(path, "https://review.test").pathname.endsWith("/units")) {
+        if (failed) throw new Error("unavailable");
+        return businessJson(empty);
+      }
+      return businessJson(payload(path));
+    });
+    mount("tab=podcast");
+    const episodes = within(screen.getByRole("main", { name: "Episodes" }));
+    expect(await episodes.findByText("No matching items")).toBeVisible();
+    failed = true;
+    const scope = reviewWorkspaceResource(
+      undefined,
+      "units",
+      { category: "podcast" },
+      6,
+    );
+    await act(async () => {
+      await expect(local.runtime.synchronize(scope, true)).rejects.toThrow();
+    });
+    expect(episodes.getByText("No matching items")).toBeVisible();
+    expect(episodes.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows acquisition errors with retry rather than an empty completed workspace", async () => {
     mocks.request.mockRejectedValue(new Error("offline"));
     mount();
