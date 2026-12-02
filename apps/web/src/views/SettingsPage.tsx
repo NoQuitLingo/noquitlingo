@@ -290,7 +290,7 @@ function CompactDictionaryCategory({
 }
 
 const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
-  const { t } = useI18n();
+  const { formatter, t } = useI18n();
   const { user } = useAuth() as {
     user?: {
       username?: string;
@@ -329,6 +329,10 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
     <button
       type="button"
       onClick={onClick}
+      aria-label={formatter.formatList(
+        [t("settings:account.title"), displayName, serverLabel],
+        { type: "unit" },
+      )}
       className="mb-6 flex w-full items-center gap-3 text-start"
     >
       <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-text-primary text-lg font-bold text-text-inverse">
@@ -339,9 +343,6 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
         )}
       </span>
       <span className="min-w-0 flex-1 pe-3">
-        <span className="mb-1 block text-xs font-semibold uppercase text-text-muted">
-          {t("settings:account.title")}
-        </span>
         <span className="block truncate text-base font-semibold text-text-primary">
           {displayName}
         </span>

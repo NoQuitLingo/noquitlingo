@@ -1690,9 +1690,11 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(
-      await screen.findByRole("button", { name: /Account/i }),
-    ).toBeInTheDocument();
+    const account = await screen.findByRole("button", {
+      name: "Account, Ada, 127.0.0.1",
+    });
+    expect(within(account).getByText("Ada")).toBeVisible();
+    expect(within(account).queryByText("Account")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Preferences/i }),
     ).toBeInTheDocument();
