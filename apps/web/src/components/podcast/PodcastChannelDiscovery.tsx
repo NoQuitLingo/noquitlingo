@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -120,6 +121,12 @@ export default function PodcastChannelDiscovery({
   const [subscribing, setSubscribing] = useState<Record<string, boolean>>({});
   const [subscribed, setSubscribed] = useState<Record<string, boolean>>({});
   const [categories, setCategories] = useState<PodcastCategory[]>([]);
+  const [categoryAttempt, setCategoryAttempt] = useState(0);
+  const categoryFailureId = useId();
+  const [categoryFailure, setCategoryFailure] = useState<{
+    attempt: number;
+    message: string;
+  }>();
   const [selectedCategory, setSelectedCategory] =
     useState<PodcastCategory | null>(null);
   const [selectedPodcast, setSelectedPodcast] =
@@ -170,19 +177,18 @@ export default function PodcastChannelDiscovery({
   }, [query, selectedCategory?.slug]);
 
   useEffect(() => {
-    if (!ensureNetworkAvailable()) {
-      setCategories([]);
-      return;
-    }
+    if (!ensureNetworkAvailable()) return;
     let active = true;
+    const runtimeCurrent = authService.captureRuntimeGuard();
     void api
       .getCategories()
       .then((data) => {
-        if (!active) return;
+        if (!active || !runtimeCurrent()) return;
         setCategories(Array.isArray(data) ? data : []);
+        setCategoryFailure(undefined);
       })
       .catch((error) => {
-        if (!active) return;
+        if (!active || !runtimeCurrent()) return;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -195,12 +201,15 @@ export default function PodcastChannelDiscovery({
           },
           { operation: "podcast.discovery.categories.load" },
         );
-        onNotify?.(feedback.message, "error");
+        setCategoryFailure({
+          attempt: categoryAttempt,
+          message: feedback.message,
+        });
       });
     return () => {
       active = false;
     };
-  }, [api, ensureNetworkAvailable, onNotify]);
+  }, [api, categoryAttempt, ensureNetworkAvailable, networkUnavailable]);
 
   const loadDiscovery = useCallback(
     async (request: DiscoveryRequest) => {
@@ -491,6 +500,24 @@ export default function PodcastChannelDiscovery({
           )}
         </button>
       </form>
+
+      {!networkUnavailable && categoryFailure ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-text-secondary">
+          <p id={categoryFailureId} role="status">
+            {categoryFailure.message}
+          </p>
+          <button
+            type="button"
+            aria-describedby={categoryFailureId}
+            className="rounded-lg border border-border px-3 py-1.5 font-semibold hover:bg-surface-raisedHover disabled:opacity-50"
+            onClick={() => setCategoryAttempt(categoryAttempt + 1)}
+            disabled={categoryAttempt !== categoryFailure.attempt}
+            aria-busy={categoryAttempt !== categoryFailure.attempt || undefined}
+          >
+            {t("common:actions.retry")}
+          </button>
+        </div>
+      ) : null}
 
       {categories.length > 0 ? (
         <div className="navigation-content-entrance flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 md:mx-0 md:px-0 md:flex-wrap custom-scrollbar">
