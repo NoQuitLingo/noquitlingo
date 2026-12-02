@@ -33,6 +33,7 @@ import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 interface RevealableTranslationProps {
   text?: string;
   className?: string;
+  buttonClassName?: string;
 }
 
 interface DictionaryResultsProps {
@@ -705,7 +706,10 @@ const ExampleLine = ({
           className="mt-0.5 h-5 w-5 flex-none"
         />
       </div>
-      <RevealableTranslation text={display.translation} />
+      <RevealableTranslation
+        text={display.translation}
+        buttonClassName="mt-0"
+      />
     </div>
   );
 };
@@ -993,6 +997,7 @@ const EntryHeader = ({ entry }: { entry: DictionaryEntry }) => {
 function RevealableTranslation({
   text,
   className = "mt-1",
+  buttonClassName = className,
 }: RevealableTranslationProps) {
   const { t } = useI18n();
   const [isVisible, setIsVisible] = useState(false);
@@ -1021,7 +1026,7 @@ function RevealableTranslation({
         event.stopPropagation();
         setIsVisible(true);
       }}
-      className={`${className} flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-action-primary-bg`}
+      className={`${buttonClassName} flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-action-primary-bg`}
     >
       <Languages size={12} aria-hidden="true" />
       <span>{t("dictionary:actions.translate")}</span>
