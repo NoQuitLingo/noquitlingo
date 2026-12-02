@@ -446,6 +446,8 @@ Web and the Desktop renderer own the global experience in
   reselect cannot change a session's destination or input kind. Resume refreshes
   server-committed offsets before sending more bytes; already-finalizing sessions
   poll without accessing expired picker grants;
+- canceling an in-flight Reading transfer stops waiting book transfers first.
+  It does not remove accepted imports or cancel unrelated Comic/Audiobook work;
 - one compact bottom-corner status names the current source and exposes safe
   retry/replacement actions without showing backend exception text;
 - multiple selections remain sequential even though the UI presents one current

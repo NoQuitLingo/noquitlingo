@@ -240,6 +240,9 @@ describe("Web content upload experience", () => {
       options?.onUpdate?.(upload("indexing"));
     });
     expect(screen.getByText("Preparing for reading")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Cancel" }),
+    ).not.toBeInTheDocument();
 
     request.resolve(upload("ready"));
     await waitFor(() =>
@@ -470,6 +473,38 @@ describe("Web content upload experience", () => {
       screen.getByRole("button", { name: "Dismiss upload status" }),
     );
     expect(screen.queryByTestId("content-upload-progress")).toBeNull();
+  });
+
+  it("cancels the active and waiting book transfers without removing an accepted book", async () => {
+    const executor = vi
+      .fn<ContentUploadQueueExecutor<WebContentUploadSource>>()
+      .mockResolvedValueOnce(upload("ready", { item_id: "first-book" }))
+      .mockImplementationOnce(
+        (_file, { signal }) =>
+          new Promise<ContentUpload>((_, reject) => {
+            signal?.addEventListener("abort", () =>
+              reject(new DOMException("Canceled", "AbortError")),
+            );
+          }),
+      );
+    renderExperience(executor);
+    const input = ["first.pdf", "second.pdf", "third.pdf"].map(
+      (name) => new File(["pdf"], name, { type: "application/pdf" }),
+    );
+    fireEvent(window, fileDragEvent("drop", input));
+    await screen.findByText("second.pdf");
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText(/Canceled/)).toBeVisible();
+    expect(executor.mock.calls.map(([source]) => source.name)).toEqual([
+      "first.pdf",
+      "second.pdf",
+    ]);
+    expect(executor.mock.calls[1]?.[1].signal?.aborted).toBe(true);
+    expect(
+      contentUploadAdapterMocks.notifyBatchCompleted,
+    ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1");
   });
 
   it("cancels an ambiguous selection without uploading any file", async () => {

@@ -420,9 +420,10 @@ export function ContentUploadProgressPanel({
           <Play aria-hidden="true" className="h-4 w-4" />
         </button>
       ) : null}
-      {["uploading", "paused", "reselect"].includes(displayItem.phase) &&
-      cancel &&
-      displayItem.contentKind !== "reading" ? (
+      {cancel &&
+      (displayItem.phase === "uploading" ||
+        (displayItem.contentKind !== "reading" &&
+          ["paused", "reselect"].includes(displayItem.phase))) ? (
         <button
           type="button"
           aria-label={t("common:actions.cancel")}
@@ -970,6 +971,29 @@ export function WebContentUploadProvider({
     return retried;
   }, [isCurrentOwner, queue, scopeKey]);
 
+  const cancelTransfer = useCallback(
+    async (id: string) => {
+      if (!isCurrentOwner()) return false;
+      const { items } = queue.getSnapshot();
+      const current = items.find((item) => item.id === id);
+      if (!current) return false;
+      if (current.contentKind === "reading") {
+        if (current.phase !== "uploading") return false;
+        // Retire the other waiting books before aborting the running transfer so
+        // the queue cannot start the next book during cancellation.
+        for (const item of items) {
+          if (item.contentKind === "reading" && item.phase === "waiting") {
+            void queue.cancel(item.id);
+          }
+        }
+      } else if (!["uploading", "paused", "reselect"].includes(current.phase)) {
+        return false;
+      }
+      return queue.cancel(id);
+    },
+    [isCurrentOwner, queue],
+  );
+
   const contextValue = useMemo<WebContentUploadContextValue>(
     () => ({
       snapshot,
@@ -1091,7 +1115,7 @@ export function WebContentUploadProvider({
         />
       ) : null}
       <ContentUploadProgressPanel
-        cancel={(id) => queue.cancel(id)}
+        cancel={cancelTransfer}
         clearSettled={() => queue.clearSettled()}
         openFilePicker={openFilePicker}
         pause={(id) => queue.pause(id)}
