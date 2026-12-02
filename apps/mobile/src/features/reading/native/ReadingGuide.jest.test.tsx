@@ -92,6 +92,16 @@ function pressButton(name: string) {
   fireEvent.press(screen.getByRole("button", { name }));
 }
 
+const highlights = "Toggle wordbook highlights";
+const wordWise = "Show WordWise hints";
+const showHighlightsInstruction =
+  "Tap the first icon to show wordbook highlights.";
+const lookupInstruction = "Tap “stone bridge” to look it up.";
+const markInstruction = "Tap “stone bridge” to mark it and see a hint below.";
+const holdInstruction = "Hold “stone bridge” to look it up.";
+const showWordbookHintInstruction =
+  "Show wordbook highlights to see a hint for “lantern” too.";
+const hideWordWiseInstruction = "Turn WordWise off to hide hints.";
 const touch = { nativeEvent: { pageX: 20, pageY: 20 } };
 const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 
@@ -103,6 +113,25 @@ function tapPracticePhrase() {
   advance(100);
 }
 
+function holdPracticePhrase() {
+  const token = screen.getByText("stone");
+  fireEvent(token, "pressIn", touch);
+  advance(500);
+  fireEvent(token, "longPress", touch);
+  fireEvent(token, "pressOut", touch);
+}
+
+async function practiceGlosses() {
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(500);
+  });
+  // RNTL cannot measure native text. Assert the glosses supplied to the layout.
+  return screen
+    .queryAllByTestId(/^wordwise-measure-/, { includeHiddenElements: true })
+    .map((probe) => probe.props.children)
+    .sort();
+}
+
 beforeEach(() => mobileMMKV.clearAll());
 
 afterEach(() => jest.useRealTimers());
@@ -112,61 +141,78 @@ it("records the first display before dismissal and allows the guide to be reopen
   expect(screen.queryByTestId("reading-guide")).toBeNull();
 
   reader.rerender(<Reader />);
-  expect(
-    screen.getByLabelText("A lantern lit the stone bridge."),
-  ).toBeVisible();
+  expect(screen.getByText(showHighlightsInstruction)).toBeVisible();
   fireEvent(screen.getByTestId("reading-guide"), "show");
   reader.unmount();
 
   render(<Reader />);
   expect(screen.queryByTestId("reading-guide")).toBeNull();
   pressButton("Open reading guide");
-  expect(
-    screen.getByLabelText("A lantern lit the stone bridge."),
-  ).toBeVisible();
+  expect(screen.getByText(showHighlightsInstruction)).toBeVisible();
   pressButton("Skip");
   expect(screen.queryByTestId("reading-guide")).toBeNull();
 });
 
-it("practices both marker modes and WordWise, then returns to reading when More closes", () => {
+it("demonstrates wordbook highlights, lookup, marking and WordWise in order", async () => {
   jest.useFakeTimers();
   render(<Reader />);
 
-  pressButton("Toggle wordbook highlights");
+  expect(screen.queryByText(lookupInstruction)).toBeNull();
+  pressButton(highlights);
+  expect(
+    screen.getByText("Tap the first icon again to hide wordbook highlights."),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: highlights })).toHaveProp(
+    "accessibilityState",
+    { checked: true },
+  );
+  pressButton(highlights);
+  expect(screen.getByRole("button", { name: highlights })).toHaveProp(
+    "accessibilityState",
+    { checked: false },
+  );
+  expect(screen.getByText(lookupInstruction)).toBeVisible();
+
   tapPracticePhrase();
   expect(screen.getByRole("header", { name: "stone bridge" })).toBeVisible();
   pressButton("Close dictionary");
   advance(500);
+  expect(
+    screen.getByText("Tap the second icon to turn on Marker mode."),
+  ).toBeVisible();
 
   pressButton("Marker mode off");
+  expect(screen.getByText(markInstruction)).toBeVisible();
   tapPracticePhrase();
   expect(screen.queryByRole("header", { name: "stone bridge" })).toBeNull();
-  expect(screen.getByText("Hold “stone bridge” to look it up.")).toBeVisible();
+  expect(screen.getByText(holdInstruction)).toBeVisible();
+  expect(await practiceGlosses()).toEqual(["stone crossing"]);
 
-  const token = screen.getByText("stone");
-  fireEvent(token, "pressIn", touch);
-  advance(500);
-  fireEvent(token, "longPress", touch);
-  fireEvent(token, "pressOut", touch);
+  holdPracticePhrase();
   expect(screen.getByRole("header", { name: "stone bridge" })).toBeVisible();
   pressButton("Close dictionary");
+
+  pressButton(wordWise);
+  expect(screen.getByText(showWordbookHintInstruction)).toBeVisible();
+  expect(await practiceGlosses()).toEqual(["stone crossing"]);
+  pressButton(highlights);
+  expect(await practiceGlosses()).toEqual(["small lamp", "stone crossing"]);
+
+  pressButton("Marker mode on");
+  tapPracticePhrase();
+  advance(500);
+  expect(screen.getByRole("header", { name: "stone bridge" })).toBeVisible();
+  pressButton("Close dictionary");
+  expect(screen.getByText(hideWordWiseInstruction)).toBeVisible();
+
+  pressButton(wordWise);
+  expect(await practiceGlosses()).toEqual([]);
+  pressButton(wordWise);
+  expect(await practiceGlosses()).toEqual(["small lamp", "stone crossing"]);
+
   tapPracticePhrase();
   tapPracticePhrase();
-
-  const wordWise = "Show WordWise hints";
-  expect(
-    screen.getByRole("button", { name: wordWise, selected: false }),
-  ).toBeVisible();
-  pressButton(wordWise);
-  expect(
-    screen.getByRole("button", { name: wordWise, selected: true }),
-  ).toBeVisible();
-  pressButton(wordWise);
-  expect(
-    screen.getByRole("button", { name: wordWise, selected: false }),
-  ).toBeVisible();
-  pressButton(wordWise);
-
+  expect(await practiceGlosses()).toEqual(["small lamp"]);
   pressButton("Reader actions");
   expect(screen.getByRole("button", { name: "Reading guide" })).toBeVisible();
   pressButton("Close");
@@ -174,4 +220,39 @@ it("practices both marker modes and WordWise, then returns to reading when More 
   fireEvent(screen.getByTestId("reader-actions-sheet"), "accessibilityEscape");
   expect(screen.queryByTestId("reading-guide")).toBeNull();
   expect(screen.getByText("Original chapter")).toBeVisible();
+});
+
+it("keeps lookup and the other toggles available during wordbook practice", async () => {
+  jest.useFakeTimers();
+  render(<Reader />);
+
+  tapPracticePhrase();
+  expect(screen.getByRole("header", { name: "stone bridge" })).toBeVisible();
+  pressButton("Close dictionary");
+  expect(screen.getByText(showHighlightsInstruction)).toBeVisible();
+  advance(500);
+
+  pressButton(wordWise);
+  pressButton("Marker mode off");
+  tapPracticePhrase();
+  expect(await practiceGlosses()).toEqual(["stone crossing"]);
+  pressButton(highlights);
+  pressButton(highlights);
+  expect(
+    screen.getByText("Tap the second icon to turn off Marker mode."),
+  ).toBeVisible();
+
+  pressButton("Marker mode on");
+  expect(screen.getByText(lookupInstruction)).toBeVisible();
+  tapPracticePhrase();
+  advance(500);
+  expect(screen.getByRole("header", { name: "stone bridge" })).toBeVisible();
+  pressButton("Close dictionary");
+  expect(screen.getByText(holdInstruction)).toBeVisible();
+
+  holdPracticePhrase();
+  pressButton("Close dictionary");
+  expect(screen.getByText(showWordbookHintInstruction)).toBeVisible();
+  pressButton(highlights);
+  expect(screen.getByText(hideWordWiseInstruction)).toBeVisible();
 });

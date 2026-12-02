@@ -8,10 +8,12 @@ export type ReadingToolbarTarget =
 
 export function ReadingToolbarSpotlight({
   focused,
+  alwaysInteractive = false,
   keepActiveAppearance = false,
   children,
 }: {
   focused?: boolean;
+  alwaysInteractive?: boolean;
   keepActiveAppearance?: boolean;
   children: ReactNode;
 }) {
@@ -19,15 +21,16 @@ export function ReadingToolbarSpotlight({
 
   if (focused === undefined) return children;
 
+  const interactive = focused || alwaysInteractive;
   return (
     <View
       style={[
         styles.target,
         focused && !keepActiveAppearance && styles.focused,
       ]}
-      pointerEvents={focused ? "auto" : "none"}
-      accessibilityElementsHidden={!focused}
-      importantForAccessibility={focused ? "auto" : "no-hide-descendants"}
+      pointerEvents={interactive ? "auto" : "none"}
+      accessibilityElementsHidden={!interactive}
+      importantForAccessibility={interactive ? "auto" : "no-hide-descendants"}
     >
       {children}
     </View>

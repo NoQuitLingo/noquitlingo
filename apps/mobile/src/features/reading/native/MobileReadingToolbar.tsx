@@ -112,7 +112,10 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               className="flex-row items-center rounded-xl border border-border-default px-1"
               style={[styles.shortcutGroup, nativeWindFallbacks.borderDefault]}
             >
-              <ReadingToolbarSpotlight focused={spotlight("highlights")}>
+              <ReadingToolbarSpotlight
+                focused={spotlight("highlights")}
+                alwaysInteractive
+              >
                 <TouchableOpacity
                   accessibilityLabel={t(
                     "reading:actions.toggleWordbookHighlights",
@@ -141,7 +144,10 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 </TouchableOpacity>
               </ReadingToolbarSpotlight>
 
-              <ReadingToolbarSpotlight focused={spotlight("marker")}>
+              <ReadingToolbarSpotlight
+                focused={spotlight("marker")}
+                alwaysInteractive
+              >
                 <TouchableOpacity
                   accessibilityLabel={
                     effectiveMarkerModeEnabled
@@ -175,6 +181,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               </ReadingToolbarSpotlight>
               <ReadingToolbarSpotlight
                 focused={spotlight("wordWise")}
+                alwaysInteractive
                 keepActiveAppearance={wordWiseEnabled}
               >
                 <TouchableOpacity

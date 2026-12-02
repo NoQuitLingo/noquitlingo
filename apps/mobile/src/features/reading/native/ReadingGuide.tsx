@@ -67,32 +67,48 @@ const practiceGlosses = new Map([
 ]);
 
 type GuideStep =
-  | ReadingToolbarTarget
+  | "highlights"
   | "lookup"
   | "mark"
   | "hold"
-  | "known"
+  | "wordWise"
   | "hideWordWise"
-  | "showWordWiseAgain";
+  | "showWordWiseAgain"
+  | "known"
+  | "contents"
+  | "more";
 
-const toolTargets: Partial<Record<GuideStep, ReadingToolbarTarget>> = {
+type GuidePrompt =
+  | GuideStep
+  | "hideHighlights"
+  | "enableMarker"
+  | "disableMarker"
+  | "wordWiseWordbookHint";
+
+const toolTargets: Partial<Record<GuidePrompt, ReadingToolbarTarget>> = {
   highlights: "highlights",
+  hideHighlights: "highlights",
+  wordWiseWordbookHint: "highlights",
   wordWise: "wordWise",
   hideWordWise: "wordWise",
   showWordWiseAgain: "wordWise",
-  marker: "marker",
+  enableMarker: "marker",
+  disableMarker: "marker",
   contents: "contents",
   more: "more",
 };
-const prompts: Record<GuideStep, MessageKey> = {
+const prompts: Record<GuidePrompt, MessageKey> = {
   highlights: "reading:guide.highlightsDescription",
-  wordWise: "reading:guide.wordWiseInstruction",
-  hideWordWise: "reading:guide.wordWiseHideInstruction",
-  showWordWiseAgain: "reading:guide.wordWiseRestoreInstruction",
+  hideHighlights: "reading:guide.highlightsHideInstruction",
   lookup: "reading:guide.tapLookup",
-  marker: "reading:guide.markerDescription",
+  enableMarker: "reading:guide.markerDescription",
+  disableMarker: "reading:guide.markerOffDescription",
   mark: "reading:guide.tapMark",
   hold: "reading:guide.hold",
+  wordWise: "reading:guide.wordWiseInstruction",
+  wordWiseWordbookHint: "reading:guide.wordWiseWordbookHint",
+  hideWordWise: "reading:guide.wordWiseHideInstruction",
+  showWordWiseAgain: "reading:guide.wordWiseRestoreInstruction",
   known: "reading:guide.doubleTap",
   contents: "reading:guide.contentsDescription",
   more: "reading:guide.moreDescription",
@@ -135,15 +151,17 @@ function ReadingGuideSession({
   const [step, setStep] = useState<GuideStep>("highlights");
   const [highlightsOn, setHighlightsOn] = useState(false);
   const [markerOn, setMarkerOn] = useState(false);
-  const [marked, setMarked] = useState(false);
-  const [known, setKnown] = useState(false);
-  const [lookupVisible, setLookupVisible] = useState(false);
+  const [wordWiseOn, setWordWiseOn] = useState(false);
+  const [phraseStatus, setPhraseStatus] = useState<
+    "unmarked" | "marked" | "known"
+  >("unmarked");
+  const [lookupGesture, setLookupGesture] = useState<"tap" | "hold" | null>(
+    null,
+  );
   const [tocVisible, setTocVisible] = useState(false);
   const [chapterId, setChapterId] = useState(practiceSources[0]);
   const firstChapter = chapterId === practiceSources[0];
   const practiceText = firstChapter ? practicePassage : nextPracticePassage;
-  const wordWiseOn =
-    step === "hideWordWise" || step === "contents" || step === "more";
   const [wordWise] = useState(() =>
     createReadingWordWise(async (items) => ({
       items: items.map(({ id, term }) => {
@@ -162,11 +180,18 @@ function ReadingGuideSession({
     wordWise.configure({ active: true, autoEnabled: wordWiseOn });
   }, [wordWise, wordWiseOn]);
 
-  const hasGesture =
-    step === "lookup" || step === "mark" || step === "hold" || step === "known";
-  const practiceActive = hasGesture && !lookupVisible;
-  const practiceReadable = practiceActive || (wordWiseOn && firstChapter);
-  const activeTool = toolTargets[step] ?? null;
+  let prompt: GuidePrompt = step;
+  if (step === "highlights" && highlightsOn) {
+    prompt = "hideHighlights";
+  } else if (step === "lookup" && markerOn) {
+    prompt = phraseStatus === "marked" ? "disableMarker" : "mark";
+  } else if (step === "mark" && !markerOn) {
+    prompt = "enableMarker";
+  } else if (step === "hideWordWise" && !highlightsOn) {
+    prompt = "wordWiseWordbookHint";
+  }
+  const activeTool = toolTargets[prompt] ?? null;
+  const practiceActive = firstChapter && lookupGesture === null;
   const practiceToc = hasContents
     ? practiceSources.map((id, index) => ({
         id,
@@ -177,22 +202,28 @@ function ReadingGuideSession({
       }))
     : [];
 
+  const isPracticePhrase = (word: string) =>
+    practiceActive && normalizeReadingLookupText(word) === practicePhrase;
+
   const onWordPress = (word: string) => {
-    if (!practiceActive || normalizeReadingLookupText(word) !== practicePhrase)
+    if (!isPracticePhrase(word)) return;
+    if (!markerOn) {
+      setLookupGesture("tap");
       return;
-    if (step === "lookup") {
-      setLookupVisible(true);
-    } else if (step === "mark") {
-      setMarked(true);
-      wordWise.reveal(practicePhrase, practicePassage);
-      setStep("hold");
     }
+    setPhraseStatus("marked");
+    wordWise.reveal(practicePhrase, practicePassage);
+    if (step === "mark") setStep("hold");
   };
 
   const closeLookup = () => {
-    if (!lookupVisible) return;
-    setLookupVisible(false);
-    setStep(step === "lookup" ? "marker" : "known");
+    if (lookupGesture === null) return;
+    setLookupGesture(null);
+    if (step === "lookup" && lookupGesture === "tap") {
+      setStep(phraseStatus === "marked" ? "hold" : "mark");
+    } else if (step === "hold" && lookupGesture === "hold") {
+      setStep(wordWiseOn ? "hideWordWise" : "wordWise");
+    }
   };
   const closeContents = () => {
     setTocVisible(false);
@@ -231,10 +262,11 @@ function ReadingGuideSession({
           guideTarget={activeTool}
           onBack={onDismiss}
           onToggleHighlights={() => {
-            setHighlightsOn(true);
-            setStep("lookup");
+            setHighlightsOn((on) => !on);
+            if (step === "highlights" && highlightsOn) setStep("lookup");
           }}
           onToggleWordWise={() => {
+            setWordWiseOn((on) => !on);
             switch (step) {
               case "wordWise":
                 setStep("hideWordWise");
@@ -243,14 +275,11 @@ function ReadingGuideSession({
                 setStep("showWordWiseAgain");
                 break;
               case "showWordWiseAgain":
-                setStep(hasContents ? "contents" : "more");
+                setStep("known");
                 break;
             }
           }}
-          onToggleMarkerMode={() => {
-            setMarkerOn(true);
-            setStep("mark");
-          }}
+          onToggleMarkerMode={() => setMarkerOn((on) => !on)}
           onOpenToc={() => setTocVisible(true)}
           onDismissMore={onDismiss}
           onOpenGuide={onRestart}
@@ -274,7 +303,7 @@ function ReadingGuideSession({
                 {t(
                   step === "more" && onOpenSentenceStudy
                     ? "reading:guide.moreWithStudyDescription"
-                    : prompts[step],
+                    : prompts[prompt],
                 )}
               </Text>
               <CompactHeaderButton
@@ -287,42 +316,30 @@ function ReadingGuideSession({
               </CompactHeaderButton>
             </View>
             <View
-              accessible={!practiceReadable}
-              accessibilityLabel={practiceReadable ? undefined : practiceText}
-              accessibilityRole={practiceReadable ? undefined : "text"}
+              accessible={!practiceActive}
+              accessibilityLabel={practiceActive ? undefined : practiceText}
+              accessibilityRole={practiceActive ? undefined : "text"}
               style={styles.practice}
               testID="reading-guide-practice"
             >
               <View
                 pointerEvents={practiceActive ? "auto" : "none"}
-                accessibilityElementsHidden={!practiceReadable}
+                accessibilityElementsHidden={!practiceActive}
                 importantForAccessibility={
-                  practiceReadable ? "auto" : "no-hide-descendants"
+                  practiceActive ? "auto" : "no-hide-descendants"
                 }
               >
                 <ReadingWordWiseContext.Provider value={wordWise}>
                   <ReadingLexicalGestureContext.Provider
                     value={{
                       lookup: (word) => {
-                        if (
-                          practiceActive &&
-                          step === "hold" &&
-                          normalizeReadingLookupText(word) === practicePhrase
-                        ) {
-                          setLookupVisible(true);
-                        }
+                        if (isPracticePhrase(word)) setLookupGesture("hold");
                       },
                       markKnown: (word) => {
-                        if (
-                          practiceActive &&
-                          step === "known" &&
-                          normalizeReadingLookupText(word) === practicePhrase
-                        ) {
-                          setMarked(false);
-                          setKnown(true);
-                          wordWise.dismiss(practicePhrase);
-                          setStep("wordWise");
-                        }
+                        if (step !== "known" || !isPracticePhrase(word)) return;
+                        setPhraseStatus("known");
+                        wordWise.dismiss(practicePhrase);
+                        setStep(hasContents ? "contents" : "more");
                       },
                     }}
                   >
@@ -330,10 +347,17 @@ function ReadingGuideSession({
                       text={practiceText}
                       sentenceIndex={firstChapter ? 0 : 1}
                       compactSpacing
-                      showHighlights={highlightsOn}
-                      highlightSet={practiceWordbook}
-                      studyPhraseSet={marked ? markedPracticePhrase : undefined}
-                      knownWords={known ? markedPracticePhrase : undefined}
+                      highlightSet={highlightsOn ? practiceWordbook : undefined}
+                      studyPhraseSet={
+                        phraseStatus === "marked"
+                          ? markedPracticePhrase
+                          : undefined
+                      }
+                      knownWords={
+                        phraseStatus === "known"
+                          ? markedPracticePhrase
+                          : undefined
+                      }
                       collocations={
                         firstChapter ? practiceCollocations : undefined
                       }
@@ -347,7 +371,10 @@ function ReadingGuideSession({
           </View>
         </ScrollView>
       </View>
-      <ReadingGuideDictionary visible={lookupVisible} onClose={closeLookup} />
+      <ReadingGuideDictionary
+        visible={lookupGesture !== null}
+        onClose={closeLookup}
+      />
       <ReadingTocSheet
         visible={tocVisible}
         toc={practiceToc}
