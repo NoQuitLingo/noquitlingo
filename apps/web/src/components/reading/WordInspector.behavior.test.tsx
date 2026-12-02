@@ -19,6 +19,9 @@ import WordInspector from "./WordInspector";
 
 const toastMocks = vi.hoisted(() => ({ addToast: vi.fn() }));
 const highlightMocks = vi.hoisted(() => ({ useHighlightState: vi.fn() }));
+const pronunciationMocks = vi.hoisted(() => ({
+  play: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("../../hooks/useHighlightState", () => highlightMocks);
 
@@ -29,7 +32,7 @@ vi.mock("../../services/NanoSpeechService", () => ({
     retry: vi.fn().mockResolvedValue(true),
   },
   NanoPlaybackSession: class {
-    play = vi.fn().mockResolvedValue(undefined);
+    play = pronunciationMocks.play;
     stop = vi.fn();
     unlock = vi.fn();
   },
@@ -722,6 +725,27 @@ describe("WordInspector behavior", () => {
       type: "section_viewed",
       section: "usages",
     });
+  });
+
+  it("notifies once for a failed pronunciation without adding an inline alert", async () => {
+    toastMocks.addToast.mockClear();
+    pronunciationMocks.play.mockRejectedValueOnce(
+      new Error("Decoder unavailable"),
+    );
+    const user = userEvent.setup();
+    render(<WordInspector {...baseProps} />);
+    const play = screen.getByRole("button", { name: /play pronunciation/i });
+    await user.click(play);
+    await waitFor(() =>
+      expect(toastMocks.addToast).toHaveBeenCalledExactlyOnceWith(
+        "We couldn't play this audio. Try again.",
+        "error",
+      ),
+    );
+    expect(
+      screen.queryByText("We couldn't play this audio. Try again."),
+    ).not.toBeInTheDocument();
+    expect(play).toBeEnabled();
   });
 
   it("toggles the same header button in both directions after successful writes", async () => {

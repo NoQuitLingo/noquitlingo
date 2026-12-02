@@ -1,4 +1,12 @@
-import { memo, useState, useMemo, useEffect, useRef, useCallback } from "react";
+import {
+  memo,
+  useState,
+  useMemo,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useCallback,
+} from "react";
 import type { ReactElement, ReactNode } from "react";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -482,6 +490,7 @@ const LexicalWordInspector = ({
   conversation,
 }: WordInspectorProps) => {
   const { t, formatter, formatMessage } = useI18n();
+  const toast = useOptionalToast();
   const globalSettings = useOptionalGlobalState()?.state.settings;
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const localOnly = typedInspectorData?.lookupPolicy === "local-only";
@@ -619,6 +628,17 @@ const LexicalWordInspector = ({
     serverProvider: globalSettings?.lookupPronunciationServerProvider,
     clientVoice: globalSettings?.lookupPronunciationClientVoice,
   });
+  const announcePronunciationFailure = useEffectEvent(() => {
+    toast?.addToast(
+      pronunciation.failureDescriptor
+        ? formatMessage(pronunciation.failureDescriptor)
+        : t("reading:feedback.audioUnavailableMessage"),
+      "error",
+    );
+  });
+  useEffect(() => {
+    if (pronunciation.failed) announcePronunciationFailure();
+  }, [pronunciation.failed]);
   const preparingNano = pronunciation.preparationStatus
     ? isNanoPreparing(pronunciation.preparationStatus)
     : false;
@@ -989,14 +1009,6 @@ const LexicalWordInspector = ({
         </>
       }
     >
-      {pronunciation.failed && (
-        <p role="alert" className="px-5 py-2 text-sm text-status-error-fg">
-          {pronunciation.failureDescriptor
-            ? formatMessage(pronunciation.failureDescriptor)
-            : t("reading:feedback.audioUnavailableMessage")}
-        </p>
-      )}
-
       {/* Content - Using DictionaryResults */}
       <div
         ref={contentScrollRef}
