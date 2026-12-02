@@ -613,6 +613,14 @@ const LexicalWordInspector = ({
     () => ({ denied: false }),
     [lookupSourceKey],
   );
+  const linkedDictionaryAvailable =
+    typeof window !== "undefined" &&
+    window.lumoraDesktop?.localDictionaries?.available === true;
+  const canPronounceAutomatically =
+    globalSettings?.lookupPronunciationSource !== "server" ||
+    !linkedDictionaryAvailable ||
+    (typedInspectorData?.lookupOwnership === "remote" &&
+      !typedInspectorData.preferredSourceId?.startsWith("device:"));
   const pronunciation = useLookupPronunciation({
     automaticOwner: pronunciationOwner,
     text: selectedWord,
@@ -622,7 +630,7 @@ const LexicalWordInspector = ({
       lookupSourceKey,
       contextualLookupSessionKey,
     ]),
-    autoPronounce,
+    autoPronounce: autoPronounce && canPronounceAutomatically,
     onStarted: onPronunciationStarted,
     source: globalSettings?.lookupPronunciationSource,
     serverProvider: globalSettings?.lookupPronunciationServerProvider,

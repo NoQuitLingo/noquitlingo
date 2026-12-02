@@ -65,6 +65,11 @@ and locally configured providers, and display the actual backend default instead
 of a separate default option. Resolving that display does not write backend
 metadata into synced preferences. Preserve explicit unavailable selections and
 ask the user to choose a valid provider; never silently replace them.
+When Desktop has a linked dictionary bridge, automatic server pronunciation
+waits for a remote hit and a confirmed miss from every enabled device source.
+A pending, unavailable, or matching device source is not permission to send
+speech text. This does not gate Nano or the explicit pronunciation button on
+surfaces that already allow it.
 Changing the active source/provider/client voice retires the current
 utterance/generation. Neither mode falls back to the other. Nano's phonemizer,
 voice styles and vocabulary must match TTS 2 Nano; the old Kitten SDK's 0.8

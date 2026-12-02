@@ -203,6 +203,7 @@ function observeLinkedDictionary(
   let alive = true;
   let catalog: DeviceCatalog | undefined;
   let catalogPending = true;
+  let catalogKnown = false;
   let remoteData: InspectorData | null = null;
   let remotePending = false;
   let remoteOwner: DictionaryLookupOwner | undefined;
@@ -226,11 +227,19 @@ function observeLinkedDictionary(
       },
     }));
     const sources = [...local, ...online];
+    const lookupOwnership = local.some((s) => s.found)
+      ? "device"
+      : catalogKnown &&
+          local.every((s) => s.status === "not-found") &&
+          online.some((s) => s.found)
+        ? "remote"
+        : undefined;
     options.onChange({
       data: {
         word: options.word,
         sources,
         found: sources.some((s) => s.found),
+        lookupOwnership,
         ...(remoteData?.refreshFailed ? { refreshFailed: true } : {}),
         ...(!sources.length && !catalogPending
           ? { dictionaryState: "unavailable" as const }
@@ -313,6 +322,7 @@ function observeLinkedDictionary(
   const accept = (next: DeviceCatalog) => {
     catalog = next;
     catalogPending = false;
+    catalogKnown = !dirty;
     const enabled = next.sources
       .filter((s) => s.enabled)
       .sort((a, b) => a.order - b.order);
@@ -361,6 +371,10 @@ function observeLinkedDictionary(
   };
   const reload = () => {
     if (!alive) return;
+    if (catalogKnown) {
+      catalogKnown = false;
+      publish();
+    }
     if (reloading) {
       dirty = true;
       return;
