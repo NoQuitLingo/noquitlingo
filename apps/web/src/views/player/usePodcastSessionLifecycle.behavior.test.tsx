@@ -176,6 +176,52 @@ describe("intensive podcast progress", () => {
     },
   );
 
+  it.each([false, true])(
+    "marks only the active cursor timer as periodic (Local-Only: %s)",
+    async (desktopLocal) => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      const { result, unmount } = renderPlayer({ desktopLocal });
+      try {
+        await act(async () => {
+          audio.dispatchEvent(new Event("loadedmetadata"));
+          await result.current.actions.play();
+        });
+        act(() => {
+          audio.currentTime = 37;
+          audio.dispatchEvent(new Event("timeupdate"));
+        });
+        await act(() => vi.advanceTimersByTimeAsync(5000));
+        expect(mocks.savePositionLocal).toHaveBeenCalledWith(42, 37, 1, false, {
+          desktopLocal,
+          durationSeconds: 4437,
+          periodic: true,
+        });
+        if (desktopLocal) expect(mocks.syncPosition).not.toHaveBeenCalled();
+        else
+          expect(mocks.syncPosition).toHaveBeenCalledWith(
+            42,
+            expect.objectContaining({ position: 37 }),
+            { periodic: true },
+          );
+
+        await act(async () => result.current.actions.pause());
+        expect(mocks.savePositionLocal).toHaveBeenLastCalledWith(
+          42,
+          37,
+          1,
+          false,
+          {
+            desktopLocal,
+            durationSeconds: 4437,
+          },
+        );
+      } finally {
+        unmount();
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("does not checkpoint a download that was only opened", () => {
     const { unmount } = renderPlayer({ podcastAudioSource: "desktop-file" });
     audio.currentTime = 120;

@@ -114,6 +114,7 @@ interface PersistPodcastPositionFromPlayerOptions {
   durationSeconds: number;
   isFinished?: boolean;
   desktopLocal?: boolean;
+  periodic?: boolean;
   savePosition?: SavePodcastPosition;
   syncPosition?: SyncPodcastPosition;
   syncCompletion?: typeof sharedPodcastApi.syncCompletionPosition;
@@ -126,6 +127,7 @@ export async function persistPodcastPositionFromPlayer({
   durationSeconds,
   isFinished = false,
   desktopLocal = false,
+  periodic = false,
   savePosition = savePositionLocal,
   syncPosition = podcastApi.syncPosition,
   syncCompletion = sharedPodcastApi.syncCompletionPosition,
@@ -139,6 +141,7 @@ export async function persistPodcastPositionFromPlayer({
     {
       desktopLocal,
       durationSeconds,
+      ...(periodic && !isFinished && { periodic: true }),
     },
   );
 
@@ -171,7 +174,7 @@ export async function persistPodcastPositionFromPlayer({
     return true;
   }
 
-  await syncPosition(episodeId, {
+  const progress = {
     position: positionToSync.position,
     timestamp: positionToSync.timestamp,
     deviceId: positionToSync.deviceId,
@@ -179,7 +182,9 @@ export async function persistPodcastPositionFromPlayer({
     playbackRate: positionToSync.playbackRate,
     isFinished,
     duration: durationSeconds,
-  });
+  };
+  if (periodic) await syncPosition(episodeId, progress, { periodic: true });
+  else await syncPosition(episodeId, progress);
   return true;
 }
 
@@ -391,9 +396,10 @@ export function usePodcastSessionLifecycle({
       return;
     }
 
+    const isCurrentOwner = authService.captureLocalAdmissionGuard();
     const timer = window.setInterval(() => {
       const position = podcastCurrentTimeRef.current || 0;
-      if (position <= 0) return;
+      if (!isCurrentOwner() || position <= 0) return;
 
       void persistPodcastPositionFromPlayer({
         episodeId,
@@ -401,6 +407,7 @@ export function usePodcastSessionLifecycle({
         playbackRate: audioState.playbackRate,
         durationSeconds: Math.round(audioState.duration || 0),
         desktopLocal,
+        periodic: true,
       }).catch((error: unknown) => {
         reportWebActionFailure(error, {
           operation: "podcast.progress.intensive_sync",
