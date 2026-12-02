@@ -47,7 +47,10 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   Refresh recomputes automatic choices but preserves explicit saved assignments,
   including an empty selection. Partial scans must not broaden resource access.
   This is normal scan behavior, not an upgrade migration or an account-synced grant.
-  Desktop retains its explicit resource-assignment flow.
+  After a complete scan, Desktop preselects only unambiguous same-stem CSS and
+  complete MDD sets in Review resources. Save is still required to grant
+  access. Partial scans offer no defaults, and explicit assignments, including
+  an empty choice, always take precedence.
 - Device settings use only the native capability, not server import capability,
   backend locality, tokens or synced preferences. Never upload device IDs,
   locators, definitions or resource bytes. Unlink retains all original files.

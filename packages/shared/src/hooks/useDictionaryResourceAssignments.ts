@@ -66,7 +66,11 @@ export function useDictionaryResourceAssignments(
           throw new LocalDictionaryReadError("source-changed");
         if (!revision.current) {
           revision.current = next.grantRevision;
-          setDraft(next.assignments);
+          setDraft(
+            next.grantRevision === "unconfigured"
+              ? (next.suggestedAssignments ?? next.assignments)
+              : next.assignments,
+          );
         }
         setData(next);
       })
