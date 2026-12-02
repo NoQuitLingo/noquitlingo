@@ -9,10 +9,14 @@ type DailyStudyItem = ComponentProps<
 >["dailyData"][number];
 
 describe("StudyTimeChart", () => {
-  it("shows eight series labels, swatches, and zero-minute values when empty", () => {
+  it("keeps the chart frame and zero legend when the returned range is empty", () => {
     const { container } = render(<StudyTimeChart dailyData={[]} />);
 
-    expect(screen.getByText("No time details available")).toBeVisible();
+    const message = screen.getByText("No time details available");
+    expect(message).toBeVisible();
+    expect(container.querySelector("[data-stats-chart]")).toContainElement(
+      message,
+    );
     for (const label of [
       "Reading",
       "Sentence",
@@ -25,7 +29,7 @@ describe("StudyTimeChart", () => {
     ]) {
       expect(screen.getByText(label)).toBeVisible();
     }
-    expect(screen.getAllByText("0m")).toHaveLength(8);
+    expect(screen.getAllByText("0m")).toHaveLength(9);
     expect(
       container.querySelectorAll('[class*="bg-data-studyTime-"]'),
     ).toHaveLength(8);

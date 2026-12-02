@@ -342,16 +342,14 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
     });
   };
 
-  const plot = hasData ? (
-    <div className="relative pl-10">
-      <div className="pointer-events-none absolute left-0 top-0 text-[10px] font-mono text-text-muted">
-        {formatStudyDuration(formatter, maxTime)}
-      </div>
-      <div className="pointer-events-none absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
-        {zeroDuration}
+  const plot = (
+    <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-2">
+      <div className="flex h-40 flex-col justify-between whitespace-nowrap font-mono text-[10px] text-text-muted tabular-nums">
+        <span>{hasData ? formatStudyDuration(formatter, maxTime) : null}</span>
+        <span>{zeroDuration}</span>
       </div>
 
-      <StatsChartReveal visitKey={visitKey}>
+      <StatsChartReveal visitKey={hasData ? visitKey : undefined}>
         <div
           ref={scrollContainerRef}
           className="no-scrollbar overflow-x-auto overscroll-x-contain pb-1"
@@ -367,9 +365,14 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
           }}
         >
           <div
-            className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
-            style={{ width: `${minChartWidth}px` }}
+            className="relative flex h-40 min-w-full items-end gap-1 overflow-x-clip border-b border-s border-border px-2"
+            style={hasData ? { width: `${minChartWidth}px` } : undefined}
           >
+            {!hasData ? (
+              <p className="absolute inset-0 flex items-center justify-center px-4 text-center font-mono text-sm italic text-text-muted">
+                {t("learning:performance.chart.noData")}
+              </p>
+            ) : null}
             {/* Bars */}
             {dailyData.map((d, i) => {
               const safeTotal = d.total > 0 ? d.total : 1;
@@ -427,10 +430,6 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
             document.body,
           )
         : null}
-    </div>
-  ) : (
-    <div className="text-text-muted font-mono text-sm italic">
-      {t("learning:performance.chart.noData")}
     </div>
   );
 
