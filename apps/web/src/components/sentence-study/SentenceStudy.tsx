@@ -605,7 +605,7 @@ const ScopedSentenceStudy = () => {
     onModeRequested: onHelpModeRequested,
     onClose: studyHelp.close,
   });
-  const helpActive = Boolean(studyHelp.popup);
+  const helpActive = Boolean(studyHelp.popup && !help.hideForPermission);
   const helpMode = helpActive ? help.mode : undefined;
   const helpLoading = helpActive && (help.gating || help.loading);
   const sentenceStudyActivityContribution = useMemo(
@@ -2361,7 +2361,7 @@ const ScopedSentenceStudy = () => {
         </div>
       ) : null}
 
-      {studyHelp.popup && (
+      {studyHelp.popup && !help.hideForPermission && (
         <WordInspector
           sentence={studyHelp.popup.target.text}
           sentenceHelp={help}

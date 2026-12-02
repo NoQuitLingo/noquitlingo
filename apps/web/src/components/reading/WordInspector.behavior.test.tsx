@@ -210,6 +210,52 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
   }
 });
 
+it("dismisses empty Sentence Study help on a consent denial and directs the learner to Settings", async () => {
+  const settings = vi.spyOn(globalContext, "useGlobalState").mockReturnValue({
+    state: { settings: { learningLanguage: "en", explanationLocale: "en-US" } },
+  } as ReturnType<typeof globalContext.useGlobalState>);
+  const permission = vi
+    .spyOn(aiPermissions, "useAiFeaturePermission")
+    .mockReturnValue({
+      allowed: false,
+      canUse: () => false,
+      confirm: async () => false,
+    });
+  const fetchExplanation = vi
+    .spyOn(auth, "authFetch")
+    .mockResolvedValue(
+      new Response(
+        `data: ${JSON.stringify({ type: "error", code: "ai.consent.required", message: "AI permission required", retryable: false })}\n\n`,
+      ),
+    );
+  const onClose = vi.fn();
+  toastMocks.addToast.mockClear();
+  try {
+    render(
+      <SentenceHelpPanel
+        sceneKind="sentence_study"
+        target={{
+          key: "study:one",
+          text: "The lamps flickered in the corridor.",
+          sourceId: "epub:book:0",
+        }}
+        beforeReveal={async () => true}
+        onClose={onClose}
+      />,
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(toastMocks.addToast).toHaveBeenCalledExactlyOnceWith(
+      "Please turn on AI explanations in Settings.",
+      "info",
+    );
+    expect(screen.queryByRole("dialog", { name: "Sentence help" })).toBeNull();
+  } finally {
+    fetchExplanation.mockRestore();
+    permission.mockRestore();
+    settings.mockRestore();
+  }
+});
+
 describe("WordInspector activity and focus", () => {
   it("reports activity for interactions inside the inspector", async () => {
     const user = userEvent.setup();
