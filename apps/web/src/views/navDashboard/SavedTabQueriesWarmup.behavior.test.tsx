@@ -57,6 +57,7 @@ it("waits for idle and warms Review and Stats in their shared client without UI"
   expect(mocks.reviewWarmup).toHaveBeenCalledWith({
     cache: mocks.cache,
     queryClient: mocks.queryClient,
+    readingBrowseView: "books",
   });
   expect(container).toBeEmptyDOMElement();
 });

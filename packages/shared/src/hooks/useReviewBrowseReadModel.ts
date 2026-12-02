@@ -93,10 +93,12 @@ export function useReviewBrowseWarmup({
   cache,
   queryClient,
   browseView = "units",
+  readingBrowseView = browseView,
 }: {
   cache: ClientReadCache;
   queryClient?: QueryClient;
   browseView?: "units" | "books";
+  readingBrowseView?: "units" | "books";
 }) {
   const options = { cache, queryClient, active: false };
   useReviewBrowseReadModel({
@@ -106,7 +108,7 @@ export function useReviewBrowseWarmup({
   });
   useReviewBrowseReadModel({
     ...options,
-    view: browseView,
+    view: readingBrowseView,
     scope: { category: "reading" },
   });
   useReviewBrowseReadModel({

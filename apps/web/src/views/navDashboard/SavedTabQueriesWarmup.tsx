@@ -16,7 +16,7 @@ function SavedTabQueries() {
   const calendar = useStatisticsCalendar();
   const cache = getWebClientCache();
   const queryClient = getWebClientReadQueryClient();
-  useReviewBrowseWarmup({ cache, queryClient });
+  useReviewBrowseWarmup({ cache, queryClient, readingBrowseView: "books" });
   usePerformanceStatsWarmup({
     cache,
     queryClient,
