@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
 import {
@@ -76,6 +76,8 @@ export function createManagedBackendController({
   getManagedBackendEnv,
 }: ManagedBackendControllerOptions) {
   let managedBackendProcess: ChildProcess | null = null;
+  let backendWithStdinShutdown: ChildProcess | null = null;
+  let stopping: { child: ChildProcess; done: Promise<void> } | null = null;
 
   const getBackendHealthUrl = (): string => {
     return (
@@ -231,19 +233,28 @@ export function createManagedBackendController({
 
     logDesktop(`Starting managed backend process: ${command}`);
 
+    const shutdownOnStdinClose =
+      mode === "sidecar" &&
+      process.platform === "win32" &&
+      extname(command).toLowerCase() === ".exe";
     const spawnOptions = {
-      shell: true,
+      // Give the Windows executable the pipe directly, without a cmd wrapper.
+      shell: !shutdownOnStdinClose,
       detached: process.platform !== "win32",
       windowsHide: true,
       env: getManagedBackendEnv(),
     };
-    managedBackendProcess =
+    const startedProcess =
       mode === "sidecar"
-        ? spawnOwnedSidecar(command, [], spawnOptions)
+        ? spawnOwnedSidecar(
+            command,
+            shutdownOnStdinClose ? ["--shutdown-on-stdin-close"] : [],
+            spawnOptions,
+          )
         : spawn(command, spawnOptions);
-    attachManagedBackendLogging(managedBackendProcess);
-
-    const startedProcess = managedBackendProcess;
+    managedBackendProcess = startedProcess;
+    if (shutdownOnStdinClose) backendWithStdinShutdown = startedProcess;
+    attachManagedBackendLogging(startedProcess);
     startedProcess.on("exit", (code, signal) => {
       logDesktop(
         `Managed backend exited code=${code ?? "null"} signal=${signal ?? "null"}`,
@@ -253,9 +264,11 @@ export function createManagedBackendController({
       await waitForOwnedProcessCleanup(startedProcess);
       if (managedBackendProcess === startedProcess)
         managedBackendProcess = null;
+      if (backendWithStdinShutdown === startedProcess)
+        backendWithStdinShutdown = null;
     });
 
-    managedBackendProcess.on("error", (error) => {
+    startedProcess.on("error", (error) => {
       logDesktop(`Managed backend spawn error: ${error.message}`);
     });
 
@@ -285,10 +298,28 @@ export function createManagedBackendController({
   const isActive = (): boolean => Boolean(managedBackendProcess);
 
   const stopForRecovery = async (): Promise<void> => {
-    const processRef = managedBackendProcess;
-    if (!processRef) return;
-    await stopOwnedProcess(processRef);
-    if (managedBackendProcess === processRef) managedBackendProcess = null;
+    const child = managedBackendProcess;
+    if (!child) return;
+    if (stopping?.child === child) return stopping.done;
+    const done = stopOwnedProcess(
+      child,
+      backendWithStdinShutdown === child
+        ? {
+            onFallback: () =>
+              logDesktop(
+                "Managed backend did not stop gracefully; terminating owned process tree.",
+              ),
+          }
+        : undefined,
+    )
+      .then(() => {
+        if (managedBackendProcess === child) managedBackendProcess = null;
+      })
+      .finally(() => {
+        if (stopping?.child === child) stopping = null;
+      });
+    stopping = { child, done };
+    return done;
   };
 
   return {

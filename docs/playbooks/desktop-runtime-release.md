@@ -56,6 +56,11 @@ clearing are separate operations.
   Drain any active Local-Only recovery operation first, including short-lived
   workers and their temporary cleanup; reject new recovery admission during
   quit. See [Local Recovery](local-recovery.md) for the bounded idle fence.
+  On Windows, the bundled backend executable gets a private stdin pipe. Closing
+  it requests Uvicorn lifespan shutdown before the owned process-tree fallback;
+  the graceful attempt and fallback share the 15-second stop budget. Both normal
+  quit and recovery installation use this path. There is no HTTP shutdown API.
+  Legacy launchers and short-lived recovery workers keep their existing stop paths.
   Shutdown diagnostics record only the failing phase and error class. Recovery
   automation must honor the error dialog's cancel/default response rather than
   blindly choosing its first action, which can create an automatic retry loop.

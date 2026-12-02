@@ -67,7 +67,10 @@ export async function waitForOwnedProcessCleanup(
 }
 
 /** Stop only our child/process group and confirm exit, not merely signal delivery. */
-export async function stopOwnedProcess(child: ChildProcess): Promise<void> {
+export async function stopOwnedProcess(
+  child: ChildProcess,
+  windowsStdinStop?: { onFallback(): void },
+): Promise<void> {
   const pid = child.pid;
   if (!pid) {
     if (child.exitCode !== null || child.signalCode !== null)
@@ -86,16 +89,29 @@ export async function stopOwnedProcess(child: ChildProcess): Promise<void> {
   try {
     if (process.platform === "win32") {
       if (closed) return;
+      if (windowsStdinStop) {
+        // Only opt-in long-lived services treat EOF as a shutdown request.
+        // Leave the rest of the original stop budget for tree termination.
+        child.stdin?.end();
+        const graceDeadline = Date.now() + 10_000;
+        while (!closed && Date.now() < graceDeadline)
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        if (closed) return;
+        windowsStdinStop.onFallback();
+      }
       await new Promise<void>((resolve, reject) => {
         const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
           windowsHide: true,
           stdio: "ignore",
           shell: false,
         });
-        const timer = setTimeout(() => {
-          killer.kill();
-          reject(new Error("recovery.owner_stop_failed"));
-        }, 10_000);
+        const timer = setTimeout(
+          () => {
+            killer.kill();
+            reject(new Error("recovery.owner_stop_failed"));
+          },
+          Math.max(0, Math.min(10_000, deadline - Date.now())),
+        );
         killer.once("error", () => {
           clearTimeout(timer);
           reject(new Error("recovery.owner_stop_failed"));
@@ -106,6 +122,7 @@ export async function stopOwnedProcess(child: ChildProcess): Promise<void> {
           else reject(new Error("recovery.owner_stop_failed"));
         });
       });
+      if (closed) return;
     } else {
       try {
         process.kill(-pid, "SIGTERM");
