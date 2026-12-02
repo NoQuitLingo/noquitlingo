@@ -171,7 +171,7 @@ export interface PlayerBarSurfaceProps {
   duration: number;
   playbackRate: number;
   liveCaptions: PlayerBarLiveCaptions;
-  recentTranscription?: PodcastRecentTranscription;
+  recentTranscription?: PodcastRecentTranscription & { close?: () => void };
   togglePlayPause: () => void;
   skip: (seconds: number) => void;
   seek: (seconds: number) => void;
@@ -1005,6 +1005,7 @@ export function PlayerBarSurface({
         <PodcastRecentClipPanel
           controller={recentTranscription}
           title={episode.title}
+          onClose={recentTranscription.close}
         />
       ) : null}
       <LiveCaptionPanel

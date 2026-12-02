@@ -32,9 +32,11 @@ import { useOptionalToast } from "../ui/Toast";
 export function PodcastRecentClipPanel({
   controller,
   title,
+  onClose = controller.clear,
 }: {
   controller: PodcastRecentTranscription;
   title: string;
+  onClose?: () => void;
 }) {
   const { t, formatMessage } = useI18n();
   const {
@@ -160,7 +162,7 @@ export function PodcastRecentClipPanel({
           <button
             type="button"
             aria-label={t("common:actions.close")}
-            onClick={controller.clear}
+            onClick={onClose}
             className="flex h-9 w-8 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raisedHover"
           >
             <X className="h-4 w-4" />

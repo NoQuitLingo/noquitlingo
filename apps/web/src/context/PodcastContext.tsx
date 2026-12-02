@@ -71,6 +71,7 @@ import {
 import { PodcastSessionTracker } from "./podcast/PodcastSessionTracker";
 import type { LiveCaptionState } from "./podcast/realtimeCaptionState";
 import { usePodcastLiveCaptions } from "./podcast/usePodcastLiveCaptions";
+import { useAiFeaturePermission } from "../hooks/useAiPermissions";
 import { RecentPodcastAudio } from "../views/player/recentPodcastAudio";
 import {
   disposePodcastPlaybackAudioGraph,
@@ -165,7 +166,7 @@ interface PodcastContextValue {
   storageInfo: StorageInfo | null;
   finishedEpisodes: Set<number>;
   liveCaptions: LiveCaptionState;
-  recentTranscription: PodcastRecentTranscription;
+  recentTranscription: PodcastRecentTranscription & { close?: () => void };
   playEpisode: (
     episode: PodcastEpisode,
     feed: PodcastFeed | null,
@@ -639,9 +640,27 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const releaseAudioTransportRef = useRef<(() => void) | undefined>(undefined);
   const audioSourceRequestIdRef = useRef(0);
   const recentAudioRef = useRef<RecentPodcastAudio | null>(null);
+  const clipPausedPlayback = useRef<{
+    episodeId: number;
+    isCurrent: () => boolean;
+  } | null>(null);
   const [recentAudioIdentity, setRecentAudioIdentity] = useState<string | null>(
     null,
   );
+  const { canUse: canUploadClip, confirm: confirmClip } =
+    useAiFeaturePermission("clip", Boolean(currentEpisode));
+  const notifyClipPermission = useCallback(
+    () => addToast(t("settings:aiConsent.permissionRequired"), "info"),
+    [addToast, t],
+  );
+  const confirmClipUpload = useCallback(async () => {
+    const current = authService.captureRuntimeGuard();
+    const capture = recentAudioRef.current;
+    const permitted = await confirmClip();
+    if (!current() || capture !== recentAudioRef.current) return false;
+    if (!permitted) notifyClipPermission();
+    return permitted;
+  }, [confirmClip, notifyClipPermission]);
   const snapshotRecentAudio = useCallback(
     async (seconds: 15 | 30): Promise<PodcastAlignmentWindow | null> => {
       const capture = recentAudioRef.current;
@@ -658,13 +677,63 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
-  const recentTranscription = usePodcastRecentTranscription({
+  const clip = usePodcastRecentTranscription({
     episodeId: recentAudioIdentity ? (currentEpisode?.id ?? null) : null,
     identity: recentAudioIdentity,
     snapshot: snapshotRecentAudio,
+    canUpload: canUploadClip,
+    confirmUpload: confirmClipUpload,
     prepareAudio: true,
-    pause: () => pause(),
+    waitForCapture: true,
+    pause: () => {
+      const episodeId = currentEpisodeRef.current?.id;
+      const audio = audioRef.current;
+      const owner = audioOwnershipRef.current;
+      const capture = recentAudioRef.current;
+      const current = authService.captureRuntimeGuard();
+      const wasPlaying = audio && !audio.paused;
+      pause();
+      if (!audio || !episodeId || !wasPlaying || !owner?.isCurrent() || !capture)
+        return;
+      const position = audio.currentTime;
+      const rate = audio.playbackRate;
+      clipPausedPlayback.current = {
+        episodeId,
+        isCurrent: () =>
+          current() &&
+          owner.isCurrent() &&
+          recentAudioRef.current === capture &&
+          audioRef.current === audio &&
+          audio.paused &&
+          !audio.error &&
+          audio.currentTime === position &&
+          audio.playbackRate === rate,
+      };
+    },
   });
+  const requestClip = clip.transcribe;
+  const transcribeRecentClip = useCallback<
+    PodcastRecentTranscription["transcribe"]
+  >(
+    async (trigger) => {
+      if (!canUploadClip()) {
+        notifyClipPermission();
+        return;
+      }
+      await requestClip({
+        ...trigger,
+        onNotReady:
+          trigger?.onNotReady ??
+          (() => addToast(t("player:recentTranscription.notReadyNotice"), "info")),
+      });
+    },
+    [addToast, canUploadClip, notifyClipPermission, requestClip, t],
+  );
+  const clearClip = clip.clear;
+  const clearRecentClip = useCallback(() => {
+    clipPausedPlayback.current = null;
+    clearClip();
+  }, [clearClip]);
 
   const revokeOwnedAudioObjectUrl = useCallback((objectUrl: string | null) => {
     if (!objectUrl) return;
@@ -1108,6 +1177,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       };
 
       listen("play", () => {
+        clipPausedPlayback.current = null;
         audioOwnershipRef.current = claimAudioWithActivity({
           audio: audioRef.current,
           kind: "podcast-normal",
@@ -2375,6 +2445,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   }, [retryCurrentPlayback]);
 
   const pause = useCallback(() => {
+    clipPausedPlayback.current = null;
     const audio = audioRef.current;
     const wasActive = Boolean(
       audio && (!audio.paused || intendedPlayingRef.current),
@@ -2474,10 +2545,23 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     [isLoading, playbackErrorEpisodeId, togglePlayPause],
   );
 
+  const closeRecentClip = useCallback(() => {
+    const paused = clipPausedPlayback.current;
+    clearRecentClip();
+    if (paused?.isCurrent()) resumeLoadedEpisode(paused.episodeId);
+  }, [clearRecentClip, resumeLoadedEpisode]);
+  const recentTranscription = {
+    ...clip,
+    transcribe: transcribeRecentClip,
+    clear: clearRecentClip,
+    close: closeRecentClip,
+  };
+
   // Seek to position
   const seek = useCallback(
     (seconds: number) => {
       if (audioRef.current) {
+        clipPausedPlayback.current = null;
         const previousTime = Math.max(0, audioRef.current.currentTime || 0);
         const nextTime = Math.max(0, seconds);
         audioRef.current.currentTime = nextTime;
@@ -2524,6 +2608,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const skip = useCallback(
     (seconds: number) => {
       if (audioRef.current) {
+        clipPausedPlayback.current = null;
         const previousTime = Math.max(0, audioRef.current.currentTime || 0);
         const nextTime = Math.max(
           0,
@@ -2594,6 +2679,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Stop and cleanup
   const stop = useCallback(async () => {
+    clipPausedPlayback.current = null;
     recentAudioRef.current?.dispose();
     recentAudioRef.current = null;
     setRecentAudioIdentity(null);

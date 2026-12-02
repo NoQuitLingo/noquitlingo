@@ -44,6 +44,7 @@ export const streamWebExplanation: WordExplanationStreamer = (
         },
         body: JSON.stringify(payload),
         signal: controller.signal,
+        isCurrent: handlers.isCurrent,
       });
       if (cancelled || !handlers.isCurrent()) return;
       if (!response.ok) {

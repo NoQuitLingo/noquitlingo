@@ -11,6 +11,13 @@ const libraryCollectionAIMocks = vi.hoisted(() => ({
   previewPending: vi.fn(),
 }));
 
+vi.mock("../../hooks/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    canUse: () => true,
+    confirm: async () => true,
+  }),
+}));
+
 vi.mock("../../api/libraryCollectionAI", () => ({
   libraryCollectionAI: libraryCollectionAIMocks,
 }));

@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { ApiError, contextualLookupApi } from "@lumoralingo/api";
 import { useOptionalToast } from "../components/ui/Toast";
 import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
 import {
@@ -11,6 +12,8 @@ import {
   type ContextualLookupTelemetryEvent,
   type LookupObservation,
   type UseWordExplainerOptions,
+  type WordExplanationPrefetcher,
+  type WordExplanationStreamer,
 } from "@lumoralingo/shared";
 
 import { useGlobalState } from "../context/GlobalContext";
@@ -18,7 +21,8 @@ import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { authFetch } from "../api/auth";
 import { getWebClientCache } from "../lib/webClientCache";
 import { buildContextualLookupAnalyticsPayload } from "../contextualLookup/contextualLookupAnalytics";
-import { webContextualLookupStreamClient } from "../contextualLookup/webContextualLookupStreamClient";
+import { createWebContextualLookupStreamClient } from "../contextualLookup/webContextualLookupStreamClient";
+import { useAiFeaturePermission } from "./useAiPermissions";
 import {
   prefetchWebExplanation,
   streamWebExplanation,
@@ -42,6 +46,35 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     state: { settings },
   } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
+  const permission = useAiFeaturePermission(
+    "phrase",
+    options.lookupPolicy !== "local-only",
+  );
+  const { canUse, confirm } = permission;
+  const streamExplanation = useCallback<WordExplanationStreamer>(
+    async (payload, handlers) => {
+      if (!(await confirm()) || !handlers.isCurrent()) return;
+      return streamWebExplanation(payload, handlers);
+    },
+    [confirm],
+  );
+  const prefetchExplanation = useCallback<WordExplanationPrefetcher>(
+    async (payload) => {
+      if ((await confirm()) && canUse()) await prefetchWebExplanation(payload);
+    },
+    [canUse, confirm],
+  );
+  const contextualLookupStreamClient = useMemo(
+    () =>
+      createWebContextualLookupStreamClient(async (payload, signal) => {
+        if (!(await confirm()) || !canUse() || signal.aborted)
+          throw new ApiError(403, "AI permission required", undefined, {
+            code: "ai.consent.required",
+          });
+        return contextualLookupApi.streamFollowUp(payload, signal);
+      }),
+    [canUse, confirm],
+  );
   const toast = useOptionalToast();
   const { formatMessage } = useI18n();
   const onActionFailure = useCallback(
@@ -118,10 +151,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     dictionaryReader:
       options.dictionaryReader ??
       (options.dictionaryLookupClient ? undefined : dictionaryReader),
-    streamExplanation: options.streamExplanation ?? streamWebExplanation,
-    prefetchExplanation: options.prefetchExplanation ?? prefetchWebExplanation,
+    aiPermission: options.aiPermission ?? permission,
+    streamExplanation: options.streamExplanation ?? streamExplanation,
+    prefetchExplanation: options.prefetchExplanation ?? prefetchExplanation,
     contextualLookupStreamClient:
-      options.contextualLookupStreamClient ?? webContextualLookupStreamClient,
+      options.contextualLookupStreamClient ?? contextualLookupStreamClient,
     onContextualLookupTelemetry,
   });
 

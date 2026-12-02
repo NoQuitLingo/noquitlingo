@@ -68,6 +68,12 @@ const cacheFixture = vi.hoisted(() => ({
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
   request: vi.fn(),
 }));
+vi.mock("../hooks/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    canUse: () => true,
+    confirm: async () => true,
+  }),
+}));
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: { settings: { betaFeaturesEnabled: false } },
