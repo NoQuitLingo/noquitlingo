@@ -48,8 +48,8 @@ import {
   notifyContentProgressChanged,
   PODCAST_SESSION_HEARTBEAT_MS,
   usePodcastRecentTranscription,
-  type PodcastAlignmentWindow,
   type PodcastRecentTranscription,
+  type RecentPodcastAudioWindow,
 } from "@lumoralingo/shared";
 import {
   createPodcastTasksActivityContribution,
@@ -662,10 +662,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     return permitted;
   }, [confirmClip, notifyClipPermission]);
   const snapshotRecentAudio = useCallback(
-    async (seconds: 15 | 30): Promise<PodcastAlignmentWindow | null> => {
+    async (seconds: 15 | 30): Promise<RecentPodcastAudioWindow | null> => {
       const capture = recentAudioRef.current;
       if (!capture) throw new Error("capture_unavailable");
-      const window = await capture.snapshot(seconds);
+      const window = await capture.snapshot(seconds, true);
       if (!window) return null;
       return {
         ...window,

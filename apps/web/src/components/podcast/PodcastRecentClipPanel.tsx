@@ -45,7 +45,7 @@ export function PodcastRecentClipPanel({
   const toast = useOptionalToast();
   const segment = controller.state.segment ?? null;
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
-  const replay = useRecentClipReplay(save.prepared);
+  const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
   const client = useMemo(
     () =>
       createWebFollowUpStreamClient<PodcastRecentQuestionRequest>(
