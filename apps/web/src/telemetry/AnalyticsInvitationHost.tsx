@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import type {
-  AnalyticsInvitationOffer,
-  UsageAnalytics,
+import {
+  getUsageAnalyticsDataExample,
+  type AnalyticsInvitationOffer,
+  type UsageAnalytics,
 } from "@lumoralingo/shared/telemetry";
 import { Dialog, DialogButton } from "../components/ui/Dialog";
 import { useToast } from "../components/ui/Toast";
 import { webAudioOwnership } from "../services/WebAudioOwnership";
+import { isDesktopRuntime } from "../utils/desktopBridge";
 import { webUsageActivity } from "./invitationActivity";
 
 type Prompt = {
@@ -174,6 +176,26 @@ export function AnalyticsInvitationHost() {
       <div className="space-y-3">
         <p>{t("settings:usageAnalytics.invitationBody")}</p>
         <p>{t("settings:usageAnalytics.invitationPrivacy")}</p>
+        <details className="rounded-lg border border-border-subtle p-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-action-primary-bg">
+            {t("settings:usageAnalytics.dataAction")}
+          </summary>
+          <h3 className="mt-3 font-semibold">
+            {t("settings:usageAnalytics.dataTitle")}
+          </h3>
+          <p>{t("settings:usageAnalytics.dataDescription")}</p>
+          <pre
+            aria-label={t("settings:usageAnalytics.dataLabel")}
+            tabIndex={0}
+            className="mt-2 max-h-44 overflow-auto rounded-md bg-surface-raised p-2 text-xs"
+          >
+            {JSON.stringify(
+              getUsageAnalyticsDataExample(isDesktopRuntime() ? "desktop" : "web"),
+              null,
+              2,
+            )}
+          </pre>
+        </details>
         <p>
           {t("settings:usageAnalytics.recipient", {
             recipient: prompt.offer.recipient,

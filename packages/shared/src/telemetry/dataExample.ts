@@ -1,11 +1,14 @@
-import { ANALYTICS_DEFINITION_VERSION } from "./contracts";
+import {
+  ANALYTICS_DEFINITION_VERSION,
+  type AnalyticsPlatform,
+} from "./contracts";
 
 /**
  * One synthetic usage event for pre-consent disclosure, not a capture request.
  * Keep this module free of the analytics SDK, runtime identity and storage.
  * The actual-adapter test checks its shape and fixed flags against the wire event.
  */
-export function getUsageAnalyticsDataExample() {
+export function getUsageAnalyticsDataExample(platform: AnalyticsPlatform = "ios") {
   return {
     distinct_id: `ph1_${"a".repeat(64)}`,
     event: "reading_opened",
@@ -15,7 +18,7 @@ export function getUsageAnalyticsDataExample() {
       feature: "reading",
       visit_id: "22222222-2222-4222-8222-222222222222",
       attempt_id: "33333333-3333-4333-8333-333333333333",
-      platform: "ios",
+      platform,
       environment: "production",
       release: "example-release",
       definition_version: ANALYTICS_DEFINITION_VERSION,
