@@ -856,7 +856,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   return (
     <Container
       dir="ltr"
-      className={`${sentenceClass} ${reviewSelected ? "rounded bg-action-primary-bg/5" : ""}`}
+      className={`${sentenceClass} ${wordWise && !inline ? "reading-wordwise-paragraph" : ""} ${reviewSelected ? "rounded bg-action-primary-bg/5" : ""}`}
       title={
         unclearInfo
           ? `❓ Click to see explanation (${unclearInfo.unclear_choice || "unclear"})`

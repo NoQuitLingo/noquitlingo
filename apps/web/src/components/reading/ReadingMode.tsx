@@ -2606,6 +2606,7 @@ const ScopedReadingMode = ({
           ...(readingTarget ? { reading_target: readingTarget } : {}),
         });
         if (!isCurrent()) return false;
+        if (mastered) wordWise.dismiss(word);
 
         if (selectedArticle) {
           setSelectedArticle((prev) => {
@@ -2705,6 +2706,7 @@ const ScopedReadingMode = ({
       reviewContentRevision,
       selectedArticle,
       t,
+      wordWise,
     ],
   );
 
