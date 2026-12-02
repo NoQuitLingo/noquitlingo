@@ -720,7 +720,7 @@ export default function NavDashboard() {
       navigate(`/pdf/${encodeURIComponent(source.itemId)}`);
       return;
     }
-    navigate("/library");
+    navigate(`/reading?${new URLSearchParams({ book_id: source.itemId })}`);
   };
 
   const openContinueItem = (item: ContinueItem) => {

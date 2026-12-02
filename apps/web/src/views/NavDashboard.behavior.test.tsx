@@ -863,10 +863,13 @@ describe("NavDashboard behavior", () => {
       "aria-valuenow",
       "1",
     );
-    expect(screen.getByRole("button", { name: "Book One" })).toBeVisible();
+    const book = screen.getByRole("button", { name: "Book One" });
+    expect(book).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /Open Podcasts/i }),
     ).not.toBeInTheDocument();
+    await user.click(book);
+    expect(navMocks.navigate).toHaveBeenCalledWith("/reading?book_id=book-one");
     await user.click(screen.getByRole("button", { name: "Open your library" }));
     expect(navMocks.navigate).toHaveBeenCalledWith("/library");
   });
