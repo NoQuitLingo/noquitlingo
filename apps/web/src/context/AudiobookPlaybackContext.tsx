@@ -64,6 +64,7 @@ interface PlayChapterOptions {
 
 interface AudiobookPlaybackContextValue extends AudiobookPlaybackSnapshot {
   pause: () => void;
+  pauseForIntensive: () => Promise<boolean>;
   playChapter: (
     book: AudiobookBook,
     chapter: AudiobookChapter,
@@ -87,6 +88,7 @@ interface ActiveSelection {
   contentOrigin: AudiobookContentOrigin;
   mediaRevision: string | null;
   ownerScope: string;
+  positionInitialized: boolean;
 }
 
 interface ActiveSource {
@@ -198,7 +200,10 @@ export function AudiobookPlaybackProvider({
   const transitionInFlightRef = useRef(false);
   const suppressPauseCheckpointRef = useRef(false);
   const progressWriteRef = useRef<Promise<void>>(Promise.resolve());
-  const lastCheckpointRef = useRef<string | null>(null);
+  const lastCheckpointRef = useRef<{
+    key: string;
+    staged: ReturnType<typeof stageAudiobookProgress>;
+  } | null>(null);
   const snapshotRef = useRef(snapshot);
   useEffect(() => {
     snapshotRef.current = snapshot;
@@ -231,7 +236,7 @@ export function AudiobookPlaybackProvider({
     (isFinished = false) => {
       const selection = selectionRef.current;
       const audio = audioRef.current;
-      if (!selection || !audio) return;
+      if (!selection?.positionInitialized || !audio) return;
       if (authService.getSessionScope() !== selection.ownerScope) return;
       if (selection.book.source_kind === "rss" && !selection.mediaRevision) {
         return;
@@ -246,8 +251,8 @@ export function AudiobookPlaybackProvider({
       const finished =
         isFinished || (duration > 0 && position >= duration - 0.5);
       const checkpointKey = `${selection.book.id}\u0000${selection.chapter.track_id}\u0000${position.toFixed(3)}\u0000${duration.toFixed(3)}\u0000${finished}`;
-      if (lastCheckpointRef.current === checkpointKey) return;
-      lastCheckpointRef.current = checkpointKey;
+      const previous = lastCheckpointRef.current;
+      if (previous?.key === checkpointKey) return previous.staged;
 
       const runtimeIsCurrent = authService.captureRuntimeGuard();
       const staged = stageAudiobookProgress({
@@ -264,6 +269,7 @@ export function AudiobookPlaybackProvider({
           lastMode: "listen",
         },
       });
+      lastCheckpointRef.current = { key: checkpointKey, staged };
       void staged
         .then(() => {
           if (
@@ -279,6 +285,8 @@ export function AudiobookPlaybackProvider({
           }
         })
         .catch((error) => {
+          if (lastCheckpointRef.current?.staged === staged)
+            lastCheckpointRef.current = null;
           reportWebActionFailure(error, {
             operation: "audiobook.progress.stage",
             severity: "warning",
@@ -292,6 +300,7 @@ export function AudiobookPlaybackProvider({
         )
           await syncLocalAudiobookProgress(local, runtimeIsCurrent);
       }, "audiobook.progress.sync");
+      return staged;
     },
     [enqueueProgressSync],
   );
@@ -401,12 +410,17 @@ export function AudiobookPlaybackProvider({
         audio.addEventListener("loadedmetadata", loaded, { once: true });
         audio.addEventListener("error", failed, { once: true });
       });
-      if (generation !== commandGenerationRef.current || !lease.isCurrent()) {
+      const selection = selectionRef.current;
+      if (
+        !selection ||
+        generation !== commandGenerationRef.current ||
+        !lease.isCurrent()
+      )
         return;
-      }
       const duration = chapterDuration(chapter, audio.duration || 0);
       const relative = boundedPosition(startPositionSeconds, duration);
       audio.currentTime = chapterStart(chapter) + relative;
+      selection.positionInitialized = true;
       patch({
         durationSeconds: duration,
         isLoading: false,
@@ -458,6 +472,7 @@ export function AudiobookPlaybackProvider({
         contentOrigin: options.contentOrigin,
         mediaRevision: chapter.media_revision,
         ownerScope,
+        positionInitialized: false,
       };
       patch({
         book,
@@ -589,6 +604,35 @@ export function AudiobookPlaybackProvider({
   const pause = useCallback(() => {
     audioRef.current?.pause();
   }, []);
+
+  const pauseForIntensive = useCallback(async () => {
+    const selection = selectionRef.current;
+    const audio = audioRef.current;
+    const owner = webAudioOwnership.getSnapshot();
+    if (
+      !selection ||
+      !audio ||
+      owner.kind !== "audiobook-normal" ||
+      authService.getSessionScope() !== selection.ownerScope
+    )
+      return false;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      runtimeCurrent() &&
+      authService.getSessionScope() === selection.ownerScope &&
+      selectionRef.current === selection &&
+      webAudioOwnership.getSnapshot() === owner;
+    try {
+      audio.pause();
+      // Wait for the local bookmark, including an identical in-flight pause
+      // checkpoint. Delivery to the server is deliberately independent.
+      await checkpoint(false);
+    } catch (error) {
+      if (!isCurrent()) return false;
+      throw error;
+    }
+    return isCurrent();
+  }, [checkpoint]);
 
   const resume = useCallback(async () => {
     const selection = selectionRef.current;
@@ -856,6 +900,7 @@ export function AudiobookPlaybackProvider({
     () => ({
       ...snapshot,
       pause,
+      pauseForIntensive,
       playChapter,
       playNext: () => playAdjacent(1),
       playPrevious: () => playAdjacent(-1),
@@ -873,6 +918,7 @@ export function AudiobookPlaybackProvider({
     }),
     [
       pause,
+      pauseForIntensive,
       playAdjacent,
       playChapter,
       replaceBook,

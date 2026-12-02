@@ -128,7 +128,7 @@ function Snapshot() {
   );
 }
 
-function Harness() {
+function Harness({ onHandoff }: { onHandoff?: (ready: boolean) => void }) {
   const [route, setRoute] = useState<"book" | "library">("book");
   const playback = useAudiobookPlayback();
   return (
@@ -154,6 +154,14 @@ function Harness() {
       <button type="button" onClick={playback.pause}>
         Pause
       </button>
+      {onHandoff ? (
+        <button
+          type="button"
+          onClick={() => void playback.pauseForIntensive().then(onHandoff)}
+        >
+          Open transcript
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={() =>
@@ -294,6 +302,43 @@ describe("AudiobookPlaybackProvider", () => {
     expect(
       JSON.parse(screen.getByTestId("snapshot").textContent!).playing,
     ).toBe(false);
+  });
+
+  it("waits for the already staged chapter-relative bookmark, not its network acknowledgement", async () => {
+    const staged = Promise.withResolvers<{ ownerScope: string }>();
+    const onHandoff = vi.fn();
+    mocks.stageProgress.mockReturnValueOnce(staged.promise);
+    mocks.syncProgress.mockReturnValueOnce(new Promise(() => undefined));
+    render(
+      <AudiobookPlaybackProvider>
+        <Harness onHandoff={onHandoff} />
+      </AudiobookPlaybackProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() =>
+      expect(
+        JSON.parse(screen.getByTestId("snapshot").textContent!).playing,
+      ).toBe(true),
+    );
+    const audio = screen.getByTestId("app-audiobook-audio") as HTMLAudioElement;
+    audio.currentTime = 51;
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
+    expect(mocks.stageProgress).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ownerScope: "scope-a",
+        snapshot: expect.objectContaining({
+          trackId: "track-one",
+          positionSeconds: 21,
+        }),
+      }),
+    );
+    expect(onHandoff).not.toHaveBeenCalled();
+    await act(async () => staged.resolve({ ownerScope: "scope-a" }));
+    await waitFor(() =>
+      expect(onHandoff).toHaveBeenCalledExactlyOnceWith(true),
+    );
+    expect(mocks.syncProgress).toHaveBeenCalledOnce();
   });
 
   it("keeps the app-lived owner playing after the initiating route unmounts", async () => {

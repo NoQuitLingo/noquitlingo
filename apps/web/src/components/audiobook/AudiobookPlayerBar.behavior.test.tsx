@@ -5,8 +5,9 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AudiobookBook } from "@lumoralingo/api";
 
@@ -52,10 +53,21 @@ const book: AudiobookBook = {
   ],
 };
 
+function CurrentRoute() {
+  const { pathname, search } = useLocation();
+  return (
+    <output data-testid="route">
+      {pathname}
+      {search}
+    </output>
+  );
+}
+
 function Surfaces({ podcastVisible = false }) {
   return (
     <StrictMode>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/library"]}>
+        <CurrentRoute />
         <AudiobookPlayerBar />
         <PlayerBarSurface
           pathname="/library"
@@ -149,6 +161,37 @@ it("names the ready chapter action Transcript independently of the responsive te
     screen.getByRole("button", { name: "Generate transcript" }),
   ).toBeEnabled();
 });
+
+it.each([false, true])(
+  "opens Intensive after checkpoint only if Chapters is still open (closed: %s)",
+  async (closed) => {
+    const pending = Promise.withResolvers<boolean>();
+    const chapter = {
+      ...book.chapters[0]!,
+      transcript_status: "ready" as const,
+    };
+    mocks.playback.mockReturnValue({
+      ...mocks.playback(),
+      book: { ...book, chapters: [chapter] },
+      chapter,
+      pauseForIntensive: () => pending.promise,
+    });
+    render(<Surfaces />);
+    fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Transcript" }));
+    expect(screen.getByTestId("route")).toHaveTextContent(/^\/library$/);
+    if (closed)
+      fireEvent.click(
+        screen.getByRole("button", { name: "Close chapter list" }),
+      );
+    await act(async () => pending.resolve(true));
+    await waitFor(() =>
+      expect(screen.getByTestId("route")).toHaveTextContent(
+        closed ? /^\/library$/ : "/player/audiobook/book?origin=remote&track=0",
+      ),
+    );
+  },
+);
 
 it("keeps upload notices above an audiobook bar when the podcast surface is inactive", () => {
   render(<Surfaces />);

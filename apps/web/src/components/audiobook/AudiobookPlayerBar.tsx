@@ -1,7 +1,9 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -73,7 +75,7 @@ export default function AudiobookPlayerBar() {
     webAudioOwnership.getSnapshot,
     webAudioOwnership.getSnapshot,
   );
-  const { pathname } = useLocation();
+  const { pathname, search, key: locationKey } = useLocation();
   const navigate = useNavigate();
   const { formatMessage, formatter, t } = useI18n();
 
@@ -99,7 +101,17 @@ export default function AudiobookPlayerBar() {
     ownership.kind === "audiobook-normal" &&
     !pathname.startsWith("/player/"),
   );
-  const closeChapters = useCallback(() => setChaptersOpen(false), []);
+  const transcriptHandoff = useRef<object | null>(null);
+  const closeChapters = useCallback(() => {
+    transcriptHandoff.current = null;
+    setChaptersOpen(false);
+  }, []);
+  useLayoutEffect(
+    () => () => {
+      transcriptHandoff.current = null;
+    },
+    [locationKey, playerBarVisible, chapter?.track_id, book?.id],
+  );
   const chaptersDialogRef = useModalFocus<HTMLDivElement>({
     open: chaptersOpen && playerBarVisible,
     onClose: closeChapters,
@@ -228,7 +240,7 @@ export default function AudiobookPlayerBar() {
       if (playback.book?.id === removeDownloadsTarget.id) playback.stop();
       await removeAudiobookBookDownloads(removeDownloadsTarget.id);
       setRemoveDownloadsTarget(null);
-      setChaptersOpen(false);
+      closeChapters();
     } catch (error) {
       reportWebActionFailure(error, {
         operation: "audiobook.downloads.remove",
@@ -237,22 +249,41 @@ export default function AudiobookPlayerBar() {
     } finally {
       setRemovingDownloads(false);
     }
-  }, [addToast, playback, removeDownloadsTarget, removingDownloads, t]);
+  }, [
+    addToast,
+    closeChapters,
+    playback,
+    removeDownloadsTarget,
+    removingDownloads,
+    t,
+  ]);
 
   const openTranscript = useCallback(
     async (next: AudiobookChapter) => {
       if (!book) return;
+      const runtimeIsCurrent = authService.captureRuntimeGuard();
       if (next.transcript_status === "ready") {
-        playback.pause();
-        setChaptersOpen(false);
-        navigate(
-          `/player/audiobook/${encodeURIComponent(book.id)}?origin=${encodeURIComponent(playback.contentOrigin)}&track=${next.track_index}`,
-          { state: { from: `${pathname}${window.location.search}` } },
-        );
+        if (transcriptHandoff.current) return;
+        const handoff = {};
+        transcriptHandoff.current = handoff;
+        const isCurrent = () =>
+          runtimeIsCurrent() && transcriptHandoff.current === handoff;
+        try {
+          if (!(await playback.pauseForIntensive()) || !isCurrent()) return;
+          navigate(
+            `/player/audiobook/${encodeURIComponent(book.id)}?origin=${encodeURIComponent(playback.contentOrigin)}&track=${next.track_index}`,
+            { state: { from: `${pathname}${search}` } },
+          );
+          closeChapters();
+        } catch {
+          if (isCurrent()) addToast(t("content:audiobook.openFailed"), "error");
+        } finally {
+          if (transcriptHandoff.current === handoff)
+            transcriptHandoff.current = null;
+        }
         return;
       }
 
-      const runtimeIsCurrent = authService.captureRuntimeGuard();
       try {
         const taskOwnerScope = authService.getSessionScope();
         if (isRss) {
@@ -295,7 +326,18 @@ export default function AudiobookPlayerBar() {
         );
       }
     },
-    [addToast, book, formatMessage, isRss, navigate, pathname, playback, t],
+    [
+      addToast,
+      book,
+      closeChapters,
+      formatMessage,
+      isRss,
+      navigate,
+      pathname,
+      playback,
+      search,
+      t,
+    ],
   );
 
   if (!book || !chapter || !playerBarVisible) {
@@ -447,7 +489,7 @@ export default function AudiobookPlayerBar() {
           aria-modal="true"
           aria-label={chaptersLabel}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setChaptersOpen(false);
+            if (event.target === event.currentTarget) closeChapters();
           }}
         >
           <section className="flex h-full w-full max-w-2xl flex-col bg-surface-canvas shadow-float">
@@ -464,7 +506,7 @@ export default function AudiobookPlayerBar() {
               <button
                 type="button"
                 aria-label={t("content:audiobook.closeChapters")}
-                onClick={() => setChaptersOpen(false)}
+                onClick={closeChapters}
                 className="rounded-lg p-2 hover:bg-surface-raisedHover"
               >
                 <X className="h-5 w-5" />
