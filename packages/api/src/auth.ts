@@ -1234,15 +1234,23 @@ export class AuthService {
   }
 
   /** Renew this owner's credentials without retiring retained local work. */
-  async reauthenticate(email: string, password: string) {
+  async reauthenticate(
+    email: string,
+    password: string,
+    expectedSubject?: string,
+  ) {
     this.invalidateCredentials();
-    return this.login(email, password);
+    return runWithRequestDeadline(
+      (signal) => this.loginInternal(email, password, signal, expectedSubject),
+      15_000,
+    );
   }
 
   private async loginInternal(
     email: string,
     password: string,
     signal: AbortSignal,
+    expectedSubject?: string,
   ) {
     const generation = this.runtimeGeneration;
     const response = await this.requestFetch(
@@ -1250,7 +1258,8 @@ export class AuthService {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include", // Include cookies for refresh token
+        // An owner-bound attempt must not accept another account's cookie.
+        credentials: expectedSubject === undefined ? "include" : "omit",
         body: JSON.stringify({ email, password }),
         signal,
       },
@@ -1263,6 +1272,13 @@ export class AuthService {
     const data = await response.json();
     this.assertRuntime(generation);
     if (signal.aborted) throw new RequestTimeoutError();
+    if (
+      expectedSubject !== undefined &&
+      (tokenSubject(data.access_token) !== expectedSubject ||
+        tokenSubject(data.refresh_token) !== expectedSubject)
+    ) {
+      throw new AuthRuntimeChangedError();
+    }
     await this.setAccessToken(
       data.access_token,
       data.expires_in,

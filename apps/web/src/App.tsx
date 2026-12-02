@@ -31,6 +31,8 @@ import {
   extensionContinuation,
 } from "./views/auth/extensionAuthorization";
 import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
+import { DesktopSessionRecoveryNotice } from "./components/desktop/DesktopSessionRecoveryNotice";
+import { useDesktopSessionRecovery } from "./hooks/useDesktopSessionRecovery";
 import { AuthenticatedWebContentUploadProvider } from "./features/content-upload/ContentUploadExperience";
 
 // Auth Pages
@@ -169,6 +171,7 @@ function PublicRoute({ children }: { children: ReactNode }) {
     loading: boolean;
   };
   const location = useLocation();
+  const { target: recovery } = useDesktopSessionRecovery();
 
   if (loading) {
     return (
@@ -182,9 +185,22 @@ function PublicRoute({ children }: { children: ReactNode }) {
   if (continuation && !continuation.transaction) {
     return <Navigate to={continuation.path} replace />;
   }
+  if (location.state?.desktopRecoveryEpisode !== undefined && !recovery) {
+    return (
+      <Navigate
+        to={
+          isAuthenticated || hasRetainedLocalAccess
+            ? getLoginReturnPath(location.state?.returnTo)
+            : "/login"
+        }
+        replace
+      />
+    );
+  }
   if (
     (isAuthenticated || hasRetainedLocalAccess) &&
-    !isAddAccountLoginMode(location.search)
+    !isAddAccountLoginMode(location.search) &&
+    !recovery
   ) {
     return (
       <Navigate
@@ -672,6 +688,7 @@ function RuntimeScopedApp() {
       <NanoPreparationHost />
       <RouteActivityBridge />
       <ProductActivityJourneyBridge />
+      {desktopRuntime.isDesktop && <DesktopSessionRecoveryNotice />}
       <AppRoutes />
     </>
   );

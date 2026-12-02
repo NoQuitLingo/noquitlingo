@@ -10,11 +10,12 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
   Camera,
   Key,
+  LogIn,
   LogOut,
   Trash2,
   User,
@@ -42,6 +43,7 @@ import {
   useCacheAdmission,
 } from "@lumoralingo/shared";
 import { useProtectedAvatarUrl } from "../../hooks/useProtectedAvatarUrl";
+import { useDesktopSessionRecovery } from "../../hooks/useDesktopSessionRecovery";
 import { EmailVerificationStatus } from "./EmailVerificationCard";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
@@ -60,6 +62,8 @@ type AvatarSelection = {
 
 export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { available: canRenewSession, openRecovery } = useDesktopSessionRecovery();
   const { t, formatMessage } = useI18n();
   const {
     user,
@@ -224,7 +228,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   }, [avatarSelection]);
 
   const handleAddAccount = () => {
-    navigate(buildAddAccountLoginPath());
+    navigate(buildAddAccountLoginPath(), {
+      state: {
+        returnTo: `${location.pathname}${location.search}${location.hash}`,
+      },
+    });
   };
 
   const handleLogout = async () => {
@@ -647,6 +655,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             {t("auth:account.sections.accountActions")}
           </h3>
           <div className="divide-y divide-border-default">
+            {canRenewSession && (
+              <button
+                type="button"
+                onClick={openRecovery}
+                className="flex w-full cursor-pointer items-center gap-3 py-3 text-start text-sm font-medium text-text-primary transition-colors hover:text-action-primary-bg"
+              >
+                <LogIn className="h-4 w-4 shrink-0 text-text-muted" />
+                {t("auth:session.signInAgain")}
+              </button>
+            )}
             {!user?.passwordless_provider && (
               <button
                 type="button"
@@ -878,6 +896,17 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         </div>
       ) : null}
 
+      {canRenewSession && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={openRecovery}
+          className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-cardHover"
+        >
+          <LogIn className="h-4 w-4" />
+          {t("auth:session.signInAgain")}
+        </button>
+      )}
       <button
         type="button"
         role="menuitem"

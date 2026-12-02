@@ -39,6 +39,8 @@ export type LoginSurfaceState = {
   backendBaseUrl: string;
   backendOverrideEnabled: boolean;
   connectionError: string | null;
+  desktopPasswordOnly?: boolean;
+  desktopRecovery?: boolean;
   email: string;
   error: string | null;
   loading: boolean;
@@ -489,17 +491,20 @@ export function LoginSurface({
       <section
         className={`relative flex w-full max-w-[400px] flex-col ${compact ? "gap-3" : "gap-7"}`}
       >
-        {isAddAccountMode ? (
+        {isAddAccountMode || state.desktopRecovery ? (
           <div
             className={compact ? "absolute start-0 top-0" : "-mb-2 min-h-12"}
           >
             <button
               type="button"
               aria-label={t(
-                state.extensionAuthorization
-                  ? "auth:extension.back"
-                  : "auth:login.actions.backToAccounts",
+                state.desktopRecovery
+                  ? "common:actions.back"
+                  : state.extensionAuthorization
+                    ? "auth:extension.back"
+                    : "auth:login.actions.backToAccounts",
               )}
+              disabled={state.loading}
               onClick={actions.openAccountManager}
               className="-ms-2.5 flex h-12 w-12 items-center justify-center rounded-full text-text-secondary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
             >
@@ -522,13 +527,24 @@ export function LoginSurface({
                     : "auth:login.title.signIn",
             )}
           </h1>
+          {state.desktopRecovery && configuredServerHost ? (
+            <p className="text-[13px] text-text-secondary">
+              {configuredServerHost}
+            </p>
+          ) : null}
           {state.extensionAuthorization || state.mode === "reauthenticate" ? (
             <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">
               {t(
-                state.extensionAuthorization
-                  ? "auth:extension.signInHint"
-                  : "auth:login.subtitle.returning",
+                state.desktopRecovery
+                  ? "auth:session.localAccessKept"
+                  : state.extensionAuthorization
+                    ? "auth:extension.signInHint"
+                    : "auth:login.subtitle.returning",
               )}
+            </p>
+          ) : state.desktopPasswordOnly ? (
+            <p className="mx-auto max-w-xs text-[13px] leading-[18px] text-text-secondary">
+              {t("auth:login.subtitle.desktopPasswordOnly")}
             </p>
           ) : null}
         </header>
@@ -563,6 +579,7 @@ export function LoginSurface({
                   autoCorrect="off"
                   inputMode="email"
                   type="email"
+                  readOnly={state.desktopRecovery}
                   value={state.email}
                   onChange={(event) => actions.changeEmail(event.target.value)}
                   placeholder={t("auth:login.email.placeholder")}
@@ -691,8 +708,8 @@ export function LoginSurface({
             </button>
           ) : null}
 
-          {(!state.extensionAuthorization ||
-            state.savedAccounts.length > 0) && (
+          {!state.desktopRecovery &&
+          (!state.extensionAuthorization || state.savedAccounts.length > 0) ? (
             <button
               type="button"
               aria-label={
@@ -717,11 +734,13 @@ export function LoginSurface({
                 </span>
               ) : null}
             </button>
-          )}
+          ) : null}
         </div>
       </section>
 
-      <AdvancedSignInDialog actions={actions} state={state} />
+      {!state.desktopRecovery && (
+        <AdvancedSignInDialog actions={actions} state={state} />
+      )}
     </>
   );
 }

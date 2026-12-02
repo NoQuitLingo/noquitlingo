@@ -104,9 +104,16 @@ interface AuthContextValue {
   error: MessageDescriptor | null;
   isAuthenticated: boolean;
   hasRetainedLocalAccess: boolean;
+  explicitlySignedOut: boolean;
+  recoveryPending: { episode: number; isCurrent(): boolean } | null;
   remoteAdmission: RemoteSessionAdmission | null;
   restoreRetainedLocalAccess: () => Promise<boolean>;
   login: (email: string, password: string) => Promise<void>;
+  reauthenticate: (
+    password: string,
+    scope: string,
+    episode: number,
+  ) => Promise<void>;
   loginWithProvider: (session: ProviderSession) => Promise<void>;
   logout: () => Promise<void>;
   revalidateUserProfile: () => Promise<void>;
@@ -175,6 +182,9 @@ export function AuthProvider({
   const [loading, setLoading] = useState(true);
   const [storedAuthRevision, setStoredAuthRevision] = useState(0);
   const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [explicitlySignedOut, setExplicitlySignedOut] = useState(false);
+  const [recoveryPending, setRecoveryPending] =
+    useState<AuthContextValue["recoveryPending"]>(null);
   const remoteBootstrapCompleted = useRef(false);
   const userStateVersionRef = useRef(0);
   const publishUser = useCallback(
@@ -190,6 +200,7 @@ export function AuthProvider({
         remoteAdmissionRef.current?.retire();
       remoteAdmissionRef.current = remoteAdmission;
       userStateVersionRef.current += 1;
+      if (nextUser) setExplicitlySignedOut(false);
       const scope = getAuthSessionScope();
       // The verification gate needs a signed-in user, but admitting the
       // learning cache here also starts background reads before Home mounts.
@@ -644,6 +655,68 @@ export function AuthProvider({
     [publishVerifiedUser, canUseRemoteAuth],
   );
 
+  const reauthenticate = useCallback(
+    async (password: string, scope: string, episode: number) => {
+      const retained = sessionRef.current;
+      const desktopConnected =
+        desktopRuntime.isDesktop &&
+        (desktopRuntime.desktopRuntimeMode === "cloud" ||
+          desktopRuntime.desktopRuntimeMode === "self-hosted");
+      if (
+        !desktopConnected ||
+        !retained?.retained ||
+        !retained.user.email ||
+        retained.user.id == null ||
+        retained.user.passwordless_provider ||
+        retained.scope !== scope ||
+        getAuthSessionScope() !== scope ||
+        authService.getReauthenticationEpisode() !== episode
+      ) {
+        throw new AuthRuntimeChangedError();
+      }
+
+      // Renewal changes the credential guard, but must not retire the local
+      // owner or activate another account, even if it has the same email.
+      const isCurrent = authService.captureLocalAdmissionGuard();
+      const pending = { episode, isCurrent };
+      setRecoveryPending(pending);
+      setError(null);
+      const subject = String(retained.user.id);
+      let installed = false;
+      try {
+        await authService.reauthenticate(retained.user.email, password, subject);
+        installed = true;
+        if (!isCurrent()) throw new AuthRuntimeChangedError();
+        const admission = await authService.getCurrentUserWithAdmission();
+        if (
+          !isCurrent() ||
+          !admission.isCurrent() ||
+          String(admission.user?.id) !== subject
+        )
+          throw new AuthRuntimeChangedError();
+        publishVerifiedUser(admission);
+      } catch (error) {
+        if (
+          installed &&
+          isCurrent() &&
+          authService.getTokenClearReason() === null
+        )
+          await authService.clearTokens("expired");
+        reportWebActionFailure(error, {
+          operation: "auth.desktop.reauthenticate",
+        });
+        throw error;
+      } finally {
+        setRecoveryPending((current) => (current === pending ? null : current));
+      }
+    },
+    [
+      desktopRuntime.desktopRuntimeMode,
+      desktopRuntime.isDesktop,
+      publishVerifiedUser,
+    ],
+  );
+
   const loginWithProvider = useCallback(
     async (session: ProviderSession) => {
       if (!canUseRemoteAuth()) throw new AuthRuntimeChangedError();
@@ -661,6 +734,7 @@ export function AuthProvider({
   const logout = useCallback(async () => {
     if (logoutPendingRef.current || !canUseRemoteAuth()) return;
     logoutPendingRef.current = true;
+    setExplicitlySignedOut(true);
     // Close optional consumers and pending imports before the first storage/IPC wait.
     remoteAdmissionRef.current?.retire();
     authService.invalidateRuntime();
@@ -706,9 +780,12 @@ export function AuthProvider({
     error,
     isAuthenticated: !!user && !session?.retained,
     hasRetainedLocalAccess: !!user && session?.retained === true,
+    explicitlySignedOut,
+    recoveryPending,
     remoteAdmission: user ? (session?.remoteAdmission ?? null) : null,
     restoreRetainedLocalAccess: restoreRetained,
     login,
+    reauthenticate,
     loginWithProvider,
     logout,
     revalidateUserProfile,

@@ -27,6 +27,7 @@ import {
   type BackendOverrideSettingsLike,
   activateAccountById,
   checkRegistrationStatus,
+  getAuthBaseUrl,
   getCurrentUser,
   initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage,
@@ -71,9 +72,15 @@ import {
   takeBrowserProviderSignIn,
 } from "./browserProviderSignIn";
 import { useOptionalToast } from "../../components/ui/Toast";
+import { useDesktopSessionRecovery } from "../../hooks/useDesktopSessionRecovery";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
+  reauthenticate: (
+    password: string,
+    scope: string,
+    episode: number,
+  ) => Promise<void>;
   setUser?: (nextUser: unknown | null) => void;
   loginWithProvider?: (session: ProviderSession) => Promise<void>;
   restoreRetainedLocalAccess: () => Promise<boolean>;
@@ -87,8 +94,14 @@ export default function LoginPage({
   const navigate = useNavigate();
   const location = useLocation();
   const { formatMessage, t } = useI18n();
-  const { login, loginWithProvider, setUser, restoreRetainedLocalAccess } =
-    useAuth() as AuthContextValue;
+  const {
+    login,
+    reauthenticate,
+    loginWithProvider,
+    setUser,
+    restoreRetainedLocalAccess,
+  } = useAuth() as AuthContextValue;
+  const { target: recovery } = useDesktopSessionRecovery();
   const toast = useOptionalToast();
   const [providerOptions, setProviderOptions] = useState<Awaited<
     ReturnType<typeof getSocialSignInOptions>
@@ -105,7 +118,8 @@ export default function LoginPage({
   const extensionHandle = continuation?.handle;
   const isExtensionLogin = signInOnly || continuation !== null;
   const isReauthenticationMode =
-    !isExtensionLogin && location.state?.reauthenticate === true;
+    !isExtensionLogin &&
+    (recovery !== null || location.state?.reauthenticate === true);
   const afterSignIn =
     continuation?.path ??
     (signInOnly
@@ -482,7 +496,7 @@ export default function LoginPage({
   };
 
   const handleSaveServerSettings = (settings: LoginServerSettings) => {
-    if (isExtensionLogin || providerBusy.current) return;
+    if (isExtensionLogin || recovery || providerBusy.current) return;
     const nextSettings = {
       backendOverrideEnabled: settings.backendOverrideEnabled,
       backendBaseUrl: settings.backendBaseUrl.trim(),
@@ -570,6 +584,11 @@ export default function LoginPage({
 
     let loginAttempt: LoginAccountAttempt | null = null;
     try {
+      if (recovery) {
+        await reauthenticate(password, recovery.scope, recovery.episode);
+        navigate(afterSignIn, { replace: true });
+        return;
+      }
       const targetBackendOrigin = resolveTargetBackendOrigin();
       loginAttempt = beginLoginAccountAttempt({
         email: email.trim(),
@@ -591,7 +610,7 @@ export default function LoginPage({
       } else {
         const feedback = getSignInErrorFeedback(caughtError);
         setError(formatMessage(feedback.messageDescriptor));
-        setReviewOptionsForError(feedback.reviewOptions);
+        setReviewOptionsForError(!recovery && feedback.reviewOptions);
       }
     } finally {
       setLoading(false);
@@ -643,13 +662,18 @@ export default function LoginPage({
           state={{
             activeSavedAccountId: savedAccountRegistry.activeAccountId,
             advancedOpen: advancedOptionsOpen,
-            backendBaseUrl: isExtensionLogin
-              ? getRuntimeOrigin()
-              : backendBaseUrl,
-            backendOverrideEnabled: !isExtensionLogin && backendOverrideEnabled,
+            backendBaseUrl: recovery
+              ? getAuthBaseUrl()
+              : isExtensionLogin
+                ? getRuntimeOrigin()
+                : backendBaseUrl,
+            backendOverrideEnabled:
+              !isExtensionLogin && (Boolean(recovery) || backendOverrideEnabled),
             extensionAuthorization: isExtensionLogin,
             connectionError,
-            email,
+            desktopPasswordOnly: isDesktopRuntime() && !localOnly,
+            desktopRecovery: recovery !== null,
+            email: recovery?.email ?? email,
             error,
             loading,
             mode: isAddAccountMode

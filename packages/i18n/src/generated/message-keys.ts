@@ -491,6 +491,7 @@ export const MESSAGE_KEYS = [
   "auth:login.password.placeholder",
   "auth:login.password.required",
   "auth:login.password.show",
+  "auth:login.subtitle.desktopPasswordOnly",
   "auth:login.subtitle.returning",
   "auth:login.title.addAccount",
   "auth:login.title.signIn",

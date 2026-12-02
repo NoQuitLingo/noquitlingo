@@ -52,8 +52,9 @@ function offlineAudiobookRoute(pathname: string): {
 
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { t } = useI18n();
+  const auth = useAuth();
   const { isAuthenticated, hasRetainedLocalAccess, loading, user } =
-    useAuth() as AuthState;
+    auth as AuthState;
   const desktopRuntime = useDesktopRuntime();
   const location = useLocation();
   const ownerScope = getAuthSessionScope();
@@ -177,10 +178,14 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
       <Navigate
         to="/login"
         replace
-        state={{
-          returnTo: `${location.pathname}${location.search}${location.hash}`,
-          reauthenticate: authService.getReauthenticationEpisode() !== null,
-        }}
+        state={
+          desktopRuntime.isDesktop && auth.explicitlySignedOut
+            ? undefined
+            : {
+                returnTo: `${location.pathname}${location.search}${location.hash}`,
+                reauthenticate: authService.getReauthenticationEpisode() !== null,
+              }
+        }
       />
     );
   }
