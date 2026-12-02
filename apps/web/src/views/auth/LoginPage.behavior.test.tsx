@@ -623,6 +623,45 @@ describe("LoginPage behavior", () => {
     );
   });
 
+  it.each(["https://official.example", ""])(
+    "resolves the official Desktop choice from the build configuration (%s)",
+    async (officialOrigin) => {
+      window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+      vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", officialOrigin);
+      vi.stubEnv("VITE_OFFICIAL_CLOUD_API_ORIGIN", "");
+      try {
+        const user = userEvent.setup();
+        render(
+          <MemoryRouter>
+            <LoginPage />
+          </MemoryRouter>,
+        );
+        await user.type(
+          screen.getByLabelText(/email address/i),
+          "reader@test.com",
+        );
+        await user.type(screen.getByLabelText("Password"), "Password123");
+        await user.click(screen.getByRole("button", { name: /^sign in$/i }));
+
+        if (officialOrigin) {
+          expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+            email: "reader@test.com",
+            backendBaseUrl: officialOrigin,
+          });
+        } else {
+          expect(
+            await screen.findByText(
+              "LumoraLingo Cloud isn't available in this desktop build.",
+            ),
+          ).toBeVisible();
+          expect(authMocks.beginLoginAccountAttempt).not.toHaveBeenCalled();
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it("uses a desktop merged titlebar without authenticated navigation", () => {
     window.lumoraDesktop = {
       minimizeWindow: vi.fn().mockResolvedValue(true),

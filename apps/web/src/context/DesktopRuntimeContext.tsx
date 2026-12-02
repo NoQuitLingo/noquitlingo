@@ -23,6 +23,7 @@ import {
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
 import { rememberDesktopLocalProfileForResourceUrls } from "../utils/mediaUrl";
+import { getOfficialCloudApiOrigin } from "../utils/runtimeOrigin";
 
 export type DesktopRuntimeMode =
   "unset" | "cloud" | "local-only" | "self-hosted";
@@ -94,22 +95,6 @@ function normalizeRuntimeSettings(
         ? snapshot.localMergeRequired
         : false,
   };
-}
-
-function getOfficialCloudApiOrigin(): string {
-  const raw =
-    import.meta.env.VITE_LUMORALINGO_CLOUD_API_ORIGIN ||
-    import.meta.env.VITE_OFFICIAL_CLOUD_API_ORIGIN ||
-    "";
-  if (!raw.trim()) {
-    return "";
-  }
-
-  try {
-    return normalizeBackendOrigin(raw);
-  } catch {
-    return "";
-  }
 }
 
 function localOnlyModeSupportedByBackend(

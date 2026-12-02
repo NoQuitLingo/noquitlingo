@@ -14,6 +14,19 @@ export function getRuntimeOrigin(): string {
   }
 }
 
+export function getOfficialCloudApiOrigin(): string {
+  const raw =
+    import.meta.env.VITE_LUMORALINGO_CLOUD_API_ORIGIN ||
+    import.meta.env.VITE_OFFICIAL_CLOUD_API_ORIGIN ||
+    "";
+  if (!raw.trim()) return "";
+  try {
+    return normalizeBackendOrigin(raw);
+  } catch {
+    return "";
+  }
+}
+
 export function isWebsiteAuthBackend(baseUrl: string): boolean {
   try {
     const websiteOrigin = getRuntimeOrigin();

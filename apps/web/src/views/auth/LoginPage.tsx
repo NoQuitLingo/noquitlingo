@@ -1,6 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import type { MessageKey } from "@lumoralingo/i18n";
 import {
   authService,
   AuthRuntimeChangedError,
@@ -46,6 +45,10 @@ import {
 } from "./loginAccountPersistence";
 import { getLoginReturnPath, isAddAccountLoginMode } from "./loginRouteMode";
 import {
+  resolveSignInBackendOrigin,
+  SignInConfigurationError,
+} from "./signInServer";
+import {
   extensionAuthorizationPath,
   extensionContinuation,
   extensionRegistrationStatus,
@@ -68,12 +71,6 @@ interface AuthContextValue {
   setUser?: (nextUser: unknown | null) => void;
   loginWithProvider?: (session: ProviderSession) => Promise<void>;
   restoreRetainedLocalAccess: () => Promise<boolean>;
-}
-
-class SignInConfigurationError extends Error {
-  constructor(readonly messageId: MessageKey) {
-    super(messageId);
-  }
 }
 
 export default function LoginPage({
@@ -453,20 +450,7 @@ export default function LoginPage({
         throw new SignInConfigurationError("auth:extension.invalid");
       return transaction.webOrigin;
     }
-    if (!backendOverrideEnabled) {
-      return getRuntimeOrigin();
-    }
-
-    const validation = validateBackendOriginInput(backendBaseUrl);
-    if ("reason" in validation) {
-      throw new SignInConfigurationError(
-        validation.reason === "empty"
-          ? "auth:login.errors.serverAddressMissing"
-          : "auth:login.errors.serverAddressInvalid",
-      );
-    }
-
-    return validation.origin;
+    return resolveSignInBackendOrigin(appliedConnectionSettings);
   };
 
   const handleSaveServerSettings = (settings: LoginServerSettings) => {
