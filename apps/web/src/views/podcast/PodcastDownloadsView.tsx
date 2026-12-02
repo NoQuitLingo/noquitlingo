@@ -1316,6 +1316,7 @@ export default function PodcastDownloadsView() {
                   finishedEpisodes,
                 });
               const isCurrentAndPlaying = isCurrentEpisode && isPlaying;
+              const listeningStatusId = `podcast-download-${ep.id}-listening-status`;
 
               const mobileActions: SwipeAction[] = [
                 {
@@ -1402,6 +1403,9 @@ export default function PodcastDownloadsView() {
                       isCurrent={isCurrentEpisode}
                       isPlaying={isCurrentAndPlaying}
                       isFinished={isFinished}
+                      aria-describedby={
+                        isFinished ? listeningStatusId : undefined
+                      }
                       onClick={() => handlePlay(item)}
                       sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
                       iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
@@ -1423,6 +1427,11 @@ export default function PodcastDownloadsView() {
                       >
                         {ep.title}
                       </h3>
+                      {isFinished ? (
+                        <span id={listeningStatusId} className="sr-only">
+                          {t("podcast:status.completed")}
+                        </span>
+                      ) : null}
 
                       <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
                         {item.feed && (

@@ -501,10 +501,14 @@ describe("PodcastDownloadsView", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
+    const heading = await screen.findByRole("heading", {
+      name: "Science Hour",
+    });
+    expect(screen.getByTitle("Play")).toHaveAccessibleDescription("Completed");
+    expect(screen.getByText("Completed")).toHaveClass("sr-only");
     expect(screen.queryByText("Offline")).not.toBeInTheDocument();
 
-    const episodeSurface = screen.getByText("Science Hour").closest(".group");
+    const episodeSurface = heading.closest(".group");
     expect(episodeSurface).toHaveClass(
       "border-border/60",
       "bg-surface-canvas/40",

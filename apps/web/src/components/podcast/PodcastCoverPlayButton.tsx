@@ -12,6 +12,7 @@ interface PodcastCoverPlayButtonProps {
   sizeClassName?: string;
   iconClassName?: string;
   fallbackIconClassName?: string;
+  "aria-describedby"?: string;
   onClick?: () => void;
 }
 
@@ -26,12 +27,14 @@ export default function PodcastCoverPlayButton({
   sizeClassName = "w-14 h-14 sm:w-16 sm:h-16",
   iconClassName = "w-4 h-4 sm:w-5 sm:h-5",
   fallbackIconClassName = "w-6 h-6",
+  "aria-describedby": describedBy,
   onClick,
 }: PodcastCoverPlayButtonProps) {
   return (
     <button
       onClick={() => !isDownloading && onClick?.()}
       disabled={isDownloading}
+      aria-describedby={describedBy}
       className={`relative ${sizeClassName} rounded-xl overflow-hidden border transition-all duration-300 flex-shrink-0 ${
         isCurrent
           ? "border-action-primary-bg/50 shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.25)]"
