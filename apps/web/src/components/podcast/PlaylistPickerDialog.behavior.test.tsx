@@ -127,6 +127,10 @@ describe("creating a playlist from the episode picker", () => {
       items: [{ episodeId: 42, addedAt: playlist.createdAt }],
     });
     const { notices, onClose } = openPicker();
+    expect(screen.queryByText("Existing Playlists")).toBeNull();
+    expect(
+      screen.queryByText("No playlists yet. Create one above."),
+    ).toBeNull();
     createAndAdd();
 
     expect(await notices.findByText("Added to Study queue")).toBeVisible();

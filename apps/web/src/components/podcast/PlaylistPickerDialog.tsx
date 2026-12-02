@@ -266,15 +266,11 @@ export default function PlaylistPickerDialog({
           />
         </div>
 
-        <div className="space-y-2">
-          <p className="text-xs uppercase tracking-wider text-text-muted">
-            {t("podcast:playlists.existing")}
-          </p>
-          {playlists.length === 0 ? (
-            <div className="rounded-xl border border-border-default bg-surface-card p-4 text-sm text-text-muted">
-              {t("podcast:playlists.emptyAbove")}
-            </div>
-          ) : (
+        {playlists.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-xs uppercase tracking-wider text-text-muted">
+              {t("podcast:playlists.existing")}
+            </p>
             <div className="max-h-56 space-y-2 overflow-y-auto pe-1">
               {playlists.map((playlist) => {
                 const already = isAlreadyInPlaylist(playlist);
@@ -313,8 +309,8 @@ export default function PlaylistPickerDialog({
                 );
               })}
             </div>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
     </Dialog>
   );
