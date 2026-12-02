@@ -263,6 +263,11 @@
     color: rgb(var(--color-action-primary-bg-rgb));
   }
 
+  .reading-word:active {
+    /* Paint only: do not alter line wrapping or overwrite study highlights. */
+    box-shadow: 0 0 0 2px rgb(var(--color-action-primary-bg-rgb));
+  }
+
   .lumora-pdf-text-layer {
     color-scheme: only light;
     text-align: initial;
