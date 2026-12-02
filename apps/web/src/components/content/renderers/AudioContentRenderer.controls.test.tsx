@@ -45,11 +45,6 @@ const state = {
   error: null,
 };
 
-const segmentLoopState = {
-  ...state,
-  loopMode: "segment" as const,
-};
-
 const actions = {
   togglePlay: noop,
   play: noop,
@@ -256,7 +251,8 @@ describe("AudioPlayerUI controls", () => {
     expect(container.querySelector("[data-transcript-action-dock]")).toBeNull();
   });
 
-  it("renders loop tools with icon affordances instead of bare abbreviations", () => {
+  it("puts saved loop times on the point buttons and keeps Clear available", () => {
+    const clearABLoop = vi.fn();
     const { container } = render(
       <AudioPlayerUI
         bundle={{
@@ -267,15 +263,15 @@ describe("AudioPlayerUI controls", () => {
         }}
         segments={[]}
         state={state}
-        actions={actions}
+        actions={{ ...actions, clearABLoop }}
       />,
     );
 
     const segmentLoop = screen.getByRole("button", {
       name: /loop current subtitle segment/i,
     });
-    const setA = screen.getByRole("button", { name: /set a point/i });
-    const setB = screen.getByRole("button", { name: /set b point/i });
+    const setA = screen.getByRole("button", { name: "Set A point (0:10)" });
+    const setB = screen.getByRole("button", { name: "Set B point (0:20)" });
     const toggleAB = screen.getByRole("button", { name: /toggle a-b loop/i });
     const clearAB = screen.getByRole("button", { name: /clear a-b points/i });
 
@@ -289,12 +285,11 @@ describe("AudioPlayerUI controls", () => {
     expect(
       segmentLoop.querySelector("[data-audio-loop-desktop-label]"),
     )?.toHaveProperty("textContent", "Loop");
-    expect(
-      container.querySelector("[data-audio-loop-actions]"),
-    ).not.toHaveTextContent("Clear");
-    expect(
-      container.querySelector("[data-audio-loop-status]"),
-    ).toContainElement(clearAB);
+    expect(setA).toHaveTextContent("A 0:10");
+    expect(setB).toHaveTextContent("B 0:20");
+    expect(container.querySelector("[data-audio-loop-status]")).toBeNull();
+    fireEvent.click(clearAB);
+    expect(clearABLoop).toHaveBeenCalledOnce();
 
     expect(
       container.querySelector("[data-audio-player-controls]")?.className,
@@ -327,27 +322,46 @@ describe("AudioPlayerUI controls", () => {
     ).not.toHaveTextContent("0:00 /2:00");
   });
 
-  it("uses learner-facing copy for the active loop state", () => {
-    const { container } = render(
+  it("announces the selected loop and disables an invalid A–B range", () => {
+    const player = (loopMode: "segment" | "ab", loopEnd: number) => (
       <AudioPlayerUI
         bundle={{
-          id: "audio-1",
-          source_type: "audiobook",
+          id: "podcast:7",
+          source_type: "podcast",
           title: "Audio",
           blocks: [],
         }}
-        segments={[]}
-        state={segmentLoopState}
+        segments={[
+          {
+            index: 0,
+            text: "One line",
+            sentences: ["One line"],
+            startTime: 5,
+            endTime: 15,
+          },
+        ]}
+        state={{ ...state, activeSegmentIndex: 0, loopMode, loopEnd }}
         actions={actions}
-      />,
+      />
     );
+    const { rerender } = render(player("segment", 20));
+    const segment = screen.getByRole("button", {
+      name: "Loop current subtitle segment",
+      pressed: true,
+    });
+    const range = screen.getByRole("button", {
+      name: "Toggle A-B loop",
+      pressed: false,
+    });
+    expect(range).toBeEnabled();
 
-    expect(
-      container.querySelector("[data-audio-loop-status]"),
-    ).toHaveTextContent("Loop: Line");
-    expect(
-      container.querySelector("[data-audio-loop-status]"),
-    ).not.toHaveTextContent("SEGMENT");
+    rerender(player("ab", 20));
+    expect(segment).toHaveAttribute("aria-pressed", "false");
+    expect(range).toHaveAttribute("aria-pressed", "true");
+
+    rerender(player("ab", 10));
+    expect(range).toBeDisabled();
+    expect(range).toHaveAttribute("aria-pressed", "false");
   });
 
   it("attributes learner-initiated rewinds to the target segment and waits for an actual loop replay", () => {
