@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type RefObject,
@@ -22,6 +23,7 @@ import {
 } from "../../utils/localProgress";
 import { PodcastSessionTracker } from "../../context/podcast/PodcastSessionTracker";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import type { PodcastAudioUrlSource } from "./podcastAudioSource";
 
 const PODCAST_INTENSIVE_IDLE_MS = 60_000;
 const PODCAST_INTERACTION_SNAPSHOT_INTERVAL_MS = 5_000;
@@ -101,6 +103,7 @@ interface UsePodcastSessionLifecycleOptions {
   audioState: PodcastAudioState;
   audioActions: PodcastAudioActions;
   audioRef: RefObject<HTMLAudioElement | null>;
+  podcastAudioSource?: PodcastAudioUrlSource | null;
   desktopLocal?: boolean;
 }
 
@@ -186,6 +189,7 @@ export function usePodcastSessionLifecycle({
   audioState,
   audioActions,
   audioRef,
+  podcastAudioSource,
   desktopLocal = false,
 }: UsePodcastSessionLifecycleOptions) {
   const podcastSessionIdRef = useRef<PodcastSessionIdentity | null>(null);
@@ -197,11 +201,53 @@ export function usePodcastSessionLifecycle({
   const podcastFinalizedRef = useRef(false);
   const podcastCurrentTimeRef = useRef(0);
   const podcastIsPlayingRef = useRef(false);
+  const playingDownloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const podcastPlaybackRateRef = useRef(1);
   const podcastSessionWasPlayingRef = useRef(false);
   const podcastInitialSeekAppliedRef = useRef<string | null>(null);
   const podcastLastInteractionSnapshotMsRef = useRef(0);
   const prevIsPlayingRef = useRef(false);
+  const downloadedEpisodeId =
+    sourceType === "podcast" && podcastAudioSource === "desktop-file"
+      ? Number(bundle?.metadata?.episode_id)
+      : 0;
+
+  useLayoutEffect(() => {
+    if (!Number.isSafeInteger(downloadedEpisodeId) || downloadedEpisodeId <= 0)
+      return;
+    const isCurrentOwner = authService.captureLocalAdmissionGuard();
+
+    // Sample before useAudioPlayer clears the element in passive cleanup.
+    // Paused and completed playback already have their own checkpoints.
+    return () => {
+      const audio = playingDownloadAudioRef.current;
+      if (
+        !isCurrentOwner() ||
+        podcastFinalizedRef.current ||
+        !audio ||
+        audio.readyState < 1
+      )
+        return;
+
+      const position = audio.currentTime;
+      if (!Number.isFinite(position) || position < 0) return;
+      const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      podcastCurrentTimeRef.current = position;
+      podcastPlaybackRateRef.current = audio.playbackRate;
+      void persistPodcastPositionFromPlayer({
+        episodeId: downloadedEpisodeId,
+        position,
+        playbackRate: audio.playbackRate,
+        durationSeconds: Math.round(duration),
+        desktopLocal,
+      }).catch((error: unknown) => {
+        reportWebActionFailure(error, {
+          operation: "podcast.progress.intensive_exit_sync",
+          severity: "warning",
+        });
+      });
+    };
+  }, [bundle?.id, desktopLocal, downloadedEpisodeId]);
 
   useEffect(() => {
     podcastSessionTrackerRef.current?.dispose();
@@ -211,6 +257,7 @@ export function usePodcastSessionLifecycle({
     podcastActiveIdleUntilMsRef.current = 0;
     podcastLastPositionRef.current = 0;
     podcastIsPlayingRef.current = false;
+    playingDownloadAudioRef.current = null;
     podcastPlaybackRateRef.current = 1;
     podcastFinalizedRef.current = false;
     podcastSessionWasPlayingRef.current = false;
@@ -292,6 +339,8 @@ export function usePodcastSessionLifecycle({
   useEffect(() => {
     podcastCurrentTimeRef.current = audioState.currentTime || 0;
     podcastIsPlayingRef.current = audioState.isPlaying;
+    playingDownloadAudioRef.current =
+      downloadedEpisodeId > 0 && audioState.isPlaying ? audioRef.current : null;
     podcastPlaybackRateRef.current = audioState.playbackRate;
     if (
       audioState.isPlaying &&
@@ -303,10 +352,12 @@ export function usePodcastSessionLifecycle({
       podcastFinalizedRef.current = false;
     }
   }, [
+    audioRef,
     audioState.currentTime,
     audioState.duration,
     audioState.isPlaying,
     audioState.playbackRate,
+    downloadedEpisodeId,
   ]);
 
   useEffect(() => {

@@ -1141,6 +1141,7 @@ export default function UnifiedPlayerView() {
       audioState,
       audioActions,
       audioRef,
+      podcastAudioSource,
       desktopLocal: localOnlyMode,
     });
   const audioActionsRef = useRef(audioActions);
