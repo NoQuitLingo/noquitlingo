@@ -267,6 +267,7 @@ interface PdfJsPageProps {
   onRenderError?: (error: unknown) => void;
   onRenderSuccess?: () => void;
   onCanvasRenderSuccess?: () => void;
+  onCanvasRenderError?: (error: unknown) => void;
 }
 
 const normalizeLookupText = (value: string) =>
@@ -661,6 +662,7 @@ export function PdfJsPage({
   onRenderError,
   onRenderSuccess,
   onCanvasRenderSuccess,
+  onCanvasRenderError,
 }: PdfJsPageProps) {
   const { formatter, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -669,6 +671,7 @@ export function PdfJsPage({
   const onRenderErrorRef = useRef(onRenderError);
   const onRenderSuccessRef = useRef(onRenderSuccess);
   const onCanvasRenderSuccessRef = useRef(onCanvasRenderSuccess);
+  const onCanvasRenderErrorRef = useRef(onCanvasRenderError);
   const onSavedHighlightClickRef = useRef(onSavedHighlightClick);
   const touchSelectionRef = useRef<{
     x: number;
@@ -703,7 +706,8 @@ export function PdfJsPage({
 
   useEffect(() => {
     onCanvasRenderSuccessRef.current = onCanvasRenderSuccess;
-  }, [onCanvasRenderSuccess]);
+    onCanvasRenderErrorRef.current = onCanvasRenderError;
+  }, [onCanvasRenderSuccess, onCanvasRenderError]);
 
   useEffect(() => {
     onSavedHighlightClickRef.current = onSavedHighlightClick;
@@ -749,7 +753,7 @@ export function PdfJsPage({
             : scaledHeight;
         const canvas = canvasRef.current;
         const context = canvas?.getContext("2d");
-        if (!canvas || !context) return;
+        if (!canvas || !context) throw new Error("PDF canvas unavailable.");
         const outputScale = calculatePdfCanvasOutputScale(
           viewport,
           window.devicePixelRatio,
@@ -796,7 +800,8 @@ export function PdfJsPage({
           viewport,
         });
       } catch (error) {
-        if (!cancelled) onRenderErrorRef.current?.(error);
+        if (!cancelled)
+          (onCanvasRenderErrorRef.current ?? onRenderErrorRef.current)?.(error);
       }
     };
 

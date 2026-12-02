@@ -270,6 +270,58 @@ describe("PdfReaderView document lifecycle and progress", () => {
     expect(screen.getByText("Page 1 of 2")).toBeVisible();
   });
 
+  it.each(["page", "scroll"] as const)(
+    "keeps the loading status until the current canvas paints in %s mode",
+    async (mode) => {
+      window.localStorage.setItem("lumoralingo.pdf.readerMode", mode);
+      let complete!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        complete = resolve;
+      });
+      const pdfDocument = createPdfDocumentMock(2);
+      const loadPage = pdfDocument.getPage.getMockImplementation()!;
+      pdfDocument.getPage.mockImplementation(async (number) => {
+        const page = await loadPage(number);
+        if (number === 1) page.render.mockReturnValue({ promise: pending });
+        return page;
+      });
+      pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(pdfDocument);
+      renderReader();
+
+      const canvas = await screen.findByLabelText("PDF page 1 canvas");
+      expect(screen.getByText("Loading PDF document…")).toBeVisible();
+      await act(async () => complete());
+      expect(screen.queryByText("Loading PDF document…")).toBeNull();
+      expect(screen.getByLabelText("PDF page 1 canvas")).toBe(canvas);
+    },
+  );
+
+  it("releases a failed canvas to the revision-bound raster instead of spinning indefinitely", async () => {
+    let fail!: (error: Error) => void;
+    const pending = new Promise<void>((_resolve, reject) => {
+      fail = reject;
+    });
+    const pdfDocument = createPdfDocumentMock(2);
+    const loadPage = pdfDocument.getPage.getMockImplementation()!;
+    pdfDocument.getPage.mockImplementation(async (number) => {
+      const page = await loadPage(number);
+      page.render.mockReturnValue({ promise: pending });
+      return page;
+    });
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(pdfDocument);
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    expect(screen.getByText("Loading PDF document…")).toBeVisible();
+    await act(async () => fail(new Error("Canvas failed")));
+    expect(await screen.findByAltText("Page 1")).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/pages%2F0",
+    );
+    expect(screen.queryByText("Loading PDF document…")).toBeNull();
+    expect(screen.queryByLabelText("PDF page 1 canvas")).toBeNull();
+  });
+
   it("loads the PDF.js document asset from bundle metadata", async () => {
     renderReader();
 

@@ -170,6 +170,9 @@ normal text selection, bounded windows and their actionable failures after paint
 Canvas rendering is keyed only by document, page, and scale. Late backend/OCR text
 and study-highlight updates must not clear or restart that canvas; the text layer
 waits for the matching canvas and cancels independently when its inputs change.
+Desktop/Web keeps a loading status over the active page until that canvas paints,
+without unmounting the pending canvas. Canvas failure releases to the revision-bound
+raster path; text-layer failure alone does not replace a rendered canvas.
 Keep the eager bootstrap and PDF reader import graph off the shared root barrel:
 use the focused `@lumoralingo/shared/accounts`, `/feedback`, `/page-progress`,
 `/pdf-reader`, and existing `/client-cache` entry points. These re-export the same

@@ -91,6 +91,13 @@ const PDF_MAX_ZOOM = 1.75;
 const clampPdfZoom = (value: number) =>
   Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
+function reportPdfTextLayerError(error: unknown) {
+  reportWebActionFailure(error, {
+    operation: "pdf.page.text_layer",
+    severity: "warning",
+  });
+}
+
 function ActivityPdfPage({
   activityActive,
   activityIdentity,
@@ -99,6 +106,7 @@ function ActivityPdfPage({
   activityActive: boolean;
   activityIdentity: unknown;
 }) {
+  const { t } = useI18n();
   const [ready, setReady] = useState<{
     document: typeof props.pdfDocument;
     page: number;
@@ -120,14 +128,22 @@ function ActivityPdfPage({
           });
           props.onCanvasRenderSuccess?.();
         }}
-        onRenderError={(error) => {
-          setReady(null);
-          props.onRenderError?.(error);
-        }}
       />
-      {activityActive && rendered ? (
-        <RenderedLearningActivity identity={activityIdentity} />
-      ) : null}
+      {activityActive &&
+        (rendered ? (
+          <RenderedLearningActivity identity={activityIdentity} />
+        ) : (
+          <div
+            role="status"
+            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-surface-card text-sm font-semibold text-text-muted"
+          >
+            <Loader2
+              aria-hidden="true"
+              className="h-4 w-4 motion-safe:animate-spin"
+            />
+            {t("content:pdf.loadingDocument")}
+          </div>
+        ))}
     </>
   );
 }
@@ -1442,7 +1458,8 @@ export default function PdfReaderView() {
                                 : null
                             }
                             onSavedHighlightClick={handleHighlightSelection}
-                            onRenderError={reportPdfRenderError}
+                            onCanvasRenderError={reportPdfRenderError}
+                            onRenderError={reportPdfTextLayerError}
                           />
                           {renderSelectionMenu(scrollPageIndex)}
                         </div>
@@ -1574,7 +1591,8 @@ export default function PdfReaderView() {
                           : null
                       }
                       onSavedHighlightClick={handleHighlightSelection}
-                      onRenderError={reportPdfRenderError}
+                      onCanvasRenderError={reportPdfRenderError}
+                      onRenderError={reportPdfTextLayerError}
                     />
                     {renderSelectionMenu()}
                     {ocrResult?.status === "ready" &&
