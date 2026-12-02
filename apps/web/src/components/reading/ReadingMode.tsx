@@ -3423,6 +3423,7 @@ const ScopedReadingMode = () => {
   if (cachedReadingPreview) {
     return (
       <ReadingEntryState
+        backToLibrary
         error={articleLoadFailure?.message}
         onRetry={() => {
           return loadArticle(

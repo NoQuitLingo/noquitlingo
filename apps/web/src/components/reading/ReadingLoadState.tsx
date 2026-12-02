@@ -7,12 +7,14 @@ export interface ReadingLoadStateProps {
   message: MessageDescriptor;
   onRetry: () => void;
   onBack: () => void;
+  backToLibrary?: boolean;
 }
 
 export function ReadingLoadState({
   message,
   onRetry,
   onBack,
+  backToLibrary = false,
 }: ReadingLoadStateProps) {
   const { t, formatMessage } = useI18n();
   return (
@@ -24,7 +26,11 @@ export function ReadingLoadState({
         <header className="text-start">
           <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 sm:gap-4">
             <BackIconButton
-              label={t("reading:actions.backToLibrary")}
+              label={t(
+                backToLibrary
+                  ? "reading:actions.backToLibrary"
+                  : "reading:actions.back",
+              )}
               onClick={onBack}
             />
             <h1 className="min-w-0 text-2xl font-semibold">

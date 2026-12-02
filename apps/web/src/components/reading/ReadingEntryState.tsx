@@ -7,10 +7,12 @@ export function ReadingEntryState({
   error,
   onRetry,
   onBack,
+  backToLibrary,
 }: {
   error?: MessageDescriptor | null;
   onRetry: () => void | Promise<unknown>;
   onBack: () => void;
+  backToLibrary?: boolean;
 }) {
   return error ? (
     <ReadingLoadState
@@ -19,6 +21,7 @@ export function ReadingEntryState({
         void onRetry();
       }}
       onBack={onBack}
+      backToLibrary={backToLibrary}
     />
   ) : (
     <ReadingOpeningState />
