@@ -583,6 +583,8 @@ export async function syncPosition(
     success: boolean;
     is_finished: boolean;
     conflict_resolved: boolean;
+    position_seconds: number;
+    server_timestamp: number;
   }>(
     `${BASE_URL}/episode/${episodeId}/position/sync`,
     {

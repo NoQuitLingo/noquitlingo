@@ -86,7 +86,7 @@ export default function RecentlyPlayed({
   onRetry,
   onResume,
 }: RecentlyPlayedProps) {
-  const { playEpisode, currentEpisode } = usePodcast();
+  const { playEpisode, resumeLoadedEpisode, currentEpisode } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
   const { formatMessage, t } = useI18n();
   const desktopRuntime = useOptionalDesktopRuntime();
@@ -108,6 +108,11 @@ export default function RecentlyPlayed({
       progressPercent: formatProgress(positionSec, durationSec),
     });
     pendingResume.current?.abort();
+    if (desktopRuntime?.isDesktop && resumeLoadedEpisode(item.episode.id)) {
+      pendingResume.current = null;
+      setResolvingId(null);
+      return;
+    }
     const controller = new AbortController();
     pendingResume.current = controller;
     const cache = getWebClientCache();

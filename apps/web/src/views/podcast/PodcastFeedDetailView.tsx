@@ -188,6 +188,7 @@ export default function PodcastFeedDetailView() {
     isPlaying,
     isLoading,
     playEpisode,
+    resumeLoadedEpisode,
     togglePlayPause,
     // Context now handles downloads
     downloadState,
@@ -874,6 +875,8 @@ export default function PodcastFeedDetailView() {
   ) {
     const intent = ++playIntent.current;
     const isCurrent = capturePageGuard();
+    if (desktopRuntime && isCurrent() && resumeLoadedEpisode(episode.id))
+      return;
     setResolvingEpisodeId(episode.id);
     try {
       const resolved = await resolveCurrentEpisode(episode, true);
