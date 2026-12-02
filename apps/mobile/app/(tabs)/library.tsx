@@ -31,8 +31,9 @@ const isLibraryTabCategory = (
   category === "books" || category === "audiobooks" || category === "comics";
 
 export default function LibraryTabRoute() {
-  const { category } = useLocalSearchParams<{
+  const { category, libraryEntry } = useLocalSearchParams<{
     category?: string | string[];
+    libraryEntry?: string | string[];
   }>();
   const { t } = useI18n();
   const comicsEnabled = useFeatureEnabled("comics");
@@ -53,19 +54,17 @@ export default function LibraryTabRoute() {
   const [navigationRequest, setNavigationRequest] = useState<{
     tab: LibraryTabCategory;
   }>();
-  const previousRequestedCategory = useRef<LibraryTabCategory | null>(
-    categoryReady ? parsedCategory : null,
-  );
+  const requestKey = `${parsedCategory}:${typeof libraryEntry === "string" ? libraryEntry : ""}`;
+  const previousRequest = useRef(categoryReady ? requestKey : null);
 
   useEffect(() => {
-    if (!categoryReady || previousRequestedCategory.current === parsedCategory)
-      return;
-    // Consume each route command once. A later Beta toggle must not replay an
-    // old category parameter after the user has moved to a different shelf.
-    previousRequestedCategory.current = parsedCategory;
+    if (!categoryReady || previousRequest.current === requestKey) return;
+    // Consume each route command once. A later Beta toggle must not replay it
+    // after the learner has moved to a different shelf.
+    previousRequest.current = requestKey;
     setActiveCategory(requestedCategory);
     setNavigationRequest({ tab: requestedCategory });
-  }, [categoryReady, parsedCategory, requestedCategory]);
+  }, [categoryReady, requestedCategory, requestKey]);
 
   useEffect(() => {
     if (selectedCategory === "comics" && !comicsEnabled) {

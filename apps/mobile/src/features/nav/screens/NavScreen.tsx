@@ -112,6 +112,8 @@ const COLLECTION_HUB_PATHS: Record<CollectionId, string> = {
   "visual-reading": mobileRoutes.visualReadingLibrary(),
 };
 
+let nextLibraryEntry = 0;
+
 const HOME_SCROLL_BOTTOM_PADDING = 120;
 // Top padding, heading, gap, and setup action.
 const EMPTY_HOME_CHROME_HEIGHT = 8 + 44 + 8 + 48;
@@ -442,7 +444,7 @@ const NavDashboard = memo(function NavDashboard({
   });
 
   const openPath = useCallback(
-    (path: string, origin = "nav") => {
+    (path: string, origin = "nav", libraryEntry?: number) => {
       let mobilePath =
         origin === "continue_card" ? mapBackendRouteToMobile(path) : path;
       if (origin === "continue_card" && mobilePath.startsWith("/reading/")) {
@@ -454,7 +456,11 @@ const NavDashboard = memo(function NavDashboard({
           origin === "continue_card" ? "continue_card" : "nav",
         );
       }
-      router.push(mobilePath as never);
+      const href =
+        libraryEntry === undefined
+          ? mobilePath
+          : `${mobilePath}${mobilePath.includes("?") ? "&" : "?"}libraryEntry=${libraryEntry}`;
+      router.push(href as never);
       deferNavSideEffect(() => {
         trackEvent({
           event_name: "nav_open_route",
@@ -515,7 +521,10 @@ const NavDashboard = memo(function NavDashboard({
       if (collectionId === "reading")
         markStartupPhase("books-navigation-press", false);
       playMobileHaptic("selection");
-      openPath(COLLECTION_HUB_PATHS[collectionId], "collection_card");
+      // A second press is a new entry command, even if Library still holds
+      // the same category param after the learner manually changed shelves.
+      const entry = collectionId === "podcast" ? undefined : ++nextLibraryEntry;
+      openPath(COLLECTION_HUB_PATHS[collectionId], "collection_card", entry);
       deferNavSideEffect(() => {
         trackEvent({
           event_name: "nav_open_collection",

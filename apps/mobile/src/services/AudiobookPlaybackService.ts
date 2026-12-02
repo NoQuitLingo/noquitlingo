@@ -14,7 +14,10 @@ import {
 import { onlineManager } from "@tanstack/react-query";
 import { getApiBaseUrl } from "../lib/platform-init";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import type { MediaFile } from "@lumoralingo/shared/client-cache";
 
+import { getMobileMediaCache } from "../lib/mobileClientCache";
+import { createMobileImageResource } from "../lib/mobileImageResource";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {
   isMedia3AudioAvailable,
@@ -131,6 +134,7 @@ class AudiobookPlaybackService {
   private nextMedia3ProgressDrainAt = 0;
   private expoPlayer: AudioPlayer | null = null;
   private expoSubscription: { remove: () => void } | null = null;
+  private disposeExpoArtwork: (() => void) | null = null;
   private iosCheckpointTimer: ReturnType<typeof setInterval> | null = null;
   private expoTransitionInFlight = false;
   private progressWrite = Promise.resolve();
@@ -639,6 +643,8 @@ class AudiobookPlaybackService {
     this.invitationAudio?.dispose();
     this.invitationAudio = null;
     this.stopIosCheckpointTimer();
+    this.disposeExpoArtwork?.();
+    this.disposeExpoArtwork = null;
     this.expoSubscription?.remove();
     this.expoSubscription = null;
     const expoPlayer = this.expoPlayer;
@@ -674,6 +680,8 @@ class AudiobookPlaybackService {
   ) {
     const item = this.queue[index];
     if (!item || !this.isCurrent(generation, lease)) return;
+    this.disposeExpoArtwork?.();
+    this.disposeExpoArtwork = null;
     this.invitationAudio?.dispose();
     this.invitationAudio = null;
     this.expoSubscription?.remove();
@@ -735,16 +743,24 @@ class AudiobookPlaybackService {
       if (!this.isCurrent(generation, lease) || player !== this.expoPlayer)
         return;
       try {
-        player.setActiveForLockScreen(
-          true,
-          {
-            albumTitle: item.bookTitle,
-            artist: item.artist || item.bookTitle,
-            artworkUrl: item.artworkUrl || undefined,
-            title: item.title,
-          },
-          LOCK_SCREEN_OPTIONS,
-        );
+        const metadata = {
+          albumTitle: item.bookTitle,
+          artist: item.artist || item.bookTitle,
+          artworkUrl: item.artworkUrl?.startsWith("file://")
+            ? item.artworkUrl
+            : undefined,
+          title: item.title,
+        };
+        player.setActiveForLockScreen(true, metadata, LOCK_SCREEN_OPTIONS);
+        if (item.artworkUrl && !metadata.artworkUrl) {
+          this.disposeExpoArtwork = this.bindExpoArtwork(
+            item.artworkUrl,
+            () =>
+              this.isCurrent(generation, lease) && this.expoPlayer === player,
+            (artworkUrl) =>
+              player.updateLockScreenMetadata({ ...metadata, artworkUrl }),
+          );
+        }
       } catch (error) {
         reportMobileActionFailure(error, {
           operation: "audiobook.lock_screen_controls.activate",
@@ -768,6 +784,65 @@ class AudiobookPlaybackService {
         isAudioReady: false,
       });
     }
+  }
+
+  private bindExpoArtwork(
+    url: string,
+    isCurrent: () => boolean,
+    update: (uri?: string) => void,
+  ) {
+    // Expo's lock-screen loader has no session headers and retries failed
+    // URLs on playback ticks. Resolve remote art through the scoped image
+    // owner instead; don't pass it a protected URL or display-only bytes.
+    const cache = getMobileMediaCache();
+    const admission = cache.getAdmission();
+    const controller = new AbortController();
+    let file: MediaFile | null = null;
+    let resourceKey: string | undefined;
+    const release = () => {
+      controller.abort();
+      file?.release();
+      file = null;
+    };
+    const unsubscribe = cache.subscribe((change) => {
+      if (
+        change.kind !== "scope" &&
+        (change.scope !== admission.scope ||
+          (change.key && change.key !== resourceKey))
+      )
+        return;
+      const published = file !== null;
+      release();
+      if (published && isCurrent()) {
+        try {
+          update();
+        } catch {
+          // The native player may already be detaching.
+        }
+      }
+    });
+    void (async () => {
+      const resource = await createMobileImageResource(url, getApiBaseUrl());
+      if (!resource || controller.signal.aborted || !isCurrent()) return;
+      resourceKey = resource.key;
+      const result = await cache.read(resource, { signal: controller.signal });
+      if (
+        !result.transient &&
+        result.file?.uri.startsWith("file://") &&
+        !controller.signal.aborted &&
+        cache.getAdmission() === admission &&
+        isCurrent()
+      ) {
+        file = result.file;
+        update(file.uri);
+      } else {
+        result.file?.release();
+      }
+    })().catch(() => release()); // Missing art must not gate or pause playback.
+    return () => {
+      unsubscribe();
+      release();
+    };
   }
 
   private handleExpoStatus(

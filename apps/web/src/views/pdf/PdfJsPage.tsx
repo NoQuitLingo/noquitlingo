@@ -275,16 +275,32 @@ const normalizeLookupText = (value: string) =>
 const nodeBelongsTo = (node: Node, parent: HTMLElement) =>
   node === parent || parent.contains(node);
 
-const selectionBelongsToTextLayer = (
+const getPageSelectionRange = (
   selection: Selection,
   textLayer: HTMLElement,
-) => {
-  if (!selection.rangeCount) return false;
+  pageElement: HTMLElement,
+): Range | null => {
+  if (!selection.rangeCount || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
-  return (
-    nodeBelongsTo(range.startContainer, textLayer) &&
-    nodeBelongsTo(range.endContainer, textLayer)
-  );
+  const startsInText = nodeBelongsTo(range.startContainer, textLayer);
+  const endsInText = nodeBelongsTo(range.endContainer, textLayer);
+  if (startsInText && endsInText) return range;
+  if (!startsInText && !endsInText) return null;
+
+  // WebKit can place a dragged handle in the floating action menu that is
+  // laid out over this page but follows its text in the DOM. Save only the
+  // intersecting page text. Another page's selection still isn't ours.
+  const outside = startsInText ? range.endContainer : range.startContainer;
+  const menu = pageElement.nextElementSibling;
+  if (
+    !nodeBelongsTo(outside, pageElement) &&
+    !(menu?.matches("[data-pdf-selection-menu]") && menu.contains(outside))
+  )
+    return null;
+  const pageRange = range.cloneRange();
+  if (!startsInText) pageRange.setStart(textLayer, 0);
+  if (!endsInText) pageRange.setEnd(textLayer, textLayer.childNodes.length);
+  return pageRange;
 };
 
 const eventTargetBelongsToTextLayer = (
@@ -546,13 +562,11 @@ const hashNormalizedPageText = (value: string) => {
 };
 
 const getSelectionSelectorContext = (
-  selection: Selection,
+  selectedRange: Range,
   textLayer: HTMLElement,
   exact: string,
   canonicalPageText: string,
 ) => {
-  if (!selection.rangeCount) return { exact };
-  const selectedRange = selection.getRangeAt(0);
   const prefixRange = document.createRange();
   const suffixRange = document.createRange();
   try {
@@ -620,9 +634,7 @@ const getSelectionSelectorContext = (
   }
 };
 
-const getSelectionRects = (selection: Selection, pageElement: HTMLElement) => {
-  if (!selection.rangeCount) return [];
-  const range = selection.getRangeAt(0);
+const getSelectionRects = (range: Range, pageElement: HTMLElement) => {
   if (typeof range.getClientRects !== "function") return [];
   const pageRect = pageElement.getBoundingClientRect();
   const rects = Array.from(range.getClientRects())
@@ -1017,19 +1029,16 @@ export function PdfJsPage({
       )
         return;
       const selection = window.getSelection();
-      if (
-        !selection ||
-        !selection.rangeCount ||
-        !selectionBelongsToTextLayer(selection, textLayer)
-      )
-        return;
+      const range =
+        selection && getPageSelectionRange(selection, textLayer, pageElement);
+      if (!range) return;
       if (target && !eventTargetBelongsToTextLayer(target, textLayer)) {
         clearDomSelection();
         return;
       }
-      const selectedText = selection.toString().trim().replace(/\s+/g, " ");
+      const selectedText = normalizeSelectionContext(range.toString());
       if (!selectedText) return;
-      const rects = getSelectionRects(selection, pageElement);
+      const rects = getSelectionRects(range, pageElement);
       if (rects.length === 0) return;
       const top = Math.min(...rects.map((rect) => rect.top));
       const left =
@@ -1060,7 +1069,7 @@ export function PdfJsPage({
         pageRotation: pageGeometry?.pageRotation,
         pdfQuadPoints,
         selector: getSelectionSelectorContext(
-          selection,
+          range,
           textLayer,
           selectedText,
           pageContext,
