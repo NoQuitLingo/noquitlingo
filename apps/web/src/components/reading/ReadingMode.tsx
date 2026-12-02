@@ -127,6 +127,7 @@ import {
   createReadingProgressPreparer,
   readReadingProgressOutbox,
   type ReadingProgressBinding,
+  type CollocationBootstrapSnapshot,
   parseResumeAnchor,
 } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
@@ -136,6 +137,7 @@ import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
+import { readingCollocationSeeds } from "./readingCollocationSeeds";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { buildReadingActivityContribution } from "../../currentActivity/buildReadingActivityContribution";
@@ -292,6 +294,7 @@ interface ReadingArticleData {
   metadata?: Record<string, unknown> & {
     filename?: string;
     source_item_id?: string;
+    resume_anchor?: unknown;
     toc?: EpubTocItem[];
   };
   sentence_count?: number;
@@ -306,6 +309,8 @@ interface ReadingArticleData {
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
+  collocation_bootstrap?: CollocationBootstrapSnapshot;
+  collocationBootstrapPending?: boolean;
   reader_bootstrap?: {
     lookup: { count: number; capped: boolean };
     navigation: {
@@ -482,6 +487,7 @@ const ScopedReadingMode = ({
   const navigate = useNavigate();
   const { openChapter, exitReading } = useReadingFlowNavigation();
   const desktopRuntime = useOptionalDesktopRuntime();
+  const desktopReader = desktopRuntime?.isDesktop === true;
   const readingTrackerApi = useMemo(
     () => createContentProgressApiClient(api, desktopRuntime?.settings ?? null),
     [desktopRuntime?.settings],
@@ -1116,10 +1122,27 @@ const ScopedReadingMode = ({
   );
 
   const phrasePermission = useAiFeaturePermission("phrase");
+  const collocationBlocks = selectedArticle?.blocks;
+  const collocationBootstrap = selectedArticle?.collocation_bootstrap;
+  const initialCollocations = useMemo(
+    () =>
+      readingCollocationSeeds(collocationBlocks ?? [], collocationBootstrap),
+    [collocationBlocks, collocationBootstrap],
+  );
   const { getCollocations, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
       prefetchAhead: 5,
       generationPermission: phrasePermission,
+      // Core/position can paint immediately. Only hint demand waits for the
+      // optional cache read, so it doesn't request sentences about to be seeded.
+      enabled: !selectedArticle?.collocationBootstrapPending,
+      initialEntries: initialCollocations,
+      cacheScopeKey: JSON.stringify([
+        selectedArticle?.id,
+        selectedArticle?.core_revision,
+        isContentReviewMode,
+        initialCollocations.length > 0,
+      ]),
     });
 
   // Dialog & Toast
@@ -1693,8 +1716,19 @@ const ScopedReadingMode = ({
         });
         data.unclearSentenceMap = unclearSentenceMap;
 
+        const includeCollocationBootstrap =
+          desktopReader &&
+          !options.background &&
+          !isContentReviewMode &&
+          Boolean(loaded.bookmark) &&
+          loaded.core.source_type === "epub";
+        if (includeCollocationBootstrap) {
+          data.collocationBootstrapPending = true;
+        }
         const refreshDecorations = () => {
           if (!loaded.bookmark) return;
+          const owner = activeReadingDocumentRef.current;
+          const anchor = parseResumeAnchor(data);
           void readReadingState(
             async (path, init) => {
               if (!readCurrent()) throw new CacheReadError("obsolete");
@@ -1702,7 +1736,14 @@ const ScopedReadingMode = ({
               if (!readCurrent()) throw new CacheReadError("obsolete");
               return response;
             },
-            { sourceId },
+            {
+              sourceId,
+              includeCollocationBootstrap,
+              // The reader opens at the bookmark's frozen position, not a
+              // second, potentially newer server cursor.
+              collocationAnchorIndex:
+                anchor?.kind === "sentence" ? anchor.index : 0,
+            },
             controller.signal,
           )
             .then((live) => {
@@ -1754,6 +1795,7 @@ const ScopedReadingMode = ({
                 return {
                   ...previous,
                   ...decorated,
+                  collocationBootstrapPending: false,
                   source_type: previous.source_type,
                   blocks: previous.blocks,
                   sentences: previous.sentences,
@@ -1787,6 +1829,23 @@ const ScopedReadingMode = ({
               ) {
                 void cache.invalidateScope(scope, ["reading-core"], error.code);
               }
+            })
+            .finally(() => {
+              if (
+                !includeCollocationBootstrap ||
+                !owner?.binding.isCurrent() ||
+                owner !== activeReadingDocumentRef.current
+              )
+                return;
+              // Optional failures and a superseding state refresh must not
+              // leave demand disabled for the already-visible document.
+              setSelectedArticle((previous) =>
+                previous?.id === owner.id &&
+                previous.core_revision === owner.revision &&
+                previous.collocationBootstrapPending
+                  ? { ...previous, collocationBootstrapPending: false }
+                  : previous,
+              );
             });
         };
 
@@ -2094,6 +2153,7 @@ const ScopedReadingMode = ({
     [
       cancelDeferredLookupLogHydration,
       collectArticleSentences,
+      desktopReader,
       fetchLookupLogsPageForSource,
       fetchRemainingLookupLogsForSource,
       findUniqueSentenceIndex,
