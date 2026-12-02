@@ -862,6 +862,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const episode = currentEpisodeRef.current;
       if (!audio || !episode) return false;
       const runtimeCurrent = authService.captureRuntimeGuard();
+      const requestId = audioSourceRequestIdRef.current;
+      const playbackCurrent = () =>
+        runtimeCurrent() && audioSourceRequestIdRef.current === requestId;
 
       // Prevent double-finalize (e.g. near-end fallback + ended event)
       if (finalizedEpisodeIdRef.current === episode.id) return false;
@@ -899,8 +902,24 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         });
       };
 
-      // Persist local completion state
-      await savePositionLocal(
+      // Retire the tracker before awaiting writes. Its end payload samples
+      // this episode's clock, and a replacement must not end it as unfinished.
+      const tracker = sessionTrackerRef.current;
+      if (tracker) {
+        sessionTrackerRef.current = null;
+        setSessionId(null);
+      }
+      const activityEnd = tracker
+        ?.end(true)
+        .catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "podcast.session.complete",
+            severity: "warning",
+          });
+        })
+        .finally(() => tracker.dispose());
+
+      const saved = await savePositionLocal(
         episode.id,
         finalPosition,
         playbackRateRef.current,
@@ -911,55 +930,67 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           operation: "podcast.progress.local_completion_save",
           severity: "warning",
         });
+        return undefined;
       });
       if (localOnlyMode) {
-        notifyFinishedProgress();
+        // The sidecar is the primary cursor owner, not an optional sync.
+        if (saved) notifyFinishedProgress();
+        await activityEnd;
+        return Boolean(saved) && playbackCurrent();
       }
 
-      // Best-effort server updates (may fail offline)
-      const tracker = sessionTrackerRef.current;
-      if (tracker) {
+      const reconcilePosition = async () => {
         try {
-          await tracker.end(true);
-          if (sessionTrackerRef.current === tracker) {
-            sessionTrackerRef.current = null;
-            setSessionId(null);
+          if (!runtimeCurrent()) return;
+          // Reconcile the exact saved timestamp, not a potentially newer
+          // cursor from a replay of this episode.
+          const local =
+            saved ??
+            (playbackCurrent() ? await getLocalPosition(episode.id) : null);
+          if (!local || !runtimeCurrent() || (!saved && !playbackCurrent()))
+            return;
+          const result = await podcastApi.syncPosition(
+            episode.id,
+            {
+              ...local,
+              isFinished: true,
+              duration: Math.round(dur || finalPosition),
+            },
+            { completion: true },
+          );
+          if (
+            result?.success &&
+            result.is_finished &&
+            !result.conflict_resolved
+          ) {
+            notifyFinishedProgress();
           }
-          tracker.dispose();
-          notifyFinishedProgress();
         } catch (error) {
           reportWebActionFailure(error, {
-            operation: "podcast.session.complete",
+            operation: "podcast.progress.final_sync",
             severity: "warning",
           });
         }
+      };
+
+      if (desktopRuntime && saved) {
+        notifyFinishedProgress();
+        void reconcilePosition();
+        return playbackCurrent();
       }
 
-      if (!localOnlyMode && runtimeCurrent()) {
-        const localPos = await getLocalPosition(episode.id);
-        if (localPos && runtimeCurrent()) {
-          try {
-            await podcastApi.syncPosition(
-              episode.id,
-              {
-                ...localPos,
-                isFinished: true,
-                duration: Math.round(dur || finalPosition),
-              },
-              { completion: true },
-            );
-            notifyFinishedProgress();
-          } catch (error) {
-            reportWebActionFailure(error, {
-              operation: "podcast.progress.final_sync",
-              severity: "warning",
-            });
-          }
-        }
-      }
-      return true;
+      await activityEnd;
+      // Preserve the browser's existing activity notification fallback.
+      if (tracker && !desktopRuntime) notifyFinishedProgress();
+      await reconcilePosition();
+      return playbackCurrent();
     },
-    [localOnlyMode, playbackProgressStore, publishCurrentTimeImmediate],
+    [
+      desktopRuntime,
+      localOnlyMode,
+      playbackProgressStore,
+      publishCurrentTimeImmediate,
+    ],
   );
 
   useEffect(() => {
@@ -1607,7 +1638,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     const isCurrent = authService.captureRuntimeGuard();
     // 1. High-frequency Local Save (1s)
     const localSaveInterval = setInterval(() => {
-      if (active && isCurrent() && isPlaying && audioRef.current) {
+      if (
+        active &&
+        isCurrent() &&
+        isPlaying &&
+        !isFinishingRef.current &&
+        audioRef.current
+      ) {
         const position = audioRef.current.currentTime;
         savePositionLocal(currentEpisode.id, position, playbackRate, false, {
           desktopLocal: localOnlyMode,
@@ -1641,10 +1678,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (localOnlyMode) {
         return;
       }
-      if (active && isCurrent() && isPlaying) {
+      if (active && isCurrent() && isPlaying && !isFinishingRef.current) {
         try {
           const localPos = await getLocalPosition(currentEpisode.id);
-          if (localPos && active && isCurrent()) {
+          if (localPos && active && isCurrent() && !isFinishingRef.current) {
             podcastApi
               .syncPosition(
                 currentEpisode.id,
@@ -1677,14 +1714,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
     // Save on pause (Immediate Local + Sync)
     const handlePause = async () => {
-      if (audioRef.current) {
+      if (audioRef.current && !isFinishingRef.current) {
         const pos = audioRef.current.currentTime;
-        const isFinishing = isFinishingRef.current;
         const dur = audioRef.current.duration;
 
         if (sessionTrackerRef.current) {
           void sessionTrackerRef.current
-            .ingest("pause", isFinishing)
+            .ingest("pause", false)
             .catch((error) => {
               reportWebActionFailure(error, {
                 operation: "podcast.session.pause",
@@ -1694,16 +1730,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
 
         try {
-          await savePositionLocal(
-            currentEpisode.id,
-            pos,
-            playbackRate,
-            isFinishing,
-            {
-              desktopLocal: localOnlyMode,
-              durationSeconds: Number.isFinite(dur) ? dur : null,
-            },
-          );
+          await savePositionLocal(currentEpisode.id, pos, playbackRate, false, {
+            desktopLocal: localOnlyMode,
+            durationSeconds: Number.isFinite(dur) ? dur : null,
+          });
         } catch (error) {
           reportWebActionFailure(error, {
             operation: "podcast.progress.pause_local_save",

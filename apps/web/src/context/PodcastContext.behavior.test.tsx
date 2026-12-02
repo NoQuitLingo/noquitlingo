@@ -1108,6 +1108,94 @@ describe("PodcastProvider playlist completion", () => {
     );
   });
 
+  it("advances downloaded episodes from a durable local finish without waiting for server sync", async () => {
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.useOptionalDesktopRuntime.mockReturnValue({
+      desktopRuntimeMode: "cloud",
+    });
+    mocks.resolvePodcastAudioSource.mockImplementation((id) =>
+      Promise.resolve({
+        audioUrl: `blob:download-${id}`,
+        source: "desktop-file",
+      }),
+    );
+    await startPlaylist();
+    const firstTracker = mocks.trackerInstances[0];
+    const local = Promise.withResolvers<object>();
+    const server = Promise.withResolvers();
+    const activity = Promise.withResolvers();
+    mocks.savePositionLocal.mockReturnValueOnce(local.promise);
+    mocks.syncPosition.mockReturnValueOnce(server.promise);
+    firstTracker.end.mockReturnValueOnce(activity.promise);
+    mocks.getLatestPosition.mockResolvedValueOnce({
+      position: 12,
+      isFinished: false,
+    });
+
+    await act(async () => {
+      audio.currentTime = 55;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
+    expect(mocks.syncPosition).not.toHaveBeenCalled();
+
+    const completed = {
+      episodeId: 1,
+      position: 60,
+      timestamp: 1234,
+      isFinished: true,
+    };
+    await act(async () => local.resolve(completed));
+    await finishMetadataLoad();
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("2");
+    expect(audio.currentTime).toBe(12);
+    expect(mocks.getLatestPosition).toHaveBeenCalledWith(2, {
+      desktopLocal: false,
+      serverDeadlineMs: 1000,
+    });
+    expect(mocks.syncPosition).toHaveBeenCalledExactlyOnceWith(
+      1,
+      { ...completed, duration: 60 },
+      { completion: true },
+    );
+    expect(firstTracker.end).toHaveBeenCalledExactlyOnceWith(true);
+    expect(mocks.savePositionLocal).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      activity.resolve(undefined);
+      server.resolve({
+        success: true,
+        is_finished: true,
+        conflict_resolved: false,
+      });
+    });
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("2");
+  });
+
+  it("does not auto-advance after Stop when the old local finish settles", async () => {
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    await startPlaylist();
+    const local = Promise.withResolvers<object>();
+    mocks.savePositionLocal.mockReturnValueOnce(local.promise);
+    await act(async () => {
+      audio.currentTime = 60;
+      audio.ended = true;
+      audio.dispatch("ended");
+      await flushPromises();
+      await latestPodcast?.stop();
+    });
+    await act(async () =>
+      local.resolve({
+        episodeId: 1,
+        position: 60,
+        timestamp: 1234,
+        isFinished: true,
+      }),
+    );
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(1);
+    expect(mocks.trackerInstances[0].end).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("resumes the next queued episode from saved progress after auto-advancing", async () => {
     await startPlaylist();
     mocks.getLatestPosition.mockResolvedValueOnce({
@@ -1135,6 +1223,8 @@ describe("PodcastProvider playlist completion", () => {
     mocks.useOptionalDesktopRuntime.mockReturnValue({
       desktopRuntimeMode: "local-only",
     });
+    const sidecar = Promise.withResolvers<object>();
+    mocks.savePositionLocal.mockReturnValueOnce(sidecar.promise);
 
     await startPlaylist();
     expect(mocks.usePodcastDownloadManager).toHaveBeenCalledWith(
@@ -1163,6 +1253,10 @@ describe("PodcastProvider playlist completion", () => {
       audio.dispatch("ended");
       await flushPromises();
     });
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
+    await act(async () =>
+      sidecar.resolve({ episodeId: 1, position: 60, isFinished: true }),
+    );
     await finishMetadataLoad();
 
     expect(mocks.getLatestPosition).toHaveBeenCalledWith(secondEpisode.id, {
