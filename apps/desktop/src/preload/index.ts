@@ -114,6 +114,8 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       ipcRenderer.invoke(IPC_CHANNELS.localDataQuery, scope, query),
     checkpoint: (scope, id) =>
       ipcRenderer.invoke(IPC_CHANNELS.localDataCheckpoint, scope, id),
+    checkpointIdPage: (scope, query) =>
+      ipcRenderer.invoke(IPC_CHANNELS.localDataCheckpointIdPage, scope, query),
     apply: (scope, generation, batch) =>
       ipcRenderer.invoke(IPC_CHANNELS.localDataApply, scope, generation, batch),
     operations: (scope, limit) =>

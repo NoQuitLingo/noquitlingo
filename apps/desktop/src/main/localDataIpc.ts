@@ -3,6 +3,7 @@ import {
   LOCAL_DATA_LIMITS,
   localBatch,
   localBatchChanges,
+  localCheckpointIdPageQuery,
   localInteger,
   localQuery,
   localScope,
@@ -57,6 +58,16 @@ export function registerLocalDataIpcHandlers(options: {
   );
   register(MAIN_IPC_CHANNELS.localDataCheckpoint, async (_event, scope, id) =>
     (await options.getStore()).checkpoint(localScope(scope), localString(id)),
+  );
+  register(
+    MAIN_IPC_CHANNELS.localDataCheckpointIdPage,
+    async (_event, scope, query) => {
+      const store = await options.getStore();
+      return store.checkpointIdPage!(
+        localScope(scope),
+        localCheckpointIdPageQuery(query),
+      );
+    },
   );
   register(
     MAIN_IPC_CHANNELS.localDataApply,
