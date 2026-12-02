@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { BookOpen, Headphones, X, Loader2, RefreshCw } from "lucide-react";
@@ -33,11 +34,10 @@ import { getWebClientCache } from "../lib/webClientCache";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import {
   flushPendingPodcastClipUploads,
+  getActivePodcastClipUpload,
   listPendingPodcastClipUploads,
   subscribePendingPodcastClipUploads,
-  type PodcastClipUploadProgress,
 } from "../utils/podcastClipUploadQueue";
-import { PodcastClipMaterializationStatus } from "../components/podcast/PodcastReviewClipSurfaces";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 
 export function ReviewWorkspaceLoading() {
@@ -81,66 +81,87 @@ import {
 } from "./reviewWorkspace/ReviewBrowseParts";
 import type { ReviewWorkspaceInputData } from "./reviewWorkspace/workspaceData";
 
+const noticedPodcastClipSyncs = new WeakSet<object>();
+
 function PodcastUploadStatus() {
   const { t, formatter } = useI18n();
-  const [pending, setPending] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<PodcastClipUploadProgress | null>(
-    null,
+  const toast = useOptionalToast();
+  const sync = useSyncExternalStore(
+    subscribePendingPodcastClipUploads,
+    getActivePodcastClipUpload,
   );
+  const uploading = sync?.uploading ? sync.promise : null;
+  const [pending, setPending] = useState(0);
   useEffect(() => {
-    let active = true;
+    if (!uploading || !toast || noticedPodcastClipSyncs.has(uploading)) return;
+    let id: number | undefined;
+    const frame = requestAnimationFrame(() => {
+      if (noticedPodcastClipSyncs.has(uploading)) return;
+      noticedPodcastClipSyncs.add(uploading);
+      id = toast.addToast(
+        t("learning:reviewHub.podcast.uploading"),
+        "info",
+        3000,
+        undefined,
+        "top",
+      );
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (id !== undefined) toast.dismissToast(id);
+    };
+  }, [toast, t, uploading]);
+  useEffect(() => {
+    if (sync) {
+      setPending(0);
+      return;
+    }
+    let current = true;
+    const admitted = authService.captureRuntimeGuard();
+    let generation = 0;
     const refresh = () => {
+      const request = ++generation;
+      setPending(0);
+      if (!authService.getSessionScope()) return;
       void listPendingPodcastClipUploads()
         .then((items) => {
-          if (active) setPending(items.length);
+          if (current && admitted() && request === generation)
+            setPending(items.length);
         })
         .catch(() => undefined);
     };
-    refresh();
     const unsubscribe = subscribePendingPodcastClipUploads(refresh);
+    refresh();
     return () => {
-      active = false;
+      current = false;
       unsubscribe();
     };
-  }, []);
-  if (!pending && !progress) return null;
+  }, [sync]);
+  if (sync || !pending) return null;
   return (
-    <div className="mb-4 rounded-lg border border-border-default bg-surface-card p-3 text-sm">
-      <div className="flex items-center justify-between gap-3">
-        <span>
-          {t("learning:reviewHub.podcast.pendingSync", {
-            count: pending,
-            formattedCount: formatter.formatNumber(pending),
-          })}
-        </span>
-        <button
-          disabled={busy}
-          className={browseButton}
-          onClick={() => {
-            const current = authService.captureRuntimeGuard();
-            setBusy(true);
-            void flushPendingPodcastClipUploads({
-              onProgress: (value) => {
-                if (current()) setProgress(value);
-              },
-            })
-              .catch((error) =>
-                reportWebActionFailure(error, {
-                  operation: "podcast.clips.sync.retry",
-                }),
-              )
-              .finally(() => {
-                if (current()) setBusy(false);
+    <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card p-3 text-sm">
+      <span>
+        {t("learning:reviewHub.podcast.pendingSync", {
+          count: pending,
+          formattedCount: formatter.formatNumber(pending),
+        })}
+      </span>
+      <button
+        type="button"
+        className={browseButton}
+        onClick={() => {
+          const admitted = authService.captureRuntimeGuard();
+          if (!authService.getSessionScope()) return;
+          void flushPendingPodcastClipUploads().catch((error) => {
+            if (admitted())
+              reportWebActionFailure(error, {
+                operation: "podcast.clips.sync.retry",
               });
-          }}
-        >
-          {t("podcast:clip.retrySync")}
-        </button>
-      </div>
-      {progress ? (
-        <PodcastClipMaterializationStatus progress={progress} />
-      ) : null}
+          });
+        }}
+      >
+        {t("podcast:clip.retrySync")}
+      </button>
     </div>
   );
 }

@@ -51,6 +51,7 @@ vi.mock(
   () => import("../test/uncachedImageViewMock"),
 );
 vi.mock("../utils/podcastClipUploadQueue", () => ({
+  getActivePodcastClipUpload: () => null,
   listPendingPodcastClipUploads: vi.fn(async () => []),
   subscribePendingPodcastClipUploads: vi.fn(() => () => undefined),
   flushPendingPodcastClipUploads: vi.fn(),
