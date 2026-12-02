@@ -63,7 +63,10 @@ import {
   LibraryHubShell,
   LibraryHubToolbar,
 } from "../components/library/LibraryHubShell";
-import { libraryPortraitGridClass } from "../components/library/libraryHubStyles";
+import {
+  libraryHubPrimaryActionClass,
+  libraryPortraitGridClass,
+} from "../components/library/libraryHubStyles";
 import "../components/ui/navigationEntrance.css";
 import { BackIconButton } from "../components/ui";
 import { CoverRevealPlaceholder } from "../components/ui/CoverRevealPlaceholder";
@@ -1483,6 +1486,33 @@ export default function SourceLibraryView() {
   const shelfActionBusy = loading || refreshingShelf || shelfIndexingActive;
   const shelfSearchNoun = formatShelfSearchNoun(activeSource?.source_type, t);
   const hasShelfSearchQuery = shelfSearchQuery.trim().length > 0;
+  const showEmptyBooksPrompt =
+    !loading &&
+    !shelf.data.failure &&
+    shelf.data.hasDirectory &&
+    !activeLibraryCollectionKey &&
+    !hasShelfSearchQuery &&
+    (!activeSource ||
+      (shelf.data.hasPage &&
+        activeItemCount === 0 &&
+        !activeSource.has_more_items));
+  const emptyBooksPrompt = showEmptyBooksPrompt ? (
+    <>
+      <h2 className="text-lg font-semibold text-text-primary">
+        {t("sources:library.empty.sourcesTitle")}
+      </h2>
+      <p className="mt-1 text-sm text-text-muted">
+        {t("sources:uploads.drop.supportedA11y")}
+      </p>
+      <button
+        type="button"
+        className={`mt-4 ${libraryHubPrimaryActionClass}`}
+        onClick={() => openFilePicker("reading")}
+      >
+        {t("navigation:dashboard.setup.addBook")}
+      </button>
+    </>
+  ) : null;
   const loadingInitialShelfSearch = shelfSearch.data.isInitialLoading;
   const loadingMoreDisplayedItems = shelfSearch.data.isActive
     ? shelfSearch.data.isLoadingMore
@@ -1771,7 +1801,7 @@ export default function SourceLibraryView() {
                             </button>
                           </>
                         ) : (
-                          t("sources:library.empty.shelf")
+                          (emptyBooksPrompt ?? t("sources:library.empty.shelf"))
                         )}
                       </div>
                     ) : null}
@@ -1784,12 +1814,11 @@ export default function SourceLibraryView() {
               </div>
             ) : !shelf.data.hasDirectory || cacheFailureMessage ? null : (
               <div className="navigation-content-entrance rounded-lg border border-border bg-surface-card p-5 shadow-soft">
-                <h2 className="text-lg font-semibold text-text-primary">
-                  {t("sources:library.empty.sourcesTitle")}
-                </h2>
-                <p className="mt-1 text-sm text-text-muted">
-                  {t("sources:library.empty.sourcesMessage")}
-                </p>
+                {emptyBooksPrompt ?? (
+                  <p className="text-sm text-text-muted">
+                    {t("sources:library.empty.shelf")}
+                  </p>
+                )}
               </div>
             )}
           </LibraryHubContent>

@@ -2655,26 +2655,49 @@ describe("SourceLibraryView", () => {
     ]);
   });
 
-  it("does not expose local text import from the source library", async () => {
-    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
-      schema_version: "1.0",
-      sources: [],
-    });
+  it.each([false, true])(
+    "offers the reading picker in a confirmed empty Books shelf (source retained: %s)",
+    async (hasSource) => {
+      sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
+        schema_version: "1.0",
+        sources: hasSource
+          ? [
+              {
+                source_id: "builtin:reading:local",
+                source_type: "reading",
+                title: "Local EPUB Library",
+                summary: "Local books",
+                item_count: 0,
+                items: [],
+              },
+            ]
+          : [],
+      });
 
-    render(
-      <MemoryRouter initialEntries={["/library"]}>
-        <SourceLibraryView />
-      </MemoryRouter>,
-    );
+      render(
+        <MemoryRouter initialEntries={["/library"]}>
+          <SourceLibraryView />
+        </MemoryRouter>,
+      );
 
-    expect(
-      await screen.findByRole("heading", { name: "No books yet" }),
-    ).toBeVisible();
+      expect(
+        await screen.findByRole("heading", { name: "No books yet" }),
+      ).toBeVisible();
+      expect(
+        screen.getByText("Supported files: EPUB, PDF, MOBI, AZW, and AZW3"),
+      ).toBeVisible();
+      await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Add a book" }));
+      expect(contentUploadMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
+        "reading",
+      );
 
-    expect(
-      screen.queryByRole("button", { name: /import local text/i }),
-    ).toBeNull();
-  });
+      expect(
+        screen.queryByRole("button", { name: /import local text/i }),
+      ).toBeNull();
+    },
+  );
 
   it("allows Reading but keeps Sentence Study disabled for too-large books", async () => {
     const user = userEvent.setup();
