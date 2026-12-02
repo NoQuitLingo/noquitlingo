@@ -41,6 +41,21 @@ export function PodcastEpisodeReviewWorkspace({
   const navigate = useNavigate();
   const podcast = usePodcast();
   const clip = data.clip;
+  const reviewFailureMessage = data.scopeConflict
+    ? data.scopeConflict === "saved-answers"
+      ? "learning:reviewWorkspace.scopeConflictSaved"
+      : "learning:reviewWorkspace.scopeConflict"
+    : data.errorSource === "entries"
+      ? "podcast:review.mobile.entriesUnavailable"
+      : data.needsAnswerCheck
+        ? "podcast:review.activity.verifyAnswer"
+        : data.errorSource === "continuation"
+          ? "podcast:review.mobile.continuationUnavailable"
+          : "podcast:review.mobile.queueUnavailable";
+  const recoveryLabel =
+    data.errorSource === "entries"
+      ? "podcast:review.mobile.reloadEntries"
+      : "podcast:review.mobile.reloadQueue";
   const audio = useRef<HTMLAudioElement>(null);
   const [url, setUrl] = useState("");
   const [playing, setPlaying] = useState(false);
@@ -169,29 +184,30 @@ export function PodcastEpisodeReviewWorkspace({
           ) : null}
           {data.error ? (
             <div role="alert" className="mb-3 text-sm">
-              <p>
-                {t(
-                  data.scopeConflict === "saved-answers"
-                    ? "learning:reviewWorkspace.scopeConflictSaved"
-                    : data.scopeConflict
-                      ? "learning:reviewWorkspace.scopeConflict"
-                      : "podcast:review.loadOrUpdateMessage",
-                )}
-              </p>
-              <button
-                className={browseButton}
-                onClick={
-                  data.scopeConflict === "saved-answers"
-                    ? () => navigate(returnTo)
-                    : actions.retry
-                }
-              >
-                {t(
-                  data.scopeConflict === "saved-answers"
-                    ? "learning:reviewWorkspace.back"
-                    : "common:actions.retry",
-                )}
-              </button>
+              <p>{t(reviewFailureMessage)}</p>
+              {data.scopeConflict === "saved-answers" ? (
+                <button
+                  className={browseButton}
+                  onClick={() => navigate(returnTo)}
+                >
+                  {t("learning:reviewWorkspace.back")}
+                </button>
+              ) : data.errorSource !== "continuation" ? (
+                <button
+                  className={browseButton}
+                  disabled={data.retrying}
+                  aria-busy={data.retrying}
+                  onClick={() => void actions.retry()}
+                >
+                  {data.retrying ? (
+                    <Loader2
+                      aria-hidden="true"
+                      className="h-4 w-4 motion-safe:animate-spin"
+                    />
+                  ) : null}
+                  {t(recoveryLabel)}
+                </button>
+              ) : null}
             </div>
           ) : null}
           {data.selectionUnavailable && !data.error ? (
