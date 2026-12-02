@@ -23,13 +23,39 @@ import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
+  epubStudyCatalogResource,
 } from "@lumoralingo/shared/client-cache";
+import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+import {
+  businessJson,
+  createWebLocalFixture,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
+
+let localFixture: WebLocalFixture | undefined;
+let desktopMode: "cloud" | "local-only" | null = null;
+const desktopRuntime = {
+  cloud: {
+    isDesktop: true,
+    desktopRuntimeMode: "cloud",
+    settings: { desktopRuntimeMode: "cloud" },
+  },
+  "local-only": {
+    isDesktop: true,
+    desktopRuntimeMode: "local-only",
+    settings: { desktopRuntimeMode: "local-only" },
+  },
+} as const;
+vi.mock("../../context/DesktopRuntimeContext", () => ({
+  useOptionalDesktopRuntime: () => desktopMode && desktopRuntime[desktopMode],
+}));
 
 const cacheFixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
+  getWebClientReadQueryClient: () => localFixture!.client,
 }));
 vi.mock("../../hooks/useAiPermissions", () => {
   const disabled = {
@@ -541,6 +567,9 @@ vi.mock("../../hooks/useReviewActivityTracker", () => ({
 describe("ReadingMode behavior", () => {
   afterEach(() => {
     cleanup();
+    localFixture?.dispose();
+    localFixture = undefined;
+    desktopMode = null;
     cacheFixture.cache.dispose();
     authService.setSessionScope(null);
     vi.restoreAllMocks();
@@ -2197,6 +2226,115 @@ describe("ReadingMode behavior", () => {
       }
     },
   );
+
+  it("reopens the connected Reading selector offline and withdraws a definitively denied catalog", async () => {
+    desktopMode = "cloud";
+    const scope = cacheFixture.cache.getScope()!;
+    localFixture = await createWebLocalFixture(cacheFixture.cache);
+    const catalogRequest = createDeferred<Response>();
+    apiAuthMocks.authFetch.mockReturnValue(catalogRequest.promise);
+    const mountReader = (url: string) =>
+      render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={[url]}>
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>,
+      );
+    const online = mountReader("/reading?book_id=book-one");
+    await waitFor(() =>
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
+        "book-one",
+        { limit: 80, offset: 0 },
+        desktopRuntime.cloud.settings,
+      ),
+    );
+    // The named directory got an independent read before the catalog finished.
+    await act(async () =>
+      catalogRequest.resolve(
+        businessJson({
+          items: [
+            { id: "book-one", title: "Retained First Book", size_bytes: 18 },
+            { id: "book-two", title: "Retained Second Book", size_bytes: 22 },
+          ],
+        }),
+      ),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Retained First Book" }),
+    ).toBeVisible();
+    expect(apiAuthMocks.authFetch).toHaveBeenCalledWith(
+      "/api/content/catalog/epub",
+      expect.any(Object),
+    );
+    online.unmount();
+
+    cacheFixture.cache.dispose();
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
+    cacheFixture.cache.setScope(scope);
+    apiAuthMocks.authFetch.mockRejectedValue(new TypeError("offline"));
+    await localFixture.reopen(cacheFixture.cache, true);
+    mountReader("/reading");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Retained First Book" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /^Retained Second Book/ }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Retained Second Book" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
+        "book-two",
+        { limit: 80, offset: 0 },
+        desktopRuntime.cloud.settings,
+      ),
+    );
+    expect(readingApiMocks.getEpubCatalog).not.toHaveBeenCalled();
+
+    const resource = snapshotLocalResource(
+      "library",
+      epubStudyCatalogResource(apiAuthMocks.authFetch),
+    );
+    const runtime = localFixture.runtime;
+    await waitFor(() =>
+      expect(runtime.refreshState(resource.id)).toBe("failed"),
+    );
+    apiAuthMocks.authFetch.mockImplementation(
+      async () => new Response(null, { status: 403 }),
+    );
+    await act(async () => {
+      await expect(runtime.synchronize(resource, true)).rejects.toBeDefined();
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Retained Second Book" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the Local-Only Reading catalog on its sidecar path", async () => {
+    desktopMode = "local-only";
+    readingApiMocks.getEpubCatalog.mockResolvedValue({
+      items: [{ id: "local-book", title: "Sidecar book", size_bytes: 24 }],
+    });
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/reading"]}>
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Sidecar book" }),
+    ).toBeVisible();
+    expect(readingApiMocks.getEpubCatalog).toHaveBeenCalledWith(
+      desktopRuntime["local-only"].settings,
+    );
+    expect(apiAuthMocks.authFetch).not.toHaveBeenCalled();
+  });
 
   it("shows a loading state instead of the empty state while the requested directory is pending", async () => {
     const catalog = createDeferred<{

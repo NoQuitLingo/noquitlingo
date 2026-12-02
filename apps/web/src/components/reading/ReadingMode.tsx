@@ -21,11 +21,15 @@ import ReadingTracker from "../../utils/ReadingTracker";
 import { ReadingEntryState } from "./ReadingEntryState";
 import { authFetch } from "../../api/auth";
 import { authService, subscribeApiMutations } from "@lumoralingo/api";
-import { getWebClientCache } from "../../lib/webClientCache";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
 import { createWebChapterDelivery } from "../../lib/webChapterDelivery";
 import {
   CacheReadError,
   createReadingNavigationIntent,
+  epubStudyCatalogResource,
   type ReadingCore,
   type ReadingNavigationIntent,
 } from "@lumoralingo/shared/client-cache";
@@ -53,6 +57,7 @@ import type {
 } from "../content/types";
 import {
   useReadingBookItem,
+  useLocalSnapshotQuery,
   isFinalBookChapter,
   type LookupOrigin,
   type ReviewActivityItem,
@@ -361,10 +366,14 @@ const ReadingMode = () => {
     () => cache.getAdmission(),
     () => cache.getAdmission(),
   );
+  const desktop = useOptionalDesktopRuntime();
+  const connected =
+    desktop?.isDesktop &&
+    (desktop.desktopRuntimeMode === "cloud" ||
+      desktop.desktopRuntimeMode === "self-hosted");
+  const Reader = connected ? ConnectedReadingMode : ScopedReadingMode;
   const reader = (
-    <ScopedReadingMode
-      key={`${admission.scope ?? "unbound"}:${admission.epoch}`}
-    />
+    <Reader key={`${admission.scope ?? "unbound"}:${admission.epoch}`} />
   );
   return route ? (
     <ReviewChapterWorkspace
@@ -378,7 +387,40 @@ const ReadingMode = () => {
   );
 };
 
-const ScopedReadingMode = () => {
+type ConnectedReadingCatalog = {
+  books?: BookItem[];
+  loading: boolean;
+  error: unknown;
+  request: () => void;
+};
+
+function ConnectedReadingMode() {
+  const [requested, setRequested] = useState(false);
+  const request = useCallback(() => setRequested(true), []);
+  const catalog = useLocalSnapshotQuery({
+    cache: getWebClientCache(),
+    queryClient: getWebClientReadQueryClient(),
+    feature: "library",
+    resource: epubStudyCatalogResource(authFetch),
+    enabled: requested,
+  });
+  return (
+    <ScopedReadingMode
+      connectedCatalog={{
+        books: catalog.data?.items,
+        loading: catalog.isLoading,
+        error: requested && !catalog.data ? catalog.error : null,
+        request,
+      }}
+    />
+  );
+}
+
+const ScopedReadingMode = ({
+  connectedCatalog,
+}: {
+  connectedCatalog?: ConnectedReadingCatalog;
+}) => {
   const chapter = useReviewChapterWorkspace();
   const { t, formatMessage, formatter, locale } = useI18n();
   const cache = getWebClientCache();
@@ -525,7 +567,8 @@ const ScopedReadingMode = () => {
     useState<ReadingLoadFailure | null>(null);
 
   // Books
-  const [books, setBooks] = useState<BookItem[]>([]);
+  const [directBooks, setBooks] = useState<BookItem[]>([]);
+  const books = connectedCatalog?.books ?? directBooks;
   const [selectedBookFilename, setSelectedBookFilename] = useState<
     string | undefined
   >(undefined);
@@ -1096,15 +1139,59 @@ const ScopedReadingMode = () => {
     [getCollocations, settings.collocationDisplayLevel],
   );
 
-  // Fetch available books
+  const reportCatalogFailure = useCallback(
+    (error: unknown, optional: boolean) => {
+      // Known directories and open articles own their required-content errors.
+      if (optional || selectedArticleRef.current) {
+        reportWebActionFailure(error, {
+          operation: "reading.catalog.load",
+          severity: "warning",
+        });
+        return;
+      }
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          titleDescriptor: describeMessage(
+            "reading:feedback.libraryUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "reading:feedback.libraryUnavailableMessage",
+          ),
+        },
+        { operation: "reading.catalog.load" },
+      );
+      addToast(formatMessage(feedback.messageDescriptor), "error");
+    },
+    [addToast, formatMessage],
+  );
+  const requestConnectedCatalog = connectedCatalog?.request;
+  const firstConnectedBook = connectedCatalog?.books?.[0];
+  const firstConnectedBookId =
+    firstConnectedBook?.id ?? firstConnectedBook?.filename;
+  useEffect(() => {
+    if (firstConnectedBookId)
+      setSelectedBookFilename((current) => current ?? firstConnectedBookId);
+  }, [firstConnectedBookId]);
+  const connectedCatalogError = connectedCatalog?.error;
+  const knownBook = Boolean(bootstrapTarget.preferredBookId);
+  useEffect(() => {
+    if (connectedCatalogError)
+      reportCatalogFailure(connectedCatalogError, knownBook);
+  }, [connectedCatalogError, knownBook, reportCatalogFailure]);
+
   const fetchBooks = useCallback(
     async (preferredBookId?: string) => {
-      setIsLoading(true);
       // A known Library/deep-link target can read its retained directory now.
       // Catalog refresh is independent and must not gate that local owner.
       if (preferredBookId) {
         setSelectedBookFilename((current) => current ?? preferredBookId);
       }
+      if (requestConnectedCatalog) {
+        requestConnectedCatalog();
+        return;
+      }
+      setIsLoading(true);
       try {
         const data = await getReadingCatalog(runtimeSettings);
         const items = (data.items || []) as BookItem[];
@@ -1137,33 +1224,13 @@ const ScopedReadingMode = () => {
           setSelectedBookFilename((current) => current ?? nextBookId);
           return;
         }
-      } catch (e) {
-        // A known directory or open article owns its own required-content errors.
-        // This catalog only enriches the book selector; do not interrupt retained use.
-        if (preferredBookId || selectedArticleRef.current) {
-          reportWebActionFailure(e, {
-            operation: "reading.catalog.load",
-            severity: "warning",
-          });
-          return;
-        }
-        const feedback = resolveWebActionFailure(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "reading:feedback.libraryUnavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "reading:feedback.libraryUnavailableMessage",
-            ),
-          },
-          { operation: "reading.catalog.load" },
-        );
-        addToast(formatMessage(feedback.messageDescriptor), "error");
+      } catch (error) {
+        reportCatalogFailure(error, Boolean(preferredBookId));
+        if (selectedArticleRef.current) return;
       }
       if (!preferredBookId) setIsLoading(false);
     },
-    [addToast, formatMessage, runtimeSettings],
+    [reportCatalogFailure, requestConnectedCatalog, runtimeSettings],
   );
 
   // --- Actions ---
@@ -3465,7 +3532,9 @@ const ScopedReadingMode = () => {
         articles={articles}
         toc={articleListToc}
         totalArticleCount={articleListPage.total}
-        isLoading={isLoading}
+        isLoading={
+          isLoading || (!selectedBookFilename && connectedCatalog?.loading)
+        }
         onArticleClick={(sourceId) => {
           // Preserve the library selection while making the chosen chapter
           // addressable on reload/share. Bootstrap only owns the first entry;
