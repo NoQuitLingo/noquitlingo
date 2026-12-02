@@ -13,6 +13,7 @@ import {
 } from "../../lib/webClientCache";
 import { restoreWebCoverLease } from "../../lib/webCoverWarmup";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import {
   BOOKS_LIBRARY_SOURCE_ID,
   LOCAL_LIBRARY_PAGE_SIZE,
@@ -70,6 +71,7 @@ function SavedTabQueries({
   const directory = useReviewBrowseWarmup({
     cache,
     queryClient,
+    browseView: isDesktopRuntime() ? "books" : "units",
     readingBrowseView: "books",
   });
   const covers = useMemo(() => {

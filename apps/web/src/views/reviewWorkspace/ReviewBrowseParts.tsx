@@ -343,12 +343,14 @@ export function ReviewSourceCard({
 }
 export function ReviewBookGroup({
   book,
+  category,
   children,
   disabled,
   expanded,
   onExpand,
 }: {
   book: ReviewWorkspaceBook;
+  category: ReviewWorkspaceScope["category"];
   children: ReactNode;
   disabled: boolean;
   expanded: boolean;
@@ -376,7 +378,7 @@ export function ReviewBookGroup({
             <CoverArtwork
               src={book.cover_url}
               alt=""
-              className="h-12 w-8 shrink-0 rounded object-cover"
+              className={`h-12 shrink-0 rounded object-cover ${category === "podcast" ? "w-12" : "w-8"}`}
             />
           ) : null}
           <span className="min-w-0 flex-1 truncate">{title}</span>

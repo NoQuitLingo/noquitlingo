@@ -297,7 +297,7 @@ function ScopedReviewHub({
   });
   const sourceSearchAdmitted =
     sourceQuery === sourceSearch && sources.data.value !== undefined;
-  const grouped = value.category === "reading";
+  const grouped = value.category === "reading" || runtime?.isDesktop === true;
   const units = useReviewBrowseReadModel({
     cache,
     view: "units",
@@ -362,7 +362,7 @@ function ScopedReviewHub({
     browse.data.items.length === 0;
   const hasFilters = Boolean(value.source || value.query || value.initial);
   const retainedEmptyPodcastError =
-    value.category === "podcast" && confirmedEmpty ? units.data.error : null;
+    value.category === "podcast" && confirmedEmpty ? browse.data.error : null;
   const notifyRetainedRefreshFailure = useEffectEvent(() => {
     toast?.addToast(t("learning:reviewHub.listLoadFailed"), "info");
   });
@@ -929,6 +929,7 @@ function ScopedReviewHub({
                       <ReviewBookGroup
                         key={book.id}
                         book={book}
+                        category={value.category}
                         disabled={!unitsAdmitted}
                         expanded={bookOpen}
                         onExpand={() => toggleExpanded(book.id)}
