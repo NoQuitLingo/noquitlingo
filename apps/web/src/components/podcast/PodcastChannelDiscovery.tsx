@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -26,6 +27,11 @@ import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
+import {
+  podcastCategorySnapshot,
+  podcastTrendingSnapshot,
+  usePodcastDiscoverySnapshot,
+} from "../../lib/podcastDiscoverySnapshots";
 import "../ui/navigationEntrance.css";
 
 type NotifyType = "success" | "error" | "info";
@@ -142,6 +148,7 @@ export default function PodcastChannelDiscovery({
   const [networkUnavailable, setNetworkUnavailable] =
     useState(isNetworkUnavailable);
   const networkNoticeShownRef = useRef(false);
+  const lastNetworkUnavailable = useRef(networkUnavailable);
 
   const notifyNetworkUnavailable = useCallback(() => {
     setNetworkUnavailable(true);
@@ -271,8 +278,14 @@ export default function PodcastChannelDiscovery({
   useEffect(() => {
     const queryPropChanged = lastQueryProp.current !== initialQuery;
     lastQueryProp.current = initialQuery;
+    const networkChanged = lastNetworkUnavailable.current !== networkUnavailable;
+    lastNetworkUnavailable.current = networkUnavailable;
     const input = classifyPodcastSearchInput(
-      queryPropChanged ? initialQuery : query,
+      queryPropChanged
+        ? initialQuery
+        : networkChanged
+          ? (discovery?.request.query ?? initialQuery)
+          : query,
     );
     if (input.kind !== "query" && input.kind !== "empty") return;
     const requestedQuery = input.kind === "query" ? input.query : undefined;
@@ -287,7 +300,7 @@ export default function PodcastChannelDiscovery({
     void loadDiscovery({ query: requestedQuery, category: selectedCategory });
     // Draft edits don't start reads; mount, navigation, and category changes do.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialQuery, selectedCategory]);
+  }, [initialQuery, selectedCategory, networkUnavailable]);
 
   async function handleSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -424,6 +437,28 @@ export default function PodcastChannelDiscovery({
   const submitBusy =
     resolvingFeed || Boolean(displayedDiscovery?.pending && !isTrending);
   const displayError = feedInput ? feedError : displayedDiscovery?.error;
+  const offlineBrowse =
+    networkUnavailable &&
+    !compact &&
+    api === defaultPodcastDiscoveryApi &&
+    isDesktopRuntime();
+  const categorySlug = selectedCategory?.slug ?? null;
+  const trendingSnapshot = useMemo(
+    () => podcastTrendingSnapshot(categorySlug),
+    [categorySlug],
+  );
+  const savedCategories = usePodcastDiscoverySnapshot(
+    podcastCategorySnapshot,
+    offlineBrowse,
+  );
+  const savedTrending = usePodcastDiscoverySnapshot(
+    trendingSnapshot,
+    offlineBrowse && !feedInput && !displayedRequest?.query,
+  );
+  const shownCategories = offlineBrowse ? (savedCategories ?? []) : categories;
+  const offlineShows = savedTrending?.length
+    ? savedTrending.map(({ title, author }) => ({ title, publisher: author }))
+    : OFFLINE_STARTER_SHOWS;
 
   useDetailedActivitySource({
     ownerId: "web:podcast-search",
@@ -527,7 +562,7 @@ export default function PodcastChannelDiscovery({
         </div>
       ) : null}
 
-      {categories.length > 0 ? (
+      {shownCategories.length > 0 ? (
         <div className="navigation-content-entrance flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 md:mx-0 md:px-0 md:flex-wrap custom-scrollbar">
           <button
             onClick={() => setSelectedCategory(null)}
@@ -539,7 +574,7 @@ export default function PodcastChannelDiscovery({
           >
             {t("podcast:discovery.allCategories")}
           </button>
-          {categories.map((cat) => (
+          {shownCategories.map((cat) => (
             <button
               key={cat.slug}
               onClick={() => setSelectedCategory(cat)}
@@ -605,7 +640,7 @@ export default function PodcastChannelDiscovery({
             </p>
             {!compact && isDesktopRuntime() ? (
               <ul className="mx-auto mt-5 grid max-w-4xl gap-3 px-4 text-start sm:grid-cols-3">
-                {OFFLINE_STARTER_SHOWS.map(({ title, publisher }) => (
+                {offlineShows.map(({ title, publisher }) => (
                   <li
                     key={title}
                     className="flex items-start gap-3 rounded-xl border border-border bg-surface-card p-4"

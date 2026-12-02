@@ -26,6 +26,11 @@ import {
 import { isDesktopRuntime } from "../utils/desktopBridge";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";
+import {
+  loadPodcastDiscovery,
+  podcastCategorySnapshot,
+  podcastTrendingSnapshot,
+} from "../lib/podcastDiscoverySnapshots";
 
 const BASE_URL = "/api/podcast";
 const inFlightReadRequests = new Map<
@@ -284,19 +289,29 @@ export async function getTrendingPodcasts({
 }: SearchPodcastsOptions = {}): Promise<PodcastDiscoveryEntry[]> {
   const params = new URLSearchParams({ limit: String(limit), country });
   if (category) params.append("category", category);
-  return readPodcastPreview(
+  return readPodcastPreview<PodcastDiscoveryEntry[]>(
     ["trending", limit, country, category],
     "podcast-catalog",
-    (signal) => apiGet(`${BASE_URL}/trending?${params}`, { signal }),
+    (signal) =>
+      loadPodcastDiscovery(
+        `${BASE_URL}/trending?${params}`,
+        signal,
+        podcastTrendingSnapshot(category, limit, country),
+      ),
     5 * 60_000,
   );
 }
 
 export async function getCategories(): Promise<PodcastCategory[]> {
-  return readPodcastPreview(
+  return readPodcastPreview<PodcastCategory[]>(
     ["categories"],
     "podcast-catalog",
-    (signal) => apiGet(`${BASE_URL}/categories`, { signal }),
+    (signal) =>
+      loadPodcastDiscovery(
+        `${BASE_URL}/categories`,
+        signal,
+        podcastCategorySnapshot,
+      ),
     60 * 60_000,
   );
 }
