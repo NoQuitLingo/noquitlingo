@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import CachedImage from "../CachedImage";
+import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 import { OverflowMarquee } from "../ui/OverflowMarquee";
 import { MiniPlayerBloomSurface } from "./MiniPlayerBloomSurface";
 
@@ -208,22 +209,25 @@ export function DesktopAudioPlayerIdentity({
   return (
     <>
       <div className="relative flex-shrink-0">
-        {coverUrl ? (
-          <CachedImage
-            src={coverUrl}
-            canvasReadable
-            data-mini-player-artwork
-            alt=""
-            referrerPolicy="no-referrer"
-            className={`h-12 w-12 rounded-md border border-border-default bg-surface-raised shadow-lg md:h-14 md:w-14 ${
-              coverFit === "contain" ? "object-contain" : "object-cover"
-            }`}
+        <div
+          className={`cover-reveal-boundary relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-md border border-border-default bg-surface-raised md:h-14 md:w-14 ${coverUrl ? "shadow-lg" : ""}`}
+        >
+          {coverUrl ? (
+            <CachedImage
+              src={coverUrl}
+              canvasReadable
+              data-mini-player-artwork
+              alt=""
+              referrerPolicy="no-referrer"
+              className={`peer absolute inset-0 h-full w-full ${coverFit === "contain" ? "object-contain" : "object-cover"}`}
+            />
+          ) : null}
+          <Play
+            aria-hidden="true"
+            className="h-5 w-5 text-action-primary-bg peer-data-[client-media-state=ready]:invisible md:h-6 md:w-6"
           />
-        ) : (
-          <div className="flex h-12 w-12 items-center justify-center rounded-md border border-border-default bg-surface-raised md:h-14 md:w-14">
-            <Play className="h-5 w-5 text-action-primary-bg md:h-6 md:w-6" />
-          </div>
-        )}
+          {coverUrl ? <CoverRevealPlaceholder variant="default" /> : null}
+        </div>
         {isPlaying ? (
           <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border-default bg-surface-canvas">
             <div className="h-3 w-3 animate-pulse rounded-full bg-action-primary-bg shadow-[0_0_8px_rgba(var(--color-action-primary-bg-rgb),0.8)]" />
