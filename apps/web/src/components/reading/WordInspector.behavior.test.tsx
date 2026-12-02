@@ -478,7 +478,10 @@ describe("WordInspector behavior", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders saved definitions while lookup logging delays history, then loads the new history", async () => {
+  it("shows History as pending from selection until the deferred request settles", async () => {
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof getWordContexts>>>();
+    vi.mocked(getWordContexts).mockReturnValueOnce(pending.promise);
     const inspectorData = {
       found: true,
       sources: makeDictionarySources(),
@@ -493,6 +496,8 @@ describe("WordInspector behavior", () => {
     expect(screen.getByText("the past")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /history/i }));
     expect(getWordContexts).not.toHaveBeenCalled();
+    expect(screen.getByText("Loading lookup history…")).toBeVisible();
+    expect(screen.queryByText(/No history yet/)).not.toBeInTheDocument();
     rerender(
       <WordInspector
         {...baseProps}
@@ -501,6 +506,12 @@ describe("WordInspector behavior", () => {
       />,
     );
     await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("Loading lookup history…")).toBeVisible();
+    await act(async () => pending.resolve([]));
+    expect(screen.getByText(/No history yet/)).toBeVisible();
+    expect(
+      screen.queryByText("Loading lookup history…"),
+    ).not.toBeInTheDocument();
   });
   it("shows loading instead of a read failure while unavailable definitions are still pending", () => {
     const retry = vi.fn();

@@ -580,13 +580,26 @@ const LexicalWordInspector = ({
     owner: string;
     tab: ActiveTab;
   } | null>(null);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
+  const tabOwner = JSON.stringify([
+    disclosureIdentity,
+    lookupSourceKey,
+    localOnly,
+  ]);
+  const [historyResult, setHistoryResult] = useState<{
+    owner: string;
+    items: HistoryItem[];
+  } | null>(null);
+  const admittedHistory =
+    !localOnly && historyResult?.owner === tabOwner ? historyResult : null;
+  const history = admittedHistory?.items ?? [];
+  // The request waits for inspection/logging and then for the background slot.
+  // Neither gap confirms that this lookup has an empty history.
+  const isHistoryLoading = !localOnly && admittedHistory === null;
   const [usages, setUsages] = useState<HistoryItem[]>([]);
-  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [isUsagesLoading, setIsUsagesLoading] = useState(false);
   const showUsagesTab = !localOnly && usages.length > 0;
   const [now] = useState(() => Date.now());
-  const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
   const pronunciationOwner = useMemo(
     () => ({ denied: false }),
     [lookupSourceKey],
@@ -742,11 +755,6 @@ const LexicalWordInspector = ({
     );
   }, [usages]);
 
-  const tabOwner = JSON.stringify([
-    disclosureIdentity,
-    lookupSourceKey,
-    localOnly,
-  ]);
   const selectedTab =
     tabSelection?.owner === tabOwner ? tabSelection.tab : null;
   const explicitTab =
@@ -825,27 +833,25 @@ const LexicalWordInspector = ({
 
   useEffect(() => {
     backgroundFetchKeyRef.current = null;
-    setHistory([]);
+    setHistoryResult(null);
     setUsages([]);
-    setIsHistoryLoading(false);
     setIsUsagesLoading(false);
-  }, [selectedWord, currentSentenceContext, lookupSourceKey, localOnly]);
+  }, [tabOwner]);
 
   useEffect(() => {
-    const fetchKey = `${selectedWord || ""}::${currentSentenceContext || ""}::${lookupSourceKey}`;
     if (
       localOnly ||
       !shouldStartWordInspectorBackgroundFetch({
         selectedWord,
         hasInspectorData,
         isInspecting,
-        hasStarted: backgroundFetchKeyRef.current === fetchKey,
+        hasStarted: backgroundFetchKeyRef.current === tabOwner,
       })
     ) {
       return;
     }
 
-    backgroundFetchKeyRef.current = fetchKey;
+    backgroundFetchKeyRef.current = tabOwner;
 
     let cancelled = false;
     const cancelScheduledFetch = scheduleWordInspectorBackgroundFetch(() => {
@@ -853,25 +859,23 @@ const LexicalWordInspector = ({
         return;
       }
 
-      setIsHistoryLoading(true);
       setIsUsagesLoading(true);
 
       getWordContexts(selectedWord, { limit: 30 })
         .then((res) => {
-          if (!cancelled && Array.isArray(res)) {
-            setHistory(res as HistoryItem[]);
-          }
+          if (!cancelled)
+            setHistoryResult({
+              owner: tabOwner,
+              items: Array.isArray(res) ? (res as HistoryItem[]) : [],
+            });
         })
         .catch((error) => {
+          if (cancelled) return;
           reportWebActionFailure(error, {
             operation: "dictionary.lookup_history.load",
             severity: "warning",
           });
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setIsHistoryLoading(false);
-          }
+          setHistoryResult({ owner: tabOwner, items: [] });
         });
 
       const usageScopeOptions =
@@ -909,13 +913,13 @@ const LexicalWordInspector = ({
     return () => {
       cancelled = true;
       cancelScheduledFetch();
-      if (backgroundFetchKeyRef.current === fetchKey)
+      if (backgroundFetchKeyRef.current === tabOwner)
         backgroundFetchKeyRef.current = null;
     };
   }, [
+    tabOwner,
     selectedWord,
     currentSentenceContext,
-    lookupSourceKey,
     lookupSourceMeta?.sourceType,
     lookupSourceMeta?.sourceId,
     isInspecting,
@@ -1258,7 +1262,10 @@ const LexicalWordInspector = ({
                         )}
 
                       {effectiveTab === "HISTORY" && isHistoryLoading && (
-                        <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                        <div
+                          role="status"
+                          className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted"
+                        >
                           {t("dictionary:context.loadingHistory")}
                         </div>
                       )}
