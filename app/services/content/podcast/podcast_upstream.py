@@ -56,7 +56,8 @@ PODCAST_RETRY_DELAYS: Tuple[float, ...] = (0.25,)
 PODCAST_RETRYABLE_STATUS_CODES = {429, 502, 503, 504}
 PODCAST_EXPOSED_HEADERS = "Content-Length, Content-Range, Accept-Ranges"
 _AUDIO_REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
-_AUDIO_MAX_REDIRECTS = 5
+_LEGACY_AUDIO_MAX_REDIRECTS = 5
+_SECURE_PODCAST_AUDIO_MAX_REDIRECTS = 10
 
 CONTENT_RANGE_TOTAL_RE = re.compile(r"^bytes\s+\d+-\d+/(\d+|\*)$", re.IGNORECASE)
 _SPOTIFY_MEGAPHONE_MEDIA_RE = re.compile(
@@ -389,6 +390,12 @@ async def send_upstream_request_with_retry(
 ) -> tuple[httpx.AsyncClient, httpx.Response]:
     if require_secure_audio:
         assert_secure_podcast_audio_url(audio_url)
+    # The HTTPS-only Podcast relay opts in; legacy callers include audiobooks.
+    max_redirects = (
+        _SECURE_PODCAST_AUDIO_MAX_REDIRECTS
+        if require_secure_audio
+        else _LEGACY_AUDIO_MAX_REDIRECTS
+    )
     attempts = len(PODCAST_RETRY_DELAYS) + 1
     range_header = headers.get("Range")
     first_byte_deadline = time.monotonic() + PODCAST_FIRST_BYTE_DEADLINE_SECONDS
@@ -408,7 +415,7 @@ async def send_upstream_request_with_retry(
         trace_timings = _UpstreamTraceTimings()
         started_at = time.monotonic()
         try:
-            for redirect_count in range(_AUDIO_MAX_REDIRECTS + 1):
+            for redirect_count in range(max_redirects + 1):
                 if require_secure_audio:
                     assert_secure_podcast_audio_url(current_url)
                 remaining_first_byte_seconds = first_byte_deadline - time.monotonic()
@@ -447,7 +454,7 @@ async def send_upstream_request_with_retry(
                         status_code=502,
                         detail="Upstream podcast audio redirect omitted Location",
                     )
-                if redirect_count >= _AUDIO_MAX_REDIRECTS:
+                if redirect_count >= max_redirects:
                     raise HTTPException(
                         status_code=502,
                         detail="Upstream podcast audio redirected too often",

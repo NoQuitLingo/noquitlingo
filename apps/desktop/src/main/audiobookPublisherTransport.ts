@@ -10,6 +10,8 @@ import {
 export const PUBLIC_AUDIO_SESSION_PARTITION = "lumoralingo-public-audio";
 const WAIT_TIMEOUT_MS = 30_000;
 const BODY_HIGH_WATER_MARK = 64 * 1024;
+const AUDIOBOOK_MAX_REDIRECTS = 5;
+const PODCAST_MAX_REDIRECTS = 10;
 let audioSession: Electron.Session | undefined;
 // ClientRequest's Writable close can precede headers. Native errors can still
 // arrive later; this terminal guard holds no transfer state or resources.
@@ -356,13 +358,17 @@ async function fetchPublicAudio(
     audioSession ??= session.fromPartition(PUBLIC_AUDIO_SESSION_PARTITION, {
       cache: false,
     });
-    for (let redirect = 0; redirect <= 5; redirect += 1) {
+    const maxRedirects = requireSecurePodcast
+      ? PODCAST_MAX_REDIRECTS
+      : AUDIOBOOK_MAX_REDIRECTS;
+    for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
       await screenRoute(url, signal, audioSession);
       signal.throwIfAborted();
       const result = await requestHop(url, signal, audioSession, range);
       if ("response" in result)
         return { response: result.response, resolvedUrl: url.href };
-      if (redirect === 5) throw new AudiobookPublisherError("unsafe_url");
+      if (redirect === maxRedirects)
+        throw new AudiobookPublisherError("unsafe_url");
       const next = publisherUrl(result.nextUrl, url);
       if (url.protocol === "https:" && next.protocol !== "https:")
         throw new AudiobookPublisherError(
