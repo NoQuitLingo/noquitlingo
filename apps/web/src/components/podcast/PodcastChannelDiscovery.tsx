@@ -596,6 +596,7 @@ export default function PodcastChannelDiscovery({
             <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {displayList.map((podcast) => {
                 const artworkImageUrl = resolveListCoverImageUrl(podcast);
+                const episodeCount = podcast.episode_count ?? 0;
                 return (
                   <div
                     key={podcast.rss_url}
@@ -665,22 +666,23 @@ export default function PodcastChannelDiscovery({
                       <p className="mb-3 truncate font-mono text-xs text-text-muted">
                         {podcast.author || t("podcast:labels.unknownAuthor")}
                       </p>
-                      <div className="flex flex-wrap gap-2">
-                        <span className="rounded border border-border bg-surface-card px-2 py-1 font-mono text-[10px] text-text-muted">
-                          {(podcast.episode_count ?? 0) > 0
-                            ? t("podcast:counts.episodeShort", {
-                                formattedCount: formatter.formatNumber(
-                                  podcast.episode_count ?? 0,
-                                ),
-                              })
-                            : t("podcast:labels.new")}
-                        </span>
-                        {podcast.explicit === true ? (
-                          <span className="rounded border border-border bg-surface-raised px-2 py-1 font-mono text-[10px] text-text-secondary">
-                            {t("podcast:labels.explicit")}
-                          </span>
-                        ) : null}
-                      </div>
+                      {episodeCount > 0 || podcast.explicit === true ? (
+                        <div className="flex flex-wrap gap-2">
+                          {episodeCount > 0 ? (
+                            <span className="rounded border border-border bg-surface-card px-2 py-1 font-mono text-[10px] text-text-muted">
+                              {t("podcast:counts.episodeShort", {
+                                formattedCount:
+                                  formatter.formatNumber(episodeCount),
+                              })}
+                            </span>
+                          ) : null}
+                          {podcast.explicit === true ? (
+                            <span className="rounded border border-border bg-surface-raised px-2 py-1 font-mono text-[10px] text-text-secondary">
+                              {t("podcast:labels.explicit")}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 );

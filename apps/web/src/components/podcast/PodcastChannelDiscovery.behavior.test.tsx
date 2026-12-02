@@ -117,6 +117,33 @@ describe("PodcastChannelDiscovery network behavior", () => {
     expect(screen.getByText("No channels found")).toBeInTheDocument();
   });
 
+  it("shows only known episode counts and keeps explicit tags in discovery cards", async () => {
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue([
+      {
+        title: "Counted",
+        episode_count: 12,
+        rss_url: "https://example.test/counted",
+      },
+      {
+        title: "Unknown count",
+        explicit: true,
+        rss_url: "https://example.test/uncounted",
+      },
+      {
+        title: "Zero count",
+        episode_count: 0,
+        rss_url: "https://example.test/zero",
+      },
+    ]);
+    render(<PodcastChannelDiscovery api={api} />);
+
+    expect(await screen.findByText("12 EPS")).toBeInTheDocument();
+    expect(screen.getByText("EXPLICIT")).toBeInTheDocument();
+    expect(screen.queryByText("NEW")).not.toBeInTheDocument();
+    expect(screen.queryByText("0 EPS")).not.toBeInTheDocument();
+  });
+
   it("uses the discovery API when the device is online", async () => {
     setOnline(true);
     const api = createApi();
