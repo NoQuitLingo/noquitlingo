@@ -1,5 +1,11 @@
 import { StrictMode } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AudiobookBook } from "@lumoralingo/api";
@@ -111,6 +117,37 @@ afterEach(() => {
   cleanup();
   webAudioOwnership.retireActive();
   vi.clearAllMocks();
+});
+
+it("names the ready chapter action Transcript independently of the responsive text", () => {
+  const chapters = (["ready", "generating", "failed", "missing"] as const).map(
+    (status, index) => ({
+      ...book.chapters[0]!,
+      track_id: `chapter-${index}`,
+      title: `Chapter ${index + 1}`,
+      track_index: index,
+      display_order: index,
+      transcript_status: status,
+    }),
+  );
+  mocks.playback.mockReturnValue({
+    ...mocks.playback(),
+    book: { ...book, chapters },
+    chapter: chapters[0],
+  });
+  render(<Surfaces />);
+  fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
+
+  const transcript = screen.getByRole("button", { name: "Transcript" });
+  expect(transcript).toHaveTextContent(/^Transcript$/);
+  expect(transcript).toHaveAttribute("aria-label", "Transcript");
+  expect(screen.getByRole("button", { name: "Transcribing…" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Retry transcript" }),
+  ).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: "Generate transcript" }),
+  ).toBeEnabled();
 });
 
 it("keeps upload notices above an audiobook bar when the podcast surface is inactive", () => {

@@ -512,6 +512,14 @@ export default function AudiobookPlayerBar() {
                     "queued",
                     "generating",
                   ].includes(item.transcript_status);
+                  const transcriptLabel =
+                    item.transcript_status === "ready"
+                      ? t("podcast:transcription.action.label")
+                      : transcriptPending
+                        ? t("content:audiobook.transcribing")
+                        : item.transcript_status === "failed"
+                          ? t("content:audiobook.retryTranscript")
+                          : t("content:audiobook.generateTranscript");
                   return (
                     <div
                       key={item.track_id}
@@ -590,6 +598,7 @@ export default function AudiobookPlayerBar() {
                         <button
                           type="button"
                           disabled={transcriptPending}
+                          aria-label={transcriptLabel}
                           onClick={() => void openTranscript(item)}
                           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-50"
                         >
@@ -603,13 +612,7 @@ export default function AudiobookPlayerBar() {
                             <FileText className="h-4 w-4" />
                           )}
                           <span className="hidden sm:inline">
-                            {item.transcript_status === "ready"
-                              ? t("content:audiobook.intensiveListening")
-                              : transcriptPending
-                                ? t("content:audiobook.transcribing")
-                                : item.transcript_status === "failed"
-                                  ? t("content:audiobook.retryTranscript")
-                                  : t("content:audiobook.generateTranscript")}
+                            {transcriptLabel}
                           </span>
                         </button>
                       </div>
