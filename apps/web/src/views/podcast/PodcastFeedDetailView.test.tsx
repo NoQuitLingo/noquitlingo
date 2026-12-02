@@ -435,6 +435,45 @@ describe("PodcastFeedDetailView", () => {
     );
   }
 
+  it("refreshes a subscribed feed from the publisher once and reloads the episode list", async () => {
+    const pending = createDeferred<{ new_episodes: number }>();
+    const refresh = vi
+      .spyOn(domainPodcastApi, "refreshFeed")
+      .mockReturnValue(pending.promise);
+    renderDetail();
+    const button = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Refresh podcast",
+    });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(2, {
+      signal: expect.any(AbortSignal),
+    });
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByRole("button", { name: /Subscribe to/ })).toBeNull();
+    expect(screen.getByText("Episode 101")).toBeTruthy();
+
+    const { episodes } = feedDetailResponse;
+    mocks.getFeedDetail.mockResolvedValue({
+      ...feedDetailResponse,
+      episodes: [
+        { ...episodes[0], id: 102, guid: "episode-102", title: "Episode 102" },
+        ...episodes,
+      ],
+      total_episodes: 2,
+    });
+    await act(async () => pending.resolve({ new_episodes: 1 }));
+    expect(await screen.findByText("Episode 102")).toBeTruthy();
+    expect(button.disabled).toBe(false);
+    expect(mocks.addToast).toHaveBeenCalledWith(
+      "Found 1 new episode",
+      "success",
+    );
+  });
+
   it("offers a neutral subscribe icon in the channel card rather than the page header", async () => {
     const unsubscribedFeed = { ...feedDetailResponse, is_subscribed: false };
     mocks.getFeedDetail.mockResolvedValue(unsubscribedFeed);
@@ -551,21 +590,15 @@ describe("PodcastFeedDetailView", () => {
 
     expect(await screen.findByText("Couldn’t load episodes")).toBeTruthy();
     expect(
+      screen.queryByRole("button", { name: "Refresh podcast" }),
+    ).toBeNull();
+    expect(
       screen.queryByText("No episodes available in this feed."),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Loading episodes…")).toBeTruthy();
     expect(retry).toHaveBeenCalledWith(2, { signal: expect.any(AbortSignal) });
     expect(mocks.subscribeToPodcast).not.toHaveBeenCalled();
-  });
-
-  it("shows neither subscribe nor refresh actions for a subscribed feed", async () => {
-    renderDetail();
-    await screen.findByText("Episode 101");
-    expect(screen.queryByRole("button", { name: /Subscribe to/ })).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Refresh podcast" }),
-    ).toBeNull();
   });
 
   it("restores committed content and progress after SQLite reopen while all remote reads remain pending", async () => {

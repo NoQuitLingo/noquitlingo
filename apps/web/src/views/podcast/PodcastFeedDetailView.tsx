@@ -53,6 +53,7 @@ import {
   BookOpen,
   Heart,
   ListPlus,
+  RefreshCw,
   Search,
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
@@ -233,6 +234,10 @@ export default function PodcastFeedDetailView() {
     null,
   );
   const [retryingEpisodeImport, setRetryingEpisodeImport] = useState(false);
+  const publisherRefreshFlight = useRef<number | null>(null);
+  const [publisherRefreshGeneration, setPublisherRefreshGeneration] = useState<
+    number | null
+  >(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
     shouldShowTranscriptLongPressHint,
@@ -319,6 +324,9 @@ export default function PodcastFeedDetailView() {
   }
   const renderGeneration = pageEpoch.current.generation;
   const justSubscribed = subscriptionReceipt === renderGeneration;
+  const subscriptionConfirmed = justSubscribed || isSubscribed === true;
+  const canRefreshPublisher = subscriptionConfirmed && !episodeImportIncomplete;
+  const refreshingPublisher = publisherRefreshGeneration === renderGeneration;
   const error = readFailure
     ? t(feed ? "podcast:feed.refreshFailedMessage" : "podcast:errors.feedLoad")
     : null;
@@ -722,6 +730,61 @@ export default function PodcastFeedDetailView() {
       );
     } finally {
       if (isCurrent()) setSubscribing(false);
+    }
+  }
+
+  async function handleRefreshPublisher() {
+    const isCurrent = capturePageGuard();
+    if (
+      !canRefreshPublisher ||
+      !isCurrent() ||
+      publisherRefreshFlight.current === renderGeneration
+    )
+      return;
+    publisherRefreshFlight.current = renderGeneration;
+    setPublisherRefreshGeneration(renderGeneration);
+    const controller = new AbortController();
+    pendingActions.current.add(controller);
+    let refreshed = false;
+    try {
+      const result = (await runWithRequestDeadline(
+        (signal) => domainPodcastApi.refreshFeed(feedId, { signal }),
+        15_000,
+        controller.signal,
+      )) as { new_episodes: number };
+      refreshed = true;
+      if (!isCurrent()) return;
+      assertReadRefreshSucceeded(await loadFeed());
+      if (isCurrent())
+        addToast(
+          t("podcast:feed.newEpisodesFound", {
+            count: result.new_episodes,
+            formattedCount: formatter.formatNumber(result.new_episodes),
+          }),
+          "success",
+        );
+    } catch (error) {
+      if (!isCurrent()) return;
+      reportWebActionFailure(error, {
+        operation: refreshed
+          ? "podcast.feed.reload_after_refresh"
+          : "podcast.feed.refresh",
+        severity: "warning",
+      });
+      addToast(
+        t(
+          refreshed
+            ? "podcast:feed.reloadFailedMessage"
+            : "podcast:feed.refreshFailedMessage",
+        ),
+        "warning",
+      );
+    } finally {
+      pendingActions.current.delete(controller);
+      if (publisherRefreshFlight.current === renderGeneration) {
+        publisherRefreshFlight.current = null;
+        if (mounted.current) setPublisherRefreshGeneration(null);
+      }
     }
   }
 
@@ -1606,7 +1669,6 @@ export default function PodcastFeedDetailView() {
     );
   }
 
-  const subscriptionConfirmed = justSubscribed || isSubscribed === true;
   const showSubscribeAction =
     subscriptionConfirmed || (!localOnlyMode && isSubscribed === false);
   const subscribeLabel = t(
@@ -1646,6 +1708,23 @@ export default function PodcastFeedDetailView() {
                 {feed.title}
               </span>
             </div>
+
+            {canRefreshPublisher && (
+              <button
+                type="button"
+                onClick={() => void handleRefreshPublisher()}
+                disabled={refreshingPublisher}
+                aria-busy={refreshingPublisher || undefined}
+                aria-label={t("podcast:feed.refresh")}
+                title={t("podcast:feed.refresh")}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary enabled:hover:bg-surface-raisedHover disabled:opacity-60"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={`h-4 w-4 ${refreshingPublisher ? "motion-safe:animate-spin" : ""}`}
+                />
+              </button>
+            )}
 
             {/* Storage indicator */}
             {storageInfo && (
