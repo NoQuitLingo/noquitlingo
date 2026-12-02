@@ -870,7 +870,6 @@ export default function SourceLibraryView() {
   const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<
     string | null
   >(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [collectionConfirmation, setCollectionConfirmation] = useState<
     string | null
   >(null);
@@ -953,7 +952,6 @@ export default function SourceLibraryView() {
     async (options?: { showLoading?: boolean; automatic?: boolean }) => {
       if (options?.automatic && (shelf.data.failure || shelf.data.stateFailure))
         return;
-      setMessage(null);
       return refreshLibrary();
     },
     [refreshLibrary, shelf.data.failure, shelf.data.stateFailure],
@@ -1040,6 +1038,19 @@ export default function SourceLibraryView() {
     search: searchCommittedShelf,
     sourceId: activeSourceId,
   });
+  const searchError = shelfSearch.data.error;
+  const searchFailureMessage = searchError
+    ? formatMessage(
+        getActionFailureFeedback(searchError, {
+          titleDescriptor: describeMessage(
+            "sources:library.errors.searchTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "sources:library.errors.searchMessage",
+          ),
+        }).messageDescriptor,
+      )
+    : null;
   const filteredItems = shelfSearch.data.isActive
     ? shelfSearch.data.items
     : collectionFilteredItems;
@@ -1126,22 +1137,11 @@ export default function SourceLibraryView() {
     },
   });
   useEffect(() => {
-    if (shelfSearch.data.error) {
-      const feedback = resolveWebActionFailure(
-        shelfSearch.data.error,
-        {
-          titleDescriptor: describeMessage(
-            "sources:library.errors.searchTitle",
-          ),
-          messageDescriptor: describeMessage(
-            "sources:library.errors.searchMessage",
-          ),
-        },
-        { operation: "source_library.search" },
-      );
-      setMessage(formatMessage(feedback.messageDescriptor));
-    }
-  }, [formatMessage, shelfSearch.data.error]);
+    if (searchError)
+      reportWebActionFailure(searchError, {
+        operation: "source_library.search",
+      });
+  }, [searchError]);
   useEffect(() => {
     if (!activeSource || !shelf.data.hasDirectory) return;
     if (
@@ -1343,7 +1343,6 @@ export default function SourceLibraryView() {
     const runtimeCurrent = authService.captureRuntimeGuard();
     const isCurrent = () =>
       shelfRefreshFlight.current === flight && runtimeCurrent();
-    setMessage(null);
     setCollectionConfirmation(null);
     setRefreshingShelf(true);
     try {
@@ -1376,7 +1375,6 @@ export default function SourceLibraryView() {
       setActiveLibraryCollectionKey(null);
       selectShelfItem(null);
       setShelfSearchQuery("");
-      setMessage(null);
       updateLibrarySearchParams(null);
       await loadData({ showLoading: false });
       setCollectionConfirmation(successMessage);
@@ -1649,28 +1647,16 @@ export default function SourceLibraryView() {
             />
 
             <SourceLibraryMessageBanner
-              message={message ?? cacheFailureMessage ?? collectionConfirmation}
-              tone={message || cacheFailureMessage ? "alert" : "status"}
+              message={cacheFailureMessage ?? collectionConfirmation}
+              tone={cacheFailureMessage ? "alert" : "status"}
               onRetry={
-                shelfSearch.data.error ||
-                cacheFailureMessage ||
-                (message && sources.length === 0)
-                  ? () => {
-                      setMessage(null);
-                      void (shelfSearch.data.error
-                        ? shelfSearch.actions.retry()
-                        : cacheFailureMessage
-                          ? shelf.actions.retry()
-                          : loadData());
-                    }
+                cacheFailureMessage
+                  ? () => void shelf.actions.retry()
                   : undefined
               }
               onDismiss={
-                message || collectionConfirmation
-                  ? () => {
-                      setMessage(null);
-                      setCollectionConfirmation(null);
-                    }
+                !cacheFailureMessage && collectionConfirmation
+                  ? () => setCollectionConfirmation(null)
                   : undefined
               }
             />
@@ -1713,6 +1699,13 @@ export default function SourceLibraryView() {
                       title: activeSource.title,
                     })}
                   >
+                    {searchFailureMessage ? (
+                      <SourceLibraryMessageBanner
+                        message={searchFailureMessage}
+                        tone="alert"
+                        onRetry={() => void shelfSearch.actions.retry()}
+                      />
+                    ) : null}
                     {!loadingInitialShelfSearch &&
                     (loading || loadingMoreDisplayedItems) &&
                     filteredItems.length === 0 ? (
@@ -1777,6 +1770,7 @@ export default function SourceLibraryView() {
                     !loadingMoreDisplayedItems &&
                     shelf.data.hasPage &&
                     !cacheFailureMessage &&
+                    !searchFailureMessage &&
                     filteredItems.length === 0 ? (
                       <div
                         className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-soft"

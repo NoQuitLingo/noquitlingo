@@ -752,6 +752,53 @@ describe("SourceLibraryView", () => {
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["clear", "retry"] as const)(
+    "retires a failed search on %s",
+    async (action) => {
+      const user = userEvent.setup();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const shelfRead = business.storage.libraryPageSnapshot!.bind(
+        business.storage,
+      );
+      let searchUnavailable = true;
+      vi.spyOn(business.storage, "libraryPageSnapshot").mockImplementation(
+        async (scope, query, signal) => {
+          if (query.search && searchUnavailable)
+            throw new Error("Search read failed");
+          return shelfRead(scope, query, signal);
+        },
+      );
+      render(
+        <MemoryRouter initialEntries={["/library"]}>
+          <SourceLibraryView />
+        </MemoryRouter>,
+      );
+      expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(
+        0,
+      );
+      await user.type(screen.getByRole("searchbox"), "Local");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(
+        "We couldn't search your shelf. Try again.",
+      );
+      expect(screen.queryByText("No matching books")).toBeNull();
+      if (action === "retry") {
+        searchUnavailable = false;
+        await user.click(
+          within(alert).getByRole("button", { name: "Try again" }),
+        );
+      } else {
+        await user.click(
+          screen.getByRole("button", { name: "Clear library search" }),
+        );
+      }
+      expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(
+        0,
+      );
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
   it("shows only Books and requests the fixed local reading shelf", async () => {
     const user = userEvent.setup();
 
