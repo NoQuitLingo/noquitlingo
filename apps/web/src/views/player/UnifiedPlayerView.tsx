@@ -1296,6 +1296,46 @@ export default function UnifiedPlayerView() {
       }
     },
   });
+  const clipCandidateCount =
+    podcastClipPlanController.data.plan?.candidate_count ?? 0;
+  const loadClipPlan = podcastClipPlanController.actions.load;
+  const basketClipTrigger = useMemo(
+    () =>
+      sourceType === "podcast" && podcastClipAvailable ? (
+        <PodcastClipPlanTrigger
+          active={podcastClipPlanEnabled}
+          candidateCount={clipCandidateCount}
+          onClick={() => {
+            const nextOpen = !podcastClipPlanEnabled;
+            setClipPlanOpenEpisodeId(nextOpen ? podcastReviewEpisodeId : null);
+            if (nextOpen) void loadClipPlan();
+          }}
+        />
+      ) : undefined,
+    [
+      clipCandidateCount,
+      loadClipPlan,
+      podcastClipAvailable,
+      podcastClipPlanEnabled,
+      podcastReviewEpisodeId,
+      sourceType,
+    ],
+  );
+  const basketClipPlan = useMemo(
+    () =>
+      sourceType === "podcast" && podcastClipPlanEnabled ? (
+        <PodcastClipPlanControllerView
+          controller={podcastClipPlanController}
+          materializationProgress={podcastClipUploadProgress}
+        />
+      ) : undefined,
+    [
+      podcastClipPlanController,
+      podcastClipPlanEnabled,
+      podcastClipUploadProgress,
+      sourceType,
+    ],
+  );
   useEffect(() => {
     const flush = () => {
       void flushPendingPodcastClipUploads({
@@ -3382,33 +3422,8 @@ export default function UnifiedPlayerView() {
           jumpToSentence={jumpToSentence}
           defaultUnclearMarkRewindSeconds={DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}
           showPodcastReviewAction={false}
-          podcastReviewActionSlot={
-            sourceType === "podcast" &&
-            podcastClipPlanEnabled &&
-            podcastReviewEpisodeId != null ? (
-              <PodcastClipPlanControllerView
-                controller={podcastClipPlanController}
-                materializationProgress={podcastClipUploadProgress}
-              />
-            ) : undefined
-          }
-          podcastClipTrigger={
-            sourceType === "podcast" && podcastClipAvailable ? (
-              <PodcastClipPlanTrigger
-                active={podcastClipPlanEnabled}
-                candidateCount={
-                  podcastClipPlanController.data.plan?.candidate_count ?? 0
-                }
-                onClick={() => {
-                  const nextOpen = !podcastClipPlanEnabled;
-                  setClipPlanOpenEpisodeId(
-                    nextOpen ? podcastReviewEpisodeId : null,
-                  );
-                  if (nextOpen) void podcastClipPlanController.actions.load();
-                }}
-              />
-            ) : undefined
-          }
+          podcastReviewActionSlot={basketClipPlan}
+          podcastClipTrigger={basketClipTrigger}
           selectedStudyBasketItemKey={selectedStudyBasketItemKey}
           selectStudyBasketItem={setSelectedStudyBasketItemKey}
           activeSegmentIndex={audioState.activeSegmentIndex}
