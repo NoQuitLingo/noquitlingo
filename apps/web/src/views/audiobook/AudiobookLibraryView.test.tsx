@@ -18,6 +18,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { QueryClient } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
+import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
 import { getWebI18nRuntime } from "../../i18n/webI18n";
 import { authFetch } from "../../api/auth";
 import { registerLibraryPreparation } from "@lumoralingo/shared/local-data";
@@ -626,6 +627,103 @@ describe("AudiobookLibraryView card actions", () => {
       );
     });
   });
+
+  it.each([
+    {
+      state: "timestamped legacy cursor",
+      trackId: null,
+      timed: true,
+      conflicted: false,
+      rss: false,
+      expected: ["alice-2", 27],
+    },
+    {
+      state: "conflicted cursor",
+      trackId: "alice-2",
+      timed: true,
+      conflicted: true,
+      rss: false,
+      expected: ["alice-2", 0],
+    },
+    {
+      state: "untimestamped server default",
+      trackId: null,
+      timed: false,
+      conflicted: false,
+      rss: false,
+      expected: ["alice-1", 0],
+    },
+    {
+      state: "index-only RSS cursor",
+      trackId: null,
+      timed: true,
+      conflicted: false,
+      rss: true,
+      expected: ["alice-1", 0],
+    },
+  ])(
+    "starts the playable chapter and position for a $state",
+    async ({ trackId, timed, conflicted, rss, expected }) => {
+      const chapters = [
+        {
+          track_id: "alice-1",
+          track_index: 1,
+          display_order: 0,
+          availability: "available",
+        },
+        {
+          track_id: "alice-2",
+          track_index: 0,
+          display_order: 1,
+          availability: "available",
+        },
+      ];
+      mocks.getAudiobookBookDetails.mockResolvedValue({
+        id: "alice",
+        source_kind: rss ? "rss" : "managed",
+        chapters,
+      });
+      const saved = {
+        bookId: "alice",
+        origin: "remote",
+        trackIndex: 0,
+        trackId,
+        mediaRevision: null,
+        positionSeconds: 27,
+        durationSeconds: 300,
+        isFinished: false,
+        lastMode: "listen",
+        updatedAt: timed ? "2026-01-04T00:00:00Z" : null,
+      } as const;
+      mocks.loadAudiobookProgress.mockResolvedValue({
+        ...saved,
+        schema: 1,
+        ownerScope: scope,
+        localUpdatedAt: 1,
+        localSequence: 1,
+        pending: null,
+        conflict: conflicted
+          ? { server: { ...saved, positionSeconds: 11 }, detectedAt: 2 }
+          : null,
+      } satisfies LocalAudiobookProgressRecord);
+      render(
+        <MemoryRouter>
+          <AudiobookLibraryView />
+        </MemoryRouter>,
+      );
+      const [playButton] = await screen.findAllByRole("button", {
+        name: "Play Remote server audiobook Alice's Adventures",
+      });
+      fireEvent.click(playButton);
+      await waitFor(() =>
+        expect(mocks.playback.playChapter).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "alice" }),
+          expect.objectContaining({ track_id: expected[0] }),
+          { contentOrigin: "remote", startPositionSeconds: expected[1] },
+        ),
+      );
+    },
+  );
 
   it("unsubscribes a subscribed RSS audiobook from its cover menu", async () => {
     const removalRequest = vi.spyOn(authService, "authFetch");
