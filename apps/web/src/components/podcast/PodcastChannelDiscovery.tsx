@@ -19,6 +19,7 @@ import { classifyPodcastSearchInput } from "@lumoralingo/shared";
 
 import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
@@ -29,6 +30,13 @@ import "../ui/navigationEntrance.css";
 
 type NotifyType = "success" | "error" | "info";
 type PodcastSearchItem = PodcastDiscoveryEntry;
+
+// A read-only fallback. Don't attach URLs or render live show actions for it.
+const OFFLINE_STARTER_SHOWS = [
+  { title: "6 Minute English", publisher: "BBC Learning English" },
+  { title: "All Ears English Podcast", publisher: "All Ears English" },
+  { title: "The English We Speak", publisher: "BBC Learning English" },
+];
 
 type DiscoveryRequest = { query?: string; category: PodcastCategory | null };
 type DiscoveryRead = {
@@ -595,6 +603,25 @@ export default function PodcastChannelDiscovery({
             <p className="text-text-muted text-sm">
               {t("podcast:discovery.networkLibraryAvailable")}
             </p>
+            {!compact && isDesktopRuntime() ? (
+              <ul className="mx-auto mt-5 grid max-w-4xl gap-3 px-4 text-start sm:grid-cols-3">
+                {OFFLINE_STARTER_SHOWS.map(({ title, publisher }) => (
+                  <li
+                    key={title}
+                    className="flex items-start gap-3 rounded-xl border border-border bg-surface-card p-4"
+                  >
+                    <Headphones
+                      aria-hidden="true"
+                      className="mt-0.5 h-5 w-5 shrink-0 text-text-muted"
+                    />
+                    <div>
+                      <p className="font-semibold text-text-primary">{title}</p>
+                      <p className="text-sm text-text-muted">{publisher}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         ) : displayList.length > 0 ? (
           <>
