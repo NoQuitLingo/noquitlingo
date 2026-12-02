@@ -179,7 +179,8 @@ export function usePodcastEpisodeReview({
           )?.clip.id
       : undefined;
   useEffect(() => {
-    if (resumeClip !== undefined) setSelected(resumeClip);
+    if (resumeClip !== undefined)
+      setSelected((previous) => previous ?? resumeClip);
   }, [resumeClip]);
   const startKey =
     current?.task.eligible &&
@@ -441,6 +442,7 @@ export function usePodcastEpisodeReview({
           ? current.clip
           : (membership?.clip ?? current?.clip),
       loading: entries.data.isLoading,
+      restoringPendingClip: restoringQueues || resumeClip !== undefined,
       submitting: owner.data.submitting || starting,
       preparing: owner.data.loading || starting,
       autoPreparing:
