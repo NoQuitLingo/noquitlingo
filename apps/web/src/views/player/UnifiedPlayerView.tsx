@@ -72,6 +72,7 @@ import {
 import WordInspector from "../../components/reading/WordInspector";
 import { useToast } from "../../components/ui/Toast";
 import { useStudyBasket } from "./useStudyBasket";
+import { studyBasketPresentationKey } from "./studyBasketPresentation";
 import { useRecentPodcastAudio } from "./useRecentPodcastAudio";
 import {
   formatSubtitleOffset,
@@ -489,6 +490,8 @@ export default function UnifiedPlayerView() {
     setGlobalStudyPhraseSet,
   } = useStudyHighlightSets(sourceType, studyHighlightScope);
   const {
+    studyBasketScope,
+    studyBasketHydrated,
     lookupItems,
     bookmarkedSentences,
     unclearMarks,
@@ -504,6 +507,10 @@ export default function UnifiedPlayerView() {
     contentId: scopedContentId,
     audiobookIdentity: audiobookStudyIdentity,
   });
+  const studyBasketViewKey = studyBasketPresentationKey(
+    desktopRuntime?.isDesktop ? authService.getSessionScope() : null,
+    studyBasketScope,
+  );
   const [showStudySidebarDesktop, setShowStudySidebarDesktop] = useState(false);
   const [showStudySidebarMobile, setShowStudySidebarMobile] = useState(false);
   const [selectedStudyBasketItemKey, setSelectedStudyBasketItemKey] = useState<
@@ -3351,6 +3358,9 @@ export default function UnifiedPlayerView() {
         </main>
 
         <StudyBasketPanel
+          key={studyBasketViewKey}
+          presentationKey={studyBasketViewKey}
+          presentationReady={studyBasketHydrated}
           showStudySidebarDesktop={showStudySidebarDesktop}
           showStudySidebarMobile={showStudySidebarMobile}
           openStudySidebarMobile={openStudySidebarMobile}

@@ -1,5 +1,14 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
+import { authService } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   CheckCircle2,
@@ -14,6 +23,13 @@ import type {
   UnclearMark,
 } from "./useStudyBasket";
 import type { QuickJumpBadge } from "./useQuickJump";
+import {
+  readStudyBasketPresentation,
+  STUDY_BASKET_GROUPS,
+  writeStudyBasketPresentation,
+  type StudyBasketPresentation,
+  type StudyBasketSection,
+} from "./studyBasketPresentation";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import {
   BackArrowIcon,
@@ -33,6 +49,8 @@ function formatStudyBasketTime(seconds: number | undefined): string {
 }
 
 interface StudyBasketPanelProps {
+  presentationKey?: string;
+  presentationReady?: boolean;
   showStudySidebarDesktop: boolean;
   showStudySidebarMobile: boolean;
   openStudySidebarMobile: () => void;
@@ -81,6 +99,8 @@ type StudyBasketContentProps = Omit<
 > & {
   selectedStudyBasketItemKey: string | null;
   selectStudyBasketItem: (key: string) => void;
+  expandedGroups: StudyBasketPresentation["groups"];
+  setSectionExpanded: (section: StudyBasketSection, expanded: boolean) => void;
   isScrolling?: boolean;
 };
 
@@ -332,6 +352,8 @@ export function areStudyBasketPanelPropsEqual(
   next: StudyBasketPanelProps,
 ): boolean {
   return (
+    prev.presentationKey === next.presentationKey &&
+    prev.presentationReady === next.presentationReady &&
     prev.showStudySidebarDesktop === next.showStudySidebarDesktop &&
     prev.showStudySidebarMobile === next.showStudySidebarMobile &&
     prev.lastJumpPosition === next.lastJumpPosition &&
@@ -684,8 +706,6 @@ const STUDY_BASKET_SECTIONS = [
   ["unclear", "player:basket.unclearMarksCount"],
 ] as const;
 
-type StudyBasketSection = (typeof STUDY_BASKET_SECTIONS)[number][0];
-
 function StudyBasketSectionJumps({
   counts,
   scrollRef,
@@ -742,23 +762,16 @@ const StudyBasketContent = memo(function StudyBasketContent({
   defaultUnclearMarkRewindSeconds,
   selectedStudyBasketItemKey,
   selectStudyBasketItem,
+  expandedGroups,
+  setSectionExpanded,
   isScrolling = false,
 }: StudyBasketContentProps) {
   const { formatter, t } = useI18n();
-  const [lookupsExpanded, setLookupsExpanded] = useState(true);
-  const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
-  const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
-
-  useEffect(() => {
-    if (!selectedStudyBasketItemKey) return;
-    if (selectedStudyBasketItemKey.startsWith("lookup:")) {
-      setLookupsExpanded(true);
-    } else if (selectedStudyBasketItemKey.startsWith("sentence:")) {
-      setSavedSentencesExpanded(true);
-    } else if (selectedStudyBasketItemKey.startsWith("unclear:")) {
-      setUnclearMarksExpanded(true);
-    }
-  }, [selectedStudyBasketItemKey]);
+  const {
+    lookup: lookupsExpanded,
+    sentence: savedSentencesExpanded,
+    unclear: unclearMarksExpanded,
+  } = expandedGroups;
 
   return (
     <>
@@ -780,7 +793,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
       >
         <button
           type="button"
-          onClick={() => setLookupsExpanded((expanded) => !expanded)}
+          onClick={() => setSectionExpanded("lookup", !lookupsExpanded)}
           aria-expanded={lookupsExpanded}
           className={getStudyBasketSectionHeadingClass(lookupsExpanded)}
         >
@@ -827,7 +840,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
       >
         <button
           type="button"
-          onClick={() => setSavedSentencesExpanded((expanded) => !expanded)}
+          onClick={() => setSectionExpanded("sentence", !savedSentencesExpanded)}
           aria-expanded={savedSentencesExpanded}
           className={getStudyBasketSectionHeadingClass(savedSentencesExpanded)}
         >
@@ -876,7 +889,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
       >
         <button
           type="button"
-          onClick={() => setUnclearMarksExpanded((expanded) => !expanded)}
+          onClick={() => setSectionExpanded("unclear", !unclearMarksExpanded)}
           aria-expanded={unclearMarksExpanded}
           className={getStudyBasketSectionHeadingClass(unclearMarksExpanded)}
         >
@@ -935,6 +948,8 @@ const StudyBasketContent = memo(function StudyBasketContent({
 });
 
 export const StudyBasketPanel = memo(function StudyBasketPanel({
+  presentationKey,
+  presentationReady = true,
   showStudySidebarDesktop,
   showStudySidebarMobile,
   openStudySidebarMobile,
@@ -982,6 +997,43 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     selectedStudyBasketItemKey,
   );
   const pendingAutoFocusDrawerRef = useRef<"desktop" | "mobile" | null>(null);
+  const [savedView] = useState(() =>
+    readStudyBasketPresentation(presentationKey),
+  );
+  const [expandedGroups, setExpandedGroups] = useState(
+    savedView?.groups ?? STUDY_BASKET_GROUPS,
+  );
+  const view = useRef<StudyBasketPresentation>(
+    savedView ?? { groups: STUDY_BASKET_GROUPS, selectedKey: null, scrollTop: 0 },
+  );
+  const lastSaved = useRef(savedView);
+  const [admissionCurrent] = useState(() =>
+    authService.captureLocalAdmissionGuard(),
+  );
+  const saveView = useCallback(() => {
+    if (
+      !presentationKey ||
+      !admissionCurrent() ||
+      lastSaved.current === view.current
+    )
+      return;
+    writeStudyBasketPresentation(presentationKey, view.current);
+    lastSaved.current = view.current;
+  }, [admissionCurrent, presentationKey]);
+  const setSectionExpanded = useCallback(
+    (section: StudyBasketSection, expanded: boolean) => {
+      if (view.current.groups[section] === expanded) return;
+      const groups = { ...view.current.groups, [section]: expanded };
+      view.current = { ...view.current, groups };
+      setExpandedGroups(groups);
+      saveView();
+    },
+    [saveView],
+  );
+  const rememberScroll = (root: HTMLDivElement | null) => {
+    if (presentationKey && root && root.scrollTop !== view.current.scrollTop)
+      view.current = { ...view.current, scrollTop: root.scrollTop };
+  };
 
   const hasSelectedStudyBasketItem = useMemo(
     () =>
@@ -1010,11 +1062,24 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     selectedStudyBasketItemKey,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const selectedStudyBasketItemChanged =
       previousSelectedStudyBasketItemKeyRef.current !==
       selectedStudyBasketItemKey;
     previousSelectedStudyBasketItemKeyRef.current = selectedStudyBasketItemKey;
+    if (selectedStudyBasketItemChanged && hasSelectedStudyBasketItem) {
+      view.current = { ...view.current, selectedKey: selectedStudyBasketItemKey };
+      const group = STUDY_BASKET_SECTIONS.find(([section]) =>
+        selectedStudyBasketItemKey?.startsWith(`${section}:`),
+      );
+      if (group) setSectionExpanded(group[0], true);
+      saveView();
+    }
+    if (
+      (previousDesktopOpenRef.current && !showStudySidebarDesktop) ||
+      (previousMobileOpenRef.current && !showStudySidebarMobile)
+    )
+      saveView();
     const desktopOpened =
       showStudySidebarDesktop && !previousDesktopOpenRef.current;
     const mobileOpened =
@@ -1040,6 +1105,35 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 
     const preserveSelectedKeyboardTarget =
       hasSelectedStudyBasketItem && selectedStudyBasketItemChanged;
+    const scrollRoot =
+      pendingDrawer === "desktop"
+        ? desktopDrawerScrollRef.current
+        : mobileDrawerScrollRef.current;
+    if (
+      presentationKey &&
+      lastSaved.current &&
+      !preserveSelectedKeyboardTarget
+    ) {
+      if (!presentationReady) return;
+      const { scrollTop, selectedKey } = view.current;
+      if (
+        selectedKey &&
+        hasStudyBasketItemKey(
+          selectedKey,
+          lookupItems,
+          bookmarkedSentences,
+          sortedUnclearMarks,
+        )
+      ) {
+        // Restoration is not a new selection: respect a deliberately folded
+        // group and never jump the playing audio to this entry.
+        previousSelectedStudyBasketItemKeyRef.current = selectedKey;
+        resolvedSelectStudyBasketItem(selectedKey);
+      }
+      if (scrollRoot) scrollRoot.scrollTop = scrollTop;
+      pendingAutoFocusDrawerRef.current = null;
+      return;
+    }
     const nextScrollKey = preserveSelectedKeyboardTarget
       ? selectedStudyBasketItemKey
       : getStudyBasketAutoScrollItemKey({
@@ -1064,10 +1158,6 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     if (nextSelectedKey === nextScrollKey) {
       resolvedSelectStudyBasketItem(nextSelectedKey);
     }
-    const scrollRoot =
-      pendingDrawer === "desktop"
-        ? desktopDrawerScrollRef.current
-        : mobileDrawerScrollRef.current;
     scheduleStudyBasketActionAfterPaint(() => {
       scrollStudyBasketItemIntoView(
         scrollRoot,
@@ -1082,8 +1172,12 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     currentTime,
     hasSelectedStudyBasketItem,
     lookupItems,
+    presentationKey,
+    presentationReady,
     resolvedSelectStudyBasketItem,
+    saveView,
     selectedStudyBasketItemKey,
+    setSectionExpanded,
     showStudySidebarDesktop,
     showStudySidebarMobile,
     sortedUnclearMarks,
@@ -1097,8 +1191,18 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     };
   }, []);
 
+  useEffect(() => {
+    if (!presentationKey) return;
+    window.addEventListener("pagehide", saveView);
+    return () => {
+      window.removeEventListener("pagehide", saveView);
+      saveView();
+    };
+  }, [presentationKey, saveView]);
+
   const handleDesktopDrawerScroll = () => {
     const scrollRoot = desktopDrawerScrollRef.current;
+    rememberScroll(scrollRoot);
     setStudyBasketScrollMode(scrollRoot, true);
     if (desktopDrawerScrollStopTimerRef.current != null) {
       window.clearTimeout(desktopDrawerScrollStopTimerRef.current);
@@ -1196,6 +1300,8 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
               defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
               selectedStudyBasketItemKey={selectedStudyBasketItemKey}
               selectStudyBasketItem={resolvedSelectStudyBasketItem}
+              expandedGroups={expandedGroups}
+              setSectionExpanded={setSectionExpanded}
             />
           </div>
         )}
@@ -1266,6 +1372,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
         {showStudySidebarMobile && (
           <div
             ref={mobileDrawerScrollRef}
+            onScroll={(event) => rememberScroll(event.currentTarget)}
             className="p-3 space-y-3 overflow-y-auto min-h-0 overscroll-y-contain pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
           >
             <StudyBasketContent
@@ -1286,6 +1393,8 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
               defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
               selectedStudyBasketItemKey={selectedStudyBasketItemKey}
               selectStudyBasketItem={resolvedSelectStudyBasketItem}
+              expandedGroups={expandedGroups}
+              setSectionExpanded={setSectionExpanded}
             />
           </div>
         )}

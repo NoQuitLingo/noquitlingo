@@ -704,6 +704,8 @@ export const useStudyBasket = ({
   }, []);
 
   return {
+    studyBasketScope,
+    studyBasketHydrated,
     lookupItems,
     bookmarkedSentences,
     unclearMarks,
