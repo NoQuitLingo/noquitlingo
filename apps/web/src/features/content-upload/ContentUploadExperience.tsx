@@ -58,6 +58,7 @@ import { libraryHubPrimaryActionClass } from "../../components/library/libraryHu
 import { useOptionalToast } from "../../components/ui/Toast";
 import { useAuth } from "../../context/AuthContext";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
+import { useIncreasingProgress } from "../../hooks/useIncreasingProgress";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 type AddFilesResult = {
@@ -239,6 +240,14 @@ function UploadQueueRing({
   total: number;
   totalSizeBytes: number;
 }) {
+  const transferring =
+    (phase === "uploading" || phase === "paused") && totalSizeBytes > 0;
+  const progress = transferring
+    ? Math.min(100, Math.max(0, (committedSizeBytes / totalSizeBytes) * 100))
+    : 25;
+  const easeProgress = useIncreasingProgress(
+    transferring && phase === "uploading" ? progress : null,
+  );
   if (failed) {
     return (
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-primary">
@@ -262,18 +271,13 @@ function UploadQueueRing({
   }
 
   if (phase === "reselect") return null;
-  const transferring =
-    (phase === "uploading" || phase === "paused") && totalSizeBytes > 0;
-  const progress = transferring
-    ? Math.min(100, Math.max(0, (committedSizeBytes / totalSizeBytes) * 100))
-    : 25;
   return (
     <span
       aria-hidden="true"
       className="relative flex h-12 w-12 shrink-0 items-center justify-center"
     >
       <svg
-        className={`h-12 w-12 ${transferring ? "-rotate-90" : "animate-spin"}`}
+        className={`h-12 w-12 ${transferring ? "-rotate-90" : "motion-safe:animate-spin"}`}
         viewBox="0 0 36 36"
       >
         <circle
@@ -286,7 +290,7 @@ function UploadQueueRing({
           strokeWidth="3"
         />
         <circle
-          className="text-action-primary-bg"
+          className={`text-action-primary-bg ${easeProgress ? "motion-safe:transition-[stroke-dashoffset] motion-safe:duration-200 motion-safe:ease-out" : ""}`}
           cx="18"
           cy="18"
           r="15"
@@ -384,6 +388,7 @@ export function ContentUploadProgressPanel({
       data-testid="content-upload-progress"
     >
       <UploadQueueRing
+        key={displayItem.id}
         committedSizeBytes={displayItem.committedSizeBytes}
         current={current}
         failed={failed}
