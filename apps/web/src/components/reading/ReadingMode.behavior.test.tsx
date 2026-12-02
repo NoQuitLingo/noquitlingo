@@ -14,7 +14,11 @@ import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { ToastProvider } from "../ui";
 import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import { authService, type SourceShelfItem } from "@lumoralingo/api";
+import {
+  authService,
+  vocabularyApi,
+  type SourceShelfItem,
+} from "@lumoralingo/api";
 import {
   ClientReadCache,
   createCacheScope,
@@ -106,6 +110,8 @@ interface MockReaderViewProps {
   onBookComplete: () => void;
   onNavigateToSource?: (sourceId: string) => void;
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
+  onQuickHighlight: (word: string, sentence: string, keyWord?: string) => void;
+  setMarkerModeEnabled: (enabled: boolean) => void;
   trackerRef?: React.RefObject<{
     sourceId: string;
     setAnchor: (anchor: unknown) => void;
@@ -364,6 +370,20 @@ vi.mock("./ReaderView", async () => {
           >
             Mark opaque
           </button>
+          <button
+            type="button"
+            onClick={() => props.setMarkerModeEnabled(true)}
+          >
+            Enable Marker Mode
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              props.onQuickHighlight("opaque", "The rule was opaque.", "opaque")
+            }
+          >
+            Quick highlight opaque
+          </button>
         </div>
       );
     },
@@ -523,6 +543,7 @@ describe("ReadingMode behavior", () => {
     cleanup();
     cacheFixture.cache.dispose();
     authService.setSessionScope(null);
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -1180,6 +1201,116 @@ describe("ReadingMode behavior", () => {
     ).toBeVisible();
     expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();
     expect(screen.queryByText(/token=secret/i)).toBeNull();
+  });
+
+  async function openReaderWithMasteredTerm() {
+    highlightStateMocks.masteredWordSet = new Set(["opaque"]);
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValueOnce({
+      ...readingBundle(0, "Chapter One"),
+      blocks: [{ type: "paragraph", sentences: ["The rule was opaque."] }],
+    });
+    const logLookup = vi
+      .spyOn(vocabularyApi, "logLookup")
+      .mockResolvedValue({ status: "ok", id: 1 });
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+    await screen.findByRole("heading", { name: "Chapter One" });
+    return { user, logLookup };
+  }
+
+  it.each([false, true])(
+    "waits for Keep Learning before restoring a mastered highlight (Marker Mode: %s)",
+    async (markerMode) => {
+      const { user, logLookup } = await openReaderWithMasteredTerm();
+      const saved = createDeferred<void>();
+      apiClientMocks.setLexicalMastery.mockImplementationOnce(async () => {
+        await saved.promise;
+        highlightStateMocks.masteredWordSet = new Set();
+        return { canonical_text: "opaque", mastered: false };
+      });
+      if (markerMode)
+        await user.click(
+          screen.getByRole("button", { name: "Enable Marker Mode" }),
+        );
+      const mark = screen.getByRole("button", {
+        name: markerMode ? "Mark opaque" : "Quick highlight opaque",
+      });
+      await user.click(mark);
+      await user.click(mark);
+      expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledExactlyOnceWith({
+        text: "opaque",
+        mastered: false,
+      });
+      expect(screen.getByTestId("known-words")).toHaveTextContent("opaque");
+      expect(screen.getByTestId("study-words")).toBeEmptyDOMElement();
+      expect(logLookup).not.toHaveBeenCalled();
+
+      await act(async () => saved.resolve());
+      expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();
+      expect(screen.getByTestId("study-words")).toHaveTextContent("opaque");
+      expect(logLookup).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          word: "opaque",
+          source_id: "epub:book-one:0",
+          sentence_index: 0,
+        }),
+      );
+      expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps mastery on a failed marker write and retries the original highlight", async () => {
+    const { user, logLookup } = await openReaderWithMasteredTerm();
+    apiClientMocks.setLexicalMastery
+      .mockRejectedValueOnce(new Error("write failed"))
+      .mockImplementationOnce(async () => {
+        highlightStateMocks.masteredWordSet = new Set();
+        return { canonical_text: "opaque", mastered: false };
+      });
+    await user.click(
+      screen.getByRole("button", { name: "Quick highlight opaque" }),
+    );
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByTestId("known-words")).toHaveTextContent("opaque");
+    expect(screen.getByTestId("study-words")).toBeEmptyDOMElement();
+    expect(logLookup).not.toHaveBeenCalled();
+    await user.click(retry);
+    expect(logLookup).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("study-words")).toHaveTextContent("opaque");
+  });
+
+  it("does not restore the tapped highlight after changing chapters during Keep Learning", async () => {
+    const { user, logLookup } = await openReaderWithMasteredTerm();
+    const saved = createDeferred<{
+      canonical_text: string;
+      mastered: boolean;
+    }>();
+    apiClientMocks.setLexicalMastery.mockReturnValueOnce(saved.promise);
+    readingApiMocks.getReadingBundle.mockResolvedValueOnce(
+      readingBundle(1, "Chapter Two"),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Quick highlight opaque" }),
+    );
+    expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledTimes(1);
+    await user.click(
+      screen.getByRole("button", { name: "Navigate chapter two" }),
+    );
+    await screen.findByRole("heading", { name: "Chapter Two" });
+    await act(async () =>
+      saved.resolve({ canonical_text: "opaque", mastered: false }),
+    );
+    expect(screen.getByTestId("study-words")).toBeEmptyDOMElement();
+    expect(logLookup).not.toHaveBeenCalled();
   });
 
   it("opens reading bundles without flattened sentences and tracks block-derived sentences", async () => {

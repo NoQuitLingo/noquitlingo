@@ -2417,6 +2417,153 @@ const ScopedReadingMode = () => {
     ],
   );
 
+  const masteryInFlight = useRef(new Set<string>());
+  const masteryOwner = useRef(0);
+  useLayoutEffect(() => {
+    masteryOwner.current += 1;
+    return () => {
+      masteryOwner.current += 1;
+    };
+  }, [selectedArticle?.id, reviewContentRevision]);
+  const updateLookupMastery = useCallback(
+    async (
+      word: string,
+      mastered: boolean,
+      source: "lookup" | "quick-mark" | "marker" = "lookup",
+    ) => {
+      const runtimeCurrent = authService.captureLocalAdmissionGuard();
+      const owner = masteryOwner.current;
+      const epoch = articleLoadEpochRef.current;
+      const isCurrent = () =>
+        runtimeCurrent() &&
+        epoch === articleLoadEpochRef.current &&
+        owner === masteryOwner.current;
+      const lowerWord = normalizeLookupText(word);
+      const term = canonicalizeLexicalText(word);
+      if (!term || masteryInFlight.current.has(term)) return false;
+      masteryInFlight.current.add(term);
+      if (source === "quick-mark") closeInspector();
+      try {
+        const readingTarget =
+          !mastered &&
+          source === "lookup" &&
+          !isContentReviewMode &&
+          selectedArticle
+            ? getReadingMasteryTarget(
+                selectedArticle.id,
+                reviewContentRevision,
+                reviewArticleSentences,
+                word,
+              )
+            : undefined;
+        await setLexicalMastery({
+          text: word,
+          mastered,
+          ...(readingTarget ? { reading_target: readingTarget } : {}),
+        });
+        if (!isCurrent()) return false;
+
+        if (selectedArticle) {
+          setSelectedArticle((prev) => {
+            if (!prev) return prev;
+            const newHighlightSet = new Set(prev.highlightSet || []);
+            const newStudyWordSet = new Set(prev.studyWordSet || []);
+            const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
+            const newKnownWords = new Set(prev.knownWords || []);
+
+            if (!mastered) {
+              newKnownWords.delete(lowerWord);
+              newKnownWords.delete(term);
+              // The marker owns its highlight after rechecking the tapped sentence.
+              if (source !== "marker") {
+                if (lowerWord.includes(" ")) {
+                  newStudyPhraseSet.add(lowerWord);
+                } else {
+                  newStudyWordSet.add(lowerWord);
+                }
+              }
+            } else {
+              newHighlightSet.delete(lowerWord);
+              newStudyWordSet.delete(lowerWord);
+              newStudyPhraseSet.delete(lowerWord);
+              newKnownWords.add(lowerWord);
+            }
+
+            return {
+              ...prev,
+              highlightSet: newHighlightSet,
+              studyWordSet: newStudyWordSet,
+              studyPhraseSet: newStudyPhraseSet,
+              knownWords: newKnownWords,
+            };
+          });
+        }
+
+        if (mastered && !isContentReviewMode) {
+          setLookupItems((items) =>
+            items.filter(
+              (item) => normalizeLookupText(item.text) !== lowerWord,
+            ),
+          );
+        }
+
+        if (source !== "marker") {
+          recordLookupInteraction(
+            mastered
+              ? { type: "vocabulary_mastery_changed", mastered: true }
+              : { type: "vocabulary_review_enrolled" },
+          );
+        }
+        if (mastered) {
+          addToast(t("reading:feedback.markedKnown", { word }), "success");
+        }
+        return true;
+      } catch (e) {
+        if (!isCurrent()) return false;
+        if (!mastered) throw e;
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.wordStatusNotUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.wordStatusNotUpdatedMessage",
+            ),
+          },
+          { operation: "reading.vocabulary_mastery.update" },
+        );
+        const message = formatMessage(feedback.messageDescriptor);
+        if (source === "quick-mark") {
+          addToast(message, "error", 0, {
+            label: t("common:actions.retry"),
+            onClick: () => {
+              if (isCurrent())
+                void updateLookupMastery(word, true, "quick-mark");
+            },
+          });
+        } else {
+          addToast(message, "error");
+        }
+        return false;
+      } finally {
+        masteryInFlight.current.delete(term);
+      }
+    },
+    [
+      addToast,
+      closeInspector,
+      formatMessage,
+      getReadingMasteryTarget,
+      isContentReviewMode,
+      recordLookupInteraction,
+      reviewArticleSentences,
+      reviewContentRevision,
+      selectedArticle,
+      t,
+    ],
+  );
+
   const lookupSelectionGeneration = useRef(0);
   const handleWordClick = useCallback(
     async (
@@ -2427,8 +2574,7 @@ const ScopedReadingMode = () => {
       quickHighlight = false,
       sentenceIndexHint?: number,
     ) => {
-      const generation = ++lookupSelectionGeneration.current;
-      const expectedTask = reviewTaskRef.current;
+      if (isUnmountedRef.current) return;
       if (chapter) {
         setSelectedHelpSentence(null);
         setHelpOpen(false);
@@ -2439,13 +2585,7 @@ const ScopedReadingMode = () => {
         !targetLocatorReady
       )
         return;
-      if (
-        isUnmountedRef.current ||
-        reviewTaskRef.current !== expectedTask ||
-        lookupSelectionGeneration.current !== generation
-      )
-        return;
-      const normalizedLookupText = word.toLowerCase().trim();
+      const normalizedLookupText = normalizeLookupText(word);
       const sourceId = (selectedArticle?.id || "").trim();
       const articleSentences = collectArticleSentences(selectedArticle);
       const sentenceIndex =
@@ -2455,6 +2595,73 @@ const ScopedReadingMode = () => {
         articleSentences[sentenceIndexHint] === sentence
           ? sentenceIndexHint
           : findUniqueSentenceIndex(selectedArticle, sentence);
+      const isMarker =
+        effectiveMarkerModeEnabled || (quickHighlight && !isContentReviewMode);
+      const term = isMarker ? canonicalizeLexicalText(word) : "";
+      if (
+        isMarker &&
+        (!term ||
+          !sourceId ||
+          sentenceIndex === null ||
+          masteryInFlight.current.has(term))
+      )
+        return;
+
+      const generation = ++lookupSelectionGeneration.current;
+      const expectedTask = reviewTaskRef.current;
+      const expectedEpoch = articleLoadEpochRef.current;
+      const expectedOwner = masteryOwner.current;
+      const runtimeCurrent = authService.captureLocalAdmissionGuard();
+      const isCurrentReader = () =>
+        !isUnmountedRef.current &&
+        runtimeCurrent() &&
+        expectedOwner === masteryOwner.current &&
+        expectedEpoch === articleLoadEpochRef.current &&
+        expectedTask === reviewTaskRef.current;
+      const isCurrent = () =>
+        isCurrentReader() && generation === lookupSelectionGeneration.current;
+      if (
+        isMarker &&
+        (readerKnownWords.has(normalizedLookupText) ||
+          readerKnownWords.has(term))
+      ) {
+        try {
+          if (
+            !(await updateLookupMastery(word, false, "marker")) ||
+            !isCurrent()
+          )
+            return;
+        } catch (error) {
+          if (!isCurrent()) return;
+          const feedback = resolveWebActionFailure(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "reading:feedback.wordStatusNotUpdatedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "reading:feedback.wordStatusNotUpdatedMessage",
+              ),
+            },
+            { operation: "reading.marker.keep_learning" },
+          );
+          addToast(formatMessage(feedback.messageDescriptor), "error", 0, {
+            label: t("common:actions.retry"),
+            onClick: () => {
+              if (isCurrent())
+                void handleWordClick(
+                  word,
+                  sentence,
+                  keyWord,
+                  lookupOrigin,
+                  quickHighlight,
+                  sentenceIndexHint,
+                );
+            },
+          });
+          return;
+        }
+      }
 
       if (normalizedLookupText && sourceId) {
         const lookupContext: LookupSelectionActivityState = {
@@ -2480,14 +2687,8 @@ const ScopedReadingMode = () => {
         });
       }
 
-      if (
-        effectiveMarkerModeEnabled ||
-        (quickHighlight && !isContentReviewMode)
-      ) {
+      if (isMarker && sentenceIndex !== null) {
         const normalizedText = normalizedLookupText;
-        if (!normalizedText || !sourceId || sentenceIndex === null) {
-          return;
-        }
         const sourceType = selectedArticle?.source_type || "epub";
         wordWise.reveal(normalizedText, sentence);
 
@@ -2541,12 +2742,13 @@ const ScopedReadingMode = () => {
               logRes && "id" in logRes && typeof logRes.id === "number"
                 ? logRes.id
                 : undefined;
-            if (lookupId)
+            if (lookupId && isCurrentReader())
               setLookupItems((prev) =>
                 attachLookupId(prev, optimisticKey, lookupId),
               );
           })
           .catch((error) => {
+            if (!isCurrentReader()) return;
             reportWebActionFailure(error, {
               operation: "reading.lookup.save",
               severity: "warning",
@@ -2601,8 +2803,11 @@ const ScopedReadingMode = () => {
       findUniqueSentenceIndex,
       selectedArticle,
       settings.markerModePrefetchExplanation,
+      readerKnownWords,
+      updateLookupMastery,
       wordWise,
       addToast,
+      formatMessage,
       prefetchContextExplanation,
       t,
     ],
@@ -2653,140 +2858,6 @@ const ScopedReadingMode = () => {
       currentSentenceContext,
       handleWordClick,
       isContentReviewMode,
-    ],
-  );
-
-  const masteryInFlight = useRef(new Set<string>());
-  const masteryOwner = useRef(0);
-  useLayoutEffect(() => {
-    masteryOwner.current += 1;
-    return () => {
-      masteryOwner.current += 1;
-    };
-  }, [selectedArticle?.id]);
-  const updateLookupMastery = useCallback(
-    async (
-      word: string,
-      mastered: boolean,
-      source: "lookup" | "quick-mark" = "lookup",
-    ) => {
-      const runtimeCurrent = authService.captureLocalAdmissionGuard();
-      const owner = masteryOwner.current;
-      const isCurrent = () =>
-        runtimeCurrent() && owner === masteryOwner.current;
-      const lowerWord = normalizeLookupText(word);
-      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return false;
-      masteryInFlight.current.add(lowerWord);
-      if (source === "quick-mark") closeInspector();
-      try {
-        const readingTarget =
-          !mastered && !isContentReviewMode && selectedArticle
-            ? getReadingMasteryTarget(
-                selectedArticle.id,
-                reviewContentRevision,
-                reviewArticleSentences,
-                word,
-              )
-            : undefined;
-        await setLexicalMastery({
-          text: word,
-          mastered,
-          ...(readingTarget ? { reading_target: readingTarget } : {}),
-        });
-        if (!isCurrent()) return false;
-
-        if (selectedArticle) {
-          setSelectedArticle((prev) => {
-            if (!prev) return prev;
-            const newHighlightSet = new Set(prev.highlightSet || []);
-            const newStudyWordSet = new Set(prev.studyWordSet || []);
-            const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
-            const newKnownWords = new Set(prev.knownWords || []);
-
-            if (!mastered) {
-              newKnownWords.delete(lowerWord);
-              if (lowerWord.includes(" ")) {
-                newStudyPhraseSet.add(lowerWord);
-              } else {
-                newStudyWordSet.add(lowerWord);
-              }
-            } else {
-              newHighlightSet.delete(lowerWord);
-              newStudyWordSet.delete(lowerWord);
-              newStudyPhraseSet.delete(lowerWord);
-              newKnownWords.add(lowerWord);
-            }
-
-            return {
-              ...prev,
-              highlightSet: newHighlightSet,
-              studyWordSet: newStudyWordSet,
-              studyPhraseSet: newStudyPhraseSet,
-              knownWords: newKnownWords,
-            };
-          });
-        }
-
-        if (mastered && !isContentReviewMode) {
-          setLookupItems((items) =>
-            items.filter(
-              (item) => normalizeLookupText(item.text) !== lowerWord,
-            ),
-          );
-        }
-
-        recordLookupInteraction(
-          mastered
-            ? { type: "vocabulary_mastery_changed", mastered: true }
-            : { type: "vocabulary_review_enrolled" },
-        );
-        if (mastered) {
-          addToast(t("reading:feedback.markedKnown", { word }), "success");
-        }
-        return true;
-      } catch (e) {
-        if (!isCurrent()) return false;
-        if (!mastered) throw e;
-        const feedback = resolveWebActionFailure(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "reading:feedback.wordStatusNotUpdatedTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "reading:feedback.wordStatusNotUpdatedMessage",
-            ),
-          },
-          { operation: "reading.vocabulary_mastery.update" },
-        );
-        const message = formatMessage(feedback.messageDescriptor);
-        if (source === "quick-mark") {
-          addToast(message, "error", 0, {
-            label: t("common:actions.retry"),
-            onClick: () => {
-              if (isCurrent())
-                void updateLookupMastery(word, true, "quick-mark");
-            },
-          });
-        } else {
-          addToast(message, "error");
-        }
-        return false;
-      } finally {
-        masteryInFlight.current.delete(lowerWord);
-      }
-    },
-    [
-      addToast,
-      closeInspector,
-      formatMessage,
-      getReadingMasteryTarget,
-      isContentReviewMode,
-      recordLookupInteraction,
-      reviewArticleSentences,
-      reviewContentRevision,
-      selectedArticle,
-      t,
     ],
   );
 
