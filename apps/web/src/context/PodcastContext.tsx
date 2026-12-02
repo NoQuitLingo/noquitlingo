@@ -168,7 +168,7 @@ interface PodcastContextValue {
   recentTranscription: PodcastRecentTranscription;
   playEpisode: (
     episode: PodcastEpisode,
-    feed: PodcastFeed,
+    feed: PodcastFeed | null,
     startPosition?: number | null,
     queue?: PlaybackQueueItem[] | null,
     playbackContext?: PodcastPlaybackContext,
@@ -1767,7 +1767,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const playEpisode = useCallback(
     async (
       episode: PodcastEpisode,
-      feed: PodcastFeed,
+      feed: PodcastFeed | null,
       startPosition: number | null = null,
       queue: PlaybackQueueItem[] | null = null,
       playbackContext?: PodcastPlaybackContext,
@@ -1866,26 +1866,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       playbackContextRef.current = effectivePlaybackContext;
       setCurrentPlaybackContext(effectivePlaybackContext);
 
-      // Get resume position (use provided startPosition or fetch from API)
       let resumePosition = startPosition ?? 0;
       let resumeIsFinished = Boolean(episode.is_finished);
-      if (startPosition === null) {
-        try {
-          // Use getLatestPosition which checks local and server (with conflict resolution)
-          const { position, isFinished } = await getLatestPosition(episode.id, {
-            desktopLocal: localOnlyMode,
-          });
-          resumePosition = position || 0;
-          resumeIsFinished = Boolean(isFinished || episode.is_finished);
-        } catch (error) {
-          reportWebActionFailure(error, {
-            operation: "podcast.progress.resume_load",
-            severity: "warning",
-          });
-          resumePosition = 0;
-        }
-      }
-      if (!isCurrentRequest()) return;
       const previousAudio = audioRef.current;
       const audio =
         previousAudio && !hasPodcastPlaybackAudioGraph(previousAudio)
@@ -2000,11 +1982,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
       };
 
-      // CRITICAL: Add listener BEFORE setting src to avoid race condition
-      // The loadedmetadata event might fire immediately if audio is cached
-      pendingLoadedMetadataHandlerRef.current = handleLoaded;
-      audio.addEventListener("loadedmetadata", handleLoaded, { once: true });
-
       try {
         const resolvedSource = await resolvePodcastAudioSource(
           episode.id,
@@ -2025,6 +2002,28 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           audioSrc.startsWith("blob:")
             ? audioSrc
             : null);
+        if (startPosition === null && isCurrentRequest()) {
+          try {
+            // Give the server a chance to reconcile, but don't hold a
+            // confirmed local file behind the streaming startup deadline.
+            const { position, isFinished } = await getLatestPosition(
+              episode.id,
+              {
+                desktopLocal: localOnlyMode,
+                ...(!localOnlyMode && resolvedSource.source === "desktop-file"
+                  ? { serverDeadlineMs: 1_000 }
+                  : {}),
+              },
+            );
+            resumePosition = position || 0;
+            resumeIsFinished = Boolean(isFinished || episode.is_finished);
+          } catch (error) {
+            reportWebActionFailure(error, {
+              operation: "podcast.progress.resume_load",
+              severity: "warning",
+            });
+          }
+        }
         if (!isCurrentRequest()) {
           revokeOwnedAudioObjectUrl(ownedObjectUrl);
           resolvedSource.release?.();
@@ -2052,7 +2051,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        // Now set the source - this triggers loading
+        // Listen before assigning src, but only once the source and resume
+        // point are ready, so old media events cannot start this episode.
+        pendingLoadedMetadataHandlerRef.current = handleLoaded;
+        audio.addEventListener("loadedmetadata", handleLoaded, { once: true });
         replaceOwnedAudioObjectUrl(ownedObjectUrl, resolvedSource.release);
         userPauseInFlightRef.current = true;
         if (options.preserveRecoveryAttempt) {
@@ -2210,7 +2212,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         return;
       const episode = currentEpisode;
       const feed = currentFeed;
-      if (!episode || !feed) {
+      if (!episode) {
         automaticRecoveryInFlightRef.current = false;
         dispatchPlaybackRecovery({
           type: "media-error",

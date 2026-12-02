@@ -189,7 +189,7 @@ export async function getLocalPosition(
 
 export async function getLatestPosition(
   episodeId: number,
-  options: LocalProgressOptions = {},
+  options: LocalProgressOptions & { serverDeadlineMs?: number } = {},
 ): Promise<LatestPositionResult> {
   const scope = authService.getSessionScope();
   const isCurrent = authService.captureRuntimeGuard();
@@ -204,7 +204,7 @@ export async function getLatestPosition(
     try {
       server = (await runWithRequestDeadline(
         (signal) => podcastApi.getEpisodePosition(episodeId, { signal }),
-        15_000,
+        options.serverDeadlineMs ?? 15_000,
         options.signal,
       )) as ServerPosition;
     } catch (error) {

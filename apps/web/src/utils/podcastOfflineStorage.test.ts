@@ -237,8 +237,10 @@ describe("downloadEpisodeForRuntime", () => {
     expect(ids).toEqual([20599]);
   });
 
-  it("scans desktop podcast directories when indexed downloads exist to restore missing files", async () => {
-    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([20599]);
+  it("publishes indexed downloads before optional desktop directory recovery finishes", async () => {
+    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([
+      20599, 20600,
+    ]);
     listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
       {
         episodeId: 20599,
@@ -252,15 +254,18 @@ describe("downloadEpisodeForRuntime", () => {
       },
     ]);
 
-    const ids = await loadOfflineEpisodeIds(true);
-
-    expect(pruneInvalidDesktopExportedAudioRecordsMock).toHaveBeenCalledTimes(
-      1,
+    let finishDiscovery!: (ids: number[]) => void;
+    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishDiscovery = resolve;
+      }),
     );
-    expect(
-      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
-    ).toHaveBeenCalledTimes(1);
-    expect(ids).toEqual([20599]);
+    const onRetained = vi.fn();
+    const pending = loadOfflineEpisodeIds(true, { onRetained });
+
+    await vi.waitFor(() => expect(onRetained).toHaveBeenCalledWith([20599]));
+    finishDiscovery([20600]);
+    expect(await pending).toEqual([20599, 20600]);
   });
 
   it("removes indexed desktop downloads whose file name mismatches the current backend episode", async () => {

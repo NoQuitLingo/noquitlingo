@@ -272,7 +272,10 @@ function joinDesktopPath(basePath: string, fileName: string): string {
 
 export async function loadOfflineEpisodeIds(
   desktopRuntime: boolean,
-  options: { allowBackendMetadataLookup?: boolean } = {},
+  options: {
+    allowBackendMetadataLookup?: boolean;
+    onRetained?: (episodeIds: number[]) => void;
+  } = {},
 ): Promise<number[]> {
   const assertCurrent = captureOfflineRuntime();
   if (desktopRuntime) {
@@ -281,6 +284,15 @@ export async function loadOfflineEpisodeIds(
     const allowBackendMetadataLookup =
       options.allowBackendMetadataLookup !== false;
     if (allowBackendMetadataLookup) {
+      if (options.onRetained) {
+        const records = await listDesktopExportedAudioRecordsAsync();
+        assertCurrent();
+        // Known scoped downloads don't depend on validating other files.
+        const retained = records
+          .filter(({ record }) => record.sourceTitle)
+          .map(({ episodeId }) => episodeId);
+        if (retained.length) options.onRetained(retained);
+      }
       await removeDesktopRecordsMismatchingCurrentBackend();
       assertCurrent();
       await restoreDesktopExportedAudioPathsFromSearchDirectories({

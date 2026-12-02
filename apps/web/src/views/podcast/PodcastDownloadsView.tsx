@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { readPodcastLibraryEpisodes } from "@lumoralingo/shared/local-data";
@@ -82,6 +83,7 @@ import {
   cacheDesktopLocalPodcastEpisode,
   getLocalPodcastEpisodesBatch,
 } from "../../utils/podcastLocalAdapter";
+import { listDesktopExportedAudioRecordsAsync } from "../../utils/desktopAudioLibrary";
 import {
   assertPodcastLocalTranscriptionCanPersist,
   resumePendingPodcastLocalTranscriptionJobs,
@@ -133,7 +135,7 @@ interface PodcastEpisode {
 
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
-  feed: PodcastFeed;
+  feed: PodcastFeed | null;
   is_finished?: boolean;
   transcript_status?: string;
 }
@@ -183,6 +185,7 @@ export default function PodcastDownloadsView() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const metadataLoadVersionRef = useRef(0);
+  const metadataScopeRef = useRef<string | null>(null);
   // storageInfo is now from context
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
@@ -316,7 +319,14 @@ export default function PodcastDownloadsView() {
     if (!runtimeReady || offlineEpisodesLoading || offlineEpisodesError) {
       return;
     }
-    const isCurrent = () => metadataLoadVersionRef.current === loadVersion;
+    const isCurrentRuntime = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      isCurrentRuntime() && metadataLoadVersionRef.current === loadVersion;
+    const scope = authService.getSessionScope();
+    if (metadataScopeRef.current !== scope) {
+      metadataScopeRef.current = scope;
+      setEpisodes([]);
+    }
     const allIds = episodeMetadataIdsKey
       ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
       : [];
@@ -329,27 +339,58 @@ export default function PodcastDownloadsView() {
       return;
     }
 
+    const sortEpisodes = (items: Map<number, EpisodeBatchItem>) =>
+      [...allIds]
+        .reverse()
+        .map((id) => items.get(id))
+        .filter((item): item is EpisodeBatchItem => Boolean(item));
+    const retained = new Map<number, EpisodeBatchItem>();
     setLoading(true);
     setLoadError(null);
     try {
+      if (desktopRuntime && !localOnlyMode && scope) {
+        const records = await listDesktopExportedAudioRecordsAsync().catch(
+          () => [],
+        );
+        if (!isCurrent()) return;
+        const requestedIds = new Set(allIds);
+        for (const { episodeId, record } of records) {
+          if (!requestedIds.has(episodeId) || !record.sourceTitle) continue;
+          // The index owns the file and title, not publisher URLs or feeds.
+          retained.set(episodeId, {
+            episode: {
+              id: episodeId,
+              title: record.sourceTitle,
+              audio_url: "",
+            },
+            feed: null,
+          });
+        }
+        if (retained.size) {
+          setEpisodes((previous) =>
+            sortEpisodes(
+              new Map([
+                ...retained,
+                ...previous.map((item) => [item.episode.id, item] as const),
+              ]),
+            ),
+          );
+          setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+          setLoading(false);
+        }
+      }
+
       const episodesData = localOnlyMode
         ? await getLocalPodcastEpisodesBatch(allIds)
         : ((await readPodcastLibraryEpisodes(allIds))
             .data as EpisodeBatchItem[]);
       if (!isCurrent()) return;
-
-      // Sort by recently added (reverse order of allIds)
-      // offlineEpisodes preserves insertion order (oldest -> newest)
-      // downloadingIds are added at the end
-      // We want Newest -> Oldest
-      const epMap = new Map<number, EpisodeBatchItem>(
-        episodesData.map((e) => [e.episode.id, e]),
+      const sortedEpisodes = sortEpisodes(
+        new Map([
+          ...retained,
+          ...episodesData.map((item) => [item.episode.id, item] as const),
+        ]),
       );
-
-      const sortedEpisodes = [...allIds]
-        .reverse()
-        .map((id) => epMap.get(id))
-        .filter((item): item is EpisodeBatchItem => Boolean(item));
       const nextEpisodes = localOnlyMode
         ? sortedEpisodes.map((item) => ({
             ...item,
@@ -392,7 +433,7 @@ export default function PodcastDownloadsView() {
         }));
       }
     } catch (e: unknown) {
-      if (!isCurrent()) return;
+      if (!isCurrent() || retained.size) return;
       setLoadError(
         getErrorMessage(
           e,
@@ -411,6 +452,7 @@ export default function PodcastDownloadsView() {
       if (isCurrent()) setLoading(false);
     }
   }, [
+    desktopRuntime,
     episodeMetadataIdsKey,
     localOnlyMode,
     runtimeReady,
@@ -1059,8 +1101,8 @@ export default function PodcastDownloadsView() {
       visibleEpisodes: episodes.slice(0, 12).map((item) => ({
         id: item.episode.id,
         title: item.episode.title,
-        feedId: item.feed.id,
-        feedTitle: item.feed.title,
+        feedId: item.feed?.id,
+        feedTitle: item.feed?.title,
         positionSec: item.episode.position_seconds,
         durationSec: item.episode.duration_seconds,
         finished: item.episode.is_finished ?? item.is_finished,
@@ -1383,9 +1425,11 @@ export default function PodcastDownloadsView() {
                       </h3>
 
                       <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
-                        <span className="truncate max-w-[150px] text-text-secondary font-bold">
-                          {item.feed.title}
-                        </span>
+                        {item.feed && (
+                          <span className="truncate max-w-[150px] text-text-secondary font-bold">
+                            {item.feed.title}
+                          </span>
+                        )}
 
                         {ep.duration_seconds && (
                           <span className="flex items-center gap-1.5">

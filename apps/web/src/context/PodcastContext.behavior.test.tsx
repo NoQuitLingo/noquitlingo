@@ -580,6 +580,39 @@ describe("PodcastProvider playlist completion", () => {
     expect(audio.play).toHaveBeenCalled();
   });
 
+  it("starts an indexed desktop file at the bounded resume result without a publisher URL", async () => {
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "blob:desktop-download",
+      source: "desktop-file",
+    });
+    mocks.getLatestPosition.mockResolvedValueOnce({
+      position: 37.5,
+      isFinished: false,
+    });
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(
+        { ...firstEpisode, audio_url: "" },
+        null,
+      );
+    });
+    await finishMetadataLoad();
+
+    expect(mocks.getLatestPosition).toHaveBeenCalledWith(firstEpisode.id, {
+      desktopLocal: false,
+      serverDeadlineMs: 1_000,
+    });
+    expect(audio.src).toBe("blob:desktop-download");
+    expect(audio.currentTime).toBe(37.5);
+    expect(audio.play).toHaveBeenCalledOnce();
+  });
+
   it("discards a late audio resolution after the runtime changes A to B to A", async () => {
     authService.setSessionScope("podcast-a");
     let resolveAudio!: (value: unknown) => void;
@@ -1114,6 +1147,10 @@ describe("PodcastProvider playlist completion", () => {
     // resume delivery and remote-next lookup remain explicitly disabled.
     expect(mocks.trackerInstances).toHaveLength(1);
     expect(mocks.trackerInstances[0].start).toHaveBeenCalledOnce();
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "blob:local-only-download",
+      source: "desktop-file",
+    });
 
     await act(async () => {
       audio.currentTime = 60;

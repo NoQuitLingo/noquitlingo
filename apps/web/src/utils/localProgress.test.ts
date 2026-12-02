@@ -94,6 +94,28 @@ describe("localProgress", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await pending).toEqual({ position: 0, isFinished: false });
   });
+  it("falls back to the scoped cursor within the download's server budget", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("indexedDB", {});
+    mocks.readLocal.mockResolvedValueOnce({
+      episodeId: 7,
+      position: 37.5,
+      isFinished: true,
+    });
+    mocks.getEpisodePosition.mockReturnValueOnce(new Promise(() => {}));
+
+    const pending = getLatestPosition(7, { serverDeadlineMs: 1_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(await pending).toEqual({ position: 37.5, isFinished: true });
+    expect(mocks.readLocal).toHaveBeenCalledWith(
+      "progress-account-a",
+      7,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.getEpisodePosition.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();

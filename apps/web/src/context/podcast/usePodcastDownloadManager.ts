@@ -295,9 +295,16 @@ export const usePodcastDownloadManager = ({
     desktopDownloadTaskSyncReadyRef.current = false;
     syncedDesktopDownloadTaskSignaturesRef.current.clear();
 
+    let publishedRetained = false;
     void (async () => {
       const ids = await loadOfflineEpisodeIds(desktopRuntime, {
         allowBackendMetadataLookup,
+        onRetained: (retainedIds) => {
+          if (!isCurrent()) return;
+          publishedRetained = true;
+          setOfflineEpisodes(new Set(retainedIds));
+          setOfflineIndexResult({ key: offlineIndexKey, failed: false });
+        },
       });
       if (!isCurrent()) return;
       if (desktopRuntime) {
@@ -336,7 +343,9 @@ export const usePodcastDownloadManager = ({
     })().catch((error) => {
       if (!isCurrent()) return;
       reportIndexFailure(error);
-      setOfflineIndexResult({ key: offlineIndexKey, failed: true });
+      if (!publishedRetained) {
+        setOfflineIndexResult({ key: offlineIndexKey, failed: true });
+      }
     });
     void getStorageEstimate()
       .then((info) => {
