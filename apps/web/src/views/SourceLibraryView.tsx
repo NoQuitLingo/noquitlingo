@@ -77,6 +77,10 @@ import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
 import { CoverCard } from "./navDashboard/coverCard";
 import type { LearningMode, SourceCard } from "./navDashboard/types";
 import { LibraryCollectionOrganizer } from "./sourceLibrary/LibraryCollectionOrganizer";
+import {
+  BOOKS_LIBRARY_SOURCE_ID,
+  LOCAL_LIBRARY_PAGE_SIZE,
+} from "./sourceLibrary/booksLibraryQuery";
 import "./sourceLibrary/sourceShelfEntrance.css";
 import {
   SourceLibraryLoadingPanel,
@@ -143,9 +147,6 @@ const formatShelfSearchNoun = (
   }
   return t("sources:library.searchNouns.reading");
 };
-
-const BOOKS_LIBRARY_SOURCE_ID = "builtin:reading:local";
-const LOCAL_LIBRARY_PAGE_SIZE = 36;
 
 const libraryCollectionMatchesItem = (
   item: SourceShelfItem,

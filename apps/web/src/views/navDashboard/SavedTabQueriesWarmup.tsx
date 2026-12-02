@@ -1,5 +1,6 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
+  useLibraryEntryWarmup,
   usePerformanceStatsWarmup,
   useReviewBrowseWarmup,
   useStatisticsCalendar,
@@ -10,6 +11,48 @@ import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
+import { restoreWebCoverLease } from "../../lib/webCoverWarmup";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import {
+  BOOKS_LIBRARY_SOURCE_ID,
+  LOCAL_LIBRARY_PAGE_SIZE,
+} from "../sourceLibrary/booksLibraryQuery";
+
+const LIBRARY_COVERS_PER_SHELF = 4;
+
+function SavedLibraryQueries({ idle }: { idle: boolean }) {
+  const { locale } = useI18n();
+  const { books, feeds } = useLibraryEntryWarmup({
+    cache: getWebClientCache(),
+    request: authFetch,
+    locale,
+    sourceId: BOOKS_LIBRARY_SOURCE_ID,
+    pageSize: LOCAL_LIBRARY_PAGE_SIZE,
+    queryClient: getWebClientReadQueryClient(),
+    podcastEnabled: idle,
+  });
+  const covers = useMemo(() => {
+    if (!idle) return [];
+    const items = [
+      ...(books ?? []).slice(0, LIBRARY_COVERS_PER_SHELF),
+      ...(feeds ?? []).slice(0, LIBRARY_COVERS_PER_SHELF),
+    ];
+    return [...new Set(items.map(resolveListCoverImageUrl))];
+  }, [books, feeds, idle]);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      for (const uri of covers) {
+        if (!active) break;
+        if (uri) await restoreWebCoverLease(uri);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [covers]);
+  return null;
+}
 
 function SavedTabQueries() {
   const { locale } = useI18n();
@@ -27,17 +70,29 @@ function SavedTabQueries() {
   return null;
 }
 
-/** Match Mobile's saved Review/Stats warming after Home is usable. No page UI,
- * inventory HTTP or material preparation; reuse the pages' actual QueryClient. */
-export const SavedTabQueriesWarmup = memo(function SavedTabQueriesWarmup() {
+/** Reuse the pages' actual queries without acquiring new library material. */
+export const SavedTabQueriesWarmup = memo(function SavedTabQueriesWarmup({
+  homeUsable = true,
+  prepareLibrary = false,
+}: {
+  homeUsable?: boolean;
+  prepareLibrary?: boolean;
+}) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if (!homeUsable || ready) return;
     if (typeof requestIdleCallback === "function") {
       const handle = requestIdleCallback(() => setReady(true));
       return () => cancelIdleCallback(handle);
     }
     const handle = setTimeout(() => setReady(true), 0);
     return () => clearTimeout(handle);
-  }, []);
-  return ready ? <SavedTabQueries /> : null;
+  }, [homeUsable, ready]);
+  const idle = homeUsable && ready;
+  return (
+    <>
+      {prepareLibrary && <SavedLibraryQueries idle={idle} />}
+      {idle && <SavedTabQueries />}
+    </>
+  );
 });

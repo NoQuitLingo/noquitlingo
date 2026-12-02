@@ -163,7 +163,7 @@ export default function NavDashboard() {
   const { t, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
   const cache = getWebClientCache();
-  const { scope } = useCacheAdmission(cache);
+  const { scope, epoch } = useCacheAdmission(cache);
   const desktop = useOptionalDesktopRuntime()?.isDesktop;
   const uploads = useOptionalWebContentUploads();
   const betaEnabled = useBetaFeaturesEnabled();
@@ -765,10 +765,18 @@ export default function NavDashboard() {
     (loading || sourceSummaryLoading) && !hasAnyHomeData;
   const showHomeLoadingSkeleton = initialHomeLoading && view === "home";
   const showHomeError = Boolean(error) && !hasAnyHomeData && view === "home";
+  const homeUsable = Boolean(continued.value || sourceSummary);
+  const prepareLibrary = Boolean(desktop && scope);
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
-      {continued.value || sourceSummary ? <SavedTabQueriesWarmup /> : null}
+      {prepareLibrary || homeUsable ? (
+        <SavedTabQueriesWarmup
+          key={epoch}
+          homeUsable={homeUsable}
+          prepareLibrary={prepareLibrary}
+        />
+      ) : null}
       <AppTopNav
         activeTab={activeTab}
         onHomeClick={goHome}
