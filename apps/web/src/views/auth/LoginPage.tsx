@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   authService,
@@ -103,6 +103,14 @@ export default function LoginPage({
   } = useAuth() as AuthContextValue;
   const { target: recovery } = useDesktopSessionRecovery();
   const toast = useOptionalToast();
+  const dismissToast = toast?.dismissToast;
+  const signInNotice = useRef<number | null>(null);
+  const dismissSignInNotice = useCallback(() => {
+    if (signInNotice.current === null) return;
+    dismissToast?.(signInNotice.current);
+    signInNotice.current = null;
+  }, [dismissToast]);
+  useEffect(() => dismissSignInNotice, [dismissSignInNotice]);
   const [providerOptions, setProviderOptions] = useState<Awaited<
     ReturnType<typeof getSocialSignInOptions>
   > | null>(null);
@@ -520,6 +528,7 @@ export default function LoginPage({
     }
 
     applyConnectionSettings(nextSettings);
+    dismissSignInNotice();
     setError(null);
     setReviewOptionsForError(false);
     setAdvancedOptionsOpen(false);
@@ -582,6 +591,7 @@ export default function LoginPage({
     setConnectionError(null);
     setSavedAccountError(null);
 
+    dismissSignInNotice();
     let loginAttempt: LoginAccountAttempt | null = null;
     try {
       if (recovery) {
@@ -609,8 +619,30 @@ export default function LoginPage({
         setAdvancedOptionsOpen(true);
       } else {
         const feedback = getSignInErrorFeedback(caughtError);
-        setError(formatMessage(feedback.messageDescriptor));
-        setReviewOptionsForError(!recovery && feedback.reviewOptions);
+        const message = formatMessage(feedback.messageDescriptor);
+        if (!routeActive.current) return;
+        if (
+          feedback.kind === "connection" &&
+          isDesktopRuntime() &&
+          !isExtensionLogin &&
+          toast
+        ) {
+          signInNotice.current = toast.addToast(
+            message,
+            "warning",
+            undefined,
+            recovery
+              ? undefined
+              : {
+                  label: t("auth:login.actions.reviewOptions"),
+                  onClick: () => setAdvancedOptionsOpen(true),
+                  autoDismiss: true,
+                },
+          );
+        } else {
+          setError(message);
+          setReviewOptionsForError(!recovery && feedback.reviewOptions);
+        }
       }
     } finally {
       setLoading(false);

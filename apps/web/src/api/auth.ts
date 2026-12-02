@@ -9,6 +9,7 @@ import {
   apiPatch as sharedApiPatch,
   ApiError,
   AuthRuntimeChangedError,
+  RequestTimeoutError,
 } from "@lumoralingo/api";
 import {
   createAccountAwareTokenStorage,
@@ -430,8 +431,36 @@ export function removeAccountById(
   return registry;
 }
 
-export const checkRegistrationStatus =
-  authService.checkRegistrationStatus.bind(authService);
+export async function checkRegistrationStatus(options: {
+  origin: string;
+  signal: AbortSignal;
+}) {
+  const { signal } = options;
+  try {
+    return await authService.checkRegistrationStatus(options);
+  } catch (error) {
+    const temporary =
+      error instanceof TypeError ||
+      error instanceof RequestTimeoutError ||
+      (error instanceof ApiError &&
+        (error.status === 408 || error.isServerError()));
+    if (!isDesktopRuntime() || signal.aborted || !temporary) throw error;
+  }
+
+  // Retry this read once, never a registration or password submission. The
+  // form aborts the old read (including this wait) when its server changes.
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 650);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+  signal.throwIfAborted();
+  return authService.checkRegistrationStatus(options);
+}
 export const getAccessToken = authService.getAccessToken.bind(authService);
 export const setAccessToken = authService.setAccessToken.bind(authService);
 export const clearTokens = authService.clearTokens.bind(authService);
