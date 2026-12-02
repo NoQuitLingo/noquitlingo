@@ -96,72 +96,114 @@ function acquireAvatar(
     return previous;
   previous?.retire();
 
-  const controller = new AbortController();
+  let controller: AbortController | null = null;
   let retired = false;
+  let failed = false;
+  let visiting = !document.hidden && document.hasFocus();
   let objectUrl: string | null = null;
   let image: HTMLImageElement | null = null;
   let unsubscribe = () => {};
+  const releaseImage = () => {
+    image?.removeAttribute("src");
+    image = null;
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+  };
+  const leaveVisit = () => {
+    visiting = false;
+  };
+  const enterVisit = () => {
+    if (document.hidden || visiting) return;
+    visiting = true;
+    // Visibility and window focus often arrive together. They authorize one
+    // retry for this admitted entry, not one request per mounted avatar.
+    if (failed && entry.listeners.size && entry.isCurrent()) start();
+  };
+  const visibility = () => {
+    if (document.hidden) leaveVisit();
+    else enterVisit();
+  };
+  const stopWatchingVisits = () => {
+    window.removeEventListener("focus", enterVisit);
+    window.removeEventListener("blur", leaveVisit);
+    document.removeEventListener("visibilitychange", visibility);
+  };
   const entry: AvatarEntry = {
     path,
     admission,
     url: null,
     listeners: new Set(),
     isCurrent: () =>
-      !retired &&
-      !controller.signal.aborted &&
-      runtimeCurrent() &&
-      cache.getAdmission() === admission,
+      !retired && runtimeCurrent() && cache.getAdmission() === admission,
     retire() {
       if (retired) return;
       retired = true;
-      controller.abort();
+      controller?.abort();
+      controller = null;
       unsubscribe();
-      image?.removeAttribute("src");
-      image = null;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl = null;
+      stopWatchingVisits();
+      releaseImage();
       entry.url = null;
       if (avatars.get(cache) === entry) avatars.delete(cache);
       for (const listener of entry.listeners) listener();
     },
   };
+  const start = () => {
+    if (controller || !entry.isCurrent()) return;
+    const attempt = new AbortController();
+    controller = attempt;
+    failed = false;
+    const current = () => controller === attempt && entry.isCurrent();
+    void runWithRequestDeadline(
+      async (signal) => {
+        const response = await fetchProtectedAvatar(path, { signal });
+        if (!current() || signal.aborted) {
+          void response.body?.cancel().catch(() => {});
+          return null;
+        }
+        const blob = await readAvatar(response, signal);
+        if (!current() || signal.aborted) return null;
+        const url = URL.createObjectURL(blob);
+        objectUrl = url;
+        // A valid authenticated response does not guarantee usable image bytes.
+        // Keep initials visible until this admission's image actually decodes.
+        image = new Image();
+        image.src = url;
+        await image.decode();
+        signal.throwIfAborted();
+        return url;
+      },
+      AVATAR_DEADLINE_MS,
+      attempt.signal,
+    )
+      .then((url) => {
+        if (!url || !current()) {
+          entry.retire();
+          return;
+        }
+        controller = null;
+        entry.url = url;
+        stopWatchingVisits();
+        for (const listener of entry.listeners) listener();
+      })
+      .catch(() => {
+        if (!current()) {
+          entry.retire();
+          return;
+        }
+        controller = null;
+        releaseImage();
+        failed = true;
+      });
+  };
   avatars.set(cache, entry);
   unsubscribe = cache.subscribe(() => {
     if (!entry.isCurrent()) entry.retire();
   });
-  void runWithRequestDeadline(
-    async (signal) => {
-      const response = await fetchProtectedAvatar(path, { signal });
-      if (!entry.isCurrent() || signal.aborted) {
-        void response.body?.cancel().catch(() => {});
-        return null;
-      }
-      const blob = await readAvatar(response, signal);
-      if (!entry.isCurrent() || signal.aborted) return null;
-      const url = URL.createObjectURL(blob);
-      objectUrl = url;
-      // A valid authenticated response does not guarantee usable image bytes.
-      // Keep initials visible until this admission's image actually decodes.
-      image = new Image();
-      image.src = url;
-      await image.decode();
-      signal.throwIfAborted();
-      return url;
-    },
-    AVATAR_DEADLINE_MS,
-    controller.signal,
-  )
-    .then((url) => {
-      if (!url || !entry.isCurrent()) {
-        entry.retire();
-        return;
-      }
-      entry.url = url;
-      for (const listener of entry.listeners) listener();
-    })
-    .catch(() => {
-      entry.retire();
-    });
+  window.addEventListener("focus", enterVisit);
+  window.addEventListener("blur", leaveVisit);
+  document.addEventListener("visibilitychange", visibility);
+  start();
   return entry;
 }
 

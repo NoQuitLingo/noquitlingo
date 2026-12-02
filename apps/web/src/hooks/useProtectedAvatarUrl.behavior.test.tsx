@@ -238,6 +238,54 @@ describe("useProtectedAvatarUrl DOM ownership", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
+  it("retries a failed avatar once per focus or visibility visit across mounted consumers", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const focused = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("Disconnected"))
+      .mockRejectedValueOnce(new TypeError("Still disconnected"))
+      .mockResolvedValueOnce(response());
+    try {
+      const view = render(
+        <>
+          <Avatar />
+          <Avatar />
+        </>,
+      );
+      await act(async () => {});
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(screen.getAllByText("AL")).toHaveLength(2);
+
+      await act(async () => {
+        window.dispatchEvent(new Event("blur"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      hidden.mockReturnValue(false);
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      expect(
+        await screen.findAllByRole("img", { name: "Avatar" }),
+      ).toHaveLength(2);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(createUrl).toHaveBeenCalledOnce();
+      view.unmount();
+    } finally {
+      hidden.mockRestore();
+      focused.mockRestore();
+    }
+  });
+
   it("keeps the admitted avatar painted on route remount without another fetch", async () => {
     fetchMock
       .mockResolvedValueOnce(response())
