@@ -14,6 +14,22 @@
     "failed": "تغيّر الموضع أو تعذّرت مزامنته. تم الاحتفاظ بالتقدم المتبقي على الجهاز. حدّث الخيارات قبل الاختيار مجددًا.",
     "refresh": "تحديث الخيارات"
   },
+  "guide": {
+    "title": "دليل القراءة",
+    "highlightsDescription": "اضغط على البرق لإظهار تمييزات دفتر الكلمات.",
+    "wordWiseInstruction": "شغّل WordWise لإظهار التلميحات.",
+    "wordWiseHideInstruction": "أوقف WordWise لإخفاء التلميحات.",
+    "wordWiseRestoreInstruction": "شغّل WordWise مرة أخرى.",
+    "markerDescription": "فعّل وضع التمييز.",
+    "contentsDescription": "اضغط على الفهرس وجرّب الانتقال إلى فصل آخر.",
+    "moreDescription": "اضغط على «المزيد» لفتح قائمة القراءة.",
+    "moreWithStudyDescription": "من «المزيد» يمكنك فتح دراسة الجمل ودليل القراءة.",
+    "tapLookup": "وضع التمييز متوقف. اضغط على «stone bridge».",
+    "tapMark": "اضغط على «stone bridge» لتمييزها ورؤية شرح قصير.",
+    "hold": "اضغط مطولًا على «stone bridge» للبحث عنها.",
+    "doubleTap": "اضغط مرتين على «stone bridge» لوضع علامة «معروف».",
+    "skip": "تخطٍّ"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise لجميع المتلازمات اللفظية",
     "includeUnhighlightedCollocationsDescription": "عرض تلميحات أيضًا للمتلازمات اللفظية المكتشفة غير المميزة.",

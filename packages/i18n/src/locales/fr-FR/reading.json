@@ -14,6 +14,22 @@
     "failed": "La position a changé ou la synchronisation a échoué. La progression restante sur l’appareil est conservée. Actualisez avant de choisir à nouveau.",
     "refresh": "Actualiser les choix"
   },
+  "guide": {
+    "title": "Guide de lecture",
+    "highlightsDescription": "Affichez le surlignage du vocabulaire.",
+    "wordWiseInstruction": "Activez WordWise pour afficher les indices.",
+    "wordWiseHideInstruction": "Désactivez WordWise pour masquer les indices.",
+    "wordWiseRestoreInstruction": "Réactivez WordWise.",
+    "markerDescription": "Activez le mode surligneur.",
+    "contentsDescription": "Touchez le sommaire et essayez de changer de chapitre.",
+    "moreDescription": "Touchez Plus pour ouvrir le menu de lecture.",
+    "moreWithStudyDescription": "Touchez Plus pour accéder à l’étude de phrases et au guide de lecture.",
+    "tapLookup": "Surligneur désactivé. Touchez « stone bridge ».",
+    "tapMark": "Touchez « stone bridge » pour voir un indice.",
+    "hold": "Maintenez « stone bridge » enfoncé pour ouvrir le dictionnaire.",
+    "doubleTap": "Touchez deux fois « stone bridge » pour le marquer comme acquis.",
+    "skip": "Passer"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise pour toutes les collocations",
     "includeUnhighlightedCollocationsDescription": "Afficher aussi des indications pour les collocations détectées non surlignées.",

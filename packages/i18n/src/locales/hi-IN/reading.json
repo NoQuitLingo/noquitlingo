@@ -14,6 +14,22 @@
     "failed": "स्थिति बदल गई या सिंक नहीं हो सकी। डिवाइस पर बची प्रगति सुरक्षित है। दोबारा चुनने से पहले विकल्प रीफ़्रेश करें।",
     "refresh": "विकल्प रीफ़्रेश करें"
   },
+  "guide": {
+    "title": "पढ़ने की गाइड",
+    "highlightsDescription": "शब्द-संग्रह के हाइलाइट दिखाएँ।",
+    "wordWiseInstruction": "संकेत देखने के लिए WordWise चालू करें।",
+    "wordWiseHideInstruction": "संकेत छिपाने के लिए WordWise बंद करें।",
+    "wordWiseRestoreInstruction": "WordWise फिर से चालू करें।",
+    "markerDescription": "मार्कर मोड चालू करें।",
+    "contentsDescription": "विषय-सूची खोलें और अभ्यास का अध्याय बदलकर देखें।",
+    "moreDescription": "पढ़ने का मेनू खोलने के लिए ‘अधिक’ पर टैप करें।",
+    "moreWithStudyDescription": "‘अधिक’ में वाक्य अध्ययन और पठन मार्गदर्शिका मिलेंगी।",
+    "tapLookup": "मार्कर बंद है। “stone bridge” पर टैप करें।",
+    "tapMark": "हाइलाइट और संकेत के लिए “stone bridge” पर टैप करें।",
+    "hold": "अर्थ देखने के लिए “stone bridge” को दबाकर रखें।",
+    "doubleTap": "“stone bridge” को ज्ञात के रूप में चिह्नित करने के लिए दो बार टैप करें।",
+    "skip": "छोड़ें"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "सभी सहप्रयोगों के लिए WordWise",
     "includeUnhighlightedCollocationsDescription": "पहचाने गए ऐसे सहप्रयोगों के लिए भी संकेत दिखाएँ जो हाइलाइट नहीं हैं।",

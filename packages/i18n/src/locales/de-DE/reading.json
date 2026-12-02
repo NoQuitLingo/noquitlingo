@@ -14,6 +14,22 @@
     "failed": "Die Position hat sich geändert oder konnte nicht synchronisiert werden. Der verbleibende Fortschritt auf dem Gerät bleibt erhalten. Aktualisiere vor einer neuen Auswahl.",
     "refresh": "Auswahl aktualisieren"
   },
+  "guide": {
+    "title": "Lesehilfe",
+    "highlightsDescription": "Tippe auf den Blitz für Wortbuchmarkierungen.",
+    "wordWiseInstruction": "Schalte WordWise ein, um Hinweise zu sehen.",
+    "wordWiseHideInstruction": "Schalte WordWise aus, um Hinweise auszublenden.",
+    "wordWiseRestoreInstruction": "Schalte WordWise wieder ein.",
+    "markerDescription": "Schalte den Markiermodus ein.",
+    "contentsDescription": "Tippe auf das Inhaltsverzeichnis und wechsle das Übungskapitel.",
+    "moreDescription": "Tippe auf Mehr, um das Lesemenü zu öffnen.",
+    "moreWithStudyDescription": "Unter Mehr findest du Satzstudium und Leseanleitung.",
+    "tapLookup": "Marker aus. Tippe auf „stone bridge“.",
+    "tapMark": "Tippe auf „stone bridge“ für einen kurzen Hinweis.",
+    "hold": "Halte „stone bridge“ zum Nachschlagen gedrückt.",
+    "doubleTap": "Ein Doppeltipp markiert „stone bridge“ als bekannt.",
+    "skip": "Überspringen"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise für alle Kollokationen",
     "includeUnhighlightedCollocationsDescription": "Auch Hinweise für erkannte, nicht hervorgehobene Kollokationen anzeigen.",

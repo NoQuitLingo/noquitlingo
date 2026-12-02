@@ -14,6 +14,22 @@
     "failed": "位置が変わったか、同期できませんでした。端末の残りの進捗は保持されています。更新してから再度選んでください。",
     "refresh": "選択肢を更新"
   },
+  "guide": {
+    "title": "読書ガイド",
+    "highlightsDescription": "稲妻をタップして単語帳のハイライトを表示します。",
+    "wordWiseInstruction": "WordWiseをオンにしてヒントを表示します。",
+    "wordWiseHideInstruction": "WordWiseをオフにしてヒントを隠します。",
+    "wordWiseRestoreInstruction": "WordWiseをもう一度オンにします。",
+    "markerDescription": "マーカーモードをオンにします。",
+    "contentsDescription": "目次をタップして練習用の章を切り替えましょう。",
+    "moreDescription": "その他をタップして読書メニューを開きます。",
+    "moreWithStudyDescription": "その他から文の精読や読書ガイドを開けます。",
+    "tapLookup": "マーカーがオフの状態で「stone bridge」をタップします。",
+    "tapMark": "「stone bridge」をタップしてハイライトとヒントを表示します。",
+    "hold": "「stone bridge」を長押しして辞書で調べます。",
+    "doubleTap": "「stone bridge」をダブルタップして習得済みにします。",
+    "skip": "スキップ"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "すべての連語に WordWise を表示",
     "includeUnhighlightedCollocationsDescription": "検出された連語には、ハイライトされていなくてもヒントを表示します。",

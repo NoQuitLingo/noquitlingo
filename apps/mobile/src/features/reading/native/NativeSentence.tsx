@@ -98,6 +98,8 @@ interface NativeSentenceProps {
     charEnd?: number;
   }) => string | null | undefined;
   showHighlights?: boolean;
+  /** An isolated practice sentence owns its highlights through props. */
+  useReaderMarkerHighlights?: boolean;
   interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
@@ -691,6 +693,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   firstLineIndentEm,
   textAlign,
   showHighlights = true,
+  useReaderMarkerHighlights = true,
   interactiveLookupScope = "all",
   emphasizedStudyWordSet,
   emphasizedStudyPhraseSet,
@@ -842,7 +845,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   }, [sentenceIndex, text]);
 
   React.useEffect(() => {
-    if (lightweight) {
+    if (lightweight || !useReaderMarkerHighlights) {
       return undefined;
     }
 
@@ -870,6 +873,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     removeLocalMarkerHighlight,
     sentenceIndex,
     text,
+    useReaderMarkerHighlights,
   ]);
 
   // The measured source span may include inert punctuation. Lookup/help must
@@ -1003,12 +1007,14 @@ export const NativeSentence = React.memo(function NativeSentence({
         );
       const single = () => {
         if (!isStillTap()) return;
-        addLocalMarkerHighlight(lookupText);
-        scheduleMarkerHighlightBroadcast({
-          kind: "add",
-          lookupText,
-          sourceSentenceIndex: sentenceIndex,
-        });
+        if (useReaderMarkerHighlights) {
+          addLocalMarkerHighlight(lookupText);
+          scheduleMarkerHighlightBroadcast({
+            kind: "add",
+            lookupText,
+            sourceSentenceIndex: sentenceIndex,
+          });
+        }
         const handlerStartedAt = getNow();
         const touchState = getScrollTouchState?.() || null;
         onBenchmarkEvent?.({
@@ -1072,6 +1078,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       resolveLookupText,
       sentenceIndex,
       text,
+      useReaderMarkerHighlights,
     ],
   );
 

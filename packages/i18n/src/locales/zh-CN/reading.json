@@ -14,6 +14,22 @@
     "failed": "位置已变化或暂时无法同步。本机剩余进度已保留，请刷新后重新选择。",
     "refresh": "刷新选项"
   },
+  "guide": {
+    "title": "阅读指引",
+    "highlightsDescription": "点闪电，显示词书高亮。",
+    "wordWiseInstruction": "开启 WordWise，查看单词下方的释义。",
+    "wordWiseHideInstruction": "关闭 WordWise，收起释义。",
+    "wordWiseRestoreInstruction": "再次开启 WordWise。",
+    "markerDescription": "开启标记模式。",
+    "contentsDescription": "点目录，试着切换练习章节。",
+    "moreDescription": "点「更多」，查看阅读操作。",
+    "moreWithStudyDescription": "点「更多」，查看句子精读和阅读指引。",
+    "tapLookup": "标记关闭时，轻点「stone bridge」查词。",
+    "tapMark": "轻点「stone bridge」，高亮并显示释义。",
+    "hold": "长按「stone bridge」查词。",
+    "doubleTap": "双击「stone bridge」，标为已掌握。",
+    "skip": "跳过"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "为所有搭配显示 WordWise 提示",
     "includeUnhighlightedCollocationsDescription": "也为检测到但未高亮的搭配显示提示。",

@@ -14,6 +14,22 @@
     "failed": "The position changed or could not be synced. Your remaining device progress is kept. Refresh before choosing again.",
     "refresh": "Refresh choices"
   },
+  "guide": {
+    "title": "Reading guide",
+    "highlightsDescription": "Turn on wordbook highlights.",
+    "wordWiseInstruction": "Turn on WordWise to show hints.",
+    "wordWiseHideInstruction": "Turn WordWise off to hide hints.",
+    "wordWiseRestoreInstruction": "Turn WordWise back on.",
+    "markerDescription": "Turn on Marker mode.",
+    "contentsDescription": "Tap Contents and try switching chapters.",
+    "moreDescription": "Tap More to open the reader menu.",
+    "moreWithStudyDescription": "Tap More for Sentence Study and the reading guide.",
+    "tapLookup": "Marker off. Tap “stone bridge” to look it up.",
+    "tapMark": "Tap “stone bridge” to mark it and see a hint.",
+    "hold": "Hold “stone bridge” to look it up.",
+    "doubleTap": "Double-tap “stone bridge” to mark it as known.",
+    "skip": "Skip"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise for all collocations",
     "includeUnhighlightedCollocationsDescription": "Also show tips for unhighlighted detected collocations.",

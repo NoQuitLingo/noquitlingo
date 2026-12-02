@@ -14,6 +14,22 @@
     "failed": "위치가 변경되었거나 동기화할 수 없습니다. 기기에 남은 진도는 보존됩니다. 새로고침 후 다시 선택하세요.",
     "refresh": "선택 항목 새로고침"
   },
+  "guide": {
+    "title": "읽기 가이드",
+    "highlightsDescription": "번개를 눌러 단어장 강조 표시를 켜세요.",
+    "wordWiseInstruction": "WordWise를 켜서 뜻을 확인하세요.",
+    "wordWiseHideInstruction": "WordWise를 꺼서 뜻을 숨기세요.",
+    "wordWiseRestoreInstruction": "WordWise를 다시 켜세요.",
+    "markerDescription": "마커 모드를 켜세요.",
+    "contentsDescription": "목차를 눌러 연습 챕터를 바꿔 보세요.",
+    "moreDescription": "더 보기를 눌러 읽기 메뉴를 여세요.",
+    "moreWithStudyDescription": "더 보기에서 문장 학습과 읽기 안내를 열 수 있어요.",
+    "tapLookup": "마커 모드가 꺼져 있어요. ‘stone bridge’를 누르세요.",
+    "tapMark": "‘stone bridge’를 눌러 강조 표시와 뜻을 확인하세요.",
+    "hold": "‘stone bridge’를 길게 눌러 사전을 여세요.",
+    "doubleTap": "‘stone bridge’를 두 번 눌러 아는 표현으로 표시하세요.",
+    "skip": "건너뛰기"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "모든 연어에 WordWise 표시",
     "includeUnhighlightedCollocationsDescription": "감지된 연어가 강조 표시되지 않았더라도 힌트를 표시합니다.",

@@ -14,6 +14,22 @@
     "failed": "Vị trí đã thay đổi hoặc không thể đồng bộ. Tiến độ còn lại trên thiết bị được giữ nguyên. Hãy làm mới trước khi chọn lại.",
     "refresh": "Làm mới lựa chọn"
   },
+  "guide": {
+    "title": "Hướng dẫn đọc",
+    "highlightsDescription": "Bật tô sáng từ sổ từ vựng.",
+    "wordWiseInstruction": "Bật WordWise để xem gợi ý.",
+    "wordWiseHideInstruction": "Tắt WordWise để ẩn gợi ý.",
+    "wordWiseRestoreInstruction": "Bật lại WordWise.",
+    "markerDescription": "Bật chế độ đánh dấu.",
+    "contentsDescription": "Chạm vào Mục lục và thử chuyển chương.",
+    "moreDescription": "Chạm vào Thêm để mở menu đọc.",
+    "moreWithStudyDescription": "Chạm vào Thêm để mở Học câu và hướng dẫn đọc.",
+    "tapLookup": "Chế độ đánh dấu đang tắt. Chạm “stone bridge”.",
+    "tapMark": "Chạm “stone bridge” để tô sáng và xem gợi ý.",
+    "hold": "Nhấn giữ “stone bridge” để tra nghĩa.",
+    "doubleTap": "Chạm đúp “stone bridge” để đánh dấu đã biết.",
+    "skip": "Bỏ qua"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise cho mọi cụm từ kết hợp",
     "includeUnhighlightedCollocationsDescription": "Hiển thị gợi ý cả cho các cụm từ kết hợp được phát hiện nhưng chưa tô sáng.",

@@ -14,6 +14,22 @@
     "failed": "Позиция изменилась или не синхронизировалась. Оставшийся прогресс на устройстве сохранён. Обновите варианты и выберите снова.",
     "refresh": "Обновить варианты"
   },
+  "guide": {
+    "title": "Руководство по чтению",
+    "highlightsDescription": "Включите выделения из словаря.",
+    "wordWiseInstruction": "Включите WordWise, чтобы увидеть подсказки.",
+    "wordWiseHideInstruction": "Выключите WordWise, чтобы скрыть подсказки.",
+    "wordWiseRestoreInstruction": "Снова включите WordWise.",
+    "markerDescription": "Включите режим маркера.",
+    "contentsDescription": "Откройте оглавление и попробуйте сменить главу.",
+    "moreDescription": "Нажмите «Ещё», чтобы открыть меню чтения.",
+    "moreWithStudyDescription": "В разделе «Ещё» есть разбор предложений и руководство по чтению.",
+    "tapLookup": "Маркер выключен. Нажмите на «stone bridge».",
+    "tapMark": "Нажмите на «stone bridge» для выделения и подсказки.",
+    "hold": "Удерживайте «stone bridge», чтобы открыть словарь.",
+    "doubleTap": "Дважды нажмите на «stone bridge», чтобы отметить как знакомое.",
+    "skip": "Пропустить"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise для всех словосочетаний",
     "includeUnhighlightedCollocationsDescription": "Показывать подсказки и для обнаруженных словосочетаний без выделения.",

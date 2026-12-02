@@ -14,6 +14,22 @@
     "failed": "ตำแหน่งเปลี่ยนไปหรือซิงค์ไม่ได้ ความคืบหน้าที่เหลือบนอุปกรณ์ยังคงอยู่ โปรดรีเฟรชก่อนเลือกอีกครั้ง",
     "refresh": "รีเฟรชตัวเลือก"
   },
+  "guide": {
+    "title": "คู่มือการอ่าน",
+    "highlightsDescription": "แตะรูปสายฟ้าเพื่อแสดงไฮไลต์จากสมุดคำศัพท์",
+    "wordWiseInstruction": "เปิด WordWise เพื่อดูคำใบ้",
+    "wordWiseHideInstruction": "ปิด WordWise เพื่อซ่อนคำใบ้",
+    "wordWiseRestoreInstruction": "เปิด WordWise อีกครั้ง",
+    "markerDescription": "เปิดโหมดทำเครื่องหมาย",
+    "contentsDescription": "แตะสารบัญแล้วลองเปลี่ยนบท",
+    "moreDescription": "แตะเพิ่มเติมเพื่อเปิดเมนูการอ่าน",
+    "moreWithStudyDescription": "แตะเพิ่มเติมเพื่อเปิดการศึกษาประโยคและคู่มือการอ่าน",
+    "tapLookup": "โหมดทำเครื่องหมายปิดอยู่ แตะ “stone bridge”",
+    "tapMark": "แตะ “stone bridge” เพื่อไฮไลต์และดูคำใบ้",
+    "hold": "แตะ “stone bridge” ค้างไว้เพื่อค้นหาความหมาย",
+    "doubleTap": "แตะ “stone bridge” สองครั้งเพื่อทำเครื่องหมายว่ารู้แล้ว",
+    "skip": "ข้าม"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise สำหรับคำปรากฏร่วมทั้งหมด",
     "includeUnhighlightedCollocationsDescription": "แสดงคำใบ้สำหรับคำปรากฏร่วมที่ตรวจพบแม้ไม่ได้ไฮไลต์ด้วย",

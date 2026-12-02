@@ -14,6 +14,22 @@
     "failed": "La posición cambió o no se pudo sincronizar. El progreso restante del dispositivo se conserva. Actualiza antes de volver a elegir.",
     "refresh": "Actualizar opciones"
   },
+  "guide": {
+    "title": "Guía de lectura",
+    "highlightsDescription": "Activa el resaltado de tu vocabulario.",
+    "wordWiseInstruction": "Activa WordWise para ver las pistas.",
+    "wordWiseHideInstruction": "Desactiva WordWise para ocultar las pistas.",
+    "wordWiseRestoreInstruction": "Vuelve a activar WordWise.",
+    "markerDescription": "Activa el modo marcador.",
+    "contentsDescription": "Toca el índice y prueba cambiar de capítulo.",
+    "moreDescription": "Toca Más para abrir el menú de lectura.",
+    "moreWithStudyDescription": "Toca Más para ver el estudio de oraciones y la guía de lectura.",
+    "tapLookup": "Marcador apagado. Toca «stone bridge» para consultar.",
+    "tapMark": "Toca «stone bridge» para resaltarlo y ver una pista.",
+    "hold": "Mantén pulsado «stone bridge» para consultarlo.",
+    "doubleTap": "Toca dos veces «stone bridge» para marcarlo como conocido.",
+    "skip": "Omitir"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise para todas las colocaciones",
     "includeUnhighlightedCollocationsDescription": "Muestra también pistas para las colocaciones detectadas sin resaltar.",

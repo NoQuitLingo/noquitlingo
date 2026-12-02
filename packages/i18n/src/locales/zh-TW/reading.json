@@ -14,6 +14,22 @@
     "failed": "位置已變更或暫時無法同步。本機剩餘進度已保留，請重新整理後再選擇。",
     "refresh": "重新整理選項"
   },
+  "guide": {
+    "title": "閱讀指引",
+    "highlightsDescription": "點閃電，顯示單字書的醒目標示。",
+    "wordWiseInstruction": "開啟 WordWise，查看單字下方的釋義。",
+    "wordWiseHideInstruction": "關閉 WordWise，收起釋義。",
+    "wordWiseRestoreInstruction": "再次開啟 WordWise。",
+    "markerDescription": "開啟標記模式。",
+    "contentsDescription": "點目錄，試著切換練習章節。",
+    "moreDescription": "點「更多」，查看閱讀操作。",
+    "moreWithStudyDescription": "點「更多」，查看句子精讀與閱讀指引。",
+    "tapLookup": "標記關閉時，輕點「stone bridge」查詞。",
+    "tapMark": "輕點「stone bridge」，加上醒目標示並顯示釋義。",
+    "hold": "長按「stone bridge」查詞。",
+    "doubleTap": "輕點兩下「stone bridge」，標為已掌握。",
+    "skip": "略過"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "為所有搭配顯示 WordWise 提示",
     "includeUnhighlightedCollocationsDescription": "也為偵測到但未標亮的搭配顯示提示。",

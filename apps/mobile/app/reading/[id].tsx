@@ -178,6 +178,10 @@ import type {
   SentenceIndexRange,
 } from "../../src/features/reading/native/types";
 import { MobileReadingToolbar } from "../../src/features/reading/native/MobileReadingToolbar";
+import {
+  ReadingGuide,
+  useReadingGuide,
+} from "../../src/features/reading/native/ReadingGuide";
 import { CollapsibleReadingToolbar } from "../../src/features/reading/native/CollapsibleReadingToolbar";
 import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
 import { MobileReadingLoadState } from "../../src/features/reading/native/MobileReadingLoadState";
@@ -3728,6 +3732,35 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     recordArticleReviewInteraction();
   }, [recordArticleReviewInteraction, trackDictionaryInteraction]);
 
+  const canShowReadingGuide =
+    !isContentReviewMode && readerChromeState.showTextLearningControls;
+  const readingGuide = useReadingGuide(
+    canShowReadingGuide &&
+      isReaderFocused &&
+      readerBootstrapReady &&
+      visibleSentenceIndex !== null &&
+      !shouldSuppressAnchorReportForRestore(restorePhase) &&
+      !isReaderScrolling &&
+      !chrome.data.hidden &&
+      !modalVisible &&
+      !lookupVisible &&
+      !tocVisible &&
+      !inspectorVisible &&
+      !lightboxVisible,
+  );
+  const openSentenceStudy = () => {
+    if (!readingSentenceStudySourceId) return;
+    retireNavigation();
+    router.push(`/study/${encodeURIComponent(readingSentenceStudySourceId)}`);
+    trackEvent({
+      event_name: "reading_open_sentence_study",
+      module: "reading",
+      action: "open_sentence_study",
+      source_type: "reading",
+      content_id: readingSentenceStudySourceId,
+    });
+  };
+
   if (fallbackReason !== "ready") {
     return (
       <>
@@ -3777,21 +3810,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             tocItemsCount={tocItems.length}
             tocNavigableCount={tocNavigableCount}
             onBack={() => void returnToReadingReview()}
-            onOpenSentenceStudy={() => {
-              if (!readingSentenceStudySourceId) return;
-              retireNavigation();
-              router.push(
-                `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
-              );
-              trackEvent({
-                event_name: "reading_open_sentence_study",
-                module: "reading",
-                action: "open_sentence_study",
-                source_type: "reading",
-                content_id: readingSentenceStudySourceId,
-              });
-            }}
+            onOpenSentenceStudy={openSentenceStudy}
             onOpenToc={() => setTocVisible(true)}
+            onOpenGuide={canShowReadingGuide ? readingGuide.open : undefined}
             onToggleHighlights={() => setShowHighlights((prev) => !prev)}
             onToggleMarkerMode={handleToggleMarkerMode}
             wordWiseEnabled={wordWiseEnabled}
@@ -4164,6 +4185,17 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           }}
         />
       </ReadingFinale>
+
+      {canShowReadingGuide && isReaderFocused && readingGuide.visible ? (
+        <ReadingGuide
+          readerChromeState={readerChromeState}
+          hasContents={tocItems.length > 0}
+          onOpenSentenceStudy={
+            readingSentenceStudySourceId ? openSentenceStudy : undefined
+          }
+          onDismiss={readingGuide.dismiss}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
