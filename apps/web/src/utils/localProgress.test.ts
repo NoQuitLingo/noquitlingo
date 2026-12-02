@@ -257,5 +257,15 @@ describe("localProgress", () => {
       expect.objectContaining({ position: 13.5 }),
       { periodic: true },
     );
+
+    await savePositionLocal(7, 60, 1.25, true, {
+      desktopLocal: true,
+      durationSeconds: 60,
+    });
+    expect(mocks.syncPosition).toHaveBeenLastCalledWith(
+      7,
+      expect.objectContaining({ position: 60, isFinished: true }),
+      { completion: true },
+    );
   });
 });

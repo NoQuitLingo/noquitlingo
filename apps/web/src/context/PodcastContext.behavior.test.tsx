@@ -1101,6 +1101,11 @@ describe("PodcastProvider playlist completion", () => {
     expect(screen.getByTestId("current-episode")).toHaveTextContent("2");
     expect(firstTracker.end).not.toHaveBeenCalledWith(false);
     expect(screen.getByTestId("finished-episodes")).toHaveTextContent("1");
+    expect(mocks.syncPosition).toHaveBeenCalledWith(
+      firstEpisode.id,
+      expect.objectContaining({ duration: 60, isFinished: true }),
+      { completion: true },
+    );
   });
 
   it("resumes the next queued episode from saved progress after auto-advancing", async () => {

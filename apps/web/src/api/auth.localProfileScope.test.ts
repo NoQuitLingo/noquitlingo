@@ -5,7 +5,9 @@ import {
   subscribeApiMutations,
 } from "@lumoralingo/api";
 import {
+  ClientReadCache,
   createCacheScope,
+  createMemoryCacheStorage,
   navigationContinueResource,
   podcastRecentResource,
 } from "@lumoralingo/shared/client-cache";
@@ -26,6 +28,7 @@ import {
   activateAccountById,
   apiGet,
   apiPost,
+  authFetch,
   bindDesktopLocalAuthProfile,
   getAuthSessionScope,
   initializeAuthBaseUrlFromStorage,
@@ -34,13 +37,13 @@ import {
 import { syncPosition } from "./podcast";
 
 // This unit verifies routing, not asynchronous browser database startup.
-vi.mock("../lib/webClientCache", async () => {
-  const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
-  const cache = new ClientReadCache(createMemoryCacheStorage());
-  return { getWebClientCache: () => cache };
-});
-const mocks = vi.hoisted(() => ({ getRuntimeInfo: vi.fn() }));
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+}));
+const mocks = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  getRuntimeInfo: vi.fn(),
+}));
 vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: () => true,
   getDesktopRuntimeInfo: mocks.getRuntimeInfo,
@@ -58,6 +61,7 @@ vi.mock("../utils/desktopFileSystem", () => ({
 
 let storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 beforeEach(() => {
+  mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   const values = new Map<string, string>();
   storage = {
     getItem: (key) => values.get(key) ?? null,
@@ -77,7 +81,7 @@ beforeEach(() => {
 afterEach(async () => {
   await bindDesktopLocalAuthProfile(undefined, storage);
   authService.setSessionScope(null);
-  getWebClientCache().setScope(null);
+  mocks.cache.dispose();
   vi.unstubAllGlobals();
 });
 
@@ -263,6 +267,69 @@ describe("Desktop Local-Only central auth runtime", () => {
       });
     } finally {
       unsubscribe();
+      dispose();
+    }
+  });
+
+  it("reacquires recently played after an accepted sidecar finish, not after a cursor conflict", async () => {
+    await bindDesktopLocalAuthProfile("profile-completion", storage);
+    const cache = getWebClientCache();
+    cache.setScope(getAuthSessionScope());
+    const { runtime, dispose } = await createWebLocalFixture(cache);
+    const played = snapshotLocalResource(
+      "podcast",
+      podcastRecentResource(authFetch, "en-US"),
+    );
+    const expire = vi.spyOn(runtime, "requestResourceRefresh");
+    const older = Promise.withResolvers<Response>();
+    const recent = vi
+      .fn(async () => Response.json([]))
+      .mockReturnValueOnce(older.promise);
+    let conflict = true;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/recently-played")) return recent();
+      if (url.endsWith("/position/sync"))
+        return Response.json({
+          success: true,
+          is_finished: true,
+          conflict_resolved: conflict,
+        });
+      throw new Error(`Unexpected fixture request: ${url}`);
+    });
+    try {
+      const beforeFinish = runtime.synchronize(played);
+      await vi.waitFor(() => expect(recent).toHaveBeenCalledOnce());
+      const complete = () =>
+        syncPosition(
+          7,
+          { position: 60, isFinished: true },
+          { completion: true },
+        );
+      await complete();
+      expect(expire).not.toHaveBeenCalled();
+
+      conflict = false;
+      await complete();
+      expect(recent).toHaveBeenCalledOnce();
+      older.resolve(
+        Response.json([
+          {
+            episode: {
+              id: 7,
+              title: "Episode",
+              position_seconds: 10,
+              duration_seconds: 60,
+            },
+            feed: { id: 1, title: "Station" },
+          },
+        ]),
+      );
+      await beforeFinish;
+      await vi.waitFor(async () => {
+        expect(recent).toHaveBeenCalledTimes(2);
+        expect((await played.read(await runtime.context())).data).toEqual([]);
+      });
+    } finally {
       dispose();
     }
   });

@@ -226,11 +226,13 @@ Statistics. Reading activity uploads retain their existing distinct effects.
 resetting sibling readers' cooldowns. Other `user-state-preview` mutations still
 conservatively refresh that domain's shared readers. This is refresh eligibility,
 not a replay-backoff reset.
-Accepted native Podcast completion-sync mutations additionally acquire the existing
-Recently Played snapshot immediately, outside the ambient metadata recipe lane.
-They retire an older foreground acquisition before obtaining the post-acknowledgment
-snapshot, and retain account-epoch and foreground-availability fences. This does
-not introduce another progress owner or infer completion from ordinary position sync.
+Accepted Podcast completion-sync mutations and confirmed finishes through Desktop's
+ordinary position endpoint acquire the existing Recently Played snapshot without
+waiting for the ambient metadata recipe. Desktop requires explicit completion intent,
+a finished response, and no timestamp conflict. These acquisitions retire or wait
+out older foreground reads and respect account-epoch and foreground-availability
+fences. Periodic cursor writes only expire Continue and Recently Played for the next
+read; neither stale conflicts nor heartbeat activity signal completion.
 
 Commit notifications carry bounded record identities and checkpoint IDs, not
 record payloads. Resources may declare exact `recordIds` for selected collections

@@ -151,7 +151,11 @@ export async function savePositionLocal(
           deviceId: progressRecord.deviceId,
           deviceType: progressRecord.deviceType,
         },
-        options.periodic ? { periodic: true } : undefined,
+        options.periodic
+          ? { periodic: true }
+          : isFinished
+            ? { completion: true }
+            : undefined,
       );
       desktopSaved = true;
     } catch (error) {

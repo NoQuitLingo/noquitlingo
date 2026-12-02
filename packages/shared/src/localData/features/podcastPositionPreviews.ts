@@ -1,5 +1,8 @@
 import { authFetch } from "@lumoralingo/api";
-import { navigationContinueResource } from "../../clientCache/resources/navigation";
+import {
+  navigationContinueResource,
+  type NavigationRequest,
+} from "../../clientCache/resources/navigation";
 import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
 import type { LocalDataRuntime } from "../runtime";
 import { snapshotLocalResource } from "../snapshot";
@@ -16,10 +19,13 @@ const continuePreview = (includeDeviceLocal: boolean) =>
   );
 const continued = continuePreview(false);
 const desktopContinued = continuePreview(true);
-const recent = snapshotLocalResource(
-  "podcast",
-  podcastRecentResource(authFetch, "en-US"),
-);
+export function podcastRecentlyPlayedLocalResource(request: NavigationRequest) {
+  return snapshotLocalResource(
+    "podcast",
+    podcastRecentResource(request, "en-US"),
+  );
+}
+const recent = podcastRecentlyPlayedLocalResource(authFetch);
 
 export function expirePodcastPositionPreviews(
   runtime: LocalDataRuntime,
@@ -29,4 +35,16 @@ export function expirePodcastPositionPreviews(
     includeDeviceLocal ? desktopContinued : continued,
   );
   runtime.expireResourceOnNextRead(recent);
+}
+
+/** A confirmed finish needs fresh history, not a read that began before it. */
+export async function refreshPodcastRecentlyPlayedAfterCompletion(
+  runtime: LocalDataRuntime,
+  request: NavigationRequest,
+  isCurrent: () => boolean,
+) {
+  const resource = podcastRecentlyPlayedLocalResource(request);
+  await runtime.requestResourceRefresh(resource)?.catch(() => undefined);
+  if (isCurrent() && runtime.canSynchronize())
+    await runtime.synchronize(resource, true);
 }

@@ -861,6 +861,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const audio = audioRef.current;
       const episode = currentEpisodeRef.current;
       if (!audio || !episode) return false;
+      const runtimeCurrent = authService.captureRuntimeGuard();
 
       // Prevent double-finalize (e.g. near-end fallback + ended event)
       if (finalizedEpisodeIdRef.current === episode.id) return false;
@@ -888,7 +889,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
       let progressEventSent = false;
       const notifyFinishedProgress = () => {
-        if (progressEventSent) return;
+        if (progressEventSent || !runtimeCurrent()) return;
         progressEventSent = true;
         notifyContentProgressChanged({
           sourceType: "podcast",
@@ -934,14 +935,19 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      if (!localOnlyMode) {
+      if (!localOnlyMode && runtimeCurrent()) {
         const localPos = await getLocalPosition(episode.id);
-        if (localPos) {
+        if (localPos && runtimeCurrent()) {
           try {
-            await podcastApi.syncPosition(episode.id, {
-              ...localPos,
-              duration: Math.round(dur || finalPosition),
-            });
+            await podcastApi.syncPosition(
+              episode.id,
+              {
+                ...localPos,
+                isFinished: true,
+                duration: Math.round(dur || finalPosition),
+              },
+              { completion: true },
+            );
             notifyFinishedProgress();
           } catch (error) {
             reportWebActionFailure(error, {

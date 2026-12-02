@@ -20,6 +20,7 @@ import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   expirePodcastPositionPreviews,
   getLocalDataRuntime,
+  refreshPodcastRecentlyPlayedAfterCompletion,
   unsubscribePodcastFeed,
 } from "@lumoralingo/shared/local-data";
 import { isDesktopRuntime } from "../utils/desktopBridge";
@@ -559,18 +560,30 @@ export async function getEpisodePosition(
 export async function syncPosition(
   episodeId: number,
   data: PositionSyncData,
-  { periodic = false }: { periodic?: boolean } = {},
+  {
+    periodic = false,
+    completion = false,
+  }: { periodic?: boolean; completion?: boolean } = {},
 ) {
   const isCurrent = authService.captureRuntimeGuard();
-  // A periodic sample can carry an already-finished marker when re-listening.
-  // The caller's intent, not that sticky field, identifies a finish event.
-  const runtime = periodic ? getLocalDataRuntime() : undefined;
+  // An already-finished marker on a pause or cursor tick isn't a completion.
+  const finishing = completion && !periodic && data.isFinished === true;
+  const runtime = periodic || finishing ? getLocalDataRuntime() : undefined;
   const admission = runtime?.getAdmission();
+  const previewCurrent = () =>
+    !!admission &&
+    admission.scope === authService.getSessionScope() &&
+    runtime?.getAdmission()?.epoch === admission.epoch &&
+    isCurrent();
   const request: ApiRequestInit = {
     isCurrent,
     ...(periodic && { mutationNotification: "none" }),
   };
-  const result = await apiPost(
+  const result = await apiPost<{
+    success: boolean;
+    is_finished: boolean;
+    conflict_resolved: boolean;
+  }>(
     `${BASE_URL}/episode/${episodeId}/position/sync`,
     {
       position_seconds: data.position,
@@ -583,14 +596,20 @@ export async function syncPosition(
     },
     request,
   );
-  if (
-    runtime &&
-    admission &&
-    admission.scope === authService.getSessionScope() &&
-    runtime.getAdmission()?.epoch === admission.epoch &&
-    isCurrent()
-  )
-    expirePodcastPositionPreviews(runtime, isDesktopRuntime());
+  if (runtime && previewCurrent()) {
+    if (periodic) expirePodcastPositionPreviews(runtime, isDesktopRuntime());
+    if (
+      finishing &&
+      result?.success === true &&
+      result.is_finished === true &&
+      result.conflict_resolved === false
+    )
+      void refreshPodcastRecentlyPlayedAfterCompletion(
+        runtime,
+        authFetch,
+        previewCurrent,
+      ).catch(() => undefined);
+  }
   return result;
 }
 

@@ -35,8 +35,7 @@ import {
 } from "../records";
 import { defineFeatureData } from "../registry";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
-import { snapshotLocalResource } from "../snapshot";
-import { podcastRecentResource } from "../../clientCache/resources/podcastRecent";
+import { podcastRecentlyPlayedLocalResource } from "./podcastPositionPreviews";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { reportSharedActionFailure } from "../../utils/actionFailureFeedback";
 import {
@@ -627,10 +626,7 @@ export function registerPodcastPreparation(
       await ingestPodcastRecords(await context, items);
     };
   });
-  const recent = snapshotLocalResource(
-    "podcast",
-    podcastRecentResource(request, "en-US"),
-  );
+  const recent = podcastRecentlyPlayedLocalResource(request);
   async function prepareMetadata<T>(
     context: LocalReadContext,
     resource: LocalResource<T>,
