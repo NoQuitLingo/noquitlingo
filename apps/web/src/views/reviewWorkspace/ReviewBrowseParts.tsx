@@ -328,6 +328,7 @@ export function ReviewUnitCard({
   sourceMaterialStatus,
   scope,
   density,
+  disabled = false,
   expanded,
   onExpand,
   onOpen,
@@ -337,6 +338,7 @@ export function ReviewUnitCard({
   sourceMaterialStatus?: ReviewWorkspaceSource["material_status"];
   scope: ReviewWorkspaceScope;
   density: ReviewBrowseLocation["density"];
+  disabled?: boolean;
   expanded: boolean;
   onExpand: () => void;
   onOpen: (entry?: ReviewWorkspaceEntry) => void;
@@ -357,6 +359,7 @@ export function ReviewUnitCard({
     view: "entries",
     scope: { ...scope, unit_id: unit.id },
     enabled: expanded,
+    active: !disabled,
   });
   return (
     <section
@@ -374,6 +377,7 @@ export function ReviewUnitCard({
         <div className="min-w-0 flex-1">
           <button
             onClick={onSource}
+            disabled={disabled}
             className="mb-1 max-w-full truncate text-start text-xs text-text-muted hover:text-action-primary-bg"
           >
             {unresolvedSource
@@ -383,6 +387,7 @@ export function ReviewUnitCard({
           <button
             data-review-open={unit.id}
             onClick={unresolved ? onExpand : () => onOpen()}
+            disabled={disabled}
             aria-expanded={unresolved ? expanded : undefined}
             className="block text-start text-base font-semibold leading-6 text-text-primary hover:text-action-primary-bg"
           >
@@ -401,6 +406,7 @@ export function ReviewUnitCard({
           type="button"
           aria-expanded={expanded}
           onClick={onExpand}
+          disabled={disabled}
           aria-label={t("learning:reviewWorkspace.agendaForChapter", {
             title,
           })}
@@ -416,6 +422,7 @@ export function ReviewUnitCard({
       {density === "context" && !expanded && unit.preview ? (
         <button
           onClick={unresolved ? onExpand : () => onOpen()}
+          disabled={disabled}
           className="block w-full px-4 pb-4 text-start"
         >
           <p
@@ -437,6 +444,7 @@ export function ReviewUnitCard({
                 key={entry.id}
                 data-review-open={evidenceOnly ? undefined : entry.id}
                 onClick={evidenceOnly ? undefined : () => onOpen(entry)}
+                disabled={evidenceOnly ? undefined : disabled}
                 className={`block w-full border-b border-border-subtle py-3 text-start last:border-0 ${evidenceOnly ? "" : "hover:text-action-primary-bg"}`}
               >
                 <span dir="auto" className="font-medium">
@@ -454,7 +462,7 @@ export function ReviewUnitCard({
               </Row>
             );
           })}
-          {entries.data.error ? (
+          {!disabled && entries.data.error ? (
             <button
               onClick={() => void entries.actions.refresh()}
               className={browseButton}
@@ -463,7 +471,7 @@ export function ReviewUnitCard({
             </button>
           ) : null}
           <BrowseMore
-            hasMore={entries.data.hasMore}
+            hasMore={!disabled && entries.data.hasMore}
             loading={entries.data.isLoading || entries.data.isRefreshing}
             onMore={entries.actions.loadMore}
           />

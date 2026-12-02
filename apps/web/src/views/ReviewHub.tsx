@@ -247,19 +247,54 @@ function ScopedReviewHub({
     view: "units",
     scope,
   });
-  const confirmedEmpty = Boolean(
-    units.data.value &&
+  const editingQuery = query !== value.query;
+  const unitsAdmitted = !editingQuery && units.data.value !== undefined;
+  const unitsPending =
+    editingQuery ||
+    (!units.data.value && (units.data.isLoading || units.data.isRefreshing));
+  const [lastUnits, setLastUnits] = useState<{
+    selection: string;
+    scope: typeof scope;
+    items: ReviewWorkspaceUnit[];
+  } | null>(null);
+  // Retain display only, never the authority to navigate or start Review.
+  const retained =
+    unitsPending &&
+    units.data.availability !== "restricted" &&
+    lastUnits?.selection === searchScope
+      ? lastUnits
+      : null;
+  const visibleUnits =
+    retained?.items ?? (editingQuery ? [] : units.data.items);
+  useLayoutEffect(() => {
+    if (unitsAdmitted) {
+      setLastUnits({ selection: searchScope, scope, items: units.data.items });
+    } else if (units.data.availability === "restricted" || !unitsPending) {
+      setLastUnits(null);
+    }
+  }, [
+    searchScope,
+    scope,
+    units.data.items,
+    units.data.availability,
+    unitsAdmitted,
+    unitsPending,
+  ]);
+  const confirmedEmpty =
+    unitsAdmitted &&
     units.data.coverage === "complete" &&
     !units.data.hasMore &&
-    units.data.items.length === 0,
-  );
+    units.data.items.length === 0;
+  const [busy, setBusy] = useState(false);
   const unitsRefresh = useRef<object | null>(null);
-  useLayoutEffect(
-    () => () => {
+  const reviewFlight = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    setBusy(false);
+    return () => {
       unitsRefresh.current = null;
-    },
-    [scope, value.query],
-  );
+      reviewFlight.current = null;
+    };
+  }, [scope, value.query]);
   const refreshUnits = async () => {
     if (unitsRefresh.current) return;
     const attempt = {};
@@ -279,7 +314,6 @@ function ScopedReviewHub({
     }
   };
   const [chooser, setChooser] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string[]>([]);
   const main = useRef<HTMLElement>(null);
   const sidebar = useRef<HTMLDivElement>(null);
@@ -291,6 +325,7 @@ function ScopedReviewHub({
   };
   const focus = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (!unitsAdmitted) return;
     try {
       const saved = JSON.parse(
         sessionStorage.getItem(checkpointKey) ?? "null",
@@ -303,9 +338,9 @@ function ScopedReviewHub({
       restoring.current = null;
       setExpanded([]);
     }
-  }, [checkpointKey]);
+  }, [checkpointKey, unitsAdmitted]);
   const save = useCallback(() => {
-    if (restoring.current) return;
+    if (!unitsAdmitted || restoring.current) return;
     try {
       sessionStorage.setItem(
         checkpointKey,
@@ -321,10 +356,10 @@ function ScopedReviewHub({
     } catch {
       /* Storage can be disabled. */
     }
-  }, [checkpointKey, expanded]);
+  }, [checkpointKey, expanded, unitsAdmitted]);
   useEffect(() => {
     const target = restoring.current;
-    if (!target || !main.current) return;
+    if (!unitsAdmitted || !target || !main.current) return;
     const contentAnchor = anchorElement(
       main.current,
       "data-review-unit",
@@ -372,7 +407,7 @@ function ScopedReviewHub({
       });
       restoring.current = null;
     }
-  }, [sources, units]);
+  }, [sources, units, unitsAdmitted]);
   useEffect(() => {
     if (!restoring.current) save();
   }, [expanded, save]);
@@ -412,6 +447,7 @@ function ScopedReviewHub({
   };
   const open = (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => {
     if (
+      !unitsAdmitted ||
       unit.material_status === "unresolved" ||
       entry?.material_status === "unresolved"
     )
@@ -440,13 +476,22 @@ function ScopedReviewHub({
       );
   };
   const reviewEligibilityPending =
-    query !== value.query ||
-    units.data.isLoading ||
-    units.data.eligibleTaskCount === undefined;
+    !unitsAdmitted || units.data.eligibleTaskCount === undefined;
   const review = async () => {
-    if (busy || reviewEligibilityPending || !units.data.eligibleTaskCount)
+    if (
+      reviewFlight.current ||
+      reviewEligibilityPending ||
+      !units.data.eligibleTaskCount
+    )
       return;
-    const current = authService.captureLocalAdmissionGuard();
+    const flight = {};
+    const admission = cache.getAdmission();
+    const validAccount = authService.captureLocalAdmissionGuard();
+    const current = () =>
+      reviewFlight.current === flight &&
+      cache.getAdmission() === admission &&
+      validAccount();
+    reviewFlight.current = flight;
     setBusy(true);
     try {
       const task = await resolveReviewWorkspaceTask(cache, scope);
@@ -475,7 +520,10 @@ function ScopedReviewHub({
         toast?.addToast(t("learning:reviewHub.unavailableMessage"), "warning");
       reportWebActionFailure(error, { operation: "review.workspace.start" });
     } finally {
-      if (current()) setBusy(false);
+      if (reviewFlight.current === flight) {
+        reviewFlight.current = null;
+        setBusy(false);
+      }
     }
   };
   useDetailedActivitySource({
@@ -659,7 +707,10 @@ function ScopedReviewHub({
             )}
           >
             {value.category === "podcast" ? <PodcastUploadStatus /> : null}
-            {units.data.error && !units.data.items.length && !confirmedEmpty ? (
+            {!unitsPending &&
+            units.data.error &&
+            !units.data.items.length &&
+            !confirmedEmpty ? (
               <div
                 role="alert"
                 className="mb-4 flex items-center gap-3 rounded-lg border border-border-default p-3 text-sm"
@@ -674,7 +725,7 @@ function ScopedReviewHub({
                 </button>
               </div>
             ) : null}
-            {units.data.isLoading ? (
+            {unitsPending && !retained ? (
               <Loader2
                 className="mx-auto my-12 h-6 w-6 animate-spin"
                 aria-label={t("common:status.loading")}
@@ -688,7 +739,7 @@ function ScopedReviewHub({
             <div
               className={`grid items-start gap-3 ${value.view === "book" ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"}`}
             >
-              {units.data.items.map((unit) => (
+              {visibleUnits.map((unit) => (
                 <ReviewUnitCard
                   key={unit.id}
                   unit={unit}
@@ -702,8 +753,9 @@ function ScopedReviewHub({
                       )
                     )?.material_status
                   }
-                  scope={scope}
+                  scope={retained?.scope ?? scope}
                   density={value.density}
+                  disabled={!unitsAdmitted}
                   expanded={expanded.includes(unit.id)}
                   onExpand={() =>
                     setExpanded((ids) =>
@@ -719,7 +771,7 @@ function ScopedReviewHub({
                 />
               ))}
             </div>
-            {units.data.paginationError ? (
+            {unitsAdmitted && units.data.paginationError ? (
               <button
                 className={`${browseButton} my-4 w-full`}
                 onClick={() => void refreshUnits()}
@@ -730,7 +782,7 @@ function ScopedReviewHub({
             ) : (
               <BrowseMore
                 root={main}
-                hasMore={units.data.hasMore}
+                hasMore={unitsAdmitted && units.data.hasMore}
                 loading={
                   units.data.isLoading ||
                   units.data.isRefreshing ||

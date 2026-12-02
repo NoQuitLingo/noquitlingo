@@ -200,6 +200,85 @@ describe("Review workspace browsing", () => {
       "/review?query=curious",
     );
   });
+  it("keeps the old chapter and its entries visible but inert until a new query is admitted", async () => {
+    const next = Promise.withResolvers<Response>();
+    const taskRead = Promise.withResolvers<Response>();
+    const firstPage = payload("/api/review-workspace/units");
+    const request = (view: string, query?: string) =>
+      mocks.request.mock.calls.some(([path]) => {
+        const url = new URL(path, "https://review.test");
+        return (
+          url.pathname.endsWith(`/${view}`) &&
+          url.searchParams.get("query") === (query ?? null)
+        );
+      });
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://review.test");
+      if (url.pathname.endsWith("/tasks")) return taskRead.promise;
+      if (url.pathname.endsWith("/units") && url.searchParams.has("query"))
+        return next.promise;
+      return businessJson(payload(path));
+    });
+    const user = userEvent.setup();
+    mount("tab=reading");
+    await user.click(
+      await screen.findByRole("button", {
+        name: /Chapter agenda · Chapter one/,
+      }),
+    );
+    const review = screen.getByRole("button", {
+      name: "Review this selection",
+    });
+    const oldEntry = await screen.findByRole("button", {
+      name: /curious A curious fox jumped/,
+    });
+    await user.click(review);
+    await waitFor(() => expect(request("tasks")).toBe(true));
+
+    await user.click(
+      screen.getByRole("button", { name: "Search review items" }),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Search review items" }),
+      "harbor",
+    );
+    await waitFor(() => expect(request("units", "harbor")).toBe(true));
+    const oldChapter = screen.getByRole("button", { name: "Chapter one" });
+    expect(oldChapter).toBeVisible();
+    expect(oldChapter).toBeDisabled();
+    expect(oldEntry).toBeVisible();
+    expect(oldEntry).toBeDisabled();
+    expect(review).toBeDisabled();
+
+    await act(async () => {
+      taskRead.resolve(businessJson(payload("/api/review-workspace/tasks")));
+    });
+    expect(screen.getByTestId("location").textContent).toMatch(/^\/review\?/);
+    next.resolve(
+      businessJson({
+        ...firstPage,
+        items: [
+          {
+            ...(firstPage.items[0] as object),
+            id: "epub:book:1",
+            title: "The harbor",
+            unit_index: 1,
+          },
+        ],
+      }),
+    );
+    const result = await screen.findByRole("button", { name: "The harbor" });
+    expect(oldChapter).not.toBeInTheDocument();
+    expect(review).toBeEnabled();
+    await user.click(result);
+    const location = new URL(
+      screen.getByTestId("location").textContent!,
+      "https://review.test",
+    );
+    expect(location.pathname).toBe("/reading");
+    expect(location.searchParams.get("review_query")).toBe("harbor");
+    expect(location.searchParams.get("review_unit")).toBe("epub:book:1");
+  });
   it("keeps the content continuation disabled and busy until the next page is shown", async () => {
     const next = Promise.withResolvers<Response>();
     const firstPage = payload("/api/review-workspace/units");
