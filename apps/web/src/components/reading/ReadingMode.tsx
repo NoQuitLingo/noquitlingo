@@ -208,6 +208,7 @@ interface BookItem {
 
 interface ArticleListItem {
   source_id: string;
+  directoryRevision?: string | null;
   id?: string;
   index?: number;
   source_type?: SourceType | string;
@@ -235,6 +236,7 @@ interface ArticleListItem {
 
 interface ArticleListResponse {
   units?: ArticleListItem[];
+  document_revision?: string | null;
   toc?: EpubTocItem[];
   total_units?: number;
   offset?: number;
@@ -1194,7 +1196,12 @@ const ScopedReadingMode = () => {
           },
           runtimeSettings,
         )) as ArticleListResponse;
-        const articlesData = Array.isArray(data.units) ? data.units : [];
+        const articlesData = Array.isArray(data.units)
+          ? data.units.map((unit) => ({
+              ...unit,
+              directoryRevision: data.document_revision,
+            }))
+          : [];
         const tocData = Array.isArray(data.toc) ? data.toc : [];
         const responseOffset = Number.isFinite(Number(data.offset))
           ? Number(data.offset)
@@ -1268,27 +1275,30 @@ const ScopedReadingMode = () => {
 
       const anchorKind = article.progress_unit === "page" ? "page" : "sentence";
       const sourceType = article.source_type || "epub";
+      const isCurrent = authService.captureRuntimeGuard();
       setMarkingReadSourceIds((prev) => new Set(prev).add(sourceId));
       try {
-        await markReadingUnitCompleted({
+        const progress = await markReadingUnitCompleted({
           sourceId,
           sourceType,
           anchorKind,
           total,
+          directoryRevision: article.directoryRevision,
           settings: runtimeSettings,
         });
-        const updatedAt = new Date().toISOString();
+        if (!isCurrent()) return;
         setArticles((prev) =>
           prev.map((item) =>
-            item.source_id === sourceId
+            item.source_id === sourceId &&
+            item.directoryRevision === article.directoryRevision
               ? {
                   ...item,
                   status: "completed",
                   content_progress: {
-                    anchor: { kind: anchorKind, index: total - 1 },
+                    anchor: progress.anchor,
                     current_index: total,
                     total,
-                    updated_at: updatedAt,
+                    updated_at: progress.updated_at,
                   },
                 }
               : item,
@@ -1296,6 +1306,7 @@ const ScopedReadingMode = () => {
         );
         addToast(t("reading:feedback.markedRead"), "success");
       } catch (error) {
+        if (!isCurrent()) return;
         const feedback = resolveWebActionFailure(
           error,
           {

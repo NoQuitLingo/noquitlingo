@@ -610,6 +610,7 @@ describe("ReadingMode behavior", () => {
     apiClientMocks.getUnfamiliarItems.mockResolvedValue({ items: [] });
     apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([]);
     sharedMocks.useWordExplainer.mockReturnValue({
+      getReadingMasteryTarget: () => undefined,
       selectedWord: null,
       isPhrase: false,
       inspectorData: null,
@@ -2101,12 +2102,13 @@ describe("ReadingMode behavior", () => {
     expect(await screen.findByText(/no articles available/i)).toBeVisible();
   });
 
-  it("marks a chapter as read from the card action without opening it", async () => {
+  it("marks a chapter as read from the displayed directory without opening it", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({
       items: [{ id: "book-one", title: "Book One", size_bytes: 1024 }],
     });
     readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({
+      document_revision: "displayed-revision",
       units: [
         {
           source_id: "epub:book-one:0",
@@ -2138,6 +2140,7 @@ describe("ReadingMode behavior", () => {
       sourceType: "epub",
       anchorKind: "sentence",
       total: 12,
+      directoryRevision: "displayed-revision",
       settings: null,
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();
