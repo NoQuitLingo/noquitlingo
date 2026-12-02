@@ -311,6 +311,9 @@ The backend auto-starts the dictionary service only for loopback targets.
 - Packaged desktop starts dictionary sidecar before backend sidecar.
 - Desktop injects remote dictionary env into the backend sidecar.
 - Desktop readiness probes should target `/readyz`.
+- The Desktop dictionary launcher disables HTTP access logs because lookup URLs
+  contain selected text and Electron retains child output. Startup and error
+  diagnostics remain enabled.
 - Desktop dev can keep the dictionary sidecar off because the external backend auto-manages local dictionary startup.
 
 ### Production
