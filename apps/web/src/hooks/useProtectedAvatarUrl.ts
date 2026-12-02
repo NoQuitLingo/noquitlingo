@@ -98,6 +98,8 @@ function acquireAvatar(
 
   const controller = new AbortController();
   let retired = false;
+  let objectUrl: string | null = null;
+  let image: HTMLImageElement | null = null;
   let unsubscribe = () => {};
   const entry: AvatarEntry = {
     path,
@@ -114,7 +116,10 @@ function acquireAvatar(
       retired = true;
       controller.abort();
       unsubscribe();
-      if (entry.url) URL.revokeObjectURL(entry.url);
+      image?.removeAttribute("src");
+      image = null;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
       entry.url = null;
       if (avatars.get(cache) === entry) avatars.delete(cache);
       for (const listener of entry.listeners) listener();
@@ -131,14 +136,27 @@ function acquireAvatar(
         void response.body?.cancel().catch(() => {});
         return null;
       }
-      return readAvatar(response, signal);
+      const blob = await readAvatar(response, signal);
+      if (!entry.isCurrent() || signal.aborted) return null;
+      const url = URL.createObjectURL(blob);
+      objectUrl = url;
+      // A valid authenticated response does not guarantee usable image bytes.
+      // Keep initials visible until this admission's image actually decodes.
+      image = new Image();
+      image.src = url;
+      await image.decode();
+      signal.throwIfAborted();
+      return url;
     },
     AVATAR_DEADLINE_MS,
     controller.signal,
   )
-    .then((blob) => {
-      if (!blob || !entry.isCurrent()) return;
-      entry.url = URL.createObjectURL(blob);
+    .then((url) => {
+      if (!url || !entry.isCurrent()) {
+        entry.retire();
+        return;
+      }
+      entry.url = url;
       for (const listener of entry.listeners) listener();
     })
     .catch(() => {

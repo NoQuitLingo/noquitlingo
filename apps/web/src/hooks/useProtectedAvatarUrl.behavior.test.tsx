@@ -19,6 +19,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const fetchMock = vi.fn<typeof fetch>();
 const createUrl = vi.fn<(blob: Blob) => string>();
 const revokeUrl = vi.fn();
+const decodeImage = vi.fn<() => Promise<void>>();
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -95,6 +96,17 @@ beforeEach(() => {
   fetchMock.mockReset();
   createUrl.mockReset();
   revokeUrl.mockReset();
+  decodeImage.mockReset().mockResolvedValue(undefined);
+  vi.stubGlobal(
+    "Image",
+    class {
+      src = "";
+      decode = decodeImage;
+      removeAttribute() {
+        this.src = "";
+      }
+    },
+  );
   let id = 0;
   createUrl.mockImplementation(() => `blob:protected-avatar-${++id}`);
   vi.stubGlobal("fetch", fetchMock);
@@ -143,7 +155,9 @@ describe("useProtectedAvatarUrl DOM ownership", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("waits for the authenticated body and renders only a transient Blob URL", async () => {
+  it("keeps initials through the authenticated body and image decode", async () => {
+    const decoding = Promise.withResolvers<void>();
+    decodeImage.mockReturnValueOnce(decoding.promise);
     let stream!: ReadableStreamDefaultController<Uint8Array>;
     fetchMock.mockResolvedValue(
       new Response(
@@ -181,6 +195,10 @@ describe("useProtectedAvatarUrl DOM ownership", () => {
       stream.enqueue(new Uint8Array([82, 73, 70, 70]));
       stream.close();
     });
+    await waitFor(() => expect(decodeImage).toHaveBeenCalledOnce());
+    expect(screen.getByText("AL")).toBeVisible();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    await act(async () => decoding.resolve());
     expect(screen.getByRole("img")).toHaveAttribute(
       "src",
       "blob:protected-avatar-1",
@@ -198,6 +216,26 @@ describe("useProtectedAvatarUrl DOM ownership", () => {
     expect(revokeUrl).toHaveBeenCalledExactlyOnceWith(
       "blob:protected-avatar-1",
     );
+  });
+
+  it("does not publish a retired decode or replace initials with a broken image", async () => {
+    const retired = Promise.withResolvers<void>();
+    decodeImage
+      .mockReturnValueOnce(retired.promise)
+      .mockRejectedValueOnce(new Error("Invalid WebP"));
+    fetchMock
+      .mockResolvedValueOnce(response())
+      .mockResolvedValueOnce(response());
+    const view = render(<Avatar />);
+    await waitFor(() => expect(decodeImage).toHaveBeenCalledOnce());
+    view.rerender(<Avatar path={B} />);
+    await waitFor(() =>
+      expect(revokeUrl).toHaveBeenCalledWith("blob:protected-avatar-2"),
+    );
+    expect(revokeUrl).toHaveBeenCalledWith("blob:protected-avatar-1");
+    await act(async () => retired.resolve());
+    expect(screen.getByText("AL")).toBeVisible();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("keeps the admitted avatar painted on route remount without another fetch", async () => {
