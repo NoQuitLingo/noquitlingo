@@ -304,6 +304,22 @@ describe("PodcastFeedDetailView", () => {
     expect(mocks.getFeedDetail).toHaveBeenCalledWith(2, 50, 0, "", "all");
   });
 
+  it("links unavailable feeds back to the Listen tab", async () => {
+    cacheFixture.request.mockResolvedValue(new Response(null, { status: 404 }));
+    render(
+      <MemoryRouter initialEntries={["/podcast/feed/2"]}>
+        <Routes>
+          <Route
+            path="/podcast/feed/:feedId"
+            element={<PodcastFeedDetailView />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const listen = await screen.findByRole("link", { name: "Listen" });
+    expect(listen.getAttribute("href")).toBe("/podcast");
+  });
+
   it("renders publisher RSS descriptions as plain text instead of literal HTML", async () => {
     mocks.getFeedDetail.mockResolvedValue({
       ...feedDetailResponse,

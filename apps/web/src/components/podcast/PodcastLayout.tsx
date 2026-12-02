@@ -224,7 +224,7 @@ export default function PodcastLayout({
                   }`}
                 >
                   <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>{t("podcast:tabs.library")}</span>
+                  <span>{t("podcast:tabs.listen")}</span>
                 </button>
 
                 <button

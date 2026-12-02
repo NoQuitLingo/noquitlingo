@@ -34,6 +34,7 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import CachedImage from "../../components/CachedImage";
 import {
+  Link,
   useLocation,
   useParams,
   useNavigate,
@@ -1656,13 +1657,13 @@ export default function PodcastFeedDetailView() {
             >
               {t("common:actions.retry")}
             </button>
-            <button
-              type="button"
-              onClick={() => navigate("/podcast")}
-              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+            <Link
+              to="/podcast"
+              className="inline-flex items-center gap-2 rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
             >
-              {t("podcast:feed.backToLibrary")}
-            </button>
+              <BackArrowIcon aria-hidden="true" className="h-4 w-4" />
+              {t("podcast:tabs.listen")}
+            </Link>
           </div>
         </div>
       </div>
