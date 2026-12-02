@@ -84,6 +84,38 @@ function upload(
   };
 }
 
+function receivingSession(
+  kind: ContentUploadKind,
+  name: string,
+): ContentUploadSession {
+  const timestamp = "2026-09-29T00:00:00Z";
+  return {
+    session_id: `${kind}-session`,
+    content_kind: kind,
+    input_kind: "file",
+    name,
+    status: "receiving",
+    total_size_bytes: 5,
+    received_size_bytes: 2,
+    file_count: 1,
+    files: [
+      {
+        file_id: `${kind}-file`,
+        ordinal: 0,
+        relative_path: name,
+        size_bytes: 5,
+        received_size_bytes: 2,
+      },
+    ],
+    max_chunk_bytes: 2,
+    expires_at: "2026-10-01T00:00:00Z",
+    upload: null,
+    error: null,
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+}
+
 function fileDragEvent(type: string, files: readonly File[]) {
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.defineProperty(event, "dataTransfer", {
@@ -676,32 +708,33 @@ describe("Web content upload experience", () => {
     );
   });
 
+  it("cancels a restored book transfer without asking the learner to reselect the file", async () => {
+    const session = receivingSession("reading", "unfinished.epub");
+    contentUploadAdapterMocks.listSessions.mockResolvedValue({
+      items: [session],
+    });
+    contentUploadAdapterMocks.cancelSession.mockResolvedValue({
+      ...session,
+      status: "canceled",
+    });
+    const executor = vi.fn();
+    renderExperience(executor);
+    expect(
+      await screen.findByRole("button", { name: "Select files" }),
+    ).toBeVisible();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Canceled")).toBeVisible();
+    expect(
+      contentUploadAdapterMocks.cancelSession,
+    ).toHaveBeenCalledExactlyOnceWith(session, expect.any(Object));
+    expect(executor).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Select files" })).toBeNull();
+  });
+
   it("restores a Comic session, preserves its destination on reselect, and refreshes its own batch", async () => {
-    const session: ContentUploadSession = {
-      session_id: "comic-session",
-      content_kind: "comic",
-      input_kind: "file",
-      name: "comic.zip",
-      status: "receiving",
-      total_size_bytes: 5,
-      received_size_bytes: 2,
-      file_count: 1,
-      files: [
-        {
-          file_id: "comic-file",
-          ordinal: 0,
-          relative_path: "comic.zip",
-          size_bytes: 5,
-          received_size_bytes: 2,
-        },
-      ],
-      max_chunk_bytes: 2,
-      expires_at: "2026-10-01T00:00:00Z",
-      upload: null,
-      error: null,
-      created_at: "2026-09-29T00:00:00Z",
-      updated_at: "2026-09-29T00:00:00Z",
-    };
+    const session = receivingSession("comic", "comic.zip");
     contentUploadAdapterMocks.listSessions.mockResolvedValue({
       items: [session],
     });

@@ -180,6 +180,10 @@ function getUploadErrorDescriptor(
   return describeMessage("sources:uploads.errors.defaultMessage");
 }
 
+function isCancellableTransfer(phase: ContentUploadQueueItem["phase"]) {
+  return phase === "uploading" || phase === "paused" || phase === "reselect";
+}
+
 function phaseLabel(
   phase: ContentUploadQueueItem["phase"],
   t: ReturnType<typeof useI18n>["t"],
@@ -439,10 +443,7 @@ export function ContentUploadProgressPanel({
           <Play aria-hidden="true" className="h-4 w-4" />
         </button>
       ) : null}
-      {cancel &&
-      (displayItem.phase === "uploading" ||
-        (displayItem.contentKind !== "reading" &&
-          ["paused", "reselect"].includes(displayItem.phase))) ? (
+      {cancel && isCancellableTransfer(displayItem.phase) ? (
         <button
           type="button"
           aria-label={t("common:actions.cancel")}
@@ -1020,18 +1021,15 @@ export function WebContentUploadProvider({
       if (!isCurrentOwner()) return false;
       const { items } = queue.getSnapshot();
       const current = items.find((item) => item.id === id);
-      if (!current) return false;
+      if (!current || !isCancellableTransfer(current.phase)) return false;
       if (current.contentKind === "reading") {
-        if (current.phase !== "uploading") return false;
-        // Retire the other waiting books before aborting the running transfer so
-        // the queue cannot start the next book during cancellation.
+        // Retire the other waiting books before canceling this transfer so the
+        // queue cannot start the next book ahead of the cancellation.
         for (const item of items) {
           if (item.contentKind === "reading" && item.phase === "waiting") {
             void queue.cancel(item.id);
           }
         }
-      } else if (!["uploading", "paused", "reselect"].includes(current.phase)) {
-        return false;
       }
       return queue.cancel(id);
     },
