@@ -510,7 +510,13 @@ describe("Review workspace browsing", () => {
     });
     mount("tab=podcast");
     const episodes = within(screen.getByRole("main", { name: "Episodes" }));
-    expect(await episodes.findByText("No matching items")).toBeVisible();
+    expect(
+      await episodes.findByRole("heading", { name: "No reviews yet" }),
+    ).toBeVisible();
+    expect(episodes.getByRole("link", { name: "Listen" })).toHaveAttribute(
+      "href",
+      "/podcast",
+    );
     failed = true;
     const scope = reviewWorkspaceResource(
       undefined,
@@ -521,8 +527,46 @@ describe("Review workspace browsing", () => {
     await act(async () => {
       await expect(local.runtime.synchronize(scope, true)).rejects.toThrow();
     });
-    expect(episodes.getByText("No matching items")).toBeVisible();
+    expect(
+      episodes.getByRole("heading", { name: "No reviews yet" }),
+    ).toBeVisible();
     expect(episodes.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("offers to clear the selection only for a confirmed filtered empty result", async () => {
+    const pending = Promise.withResolvers<Response>();
+    mocks.request.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://review.test");
+      return url.pathname.endsWith("/units") && url.searchParams.has("query")
+        ? pending.promise
+        : businessJson(payload(path));
+    });
+    mount("category=reading&source=book%3A2&query=unknown");
+    const chapters = within(screen.getByRole("main", { name: "Chapters" }));
+    expect(
+      chapters.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+    pending.resolve(
+      businessJson({
+        ...payload("/api/review-workspace/units"),
+        items: [],
+        total_count: 0,
+        entry_count: 0,
+        eligible_task_count: 0,
+      }),
+    );
+    await userEvent.click(
+      await chapters.findByRole("button", { name: "Clear filters" }),
+    );
+    expect(
+      await chapters.findByRole("button", { name: "Chapter one" }),
+    ).toBeVisible();
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/review?category=reading",
+    );
+    expect(screen.getByTestId("location")).not.toHaveTextContent(
+      /source=|query=/,
+    );
   });
 
   it("shows acquisition errors with retry rather than an empty completed workspace", async () => {

@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { BookOpen, Headphones, X, Loader2, RefreshCw } from "lucide-react";
 import {
   authService,
@@ -312,6 +312,7 @@ function ScopedReviewHub({
     units.data.coverage === "complete" &&
     !units.data.hasMore &&
     units.data.items.length === 0;
+  const hasFilters = Boolean(value.source || value.query || value.initial);
   const [busy, setBusy] = useState(false);
   const unitsRefresh = useRef<object | null>(null);
   const reviewFlight = useRef<object | null>(null);
@@ -797,9 +798,56 @@ function ScopedReviewHub({
               />
             ) : null}
             {!units.data.isLoading && confirmedEmpty ? (
-              <p className="py-20 text-center text-text-muted">
-                {t("learning:reviewWorkspace.empty")}
-              </p>
+              <div className="flex flex-col items-center gap-3 py-20 text-center">
+                <h2 className="font-semibold">
+                  {t(
+                    hasFilters
+                      ? "learning:reviewWorkspace.empty"
+                      : "learning:reviewWorkspace.emptyTitle",
+                  )}
+                </h2>
+                {hasFilters ? (
+                  <button
+                    className={browseButton}
+                    type="button"
+                    onClick={() => {
+                      setSourceQuery("");
+                      setSourceSearch("");
+                      change({
+                        ...value,
+                        initial: undefined,
+                        source: undefined,
+                        query: "",
+                        view: "chapters",
+                      });
+                    }}
+                  >
+                    {t("learning:reviewWorkspace.clearFilters")}
+                  </button>
+                ) : (
+                  <>
+                    <p className="text-sm text-text-muted">
+                      {t(
+                        value.category === "podcast"
+                          ? "learning:reviewWorkspace.emptyPodcast"
+                          : "learning:reviewWorkspace.emptyReading",
+                      )}
+                    </p>
+                    <Link
+                      className={browseButton}
+                      to={
+                        value.category === "podcast" ? "/podcast" : "/library"
+                      }
+                    >
+                      {t(
+                        value.category === "podcast"
+                          ? "podcast:tabs.listen"
+                          : "navigation:dashboard.actions.openSources",
+                      )}
+                    </Link>
+                  </>
+                )}
+              </div>
             ) : null}
             <div
               className={`grid items-start gap-3 ${value.view === "book" ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"}`}
