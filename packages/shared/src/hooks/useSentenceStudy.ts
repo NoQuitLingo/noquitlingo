@@ -12,7 +12,10 @@ import {
   type ContentProgressRequest,
 } from "@lumoralingo/api";
 import { ContentActivityBuffer } from "../utils/contentActivityBuffer";
-import type { SentenceStudyReadyContent } from "../utils/loadSentenceStudyContent";
+import {
+  isPreparedSentenceStudyComplete,
+  type SentenceStudyReadyContent,
+} from "../utils/loadSentenceStudyContent";
 import {
   createReadingProgressBinding,
   type ReadingProgressBinding,
@@ -352,14 +355,7 @@ export function useSentenceStudy(
         currentIndexRef.current = resumeIndex;
         flatSentenceCountRef.current = total;
 
-        // The bookmark can point to an unanswered final sentence. The prepared
-        // Study projection advances one past the highest saved answer index.
-        if (
-          total > 0 &&
-          prog.source_id === seed.core.id &&
-          prog.studied_count > 0 &&
-          prog.current_index === total
-        ) {
+        if (isPreparedSentenceStudyComplete(prog, sourceId, total)) {
           updateView("COMPLETED");
           void loadCompletion({
             sourceId,

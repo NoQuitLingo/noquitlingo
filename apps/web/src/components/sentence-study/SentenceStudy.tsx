@@ -52,6 +52,7 @@ import { useWebSentenceHelp } from "../reading/SentenceHelpPanel";
 import {
   ContentActivityBuffer,
   getSentenceStudySentenceCount,
+  isPreparedSentenceStudyComplete,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
   type LookupOrigin,
@@ -1387,14 +1388,6 @@ const ScopedSentenceStudy = () => {
               learningProgressIndex: progressData.current_index ?? 0,
               contentProgress,
             });
-      const hasSentenceContentAnchor =
-        contentProgress?.anchor?.kind === "sentence";
-      const isLearningHistoryComplete =
-        (progressData.current_index ?? 0) >= totalSentences &&
-        totalSentences > 0;
-      const isContentProgressComplete =
-        hasSentenceContentAnchor && initialIndex >= totalSentences - 1;
-
       const owner = {
         id: loaded.core.id,
         sourceType: loaded.core.source_type,
@@ -1450,8 +1443,11 @@ const ScopedSentenceStudy = () => {
       setCachedPreview(null);
 
       if (
-        (!hasSentenceContentAnchor && isLearningHistoryComplete) ||
-        (isContentProgressComplete && isLearningHistoryComplete)
+        isPreparedSentenceStudyComplete(
+          progressData,
+          article.id,
+          totalSentences,
+        )
       ) {
         setCurrentIndex(0);
         setView(VIEW_STATES.COMPLETED);
