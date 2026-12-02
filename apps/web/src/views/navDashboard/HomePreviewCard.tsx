@@ -72,6 +72,11 @@ export function HomePreviewCard({
                   : item
               }
               showLoadingSkeleton
+              hideIllustratedTypeBadge={
+                (isPodcast && item.collectionId === "podcast") ||
+                (item.sourceType === "comic" &&
+                  item.collectionId === "visual-reading")
+              }
               forceAspectClass="aspect-[2/3]"
               onCoverReady={pending ? actions.ready : actions.shownReady}
             />
