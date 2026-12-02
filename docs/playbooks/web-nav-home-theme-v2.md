@@ -44,9 +44,9 @@ description: Use when changing /nav information architecture, no-history onboard
 
 ## No-History State Rules
 
-- Resolved no-history Home uses `NavSetupGuide`: optional inline checklist, actual inventory completes the first step, actual Continue activity retires the guide. Never infer setup from failed/unavailable data. Dismissal is a local preference scoped by backend and account; removing content must not reset it.
+- Resolved no-history Home uses `NavSetupGuide`: optional inline checklist, actual inventory completes the first step, actual Continue activity retires the guide. Never infer setup from failed/unavailable data. Dismissal is a device preference scoped to the admitted account/backend or Local-Only profile, not the saved remote account when Local-Only is active. Removing content must not reset it.
 - Hide empty collection rails for no-history users. A fully empty Home shows only the guide (or compact add-content actions after dismissal), with no empty library placeholder.
-- Book setup explains the existing managed `library/books` workflow and offers refresh; podcast setup opens `/podcast/search`. There is no `/sources` compatibility route.
+- Desktop book setup offers the same Reading file picker as Books in both modes and keeps the managed `library/books` workflow and refresh as a fallback. Podcast setup opens `/podcast/search`. There is no `/sources` compatibility route.
 - Mobile hero should avoid nested card stacks and extra chips; keep direct start actions primary.
 - `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--lumoralingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
 

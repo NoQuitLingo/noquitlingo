@@ -22,6 +22,7 @@ import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import "../components/ui/navigationEntrance.css";
 import {
+  useCacheAdmission,
   useNavigationReadModel,
   useStablePreviewSources,
 } from "@lumoralingo/shared";
@@ -54,7 +55,8 @@ import {
   ForwardChevronIcon,
 } from "../components/ui/DirectionalIcons";
 import NavSetupGuide from "../components/nav/NavSetupGuide";
-import { getActiveAccountProfile } from "../auth/accountProfiles";
+import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
+import { useOptionalWebContentUploads } from "../features/content-upload/ContentUploadExperience";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 import {
   getLogicalForwardDragDistance,
@@ -149,9 +151,21 @@ function PodcastHubHints({ testId }: { testId: string }) {
   );
 }
 
+function homeSetupStorageKey(scope: string | null) {
+  if (!scope) return null;
+  // Use the same backend/profile tuple as the admitted catalog. Keep the
+  // connected key format so existing accounts do not see the guide again.
+  const [backend, profileId] = JSON.parse(scope) as [string, string];
+  return `home-setup-v1:${encodeURIComponent(backend)}:${encodeURIComponent(profileId)}`;
+}
+
 export default function NavDashboard() {
   const { t, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
+  const cache = getWebClientCache();
+  const { scope } = useCacheAdmission(cache);
+  const desktop = useOptionalDesktopRuntime()?.isDesktop;
+  const uploads = useOptionalWebContentUploads();
   const betaEnabled = useBetaFeaturesEnabled();
   const enabledCollectionIds = useMemo(
     () =>
@@ -162,10 +176,7 @@ export default function NavDashboard() {
   );
   const { start: startAudiobook, resolvingKey: resolvingAudiobookItemId } =
     useStartAudiobookListening();
-  const account = getActiveAccountProfile();
-  const setupStorageKey = account
-    ? `home-setup-v1:${encodeURIComponent(account.backendBaseUrl)}:${encodeURIComponent(account.id)}`
-    : null;
+  const setupStorageKey = homeSetupStorageKey(scope);
   const collectionMeta = useMemo<
     Record<
       CollectionId,
@@ -281,7 +292,7 @@ export default function NavDashboard() {
   const [podcastRouteOpening, setPodcastRouteOpening] = useState(false);
 
   const navigation = useNavigationReadModel({
-    cache: getWebClientCache(),
+    cache,
     queryClient: getWebClientReadQueryClient(),
     request: authFetch,
     locale,
@@ -935,6 +946,11 @@ export default function NavDashboard() {
                     hasContent={!isNoHistoryAndAllSourcesEmpty}
                     hasHistory={continueItems.length > 0}
                     refreshing={summary.isRefreshing}
+                    onChooseBookFile={
+                      desktop && uploads
+                        ? () => uploads.openFilePicker("reading")
+                        : undefined
+                    }
                     onFindPodcast={() => openSetupDestination("podcast")}
                     onOpenLibrary={openSetupLibrary}
                     onRefresh={() => void loadDashboard()}

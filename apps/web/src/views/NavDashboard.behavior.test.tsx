@@ -217,6 +217,7 @@ const navMocks = vi.hoisted(() => ({
   getContinueItems: vi.fn(),
   getSourceSummary: vi.fn(),
   preloadPodcastRoute: vi.fn(),
+  openFilePicker: vi.fn(),
 }));
 
 const desktopRuntimeMocks = vi.hoisted(() => ({
@@ -236,6 +237,11 @@ vi.mock("react-router-dom", async (importOriginal) => {
 
 vi.mock("../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
+}));
+vi.mock("../features/content-upload/ContentUploadExperience", () => ({
+  useOptionalWebContentUploads: () => ({
+    openFilePicker: navMocks.openFilePicker,
+  }),
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => {
@@ -303,6 +309,8 @@ describe("NavDashboard behavior", () => {
     navMocks.getContinueItems.mockReset();
     navMocks.getSourceSummary.mockReset();
     navMocks.preloadPodcastRoute.mockReset();
+    navMocks.openFilePicker.mockReset();
+    localStorage.clear();
     desktopRuntimeMocks.runtime = null;
 
     navMocks.subscribeContentProgressChanged.mockReturnValue(() => undefined);
@@ -785,34 +793,60 @@ describe("NavDashboard behavior", () => {
     expect(navMocks.navigate).toHaveBeenCalledWith("/podcast/search");
   });
 
-  it("provides real book-folder instructions and refresh in Local-Only mode", async () => {
-    const user = userEvent.setup();
-    desktopRuntimeMocks.runtime = {
-      isDesktop: true,
-      desktopRuntimeMode: "local-only",
-    };
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
-    render(
-      <MemoryRouter>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-    await user.click(await screen.findByRole("button", { name: "Add a book" }));
-    expect(screen.getByText("library/books")).toBeVisible();
-    const reads = navMocks.getSourceSummary.mock.calls.length;
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() =>
-      expect(navMocks.getSourceSummary.mock.calls.length).toBeGreaterThan(
-        reads,
-      ),
-    );
-    expect(navMocks.navigate).not.toHaveBeenCalledWith("/library");
-    expect(screen.getByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      "0",
-    );
-  });
+  it.each(["cloud", "local-only"] as const)(
+    "uses the reading picker and scopes setup dismissal in Desktop %s mode",
+    async (mode) => {
+      const user = userEvent.setup();
+      desktopRuntimeMocks.runtime = {
+        isDesktop: true,
+        desktopRuntimeMode: mode,
+      };
+      const connectedKey =
+        "home-setup-v1:https%3A%2F%2Fdashboard.test:account-a";
+      const localKey =
+        "home-setup-v1:http%3A%2F%2Fdesktop.local:local%3Asetup-profile";
+      if (mode === "local-only") {
+        cacheFixture.cache.setScope(
+          createCacheScope("http://desktop.local", "local:setup-profile"),
+        );
+        // A previously dismissed connected guide must not dismiss Local-Only.
+        localStorage.setItem(connectedKey, "dismissed");
+      }
+      navMocks.getContinueItems.mockResolvedValue({ items: [] });
+      navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
+      render(
+        <MemoryRouter>
+          <NavDashboard />
+        </MemoryRouter>,
+      );
+      await user.click(
+        await screen.findByRole("button", { name: "Add a book" }),
+      );
+      await user.click(screen.getByRole("button", { name: "Choose a file" }));
+      expect(navMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
+        "reading",
+      );
+      expect(screen.getByText("library/books")).toBeVisible();
+      const reads = navMocks.getSourceSummary.mock.calls.length;
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() =>
+        expect(navMocks.getSourceSummary.mock.calls.length).toBeGreaterThan(
+          reads,
+        ),
+      );
+      expect(navMocks.navigate).not.toHaveBeenCalledWith("/library");
+      expect(screen.getByRole("progressbar")).toHaveAttribute(
+        "aria-valuenow",
+        "0",
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Dismiss setup guide" }),
+      );
+      expect(
+        localStorage.getItem(mode === "local-only" ? localKey : connectedKey),
+      ).toBe("dismissed");
+    },
+  );
 
   it("shows only populated collections and uses actual inventory for step one", async () => {
     const user = userEvent.setup();
