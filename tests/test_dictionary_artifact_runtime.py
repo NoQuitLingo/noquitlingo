@@ -25,6 +25,7 @@ from lumoralingo_dictionary.compilers.html_artifact import (
 )
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
+    DictionaryLookupResponse,
     DictionaryRuntimeStatus,
     DictionarySourceSummary,
     validate_source_id,
@@ -178,28 +179,8 @@ async def test_read_only_artifact_uri_preserves_spaces_unicode_and_uri_delimiter
     assert database.read_bytes() == before
 
 
-def _write_cross_reference_fixture_artifact(
-    root: Path,
-    source_id: str = "local_collins",
-) -> Path:
-    source_dir = root / source_id
-    source_dir.mkdir(parents=True)
-    manifest = {
-        "source_id": source_id,
-        "display_name": "Local Collins",
-        "kind": "local",
-        "format": "fixture",
-        "artifact_version": 1,
-        "artifact_file": "dictionary.db",
-        "compiler_version": "test",
-        "parser_version": "test",
-        "entry_count": 2,
-        "capabilities": ["entry"],
-        "metadata": {"entry_schema_version": "entry.v2"},
-        "license": {"name": "Fixture", "redistributable": False},
-    }
-    (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-
+def _write_cross_reference_fixture_artifact(root: Path) -> Path:
+    source_id = "local_collins"
     subject_entry = DictionaryEntry(
         source_id=source_id,
         word="subject",
@@ -235,12 +216,33 @@ def _write_cross_reference_fixture_artifact(
         ],
     )
 
+    return _write_structured_fixture_artifact(root, subject_entry, subject_to_entry)
+
+
+def _write_structured_fixture_artifact(root: Path, *entries: DictionaryEntry) -> Path:
+    source_id = entries[0].source_id
+    source_dir = root / source_id
+    source_dir.mkdir(parents=True)
+    manifest = {
+        "source_id": source_id,
+        "display_name": "Local Collins",
+        "kind": "local",
+        "format": "fixture",
+        "artifact_version": 1,
+        "artifact_file": "dictionary.db",
+        "compiler_version": "test",
+        "parser_version": "test",
+        "entry_count": len(entries),
+        "capabilities": ["entry"],
+        "metadata": {"entry_schema_version": "entry.v2"},
+        "license": {"name": "Fixture", "redistributable": False},
+    }
+    (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
     conn = sqlite3.connect(source_dir / "dictionary.db")
     initialize_artifact_schema(conn)
-    for entry_id, word, entry in (
-        (1, "subject", subject_entry),
-        (2, "subject to", subject_to_entry),
-    ):
+    for entry_id, entry in enumerate(entries, start=1):
+        word = entry.word
         payload_json = dump_entry_payload_json(entry)
         conn.execute(
             """
@@ -491,6 +493,101 @@ async def test_dictionary_source_registry_fast_json_resolves_empty_cross_referen
     assert lookup["entry"]["senses"][0]["definitions"][0]["text"].startswith(
         "If an event will take place subject to a condition"
     )
+
+
+def _cross_reference_entry(word: str, *targets: str) -> DictionaryEntry:
+    return DictionaryEntry(
+        source_id="local_collins",
+        word=word,
+        headword=word,
+        links=[
+            {"type": "cross_reference", "target": target, "href": f"entry://{target}"}
+            for target in targets
+        ],
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["lookup", "lookup_response_json_bytes"])
+async def test_dictionary_source_registry_resolves_multiple_cross_references(
+    tmp_path: Path, method: str
+):
+    source_id = "local_collins"
+    _write_structured_fixture_artifact(
+        tmp_path,
+        _cross_reference_entry("chiseled", "chisel", "chiselled"),
+        DictionaryEntry(
+            source_id=source_id,
+            word="chisel",
+            headword="chisel",
+            senses=[
+                {
+                    "index": 1,
+                    "part_of_speech": "verb",
+                    "definitions": [{"text": "To shape something with a chisel."}],
+                }
+            ],
+        ),
+        DictionaryEntry(
+            source_id=source_id,
+            word="chiselled",
+            headword="chiselled",
+            senses=[
+                {
+                    "index": 1,
+                    "part_of_speech": "adjective",
+                    "definitions": [{"text": "Having sharply defined features."}],
+                }
+            ],
+        ),
+    )
+    registry = DictionarySourceRegistry(tmp_path)
+    lookup = getattr(registry, method)
+    responses = await asyncio.gather(
+        lookup(source_id, "chiseled"), lookup(source_id, "chiseled")
+    )
+    for response in responses:
+        result = (
+            DictionaryLookupResponse.model_validate_json(response)
+            if isinstance(response, bytes)
+            else response
+        )
+        assert result.found and result.entry is not None
+        assert result.entry.headword == "chiseled"
+        assert [
+            (s.index, s.part_of_speech, s.definitions[0].text)
+            for s in result.entry.senses
+        ] == [
+            (1, "verb", "To shape something with a chisel."),
+            (2, "adjective", "Having sharply defined features."),
+        ]
+        assert [link.target for link in result.entry.links] == ["chisel", "chiselled"]
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_skips_cyclic_cross_references(tmp_path: Path):
+    _write_structured_fixture_artifact(
+        tmp_path,
+        _cross_reference_entry("alias", "loop-a", "target"),
+        _cross_reference_entry("loop-a", "loop-b"),
+        _cross_reference_entry("loop-b", "loop-a"),
+        DictionaryEntry(
+            source_id="local_collins",
+            word="target",
+            headword="target",
+            senses=[{"definitions": [{"text": "A reachable definition."}]}],
+        ),
+    )
+    registry = DictionarySourceRegistry(tmp_path, source_concurrency_limit=1)
+
+    result = await asyncio.wait_for(
+        registry.lookup("local_collins", "alias"), timeout=5
+    )
+
+    assert result.entry is not None
+    assert [definition.text for definition in result.entry.definitions] == [
+        "A reachable definition."
+    ]
 
 
 @pytest.mark.asyncio
