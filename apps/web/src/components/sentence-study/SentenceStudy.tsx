@@ -25,6 +25,7 @@ import React, {
 } from "react";
 import {
   authService,
+  isUsageErrorCode,
   runWithRequestDeadline,
   subscribeApiMutations,
 } from "@lumoralingo/api";
@@ -379,6 +380,9 @@ const ScopedSentenceStudy = () => {
   const isUnmountedRef = useRef(false);
   const sessionEpochRef = useRef(0);
   const collocationEpochRef = useRef(0);
+  const collocationOwner = useRef<{ sourceId: string; paused: boolean } | null>(
+    null,
+  );
   const startStudyingRef = useRef<
     (
       sourceId: string,
@@ -1130,40 +1134,56 @@ const ScopedSentenceStudy = () => {
   }, [flushContentProgress, flushStudyActivity]);
 
   useEffect(() => {
+    const sourceId = currentArticle?.id;
     const currentSentenceText = flatSentences[currentIndex]?.text;
-    if (!currentSentenceText || view !== VIEW_STATES.STUDYING) {
+    if (!sourceId || !currentSentenceText || view !== VIEW_STATES.STUDYING) {
       collocationSentence.current = null;
       setCollocations([]);
       return;
     }
 
+    // The parent is keyed by account admission. Keep the pause across cursor
+    // changes and same-source refreshes, but not across another study source.
+    const owner =
+      collocationOwner.current?.sourceId === sourceId
+        ? collocationOwner.current
+        : { sourceId, paused: false };
+    collocationOwner.current = owner;
     const collocationEpoch = ++collocationEpochRef.current;
     const controller = new AbortController();
+    const stillAdmitted = authService.captureLocalAdmissionGuard();
+    const isCurrent = () =>
+      !controller.signal.aborted &&
+      !isUnmountedRef.current &&
+      collocationEpoch === collocationEpochRef.current &&
+      stillAdmitted();
     if (collocationSentence.current !== currentSentenceText) {
       collocationSentence.current = currentSentenceText;
       setCollocations([]);
     }
 
-    const cacheOnly = !phraseAllowed || !canGeneratePhrases();
+    const cacheOnly = owner.paused || !phraseAllowed || !canGeneratePhrases();
     void (async () => {
       try {
         const data = (await sentenceStudyApi.detectCollocations(
           currentSentenceText,
           { cacheOnly, signal: controller.signal },
         )) as CollocationResponse;
-        if (
-          !controller.signal.aborted &&
-          !isUnmountedRef.current &&
-          collocationEpoch === collocationEpochRef.current
-        ) {
-          setCollocations(data.collocations || []);
+        if (!isCurrent()) return;
+        setCollocations(data.collocations || []);
+        // Do not launch speculative work until the visible sentence is admitted.
+        if (!cacheOnly && canGeneratePhrases()) {
+          const upcoming = flatSentences
+            .slice(currentIndex + 1, currentIndex + 4)
+            .map((sentence) => sentence?.text)
+            .filter((text): text is string => Boolean(text));
+          sentenceStudyApi.prefetchCollocations(upcoming, controller.signal);
         }
       } catch (error) {
-        if (
-          !controller.signal.aborted &&
-          !cacheOnly &&
-          (error as { code?: string })?.code !== "ai.consent.required"
-        ) {
+        if (!isCurrent() || cacheOnly) return;
+        const code = (error as { code?: unknown } | null)?.code;
+        if (isUsageErrorCode(code)) owner.paused = true;
+        if (code !== "ai.consent.required") {
           reportWebActionFailure(error, {
             operation: "sentence_study.collocations.detect",
             severity: "warning",
@@ -1172,23 +1192,20 @@ const ScopedSentenceStudy = () => {
       }
     })();
 
-    if (!cacheOnly && canGeneratePhrases()) {
-      const upcoming = flatSentences
-        .slice(currentIndex + 1, currentIndex + 4)
-        .map((s) => s?.text)
-        .filter((text): text is string => Boolean(text));
-      if (upcoming.length > 0) {
-        sentenceStudyApi.prefetchCollocations(upcoming, controller.signal);
-      }
-    }
-
     return () => {
       controller.abort();
       if (collocationEpoch === collocationEpochRef.current) {
         collocationEpochRef.current += 1;
       }
     };
-  }, [currentIndex, view, flatSentences, canGeneratePhrases, phraseAllowed]);
+  }, [
+    currentArticle?.id,
+    currentIndex,
+    view,
+    flatSentences,
+    canGeneratePhrases,
+    phraseAllowed,
+  ]);
 
   async function startStudying(
     sourceId: string,
