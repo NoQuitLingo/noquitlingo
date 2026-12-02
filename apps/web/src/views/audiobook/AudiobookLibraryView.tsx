@@ -17,12 +17,10 @@ import {
   Book,
   Heart,
   Loader2,
-  MoreHorizontal,
   Pause,
   Play,
   Plus,
   RefreshCw,
-  Trash2,
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
@@ -56,9 +54,9 @@ import {
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { CoverCard, titleGlyph, withTone } from "../navDashboard/coverCard";
-import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { LibraryCollectionOrganizer } from "../sourceLibrary/LibraryCollectionOrganizer";
 import AudiobookAddDialog from "./AudiobookAddDialog";
+import { AudiobookShelfMenu } from "./AudiobookShelfMenu";
 import { useAudiobookLibraryReadModel } from "./useAudiobookLibraryReadModel";
 import { useStartAudiobookListening } from "./useStartAudiobookListening";
 
@@ -127,14 +125,12 @@ function AudiobookLibraryContent({
   const [favoriteBookIds, setFavoriteBookIds] = useState<Set<string>>(
     new Set(),
   );
-  const [openBookMenuKey, setOpenBookMenuKey] = useState<string | null>(null);
   const [unsubscribeTarget, setUnsubscribeTarget] =
     useState<AudiobookLibraryItem | null>(null);
   const [unsubscribing, setUnsubscribing] = useState(false);
   const removal = useLibraryEntryRemoval({
     cache: getWebClientCache(),
     onRemoved: (target) => {
-      setOpenBookMenuKey(null);
       addToast(
         t("content:libraryRemoval.success", { title: target.title }),
         "success",
@@ -308,7 +304,6 @@ function AudiobookLibraryContent({
       await unsubscribeAudiobookFeed(target.feed_id);
       if (!isCurrent()) return;
       setUnsubscribeTarget(null);
-      setOpenBookMenuKey(null);
       addToast(
         t("content:audiobook.unsubscribed", { title: target.title }),
         "success",
@@ -559,7 +554,6 @@ function AudiobookLibraryContent({
                   book.source_kind === "rss"
                     ? undefined
                     : data.removableLibraryEntryIds.get(book.catalog_key);
-                const menuOpen = openBookMenuKey === book.catalog_key;
 
                 return (
                   <article
@@ -570,10 +564,7 @@ function AudiobookLibraryContent({
                       <button
                         type="button"
                         disabled={isBookLoading}
-                        onClick={() => {
-                          setOpenBookMenuKey(null);
-                          void playBook(book);
-                        }}
+                        onClick={() => void playBook(book)}
                         aria-label={
                           isBookPlaying
                             ? t("content:audiobook.pauseAudiobook")
@@ -611,95 +602,21 @@ function AudiobookLibraryContent({
                       </span>
 
                       {canUnsubscribe || removableItemId ? (
-                        menuOpen ? (
-                          <div
-                            role="menu"
-                            className="absolute end-2 top-2 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
-                          >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              aria-label={t(
-                                "content:audiobook.closeOptionsA11y",
-                                { title: book.title },
-                              )}
-                              aria-expanded="true"
-                              onClick={() => setOpenBookMenuKey(null)}
-                              className={coverOverlayActionMenuButtonClass}
-                            >
-                              <MoreHorizontal
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              aria-label={t(
-                                favorite
-                                  ? "content:audiobook.removeFavoriteA11y"
-                                  : "content:audiobook.addFavoriteA11y",
-                                { title: book.title },
-                              )}
-                              aria-pressed={favorite}
-                              onClick={() => {
-                                toggleFavorite(book.catalog_key);
-                                setOpenBookMenuKey(null);
-                              }}
-                              className={`${coverOverlayActionMenuButtonClass} ${
-                                favorite ? "text-status-error-fg" : ""
-                              }`}
-                            >
-                              <Heart
-                                className="h-3.5 w-3.5"
-                                fill={favorite ? "currentColor" : "none"}
-                                aria-hidden="true"
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              aria-label={t(
-                                canUnsubscribe
-                                  ? "content:audiobook.unsubscribeA11y"
-                                  : "content:libraryRemoval.a11y",
-                                { title: book.title },
-                              )}
-                              onClick={() => {
-                                setOpenBookMenuKey(null);
-                                if (canUnsubscribe) setUnsubscribeTarget(book);
-                                else if (removableItemId)
-                                  removal.actions.request({
-                                    kind: "audiobook",
-                                    itemId: removableItemId,
-                                    title: book.title,
-                                  });
-                              }}
-                              className={`${coverOverlayActionMenuButtonClass} text-status-error-fg hover:text-status-error-fg`}
-                            >
-                              <Trash2
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={t("content:audiobook.openOptionsA11y", {
-                              title: book.title,
-                            })}
-                            aria-expanded="false"
-                            aria-haspopup="menu"
-                            onClick={() => setOpenBookMenuKey(book.catalog_key)}
-                            className={`absolute end-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
-                          >
-                            <MoreHorizontal
-                              className="h-4 w-4"
-                              aria-hidden="true"
-                            />
-                          </button>
-                        )
+                        <AudiobookShelfMenu
+                          title={book.title}
+                          favorite={favorite}
+                          canUnsubscribe={canUnsubscribe}
+                          onToggleFavorite={() => toggleFavorite(book.catalog_key)}
+                          onRemove={() => {
+                            if (canUnsubscribe) setUnsubscribeTarget(book);
+                            else if (removableItemId)
+                              removal.actions.request({
+                                kind: "audiobook",
+                                itemId: removableItemId,
+                                title: book.title,
+                              });
+                          }}
+                        />
                       ) : (
                         <button
                           type="button"
