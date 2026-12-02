@@ -42,6 +42,9 @@ it("keeps the draft and submission identity after a failed send, then clears onl
   fireEvent.click(await screen.findByRole("button", { name: "Send feedback" }));
   const dialog = within(screen.getByRole("dialog", { name: "Send feedback" }));
   expect(state.submit).not.toHaveBeenCalled();
+  expect(
+    dialog.getByRole("textbox", { name: "Your feedback" }),
+  ).toHaveAccessibleDescription("Max: 5,000 chars · 3 screenshots · 5 MB each");
   fireEvent.change(dialog.getByLabelText("Your feedback"), {
     target: { value: "The button overlaps" },
   });
@@ -73,8 +76,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("keeps the original HEIC attached when preview fails and lets the user remove it", async () => {
-  const create = vi.fn(() => "blob:feedback-preview");
+it("keeps the original HEIC attached on preview failure and removes only its tile", async () => {
+  const create = vi.fn(
+    (file: Blob) => `blob:feedback-preview-${(file as File).name}`,
+  );
   const revoke = vi.fn();
   vi.stubGlobal(
     "URL",
@@ -101,23 +106,29 @@ it("keeps the original HEIC attached when preview fails and lets the user remove
     expect.arrayContaining(["image/heic", "image/heif", ".heic", ".heif"]),
   );
   const file = new File(["raw bytes"], "camera.HEIC"); // Browser-provided type is empty.
-  fireEvent.change(input, { target: { files: [file] } });
+  const png = new File(["screenshot"], "dialog.png", { type: "image/png" });
+  fireEvent.change(input, { target: { files: [file, png] } });
   fireEvent.error(await dialog.findByRole("img", { name: file.name }));
-  expect(dialog.getByText(file.name)).toBeInTheDocument();
+  const tiles = within(dialog.getByRole("list"));
+  expect(tiles.getByText(file.name)).toBeInTheDocument();
+  expect(tiles.getByRole("img", { name: png.name })).toBeVisible();
 
   fireEvent.change(dialog.getByLabelText("Your feedback"), {
     target: { value: "A report" },
   });
   fireEvent.click(dialog.getByRole("button", { name: "Send feedback" }));
   expect(await dialog.findByRole("alert")).toHaveTextContent("HEIC/HEIF");
-  expect(state.submit.mock.calls[0][0].get("screenshots")).toEqual(file);
-  fireEvent.click(dialog.getByRole("button", { name: "Remove screenshot 1" }));
-  expect(dialog.queryByText(file.name)).not.toBeInTheDocument();
-  expect(revoke).toHaveBeenCalledWith("blob:feedback-preview");
+  expect(state.submit.mock.calls[0][0].getAll("screenshots")).toEqual([
+    file,
+    png,
+  ]);
+  fireEvent.click(tiles.getByRole("button", { name: "Remove screenshot 1" }));
+  expect(tiles.queryByText(file.name)).not.toBeInTheDocument();
+  expect(revoke).toHaveBeenCalledWith("blob:feedback-preview-camera.HEIC");
 
   fireEvent.click(dialog.getByRole("button", { name: "Send feedback" }));
   await dialog.findByRole("status");
-  expect(state.submit.mock.calls[1][0].has("screenshots")).toBe(false);
+  expect(state.submit.mock.calls[1][0].getAll("screenshots")).toEqual([png]);
 });
 
 it("removes the previous account draft and hides disabled servers", async () => {

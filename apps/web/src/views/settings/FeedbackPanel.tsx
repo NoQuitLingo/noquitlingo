@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { MessagesSquare, Paperclip } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { MessagesSquare, Paperclip, X } from "lucide-react";
 import {
   authService,
   feedbackApi,
@@ -30,7 +30,12 @@ function Preview({ file }: { file: File }) {
   if (failedUrl === preview.url) {
     // Preview support varies by browser. The original file stays attached.
     return (
-      <span className="min-w-0 max-w-48 break-all text-sm">{file.name}</span>
+      <span
+        title={file.name}
+        className="line-clamp-3 min-w-0 self-end break-all px-2 pb-1 text-center text-xs"
+      >
+        {file.name}
+      </span>
     );
   }
   return (
@@ -38,7 +43,7 @@ function Preview({ file }: { file: File }) {
       src={preview.url}
       alt={file.name}
       onError={() => setFailedUrl(preview.url)}
-      className="h-24 w-24 object-contain"
+      className="h-full w-full rounded-lg object-contain"
     />
   );
 }
@@ -51,6 +56,7 @@ export function FeedbackPanel() {
 }
 function ScopedFeedback({ scope }: { scope: string | null }) {
   const { t, formatter } = useI18n();
+  const limitsId = useId();
   const capability = useFeedbackCapability(scope);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -182,6 +188,7 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
           >
             <textarea
               aria-label={t("settings:feedback.message")}
+              aria-describedby={limitsId}
               data-testid="feedback-message"
               value={message}
               onChange={(event) => {
@@ -195,8 +202,16 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
               placeholder={t("settings:feedback.placeholder")}
               className="block w-full rounded-lg border border-input bg-surface-card p-3 text-base text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:text-sm"
             />
-            <p className="text-xs text-text-muted">
-              {t("settings:feedback.limits")}
+            <p id={limitsId} className="text-xs text-text-muted">
+              {t("settings:feedback.mobile.limits", {
+                characters: formatter.formatNumber(FEEDBACK_LIMITS.message),
+                screenshots: formatter.formatNumber(
+                  FEEDBACK_LIMITS.screenshots,
+                ),
+                megabytes: formatter.formatNumber(
+                  FEEDBACK_LIMITS.imageBytes / (1024 * 1024),
+                ),
+              })}
             </p>
             <div>
               <button
@@ -238,27 +253,34 @@ function ScopedFeedback({ scope }: { scope: string | null }) {
                 }}
               />
             </div>
-            {files.map((file, index) => (
-              <div className="flex items-center gap-3" key={index}>
-                <Preview file={file} />
-                <button
-                  type="button"
-                  className={
-                    buttonClass +
-                    " text-text-primary hover:bg-action-ghost-bgHover"
-                  }
-                  disabled={pending}
-                  onClick={() => {
-                    edited();
-                    setFiles(files.filter((_, position) => position !== index));
-                  }}
-                >
-                  {t("settings:feedback.remove", {
-                    number: formatter.formatNumber(index + 1),
-                  })}
-                </button>
-              </div>
-            ))}
+            {files.length ? (
+              <ul className="flex flex-wrap gap-3" role="list">
+                {files.map((file, index) => (
+                  <li
+                    className="relative grid size-24 shrink-0 place-items-center rounded-lg border border-border-default bg-surface-raised"
+                    key={index}
+                  >
+                    <Preview file={file} />
+                    <button
+                      type="button"
+                      aria-label={t("settings:feedback.remove", {
+                        number: formatter.formatNumber(index + 1),
+                      })}
+                      className="absolute end-1 top-1 grid size-8 place-items-center rounded-full border border-border-default bg-surface-card text-text-primary shadow-soft hover:bg-surface-cardHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
+                      disabled={pending}
+                      onClick={() => {
+                        edited();
+                        setFiles((previous) =>
+                          previous.filter((_, position) => position !== index),
+                        );
+                      }}
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <p className="text-xs leading-relaxed text-text-muted">
               {t("settings:feedback.privacy")}
             </p>
