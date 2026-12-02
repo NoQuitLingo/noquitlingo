@@ -5,11 +5,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { createI18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DownloadItemState } from "../../context/podcast/usePodcastDownloadManager";
 
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
@@ -18,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   cancelDownload: vi.fn(),
   removeDownload: vi.fn(),
   startDownload: vi.fn(),
-  downloadState: {},
+  downloadState: {} as Record<number, DownloadItemState>,
   finishedEpisodes: new Set<number>(),
   offlineEpisodes: new Set<number>(),
 }));
@@ -155,6 +157,7 @@ const favoriteItems = [
 describe("PodcastFavoritesView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.downloadState = {};
     mocks.getPodcastFavorites.mockResolvedValue(favoriteItems);
   });
 
@@ -236,6 +239,43 @@ describe("PodcastFavoritesView", () => {
       screen.getByRole("button", { name: "By favorite time" }),
     ).toHaveClass("border-transparent");
     expect(screen.queryByText("NOW")).not.toBeInTheDocument();
+  });
+
+  it("shows transfer progress only on the downloading favorite and keeps listening progress separate", async () => {
+    const first = favoriteItems[0];
+    mocks.getPodcastFavorites.mockResolvedValue([
+      {
+        ...first,
+        episode: {
+          ...first.episode,
+          position_seconds: 24,
+          duration_seconds: 120,
+        },
+      },
+      favoriteItems[1],
+    ]);
+    mocks.downloadState = { 42: { status: "downloading", progress: 0 } };
+    const view = () => (
+      <MemoryRouter>
+        <PodcastFavoritesView />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view());
+    const progress = await screen.findByRole("progressbar", {
+      name: "Download progress for Transcript not generated",
+    });
+    expect(progress).not.toHaveAttribute("aria-valuenow");
+    expect(progress).toHaveTextContent("Downloading…");
+
+    mocks.downloadState = { 42: { status: "downloading", progress: 64 } };
+    rerender(view());
+    const row = within(screen.getByTestId("favorite-surface-42"));
+    expect(progress).toHaveAttribute("aria-valuenow", "64");
+    expect(progress).toHaveTextContent("Downloading 64%");
+    expect(row.getByText("20% complete")).toBeVisible();
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    fireEvent.click(row.getByRole("button", { name: "Cancel download" }));
+    expect(mocks.cancelDownload).toHaveBeenCalledExactlyOnceWith(42);
   });
 
   it("reformats existing cards on a locale change without reloading favorites", async () => {

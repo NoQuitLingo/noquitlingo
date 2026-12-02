@@ -1032,6 +1032,20 @@ export default function PodcastFavoritesView() {
 
       const dState = downloadState[episode.id];
       const isDownloading = dState?.status === "downloading";
+      const transferPercent =
+        isDownloading && Number.isFinite(dState.progress) && dState.progress > 0
+          ? Math.min(100, dState.progress)
+          : undefined;
+      const transferLabel = !isDownloading
+        ? null
+        : transferPercent === undefined
+          ? t("podcast:feed.download.downloading")
+          : t("podcast:feed.episodeState.downloading", {
+              progress: formatter.formatNumber(transferPercent / 100, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              }),
+            });
       const isError = dState?.status === "error";
       const episodeTranscriptStatus = resolveEpisodeTranscriptStatus(
         episode.id,
@@ -1192,6 +1206,19 @@ export default function PodcastFavoritesView() {
                     </span>
                   )}
                 </p>
+                {transferLabel ? (
+                  <div
+                    role="progressbar"
+                    aria-label={t("podcast:downloads.progress", {
+                      title: episode.title,
+                    })}
+                    aria-valuenow={transferPercent}
+                    aria-valuetext={transferLabel}
+                    className="mt-1 text-[11px] leading-4 text-text-secondary"
+                  >
+                    {transferLabel}
+                  </div>
+                ) : null}
               </div>
 
               <div className="hidden items-center gap-1 sm:flex">
