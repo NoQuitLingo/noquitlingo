@@ -196,6 +196,7 @@ export default function EpisodeSwipeCard({
             onPointerLeave={action.onPointerLeave}
             onPointerCancel={action.onPointerCancel}
             disabled={action.disabled}
+            aria-busy={action.busy || undefined}
             className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors active:scale-95 ${
               action.className || ""
             } ${action.disabled ? "opacity-50 cursor-not-allowed" : ""}`}

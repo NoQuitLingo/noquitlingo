@@ -950,9 +950,16 @@ export default function PodcastFeedDetailView() {
     setShowTranscriptActionHint(false);
   }, []);
 
-  // Handle intensive listening mode button click
-  const handleIntensiveListening = useCallback(
-    async (episode: PodcastEpisode, forceRestart = false) => {
+  const transcriptPreparations = useRef(new Set<string>());
+  const [preparingTranscripts, setPreparingTranscripts] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+  const prepareIntensiveListening = useCallback(
+    async (
+      episode: PodcastEpisode,
+      forceRestart: boolean,
+      finishPreparing: () => void,
+    ) => {
       const isCurrent = capturePageGuard();
       try {
         const resolved = await resolveCurrentEpisode(episode, false);
@@ -997,6 +1004,12 @@ export default function PodcastFeedDetailView() {
       try {
         await assertPodcastLocalTranscriptionCanPersist();
         if (!isCurrent()) return;
+        const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
+          episode.id,
+          { force: forceRestart, executor: "desktop_local" },
+        );
+        if (!isCurrent()) return;
+        transcriptionJobId = transcriptionJob.job_id;
         if (forceRestart) {
           setRetranscribingEpisodeIds((prev) => ({
             ...prev,
@@ -1005,13 +1018,8 @@ export default function PodcastFeedDetailView() {
         } else {
           clearRetranscribingEpisode(episode.id);
         }
-        const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
-          episode.id,
-          { force: forceRestart, executor: "desktop_local" },
-        );
-        if (!isCurrent()) return;
-        transcriptionJobId = transcriptionJob.job_id;
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
+        finishPreparing();
         void cacheDesktopLocalPodcastEpisode(
           { ...episode, transcript_status: "pending" },
           feed,
@@ -1133,12 +1141,35 @@ export default function PodcastFeedDetailView() {
       settings.transcriptionRemoteUrl,
       startDownload,
       cacheScope,
-      renderGeneration,
       capturePageGuard,
       resolveCurrentEpisode,
       cache,
       t,
     ],
+  );
+
+  const handleIntensiveListening = useCallback(
+    async (episode: PodcastEpisode, forceRestart = false) => {
+      const isCurrent = capturePageGuard();
+      const key = `${renderGeneration}:${episode.id}`;
+      const active = transcriptPreparations.current;
+      if (!isCurrent() || active.has(key)) return;
+      active.add(key);
+      setPreparingTranscripts(new Set(active));
+      let preparing = true;
+      const finish = () => {
+        if (!preparing) return;
+        preparing = false;
+        active.delete(key);
+        if (mounted.current) setPreparingTranscripts(new Set(active));
+      };
+      try {
+        await prepareIntensiveListening(episode, forceRestart, finish);
+      } finally {
+        finish();
+      }
+    },
+    [capturePageGuard, prepareIntensiveListening, renderGeneration],
   );
 
   // Poll transcript status
@@ -1285,6 +1316,9 @@ export default function PodcastFeedDetailView() {
       episode.id,
       episode.transcript_status,
     );
+    const preparing = preparingTranscripts.has(
+      `${renderGeneration}:${episode.id}`,
+    );
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
@@ -1294,17 +1328,21 @@ export default function PodcastFeedDetailView() {
 
     return (
       <button
+        type="button"
         onClick={pressHandlers.onClick}
         onPointerDown={pressHandlers.onPointerDown}
         onPointerUp={pressHandlers.onPointerUp}
         onPointerLeave={pressHandlers.onPointerLeave}
         onPointerCancel={pressHandlers.onPointerCancel}
-        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass}`}
+        disabled={preparing}
+        aria-busy={preparing || undefined}
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass} disabled:opacity-60`}
         title={title}
       >
-        {shouldRenderTranscriptSpinner(status) ? (
+        {preparing || shouldRenderTranscriptSpinner(status) ? (
           <Loader2
-            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
+            aria-hidden="true"
+            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} motion-safe:animate-spin`}
           />
         ) : (
           <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
@@ -1869,6 +1907,9 @@ export default function PodcastFeedDetailView() {
                 episode.id,
                 episode.transcript_status,
               );
+              const preparingTranscript = preparingTranscripts.has(
+                `${renderGeneration}:${episode.id}`,
+              );
               const transcriptActionMeta = getTranscriptActionMeta(
                 episodeTranscriptStatus,
               );
@@ -1916,8 +1957,12 @@ export default function PodcastFeedDetailView() {
                 },
                 {
                   icon:
+                    preparingTranscript ||
                     transcriptActionIconKind === "loader" ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2
+                        aria-hidden="true"
+                        className="w-4 h-4 motion-safe:animate-spin"
+                      />
                     ) : (
                       <BookOpen className="w-4 h-4" />
                     ),
@@ -1927,13 +1972,13 @@ export default function PodcastFeedDetailView() {
                   onPointerLeave: mobileTranscriptPressHandlers.onPointerLeave,
                   onPointerCancel:
                     mobileTranscriptPressHandlers.onPointerCancel,
-                  disabled: isDownloading,
+                  disabled: isDownloading || preparingTranscript,
+                  busy: preparingTranscript,
                   className: `${
-                    isDownloading
+                    isDownloading || preparingTranscript
                       ? "text-text-muted/50 bg-surface-raised border-border/70"
                       : transcriptActionMeta.className
                   } border`,
-                  // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
                     episodeTranscriptStatus === "none"
                       ? t("podcast:feed.transcript.generate")

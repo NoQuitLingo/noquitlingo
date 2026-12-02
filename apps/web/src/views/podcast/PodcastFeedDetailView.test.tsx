@@ -176,17 +176,20 @@ vi.mock("./PodcastEpisodeListItem", () => ({
     onPlay,
     position,
     downloadButton,
+    intensiveListeningButton,
   }: {
     episode: { title: string };
     onPlay: () => void;
     position: number;
     downloadButton: ReactNode;
+    intensiveListeningButton: ReactNode;
   }) => (
     <div data-testid="episode-row">
       {episode.title}
       <span data-testid="episode-position">{position}</span>
       <button onClick={onPlay}>Play episode</button>
       {downloadButton}
+      {intensiveListeningButton}
     </div>
   ),
 }));
@@ -600,6 +603,29 @@ describe("PodcastFeedDetailView", () => {
       expect.stringContaining("/feed/2?"),
       expect.anything(),
     );
+  });
+
+  it("marks a transcript request busy immediately and clears it after a failed preflight", async () => {
+    const pending =
+      createDeferred<Awaited<ReturnType<typeof resolvePodcastReadAction>>>();
+    vi.mocked(resolvePodcastReadAction).mockReturnValue(pending.promise);
+    renderDetail();
+    const prepare = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Generate transcript for intensive listening",
+    });
+    act(() => {
+      prepare.click();
+      prepare.click();
+    });
+    expect(prepare.disabled).toBe(true);
+    expect(prepare.getAttribute("aria-busy")).toBe("true");
+    expect(resolvePodcastReadAction).toHaveBeenCalledTimes(1);
+    expect(mocks.addToast).not.toHaveBeenCalled();
+
+    await act(async () => pending.reject(new Error("offline")));
+    expect(prepare.disabled).toBe(false);
+    expect(prepare.hasAttribute("aria-busy")).toBe(false);
+    expect(mocks.addToast).toHaveBeenCalledWith(expect.any(String), "error");
   });
 
   it("passes authoritative playback metadata without a queue built from cached previews", async () => {
