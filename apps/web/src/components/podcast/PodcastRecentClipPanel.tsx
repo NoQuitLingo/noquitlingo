@@ -17,6 +17,7 @@ import {
   type PodcastRecentTranscription,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { createWebFollowUpStreamClient } from "../../contextualLookup/webContextualLookupStreamClient";
@@ -44,6 +45,10 @@ export function PodcastRecentClipPanel({
   } = useGlobalState();
   const toast = useOptionalToast();
   const segment = controller.state.segment ?? null;
+  const { allowed: dictationAllowed } = useAiFeaturePermission(
+    "dictation",
+    Boolean(segment),
+  );
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
   const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
   const client = useMemo(
@@ -251,7 +256,7 @@ export function PodcastRecentClipPanel({
             conversation={conversation}
             sessionKey={segment.captureId}
             placeholder={t("player:recentTranscription.askPlaceholder")}
-            enableDictation={false}
+            enableDictation={dictationAllowed}
           />
         ) : null}
       </div>
