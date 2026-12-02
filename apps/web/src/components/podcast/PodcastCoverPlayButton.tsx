@@ -58,8 +58,8 @@ export default function PodcastCoverPlayButton({
       <div
         className={`absolute inset-0 flex items-center justify-center transition-colors ${
           isCurrent
-            ? "bg-surface-mediaCanvas/35"
-            : "bg-surface-mediaCanvas/55 group-hover:bg-surface-mediaCanvas/45"
+            ? "bg-surface-mediaCanvas/60"
+            : "bg-surface-mediaCanvas/65 group-hover:bg-surface-mediaCanvas/60"
         }`}
       >
         {isDownloading ? (
