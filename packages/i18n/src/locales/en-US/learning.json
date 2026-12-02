@@ -295,7 +295,9 @@
     "empty": {
       "title": "No learning activity yet",
       "description": "Your study time and progress will appear here after your first session.",
-      "period": "No activity in this period."
+      "period": "No activity in this period.",
+      "year": "No learning activity in the past year",
+      "newSessions": "Study time and progress from new sessions will appear here."
     }
   },
   "practice": {

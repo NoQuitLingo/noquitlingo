@@ -293,7 +293,9 @@
     "empty": {
       "title": "Belum ada aktivitas belajar",
       "description": "Waktu belajar dan kemajuanmu akan muncul di sini setelah sesi pertama.",
-      "period": "Tidak ada aktivitas pada periode ini."
+      "period": "Tidak ada aktivitas pada periode ini.",
+      "year": "Tidak ada aktivitas belajar dalam setahun terakhir",
+      "newSessions": "Waktu belajar dan kemajuan dari sesi baru akan muncul di sini."
     }
   },
   "practice": {

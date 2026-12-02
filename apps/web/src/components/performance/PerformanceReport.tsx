@@ -108,6 +108,7 @@ const PerformanceReport = () => {
   const {
     stats: data,
     activeDays,
+    coverage: summaryCoverage,
     isLoading,
     error,
     refetch,
@@ -174,6 +175,31 @@ const PerformanceReport = () => {
 
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
+  const emptyPeriod = Boolean(
+    data &&
+      summaryCoverage === "complete" &&
+      !error &&
+      !activeDays &&
+      !study_time?.total_seconds &&
+      !study_time?.total_minutes &&
+      !reading_stats?.total_words &&
+      !reading_stats?.articles_count &&
+      !reading_stats?.sessions_count &&
+      studyTimeDetail &&
+      detailQuery.coverage === "complete" &&
+      !detailQuery.error &&
+      studyTimeDetail.podcast_channels.length === 0 &&
+      !studyTimeDetail.daily.some((day) => day.total > 0),
+  );
+  // The calendar reports one year, not lifetime history. Never infer an
+  // empty history from a partial/error result or the selected window alone.
+  const emptyYear = Boolean(
+    emptyPeriod &&
+      yearQuery.data &&
+      yearQuery.coverage === "complete" &&
+      !yearQuery.error &&
+      !contributionDaily.some((day) => day.total > 0),
+  );
 
   useDetailedActivitySource({
     ownerId: "web:performance-insights",
@@ -274,6 +300,14 @@ const PerformanceReport = () => {
                   {t("learning:performance.actions.retry")}
                 </button>
               </div>
+            </div>
+          ) : emptyYear ? (
+            <div data-stats-section="empty">
+              <Card title={t("learning:performance.empty.year")} icon={Clock}>
+                <p className="text-sm text-text-muted">
+                  {t("learning:performance.empty.newSessions")}
+                </p>
+              </Card>
             </div>
           ) : (
             <>
@@ -413,7 +447,7 @@ const PerformanceReport = () => {
                     <button
                       aria-label={t("learning:performance.actions.export")}
                       title={t("learning:performance.actions.export")}
-                      disabled={!studyTimeDetail}
+                      disabled={!studyTimeDetail || emptyPeriod}
                       onClick={() => {
                         const csv = buildLearningTrendsCsv(
                           studyTimeDetail?.daily || [],
@@ -447,7 +481,11 @@ const PerformanceReport = () => {
                   }
                 >
                   <div className="pt-2">
-                    {studyTimeDetail ? (
+                    {emptyPeriod ? (
+                      <p className="py-8 text-center text-sm text-text-muted">
+                        {t("learning:performance.empty.period")}
+                      </p>
+                    ) : studyTimeDetail ? (
                       <StudyTimeChart
                         dailyData={studyTimeDetail.daily}
                         visitKey={visitKey}

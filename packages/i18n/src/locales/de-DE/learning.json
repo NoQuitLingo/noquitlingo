@@ -295,7 +295,9 @@
     "empty": {
       "title": "Noch keine Lernaktivität",
       "description": "Nach deiner ersten Lerneinheit siehst du hier deine Lernzeit und deinen Fortschritt.",
-      "period": "Keine Aktivität in diesem Zeitraum."
+      "period": "Keine Aktivität in diesem Zeitraum.",
+      "year": "Keine Lernaktivität im letzten Jahr",
+      "newSessions": "Hier erscheinen die Lernzeit und der Fortschritt neuer Lerneinheiten."
     }
   },
   "practice": {

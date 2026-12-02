@@ -297,7 +297,9 @@
     "empty": {
       "title": "Aucune activité d’apprentissage pour le moment",
       "description": "Ton temps d’étude et tes progrès apparaîtront ici après ta première séance.",
-      "period": "Aucune activité sur cette période."
+      "period": "Aucune activité sur cette période.",
+      "year": "Aucune activité d’apprentissage au cours de la dernière année",
+      "newSessions": "Le temps d’étude et la progression de vos nouvelles sessions s’afficheront ici."
     }
   },
   "practice": {

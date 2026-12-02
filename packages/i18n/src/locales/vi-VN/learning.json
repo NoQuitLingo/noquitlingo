@@ -293,7 +293,9 @@
     "empty": {
       "title": "Chưa có hoạt động học tập",
       "description": "Thời gian học và tiến độ sẽ xuất hiện ở đây sau buổi học đầu tiên.",
-      "period": "Không có hoạt động trong khoảng thời gian này."
+      "period": "Không có hoạt động trong khoảng thời gian này.",
+      "year": "Không có hoạt động học tập trong năm qua",
+      "newSessions": "Thời gian học và tiến độ từ các buổi học mới sẽ xuất hiện ở đây."
     }
   },
   "practice": {

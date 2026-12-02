@@ -297,7 +297,9 @@
     "empty": {
       "title": "Aún no hay actividad de aprendizaje",
       "description": "Después de tu primera sesión, aquí verás tu tiempo de estudio y tu progreso.",
-      "period": "No hay actividad en este período."
+      "period": "No hay actividad en este período.",
+      "year": "No hay actividad de aprendizaje en el último año",
+      "newSessions": "El tiempo de estudio y el progreso de tus nuevas sesiones aparecerán aquí."
     }
   },
   "practice": {
