@@ -108,6 +108,8 @@ it("offers fresh-list Retry after conflict, handles empty state, and restores cl
     ),
   ).toBeTruthy();
   expect(select).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(document.activeElement).toBe(opener));
 });
