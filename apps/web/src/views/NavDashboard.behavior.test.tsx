@@ -343,6 +343,41 @@ describe("NavDashboard behavior", () => {
     });
   });
 
+  it("waits for a pending Home source summary after a fast Continue failure", async () => {
+    const continued = createDeferred<unknown>();
+    const summary = createDeferred<unknown>();
+    navMocks.getContinueItems.mockReturnValue(continued.promise);
+    navMocks.getSourceSummary.mockReturnValue(summary.promise);
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(navMocks.getContinueItems).toHaveBeenCalled();
+      expect(navMocks.getSourceSummary).toHaveBeenCalled();
+    });
+
+    await act(async () => continued.reject(new CacheReadError("unavailable")));
+    expect(
+      screen.getByRole("status", { name: "Loading source collections" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Home unavailable" }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => summary.resolve(sourceSummaryWithReadingPreviews()));
+    expect(
+      await screen.findByRole("button", { name: "Book One" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Home unavailable", level: 1 }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Home unavailable", level: 2 }),
+    ).toBeVisible();
+  });
+
   it("opens the unified audiobook hub from the Home collection", async () => {
     const user = userEvent.setup();
     navMocks.getSourceSummary.mockResolvedValue(sourceSummaryWithAudiobook());

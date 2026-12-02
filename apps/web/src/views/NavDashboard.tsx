@@ -761,7 +761,9 @@ export default function NavDashboard() {
   };
 
   const hasAnyHomeData = continueRecords.length > 0 || hasSourceData;
-  const showHomeLoadingSkeleton = loading && !hasAnyHomeData && view === "home";
+  const initialHomeLoading =
+    (loading || sourceSummaryLoading) && !hasAnyHomeData;
+  const showHomeLoadingSkeleton = initialHomeLoading && view === "home";
   const showHomeError = Boolean(error) && !hasAnyHomeData && view === "home";
 
   return (
@@ -834,7 +836,7 @@ export default function NavDashboard() {
           </main>
         ) : null}
 
-        {(!loading || hasAnyHomeData) &&
+        {!initialHomeLoading &&
           (!error || hasAnyHomeData) &&
           view === "home" && (
             <main
