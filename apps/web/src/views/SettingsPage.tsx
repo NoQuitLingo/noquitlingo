@@ -53,6 +53,7 @@ import type {
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
+import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
   useBetaOptInAvailable,
   usePodcastAudioRelayAllowed,
@@ -249,6 +250,44 @@ const MobileCategoryRow = ({
     </button>
   );
 };
+
+function CompactDictionaryCategory({
+  backendCount,
+  onClick,
+}: {
+  backendCount: number | undefined;
+  onClick: () => void;
+}) {
+  const { formatter, t } = useI18n();
+  const port = window.lumoraDesktop?.localDictionaries;
+  const {
+    data: { catalog },
+  } = useDeviceDictionaryCatalog(port?.available ? port : undefined);
+  const linkedReady = new Set(
+    catalog?.sources
+      .filter((source) => source.enabled && source.status === "ready")
+      .map((source) => source.installationId),
+  );
+  const count =
+    backendCount === undefined || (port?.available && !catalog)
+      ? undefined
+      : backendCount + linkedReady.size;
+  return (
+    <MobileCategoryRow
+      icon={Database}
+      title={t("settings:screen.categories.dictionaries")}
+      summary={
+        count === undefined
+          ? undefined
+          : t("settings:dictionaries.enabled", {
+              count,
+              formattedCount: formatter.formatNumber(count),
+            })
+      }
+      onClick={onClick}
+    />
+  );
+}
 
 const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
   const { t } = useI18n();
@@ -2193,15 +2232,14 @@ const SettingsPage = () => {
             })}
             onClick={() => setMobileSettingsGroup("wordbooks")}
           />
-          <MobileCategoryRow
-            icon={Database}
-            title={t("settings:screen.categories.dictionaries")}
-            summary={t("settings:dictionaries.enabled", {
-              count: activeDictionarySourceIds.length,
-              formattedCount: formatter.formatNumber(
-                activeDictionarySourceIds.length,
-              ),
-            })}
+          <CompactDictionaryCategory
+            backendCount={
+              dictionarySourceQuery.isLoading
+                ? undefined
+                : dictionaryUnavailable
+                  ? 0
+                  : activeDictionarySourceIds.length
+            }
             onClick={() => setMobileSettingsGroup("dictionaries")}
           />
         </div>

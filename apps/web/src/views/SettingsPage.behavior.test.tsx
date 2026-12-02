@@ -60,6 +60,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
 import type {
+  DeviceSource,
   LocalDictionaryRequest,
   LocalDictionaryResponse,
 } from "@lumoralingo/shared/local-dictionaries";
@@ -1659,6 +1660,85 @@ describe("SettingsPage Storybook opener", () => {
     expect(server.queryByRole("textbox")).not.toBeInTheDocument();
     expect(server.queryByText("Use a Custom Server")).not.toBeInTheDocument();
   });
+
+  it.each(["cloud", "local-only"] as const)(
+    "counts distinct ready linked dictionaries on the compact %s index",
+    async (mode) => {
+      setSettingsViewport(true);
+      settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+        desktopRuntimeMode: mode,
+      });
+      settingsMocks.globalSettings.enabledDictionarySourceIds = ["oxford"];
+      const backend = Promise.withResolvers<{
+        items: ReturnType<typeof localDictionarySource>[];
+      }>();
+      settingsMocks.dictionaryListSources.mockReturnValue(backend.promise);
+      const linked = Promise.withResolvers<LocalDictionaryResponse>();
+      const request = vi.fn(() => linked.promise);
+      const bridge = window.lumoraDesktop;
+      window.lumoraDesktop = {
+        ...bridge,
+        localDictionaries: {
+          available: true,
+          request,
+          subscribe: () => () => undefined,
+        },
+      } as NonNullable<Window["lumoraDesktop"]>;
+      try {
+        renderSettingsPage();
+        const row = screen.getByRole("button", { name: "Dictionaries" });
+        await waitFor(() =>
+          expect(request).toHaveBeenCalledWith({ operation: "catalog" }),
+        );
+        const ready: DeviceSource = {
+          installationId: "installation-a",
+          folderId: "folder",
+          title: "Linked",
+          enabled: true,
+          order: 0,
+          revision: "revision",
+          status: "ready",
+          warnings: [],
+          contentBytes: "5",
+          indexBytes: "1",
+          themeMode: "app",
+        };
+        const finishLinked = () =>
+          linked.resolve({
+            status: "ok",
+            data: {
+              supported: true,
+              qualified: false,
+              folders: [],
+              sources: [
+                ready,
+                ready,
+                { ...ready, installationId: "b", enabled: false },
+                { ...ready, installationId: "c", status: "preparing" },
+              ],
+            },
+          });
+        const finishBackend = () =>
+          backend.resolve({
+            items:
+              mode === "cloud"
+                ? [localDictionarySource("oxford", "Oxford", 1200)]
+                : [],
+          });
+        await act(async () =>
+          mode === "cloud" ? finishBackend() : finishLinked(),
+        );
+        expect(row).toHaveAccessibleName("Dictionaries");
+        await act(async () =>
+          mode === "cloud" ? finishLinked() : finishBackend(),
+        );
+        const count = mode === "cloud" ? 2 : 1;
+        expect(await within(row).findByText(`${count} enabled`)).toBeVisible();
+      } finally {
+        window.lumoraDesktop = bridge;
+      }
+    },
+  );
 
   it("matches native mobile wordbooks and dictionaries detail grouping", async () => {
     const user = userEvent.setup();
