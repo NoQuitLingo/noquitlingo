@@ -199,6 +199,9 @@ describe("PodcastChannelDiscovery network behavior", () => {
     );
     expect(onFeedUrlSubmit).not.toHaveBeenCalled();
     expect(api.searchPodcasts).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
   });
 
   it("prefers the active-backend Trending thumbnail over direct artwork", async () => {
@@ -333,9 +336,9 @@ describe("PodcastChannelDiscovery network behavior", () => {
     expect(screen.getByText("Trending in Education")).toBeInTheDocument();
   });
 
-  it("maps discovery rate limits to a user-facing alert", async () => {
+  it("retries Trending from its rate-limit alert instead of showing false emptiness", async () => {
     const api = createApi();
-    api.getTrendingPodcasts.mockRejectedValue({
+    api.getTrendingPodcasts.mockRejectedValueOnce({
       status: 429,
       details: { code: "discovery_rate_limited", retry_after: 10 },
     });
@@ -346,5 +349,38 @@ describe("PodcastChannelDiscovery network behavior", () => {
     expect(alert).toHaveTextContent(
       "The service is busy. Wait a moment, then try again.",
     );
+    expect(screen.queryByText("No channels found")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No channels found")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps admitted search results and retries the failed query and category, not draft edits", async () => {
+    const api = createApi();
+    render(<PodcastChannelDiscovery api={api} initialQuery="science" />);
+    expect(await screen.findByText("Science English")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Education" }));
+    expect(await screen.findByText("Science English")).toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText(SEARCH_PLACEHOLDER);
+    api.searchPodcasts.mockRejectedValueOnce(new Error("Unavailable"));
+    fireEvent.submit(input.closest("form")!);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText("Science English")).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "history" } });
+    api.searchPodcasts.mockResolvedValueOnce([]);
+    fireEvent.click(retry);
+
+    await waitFor(() =>
+      expect(api.searchPodcasts).toHaveBeenLastCalledWith("science", {
+        category: "education",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Science English")).not.toBeInTheDocument(),
+    );
+    expect(input).toHaveValue("history");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

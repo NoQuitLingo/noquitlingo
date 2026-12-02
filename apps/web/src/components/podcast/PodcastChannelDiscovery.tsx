@@ -29,6 +29,14 @@ import "../ui/navigationEntrance.css";
 type NotifyType = "success" | "error" | "info";
 type PodcastSearchItem = PodcastDiscoveryEntry;
 
+type DiscoveryRequest = { query?: string; category: PodcastCategory | null };
+type DiscoveryRead = {
+  request: DiscoveryRequest;
+  items?: PodcastSearchItem[];
+  pending: boolean;
+  error?: string;
+};
+
 interface PodcastChannelDiscoveryApi {
   getCategories: () => Promise<PodcastCategory[]>;
   getTrendingPodcasts: (options?: {
@@ -104,18 +112,16 @@ export default function PodcastChannelDiscovery({
     },
     [],
   );
-  const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<PodcastSearchItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const lastQueryProp = useRef(initialQuery);
+  const [discovery, setDiscovery] = useState<DiscoveryRead>();
   const [resolvingFeed, setResolvingFeed] = useState(false);
+  const [feedError, setFeedError] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState<Record<string, boolean>>({});
   const [subscribed, setSubscribed] = useState<Record<string, boolean>>({});
-  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
   const [categories, setCategories] = useState<PodcastCategory[]>([]);
   const [selectedCategory, setSelectedCategory] =
     useState<PodcastCategory | null>(null);
-  const [trending, setTrending] = useState<PodcastSearchItem[]>([]);
   const [selectedPodcast, setSelectedPodcast] =
     useState<PodcastSearchItem | null>(null);
   const [networkUnavailable, setNetworkUnavailable] =
@@ -196,101 +202,84 @@ export default function PodcastChannelDiscovery({
     };
   }, [api, ensureNetworkAvailable, onNotify]);
 
-  const loadTrending = useCallback(async () => {
-    const sequence = ++requestSequence.current;
-    setSearching(false);
-    if (!ensureNetworkAvailable()) {
-      setLoading(false);
-      setTrending([]);
-      return;
-    }
-    try {
-      setLoading(true);
-      setDiscoveryError(null);
-      const data = await api.getTrendingPodcasts({
-        category: selectedCategory?.slug,
-      });
-      if (sequence !== requestSequence.current) return;
-      setTrending(Array.isArray(data) ? data : []);
-    } catch (error) {
-      if (sequence !== requestSequence.current) return;
-      const message = getDiscoveryErrorMessage(
-        error,
-        "podcast.discovery.trending.load",
-      );
-      setTrending([]);
-      setDiscoveryError(message);
-      onNotify?.(message, "error");
-    } finally {
-      if (sequence === requestSequence.current) setLoading(false);
-    }
-  }, [api, ensureNetworkAvailable, onNotify, selectedCategory]);
-
-  const performSearch = useCallback(
-    async (searchQuery: string) => {
+  const loadDiscovery = useCallback(
+    async (request: DiscoveryRequest) => {
       const sequence = ++requestSequence.current;
-      if (!ensureNetworkAvailable()) {
-        setSearching(false);
-        setLoading(false);
-        setResults([]);
-        return;
-      }
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const isCurrent = () =>
+        sequence === requestSequence.current && runtimeCurrent();
+      const online = ensureNetworkAvailable();
+      setDiscovery((previous) => ({
+        request,
+        items:
+          previous?.request.query === request.query &&
+          previous?.request.category?.slug === request.category?.slug
+            ? previous?.items
+            : undefined,
+        pending: online,
+        error: online ? undefined : t("podcast:discovery.unavailableMessage"),
+      }));
+      if (!online) return;
+
       try {
-        setSearching(true);
-        setLoading(true);
-        setDiscoveryError(null);
-        const data = await api.searchPodcasts(searchQuery, {
-          category: selectedCategory?.slug,
-        });
-        if (sequence !== requestSequence.current) return;
-        setResults(Array.isArray(data) ? data : []);
+        const options = { category: request.category?.slug };
+        const data = request.query
+          ? await api.searchPodcasts(request.query, options)
+          : await api.getTrendingPodcasts(options);
+        if (isCurrent())
+          setDiscovery({
+            request,
+            items: Array.isArray(data) ? data : [],
+            pending: false,
+          });
       } catch (error) {
-        if (sequence !== requestSequence.current) return;
+        if (!isCurrent()) return;
+        if (isNetworkUnavailable()) notifyNetworkUnavailable();
         const message = getDiscoveryErrorMessage(
           error,
-          "podcast.discovery.search",
+          request.query
+            ? "podcast.discovery.search"
+            : "podcast.discovery.trending.load",
         );
-        setResults([]);
-        setDiscoveryError(message);
-        onNotify?.(message, "error");
-      } finally {
-        if (sequence === requestSequence.current) {
-          setLoading(false);
-          setSearching(false);
-        }
+        setDiscovery((previous) =>
+          previous?.request === request
+            ? { ...previous, pending: false, error: message }
+            : previous,
+        );
       }
     },
-    [api, ensureNetworkAvailable, onNotify, selectedCategory],
+    [api, ensureNetworkAvailable, notifyNetworkUnavailable, t],
   );
 
   useEffect(() => {
-    const input = classifyPodcastSearchInput(query);
-    if (input.kind === "query") {
-      void performSearch(input.query);
-    } else if (input.kind === "empty") {
-      void loadTrending();
-    } else {
-      setResults([]);
-      setDiscoveryError(null);
-    }
-    // Search is submitted explicitly; category changes refresh the active view.
+    const queryPropChanged = lastQueryProp.current !== initialQuery;
+    lastQueryProp.current = initialQuery;
+    const input = classifyPodcastSearchInput(
+      queryPropChanged ? initialQuery : query,
+    );
+    if (input.kind !== "query" && input.kind !== "empty") return;
+    const requestedQuery = input.kind === "query" ? input.query : undefined;
+    // An explicit submit already started the read before writing the URL.
+    if (
+      queryPropChanged &&
+      discovery &&
+      discovery.request.query === requestedQuery &&
+      discovery.request.category?.slug === selectedCategory?.slug
+    )
+      return;
+    void loadDiscovery({ query: requestedQuery, category: selectedCategory });
+    // Draft edits don't start reads; mount, navigation, and category changes do.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategory]);
+  }, [initialQuery, selectedCategory]);
 
   async function handleSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const input = classifyPodcastSearchInput(query);
-
-    if (input.kind === "empty") {
-      onQuerySubmit?.("");
-      await loadTrending();
-      return;
-    }
+    setFeedError(null);
 
     if (input.kind === "invalid-feed-url") {
-      setResults([]);
       const message = t("podcast:discovery.invalidFeedMessage");
-      setDiscoveryError(message);
+      setFeedError(message);
       onNotify?.(message, "error");
       return;
     }
@@ -299,15 +288,13 @@ export default function PodcastChannelDiscovery({
       if (!ensureNetworkAvailable()) return;
       if (!onFeedUrlSubmit) {
         const message = t("podcast:discovery.feedUnsupported");
-        setDiscoveryError(message);
+        setFeedError(message);
         onNotify?.(message, "error");
         return;
       }
 
       try {
         setResolvingFeed(true);
-        setResults([]);
-        setDiscoveryError(null);
         await onFeedUrlSubmit(input.rssUrl);
       } catch (error) {
         const feedback = resolveWebActionFailure(
@@ -322,17 +309,21 @@ export default function PodcastChannelDiscovery({
           },
           { operation: "podcast.discovery.feed.resolve" },
         );
-        const message = feedback.message;
-        setDiscoveryError(message);
-        onNotify?.(message, "error");
+        setFeedError(feedback.message);
+        onNotify?.(feedback.message, "error");
       } finally {
         setResolvingFeed(false);
       }
       return;
     }
 
-    onQuerySubmit?.(input.query);
-    await performSearch(input.query);
+    const submittedQuery = input.kind === "query" ? input.query : undefined;
+    const read = loadDiscovery({
+      query: submittedQuery,
+      category: selectedCategory,
+    });
+    onQuerySubmit?.(submittedQuery ?? "");
+    await read;
   }
 
   async function handleSubscribe(
@@ -403,20 +394,19 @@ export default function PodcastChannelDiscovery({
   }
 
   const activeInput = classifyPodcastSearchInput(query);
-  const displayList =
-    activeInput.kind === "query"
-      ? results
-      : activeInput.kind === "empty"
-        ? trending
-        : [];
-  const isTrending = activeInput.kind === "empty";
-  const busy = loading || resolvingFeed;
+  const feedInput =
+    activeInput.kind === "feed-url" || activeInput.kind === "invalid-feed-url";
+  // Results and Retry describe the accepted input, not unsent text edits.
+  const displayedDiscovery = feedInput ? undefined : discovery;
+  const displayedRequest = displayedDiscovery?.request;
+  const displayList = displayedDiscovery?.items ?? [];
+  const isTrending = !displayedRequest?.query;
+  const busy =
+    !networkUnavailable && (displayedDiscovery?.pending || resolvingFeed);
   const showLoading = useDelayedLoading(busy);
   const submitBusy =
-    resolvingFeed ||
-    (searching &&
-      activeInput.kind !== "feed-url" &&
-      activeInput.kind !== "invalid-feed-url");
+    resolvingFeed || Boolean(displayedDiscovery?.pending && !isTrending);
+  const displayError = feedInput ? feedError : displayedDiscovery?.error;
 
   useDetailedActivitySource({
     ownerId: "web:podcast-search",
@@ -425,10 +415,13 @@ export default function PodcastChannelDiscovery({
     title: t("podcast:discovery.activityTitle"),
     data: {
       view: "search",
-      query: activeInput.kind === "query" ? activeInput.query : undefined,
-      mode: resolvingFeed ? "rss" : isTrending ? "trending" : "search",
-      category: selectedCategory
-        ? { id: selectedCategory.slug, title: selectedCategory.name }
+      query: displayedRequest?.query,
+      mode: feedInput ? "rss" : isTrending ? "trending" : "search",
+      category: displayedRequest?.category
+        ? {
+            id: displayedRequest.category.slug,
+            title: displayedRequest.category.name,
+          }
         : undefined,
       loading: busy,
       resultCount: displayList.length,
@@ -467,7 +460,10 @@ export default function PodcastChannelDiscovery({
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setFeedError(null);
+            }}
             aria-label={t("podcast:discovery.searchA11y")}
             placeholder={t("podcast:discovery.searchPlaceholder")}
             className={
@@ -526,7 +522,25 @@ export default function PodcastChannelDiscovery({
 
       <div
         className={`space-y-4 ${busy && displayList.length === 0 ? "" : "navigation-content-entrance"}`}
+        aria-busy={(busy && displayList.length > 0) || undefined}
       >
+        {!networkUnavailable && !busy && displayError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-dashed border-action-destructive-bg/50 p-4"
+          >
+            <p className="text-sm text-text-secondary">{displayError}</p>
+            {displayedRequest ? (
+              <button
+                type="button"
+                className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-surface-raisedHover"
+                onClick={() => void loadDiscovery(displayedRequest)}
+              >
+                {t("common:actions.retry")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {busy && displayList.length === 0 ? (
           <div
             role={showLoading ? "status" : undefined}
@@ -555,13 +569,6 @@ export default function PodcastChannelDiscovery({
               {t("podcast:discovery.networkLibraryAvailable")}
             </p>
           </div>
-        ) : discoveryError ? (
-          <div
-            role="alert"
-            className="text-center py-12 border border-dashed border-action-destructive-bg/50 rounded-2xl"
-          >
-            <p className="text-text-secondary text-sm">{discoveryError}</p>
-          </div>
         ) : displayList.length > 0 ? (
           <>
             <h2
@@ -575,14 +582,14 @@ export default function PodcastChannelDiscovery({
                 <span className="w-1.5 h-8 bg-action-primary-bg rounded-full" />
               ) : null}
               {isTrending
-                ? selectedCategory
+                ? displayedRequest?.category
                   ? t("podcast:discovery.trendingIn", {
-                      category: selectedCategory.name,
+                      category: displayedRequest.category.name,
                     })
                   : t("podcast:discovery.trending")
-                : selectedCategory
+                : displayedRequest?.category
                   ? t("podcast:discovery.searchResultsIn", {
-                      category: selectedCategory.name,
+                      category: displayedRequest.category.name,
                     })
                   : t("podcast:discovery.searchResults")}
             </h2>
@@ -680,21 +687,22 @@ export default function PodcastChannelDiscovery({
               })}
             </div>
           </>
-        ) : (
+        ) : !displayError &&
+          (feedInput || displayedDiscovery?.items !== undefined) ? (
           <div className="text-center py-12 border border-dashed border-border rounded-2xl">
             <p className="text-text-muted text-sm">
               {activeInput.kind === "feed-url"
                 ? t("podcast:discovery.openFeedPrompt")
                 : activeInput.kind === "invalid-feed-url"
                   ? t("podcast:discovery.invalidFeedMessage")
-                  : activeInput.kind === "query"
+                  : displayedRequest?.query
                     ? t("podcast:discovery.noResultsForPlain", {
-                        query: activeInput.query,
+                        query: displayedRequest.query,
                       })
                     : t("podcast:discovery.noChannels")}
             </p>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
