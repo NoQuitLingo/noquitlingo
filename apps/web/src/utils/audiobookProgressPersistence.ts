@@ -65,9 +65,44 @@ function assertRuntime(ownerScope: string, isCurrent: () => boolean): boolean {
   return isCurrent() && authService.getSessionScope() === ownerScope;
 }
 
+const progressWrites = new Map<string, Promise<LocalAudiobookProgressRecord>>();
+
 export async function syncLocalAudiobookProgress(
   record: LocalAudiobookProgressRecord,
   isCurrent = authService.captureRuntimeGuard(),
+): Promise<LocalAudiobookProgressRecord> {
+  const { ownerScope, bookId, origin } = record;
+  if (
+    !record.pending ||
+    record.conflict ||
+    !assertRuntime(ownerScope, isCurrent)
+  )
+    return record;
+  const key = JSON.stringify([ownerScope, origin, bookId]);
+  const write = (progressWrites.get(key) ?? Promise.resolve(record))
+    .catch(() => record)
+    .then(async () => {
+      if (!assertRuntime(ownerScope, isCurrent)) return record;
+      // A checkpoint, reconnect, and screen read can share the same outbox.
+      // Read after the prior ACK so we send only the latest durable event/basis.
+      const latest = await getLocalAudiobookProgress(
+        bookId,
+        origin,
+        ownerScope,
+      );
+      return sendPendingProgress(latest ?? record, isCurrent);
+    });
+  progressWrites.set(key, write);
+  try {
+    return await write;
+  } finally {
+    if (progressWrites.get(key) === write) progressWrites.delete(key);
+  }
+}
+
+async function sendPendingProgress(
+  record: LocalAudiobookProgressRecord,
+  isCurrent: () => boolean,
 ): Promise<LocalAudiobookProgressRecord> {
   const pending = record.pending;
   if (

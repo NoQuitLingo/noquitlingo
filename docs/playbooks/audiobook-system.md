@@ -635,7 +635,10 @@ download catalogs, or mistake accepted transfer/ASR commands for readiness.
 Library start normal listening directly, and the player bar selects chapters. Playback survives route
 unmount, auto-advances by stable `track_id`, checkpoints local-first progress,
 renews expiring live media access, resolves retained media first, and stops with
-an explicit unavailable-next state when the next chapter is not offline.
+an explicit unavailable-next state when the next chapter is not offline. A
+reconnect retries the active book's durable pending progress even while paused,
+without staging another event. All progress sends serialize per account, origin,
+and book and reread the current event and server basis after the preceding ACK.
 
 `WebAudioOwnership` arbitrates Podcast normal playback, audiobook normal
 playback, and Intensive Listening with monotonic generations. Replacement is

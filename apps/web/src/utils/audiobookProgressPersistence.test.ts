@@ -142,6 +142,42 @@ describe("audiobookProgressPersistence", () => {
     expect(result).toBe(acknowledged);
   });
 
+  it("serializes same-book sends and uses the latest event and basis after an ACK", async () => {
+    let finish!: (response: typeof serverResponse) => void;
+    mocks.saveRemote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    mocks.getLocal.mockResolvedValue(pending);
+    const first = syncLocalAudiobookProgress(pending);
+    await vi.waitFor(() => expect(mocks.saveRemote).toHaveBeenCalledTimes(1));
+    const second = syncLocalAudiobookProgress(pending);
+    const latest = {
+      ...pending,
+      positionSeconds: 9,
+      localSequence: 3,
+      pending: { eventId: "rewind", sequence: 3, basisUpdatedAt: "server-v2" },
+    } satisfies LocalAudiobookProgressRecord;
+    mocks.acknowledge.mockImplementationOnce(async () => {
+      mocks.getLocal.mockResolvedValue(latest);
+      return latest;
+    });
+    finish(serverResponse);
+    await Promise.all([first, second]);
+    expect(
+      mocks.saveRemote.mock.calls.map(([, args]) => [
+        args.progress_event_id,
+        args.position_seconds,
+        args.if_updated_at,
+      ]),
+    ).toEqual([
+      ["event-1", 18, "server-v1"],
+      ["rewind", 9, "server-v2"],
+    ]);
+  });
+
   it("preserves device and server cursors on a conditional conflict", async () => {
     mocks.saveRemote.mockRejectedValue(new ApiError(409, "conflict"));
 

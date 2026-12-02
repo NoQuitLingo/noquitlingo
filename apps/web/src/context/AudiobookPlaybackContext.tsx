@@ -216,86 +216,85 @@ export function AudiobookPlaybackProvider({
     sourceRef.current = null;
   }, []);
 
-  const checkpoint = useCallback((isFinished = false) => {
-    const selection = selectionRef.current;
-    const audio = audioRef.current;
-    if (!selection || !audio) return;
-    if (authService.getSessionScope() !== selection.ownerScope) return;
-    if (selection.book.source_kind === "rss" && !selection.mediaRevision) {
-      return;
-    }
-    const duration = chapterDuration(selection.chapter, audio.duration || 0);
-    const position = isFinished
-      ? duration
-      : boundedPosition(
-          (audio.currentTime || 0) - chapterStart(selection.chapter),
-          duration,
-        );
-    const finished = isFinished || (duration > 0 && position >= duration - 0.5);
-    const checkpointKey = `${selection.book.id}\u0000${selection.chapter.track_id}\u0000${position.toFixed(3)}\u0000${duration.toFixed(3)}\u0000${finished}`;
-    if (lastCheckpointRef.current === checkpointKey) return;
-    lastCheckpointRef.current = checkpointKey;
+  const enqueueProgressSync = useCallback(
+    (sync: () => Promise<void>, operation: string) => {
+      progressWriteRef.current = progressWriteRef.current
+        .then(sync)
+        .catch((error) => {
+          reportWebActionFailure(error, { operation, severity: "warning" });
+        });
+    },
+    [],
+  );
 
-    const runtimeIsCurrent = authService.captureRuntimeGuard();
-    const staged = stageAudiobookProgress({
-      ownerScope: selection.ownerScope,
-      snapshot: {
-        bookId: selection.book.id,
-        origin: selection.contentOrigin,
-        trackIndex: selection.chapter.track_index,
-        trackId: selection.chapter.track_id,
-        mediaRevision: selection.mediaRevision,
-        positionSeconds: position,
-        durationSeconds: duration,
-        isFinished: finished,
-        lastMode: "listen",
-      },
-    });
-    void staged
-      .then(() => {
+  const checkpoint = useCallback(
+    (isFinished = false) => {
+      const selection = selectionRef.current;
+      const audio = audioRef.current;
+      if (!selection || !audio) return;
+      if (authService.getSessionScope() !== selection.ownerScope) return;
+      if (selection.book.source_kind === "rss" && !selection.mediaRevision) {
+        return;
+      }
+      const duration = chapterDuration(selection.chapter, audio.duration || 0);
+      const position = isFinished
+        ? duration
+        : boundedPosition(
+            (audio.currentTime || 0) - chapterStart(selection.chapter),
+            duration,
+          );
+      const finished =
+        isFinished || (duration > 0 && position >= duration - 0.5);
+      const checkpointKey = `${selection.book.id}\u0000${selection.chapter.track_id}\u0000${position.toFixed(3)}\u0000${duration.toFixed(3)}\u0000${finished}`;
+      if (lastCheckpointRef.current === checkpointKey) return;
+      lastCheckpointRef.current = checkpointKey;
+
+      const runtimeIsCurrent = authService.captureRuntimeGuard();
+      const staged = stageAudiobookProgress({
+        ownerScope: selection.ownerScope,
+        snapshot: {
+          bookId: selection.book.id,
+          origin: selection.contentOrigin,
+          trackIndex: selection.chapter.track_index,
+          trackId: selection.chapter.track_id,
+          mediaRevision: selection.mediaRevision,
+          positionSeconds: position,
+          durationSeconds: duration,
+          isFinished: finished,
+          lastMode: "listen",
+        },
+      });
+      void staged
+        .then(() => {
+          if (
+            runtimeIsCurrent() &&
+            authService.getSessionScope() === selection.ownerScope
+          ) {
+            notifyContentProgressChanged({
+              sourceType: "audiobook",
+              contentId: selection.book.id,
+              status: "progress",
+              origin: "web",
+            });
+          }
+        })
+        .catch((error) => {
+          reportWebActionFailure(error, {
+            operation: "audiobook.progress.stage",
+            severity: "warning",
+          });
+        });
+      enqueueProgressSync(async () => {
+        const local = await staged;
         if (
           runtimeIsCurrent() &&
           authService.getSessionScope() === selection.ownerScope
-        ) {
-          notifyContentProgressChanged({
-            sourceType: "audiobook",
-            contentId: selection.book.id,
-            status: "progress",
-            origin: "web",
-          });
-        }
-      })
-      .catch((error) => {
-        reportWebActionFailure(error, {
-          operation: "audiobook.progress.stage",
-          severity: "warning",
-        });
-      });
-    progressWriteRef.current = progressWriteRef.current
-      .catch(() => undefined)
-      .then(async () => {
-        const local = await staged;
-        if (
-          !runtimeIsCurrent() ||
-          authService.getSessionScope() !== selection.ownerScope
-        ) {
-          return;
-        }
-        const latest =
-          (await getLocalAudiobookProgress(
-            selection.book.id,
-            selection.contentOrigin,
-            selection.ownerScope,
-          )) ?? local;
-        await syncLocalAudiobookProgress(latest, runtimeIsCurrent);
-      })
-      .catch((error) => {
-        reportWebActionFailure(error, {
-          operation: "audiobook.progress.sync",
-          severity: "warning",
-        });
-      });
-  }, []);
+        )
+          await syncLocalAudiobookProgress(local, runtimeIsCurrent);
+      }, "audiobook.progress.sync");
+    },
+    [enqueueProgressSync],
+  );
 
   const suspendOwnedPlayback = useCallback(() => {
     const audio = audioRef.current;
@@ -712,6 +711,42 @@ export function AudiobookPlaybackProvider({
     );
     return () => window.clearInterval(timer);
   }, [checkpoint, snapshot.isPlaying]);
+
+  useEffect(() => {
+    const reconnect = () => {
+      const selection = selectionRef.current;
+      if (!selection || selection.ownerScope !== authService.getSessionScope())
+        return;
+      const {
+        ownerScope,
+        book: { id: bookId },
+        contentOrigin,
+      } = selection;
+      const runtimeIsCurrent = authService.captureRuntimeGuard();
+      const isCurrent = () => {
+        const active = selectionRef.current;
+        return (
+          runtimeIsCurrent() &&
+          authService.getSessionScope() === ownerScope &&
+          active?.ownerScope === ownerScope &&
+          active.book.id === bookId &&
+          active.contentOrigin === contentOrigin
+        );
+      };
+      enqueueProgressSync(async () => {
+        if (!isCurrent()) return;
+        const pending = await getLocalAudiobookProgress(
+          bookId,
+          contentOrigin,
+          ownerScope,
+        );
+        if (pending?.pending && !pending.conflict && isCurrent())
+          await syncLocalAudiobookProgress(pending, isCurrent);
+      }, "audiobook.progress.reconnect");
+    };
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, [enqueueProgressSync]);
 
   useEffect(() => {
     const unsubscribe = authService.subscribeAccessToken(() => {

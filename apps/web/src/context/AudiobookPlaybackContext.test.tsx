@@ -11,12 +11,14 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudiobookBook } from "@lumoralingo/api";
+import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
 
 const mocks = vi.hoisted(() => ({
   sessionScope: "scope-a",
   sessionGeneration: 0,
   getTrackMediaAccess: vi.fn(),
   stageProgress: vi.fn(),
+  readProgress: vi.fn(),
   syncProgress: vi.fn(),
 }));
 
@@ -54,7 +56,7 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("../utils/audiobookDownloads", () => ({
   getAudiobookDownload: vi.fn().mockResolvedValue(null),
   getAudiobookOfflinePlaybackUrl: vi.fn(),
-  getLocalAudiobookProgress: vi.fn().mockResolvedValue(null),
+  getLocalAudiobookProgress: mocks.readProgress,
 }));
 
 vi.mock("../utils/audiobookProgressPersistence", () => ({
@@ -149,6 +151,9 @@ function Harness() {
       <button type="button" onClick={() => setRoute("library")}>
         Leave route
       </button>
+      <button type="button" onClick={playback.pause}>
+        Pause
+      </button>
       <button
         type="button"
         onClick={() =>
@@ -204,6 +209,7 @@ describe("AudiobookPlaybackProvider", () => {
       pending: null,
       conflict: null,
     });
+    mocks.readProgress.mockResolvedValue(null);
     mocks.syncProgress.mockImplementation(async (record) => record);
 
     Object.defineProperty(HTMLMediaElement.prototype, "duration", {
@@ -236,6 +242,58 @@ describe("AudiobookPlaybackProvider", () => {
     cleanup();
     webAudioOwnership.retireActive();
     vi.restoreAllMocks();
+  });
+
+  it("retries the active book's durable event on reconnect while paused without creating a new event", async () => {
+    const pending: LocalAudiobookProgressRecord = {
+      schema: 1,
+      ownerScope: "scope-a",
+      bookId: book.id,
+      origin: "remote",
+      trackIndex: 0,
+      trackId: "track-one",
+      mediaRevision: revision,
+      positionSeconds: 12,
+      durationSeconds: 60,
+      isFinished: false,
+      lastMode: "listen",
+      updatedAt: null,
+      localSequence: 1,
+      localUpdatedAt: 1,
+      pending: { eventId: "pause-1", sequence: 1, basisUpdatedAt: null },
+      conflict: null,
+    };
+    mocks.stageProgress.mockResolvedValue(pending);
+    render(
+      <AudiobookPlaybackProvider>
+        <Harness />
+      </AudiobookPlaybackProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() =>
+      expect(
+        JSON.parse(screen.getByTestId("snapshot").textContent!).playing,
+      ).toBe(true),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(mocks.syncProgress).toHaveBeenCalledTimes(1));
+    mocks.readProgress.mockResolvedValue(pending);
+
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(mocks.syncProgress).toHaveBeenCalledTimes(2));
+    expect(mocks.readProgress).toHaveBeenCalledWith(
+      book.id,
+      "remote",
+      "scope-a",
+    );
+    expect(mocks.syncProgress).toHaveBeenLastCalledWith(
+      pending,
+      expect.any(Function),
+    );
+    expect(mocks.stageProgress).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.parse(screen.getByTestId("snapshot").textContent!).playing,
+    ).toBe(false);
   });
 
   it("keeps the app-lived owner playing after the initiating route unmounts", async () => {
