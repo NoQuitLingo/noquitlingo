@@ -75,6 +75,7 @@ import AboutSettingsPage from "./settings/AboutSettingsPage";
 import OpenSourceLicensesPage from "./settings/OpenSourceLicensesPage";
 import WhatsNewSettingsPage from "./settings/WhatsNewSettingsPage";
 import { authFetch } from "../api/auth";
+import { ToastProvider } from "../components/ui/Toast";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
@@ -247,17 +248,22 @@ vi.mock("../api/dictionary", () => ({
 
 function renderSettingsPage() {
   return render(
-    <MemoryRouter initialEntries={["/settings"]}>
-      <Routes>
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/settings/about" element={<AboutSettingsPage />} />
-        <Route path="/settings/whats-new" element={<WhatsNewSettingsPage />} />
-        <Route
-          path="/settings/open-source-licenses"
-          element={<OpenSourceLicensesPage />}
-        />
-      </Routes>
-    </MemoryRouter>,
+    <ToastProvider>
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Routes>
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/about" element={<AboutSettingsPage />} />
+          <Route
+            path="/settings/whats-new"
+            element={<WhatsNewSettingsPage />}
+          />
+          <Route
+            path="/settings/open-source-licenses"
+            element={<OpenSourceLicensesPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
   );
 }
 
@@ -896,7 +902,7 @@ describe("SettingsPage Storybook opener", () => {
     },
   );
 
-  it("copies the bundled Web version and keeps unfinished pages noninteractive", async () => {
+  it("copies the Web version without changing the button or advertising unfinished pages", async () => {
     setSettingsViewport(true);
     const user = userEvent.setup();
     mockFeedbackCapability(false);
@@ -905,14 +911,20 @@ describe("SettingsPage Storybook opener", () => {
     await user.click(screen.getByRole("link", { name: "About" }));
     const about = within(screen.getByRole("main"));
     expect(about.getByText(`Version ${webVersion}`)).toBeInTheDocument();
-    await user.click(about.getByRole("button", { name: "Copy version" }));
-    expect(await about.findByText("Copied")).toBeInTheDocument();
+    const copyVersion = about.getByRole("button", { name: "Copy version" });
+    await user.click(copyVersion);
+    const notifications = within(
+      screen.getByRole("region", { name: "Notifications" }),
+    );
+    expect(await notifications.findByRole("status")).toHaveTextContent(
+      "Copied",
+    );
+    expect(copyVersion).toHaveTextContent("Copy version");
     expect(await navigator.clipboard.readText()).toBe(
       `LumoraLingo (Web)\nVersion ${webVersion}`,
     );
 
-    expect(about.getByText("Coming soon")).toBeInTheDocument();
-    expect(about.getByText("Help Center").closest("a, button")).toBeNull();
+    expect(about.queryByText("Help Center")).not.toBeInTheDocument();
     expect(about.getByRole("link", { name: "Terms of Use" })).toHaveAttribute(
       "href",
       "https://lumoralingo.com/terms",
@@ -1296,11 +1308,25 @@ describe("SettingsPage Storybook opener", () => {
       await user.click(navigation.getByRole("button", { name: "About" }));
       const about = sectionNamed("About");
       expect(await about.findByText("Version 1.2.3")).toBeInTheDocument();
-      await user.click(about.getByRole("button", { name: "Copy version" }));
-      expect(await about.findByText("Copied")).toBeInTheDocument();
+      const copyVersion = about.getByRole("button", { name: "Copy version" });
+      const notifications = within(
+        screen.getByRole("region", { name: "Notifications" }),
+      );
+      await user.click(copyVersion);
+      expect(await notifications.findByRole("status")).toHaveTextContent(
+        "Copied",
+      );
       expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(
         "LumoraLingo (Desktop)\nVersion 1.2.3",
       );
+      writeClipboardText.mockRejectedValueOnce(
+        new Error("Clipboard unavailable"),
+      );
+      await user.click(copyVersion);
+      expect(await notifications.findByRole("alert")).toHaveTextContent(
+        "Couldn't copy",
+      );
+      expect(copyVersion).toHaveTextContent("Copy version");
       expect(capability).toHaveBeenCalled();
       expect(
         about.queryByRole("button", { name: "Send feedback" }),
