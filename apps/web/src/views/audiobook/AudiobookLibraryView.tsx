@@ -1,7 +1,7 @@
 /**
  * AudiobookLibraryView - List all available audiobooks
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "@lumoralingo/api";
 import {
   assertReadRefreshSucceeded,
@@ -63,6 +63,33 @@ import { useAudiobookLibraryReadModel } from "./useAudiobookLibraryReadModel";
 import { useStartAudiobookListening } from "./useStartAudiobookListening";
 
 const AUDIOBOOK_COLLECTION_SOURCE_ID = "builtin:audiobook:local";
+
+// Menu and playback controls can update without rebuilding the artwork subtree.
+const AudiobookShelfCover = memo(function AudiobookShelfCover({
+  book,
+  index,
+  availabilityLabel,
+}: {
+  book: AudiobookLibraryItem;
+  index: number;
+  availabilityLabel: string;
+}) {
+  return (
+    <CoverCard
+      item={{
+        id: book.catalog_key,
+        sourceType: "audiobook",
+        title: book.title,
+        subtitle: book.author || availabilityLabel,
+        coverGlyph: titleGlyph(book.title),
+        coverTone: withTone(index),
+        coverImage: resolveListCoverImageUrl(book),
+      }}
+      imagePriority={index === 0 ? "high" : undefined}
+      revealOnLoad
+    />
+  );
+});
 
 export default function AudiobookLibraryView() {
   const model = useAudiobookLibraryReadModel();
@@ -523,15 +550,6 @@ function AudiobookLibraryContent({
                 ]
                   .filter(Boolean)
                   .join(" · ");
-                const coverItem = {
-                  id: book.catalog_key,
-                  sourceType: "audiobook",
-                  title: book.title,
-                  subtitle: book.author || availabilityLabel,
-                  coverGlyph: titleGlyph(book.title),
-                  coverTone: withTone(index),
-                  coverImage: resolveListCoverImageUrl(book),
-                };
                 const favorite = favoriteBookIds.has(book.catalog_key);
                 const canUnsubscribe =
                   book.source_kind === "rss" &&
@@ -566,10 +584,10 @@ function AudiobookLibraryContent({
                         }
                         className="block w-full rounded-xl text-start focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:cursor-wait"
                       >
-                        <CoverCard
-                          item={coverItem}
-                          imagePriority={index === 0 ? "high" : undefined}
-                          revealOnLoad
+                        <AudiobookShelfCover
+                          book={book}
+                          index={index}
+                          availabilityLabel={availabilityLabel}
                         />
                       </button>
 

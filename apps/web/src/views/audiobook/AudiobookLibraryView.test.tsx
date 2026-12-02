@@ -32,6 +32,7 @@ let unregisterLibrary: () => void;
 
 const mocks = vi.hoisted(() => ({
   listAudiobooks: vi.fn(),
+  renderCover: vi.fn(),
   collectionSource: null as Record<string, unknown> | null,
   localCatalog: vi.fn(),
   cache: null as unknown as ClientReadCache,
@@ -78,7 +79,10 @@ vi.mock("../../components/CachedImage", () => ({
     alt?: string;
     className?: string;
     src: string;
-  }) => <img alt={alt} className={className} src={src} />,
+  }) => {
+    mocks.renderCover(src);
+    return <img alt={alt} className={className} src={src} />;
+  },
 }));
 vi.mock("../../api/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/auth")>()),
@@ -561,6 +565,43 @@ describe("AudiobookLibraryView card actions", () => {
         }),
       ).toBeNull();
     });
+  });
+
+  it("keeps sibling artwork idle when an audiobook menu opens and closes", async () => {
+    mocks.listAudiobooks.mockResolvedValue(
+      ["North", "South"].map((title, index) => ({
+        id: `book-${index}`,
+        title,
+        source_kind: "rss",
+        subscribed: true,
+        feed_id: index + 1,
+        cover_image_url: `/api/content/audiobook/books/book-${index}/cover`,
+      })),
+    );
+    render(
+      <MemoryRouter>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+    const north = await screen.findByRole("button", {
+      name: "More options for North",
+    });
+    expect(
+      screen.getByRole("button", { name: "More options for South" }),
+    ).not.toBeNull();
+    const southCoverRenders = () =>
+      mocks.renderCover.mock.calls.filter(([src]) =>
+        src.includes("/book-1/cover"),
+      ).length;
+    const before = southCoverRenders();
+    expect(before).toBeGreaterThan(0);
+
+    fireEvent.click(north);
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Close options for North" }),
+    );
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(southCoverRenders()).toBe(before);
   });
 
   it("keeps the primary card action and desktop controls as sibling buttons", async () => {
