@@ -634,6 +634,7 @@ export function LocalShelfDetail({
     <main className="navigation-content-entrance relative z-10 mx-auto w-full max-w-5xl px-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-5 sm:pb-20 sm:pt-8 lg:px-10">
       <div className="mb-3 sm:mb-4">
         <BackIconButton
+          data-shelf-detail-back
           label={t("sources:library.actions.back")}
           onClick={onBack}
         />
@@ -761,6 +762,7 @@ export function LocalShelfGrid({
           <button
             key={item.item_db_id}
             type="button"
+            data-shelf-item-id={item.item_db_id}
             aria-label={t(
               activeSourceType === "visual-reading"
                 ? "sources:library.a11y.openItem"
@@ -848,11 +850,18 @@ export default function SourceLibraryView() {
     string | null
   >(() => getSearchParamValue(searchParams, "collection"));
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const shelfScrollRef = useRef<HTMLDivElement>(null);
+  const shelfReturn = useRef<{ itemId: number; top: number } | null>(null);
+  const returningFromDetail = useRef(false);
   const openIntent = useRef<object | null>(null);
   const selectShelfItem = useCallback((itemId: number | null) => {
     openIntent.current = null;
     setSelectedItemId(itemId);
   }, []);
+  const returnToShelf = useCallback(() => {
+    returningFromDetail.current = true;
+    selectShelfItem(null);
+  }, [selectShelfItem]);
   const removalDetailRef = useRef<{ itemId: string; itemDbId: number } | null>(
     null,
   );
@@ -1072,6 +1081,29 @@ export default function SourceLibraryView() {
           null),
     [filteredItems, selectedItemId],
   );
+  const openedItemId = selectedItem?.item_db_id;
+  useLayoutEffect(() => {
+    const container = shelfScrollRef.current;
+    if (!container) return;
+    if (openedItemId != null) {
+      container.scrollTop = 0;
+      container
+        .querySelector<HTMLButtonElement>("[data-shelf-detail-back]")
+        ?.focus({ preventScroll: true });
+    } else {
+      const checkpoint = shelfReturn.current;
+      const returning = returningFromDetail.current;
+      shelfReturn.current = null;
+      returningFromDetail.current = false;
+      if (!returning || !checkpoint) return;
+      const opener = container.querySelector<HTMLButtonElement>(
+        `[data-shelf-item-id="${checkpoint.itemId}"]`,
+      );
+      if (!opener) return;
+      container.scrollTop = checkpoint.top;
+      opener.focus({ preventScroll: true });
+    }
+  }, [openedItemId]);
   useLayoutEffect(
     () => () => {
       openIntent.current = null;
@@ -1397,6 +1429,10 @@ export default function SourceLibraryView() {
         navigate(`/comic/${encodeURIComponent(item.item_id)}`);
         return;
       }
+      shelfReturn.current = {
+        itemId: item.item_db_id,
+        top: shelfScrollRef.current?.scrollTop ?? 0,
+      };
       selectShelfItem(item.item_db_id);
     },
     [activeSource, navigate, selectShelfItem],
@@ -1514,6 +1550,7 @@ export default function SourceLibraryView() {
   return (
     <LibraryHubShell activeCategory="books">
       <div
+        ref={shelfScrollRef}
         data-source-library-scroll
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
       >
@@ -1533,7 +1570,7 @@ export default function SourceLibraryView() {
             activeSourceType={activeSource.source_type}
             item={selectedItem}
             onCoverRevisionChanged={shelf.actions.recoverCover}
-            onBack={() => selectShelfItem(null)}
+            onBack={returnToShelf}
             onOpen={handleOpen}
             onRemove={() => {
               if (removal.data.isRemoving) return;
