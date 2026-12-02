@@ -963,8 +963,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     return handle;
   }, []);
 
-  // Cleanup audio on unmount
   useEffect(() => {
+    // Effects can reconnect on the same reader without recreating its refs.
+    isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
       deferredMarkerHandlesRef.current.forEach((handle) => handle.cancel?.());
