@@ -230,7 +230,9 @@ describe("Web content upload experience", () => {
     await waitFor(() =>
       expect(
         contentUploadAdapterMocks.notifyBatchCompleted,
-      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1"),
+      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1", [
+        "reading",
+      ]),
     );
   });
 
@@ -539,7 +541,9 @@ describe("Web content upload experience", () => {
     expect(executor.mock.calls[1]?.[1].signal?.aborted).toBe(true);
     expect(
       contentUploadAdapterMocks.notifyBatchCompleted,
-    ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1");
+    ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1", [
+      "reading",
+    ]);
   });
 
   it("cancels an ambiguous selection without uploading any file", async () => {
@@ -770,7 +774,9 @@ describe("Web content upload experience", () => {
     await waitFor(() =>
       expect(
         contentUploadAdapterMocks.notifyBatchCompleted,
-      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1"),
+      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1", [
+        "comic",
+      ]),
     );
   });
 

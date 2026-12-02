@@ -97,7 +97,7 @@ type PreparedRegistration = Registration & {
 export function createReadingWordWise(
   client: WordWiseClient,
   onUsageDenied?: (error: unknown, automatic: boolean) => void,
-  onFailure?: () => void,
+  onFailure?: (retry: () => void) => void,
 ) {
   const registrations = new Map<symbol, PreparedRegistration>();
   const manual = new Map<string, Map<string, PreparedTarget>>();
@@ -357,7 +357,21 @@ export function createReadingWordWise(
         refresh();
         if (failed && !failureReported) {
           failureReported = true;
-          onFailure?.();
+          onFailure?.(() => {
+            if (!active) return;
+            const failedTargets = batch.filter(
+              (target) => outcomes.get(target.key)?.status === "error",
+            );
+            if (!failedTargets.length) return;
+            for (const target of failedTargets) {
+              outcomes.delete(target.key);
+              explicit.add(target.key);
+            }
+            // Only an intentional retry re-arms the notice; automatic failures
+            // cannot keep announcing or scheduling themselves.
+            failureReported = false;
+            refresh();
+          });
         }
       }
     }

@@ -637,6 +637,23 @@ const ScopedReadingMode = ({
         "top",
       );
     },
+    onFailure: (retry) => {
+      const stillAdmitted = authService.captureLocalAdmissionGuard();
+      addToast(
+        t("reading:wordWise.failed"),
+        "warning",
+        5000,
+        {
+          label: t("common:actions.retry"),
+          showLabel: true,
+          autoDismiss: true,
+          onClick: () => {
+            if (stillAdmitted()) retry();
+          },
+        },
+        "top",
+      );
+    },
   });
   const highlightState = useHighlightState();
   const readerKnownWords = useMemo(

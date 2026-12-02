@@ -42,6 +42,14 @@ import {
 } from "@lumoralingo/shared";
 
 import { authService, type ContentUploadKind } from "@lumoralingo/api";
+import {
+  audiobookShelfLocalResource,
+  comicDisplayStateLocalResource,
+  comicShelfLocalResource,
+  getLocalDataRuntime,
+  libraryDirectoryLocalResource,
+  libraryPageLocalResource,
+} from "@lumoralingo/shared/local-data";
 import { ContentUploadDestinationDialog } from "./ContentUploadDestinationDialog";
 import {
   CONTENT_UPLOAD_ACCEPT,
@@ -53,13 +61,22 @@ import {
   uploadWebContentSourceAndWait,
   type WebContentUploadSource,
 } from "../../api/contentUploads";
-import { getAuthSessionScope, subscribeAuthSessionScope } from "../../api/auth";
+import {
+  authFetch,
+  getAuthSessionScope,
+  subscribeAuthSessionScope,
+} from "../../api/auth";
 import { libraryHubPrimaryActionClass } from "../../components/library/libraryHubStyles";
 import { useOptionalToast } from "../../components/ui/Toast";
 import { useAuth } from "../../context/AuthContext";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { useIncreasingProgress } from "../../hooks/useIncreasingProgress";
+import { getWebClientCache } from "../../lib/webClientCache";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  BOOKS_LIBRARY_SOURCE_ID,
+  LOCAL_LIBRARY_PAGE_SIZE,
+} from "../../views/sourceLibrary/booksLibraryQuery";
 
 type AddFilesResult = {
   accepted: number;
@@ -95,6 +112,34 @@ interface WebContentUploadProviderProps {
 
 const WebContentUploadContext =
   createContext<WebContentUploadContextValue | null>(null);
+
+function markUploadShelvesForRefresh(
+  scope: string,
+  kinds: ReadonlySet<ContentUploadKind>,
+) {
+  const runtime = getLocalDataRuntime(getWebClientCache());
+  if (runtime?.getAdmission()?.scope !== scope) return;
+
+  if (kinds.has("audiobook"))
+    runtime.requestResourceRefresh(audiobookShelfLocalResource(authFetch));
+  if (kinds.has("comic")) {
+    runtime.requestResourceRefresh(comicShelfLocalResource(authFetch));
+    runtime.requestResourceRefresh(comicDisplayStateLocalResource(authFetch));
+  }
+  if (kinds.has("reading")) {
+    // These exact resource identities do not depend on the reader's locale.
+    runtime.requestResourceRefresh(
+      libraryDirectoryLocalResource(authFetch, "en-US"),
+    );
+    runtime.requestResourceRefresh(
+      libraryPageLocalResource(authFetch, {
+        sourceId: BOOKS_LIBRARY_SOURCE_ID,
+        locale: "en-US",
+        limit: LOCAL_LIBRARY_PAGE_SIZE,
+      }),
+    );
+  }
+}
 
 function isFileDrag(event: DragEvent): boolean {
   return (
@@ -727,25 +772,40 @@ export function WebContentUploadProvider({
   const dragDepthRef = useRef(0);
   const previousScopeRef = useRef(scopeKey);
   const reportedFailuresRef = useRef(new Set<string>());
-  const onBatchSettled = useCallback(
-    ({ readyCount }: { readyCount: number }) => {
-      const completedScope = batchScopeRef.current;
-      batchScopeRef.current = null;
-      if (readyCount > 0 && completedScope?.isCurrent()) {
-        notifyContentUploadBatchCompleted(completedScope.scope);
-      }
-    },
-    [],
-  );
+  const batchReadyKinds = useRef(new Set<ContentUploadKind>());
+  const onBatchSettled = useCallback(() => {
+    const completedScope = batchScopeRef.current;
+    const readyKinds = batchReadyKinds.current;
+    batchScopeRef.current = null;
+    batchReadyKinds.current = new Set();
+    if (readyKinds.size && completedScope?.scope && completedScope.isCurrent()) {
+      markUploadShelvesForRefresh(completedScope.scope, readyKinds);
+      notifyContentUploadBatchCompleted(completedScope.scope, [...readyKinds]);
+    }
+  }, []);
   const [queue] = useState(
     // Constructor only stores event callbacks; it never invokes them or reads refs.
     // eslint-disable-next-line react-hooks/refs
     () =>
-      new ContentUploadQueue(executor, {
-        cancelSession: (session, options) =>
-          cancelContentUploadSession(session, options),
-        onBatchSettled,
-      }),
+      new ContentUploadQueue<WebContentUploadSource>(
+        async (source, options) => {
+          const owner = batchScopeRef.current;
+          const upload = await executor(source, options);
+          if (
+            upload.status === "ready" &&
+            !options.signal?.aborted &&
+            owner?.isCurrent()
+          ) {
+            batchReadyKinds.current.add(upload.content_kind);
+          }
+          return upload;
+        },
+        {
+          cancelSession: (session, options) =>
+            cancelContentUploadSession(session, options),
+          onBatchSettled,
+        },
+      ),
   );
   const snapshot = useSyncExternalStore(
     queue.subscribe,
@@ -860,6 +920,7 @@ export function WebContentUploadProvider({
     pickerRef.current = null;
     reselectTargetRef.current = null;
     batchScopeRef.current = null;
+    batchReadyKinds.current.clear();
     reportedFailuresRef.current.clear();
     setUnsupportedSelection(null);
     queue.reset();
@@ -870,6 +931,7 @@ export function WebContentUploadProvider({
       pickerRef.current = null;
       reselectTargetRef.current = null;
       batchScopeRef.current = null;
+      batchReadyKinds.current.clear();
       dragDepthRef.current = 0;
       setDropActive(false);
       setUnsupportedSelection(null);

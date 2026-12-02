@@ -17,6 +17,7 @@ export interface ToastAction {
   label: string;
   onClick: () => void;
   autoDismiss?: boolean;
+  showLabel?: boolean;
 }
 
 interface ToastData {
@@ -209,7 +210,11 @@ const ToastItem = ({
         >
           {message}
         </span>
-        {action ? (
+        {action?.showLabel ? (
+          <span className="shrink-0 self-center text-sm font-semibold text-text-primary">
+            {action.label}
+          </span>
+        ) : action ? (
           <ChevronRight
             className="mt-1 h-4 w-4 flex-none text-text-muted rtl:rotate-180"
             aria-hidden="true"

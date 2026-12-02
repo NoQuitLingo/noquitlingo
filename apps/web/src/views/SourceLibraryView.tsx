@@ -27,7 +27,6 @@ import {
 } from "lucide-react";
 import {
   authService,
-  subscribeContentUploadBatchCompletions,
   type LocalSourceLibrarySource,
   type SourceShelfItem,
 } from "@lumoralingo/api";
@@ -37,6 +36,7 @@ import {
   supportsLibraryCollectionOrganizer,
   getActionFailureFeedback,
   type LibraryCatalogCollectionOption,
+  useContentUploadShelfRefresh,
   useLibraryEntryRemoval,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
@@ -957,13 +957,7 @@ export default function SourceLibraryView() {
     },
     [refreshLibrary, shelf.data.failure, shelf.data.stateFailure],
   );
-  useEffect(
-    () =>
-      subscribeContentUploadBatchCompletions(() => {
-        void loadData({ showLoading: false }).catch(() => undefined);
-      }),
-    [loadData],
-  );
+  useContentUploadShelfRefresh(cache, refreshLibrary, "reading");
   useEffect(() => {
     const pending = sourcesHavePendingReadingIndexes(sources);
     hasPendingReadingIndexesRef.current = pending;

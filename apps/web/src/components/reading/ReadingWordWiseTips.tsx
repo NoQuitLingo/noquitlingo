@@ -1,4 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   layoutWordWiseHints,
   useReadingWordWiseSentence,
@@ -20,9 +27,13 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
   const layer = useRef<HTMLSpanElement>(null);
   const expandedLabel = useRef<HTMLButtonElement>(null);
   const {
-    data: { hints },
-    actions: { setVisible, retry },
+    data: { hints: outcomes },
+    actions: { setVisible },
   } = useReadingWordWiseSentence(sentence, terms, undefined, collocationTerms);
+  const hints = useMemo(
+    () => outcomes.filter((hint) => hint.status !== "error"),
+    [outcomes],
+  );
   const [geometry, setGeometry] = useState<{
     width: number;
     fontSize: number;
@@ -182,11 +193,9 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
     const hint = hints.find((value) => value.term === term)!;
     return hint.status === "ready"
       ? hint.gloss!
-      : hint.status === "error"
-        ? t("common:actions.retry")
-        : hint.status === "unavailable"
-          ? "—"
-          : "…";
+      : hint.status === "unavailable"
+        ? "—"
+        : "…";
   };
   const layouts = layoutWordWiseHints(
     geometry.anchors.filter((anchor) =>
@@ -206,11 +215,9 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
       {layouts.map((label) => {
         const hint = hints.find((value) => value.term === label.term)!;
         const feedback =
-          hint.status === "error"
-            ? t("reading:wordWise.failed")
-            : hint.status === "unavailable"
-              ? t("reading:wordWise.unavailable")
-              : t("common:status.loading");
+          hint.status === "unavailable"
+            ? t("reading:wordWise.unavailable")
+            : t("common:status.loading");
         const fullText = hint.status === "ready" ? hint.gloss! : feedback;
         return (
           <button
@@ -222,16 +229,11 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
             dir={hint.status === "ready" ? "ltr" : "auto"}
             aria-label={t("reading:wordWise.annotationLabel", {
               term: hint.term,
-              meaning: [
-                fullText,
-                hint.status === "error" ? t("common:actions.retry") : "",
-              ]
-                .filter(Boolean)
-                .join(" "),
+              meaning: fullText,
             })}
             aria-expanded={label.id === activeId}
             title={fullText}
-            className={`pointer-events-auto absolute rounded-sm px-0.5 text-center text-text-secondary ${label.active ? "z-10 bg-surface-raised" : ""} ${label.id !== activeId ? "overflow-hidden text-ellipsis whitespace-nowrap" : ""} ${hint.status === "error" ? "underline" : ""}`}
+            className={`pointer-events-auto absolute rounded-sm px-0.5 text-center text-text-secondary ${label.active ? "z-10 bg-surface-raised" : ""} ${label.id !== activeId ? "overflow-hidden text-ellipsis whitespace-nowrap" : ""}`}
             style={{ left: label.left, top: label.top, width: label.width }}
             // Hover widens the slot without changing lane height (and moving
             // the target away from the pointer). Focus/click reveals wrapped text.
@@ -239,10 +241,7 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
             onMouseLeave={() => setHoveredId(null)}
             onFocus={() => setActiveId(label.id)}
             onBlur={() => setActiveId(null)}
-            onClick={() => {
-              if (hint.status === "error") retry?.(hint.key);
-              else setActiveId(label.id);
-            }}
+            onClick={() => setActiveId(label.id)}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.stopPropagation();
