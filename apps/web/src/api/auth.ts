@@ -119,13 +119,11 @@ function bindAuthSessionScope(storage?: StorageLike): void {
   const account = registry.accounts.find(
     (item) => item.id === registry.activeAccountId,
   );
+  const localSubject = localRuntime ? `local:${localRuntime.profileId}` : null;
   const scope =
     localRuntime !== undefined
-      ? localRuntime
-        ? createCacheScope(
-            "http://desktop.local",
-            `local:${localRuntime.profileId}`,
-          )
+      ? localSubject
+        ? createCacheScope("http://desktop.local", localSubject)
         : null
       : account
         ? createCacheScope(
@@ -140,6 +138,8 @@ function bindAuthSessionScope(storage?: StorageLike): void {
   // AuthProvider enables the new scope only after verified/cached-lease admission.
   getWebClientCache().setScope(null);
   authService.setSessionScope(scope);
+  if (scope && localSubject)
+    authService.bindHostLocalSubject(scope, localSubject);
   authScopeListeners.forEach((listener) => listener());
 }
 
@@ -172,6 +172,7 @@ export async function bindDesktopLocalAuthProfile(
   const candidate = info?.localContentBaseUrl || info?.backendBaseUrl;
   if (
     !candidate ||
+    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(profileId) ||
     (info?.backendMode !== "managed" && info?.backendMode !== "sidecar")
   )
     throw new Error("desktop_local_auth_unavailable");

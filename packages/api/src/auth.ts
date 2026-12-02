@@ -271,6 +271,8 @@ export class AuthService {
   private localAdmissionGeneration = 0;
   private sessionScope: string | null = null;
   private tokenRefreshOwner: "client" | "host" = "client";
+  private hostLocalSubject: { subject: string; generation: number } | null =
+    null;
   private retainedLocalAccessEnabled = false;
   private tokenClearReason: "expired" | "revoked" | "logout" | null = null;
   private reauthenticationEpisode: number | null = null;
@@ -487,6 +489,17 @@ export class AuthService {
       return null;
     }
   }
+  /** Bind the host-validated subject of a tokenless local transport. This
+   * projection is retired with its admission and does not authorize HTTP. */
+  bindHostLocalSubject(scope: string, subject: string): void {
+    if (this.sessionScope !== scope || this.tokenRefreshOwner !== "host")
+      throw new AuthRuntimeChangedError();
+    this.hostLocalSubject = {
+      subject,
+      generation: this.localAdmissionGeneration,
+    };
+  }
+
   /** Verified identity projection for an admitted local owner. This never
    * performs HTTP or exposes credentials/profile privileges to consumers. */
   async getVerifiedLocalSubject(
@@ -497,6 +510,8 @@ export class AuthService {
     const current = () =>
       guard() && !signal?.aborted && this.sessionScope === scope;
     if (!current()) return null;
+    if (this.hostLocalSubject?.generation === this.localAdmissionGeneration)
+      return this.hostLocalSubject.subject;
     try {
       if (this.retainedLocalAccessEnabled) {
         const binding = await this.getRetainedCurrentUser();

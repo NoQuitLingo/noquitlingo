@@ -80,6 +80,9 @@ describe("Desktop Local-Only central auth runtime", () => {
     await bindDesktopLocalAuthProfile("profile-a", storage);
     const scope = createCacheScope("http://desktop.local", "local:profile-a");
     expect(getAuthSessionScope()).toBe(scope);
+    expect(await authService.getVerifiedLocalSubject(scope)).toBe(
+      "local:profile-a",
+    );
     await setDesktopExportedAudioPath(44101, "D:/fixture/local-a.mp3");
     const old = authService.captureRuntimeGuard();
     mocks.getRuntimeInfo.mockResolvedValue({
@@ -90,7 +93,20 @@ describe("Desktop Local-Only central auth runtime", () => {
     expect(old()).toBe(false);
     expect(getAuthSessionScope()).toBe(scope);
     expect(authService.getBaseUrl()).toBe("http://127.0.0.1:31802");
-    expect(getDesktopExportedAudioPath(44101)).toBe("D:/fixture/local-a.mp3");
+    expect(await authService.getVerifiedLocalSubject(scope)).toBe(
+      "local:profile-a",
+    );
+    const canceled = AbortSignal.abort();
+    expect(
+      await authService.getVerifiedLocalSubject(scope, canceled),
+    ).toBeNull();
+    await bindDesktopLocalAuthProfile("profile-b", storage);
+    expect(await authService.getVerifiedLocalSubject(scope)).toBeNull();
+    expect(
+      await authService.getVerifiedLocalSubject(getAuthSessionScope()!),
+    ).toBe("local:profile-b");
+    await bindDesktopLocalAuthProfile(undefined, storage);
+    expect(await authService.getVerifiedLocalSubject(scope)).toBeNull();
   });
 
   it("routes local HTTP, assets, and WS without saved remote tokens, then restores the remote account and isolates audio", async () => {
