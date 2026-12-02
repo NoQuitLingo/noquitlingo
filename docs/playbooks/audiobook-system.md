@@ -140,6 +140,14 @@ publication and unit map. Another account's result, a newer unselected result, o
 retired/source-mismatched text cannot make a chapter ready. Empty present documents
 remain ready. These metadata responses are private/no-store; catalog reads do not
 initialize selections or touch storage/providers.
+
+For an active managed publication with a cover, catalog and book detail project
+`/api/content/audiobook/{book_id}/cover?v={publication_revision}`. This stable
+locator is not an access grant. The cover handler re-admits the book and refuses
+a different revision before any bytes or conditional response. It keeps
+`private, no-store`; Web/Desktop display the authenticated bytes through a
+view-owned lease and do not persist an expiring playback URL as artwork.
+
 `managed_transcription.py` is App-owned and shares the existing global ASR limiter,
 durable jobs and heartbeats. It re-admits after queue/input waits, materializes one
 verified recording into an exact disk reservation, and retains it through engine

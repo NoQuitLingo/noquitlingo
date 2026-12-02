@@ -1279,6 +1279,13 @@ async def get_cover(
         media_token=media_token,
         purpose="cover",
     )
+    versions = request.query_params.getlist("v") if request is not None else []
+    # A catalog locator is not a grant and must never serve replacement bytes
+    # (or a legacy scanner cover) under a retired publication version.
+    if versions and (read is None or versions != [read.directory.revision]):
+        raise HTTPException(
+            404, "Audiobook not found", headers={"Cache-Control": "private, no-store"}
+        )
     if read is not None:
         return await _managed_media_response(
             read, managed_files, request, method=request.method if request else "GET"
