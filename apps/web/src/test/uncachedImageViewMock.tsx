@@ -10,6 +10,7 @@ export default function UncachedImageViewMock({
   onSettled,
   onLoad,
   onError,
+  onUnavailable,
   version: _version,
   onRevisionChanged: _onRevisionChanged,
   requestAdmission,
@@ -17,6 +18,7 @@ export default function UncachedImageViewMock({
   ...props
 }: ImgHTMLAttributes<HTMLImageElement> & {
   onSettled?: () => void;
+  onUnavailable?: () => void;
   version?: string | number;
   onRevisionChanged?: () => void;
   requestAdmission?: ImageRequestAdmission;
@@ -34,6 +36,7 @@ export default function UncachedImageViewMock({
       onError={(event) => {
         request.complete();
         onSettled?.();
+        onUnavailable?.();
         onError?.(event);
       }}
     />

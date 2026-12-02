@@ -55,6 +55,31 @@ function formatProgress(position: number, duration: number) {
   return Math.min(100, Math.round((position / duration) * 1000) / 10);
 }
 
+function ContinueArtwork({
+  primary,
+  fallback,
+}: {
+  primary?: string;
+  fallback?: string;
+}) {
+  const [primaryUnavailable, setPrimaryUnavailable] = useState(false);
+  const source = primaryUnavailable ? fallback : primary;
+  return source ? (
+    <PodcastArtworkImage
+      key={source}
+      src={source}
+      alt=""
+      referrerPolicy="no-referrer"
+      className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110 group-focus-visible:scale-110"
+      onUnavailable={
+        fallback && !primaryUnavailable
+          ? () => setPrimaryUnavailable(true)
+          : undefined
+      }
+    />
+  ) : null;
+}
+
 export default function RecentlyPlayed({
   items,
   error,
@@ -177,9 +202,24 @@ export default function RecentlyPlayed({
       <div className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 custom-scrollbar">
         {items.map((item) => {
           const isCurrentEp = currentEpisode?.id === item.episode.id;
-          const coverImage =
-            resolveListCoverImageUrl(item.episode) ||
-            resolveListCoverImageUrl(item.feed);
+          const episodeCover = resolveListCoverImageUrl(item.episode);
+          const feedCover = resolveListCoverImageUrl(item.feed);
+          const episodeOriginal =
+            item.episode.artwork?.image_url?.trim() ||
+            item.episode.image_url?.trim();
+          const feedOriginal =
+            item.feed.artwork?.image_url?.trim() || item.feed.image_url?.trim();
+          // Compare the originals, not distinct thumbnail URLs. The feed
+          // request can share its cache identity with the subscription grid.
+          const useFeedCover = Boolean(
+            feedCover && episodeOriginal && episodeOriginal === feedOriginal,
+          );
+          const coverImage = useFeedCover
+            ? feedCover
+            : episodeCover || feedCover;
+          const otherCover = useFeedCover ? episodeCover : feedCover;
+          const fallbackCover =
+            otherCover === coverImage ? undefined : otherCover;
 
           const position = isCurrentEp
             ? currentTime
@@ -215,14 +255,11 @@ export default function RecentlyPlayed({
                 >
                   <Play className="w-8 h-8 text-text-muted" />
                 </div>
-                {coverImage ? (
-                  <PodcastArtworkImage
-                    src={coverImage}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 group-focus-visible:scale-110"
-                  />
-                ) : null}
+                <ContinueArtwork
+                  key={JSON.stringify([coverImage, fallbackCover])}
+                  primary={coverImage}
+                  fallback={fallbackCover}
+                />
                 <CoverRevealPlaceholder />
 
                 <div className="absolute bottom-0 left-0 right-0 h-1 bg-surface-canvas/80">

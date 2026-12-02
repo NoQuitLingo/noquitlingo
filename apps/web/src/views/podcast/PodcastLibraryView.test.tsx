@@ -538,6 +538,69 @@ describe("PodcastLibraryView cover actions", () => {
     expect(mocks.getRecentlyPlayed).toHaveBeenCalledTimes(1);
   });
 
+  it("reuses the feed thumbnail only for matching original Continue artwork", async () => {
+    const sharedOriginal = "https://example.com/show.jpg";
+    const coverFeed = {
+      ...recentItem.feed,
+      artwork: {
+        image_url: sharedOriginal,
+        thumbnail_url: "https://example.com/feed-thumb.jpg",
+      },
+    };
+    const duplicateThumb = "https://example.com/shared-episode-thumb.jpg";
+    const uniqueThumb = "https://example.com/different-episode-thumb.jpg";
+    mocks.getRecentlyPlayed.mockResolvedValue([
+      {
+        feed: coverFeed,
+        episode: {
+          ...recentItem.episode,
+          artwork: { image_url: sharedOriginal, thumbnail_url: duplicateThumb },
+        },
+      },
+      {
+        feed: coverFeed,
+        episode: {
+          ...recentItem.episode,
+          id: 702,
+          title: "Distinct artwork episode",
+          artwork: {
+            image_url: "https://example.com/different.jpg",
+            thumbnail_url: uniqueThumb,
+          },
+        },
+      },
+    ]);
+    mocks.getSubscriptions.mockResolvedValue([
+      { ...recentItem.feed, episode_count: 2 },
+    ]);
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+
+    const shared = await screen.findByRole("button", {
+      name: /Continue Episode/,
+    });
+    const distinct = await screen.findByRole("button", {
+      name: /Distinct artwork episode/,
+    });
+    await waitFor(() => {
+      expect(shared.querySelector("img")?.getAttribute("src")).toBe(
+        "https://example.com/feed-thumb.jpg",
+      );
+      expect(distinct.querySelector("img")?.getAttribute("src")).toBe(
+        uniqueThumb,
+      );
+    });
+    fireEvent.error(shared.querySelector("img")!);
+    await waitFor(() =>
+      expect(shared.querySelector("img")?.getAttribute("src")).toBe(
+        duplicateThumb,
+      ),
+    );
+  });
+
   it("limits concurrent artwork requests so podcast navigation stays responsive", async () => {
     mocks.getSubscriptions.mockResolvedValue(
       Array.from({ length: 8 }, (_, index) => ({
