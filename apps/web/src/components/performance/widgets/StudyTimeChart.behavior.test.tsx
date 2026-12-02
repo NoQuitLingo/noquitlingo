@@ -161,6 +161,49 @@ describe("StudyTimeChart", () => {
     );
   });
 
+  it("keeps manual horizontal scroll on updates until the chart visit changes", async () => {
+    const days = (count: number): DailyStudyItem[] =>
+      Array.from({ length: count }, (_, index) => ({
+        date: `2026-05-${String(index + 1).padStart(2, "0")}`,
+        total: 60,
+        reading: 60,
+        voice: 0,
+        sentence_study: 0,
+      }));
+    const { container, rerender } = render(
+      <StudyTimeChart dailyData={days(1)} visitKey="day" />,
+    );
+    const scroller =
+      container.querySelector<HTMLDivElement>(".overflow-x-auto")!;
+    let width = 640;
+    Object.defineProperties(scroller, {
+      clientWidth: { value: 320 },
+      scrollWidth: { get: () => width },
+    });
+    const nextFrame = () =>
+      new Promise<void>((resolve) =>
+        window.requestAnimationFrame(() => resolve()),
+      );
+    await nextFrame();
+    expect(scroller.scrollLeft).toBe(320);
+    fireEvent.scroll(scroller); // the initial programmatic alignment
+    width = 704;
+    rerender(<StudyTimeChart dailyData={days(2)} visitKey="day" />);
+    await nextFrame();
+    expect(scroller.scrollLeft).toBe(384);
+
+    scroller.scrollLeft = 100;
+    fireEvent.scroll(scroller);
+    width = 768;
+    rerender(<StudyTimeChart dailyData={days(3)} visitKey="day" />);
+    await nextFrame();
+    expect(scroller.scrollLeft).toBe(100);
+
+    rerender(<StudyTimeChart dailyData={days(3)} visitKey="week" />);
+    await nextFrame();
+    expect(scroller.scrollLeft).toBe(448);
+  });
+
   it("switches Week and Month scale values from thousands of minutes to hours", () => {
     render(
       <StudyTimeChart

@@ -240,6 +240,11 @@ const StudyTimeTooltip = ({
 const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
   const { formatter, t } = useI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const scrollAlignment = useRef<{
+    visitKey?: string;
+    alignedOffset: number;
+    userMoved: boolean;
+  } | null>(null);
   const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
   const [hoverTooltip, setHoverTooltip] =
     useState<StudyTimeTooltipState | null>(null);
@@ -256,18 +261,30 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
     const container = scrollContainerRef.current;
     if (!container) return;
 
+    if (
+      !scrollAlignment.current ||
+      scrollAlignment.current.visitKey !== visitKey
+    ) {
+      scrollAlignment.current = {
+        visitKey,
+        alignedOffset: container.scrollLeft,
+        userMoved: false,
+      };
+    }
+    const alignment = scrollAlignment.current;
     const frame = window.requestAnimationFrame(() => {
-      if (container.scrollWidth <= container.clientWidth) {
-        container.scrollLeft = 0;
-        return;
-      }
-      container.scrollLeft = container.scrollWidth;
+      if (alignment.userMoved) return;
+      const end = Math.max(0, container.scrollWidth - container.clientWidth);
+      container.scrollLeft =
+        getComputedStyle(container).direction === "rtl" ? -end : end;
+      // The scroll event from this assignment is not user movement.
+      alignment.alignedOffset = container.scrollLeft;
     });
 
     return () => {
       window.cancelAnimationFrame(frame);
     };
-  }, [dailyData.length]);
+  }, [dailyData.length, visitKey]);
 
   useEffect(() => {
     if (!dailyData || dailyData.length === 0) {
@@ -338,7 +355,16 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
         <div
           ref={scrollContainerRef}
           className="no-scrollbar overflow-x-auto overscroll-x-contain pb-1"
-          onScroll={() => setHoverTooltip(null)}
+          onScroll={(event) => {
+            const alignment = scrollAlignment.current;
+            if (
+              alignment &&
+              alignment.visitKey === visitKey &&
+              event.currentTarget.scrollLeft !== alignment.alignedOffset
+            )
+              alignment.userMoved = true;
+            setHoverTooltip(null);
+          }}
         >
           <div
             className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
