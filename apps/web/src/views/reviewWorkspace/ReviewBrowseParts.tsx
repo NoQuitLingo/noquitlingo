@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown,
@@ -19,6 +26,7 @@ import {
 } from "@lumoralingo/shared";
 import type {
   ReviewWorkspaceScope,
+  ReviewWorkspaceBook,
   ReviewWorkspaceSource,
   ReviewWorkspaceUnit,
   ReviewWorkspaceEntry,
@@ -78,6 +86,7 @@ export function ReviewBrowseToolbar({
   launching,
   eligibilityPending,
   count,
+  entryCount,
   onChooseSource,
 }: {
   value: ReviewBrowseLocation;
@@ -86,6 +95,7 @@ export function ReviewBrowseToolbar({
   launching: boolean;
   eligibilityPending?: boolean;
   count?: number;
+  entryCount?: number;
   onChooseSource?: () => void;
 }) {
   const { t } = useI18n();
@@ -176,6 +186,14 @@ export function ReviewBrowseToolbar({
           </button>
         ) : null}
       </div>
+      {entryCount !== undefined && entryCount > 0 ? (
+        <span
+          data-review-result-count
+          className="hidden shrink-0 text-xs text-text-muted sm:inline"
+        >
+          {t("learning:reviewWorkspace.entries", { count: entryCount })}
+        </span>
+      ) : null}
       <div
         className={`${searching ? "hidden sm:flex" : "flex"} h-8 shrink-0 rounded-lg border border-border-default bg-surface-raised p-0.5`}
       >
@@ -323,6 +341,68 @@ export function ReviewSourceCard({
     </>
   );
 }
+export function ReviewBookGroup({
+  book,
+  children,
+  disabled,
+  expanded,
+  onExpand,
+}: {
+  book: ReviewWorkspaceBook;
+  children: ReactNode;
+  disabled: boolean;
+  expanded: boolean;
+  onExpand: () => void;
+}) {
+  const { t } = useI18n();
+  const content = useId();
+  const title =
+    book.material_status === "unresolved"
+      ? t("learning:reviewWorkspace.unresolvedTitle")
+      : book.title;
+  return (
+    <section className="rounded-xl border border-border-default bg-surface-card p-3">
+      <h2 data-review-unit={book.id}>
+        <button
+          type="button"
+          data-review-open={book.id}
+          aria-expanded={expanded}
+          aria-controls={content}
+          disabled={disabled}
+          onClick={onExpand}
+          className="flex w-full items-center gap-3 rounded-lg p-2 text-start font-semibold hover:bg-surface-raised"
+        >
+          {book.cover_url ? (
+            <CoverArtwork
+              src={book.cover_url}
+              alt=""
+              className="h-12 w-8 shrink-0 rounded object-cover"
+            />
+          ) : null}
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span className="shrink-0 text-xs font-normal text-text-muted">
+            {t("learning:reviewWorkspace.entries", { count: book.entry_count })}
+          </span>
+          {expanded ? (
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+          ) : (
+            <ChevronRight
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 rtl:rotate-180"
+            />
+          )}
+        </button>
+      </h2>
+      <div
+        id={content}
+        hidden={!expanded}
+        className={expanded ? "mt-2 grid gap-2" : undefined}
+      >
+        {expanded ? children : null}
+      </div>
+    </section>
+  );
+}
 export function ReviewUnitCard({
   unit,
   sourceMaterialStatus,
@@ -342,7 +422,7 @@ export function ReviewUnitCard({
   expanded: boolean;
   onExpand: () => void;
   onOpen: (entry?: ReviewWorkspaceEntry) => void;
-  onSource: () => void;
+  onSource?: () => void;
 }) {
   const { t } = useI18n();
   const unresolved = unit.material_status === "unresolved";
@@ -367,7 +447,7 @@ export function ReviewUnitCard({
       className="overflow-hidden rounded-xl border border-border-default bg-surface-card"
     >
       <div className="flex items-start gap-3 p-4">
-        {unit.cover_url ? (
+        {onSource && unit.cover_url ? (
           <CoverArtwork
             src={unit.cover_url}
             alt=""
@@ -375,15 +455,17 @@ export function ReviewUnitCard({
           />
         ) : null}
         <div className="min-w-0 flex-1">
-          <button
-            onClick={onSource}
-            disabled={disabled}
-            className="mb-1 max-w-full truncate text-start text-xs text-text-muted hover:text-action-primary-bg"
-          >
-            {unresolvedSource
-              ? t("learning:reviewWorkspace.unresolvedTitle")
-              : unit.source_title}
-          </button>
+          {onSource ? (
+            <button
+              onClick={onSource}
+              disabled={disabled}
+              className="mb-1 max-w-full truncate text-start text-xs text-text-muted hover:text-action-primary-bg"
+            >
+              {unresolvedSource
+                ? t("learning:reviewWorkspace.unresolvedTitle")
+                : unit.source_title}
+            </button>
+          ) : null}
           <button
             data-review-open={unit.id}
             onClick={unresolved ? onExpand : () => onOpen()}

@@ -74,6 +74,7 @@ export function ReviewWorkspaceError({
 import {
   ReviewBrowseToolbar,
   ReviewSourceCard,
+  ReviewBookGroup,
   ReviewUnitCard,
   BrowseMore,
   browseButton,
@@ -169,6 +170,11 @@ function checkpointSourceQuery(checkpoint: BrowseCheckpoint | null) {
   return typeof checkpoint?.sourceQuery === "string"
     ? checkpoint.sourceQuery.slice(0, 200)
     : "";
+}
+function checkpointExpanded(checkpoint: BrowseCheckpoint | null): string[] {
+  return Array.isArray(checkpoint?.expanded)
+    ? checkpoint.expanded.slice(0, 100)
+    : [];
 }
 function visibleAnchor(root: HTMLElement | null, attribute: string) {
   if (!root) return undefined;
@@ -270,49 +276,69 @@ function ScopedReviewHub({
   });
   const sourceSearchAdmitted =
     sourceQuery === sourceSearch && sources.data.value !== undefined;
+  const grouped = value.category === "reading";
   const units = useReviewBrowseReadModel({
     cache,
     view: "units",
     scope,
+    enabled: !grouped,
   });
+  const books = useReviewBrowseReadModel({
+    cache,
+    view: "books",
+    scope,
+    enabled: grouped,
+  });
+  const browse = grouped ? books : units;
   const editingQuery = query !== value.query;
-  const unitsAdmitted = !editingQuery && units.data.value !== undefined;
+  const unitsAdmitted = !editingQuery && browse.data.value !== undefined;
   const unitsPending =
     editingQuery ||
-    (!units.data.value && (units.data.isLoading || units.data.isRefreshing));
-  const [lastUnits, setLastUnits] = useState<{
+    (!browse.data.value && (browse.data.isLoading || browse.data.isRefreshing));
+  const unitRows = units.data.value?.items;
+  const bookRows = books.data.value?.items;
+  const [lastBrowse, setLastBrowse] = useState<{
     selection: string;
     scope: typeof scope;
-    items: ReviewWorkspaceUnit[];
+    units: typeof unitRows;
+    books: typeof bookRows;
   } | null>(null);
   // Retain display only, never the authority to navigate or start Review.
   const retained =
     unitsPending &&
-    units.data.availability !== "restricted" &&
-    lastUnits?.selection === searchScope
-      ? lastUnits
+    browse.data.availability !== "restricted" &&
+    lastBrowse?.selection === searchScope
+      ? lastBrowse
       : null;
   const visibleUnits =
-    retained?.items ?? (editingQuery ? [] : units.data.items);
+    (retained ? retained.units : editingQuery ? null : unitRows) ?? [];
+  const visibleBooks =
+    (retained ? retained.books : editingQuery ? null : bookRows) ?? [];
   useLayoutEffect(() => {
     if (unitsAdmitted) {
-      setLastUnits({ selection: searchScope, scope, items: units.data.items });
-    } else if (units.data.availability === "restricted" || !unitsPending) {
-      setLastUnits(null);
+      setLastBrowse({
+        selection: searchScope,
+        scope,
+        units: unitRows,
+        books: bookRows,
+      });
+    } else if (browse.data.availability === "restricted" || !unitsPending) {
+      setLastBrowse(null);
     }
   }, [
     searchScope,
     scope,
-    units.data.items,
-    units.data.availability,
+    unitRows,
+    bookRows,
+    browse.data.availability,
     unitsAdmitted,
     unitsPending,
   ]);
   const confirmedEmpty =
     unitsAdmitted &&
-    units.data.coverage === "complete" &&
-    !units.data.hasMore &&
-    units.data.items.length === 0;
+    browse.data.coverage === "complete" &&
+    !browse.data.hasMore &&
+    browse.data.items.length === 0;
   const hasFilters = Boolean(value.source || value.query || value.initial);
   const retainedEmptyPodcastError =
     value.category === "podcast" && confirmedEmpty ? units.data.error : null;
@@ -344,16 +370,24 @@ function ScopedReviewHub({
         toast?.addToast(t("learning:reviewHub.listLoadFailed"), "info");
     };
     try {
-      const result = await units.actions.refresh();
+      const result = await browse.actions.refresh();
       if (result.error && result.data?.data !== undefined) notifyFailure();
     } catch {
-      if (units.data.value) notifyFailure();
+      if (browse.data.value) notifyFailure();
     } finally {
       if (unitsRefresh.current === attempt) unitsRefresh.current = null;
     }
   };
   const [chooser, setChooser] = useState(false);
-  const [expanded, setExpanded] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState(() =>
+    checkpointExpanded(returning ? readBrowseCheckpoint(checkpointKey) : null),
+  );
+  const toggleExpanded = (id: string) => {
+    releaseRestoration();
+    setExpanded((ids) =>
+      ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id],
+    );
+  };
   const main = useRef<HTMLElement>(null);
   const sidebar = useRef<HTMLDivElement>(null);
   const restoring = useRef<BrowseCheckpoint | null>(null);
@@ -396,9 +430,7 @@ function ScopedReviewHub({
     restoring.current = saved;
     focus.current = saved?.focus;
     if (!saved) return;
-    setExpanded(
-      Array.isArray(saved.expanded) ? saved.expanded.slice(0, 100) : [],
-    );
+    setExpanded(checkpointExpanded(saved));
     const filter = checkpointSourceQuery(saved);
     setSourceQuery(filter);
     setSourceSearch(filter);
@@ -433,7 +465,10 @@ function ScopedReviewHub({
   useEffect(() => {
     const target = restoring.current;
     if (!unitsAdmitted || !target || !main.current) return;
+    // A cached page can render before the saved disclosure state commits.
+    // Do not consume the checkpoint until the chapters can mount.
     if (
+      checkpointExpanded(target).some((id) => !expanded.includes(id)) ||
       sourceQuery !== sourceSearch ||
       sourceSearch !== checkpointSourceQuery(target)
     )
@@ -461,7 +496,7 @@ function ScopedReviewHub({
       (target.anchor
         ? Boolean(contentAnchor)
         : main.current.scrollHeight >=
-          target.scroll + main.current.clientHeight) || !units.data.hasMore;
+          target.scroll + main.current.clientHeight) || !browse.data.hasMore;
     const enoughSources =
       !restoreSidebar ||
       (target.sourceAnchor
@@ -469,10 +504,11 @@ function ScopedReviewHub({
         : restoreSidebar.scrollHeight >=
           target.sidebar + restoreSidebar.clientHeight) ||
       !sources.data.hasMore;
-    if (!enoughContent && !units.data.paginationError) units.actions.loadMore();
+    if (!enoughContent && !browse.data.paginationError)
+      browse.actions.loadMore();
     if (!enoughSources && !sources.data.paginationError)
       sources.actions.loadMore();
-    if (enoughContent && enoughSources && !units.data.isLoading) {
+    if (enoughContent && enoughSources && !browse.data.isLoading) {
       restoring.current = null;
       main.current.scrollTop =
         contentAnchor && target.anchor
@@ -495,7 +531,8 @@ function ScopedReviewHub({
     }
   }, [
     sources,
-    units,
+    browse,
+    expanded,
     unitsAdmitted,
     sourceQuery,
     sourceSearch,
@@ -568,12 +605,12 @@ function ScopedReviewHub({
       );
   };
   const reviewEligibilityPending =
-    !unitsAdmitted || units.data.eligibleTaskCount === undefined;
+    !unitsAdmitted || browse.data.eligibleTaskCount === undefined;
   const review = async () => {
     if (
       reviewFlight.current ||
       reviewEligibilityPending ||
-      !units.data.eligibleTaskCount
+      !browse.data.eligibleTaskCount
     )
       return;
     const flight = {};
@@ -624,8 +661,8 @@ function ScopedReviewHub({
     activity: "choosing_review",
     title: t("learning:reviewHub.activityTitle"),
     data: {
-      loading: units.data.isLoading,
-      error: Boolean(units.data.error),
+      loading: browse.data.isLoading,
+      error: Boolean(browse.data.error),
       activeMode: value.category,
     },
   });
@@ -682,7 +719,8 @@ function ScopedReviewHub({
           onReview={() => void review()}
           launching={busy}
           eligibilityPending={reviewEligibilityPending}
-          count={units.data.eligibleTaskCount}
+          count={browse.data.eligibleTaskCount}
+          entryCount={unitsAdmitted ? browse.data.entryCount : undefined}
         />
         <div className="flex min-h-0 flex-1 gap-5 pb-4">
           {!singleSource ? (
@@ -785,8 +823,8 @@ function ScopedReviewHub({
           >
             {value.category === "podcast" ? <PodcastUploadStatus /> : null}
             {!unitsPending &&
-            units.data.error &&
-            !units.data.items.length &&
+            browse.data.error &&
+            !browse.data.items.length &&
             !confirmedEmpty ? (
               <div
                 role="alert"
@@ -795,7 +833,7 @@ function ScopedReviewHub({
                 <span>{t("learning:reviewHub.unavailableMessage")}</span>
                 <button
                   onClick={() => void refreshUnits()}
-                  disabled={units.data.isRefreshing}
+                  disabled={browse.data.isRefreshing}
                   aria-label={t("common:actions.retry")}
                 >
                   <RefreshCw className="h-4 w-4" />
@@ -808,7 +846,7 @@ function ScopedReviewHub({
                 aria-label={t("common:status.loading")}
               />
             ) : null}
-            {!units.data.isLoading && confirmedEmpty ? (
+            {!browse.data.isLoading && confirmedEmpty ? (
               <div className="flex flex-col items-center gap-3 py-20 text-center">
                 <h2 className="font-semibold">
                   {t(
@@ -861,58 +899,80 @@ function ScopedReviewHub({
               </div>
             ) : null}
             <div
-              className={`grid items-start gap-3 ${value.view === "book" ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"}`}
+              className={`grid items-start gap-3 ${grouped || value.view === "book" ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"}`}
             >
-              {visibleUnits.map((unit) => (
-                <ReviewUnitCard
-                  key={unit.id}
-                  unit={unit}
-                  sourceMaterialStatus={
-                    (
-                      directory.data.items.find(
-                        (source) => source.id === unit.source_id,
-                      ) ??
-                      sources.data.items.find(
-                        (source) => source.id === unit.source_id,
-                      )
-                    )?.material_status
-                  }
-                  scope={retained?.scope ?? scope}
-                  density={value.density}
-                  disabled={!unitsAdmitted}
-                  expanded={expanded.includes(unit.id)}
-                  onExpand={() =>
-                    setExpanded((ids) =>
-                      ids.includes(unit.id)
-                        ? ids.filter((id) => id !== unit.id)
-                        : [...ids, unit.id],
-                    )
-                  }
-                  onOpen={(entry) => open(unit, entry)}
-                  onSource={() =>
-                    change({ ...value, source: unit.source_id, view: "book" })
-                  }
-                />
-              ))}
+              {grouped
+                ? visibleBooks.map((book) => {
+                    const bookOpen = expanded.includes(book.id);
+                    return (
+                      <ReviewBookGroup
+                        key={book.id}
+                        book={book}
+                        disabled={!unitsAdmitted}
+                        expanded={bookOpen}
+                        onExpand={() => toggleExpanded(book.id)}
+                      >
+                        {bookOpen &&
+                          book.units.map((unit) => (
+                            <ReviewUnitCard
+                              key={unit.id}
+                              unit={unit}
+                              sourceMaterialStatus={book.material_status}
+                              scope={retained?.scope ?? scope}
+                              density={value.density}
+                              disabled={!unitsAdmitted}
+                              expanded={expanded.includes(unit.id)}
+                              onExpand={() => toggleExpanded(unit.id)}
+                              onOpen={(entry) => open(unit, entry)}
+                            />
+                          ))}
+                      </ReviewBookGroup>
+                    );
+                  })
+                : visibleUnits.map((unit) => (
+                    <ReviewUnitCard
+                      key={unit.id}
+                      unit={unit}
+                      sourceMaterialStatus={
+                        (
+                          directory.data.items.find(
+                            (source) => source.id === unit.source_id,
+                          ) ??
+                          sources.data.items.find(
+                            (source) => source.id === unit.source_id,
+                          )
+                        )?.material_status
+                      }
+                      scope={retained?.scope ?? scope}
+                      density={value.density}
+                      disabled={!unitsAdmitted}
+                      expanded={expanded.includes(unit.id)}
+                      onExpand={() => toggleExpanded(unit.id)}
+                      onOpen={(entry) => open(unit, entry)}
+                      onSource={() =>
+                        change({ ...value, source: unit.source_id, view: "book" })
+                      }
+                    />
+                  ))}
             </div>
-            {unitsAdmitted && units.data.paginationError ? (
+            {unitsAdmitted && browse.data.paginationError ? (
               <button
                 className={`${browseButton} my-4 w-full`}
                 onClick={() => void refreshUnits()}
-                disabled={units.data.isRefreshing}
+                disabled={browse.data.isRefreshing}
               >
                 {t("common:actions.retry")}
               </button>
             ) : (
               <BrowseMore
                 root={main}
-                hasMore={unitsAdmitted && units.data.hasMore}
+                hasMore={unitsAdmitted && browse.data.hasMore}
                 loading={
-                  units.data.isLoading ||
-                  units.data.isRefreshing ||
-                  units.data.isLoadingMore
+                  browse.data.isLoading ||
+                  browse.data.isRefreshing ||
+                  browse.data.isLoadingMore
                 }
-                onMore={units.actions.loadMore}
+                onMore={browse.actions.loadMore}
               />
             )}
           </main>

@@ -68,37 +68,49 @@ const task = {
   due_at: null,
   queue_kind: null,
 };
+const source = (id: string, title: string) => ({
+  id,
+  title,
+  cover_url: null,
+  index_initial: "B",
+  sort_key: title,
+  unit_count: 1,
+  entry_count: 2,
+  eligible_task_count: 1,
+});
+const chapter = {
+  id: "epub:book:0",
+  source_id: "book:1",
+  source_title: "Book one",
+  title: "Chapter one",
+  source_type: "epub",
+  unit_index: 0,
+  cover_url: null,
+  revision: "revision",
+  entry_count: 2,
+  eligible_task_count: 1,
+  preview: "A curious fox jumped.",
+};
+const book = (unit = chapter) => ({
+  ...source(unit.source_id, unit.source_title),
+  units: [unit],
+});
+const bookPages = () =>
+  Array.from({ length: 7 }, (_, index) =>
+    book({
+      ...chapter,
+      id: `epub:book-${index}:0`,
+      source_id: `book:${index + 1}`,
+      source_title: `Book ${index + 1}`,
+    }),
+  );
 function payload(path: string) {
   const url = new URL(path, "https://review.test");
-  const source = (id: string, title: string) => ({
-    id,
-    title,
-    cover_url: null,
-    index_initial: "B",
-    sort_key: title,
-    unit_count: 1,
-    entry_count: 2,
-    eligible_task_count: 1,
-  });
   let items: unknown[] = [];
   if (url.pathname.endsWith("/sources"))
     items = [source("book:1", "Book one"), source("book:2", "Book two")];
-  if (url.pathname.endsWith("/units"))
-    items = [
-      {
-        id: "epub:book:0",
-        source_id: "book:1",
-        source_title: "Book one",
-        title: "Chapter one",
-        source_type: "epub",
-        unit_index: 0,
-        cover_url: null,
-        revision: "revision",
-        entry_count: 2,
-        eligible_task_count: 1,
-        preview: "A curious fox jumped.",
-      },
-    ];
+  if (url.pathname.endsWith("/units")) items = [chapter];
+  if (url.pathname.endsWith("/books")) items = [book()];
   if (url.pathname.endsWith("/entries"))
     items = [
       {
@@ -164,6 +176,15 @@ function mount(query = "tab=sentence") {
   );
 }
 
+async function openBook() {
+  await userEvent.click(
+    await within(screen.getByRole("main", { name: "Chapters" })).findByRole(
+      "button",
+      { name: /^Book one/ },
+    ),
+  );
+}
+
 describe("Review workspace browsing", () => {
   it("maps legacy Sentence links to Reading and opens a chapter directly with its frozen search scope", async () => {
     mount("tab=sentence&query=curious");
@@ -172,6 +193,7 @@ describe("Review workspace browsing", () => {
       "true",
     );
     expect(screen.getAllByRole("tab")).toHaveLength(2);
+    await openBook();
     await userEvent.click(
       await screen.findByRole("button", { name: "Chapter one" }),
     );
@@ -196,6 +218,7 @@ describe("Review workspace browsing", () => {
           !new URL(call[0], "https://review.test").searchParams.has("query"),
       ),
     ).toBe(true);
+    await openBook();
     await userEvent.click(
       await screen.findByRole("button", {
         name: /Chapter agenda · Chapter one/,
@@ -255,6 +278,7 @@ describe("Review workspace browsing", () => {
     );
     const book = await sidebar().findByRole("button", { name: "Book two" });
     book.closest<HTMLElement>(".overflow-y-auto")!.scrollTop = 57;
+    await openBook();
     await user.click(
       await screen.findByRole("button", { name: "Chapter one" }),
     );
@@ -276,23 +300,18 @@ describe("Review workspace browsing", () => {
     async (pane) => {
       const returning = pane !== "fresh visit";
       const next = Promise.withResolvers<Response>();
-      const first = payload("/api/review-workspace/units");
-      const chapters = Array.from({ length: 7 }, (_, index) => ({
-        ...(first.items[0] as object),
-        id: `epub:book:${index}`,
-        title: `Section ${index + 1}`,
-        unit_index: index,
-      }));
+      const first = payload("/api/review-workspace/books");
+      const books = bookPages();
       const continuation = vi.fn(() => next.promise);
       mocks.request.mockImplementation(async (path: string) => {
         const url = new URL(path, "https://review.test");
-        if (!url.pathname.endsWith("/units"))
+        if (!url.pathname.endsWith("/books"))
           return businessJson(payload(path));
         return url.searchParams.has("cursor")
           ? continuation()
           : businessJson({
               ...first,
-              items: chapters.slice(0, 6),
+              items: books.slice(0, 6),
               total_count: 7,
               complete: false,
               next_cursor: "more",
@@ -311,7 +330,7 @@ describe("Review workspace browsing", () => {
           scroll: 167,
           sidebar: 86,
           expanded: [],
-          anchor: { id: "epub:book:6", offset: -12 },
+          anchor: { id: "book:7", offset: -12 },
         }),
       );
       try {
@@ -335,10 +354,10 @@ describe("Review workspace browsing", () => {
         main.scrollTop = 24;
         sidebar.scrollTop = 31;
         next.resolve(
-          businessJson({ ...first, items: chapters.slice(6), total_count: 7 }),
+          businessJson({ ...first, items: books.slice(6), total_count: 7 }),
         );
         expect(
-          await within(main).findByRole("button", { name: "Section 7" }),
+          await within(main).findByRole("button", { name: /^Book 7/ }),
         ).toBeVisible();
         expect(main.scrollTop).toBe(24);
         expect(sidebar.scrollTop).toBe(31);
@@ -349,6 +368,7 @@ describe("Review workspace browsing", () => {
   );
   it("anchors an explicit density change to the current chapter", async () => {
     mount("category=reading");
+    await openBook();
     const chapter = await screen.findByRole("button", { name: "Chapter one" });
     const row = chapter.closest<HTMLElement>("[data-review-unit]")!;
     const compact = screen.getByRole("button", { name: "Compact" });
@@ -371,7 +391,7 @@ describe("Review workspace browsing", () => {
   it("keeps the old chapter and its entries visible but inert until a new query is admitted", async () => {
     const next = Promise.withResolvers<Response>();
     const taskRead = Promise.withResolvers<Response>();
-    const firstPage = payload("/api/review-workspace/units");
+    const firstPage = payload("/api/review-workspace/books");
     const request = (view: string, query?: string) =>
       mocks.request.mock.calls.some(([path]) => {
         const url = new URL(path, "https://review.test");
@@ -383,12 +403,13 @@ describe("Review workspace browsing", () => {
     mocks.request.mockImplementation(async (path: string) => {
       const url = new URL(path, "https://review.test");
       if (url.pathname.endsWith("/tasks")) return taskRead.promise;
-      if (url.pathname.endsWith("/units") && url.searchParams.has("query"))
+      if (url.pathname.endsWith("/books") && url.searchParams.has("query"))
         return next.promise;
       return businessJson(payload(path));
     });
     const user = userEvent.setup();
     mount("tab=reading");
+    await openBook();
     await user.click(
       await screen.findByRole("button", {
         name: /Chapter agenda · Chapter one/,
@@ -410,7 +431,7 @@ describe("Review workspace browsing", () => {
       screen.getByRole("textbox", { name: "Search review items" }),
       "harbor",
     );
-    await waitFor(() => expect(request("units", "harbor")).toBe(true));
+    await waitFor(() => expect(request("books", "harbor")).toBe(true));
     const oldChapter = screen.getByRole("button", { name: "Chapter one" });
     expect(oldChapter).toBeVisible();
     expect(oldChapter).toBeDisabled();
@@ -426,12 +447,12 @@ describe("Review workspace browsing", () => {
       businessJson({
         ...firstPage,
         items: [
-          {
-            ...(firstPage.items[0] as object),
+          book({
+            ...chapter,
             id: "epub:book:1",
             title: "The harbor",
             unit_index: 1,
-          },
+          }),
         ],
       }),
     );
@@ -449,20 +470,15 @@ describe("Review workspace browsing", () => {
   });
   it("keeps the content continuation disabled and busy until the next page is shown", async () => {
     const next = Promise.withResolvers<Response>();
-    const firstPage = payload("/api/review-workspace/units");
-    const units = Array.from({ length: 7 }, (_, index) => ({
-      ...(firstPage.items[0] as object),
-      id: `epub:book:${index}`,
-      title: `Section ${index + 1}`,
-      unit_index: index,
-    }));
+    const firstPage = payload("/api/review-workspace/books");
+    const books = bookPages();
     mocks.request.mockImplementation(async (path: string) => {
       const url = new URL(path, "https://review.test");
-      if (!url.pathname.endsWith("/units")) return businessJson(payload(path));
+      if (!url.pathname.endsWith("/books")) return businessJson(payload(path));
       if (url.searchParams.has("cursor")) return next.promise;
       return Response.json({
         ...firstPage,
-        items: units.slice(0, 6),
+        items: books.slice(0, 6),
         total_count: 7,
         complete: false,
         next_cursor: "more",
@@ -482,13 +498,13 @@ describe("Review workspace browsing", () => {
       await userEvent.click(more);
       await waitFor(() => expect(more).toBeDisabled());
       expect(more).toHaveAttribute("aria-busy", "true");
-      expect(chapters.getByRole("button", { name: "Section 1" })).toBeVisible();
+      expect(chapters.getByRole("button", { name: /^Book 1/ })).toBeVisible();
 
       next.resolve(
-        Response.json({ ...firstPage, items: units.slice(6), total_count: 7 }),
+        Response.json({ ...firstPage, items: books.slice(6), total_count: 7 }),
       );
       expect(
-        await chapters.findByRole("button", { name: "Section 7" }),
+        await chapters.findByRole("button", { name: /^Book 7/ }),
       ).toBeVisible();
       expect(more).not.toBeInTheDocument();
     } finally {
@@ -546,7 +562,7 @@ describe("Review workspace browsing", () => {
     const pending = Promise.withResolvers<Response>();
     mocks.request.mockImplementation(async (path: string) => {
       const url = new URL(path, "https://review.test");
-      return url.pathname.endsWith("/units") && url.searchParams.has("query")
+      return url.pathname.endsWith("/books") && url.searchParams.has("query")
         ? pending.promise
         : businessJson(payload(path));
     });
@@ -557,7 +573,7 @@ describe("Review workspace browsing", () => {
     ).not.toBeInTheDocument();
     pending.resolve(
       businessJson({
-        ...payload("/api/review-workspace/units"),
+        ...payload("/api/review-workspace/books"),
         items: [],
         total_count: 0,
         entry_count: 0,
@@ -568,7 +584,7 @@ describe("Review workspace browsing", () => {
       await chapters.findByRole("button", { name: "Clear filters" }),
     );
     expect(
-      await chapters.findByRole("button", { name: "Chapter one" }),
+      await chapters.findByRole("button", { name: /^Book one/ }),
     ).toBeVisible();
     expect(screen.getByTestId("location")).toHaveTextContent(
       "/review?category=reading",
@@ -591,8 +607,11 @@ describe("Review workspace browsing", () => {
         name: "Try again",
       }),
     );
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Chapter one" })).toBeVisible(),
-    );
+    expect(
+      await within(screen.getByRole("main", { name: "Chapters" })).findByRole(
+        "button",
+        { name: /^Book one/ },
+      ),
+    ).toBeVisible();
   });
 });
