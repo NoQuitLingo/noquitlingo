@@ -21,7 +21,7 @@ import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { mobileReadingRequest } from "../../src/lib/mobileChapterDelivery";
 import {
-  ActivityIndicator,
+  StyleSheet,
   View,
   Text,
   TouchableOpacity,
@@ -788,40 +788,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     );
     return () => subscription.remove();
   }, []);
-  const {
-    data: { controller: wordWise },
-  } = useReadingWordWise({
-    scopeKey: JSON.stringify([
-      getApiBaseUrl(),
-      wordWiseUserId,
-      articleSourceId,
-    ]),
-    autoEnabled: wordWiseEnabled === true,
-    includeUnhighlightedCollocations:
-      wordWiseIncludeUnhighlightedCollocations === true,
-    active: isReaderFocused && wordWiseForeground && !isContentReviewMode,
-    paused:
-      isReaderScrolling || shouldSuppressAnchorReportForRestore(restorePhase),
-    onFailure: () => {
-      showNativeNotice({
-        message: t("reading:wordWise.hintUnavailable"),
-        tone: "warning",
-      });
-    },
-    onUsageDenied: (error, automatic) => {
-      const reason = formatMessage(
-        getActionFailureFeedback(error).messageDescriptor,
-      );
-      showNativeNotice({
-        message: automatic
-          ? t("reading:wordWise.automaticPaused", { reason })
-          : reason,
-        tone: "warning",
-        placement: "top",
-        dedupeKey: "reading-wordwise-denied",
-      });
-    },
-  });
 
   const handleBookComplete = useCallback(() => {
     retireNavigation();
@@ -2223,6 +2189,51 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       shouldUsePinnedReadingRenderer,
     ],
   );
+  const stageProseResume =
+    isContinueResumeRequest &&
+    !isContentReviewMode &&
+    !isPageReader &&
+    !shouldUsePinnedReadingRenderer &&
+    resumeSentenceIndex !== null &&
+    normalizedArticleNodes.sentenceToNodeIndex[resumeSentenceIndex] != null;
+  const [positionedResumeKey, setPositionedResumeKey] = useState("");
+  const preparingResume =
+    stageProseResume && positionedResumeKey !== restoreRequestKey;
+  const {
+    data: { controller: wordWise },
+  } = useReadingWordWise({
+    scopeKey: JSON.stringify([
+      getApiBaseUrl(),
+      wordWiseUserId,
+      articleSourceId,
+    ]),
+    autoEnabled: wordWiseEnabled === true,
+    includeUnhighlightedCollocations:
+      wordWiseIncludeUnhighlightedCollocations === true,
+    active: isReaderFocused && wordWiseForeground && !isContentReviewMode,
+    paused:
+      (!preparingResume && isReaderScrolling) ||
+      (!stageProseResume && shouldSuppressAnchorReportForRestore(restorePhase)),
+    onFailure: () => {
+      showNativeNotice({
+        message: t("reading:wordWise.hintUnavailable"),
+        tone: "warning",
+      });
+    },
+    onUsageDenied: (error, automatic) => {
+      const reason = formatMessage(
+        getActionFailureFeedback(error).messageDescriptor,
+      );
+      showNativeNotice({
+        message: automatic
+          ? t("reading:wordWise.automaticPaused", { reason })
+          : reason,
+        tone: "warning",
+        placement: "top",
+        dedupeKey: "reading-wordwise-denied",
+      });
+    },
+  });
   const richWindowCenterIndex = isRichWindowExpanded
     ? richWindowAnchorIndex
     : visibleSentenceIndex;
@@ -2469,7 +2480,9 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     [collocationStore, filterCollocationsForLevel],
   );
   const restoreLayoutLockRange =
-    !isPageReader && shouldSuppressAnchorReportForRestore(restorePhase)
+    !stageProseResume &&
+    !isPageReader &&
+    shouldSuppressAnchorReportForRestore(restorePhase)
       ? criticalSentenceRange
       : null;
 
@@ -3683,7 +3696,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           animated: restorePlan.behavior !== "auto",
           align: "center",
           waitForTargetLayout: true,
-          onSettled: markRestoreSettled,
+          onSettled: () => {
+            if (restoreAttemptRef.current !== restoreAttempt) return;
+            if (stageProseResume) setPositionedResumeKey(appliedRestoreKey);
+            markRestoreSettled();
+          },
         });
       };
       if (typeof requestAnimationFrame === "function") {
@@ -3718,6 +3735,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     resumeSentenceIndex,
     restoreRequestKey,
     setRestorePhase,
+    stageProseResume,
   ]);
 
   useEffect(() => {
@@ -3796,10 +3814,17 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     );
   }
 
-  return (
+  // Let native lay out the bookmarked sentence and its available decorations
+  // behind the existing loading surface; never wait for a network hint to read.
+  const readingSurface = (
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
-      style={surfaces.page}
+      style={preparingResume ? [surfaces.page, { opacity: 0 }] : surfaces.page}
+      accessibilityElementsHidden={preparingResume}
+      importantForAccessibility={
+        preparingResume ? "no-hide-descendants" : "auto"
+      }
+      pointerEvents={preparingResume ? "none" : "auto"}
       onTouchStart={() => {
         recordArticleReviewInteraction();
         recordActiveLearning();
@@ -3970,6 +3995,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
                 />
               ) : (
                 <NativeReadingRenderer
+                  preparingResume={preparingResume}
                   imageDeliveryUrls={
                     renderArticle?.metadata.image_delivery_urls
                   }
@@ -4216,6 +4242,20 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         />
       ) : null}
     </SafeAreaView>
+  );
+  return (
+    <>
+      {readingSurface}
+      {preparingResume && (
+        <View style={StyleSheet.absoluteFill}>
+          <MobileReadingLoadState
+            error={null}
+            onRetry={refetch}
+            onBack={exitReading}
+          />
+        </View>
+      )}
+    </>
   );
 }
 

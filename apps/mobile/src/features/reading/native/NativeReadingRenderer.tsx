@@ -132,6 +132,7 @@ interface NativeReadingRendererProps {
   onUserScrollBegin?: () => void;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
   initialSentenceIndex?: number | null;
+  preparingResume?: boolean;
   nextSection?: ReadingContinuationLink | null;
   onNavigateToSection?: (sourceId: string) => void | Promise<void>;
 }
@@ -162,6 +163,8 @@ type PendingJump = {
   onSettled?: () => void;
   settledNotified: boolean;
   waitForTargetLayout: boolean;
+  coveredResume: boolean;
+  requestedOffset?: number;
 };
 
 type ItemLayout = {
@@ -341,6 +344,7 @@ const NativeReadingRendererBase = forwardRef<
     onUserScrollBegin,
     onBenchmarkEvent,
     initialSentenceIndex,
+    preparingResume = false,
     nextSection,
     onNavigateToSection,
   },
@@ -661,6 +665,8 @@ const NativeReadingRendererBase = forwardRef<
       if (intersectsSentenceRange(node, restoreLayoutLockRange)) {
         return "defer";
       }
+      // The covered bookmark is moving programmatically, not being dragged.
+      if (pendingJumpRef.current?.coveredResume) return "immediate";
       return isScrollActiveRef.current ? "defer" : "immediate";
     },
     [intersectsSentenceRange, restoreLayoutLockRange],
@@ -1108,6 +1114,14 @@ const NativeReadingRendererBase = forwardRef<
         return null;
       }
 
+      // A sentence-local layout can arrive before its cell or viewport. An
+      // estimate at this point visibly moves a centered bookmark twice.
+      if (
+        pendingJumpRef.current?.coveredResume &&
+        (!itemLayoutsRef.current.get(plan.itemIndex)?.measured ||
+          viewportHeightRef.current <= 0)
+      )
+        return null;
       const itemOffset = getItemOffset(
         plan.itemIndex,
         options.refreshItemOffset,
@@ -1162,7 +1176,10 @@ const NativeReadingRendererBase = forwardRef<
     retainedItemRangeRef.current = null;
     lastViewableSentenceAnchorRef.current = null;
     lastVisibleSentenceRef.current = null;
+    const retired = pendingJumpRef.current;
     pendingJumpRef.current = null;
+    // Discarding an obsolete layout must not strand its loading surface.
+    if (retired?.coveredResume) retired.onSettled?.();
     if (pendingJumpSettleTimerRef.current !== null) {
       clearTimeout(pendingJumpSettleTimerRef.current);
       pendingJumpSettleTimerRef.current = null;
@@ -1180,10 +1197,11 @@ const NativeReadingRendererBase = forwardRef<
         return;
       }
 
-      pendingJumpRef.current = {
-        ...pendingJump,
-        settledNotified: true,
-      };
+      // A measured restore hands the viewport back at settlement. Later
+      // enrichment must not issue another scroll after the page is visible.
+      pendingJumpRef.current = pendingJump.coveredResume
+        ? null
+        : { ...pendingJump, settledNotified: true };
       if (pendingJumpSettleTimerRef.current !== null) {
         clearTimeout(pendingJumpSettleTimerRef.current);
         pendingJumpSettleTimerRef.current = null;
@@ -1193,6 +1211,16 @@ const NativeReadingRendererBase = forwardRef<
     },
     [reportActiveSentence],
   );
+
+  const viewportHasReached = useCallback((offset: number) => {
+    if (contentHeightRef.current <= 0 || viewportHeightRef.current <= 0)
+      return false;
+    const lastOffset = Math.max(
+      0,
+      contentHeightRef.current - viewportHeightRef.current,
+    );
+    return Math.abs(scrollOffsetRef.current - Math.min(offset, lastOffset)) < 1;
+  }, []);
 
   const schedulePendingJumpSettled = useCallback(
     (sentenceIndex: number) => {
@@ -1222,26 +1250,47 @@ const NativeReadingRendererBase = forwardRef<
         ) {
           return;
         }
-        if (
-          Date.now() <= latestPendingJump.expiresAt &&
-          (isScrollActiveRef.current ||
-            pendingCollocationListenersRef.current.size > 0)
-        ) {
-          pendingJumpSettleTimerRef.current = setTimeout(
-            settleWhenIdle,
-            PENDING_JUMP_SETTLE_RETRY_MS,
-          );
-          return;
+        if (Date.now() < latestPendingJump.expiresAt) {
+          const { coveredResume, requestedOffset } = latestPendingJump;
+          const offTarget =
+            coveredResume &&
+            requestedOffset != null &&
+            !viewportHasReached(requestedOffset);
+          if (offTarget) {
+            listRef.current?.scrollToOffset({
+              offset: requestedOffset,
+              animated: false,
+            });
+          }
+          if (
+            coveredResume
+              ? offTarget
+              : isScrollActiveRef.current ||
+                pendingCollocationListenersRef.current.size > 0
+          ) {
+            pendingJumpSettleTimerRef.current = setTimeout(
+              settleWhenIdle,
+              offTarget
+                ? PENDING_JUMP_SETTLE_QUIET_MS
+                : PENDING_JUMP_SETTLE_RETRY_MS,
+            );
+            return;
+          }
         }
         notifyPendingJumpSettled(sentenceIndex);
       };
 
       pendingJumpSettleTimerRef.current = setTimeout(
         settleWhenIdle,
-        PENDING_JUMP_SETTLE_QUIET_MS,
+        pendingJump.coveredResume
+          ? Math.min(
+              PENDING_JUMP_SETTLE_QUIET_MS,
+              Math.max(0, pendingJump.expiresAt - Date.now()),
+            )
+          : PENDING_JUMP_SETTLE_QUIET_MS,
       );
     },
-    [notifyPendingJumpSettled],
+    [notifyPendingJumpSettled, viewportHasReached],
   );
 
   const performFineAdjustment = useCallback(
@@ -1268,6 +1317,17 @@ const NativeReadingRendererBase = forwardRef<
           ? Math.max(absoluteOffset - viewportHeightRef.current / 2, 0)
           : absoluteOffset;
 
+      const pending = pendingJumpRef.current;
+      if (pending?.coveredResume) {
+        // Unrelated cell layouts must not restart the settlement timer. It
+        // checks the native offset itself and retries if we missed the target.
+        if (
+          pending.requestedOffset != null &&
+          Math.abs(pending.requestedOffset - offset) < 1
+        )
+          return true;
+        pending.requestedOffset = offset;
+      }
       listRef.current?.scrollToOffset({
         offset,
         animated,
@@ -1390,16 +1450,21 @@ const NativeReadingRendererBase = forwardRef<
     }
 
     if (Date.now() > pendingJump.expiresAt) {
+      if (pendingJump.coveredResume)
+        notifyPendingJumpSettled(pendingJump.sentenceIndex);
       pendingJumpRef.current = null;
       return null;
     }
 
     return pendingJump;
-  }, []);
+  }, [notifyPendingJumpSettled]);
 
   const keepPendingJumpAlive = useCallback((sentenceIndex: number) => {
     const pendingJump = pendingJumpRef.current;
-    if (pendingJump?.sentenceIndex !== sentenceIndex) {
+    if (
+      pendingJump?.sentenceIndex !== sentenceIndex ||
+      pendingJump.coveredResume
+    ) {
       return;
     }
     pendingJumpRef.current = {
@@ -1462,6 +1527,8 @@ const NativeReadingRendererBase = forwardRef<
 
   const jumpToSentence = useCallback(
     (sentenceIndex: number, options?: SentenceJumpOptions) => {
+      const coveredResume =
+        preparingResume && options?.waitForTargetLayout === true;
       const animated = options?.animated ?? true;
       const align = options?.align ?? "start";
       const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
@@ -1475,6 +1542,7 @@ const NativeReadingRendererBase = forwardRef<
           animated,
           align,
         });
+        if (coveredResume) options?.onSettled?.();
         return;
       }
 
@@ -1496,6 +1564,7 @@ const NativeReadingRendererBase = forwardRef<
         onSettled: options?.onSettled,
         settledNotified: false,
         waitForTargetLayout: options?.waitForTargetLayout ?? false,
+        coveredResume,
       };
       if (pendingJumpSettleTimerRef.current !== null) {
         clearTimeout(pendingJumpSettleTimerRef.current);
@@ -1528,7 +1597,8 @@ const NativeReadingRendererBase = forwardRef<
         performFineAdjustment(sentenceIndex, animated, {
           align,
           keepPending: true,
-        })
+        }) ||
+        coveredResume
       ) {
         return;
       }
@@ -1563,6 +1633,7 @@ const NativeReadingRendererBase = forwardRef<
       performCoarseAdjustment,
       performFineAdjustment,
       performItemIndexAdjustment,
+      preparingResume,
       notifyPendingJumpSettled,
       scheduleFineAdjustment,
     ],
@@ -2308,7 +2379,11 @@ const NativeReadingRendererBase = forwardRef<
         scrollEventThrottle={16}
         updateCellsBatchingPeriod={100}
         windowSize={5}
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        // While covered, the measured bookmark owns scroll corrections. Native
+        // anchoring would apply the same upstream height change a second time.
+        maintainVisibleContentPosition={
+          preparingResume ? undefined : { minIndexForVisible: 0 }
+        }
         ListFooterComponent={
           nextSection ? (
             <ReadingContinuationFooter
@@ -2359,7 +2434,12 @@ const NativeReadingRendererBase = forwardRef<
           scrollOffsetRef.current = nextScrollOffset;
           if (typeof layoutMeasurement?.width === "number")
             viewportWidthRef.current = layoutMeasurement.width;
-          if (typeof layoutMeasurement?.height === "number") {
+          // A queued scroll event may describe the viewport before safe-area
+          // layout. While positioning, onLayout owns the measured height.
+          if (
+            !preparingResume &&
+            typeof layoutMeasurement?.height === "number"
+          ) {
             viewportHeightRef.current = layoutMeasurement.height;
           }
           if (typeof contentSize?.height === "number") {
@@ -2466,11 +2546,7 @@ const NativeReadingRendererBase = forwardRef<
           );
 
           if (isPendingTarget && pendingJump) {
-            pendingJumpRef.current = {
-              ...pendingJump,
-              animated: false,
-              expiresAt: Date.now() + PENDING_JUMP_EXPIRE_MS,
-            };
+            keepPendingJumpAlive(pendingJump.sentenceIndex);
           }
           listRef.current?.scrollToOffset({
             offset: fallbackOffset,
