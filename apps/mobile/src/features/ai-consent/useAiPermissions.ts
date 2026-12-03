@@ -1,7 +1,7 @@
-import type { AiConsentFeature } from "@lumoralingo/api";
 import {
   useAiPermissions as useScopedAiPermissions,
   useAiFeaturePermission as useScopedFeaturePermission,
+  type AiPermissionUse,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 
@@ -12,7 +12,7 @@ export function useAiPermissions(active = true) {
 }
 
 export function useAiFeaturePermission(
-  feature: AiConsentFeature,
+  feature: AiPermissionUse,
   active = true,
 ) {
   return useScopedFeaturePermission(getMobileClientCache(), feature, active);

@@ -46,9 +46,11 @@
       "disclosure": "Dikte menggunakan mikrofon. Bergantung pada perangkat Anda, {{recipients}} dapat memproses audio untuk mengubah ucapan menjadi teks."
     },
     "live_cc": {
-      "title": "Takarir langsung",
+      "title": "Takarir podcast",
       "summary": "Baca takarir saat podcast diputar.",
-      "disclosure": "Saat takarir langsung aktif, kami mengirim audio podcast yang sedang diputar ke {{recipients}} untuk membuat takarir. Kami tidak menggunakan mikrofon Anda."
+      "disclosure": "Saat takarir langsung aktif, kami mengirim audio podcast yang sedang diputar ke {{recipients}} untuk membuat takarir. Kami tidak menggunakan mikrofon Anda.",
+      "subtitleDisclosure": "Takarir langsung mengirim audio podcast ke {{captionRecipients}}. Mengetuk Selaraskan subtitel mengirim cuplikan yang baru diputar ke {{alignmentRecipients}}. Kami tidak menggunakan mikrofon Anda.",
+      "subtitleSharedRecipientDisclosure": "Takarir langsung dan penyelarasan subtitel mengirim audio podcast ke {{recipients}}. Kami tidak menggunakan mikrofon Anda."
     }
   },
   "about": {

@@ -14,7 +14,16 @@ import {
   within,
 } from "@testing-library/react-native";
 import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
-import { podcastApi, type PodcastAlignmentResponse } from "@lumoralingo/api";
+import {
+  aiConsentApi,
+  podcastApi,
+  type AiConsentRead,
+  type PodcastAlignmentResponse,
+} from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 import { createI18nRuntime, type I18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 
@@ -61,6 +70,24 @@ const mockAudiobookProgress = {
 };
 const mockParams = { sourceType: "podcast", contentId: "810" };
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn() };
+let mockSubtitleCache: ClientReadCache;
+let subtitleChoices: AiConsentRead;
+
+function subtitleConsent(enabled: boolean, available: boolean): AiConsentRead {
+  return {
+    choices: [
+      {
+        feature: "live_cc",
+        enabled,
+        disclosure_version: "fixture-subtitles",
+        recipients: ["LumoraLingo"],
+        ...(available && {
+          alignment_recipients: ["Alibaba Cloud"],
+        }),
+      },
+    ],
+  };
+}
 const mockLoadCollocations = jest.fn(async () => undefined);
 const mockCollocationStore = {
   subscribeSentences: () => () => undefined,
@@ -94,6 +121,7 @@ const mockAudio = {
   setAudioPlaybackRate: jest.fn(),
   retryAudioLoad: jest.fn(),
   toggleAudioPlay: jest.fn(),
+  canCaptureRecentAudio: true,
   snapshotRecentAudio: jest.fn(async (seconds: 15 | 30) => ({
     pcmBase64: `captured-${seconds}`,
     mediaStartSeconds: 60 - seconds,
@@ -202,6 +230,7 @@ jest.mock("@lumoralingo/shared/current-activity", () => ({
 jest.mock("../settings/ExpoSettingsControls", () => {
   const { Switch } = jest.requireActual("react-native");
   return {
+    ...jest.requireActual("../settings/ExpoSettingsControls"),
     ExpoSettingsSwitch: ({
       disabled,
       label,
@@ -270,6 +299,17 @@ jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
 }));
 jest.mock("../../currentActivity/useFocusedActivitySource", () => ({
   useFocusedActivitySource: () => undefined,
+}));
+jest.mock("../ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: (
+    feature: import("@lumoralingo/shared").AiPermissionUse,
+    active: boolean,
+  ) =>
+    jest
+      .requireActual<typeof import("@lumoralingo/shared")>(
+        "@lumoralingo/shared",
+      )
+      .useAiFeaturePermission(mockSubtitleCache, feature, active),
 }));
 jest.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -432,11 +472,12 @@ const browseTranscript = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
-  jest.spyOn(podcastApi, "alignmentCapability").mockResolvedValue({
-    available: true,
-    window_seconds: 15,
-    max_window_seconds: 30,
-  });
+  mockSubtitleCache = new ClientReadCache(createMemoryCacheStorage());
+  mockSubtitleCache.setScope("player-subtitle-fixture");
+  subtitleChoices = subtitleConsent(false, true);
+  jest
+    .spyOn(aiConsentApi, "read")
+    .mockImplementation(async () => subtitleChoices);
   mockParams.sourceType = "podcast";
   mockParams.contentId = "810";
   mockPersistenceScope = null;
@@ -454,6 +495,7 @@ beforeEach(() => {
   mockAudio.audioPositionSecondsRef.current = 3;
   mockAudio.totalAudioSeconds = 120;
   mockAudio.isAudioReady = true;
+  mockAudio.canCaptureRecentAudio = true;
   mockAudio.isAudioPlaying = false;
   mockAudio.isAudioPlayingRef.current = false;
   useSettingsStore.setState({
@@ -466,6 +508,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   clients.splice(0).forEach((client) => client.clear());
+  mockSubtitleCache.dispose();
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
@@ -807,7 +850,34 @@ it("toggles replay and final context without removing the count choices", async 
   expect(reveal().props.value).toBe(false);
 });
 
-it("aligns from the offset control and keeps large automatic offsets adjustable", async () => {
+it.each([
+  { reason: "permission is off", optedIn: false, route: true, capture: true },
+  { reason: "no ASR route", optedIn: true, route: false, capture: true },
+  { reason: "no playback capture", optedIn: true, route: true, capture: false },
+])(
+  "keeps only manual offset controls when $reason",
+  async ({ optedIn, route, capture }) => {
+    subtitleChoices = subtitleConsent(optedIn, route);
+    mockAudio.canCaptureRecentAudio = capture;
+    await renderPlayer();
+    fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+    expect(
+      screen.queryByRole("button", { name: "Align subtitles" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Decrease subtitle offset" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Increase subtitle offset" }),
+    ).toBeEnabled();
+  },
+);
+
+it("aligns on the first tap with saved Live CC consent and keeps the offset adjustable", async () => {
+  subtitleChoices = subtitleConsent(true, true);
+  const update = jest
+    .spyOn(aiConsentApi, "update")
+    .mockResolvedValue(subtitleChoices);
   let finish!: (value: PodcastAlignmentResponse) => void;
   const post = jest.spyOn(podcastApi, "alignTranscript").mockImplementation(
     () =>
@@ -824,9 +894,13 @@ it("aligns from the offset control and keeps large automatic offsets adjustable"
   ]) {
     expect(screen.queryByText(description)).toBeNull();
   }
+  const align = await screen.findByRole("button", { name: "Align subtitles" });
+  expect(mockAudio.snapshotRecentAudio).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
   await act(async () => {
-    fireEvent.press(screen.getByRole("button", { name: "Align subtitles" }));
+    fireEvent.press(align);
   });
+  expect(update).not.toHaveBeenCalled();
   expect(post).toHaveBeenCalledTimes(1);
   expect(post.mock.calls[0][1].pcm_base64).toBe("captured-15");
   expect(

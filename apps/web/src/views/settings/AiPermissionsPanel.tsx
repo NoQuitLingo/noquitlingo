@@ -2,12 +2,14 @@ import { useRef, useState } from "react";
 import { Shield } from "lucide-react";
 import { aiConsentApi, ApiError, type AiConsentChoice } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { formatAiConsentDisclosure } from "@lumoralingo/shared";
 import { useOptionalToast } from "../../components/ui/Toast";
 import { useAiPermissions } from "../../hooks/useAiPermissions";
 import { SettingsRow, SettingsSection, Toggle } from "./SettingsControls";
 
 export function AiPermissionsPanel() {
-  const { t, formatter } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const notice = useOptionalToast();
   const { scope, client, query, queryKey, isCurrent } = useAiPermissions();
   const [pending, setPending] = useState(false);
@@ -76,9 +78,7 @@ export function AiPermissionsPanel() {
               key={choice.feature}
               title={title}
               layout="inline"
-              description={t(`${prefix}.disclosure`, {
-                recipients: formatter.formatList(choice.recipients),
-              })}
+              description={formatAiConsentDisclosure(choice, i18n)}
             >
               <Toggle
                 ariaLabel={title}

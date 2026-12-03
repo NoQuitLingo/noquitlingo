@@ -46,9 +46,11 @@
       "disclosure": "语音输入会使用麦克风。根据你的设备，{{recipients}} 可能会处理你的音频，将语音转换为文字。"
     },
     "live_cc": {
-      "title": "实时字幕",
+      "title": "播客字幕",
       "summary": "在播客播放时看字幕。",
-      "disclosure": "开启实时字幕时，我们会把正在播放的播客音频发送给 {{recipients}} 来生成字幕，不会使用你的麦克风。"
+      "disclosure": "开启实时字幕时，我们会把正在播放的播客音频发送给 {{recipients}} 来生成字幕。我们不会使用你的麦克风。",
+      "subtitleDisclosure": "实时字幕将播客音频发送给 {{captionRecipients}}。点按「对齐字幕」会将刚播放的片段发送给 {{alignmentRecipients}}。我们不会使用你的麦克风。",
+      "subtitleSharedRecipientDisclosure": "实时字幕和字幕对齐会将播客音频发送给 {{recipients}}。我们不会使用你的麦克风。"
     }
   },
   "about": {

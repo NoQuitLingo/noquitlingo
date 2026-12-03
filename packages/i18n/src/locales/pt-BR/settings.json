@@ -46,9 +46,11 @@
       "disclosure": "O ditado usa seu microfone. Dependendo do aparelho, o áudio pode ser processado por {{recipients}} para transformar a fala em texto."
     },
     "live_cc": {
-      "title": "Legendas ao vivo",
+      "title": "Legendas de podcast",
       "summary": "Leia as legendas enquanto o podcast toca.",
-      "disclosure": "Com as legendas ao vivo ativadas, enviamos o áudio do podcast em reprodução para {{recipients}} gerar legendas. Não usamos seu microfone."
+      "disclosure": "Com as legendas ao vivo ativadas, enviamos o áudio do podcast em reprodução para {{recipients}} gerar legendas. Não usamos seu microfone.",
+      "subtitleDisclosure": "Legendas ao vivo enviam o áudio do podcast para {{captionRecipients}}. Ao tocar em Alinhar legendas, enviamos trechos recém-reproduzidos para {{alignmentRecipients}}. Não usamos seu microfone.",
+      "subtitleSharedRecipientDisclosure": "As legendas ao vivo e o alinhamento de legendas enviam o áudio do podcast para {{recipients}}. Não usamos seu microfone."
     }
   },
   "about": {

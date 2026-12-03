@@ -425,9 +425,12 @@ models.
 ### Named realtime ASR profiles
 
 Use the [backend dotenv settings](environment-configuration.md#realtime-asr-profiles)
-for explicit Podcast Live CC (`live_cc`) and backend Dictation (`dictation`)
-routing. An unselected feature keeps its existing routing. Named profiles do
-not affect Clip, file ASR, conversation, synthesis, or native Apple Speech.
+for explicit Podcast Live CC (`live_cc`), backend Dictation (`dictation`), and
+Podcast Subtitle Alignment (`podcast_alignment`) routing. Unselected Live CC
+and Dictation keep their existing routing. Alignment requires an explicit route
+selection and the shared **Podcast subtitles** permission (the existing Live CC
+grant), not a separate opt-in. Named profiles do not affect Clip,
+file ASR, conversation, synthesis, or native Apple Speech.
 
 On opted-in routes, the server uses the configured endpoint and model for
 transport and exact hosted usage matching. Consent-bound mobile Dictation

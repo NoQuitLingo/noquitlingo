@@ -1160,16 +1160,21 @@ export default function UnifiedPlayerView() {
     takeTransportIntent: takeAudiobookTransportIntent,
   });
 
-  const snapshotAlignmentAudio = useRecentPodcastAudio(
+  const alignmentCapture = useRecentPodcastAudio(
     audioRef,
     canCapturePodcastAudio,
   );
+  const alignmentPermission = useAiFeaturePermission(
+    "podcast_alignment",
+    alignmentCapture.available,
+  );
   const transcriptAlignment = usePodcastTranscriptAlignment({
-    episodeId: canCapturePodcastAudio ? Number(contentId) : null,
+    episodeId: alignmentCapture.available ? Number(contentId) : null,
     identity: alignmentIdentity,
     transcriptRevision: podcastTranscriptRevision,
     currentOffset: subtitleOffsetSeconds,
-    snapshot: snapshotAlignmentAudio,
+    permission: alignmentPermission,
+    snapshot: alignmentCapture.snapshot,
     onAligned: (seconds, window) =>
       alignedOffset.apply(seconds, window.isSameSource),
   });
@@ -3267,7 +3272,9 @@ export default function UnifiedPlayerView() {
           replayCount={unclearAutoReplayCount || lastEnabledReplayCount}
           revealContextOnFinalReplay={revealContextOnFinalReplay}
           subtitleOffsetLabel={formatSubtitleOffset(subtitleOffsetSeconds)}
-          onAlignSubtitles={alignSubtitles}
+          onAlignSubtitles={
+            transcriptAlignment.available ? alignSubtitles : undefined
+          }
           alignmentBusy={transcriptAlignment.busy}
           keymapMode={settings.podcastKeymapMode || "vim"}
           onSetReplayEnabled={(enabled) => {

@@ -46,9 +46,11 @@
       "disclosure": "El dictado usa tu micrófono. Según tu dispositivo, {{recipients}} puede procesar tu audio para convertirlo en texto."
     },
     "live_cc": {
-      "title": "Subtítulos en vivo",
+      "title": "Subtítulos de pódcast",
       "summary": "Lee subtítulos mientras se reproduce un podcast.",
-      "disclosure": "Al activar los subtítulos en vivo, enviamos el audio del podcast que estás reproduciendo a {{recipients}} para generar subtítulos. No usamos tu micrófono."
+      "disclosure": "Al activar los subtítulos en vivo, enviamos el audio del podcast que estás reproduciendo a {{recipients}} para generar subtítulos. No usamos tu micrófono.",
+      "subtitleDisclosure": "Los subtítulos en vivo envían audio del pódcast a {{captionRecipients}}. Al tocar «Alinear subtítulos», se envían fragmentos recién reproducidos a {{alignmentRecipients}}. No usamos tu micrófono.",
+      "subtitleSharedRecipientDisclosure": "Los subtítulos en vivo y la alineación de subtítulos envían audio del pódcast a {{recipients}}. No usamos tu micrófono."
     }
   },
   "about": {

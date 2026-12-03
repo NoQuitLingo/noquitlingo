@@ -5671,6 +5671,8 @@ export interface components {
             disclosure_version: string;
             /** Recipients */
             recipients: string[];
+            /** Alignment Recipients */
+            alignment_recipients?: string[] | null;
         };
         /** AiConsentRead */
         AiConsentRead: {

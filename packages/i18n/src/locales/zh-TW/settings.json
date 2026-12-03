@@ -46,9 +46,11 @@
       "disclosure": "聽寫會使用你的麥克風。依裝置而定，{{recipients}} 可能會處理你的音訊，將語音轉成文字。"
     },
     "live_cc": {
-      "title": "即時字幕",
+      "title": "Podcast 字幕",
       "summary": "在 Podcast 播放時閱讀字幕。",
-      "disclosure": "開啟即時字幕時，我們會將正在播放的 Podcast 音訊傳給 {{recipients}} 來產生字幕，不會使用你的麥克風。"
+      "disclosure": "開啟即時字幕時，我們會將正在播放的 Podcast 音訊傳給 {{recipients}} 來產生字幕。我們不會使用你的麥克風。",
+      "subtitleDisclosure": "即時字幕會將 Podcast 音訊傳給 {{captionRecipients}}。點按「對齊字幕」會將剛播放的片段傳給 {{alignmentRecipients}}。我們不會使用你的麥克風。",
+      "subtitleSharedRecipientDisclosure": "即時字幕和字幕對齊會將 Podcast 音訊傳給 {{recipients}}。我們不會使用你的麥克風。"
     }
   },
   "about": {

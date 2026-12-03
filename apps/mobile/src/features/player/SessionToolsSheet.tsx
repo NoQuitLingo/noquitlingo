@@ -27,7 +27,7 @@ interface SessionToolsSheetProps {
   podcast?: {
     replay: ComponentProps<typeof PodcastReplayControls>;
     alignmentBusy: boolean;
-    onAlign: () => void;
+    onAlign?: () => void;
   };
 }
 
@@ -148,7 +148,7 @@ export function SessionToolsSheet({
             >
               <Text className="text-text-secondary text-sm font-bold">+</Text>
             </Pressable>
-            {podcast ? (
+            {podcast?.onAlign ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t("player:alignment.action")}

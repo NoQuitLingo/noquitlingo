@@ -3727,6 +3727,8 @@ export const MESSAGE_KEYS = [
   "settings:aiConsent.library.summary",
   "settings:aiConsent.library.title",
   "settings:aiConsent.live_cc.disclosure",
+  "settings:aiConsent.live_cc.subtitleDisclosure",
+  "settings:aiConsent.live_cc.subtitleSharedRecipientDisclosure",
   "settings:aiConsent.live_cc.summary",
   "settings:aiConsent.live_cc.title",
   "settings:aiConsent.loadFailed",

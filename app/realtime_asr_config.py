@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, SecretStr
 
-RealtimeAsrFeature = Literal["live_cc", "dictation"]
+RealtimeAsrFeature = Literal["live_cc", "dictation", "podcast_alignment"]
 FUN_ASR_REALTIME_WS_URL = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
 
 _KEY_NAME = re.compile(r"ASR_[A-Z0-9]+(?:_[A-Z0-9]+)*_API_KEY")

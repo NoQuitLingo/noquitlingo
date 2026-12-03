@@ -46,9 +46,11 @@
       "disclosure": "Dictation uses your microphone. Depending on your device, {{recipients}} may process your audio to turn speech into text."
     },
     "live_cc": {
-      "title": "Live CC",
+      "title": "Podcast subtitles",
       "summary": "Read captions while a podcast plays.",
-      "disclosure": "While Live CC is on, we send podcast playback audio to {{recipients}} for captions. We don’t use your microphone."
+      "disclosure": "While Live CC is on, we send podcast playback audio to {{recipients}} for captions. We don’t use your microphone.",
+      "subtitleDisclosure": "Live CC sends podcast audio to {{captionRecipients}}. Tapping Align subtitles sends recent excerpts to {{alignmentRecipients}}. We don’t use your microphone.",
+      "subtitleSharedRecipientDisclosure": "Podcast Live CC and subtitle alignment send podcast audio to {{recipients}}. We don’t use your microphone."
     }
   },
   "about": {

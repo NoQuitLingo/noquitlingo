@@ -970,6 +970,7 @@ export default function UnifiedPlayerRoute() {
     seekAudio,
     setAudioPlaybackRate,
     retryAudioLoad,
+    canCaptureRecentAudio,
     snapshotRecentAudio,
     toggleAudioPlay,
   } = useInlineExpoAudioPlayer({
@@ -1001,11 +1002,20 @@ export default function UnifiedPlayerRoute() {
     return () => savePodcastDownloadPosition(audioObservationRef.current);
   }, [audioObservationRef, isAudioPlaying, savePodcastDownloadPosition]);
 
+  const alignmentEpisodeId =
+    normalizedSourceType === "podcast" && canCaptureRecentAudio
+      ? podcastEpisodeId
+      : null;
+  const alignmentPermission = useAiFeaturePermission(
+    "podcast_alignment",
+    alignmentEpisodeId !== null,
+  );
   const transcriptAlignment = usePodcastTranscriptAlignment({
-    episodeId: normalizedSourceType === "podcast" ? podcastEpisodeId : null,
+    episodeId: alignmentEpisodeId,
     identity: alignmentIdentity,
     transcriptRevision: podcastTranscriptRevision,
     currentOffset: subtitleOffsetSeconds,
+    permission: alignmentPermission,
     snapshot: snapshotRecentAudio,
     onAligned: (seconds, window) =>
       alignedOffset.apply(seconds, window.isSameSource),
@@ -3207,7 +3217,9 @@ export default function UnifiedPlayerRoute() {
                   onRevealOnFinalChange: setRevealContextOnFinalReplay,
                 },
                 alignmentBusy: transcriptAlignment.busy,
-                onAlign: alignSubtitles,
+                onAlign: transcriptAlignment.available
+                  ? alignSubtitles
+                  : undefined,
               }
             : undefined
         }

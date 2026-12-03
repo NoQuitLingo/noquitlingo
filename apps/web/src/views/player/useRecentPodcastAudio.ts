@@ -3,6 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type RefObject,
 } from "react";
 import type { PodcastAlignmentWindow } from "@lumoralingo/shared";
@@ -16,6 +17,7 @@ export function useRecentPodcastAudio(
 ) {
   const captureRef = useRef<RecentPodcastAudio | null>(null);
   const capturedElement = useRef<HTMLAudioElement | null>(null);
+  const [captureReady, setCaptureReady] = useState(false);
   const lifecycle = useRef({ generation: 0 });
   const enabledRef = useRef(enabled);
   useLayoutEffect(() => {
@@ -24,12 +26,15 @@ export function useRecentPodcastAudio(
   }, [enabled]);
 
   useEffect(() => {
-    if (capturedElement.current !== audioRef.current) {
+    if (
+      capturedElement.current &&
+      capturedElement.current !== audioRef.current
+    ) {
       captureRef.current?.dispose();
-      if (capturedElement.current)
-        disposePodcastPlaybackAudioGraph(capturedElement.current);
+      disposePodcastPlaybackAudioGraph(capturedElement.current);
       captureRef.current = null;
       capturedElement.current = null;
+      setCaptureReady(false);
     }
     if (
       !enabled ||
@@ -43,7 +48,12 @@ export function useRecentPodcastAudio(
       const capture = new RecentPodcastAudio(audioRef.current);
       captureRef.current = capture;
       capturedElement.current = audioRef.current;
-      void capture.ready.catch(() => undefined);
+      void capture.ready.then(
+        () => {
+          if (captureRef.current === capture) setCaptureReady(true);
+        },
+        () => undefined,
+      );
     } catch {
       // Unsupported capture is not an audio playback failure.
     }
@@ -66,7 +76,7 @@ export function useRecentPodcastAudio(
     };
   }, []);
 
-  return useCallback(
+  const snapshot = useCallback(
     async (seconds: 15 | 30): Promise<PodcastAlignmentWindow | null> => {
       const capture = captureRef.current;
       if (!enabledRef.current || !capture)
@@ -87,4 +97,5 @@ export function useRecentPodcastAudio(
     },
     [],
   );
+  return { snapshot, available: enabled && captureReady };
 }

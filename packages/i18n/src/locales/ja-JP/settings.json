@@ -46,9 +46,11 @@
       "disclosure": "音声入力ではマイクを使います。お使いの端末に応じて、{{recipients}} が音声を処理して文字に起こすことがあります。"
     },
     "live_cc": {
-      "title": "ライブ字幕",
+      "title": "ポッドキャスト字幕",
       "summary": "ポッドキャストの再生中に字幕を表示します。",
-      "disclosure": "ライブ字幕をオンにすると、字幕を作るために再生中のポッドキャスト音声を {{recipients}} に送信します。マイクは使いません。"
+      "disclosure": "ライブ字幕をオンにすると、字幕を作るために再生中のポッドキャスト音声を {{recipients}} に送信します。マイクは使用しません。",
+      "subtitleDisclosure": "ライブ字幕はポッドキャスト音声を {{captionRecipients}} に送信します。「字幕を合わせる」をタップすると、直前の再生音声を {{alignmentRecipients}} に送信します。マイクは使用しません。",
+      "subtitleSharedRecipientDisclosure": "ライブ字幕と字幕の位置合わせでは、ポッドキャスト音声を {{recipients}} に送信します。マイクは使用しません。"
     }
   },
   "about": {

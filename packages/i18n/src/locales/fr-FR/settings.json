@@ -46,9 +46,11 @@
       "disclosure": "La dictée utilise ton microphone. Selon ton appareil, {{recipients}} peut traiter ton audio pour le convertir en texte."
     },
     "live_cc": {
-      "title": "Sous-titres en direct",
+      "title": "Sous-titres de podcast",
       "summary": "Lis les sous-titres pendant l’écoute d’un podcast.",
-      "disclosure": "Lorsque les sous-titres en direct sont activés, nous envoyons l’audio du podcast en cours de lecture à {{recipients}} pour créer les sous-titres. Nous n’utilisons pas ton microphone."
+      "disclosure": "Lorsque les sous-titres en direct sont activés, nous envoyons l’audio du podcast en cours de lecture à {{recipients}} pour créer les sous-titres. Nous n’utilisons pas ton microphone.",
+      "subtitleDisclosure": "Le sous-titrage en direct envoie l’audio du podcast à {{captionRecipients}}. Quand tu touches « Aligner les sous-titres », des extraits récents sont envoyés à {{alignmentRecipients}}. Nous n’utilisons pas ton microphone.",
+      "subtitleSharedRecipientDisclosure": "Le sous-titrage en direct et l’alignement des sous-titres envoient l’audio du podcast à {{recipients}}. Nous n’utilisons pas ton microphone."
     }
   },
   "about": {

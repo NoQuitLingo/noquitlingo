@@ -46,9 +46,11 @@
       "disclosure": "Beim Diktieren wird dein Mikrofon verwendet. Je nach Gerät kann deine Aufnahme von {{recipients}} verarbeitet und in Text umgewandelt werden."
     },
     "live_cc": {
-      "title": "Live-Untertitel",
+      "title": "Podcast-Untertitel",
       "summary": "Lies beim Abspielen eines Podcasts mit.",
-      "disclosure": "Wenn Live-Untertitel aktiv sind, senden wir den abgespielten Podcast-Ton an {{recipients}}, um Untertitel zu erstellen. Dein Mikrofon nutzen wir dafür nicht."
+      "disclosure": "Wenn Live-Untertitel aktiv sind, senden wir den abgespielten Podcast-Ton an {{recipients}}, um Untertitel zu erstellen. Wir verwenden dein Mikrofon nicht.",
+      "subtitleDisclosure": "Live-Untertitel senden Podcast-Audio an {{captionRecipients}}. Tippst du auf „Untertitel ausrichten“, sendet die App gerade abgespielte Ausschnitte an {{alignmentRecipients}}. Wir verwenden dein Mikrofon nicht.",
+      "subtitleSharedRecipientDisclosure": "Live-Untertitel und die Untertitelausrichtung senden Podcast-Audio an {{recipients}}. Wir verwenden dein Mikrofon nicht."
     }
   },
   "about": {

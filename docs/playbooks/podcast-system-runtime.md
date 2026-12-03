@@ -543,18 +543,27 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 ## Played-audio Transcript Alignment
 
-- Automatic alignment is not offered over HTTP: `GET /api/podcast/alignment/capability`
-  reports unavailable and `POST /api/podcast/episode/{id}/align-transcript` is
-  denied. The retained internal alignment path is read-only and separate from
-  Clip and full-episode transcription jobs.
+- **Settings → AI permissions → Podcast subtitles** is one default-off choice
+  (stored as `live_cc`) for Live CC and tap-to-align. Disclose the audio and
+  actual recipient for each configured use. A saved Live CC grant also allows
+  Alignment; there is no second prompt or stored choice. Alignment runs only
+  on tap and does not turn on Live CC. Clips, Dictation, and full-episode
+  transcription remain separate.
+- Settings includes `alignment_recipients` on the `live_cc` choice when the
+  route is configured. The private capability endpoint and player require an
+  enabled grant. `POST /api/podcast/episode/{id}/align-transcript` checks the
+  initiating grant before reading PCM, before the provider opens, and at each
+  provider audio send.
 - Input is a bounded 15/30-media-second window of actual playback PCM16 mono
   16 kHz, its media start/end, and the displayed transcript revision. No publisher
   URL or local file path is accepted. Post-speed PCM timestamps are mapped through
   the supplied media interval; native pre-speed PCM retains a 1:1 mapping.
-- Alignment uses Fun-ASR explicitly, independently of the Live CC default.
-  It requires `PODCAST_ALIGNMENT_ENABLED` (default true), `fun_asr` in
-  `REALTIME_CAPTION_ENABLED_PROVIDERS`, and valid existing Fun-ASR configuration.
-  Missing configuration is unavailable; there is no provider fallback.
+- Alignment uses a named Fun-ASR profile selected for `podcast_alignment` in
+  [`REALTIME_ASR.use_profiles_for`](environment-configuration.md#realtime-asr-profiles)
+  and requires `PODCAST_ALIGNMENT_ENABLED` (default true). It does not use a
+  legacy key or fall back to the Live CC route. Disclose Alibaba Cloud as the
+  recipient of up to 30 seconds of played audio per window; playback does not
+  send alignment PCM until the opted-in learner taps the action.
 - Preserve native word timing through text normalization and confidence checks.
   Ambiguous/repeated text, unrelated speech and contradictory timing anchors
   return no offset. Only `matched` contains a correction; positive offsets delay
@@ -564,10 +573,13 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   Upload size/time and provider execution are bounded. SQL sessions close before
   ASR; transcript revision is rechecked afterward. Disconnect cancels the owned
   request. PCM, recognized text and provider errors are not logged or persisted.
-- Intensive players expose an icon beside manual offset controls. Capture is
-  bounded rolling history, not microphone input or whole-file decoding. Upload
-  occurs only on the user's action: try 15 seconds first, with a same-session
-  30-second fallback only for eligible insufficient-match results.
+- Intensive players show the alignment icon beside manual offset controls
+  only when the route, transcript, and playback capture are available and
+  Podcast subtitles is on. Manual adjustments remain available without consent
+  or a configured profile. Capture is bounded rolling history, not microphone
+  input or whole-file decoding. Upload occurs only on the user's action: try
+  15 seconds first, with a same-session 30-second fallback only for eligible
+  insufficient-match results.
 - Automatic corrections are transient and scoped to audio source/session and
   transcript revision. They do not overwrite manual preferences or share state
   between clients. Source retirement, account changes, manual edits and seeks

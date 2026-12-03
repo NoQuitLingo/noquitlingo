@@ -32,7 +32,11 @@ from app.services.core.auth import verify_token
 from app.services.core.llm import llm_service
 from app.services.learning.reading_wordwise_service import ReadingWordWiseService
 from app.services.usage.chat import GuardedChatClient
-from app.services.voice.realtime_caption.models import CaptionProviderTerminal
+from app.services.voice.realtime_caption.models import (
+    CaptionProviderTerminal,
+    CaptionTranscriptFinal,
+    CaptionWord,
+)
 from app.services.voice.realtime_caption.module import RealtimeCaptionModule
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -100,7 +104,11 @@ async def change(client, headers, feature, enabled, version=None):
     return await client.patch(
         PATH,
         headers=headers,
-        json={"feature": feature, "enabled": enabled, "disclosure_version": version},
+        json={
+            "feature": feature,
+            "enabled": enabled,
+            "disclosure_version": version,
+        },
     )
 
 
@@ -1032,3 +1040,156 @@ async def test_qwen_clip_keeps_saved_permission_and_checks_it_before_sending(
     denied = await client.post(path, headers=headers, json=payload)
     assert denied.status_code == 403 and denied.json()["error"] == "ai.consent.required"
     assert len(sent) == 1
+
+
+async def test_alignment_uses_the_existing_live_cc_grant_and_named_profile(
+    db_only_client, db_session, monkeypatch, providers
+):
+    client = db_only_client
+    for key, value in {
+        "PODCAST_ALIGNMENT_ENABLED": True,
+        "REALTIME_CAPTION_PROVIDER": "voxtral",
+        "REALTIME_CAPTION_ENABLED_PROVIDERS": ["voxtral"],
+        "REALTIME_CAPTION_DEFAULT_WS_URL": "ws://127.0.0.1:9000/captions",
+        "REALTIME_CAPTION_USE_PROXY": False,
+    }.items():
+        monkeypatch.setattr(settings, key, value)
+    headers = await account(client)
+    capability = "/api/podcast/alignment/capability"
+
+    async def check_capability(expected):
+        result = await client.get(capability, headers=headers)
+        assert result.status_code == 200
+        assert result.headers["cache-control"] == "private, no-store"
+        assert result.json()["available"] is expected
+
+    prior = await snapshot(client, headers)
+    prior_version = prior["live_cc"]["disclosure_version"]
+    assert "alignment_recipients" not in prior["live_cc"]
+    for feature in ("clip", "dictation"):
+        saved = await change(
+            client, headers, feature, True, prior[feature]["disclosure_version"]
+        )
+        assert saved.status_code == 200
+
+    endpoint = select_fixture_asr(monkeypatch, "podcast_alignment")
+    choices = await snapshot(client, headers)
+    subtitle = choices["live_cc"]
+    expanded_version = subtitle["disclosure_version"]
+    assert set(choices) == set(prior)
+    assert subtitle["enabled"] is False
+    assert subtitle["recipients"] == ["LumoraLingo"]
+    assert subtitle["alignment_recipients"] == ["Alibaba Cloud"]
+    await check_capability(False)
+    # New opt-ins must use the current disclosure; existing grants stay valid.
+    assert (
+        await change(client, headers, "live_cc", True, prior_version)
+    ).status_code == 409
+
+    words = "Today we explore how careful listening helps people learn unfamiliar words".split()
+    transcript = [
+        {"text": " ".join(words[:6]), "start_time": 100, "end_time": 105.5},
+        {"text": " ".join(words[6:]), "start_time": 106, "end_time": 110.5},
+    ]
+    feed = PodcastFeed(rss_url="https://example.invalid/align-feed", title="Align feed")
+    db_session.add(feed)
+    await db_session.flush()
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="align-episode",
+        title="Alignment",
+        audio_url="https://example.invalid/align.mp3",
+        transcript_revision="fixture-r1",
+        transcript_segments=transcript,
+    )
+    db_session.add(episode)
+    await db_session.flush()
+    path = f"/api/podcast/episode/{episode.id}/align-transcript"
+    pcm = b"\x01\x00" * 240_000
+    body = {
+        "transcript_revision": "fixture-r1",
+        "pcm_base64": base64.b64encode(pcm).decode(),
+        "media_start_seconds": 137,
+        "media_end_seconds": 152,
+    }
+    sessions = []
+    withdraw = False
+
+    class Session:
+        def __init__(self):
+            self.sent = bytearray()
+            self.finished = asyncio.Event()
+            self.closed = False
+
+        async def send_audio(self, chunk):
+            self.sent.extend(chunk)
+            if withdraw and len(self.sent) == len(chunk):
+                assert (
+                    await change(client, headers, "live_cc", False)
+                ).status_code == 200
+                # Opting back in cannot revive this request.
+                assert (
+                    await change(client, headers, "live_cc", True, expanded_version)
+                ).status_code == 200
+
+        async def finish_input(self):
+            self.finished.set()
+
+        async def events(self):
+            await self.finished.wait()
+            yield CaptionTranscriptFinal(
+                " ".join(words),
+                tuple(CaptionWord(word, i, i + 0.5) for i, word in enumerate(words)),
+            )
+            yield CaptionProviderTerminal()
+
+        async def close(self):
+            self.closed = True
+
+    class Adapter:
+        async def open(self, provider_settings, _metadata):
+            assert provider_settings.destination == (endpoint, "fun-asr-realtime")
+            assert provider_settings.api_key == "consent-fixture-key"
+            session = Session()
+            sessions.append(session)
+            return session
+
+    monkeypatch.setattr(
+        alignment_service.podcast_alignment_service, "adapter", Adapter()
+    )
+    # Clip and Dictation do not admit a PCM body for alignment.
+    denied = await client.post(path, headers=headers, json={})
+    assert denied.status_code == 403 and denied.json()["error"] == "ai.consent.required"
+    assert not sessions
+
+    # An account that opted into Live CC before alignment was offered can
+    # align on the first tap without another consent write.
+    with monkeypatch.context() as no_alignment:
+        no_alignment.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
+        saved = await change(client, headers, "live_cc", True, prior_version)
+        assert saved.status_code == 200, saved.text
+    await check_capability(True)
+    result = await client.post(path, headers=headers, json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["offset_seconds"] == 37
+    assert sessions[0].sent == pcm and sessions[0].closed
+
+    withdraw = True
+    denied = await asyncio.wait_for(client.post(path, headers=headers, json=body), 8)
+    assert denied.status_code == 403 and denied.json()["error"] == "ai.consent.required"
+    assert 0 < len(sessions[1].sent) < len(pcm)
+    assert sessions[1].closed and not sessions[1].finished.is_set()
+    await check_capability(True)
+
+    monkeypatch.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", False)
+    await check_capability(False)
+    current = (await snapshot(client, headers))["live_cc"]
+    assert current["enabled"] is True and "alignment_recipients" not in current
+    disabled = await client.post(path, headers=headers, json=body)
+    assert disabled.status_code == 403
+    assert len(sessions) == 2
+
+    monkeypatch.setattr(settings, "PODCAST_ALIGNMENT_ENABLED", True)
+    monkeypatch.setattr(settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", [])
+    await check_capability(False)
+    assert "live_cc" not in await snapshot(client, headers)

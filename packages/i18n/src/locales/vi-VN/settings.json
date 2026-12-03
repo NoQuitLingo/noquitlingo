@@ -46,9 +46,11 @@
       "disclosure": "Tính năng nhập bằng giọng nói dùng micrô của bạn. Tùy thiết bị, {{recipients}} có thể xử lý âm thanh để chuyển giọng nói thành văn bản."
     },
     "live_cc": {
-      "title": "Phụ đề trực tiếp",
+      "title": "Phụ đề podcast",
       "summary": "Đọc phụ đề khi podcast đang phát.",
-      "disclosure": "Khi bật phụ đề trực tiếp, chúng tôi gửi âm thanh podcast đang phát đến {{recipients}} để tạo phụ đề. Chúng tôi không dùng micrô của bạn."
+      "disclosure": "Khi bật phụ đề trực tiếp, chúng tôi gửi âm thanh podcast đang phát đến {{recipients}} để tạo phụ đề. Chúng tôi không dùng micrô của bạn.",
+      "subtitleDisclosure": "Phụ đề trực tiếp gửi âm thanh podcast đến {{captionRecipients}}. Khi nhấn Căn chỉnh phụ đề, các đoạn vừa phát được gửi đến {{alignmentRecipients}}. Chúng tôi không dùng micrô của bạn.",
+      "subtitleSharedRecipientDisclosure": "Phụ đề trực tiếp và căn chỉnh phụ đề gửi âm thanh podcast đến {{recipients}}. Chúng tôi không dùng micrô của bạn."
     }
   },
   "about": {

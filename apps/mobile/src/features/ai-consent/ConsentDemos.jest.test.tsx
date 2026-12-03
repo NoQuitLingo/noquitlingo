@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import { AiConsentOptions } from "./AiConsentOptions";
+import { AiConsentScreen } from "./AiConsentScreen";
 import { ConsentDictationDemo } from "./ConsentDictationDemo";
 import { ConsentLiveCaptionDemo } from "./ConsentLiveCaptionDemo";
 import { ConsentPodcastClipDemo } from "./ConsentPodcastClipDemo";
@@ -151,6 +152,57 @@ it("returns directly to the Settings list while the in-phone proposal is open", 
   expect(onChange).not.toHaveBeenCalled();
   expect(leaveSettings).not.toHaveBeenCalled();
 });
+
+it.each([
+  [
+    "Alibaba Cloud",
+    "Podcast Live CC and subtitle alignment send podcast audio to Alibaba Cloud. We don’t use your microphone.",
+  ],
+  [
+    "LumoraLingo",
+    "Live CC sends podcast audio to LumoraLingo. Tapping Align subtitles sends recent excerpts to Alibaba Cloud. We don’t use your microphone.",
+  ],
+])(
+  "discloses Podcast subtitles sharing with %s for Live CC",
+  async (captionRecipient, disclosure) => {
+    const save = jest.fn(async () => undefined);
+    await render(
+      <AiConsentScreen
+        back={jest.fn()}
+        consent={{
+          data: {
+            choices: [
+              {
+                feature: "live_cc",
+                enabled: false,
+                recipients: [captionRecipient],
+                disclosure_version: "combined-disclosure",
+                alignment_recipients: ["Alibaba Cloud"],
+              },
+            ],
+          },
+          failed: false,
+          pending: false,
+          madeChoice: false,
+          reload: jest.fn(),
+          save,
+        }}
+      />,
+    );
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    const toggle = screen.getByRole("switch", { name: /^Podcast subtitles/ });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(`What’s shared: ${disclosure}`)).toBeVisible();
+    await fireEvent.press(toggle);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "live_cc",
+        version: "combined-disclosure",
+      }),
+      true,
+    );
+  },
+);
 
 it("opens a contextual lookup, then dictates a draft in stages without sending", async () => {
   await render(<ConsentDictationDemo />);

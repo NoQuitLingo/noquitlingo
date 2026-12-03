@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook, waitFor } from "@testing-library/react";
 import {
   RecentPodcastAudio,
   type RecentPodcastWindow,
 } from "./recentPodcastAudio";
+import { useRecentPodcastAudio } from "./useRecentPodcastAudio";
 import { runInNewContext } from "node:vm";
 import source from "./recentPodcastAudio.worklet.js?raw";
 
@@ -40,9 +42,7 @@ function worklet() {
 }
 
 describe("recent podcast source lifetime", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("keeps a correction across seeks but retires it on reload or transport failure", async () => {
+  beforeEach(() => {
     const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
     vi.stubGlobal(
       "AudioContext",
@@ -61,6 +61,24 @@ describe("recent podcast source lifetime", () => {
         disconnect = vi.fn();
       },
     );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("offers capture only after the worklet initializes and while enabled", async () => {
+    const audioRef = { current: document.createElement("audio") };
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useRecentPodcastAudio(audioRef, enabled),
+      { initialProps: { enabled: true } },
+    );
+
+    expect(result.current.available).toBe(false);
+    await waitFor(() => expect(result.current.available).toBe(true));
+    rerender({ enabled: false });
+    expect(result.current.available).toBe(false);
+  });
+
+  it("keeps a correction across seeks but retires it on reload or transport failure", async () => {
     for (const event of ["loadstart", "emptied", "error"]) {
       const audio = document.createElement("audio");
       const capture = new RecentPodcastAudio(audio);

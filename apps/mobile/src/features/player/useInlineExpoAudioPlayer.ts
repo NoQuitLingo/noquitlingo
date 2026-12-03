@@ -73,6 +73,7 @@ export function useInlineExpoAudioPlayer({
   onResetReplay,
 }: UseInlineExpoAudioPlayerOptions) {
   const [isAudioReady, setIsAudioReady] = useState(false);
+  const [supportsRecentAudio, setSupportsRecentAudio] = useState(false);
   const [audioLoadFailed, setAudioLoadFailed] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isAudioBuffering, setIsAudioBuffering] = useState(false);
@@ -643,6 +644,10 @@ export function useInlineExpoAudioPlayer({
         }
         soundRef.current = sound;
         soundStatusSubscriptionRef.current = subscription;
+        setSupportsRecentAudio(
+          sourceType === "podcast" &&
+            typeof sound.snapshotRecentAudio === "function",
+        );
         const observe = () => {
           if (
             cancelled ||
@@ -775,6 +780,7 @@ export function useInlineExpoAudioPlayer({
     seekAudio,
     setAudioPlaybackRate,
     retryAudioLoad,
+    canCaptureRecentAudio: isAudioReady && supportsRecentAudio,
     snapshotRecentAudio,
     toggleAudioPlay,
   };

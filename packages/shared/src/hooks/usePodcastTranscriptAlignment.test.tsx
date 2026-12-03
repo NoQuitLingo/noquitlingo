@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
+import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  aiConsentApi,
   authService,
   podcastApi,
   type PodcastAlignmentResponse,
 } from "@lumoralingo/api";
+import { ClientReadCache } from "../clientCache/clientReadCache";
+import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
+import { useAiFeaturePermission } from "./useAiPermissions";
 import {
   usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
@@ -27,6 +32,11 @@ function options() {
     identity: "source-a:r1",
     transcriptRevision: "r1",
     currentOffset: 0,
+    permission: {
+      allowed: true,
+      canUse: vi.fn(() => true),
+      confirm: vi.fn(async () => true),
+    },
     snapshot: vi.fn(async (seconds: 15 | 30) => ({
       pcmBase64: `window-${seconds}`,
       mediaStartSeconds: 115 - seconds,
@@ -39,11 +49,6 @@ function options() {
 
 beforeEach(() => {
   authService.setSessionScope("alignment-account-a");
-  vi.spyOn(podcastApi, "alignmentCapability").mockResolvedValue({
-    available: true,
-    window_seconds: 15,
-    max_window_seconds: 30,
-  });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -51,16 +56,48 @@ afterEach(() => {
 });
 
 describe("podcast transcript alignment action", () => {
-  it("sends the short played window first and applies the absolute offset without a manual-control clamp", async () => {
+  it("aligns with the saved Live CC permission and applies the absolute offset", async () => {
     const input = options();
     const post = vi
       .spyOn(podcastApi, "alignTranscript")
       .mockResolvedValue(response());
-    const { result } = renderHook(() => usePodcastTranscriptAlignment(input));
-    await waitFor(() => expect(result.current.available).toBe(true));
-    await act(async () => {
-      expect(await result.current.align()).toBe("aligned");
+    const save = vi
+      .spyOn(aiConsentApi, "update")
+      .mockRejectedValue(new Error("Unexpected consent write"));
+    vi.spyOn(aiConsentApi, "read").mockResolvedValue({
+      choices: [
+        {
+          feature: "live_cc",
+          enabled: true,
+          disclosure_version: "saved-live-cc",
+          recipients: ["LumoraLingo"],
+          alignment_recipients: ["Alibaba Cloud"],
+        },
+      ],
     });
+    const client = new QueryClient();
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("alignment-fixture");
+    const { result, unmount } = renderHook(() => {
+      const permission = useAiFeaturePermission(
+        cache,
+        "podcast_alignment",
+        true,
+        client,
+      );
+      return usePodcastTranscriptAlignment({ ...input, permission });
+    });
+    try {
+      await waitFor(() => expect(result.current.available).toBe(true));
+      await act(async () => {
+        expect(await result.current.align()).toBe("aligned");
+      });
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      client.clear();
+      cache.dispose();
+    }
     expect(post).toHaveBeenCalledOnce();
     expect(post.mock.calls[0][1]).toMatchObject({
       pcm_base64: "window-15",
@@ -71,7 +108,19 @@ describe("podcast transcript alignment action", () => {
       37,
       expect.objectContaining({ pcmBase64: "window-15" }),
     );
-    expect(result.current.busy).toBe(false);
+  });
+
+  it("never snapshots or uploads when the grant cannot be confirmed", async () => {
+    const input = options();
+    input.permission.confirm.mockResolvedValue(false);
+    const post = vi.spyOn(podcastApi, "alignTranscript");
+    const { result } = renderHook(() => usePodcastTranscriptAlignment(input));
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => {
+      expect(await result.current.align()).toBeNull();
+    });
+    expect(input.snapshot).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("returns the quota reason without changing the offset or trying a longer window", async () => {
@@ -123,7 +172,7 @@ describe("podcast transcript alignment action", () => {
     expect(input.onAligned).not.toHaveBeenCalled();
   });
 
-  it.each(["seek", "manual", "account", "revision"])(
+  it.each(["seek", "manual", "account", "revision", "permission"])(
     "discards an in-flight result after %s and prevents duplicate requests",
     async (reason) => {
       const input = options();
@@ -161,6 +210,13 @@ describe("podcast transcript alignment action", () => {
         }
         if (reason === "revision")
           rerender({ ...input, transcriptRevision: "r2" });
+        if (reason === "permission") {
+          input.permission.canUse.mockReturnValue(false);
+          rerender({
+            ...input,
+            permission: { ...input.permission, allowed: false },
+          });
+        }
         finish(response());
       });
       await act(async () => {

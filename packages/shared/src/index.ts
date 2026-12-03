@@ -164,6 +164,7 @@ export * from "./utils/bookFinale";
 export * from "./hooks/useNavigationReadModel";
 export * from "./hooks/useCacheAdmission";
 export * from "./hooks/useAiPermissions";
+export * from "./utils/aiConsentDisclosure";
 export * from "./hooks/useAudiobookTranscriptChoices";
 export * from "./hooks/useLibraryCatalogReadModels";
 export * from "./hooks/useContentUploadSelection";
