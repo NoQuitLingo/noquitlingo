@@ -410,6 +410,11 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     <View
       testID={`${node.nodeId}:paragraph`}
       collapsable={wordWiseFlow ? false : undefined}
+      // These short prose cells scroll as a unit. Reuse their drawing on
+      // Android without replacing the individual text or lookup targets.
+      renderToHardwareTextureAndroid={
+        Boolean(flowSeparators) && !node.mathImage
+      }
       ref={wordWiseFlow ? setFlowRow : undefined}
       onLayout={wordWiseFlow ? onFlowLayout : undefined}
       style={[
