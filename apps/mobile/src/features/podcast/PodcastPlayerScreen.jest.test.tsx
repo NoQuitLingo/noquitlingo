@@ -2128,17 +2128,31 @@ describe("PodcastPlayerScreen", () => {
     expect(audioService.playEpisode).not.toHaveBeenCalled();
   });
 
-  it("resumes the matching paused player once on Home entry without restarting on revalidation", async () => {
-    mockPodcastState.currentEpisode = episode;
-    mockPodcastState.isPlaying = false;
-    const { client } = renderPlayer();
-    await screen.findByText("Resume episode");
-    await act(async () => {
-      await client.refetchQueries();
-    });
-    expect(audioService.resume).toHaveBeenCalledTimes(1);
-    expect(audioService.playEpisode).not.toHaveBeenCalled();
-  });
+  it.each(["Home", "Downloads"])(
+    "starts the matching paused player once on %s entry without restarting on revalidation",
+    async (entry) => {
+      const fromDownloads = entry === "Downloads";
+      if (fromDownloads) {
+        mockParams = { episodeId: "42", sourceType: "downloads" };
+      }
+      mockPodcastState.currentEpisode = fromDownloads
+        ? {
+            ...episode,
+            is_finished: true,
+            position_seconds: episode.duration_seconds,
+          }
+        : episode;
+      mockPodcastState.isPlaying = false;
+      const { client } = renderPlayer();
+      await screen.findByText("Resume episode");
+      expect(audioService.resume).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await client.refetchQueries();
+      });
+      expect(audioService.resume).toHaveBeenCalledTimes(1);
+      expect(audioService.playEpisode).not.toHaveBeenCalled();
+    },
+  );
 
   it("leaves an initialized player when playback was dismissed on another screen", async () => {
     mockParams = { episodeId: "42" };

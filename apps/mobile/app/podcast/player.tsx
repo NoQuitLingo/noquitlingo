@@ -632,10 +632,12 @@ function PodcastPlayerScreen() {
         return;
       }
 
-      const resumeCurrent =
-        isResumeRoute && !routeSyncRef.current.hasInitializedRoute;
+      // A Downloads tap asks to play, unlike opening the mini-player.
+      const playCurrent =
+        (isResumeRoute || routePlaybackContext?.entryPoint === "downloads") &&
+        !routeSyncRef.current.hasInitializedRoute;
       routeSyncRef.current.hasInitializedRoute = true;
-      if (resumeCurrent) {
+      if (playCurrent) {
         const state = usePodcastStore.getState();
         if (!state.isPlaying && !state.isBuffering && !state.playbackError)
           void audioService.resume();
