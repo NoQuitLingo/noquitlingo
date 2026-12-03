@@ -201,7 +201,7 @@ type LibraryFeedCardProps = {
   item: PodcastFeed;
   onPress: () => void;
   onUnsubscribePress?: () => void;
-  width: number;
+  width?: number;
 };
 
 export function LibraryFeedCard(props: LibraryFeedCardProps) {
