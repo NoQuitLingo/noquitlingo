@@ -1,8 +1,6 @@
 import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
-import {
-  clientReadQueryMeta,
-  type CacheDomain,
-} from "@lumoralingo/shared/client-cache";
+import type { CacheDomain } from "@lumoralingo/shared/client-cache";
+import { clientReadQueryMeta } from "@lumoralingo/shared/client-cache/react-query";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,

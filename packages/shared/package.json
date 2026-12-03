@@ -122,9 +122,17 @@
       "types": "./src/localData/index.ts",
       "default": "./src/localData/index.ts"
     },
+    "./local-data/sqlite": {
+      "types": "./src/localData/sqlite.ts",
+      "default": "./src/localData/sqlite.ts"
+    },
     "./client-cache": {
       "types": "./src/clientCache/index.ts",
       "default": "./src/clientCache/index.ts"
+    },
+    "./client-cache/react-query": {
+      "types": "./src/hooks/clientReadQueryLifecycle.ts",
+      "default": "./src/hooks/clientReadQueryLifecycle.ts"
     },
     ".": {
       "types": "./src/index.ts",

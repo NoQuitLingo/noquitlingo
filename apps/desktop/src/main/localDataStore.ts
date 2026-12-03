@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createSqliteLocalDataStorage } from "@lumoralingo/shared/local-data";
+import { createSqliteLocalDataStorage } from "@lumoralingo/shared/local-data/sqlite";
 import type {
   CacheSqlConnection,
   CacheSqlDatabase,

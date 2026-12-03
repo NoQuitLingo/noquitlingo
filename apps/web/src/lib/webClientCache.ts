@@ -1,11 +1,11 @@
 import {
   ClientReadCache,
   createClientCacheRuntime,
-  createClientReadQueryClient,
   deferMediaStorage,
   deferClientCacheStorage,
   bindClientCacheMutations,
 } from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared/client-cache/react-query";
 import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
 import {
   getDesktopClientCache,

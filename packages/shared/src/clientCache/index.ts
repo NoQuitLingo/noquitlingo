@@ -1,4 +1,4 @@
-export * from "../hooks/clientReadQueryLifecycle";
+// Electron main imports this entry. React Query has a separate entry point.
 export * from "./types";
 export * from "./policies";
 export * from "./identity";
