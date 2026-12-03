@@ -21,6 +21,10 @@ import {
   mobileAudioOwnership,
   type MobileAudioOwnershipLease,
 } from "../../services/MobileAudioOwnership";
+import {
+  createPodcastResumeDurationProbe,
+  resolvePodcastResumePosition,
+} from "../../services/podcastResumePosition";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { clamp } from "./unifiedPlayerUtils";
 import {
@@ -42,6 +46,7 @@ type UseInlineExpoAudioPlayerOptions = {
   sessionKey: string | null;
   fallbackDurationSeconds?: number;
   initialPositionSeconds?: number;
+  savedPodcastDurationSeconds?: number;
   onResetReplay: () => void;
 };
 
@@ -75,6 +80,7 @@ export function useInlineExpoAudioPlayer({
   sessionKey,
   fallbackDurationSeconds,
   initialPositionSeconds = 0,
+  savedPodcastDurationSeconds = 0,
   onResetReplay,
 }: UseInlineExpoAudioPlayerOptions) {
   const [isAudioReady, setIsAudioReady] = useState(false);
@@ -92,8 +98,14 @@ export function useInlineExpoAudioPlayer({
   const [reloadGeneration, setReloadGeneration] = useState(0);
 
   // Resume is a seed for a new recording session, never a live seek command.
-  const initialPositionRef = useRef(initialPositionSeconds);
-  initialPositionRef.current = initialPositionSeconds;
+  const resumeSeedRef = useRef({
+    position: initialPositionSeconds,
+    savedPodcastDuration: savedPodcastDurationSeconds,
+  });
+  resumeSeedRef.current = {
+    position: initialPositionSeconds,
+    savedPodcastDuration: savedPodcastDurationSeconds,
+  };
   // A renewed audiobook grant is not a new recording. Use it on explicit
   // retry; denial or a changed admitted session still retires the handle.
   // External Podcast sources retain their URL-bound replacement behavior.
@@ -422,10 +434,15 @@ export function useInlineExpoAudioPlayer({
     let cancelled = false;
     const playbackUrl = playbackUrlRef.current;
     const observation = audioObservationRef.current;
+    const seed = resumeSeedRef.current;
     const initialPosition =
       sourceType === "audiobook" && observation?.sessionKey === sessionKey
         ? observation.positionSeconds
-        : initialPositionRef.current;
+        : seed.position;
+    const resumeDuration =
+      sourceType === "podcast" && initialPosition > 0
+        ? createPodcastResumeDurationProbe()
+        : null;
 
     const setupAudio = async () => {
       const localIdentityCurrent = authService.captureLocalAdmissionGuard();
@@ -531,11 +548,16 @@ export function useInlineExpoAudioPlayer({
             // Android reports a native source error separately from the idle
             // playback state. Do not leave the optimistic Play state active.
             if (status.error || isUnloadedFailureStatus(status)) {
-              if (pendingSound) failedBeforeInstall = true;
-              else commitAudioLoadFailure(nativeLoadFailure);
+              if (pendingSound) {
+                failedBeforeInstall = true;
+                resumeDuration?.cancel();
+              } else commitAudioLoadFailure(nativeLoadFailure);
               return;
             }
-            if (pendingSound) return;
+            if (pendingSound) {
+              if (status.isLoaded) resumeDuration?.observe(status.duration);
+              return;
+            }
             invitationAudioRef.current?.status(
               status.isLoaded && status.playing && !status.isBuffering,
               !status.isLoaded || status.playing || status.isBuffering,
@@ -638,11 +660,21 @@ export function useInlineExpoAudioPlayer({
         pendingSubscription = subscription;
         if (!isAdmitted()) return;
 
-        const safeInitialPosition = Math.max(
+        let nativeDuration = 0;
+        let safeInitialPosition = Math.max(
           0,
           Number.isFinite(initialPosition) ? initialPosition : 0,
         );
-        if (safeInitialPosition > 0) {
+        if (resumeDuration) {
+          if (sound.isLoaded) resumeDuration.observe(sound.duration);
+          nativeDuration = (await resumeDuration.wait()) ?? 0;
+          if (!isAdmitted()) return;
+          safeInitialPosition = resolvePodcastResumePosition(
+            safeInitialPosition,
+            nativeDuration || seed.savedPodcastDuration,
+          );
+        }
+        if (!failedBeforeInstall && safeInitialPosition > 0) {
           await sound.seekTo(safeInitialPosition);
         }
         if (!isAdmitted()) return;
@@ -650,7 +682,7 @@ export function useInlineExpoAudioPlayer({
         // while the handle was pending. A paused player may not emit again.
         const isLoaded = !failedBeforeInstall && sound.isLoaded;
         const initialDurationMillis = isLoaded
-          ? readAudioDurationMillis(sound.duration)
+          ? readAudioDurationMillis(sound.duration || nativeDuration)
           : 0;
         const initialPositionMillis = safeInitialPosition * 1000;
         audioPositionSecondsRef.current = safeInitialPosition;
@@ -739,6 +771,7 @@ export function useInlineExpoAudioPlayer({
       invitationAudioRef.current?.dispose();
       invitationAudioRef.current = null;
       cancelled = true;
+      resumeDuration?.cancel();
       claimPlaybackRef.current = null;
       ownershipLeaseRef.current?.release();
       ownershipLeaseRef.current = null;

@@ -1440,28 +1440,40 @@ describe("PodcastProvider playlist completion", () => {
     expect(screen.getByTestId("current-time")).toHaveTextContent("24.00");
   });
 
-  it("uses loaded audio duration when a completed episode has stale list duration", async () => {
-    render(
-      <PodcastProvider>
-        <Harness />
-      </PodcastProvider>,
-    );
-    mocks.getLatestPosition.mockResolvedValueOnce({
-      position: 24,
-      isFinished: true,
-    });
-
-    await act(async () => {
-      await latestPodcast?.playEpisode(
-        { ...firstEpisode, duration_seconds: 20 },
-        feed,
-        null,
+  it.each([
+    { savedDuration: 20, savedPosition: 24, expectedStart: 24 },
+    { savedDuration: 120, savedPosition: 60, expectedStart: 0 },
+  ])(
+    "starts a completed Desktop download at $expectedStart when saved at $savedPosition/$savedDuration",
+    async ({ savedDuration, savedPosition, expectedStart }) => {
+      mocks.isDesktopRuntime.mockReturnValue(true);
+      mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+        audioUrl: "blob:desktop-download",
+        source: "desktop-file",
+      });
+      mocks.getLatestPosition.mockResolvedValueOnce({
+        position: savedPosition,
+        isFinished: true,
+      });
+      render(
+        <PodcastProvider>
+          <Harness />
+        </PodcastProvider>,
       );
-    });
-    await finishMetadataLoad();
 
-    expect(audio.currentTime).toBe(24);
-  });
+      await act(async () => {
+        await latestPodcast?.playEpisode(
+          { ...firstEpisode, duration_seconds: savedDuration },
+          feed,
+          null,
+        );
+      });
+      await finishMetadataLoad();
+
+      expect(audio.currentTime).toBe(expectedStart);
+      expect(audio.play).toHaveBeenCalledOnce();
+    },
+  );
 
   it("restarts a completed episode saved at the end when list duration is missing", async () => {
     render(

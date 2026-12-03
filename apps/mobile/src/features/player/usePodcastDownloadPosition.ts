@@ -26,14 +26,10 @@ export function usePodcastDownloadPosition({
     return download?.localPath === localPath ? download.episode : undefined;
   });
   const position = episode?.position_seconds ?? 0;
-  const duration = episode?.duration_seconds ?? 0;
-  // A finished episode may have a valid mid-track cursor from a later replay.
+  // Let the audio player check EOF against the file it actually loads. A
+  // completed episode can still have a valid cursor from a partial replay.
   const initialPositionSeconds =
-    Number.isFinite(position) &&
-    position > 0 &&
-    (!(duration > 0) || position < duration - 1)
-      ? position
-      : 0;
+    Number.isFinite(position) && position > 0 ? position : 0;
 
   const savePosition = useMemo(() => {
     if (!scopeKey || !localPath) return undefined;
@@ -79,5 +75,9 @@ export function usePodcastDownloadPosition({
     };
   }, [episodeId, localPath, scopeKey, sessionKey]);
 
-  return { initialPositionSeconds, savePosition };
+  return {
+    initialPositionSeconds,
+    savedDurationSeconds: episode?.duration_seconds ?? 0,
+    savePosition,
+  };
 }

@@ -60,6 +60,7 @@ vi.mock("react-native", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
+  authFetch: vi.fn(),
   localStorageAdapter: {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
@@ -1678,6 +1679,116 @@ describe("AudioService startup and commands", () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([
+    { intent: "play", savedDuration: 60, savedPosition: 24, expectedStart: 0 },
+    { intent: "play", savedDuration: 8, savedPosition: 9, expectedStart: 9 },
+    { intent: "pause", savedDuration: 60, savedPosition: 9, expectedStart: 9 },
+    {
+      intent: "dismiss",
+      savedDuration: 60,
+      savedPosition: 9,
+      expectedStart: null,
+    },
+  ])(
+    "validates a completed Media3 download at $savedPosition/$savedDuration with $intent intent",
+    async ({ intent, savedDuration, savedPosition, expectedStart }) => {
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      const session = {
+        getStats: vi.fn(() => null),
+        getActualPlayingSnapshot: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      vi.mocked(startMedia3Audio).mockResolvedValue(session as any);
+      const scope = await persistenceScope.getActiveMobilePersistenceScope();
+      const episode = {
+        id: 42,
+        guid: "startup-42",
+        title: "Completed download",
+        audio_url: "https://cdn.example.com/episode.mp3",
+        transcript_status: "none",
+        duration_seconds: savedDuration,
+        position_seconds: savedPosition,
+        is_finished: true,
+      };
+      const localPath = "file:///downloads/episode.mp3";
+      useDownloadStore
+        .getState()
+        .addDownload(episode, localPath, 1024, scope.scopeId);
+      vi.mocked(getInfoAsync).mockResolvedValue({ exists: true } as any);
+
+      try {
+        const play = audioService.playEpisode(
+          episode,
+          undefined,
+          "normal",
+          undefined,
+          {
+            preferLocalDownloadProgress: true,
+          },
+        );
+        await flushMicrotasksUntil(
+          () => vi.mocked(startMedia3Audio).mock.calls.length > 0,
+          100,
+        );
+        expect(startMedia3Audio).toHaveBeenCalledWith(
+          expect.objectContaining({
+            uri: localPath,
+            isPlaying: false,
+            startPositionSeconds: 0,
+            startedFromFinished: true,
+          }),
+          expect.any(Object),
+        );
+        expect(session.resume).not.toHaveBeenCalled();
+        if (intent === "pause") await audioService.pause();
+        if (intent === "dismiss") await audioService.unload();
+        const listeners = vi.mocked(startMedia3Audio).mock.calls[0]?.[1];
+        listeners?.onStatus?.({
+          ...createMedia3Status({
+            duration: 24,
+            durationMillis: 24_000,
+            playing: false,
+          }),
+          isLoaded: true,
+          mediaId: String(episode.id),
+        });
+        await play;
+
+        expect(session.resume).toHaveBeenCalledTimes(intent === "play" ? 1 : 0);
+        if (expectedStart === null) {
+          expect(session.seek).not.toHaveBeenCalled();
+          expect(session.remove).toHaveBeenCalledOnce();
+          expect(podcastApi.session.startV2).not.toHaveBeenCalled();
+          return;
+        }
+        if (expectedStart > 0) {
+          expect(session.seek).toHaveBeenCalledWith(expectedStart);
+          if (intent === "play")
+            expect(session.seek).toHaveBeenCalledBefore(session.resume);
+        } else expect(session.seek).not.toHaveBeenCalled();
+        expect(podcastApi.session.ingestV2).toHaveBeenCalledWith(
+          expect.objectContaining({
+            position_seconds: expectedStart,
+            duration_seconds: 24,
+            is_playing: intent === "play",
+            reason: "manual",
+          }),
+        );
+        expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(
+          true,
+        );
+      } finally {
+        await audioService.unload();
+      }
+    },
+  );
 
   it("waits for async Media3 cleanup when startup returns no session", async () => {
     (Platform as any).OS = "android";

@@ -35,6 +35,10 @@ import {
   getDurationMillis,
   normalizePlaybackRate,
 } from "./audioServiceHelpers";
+import {
+  createPodcastResumeDurationProbe,
+  resolvePodcastResumePosition,
+} from "./podcastResumePosition";
 
 export type PodcastPlaybackBackendId = Extract<
   AudioBackendId,
@@ -56,6 +60,7 @@ type PlatformOS = typeof Platform.OS;
 const PODCAST_AUDIO_UPDATE_INTERVAL_MS = 500;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
+const MEDIA3_STATE_READY = 3;
 
 export type PodcastPlaybackStatus = {
   actualPlayingSnapshot?: ActualPlayingSnapshot | null;
@@ -85,9 +90,15 @@ export type PodcastPlaybackQueueItem = {
 
 export type StartPodcastPlaybackOptions = {
   cacheOwnerScope?: string | null;
+  completedDownloadResume?: {
+    positionSeconds: number;
+    durationProbe: ReturnType<typeof createPodcastResumeDurationProbe>;
+    shouldAutoplay: () => boolean;
+  };
   localActivityTracking?: boolean;
   episode: PodcastEpisode;
   initialFallbackUri?: string;
+  isStartCurrent?: () => boolean;
   onAudioPlayerCreated?: (player: AudioPlayer) => void;
   onBeforeRemove?: (player: AudioPlayer) => void;
   onEvent?: (event: Media3AudioEvent) => void;
@@ -116,6 +127,7 @@ export type PodcastPlaybackHandle = {
   getMedia3Session?: () => Media3AudioSession | null;
   getPositionSeconds: () => number;
   id: PodcastPlaybackBackendId;
+  initialPositionSeconds: number;
   pause: () => void;
   remove: () => Promise<void> | void;
   resume: () => void;
@@ -316,7 +328,9 @@ export class ExpoAudioPodcastBackend {
 
   async start({
     cacheOwnerScope,
+    completedDownloadResume,
     episode,
+    isStartCurrent,
     onAudioPlayerCreated,
     onBeforeRemove,
     onStatus,
@@ -333,10 +347,15 @@ export class ExpoAudioPodcastBackend {
       updateInterval: PODCAST_AUDIO_UPDATE_INTERVAL_MS,
       enableRecentAudioWithSampling: true,
     });
+    const resumeDuration = completedDownloadResume?.durationProbe;
+    let initialPositionSeconds = startPositionSeconds;
+    let nativeResumeDuration = 0;
     onAudioPlayerCreated?.(player);
     const subscription = player.addListener(
       "playbackStatusUpdate",
       (status) => {
+        if (status.error) resumeDuration?.cancel();
+        else if (status.isLoaded) resumeDuration?.observe(status.duration);
         onStatus(normalizeExpoAudioPlaybackStatus(status));
       },
     );
@@ -347,10 +366,28 @@ export class ExpoAudioPodcastBackend {
         normalizePlaybackRate(playbackRate),
         PODCAST_PITCH_CORRECTION_QUALITY,
       );
-      if (startPositionSeconds > 0) {
-        await player.seekTo(startPositionSeconds);
+      if (completedDownloadResume) {
+        const { durationProbe, positionSeconds } = completedDownloadResume;
+        if (player.isLoaded) durationProbe.observe(player.duration);
+        const duration = await durationProbe.wait();
+        if (duration === null) throw new Error("Could not load podcast audio");
+        if (duration > 0) {
+          nativeResumeDuration = duration;
+          initialPositionSeconds = resolvePodcastResumePosition(
+            positionSeconds,
+            duration,
+          );
+        }
       }
-      player.play();
+      if (isStartCurrent?.() !== false && initialPositionSeconds > 0) {
+        await player.seekTo(initialPositionSeconds);
+      }
+      if (
+        isStartCurrent?.() !== false &&
+        completedDownloadResume?.shouldAutoplay() !== false
+      ) {
+        player.play();
+      }
     } catch (error) {
       subscription.remove();
       try {
@@ -367,10 +404,12 @@ export class ExpoAudioPodcastBackend {
       capabilities: this.capabilities,
       getActualPlayingSnapshot: () =>
         removed ? null : readExpoActualPlaying(player),
-      getDurationSeconds: () => getPlayerDurationSeconds(player),
+      getDurationSeconds: () =>
+        getPlayerDurationSeconds(player) || nativeResumeDuration,
       getExpoAudioPlayer: () => player,
       getPositionSeconds: () => getPlayerPositionSeconds(player),
       id: this.id,
+      initialPositionSeconds,
       pause: () => player.pause(),
       remove: () => {
         if (removed) return;
@@ -398,9 +437,11 @@ export class Media3PodcastBackend {
 
   async start({
     cacheOwnerScope,
+    completedDownloadResume,
     localActivityTracking,
     episode,
     initialFallbackUri,
+    isStartCurrent,
     onEvent,
     onChunk,
     onStatus,
@@ -413,6 +454,11 @@ export class Media3PodcastBackend {
     syncScopeId,
     uri,
   }: StartPodcastPlaybackOptions): Promise<PodcastPlaybackHandle | null> {
+    // Prepare at zero without playing. Seeking to an unvalidated saved cursor
+    // can hit EOF (or advance the native queue) before JS gets a duration.
+    const resumeDuration = completedDownloadResume?.durationProbe;
+    let positionSeconds = Math.max(0, startPositionSeconds);
+    let durationSeconds = positiveFiniteSeconds(episode.duration_seconds);
     const session = await startMedia3Audio(
       {
         ...buildMedia3PodcastMetadata(episode),
@@ -421,7 +467,7 @@ export class Media3PodcastBackend {
         localActivityTracking,
         episodeId: String(episode.id),
         initialFallbackUri,
-        isPlaying: true,
+        isPlaying: !resumeDuration,
         playbackRate: normalizePlaybackRate(playbackRate),
         playbackGeneration,
         queue: queue?.map((item) => ({
@@ -433,15 +479,24 @@ export class Media3PodcastBackend {
           uri: item.uri,
         })),
         replayRunId,
-        startPositionSeconds: Math.max(0, startPositionSeconds),
+        startPositionSeconds: resumeDuration ? 0 : positionSeconds,
         startedFromFinished,
         syncScopeId,
         uri,
       },
       {
-        onEvent,
+        onEvent: (event) => {
+          if (event.type === "playback_failed") resumeDuration?.cancel();
+          onEvent?.(event);
+        },
         onChunk,
         onStatus: (status) => {
+          if (
+            status.playbackState === MEDIA3_STATE_READY &&
+            status.mediaId === String(episode.id)
+          ) {
+            resumeDuration?.observe(status.duration);
+          }
           onStatus(normalizeMedia3PlaybackStatus(status));
         },
       },
@@ -451,8 +506,25 @@ export class Media3PodcastBackend {
       return null;
     }
 
-    let positionSeconds = Math.max(0, startPositionSeconds);
-    let durationSeconds = positiveFiniteSeconds(episode.duration_seconds);
+    if (completedDownloadResume) {
+      const duration = await completedDownloadResume.durationProbe.wait();
+      if (duration !== null && isStartCurrent?.() !== false) {
+        if (duration > 0) {
+          durationSeconds = duration;
+          positionSeconds = resolvePodcastResumePosition(
+            completedDownloadResume.positionSeconds,
+            duration,
+          );
+        }
+        try {
+          if (positionSeconds > 0) session.seek(positionSeconds);
+          if (completedDownloadResume.shouldAutoplay()) session.resume();
+        } catch (error) {
+          await session.remove();
+          throw error;
+        }
+      }
+    }
     return {
       appendQueue: (items) =>
         session.appendQueue(
@@ -471,6 +543,7 @@ export class Media3PodcastBackend {
       getMedia3Session: () => session,
       getPositionSeconds: () => positionSeconds,
       id: this.id,
+      initialPositionSeconds: positionSeconds,
       pause: () => session.pause(),
       remove: () => session.remove(),
       resume: () => session.resume(),

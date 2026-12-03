@@ -951,6 +951,7 @@ export default function UnifiedPlayerRoute() {
 
   const {
     initialPositionSeconds: podcastDownloadPosition,
+    savedDurationSeconds: podcastDownloadDuration,
     savePosition: savePodcastDownloadPosition,
   } = usePodcastDownloadPosition({
     episodeId: podcastEpisodeId,
@@ -997,6 +998,7 @@ export default function UnifiedPlayerRoute() {
             audiobookProgress,
           )
         : podcastDownloadPosition,
+    savedPodcastDurationSeconds: podcastDownloadDuration,
     onResetReplay: resetReplay,
   });
 

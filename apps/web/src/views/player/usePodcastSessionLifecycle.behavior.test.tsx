@@ -83,6 +83,7 @@ function renderPlayer(
     Parameters<typeof usePodcastSessionLifecycle>[0],
     "podcastAudioSource" | "desktopLocal"
   > = {},
+  content = bundle,
 ) {
   return renderHook(() => {
     const player = useAudioPlayer({
@@ -93,7 +94,7 @@ function renderPlayer(
     });
     usePodcastSessionLifecycle({
       sourceType: "podcast",
-      bundle,
+      bundle: content,
       audioState: player.state,
       audioActions: player.actions,
       audioRef: player.audioRef,
@@ -219,6 +220,32 @@ describe("intensive podcast progress", () => {
         unmount();
         vi.useRealTimers();
       }
+    },
+  );
+
+  it.each([
+    { savedPosition: 9, expectedStart: 9 },
+    { savedPosition: 24, expectedStart: 0 },
+  ])(
+    "opens a completed Desktop download paused at $expectedStart",
+    async ({ savedPosition, expectedStart }) => {
+      audio.duration = 24;
+      renderPlayer(
+        { podcastAudioSource: "desktop-file" },
+        {
+          ...bundle,
+          metadata: {
+            episode_id: 42,
+            position_seconds: savedPosition,
+            duration_seconds: 60,
+            is_finished: true,
+          },
+        },
+      );
+      await act(async () => audio.dispatchEvent(new Event("loadedmetadata")));
+
+      expect(audio.currentTime).toBe(expectedStart);
+      expect(audio.play).not.toHaveBeenCalled();
     },
   );
 

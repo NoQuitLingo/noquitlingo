@@ -59,6 +59,7 @@ vi.mock("react-native", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
+  authFetch: vi.fn(),
   localStorageAdapter: {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
@@ -632,7 +633,7 @@ describe("AudioService session progress", () => {
     }
   });
 
-  it("replays the current finished podcast from the beginning on resume", async () => {
+  it("replays from zero when live EOF disagrees with a longer saved duration", async () => {
     vi.useFakeTimers();
     try {
       const endedPlayer = createMockPlayer({
@@ -651,7 +652,7 @@ describe("AudioService session progress", () => {
         id: 42,
         title: "Current completed episode",
         audio_url: "https://example.com/current-completed.mp3",
-        duration_seconds: 100,
+        duration_seconds: 120,
         position_seconds: 100,
         is_finished: true,
       } as any);
@@ -672,7 +673,41 @@ describe("AudioService session progress", () => {
       expect(freshPlayer.seekTo).not.toHaveBeenCalled();
       expect(freshPlayer.play).toHaveBeenCalledOnce();
       expect(usePodcastStore.getState().position).toBe(0);
-      expect(usePodcastStore.getState().duration).toBe(100_000);
+      expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("resumes a retained partial replay near the end rather than using its saved EOF", async () => {
+    vi.useFakeTimers();
+    try {
+      const episode = {
+        id: 42,
+        guid: "partial-replay",
+        title: "Paused partial replay",
+        audio_url: "https://example.com/partial.mp3",
+        transcript_status: "none",
+        duration_seconds: 100,
+        position_seconds: 100,
+        is_finished: true,
+      };
+      player.currentStatus = {
+        currentTime: 98,
+        duration: 100,
+        isBuffering: false,
+        playing: false,
+      };
+      usePodcastStore.getState().setEpisode(episode);
+      usePodcastStore.getState().setProgress(98_000, 100_000);
+
+      await audioService.playEpisode(episode);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(createAudioPlayer).not.toHaveBeenCalled();
+      expect(player.seekTo).not.toHaveBeenCalled();
+      expect(player.play).toHaveBeenCalledOnce();
+      expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
     } finally {
       vi.useRealTimers();
     }

@@ -295,14 +295,15 @@ it("stops showing Play as active when native audio fails in the idle state", asy
   });
 });
 
-it.each([4_638, 0])(
-  "restores the paused Podcast position with a native duration of %i at install",
-  async (durationAtInstall) => {
+it.each([
+  { durationAtInstall: 24, savedPosition: 9, expectedPosition: 9 },
+  { durationAtInstall: 0, savedPosition: 9, expectedPosition: 9 },
+  { durationAtInstall: 0, savedPosition: 24, expectedPosition: 0 },
+])(
+  "opens Podcast Intensive paused at $expectedPosition from $savedPosition with initial native duration $durationAtInstall",
+  async ({ durationAtInstall, savedPosition, expectedPosition }) => {
     const player = nativePlayer();
     player.duration = durationAtInstall;
-    player.seekTo.mockImplementation(async (seconds) => {
-      player.emit(seconds, false, durationAtInstall);
-    });
     mockCreate.mockReturnValueOnce(player);
 
     const view = renderHook(() =>
@@ -311,26 +312,28 @@ it.each([4_638, 0])(
         contentId: "7",
         playbackUrl: "file:///downloads/episode.mp3",
         sessionKey: "podcast/7",
-        initialPositionSeconds: 68,
+        initialPositionSeconds: savedPosition,
+        savedPodcastDurationSeconds: 60,
         onResetReplay: mockReset,
       }),
     );
 
-    // No second status event should be needed to publish an available duration.
+    if (!durationAtInstall) {
+      // Do not seek (or enable Play) while the file length is unconfirmed.
+      await waitFor(() => expect(player.addListener).toHaveBeenCalled());
+      expect(view.result.current.isAudioReady).toBe(false);
+      expect(player.seekTo).not.toHaveBeenCalled();
+      await act(async () => player.emit(0, false, 24));
+    }
     await waitFor(() => expect(view.result.current.isAudioReady).toBe(true));
     expect(view.result.current).toMatchObject({
-      currentAudioSeconds: 68,
-      totalAudioSeconds: durationAtInstall,
+      currentAudioSeconds: expectedPosition,
+      totalAudioSeconds: 24,
       isAudioPlaying: false,
     });
-    if (!durationAtInstall) {
-      await act(async () => player.emit(68, false, 4_638));
-      expect(view.result.current).toMatchObject({
-        currentAudioSeconds: 68,
-        totalAudioSeconds: 4_638,
-      });
-    }
-    expect(player.seekTo.mock.calls).toEqual([[68]]);
+    expect(player.seekTo.mock.calls).toEqual(
+      expectedPosition ? [[expectedPosition]] : [],
+    );
     expect(player.play).not.toHaveBeenCalled();
   },
 );
