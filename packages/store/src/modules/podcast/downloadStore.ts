@@ -3,13 +3,27 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
 import type { PodcastEpisode } from "@lumoralingo/api";
 
+type DownloadSubtitleAlignment = {
+  transcriptRevision: string;
+  offsetSeconds: number;
+};
+
 export interface DownloadedEpisode {
   episode: PodcastEpisode;
   localPath: string;
   size: number;
   downloadedAt: number;
   scopeId?: string;
+  subtitleAlignment?: DownloadSubtitleAlignment;
 }
+
+type DownloadSubtitleAlignmentTarget = Pick<
+  DownloadedEpisode,
+  "localPath" | "downloadedAt"
+> & {
+  episodeId: number;
+  scopeId: string;
+};
 
 export interface ActiveDownload {
   episodeId: number;
@@ -37,6 +51,10 @@ interface DownloadState {
     episodeId: number,
     update: Partial<PodcastEpisode>,
     scopeId?: string,
+  ) => void;
+  updateDownloadSubtitleAlignment: (
+    target: DownloadSubtitleAlignmentTarget,
+    alignment: DownloadSubtitleAlignment | null,
   ) => void;
   updateActiveDownload: (
     episodeId: number,
@@ -139,6 +157,54 @@ export const useDownloadStore = create<DownloadState>()(
 
           return changed ? { downloads: nextDownloads } : state;
         }),
+
+      updateDownloadSubtitleAlignment: (target, alignment) => {
+        const { episodeId, scopeId, localPath, downloadedAt } = target;
+        if (
+          !normalizeDownloadScopeId(scopeId) ||
+          (alignment &&
+            (!alignment.transcriptRevision ||
+              alignment.transcriptRevision === "missing" ||
+              !Number.isFinite(alignment.offsetSeconds)))
+        )
+          return;
+
+        const { downloads } = get();
+        const key = resolveExistingKey(downloads, episodeId, scopeId);
+        const download = downloads[key];
+        // A late result must never attach to a deleted or replaced copy.
+        if (
+          !download ||
+          !entryMatchesScope(download, episodeId, scopeId) ||
+          download.localPath !== localPath ||
+          download.downloadedAt !== downloadedAt
+        )
+          return;
+
+        const saved = download.subtitleAlignment;
+        if (
+          alignment
+            ? saved?.transcriptRevision === alignment.transcriptRevision &&
+              saved.offsetSeconds === alignment.offsetSeconds
+            : !saved
+        )
+          return;
+
+        set({
+          downloads: {
+            ...downloads,
+            [key]: {
+              ...download,
+              subtitleAlignment: alignment
+                ? {
+                    transcriptRevision: alignment.transcriptRevision,
+                    offsetSeconds: alignment.offsetSeconds,
+                  }
+                : undefined,
+            },
+          },
+        });
+      },
 
       updateActiveDownload: (episodeId, update, scopeId) =>
         set((state) => {

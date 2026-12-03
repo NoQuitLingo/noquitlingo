@@ -430,21 +430,19 @@ export function useUnifiedPlayerContent({
     });
   }, [segments, subtitleOffsetSeconds]);
 
-  const downloadedPodcastAudioPath = useMemo(() => {
+  const downloadedPodcast = useMemo(() => {
     if (
       normalizedSourceType !== "podcast" ||
       !contentId ||
       podcastScopeKey === null
     ) {
-      return null;
+      return undefined;
     }
     const episodeId = Number(contentId);
-    if (!Number.isFinite(episodeId) || episodeId <= 0) return null;
-    return (
-      getScopedPodcastDownload(downloadMap, episodeId, podcastScopeKey)
-        ?.localPath || null
-    );
+    if (!Number.isFinite(episodeId) || episodeId <= 0) return undefined;
+    return getScopedPodcastDownload(downloadMap, episodeId, podcastScopeKey);
   }, [contentId, downloadMap, normalizedSourceType, podcastScopeKey]);
+  const downloadedPodcastAudioPath = downloadedPodcast?.localPath || null;
 
   // This Query is live-only. Explicit downloads do not need a media grant.
   const playbackQuery = useQuery<MobilePlayerPlaybackAccess>({
@@ -783,6 +781,10 @@ export function useUnifiedPlayerContent({
         coreData?.metadata?.source_revision ??
         coreData?.metadata?.media_revision ??
         null,
+      // A re-download can reuse the URI but not the old playable bytes.
+      playbackUrl === downloadedPodcastAudioPath
+        ? (downloadedPodcast?.downloadedAt ?? null)
+        : null,
     ]),
     downloadedPodcastAudioPath,
     artworkUrl,

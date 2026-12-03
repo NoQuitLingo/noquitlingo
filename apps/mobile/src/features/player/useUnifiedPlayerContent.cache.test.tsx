@@ -733,6 +733,24 @@ describe("mobile player durable content and live playback", () => {
     );
     expect(model.segments).toHaveLength(1);
   });
+  it("starts a new player session when a download is replaced at the same URI", async () => {
+    const download = {
+      scopeId: "download-a",
+      episode: { id: 7 },
+      localPath: "file:///owned/7.mp3",
+      downloadedAt: 1,
+    };
+    mocks.downloads = { owned: download };
+    await mount();
+    const originalSession = model.playbackSessionKey;
+    expect(model.playbackUrl).toBe(download.localPath);
+
+    mocks.downloads = { owned: { ...download, downloadedAt: 2 } };
+    await act(async () => renderer!.rerender({}));
+    expect(model.playbackUrl).toBe(download.localPath);
+    expect(model.playbackSessionKey).not.toBe(originalSession);
+  });
+
   it("does not use another account's explicit download", async () => {
     mocks.downloads = {
       foreign: {

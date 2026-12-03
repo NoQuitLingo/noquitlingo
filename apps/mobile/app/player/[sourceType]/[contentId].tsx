@@ -53,7 +53,6 @@ import {
   useCollocationLoader,
   usePodcastClipPlan,
   usePodcastClipPractice,
-  usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
   type LookupOrigin,
 } from "@lumoralingo/shared";
@@ -119,6 +118,7 @@ import {
   findActiveSegmentIndexByTime,
   getReusableActiveSegmentPreviousIndex,
 } from "../../../src/features/player/activeSegmentLookup";
+import { useMobilePodcastAlignmentOffset } from "../../../src/features/player/useMobilePodcastAlignmentOffset";
 import { usePodcastDownloadPosition } from "../../../src/features/player/usePodcastDownloadPosition";
 import { usePodcastIntensiveSessionTracking } from "../../../src/features/player/usePodcastIntensiveSessionTracking";
 import {
@@ -676,10 +676,19 @@ export default function UnifiedPlayerRoute() {
           podcastTranscriptRevision,
         ])
       : null;
-  const alignedOffset = usePodcastAlignmentOffset(
-    alignmentIdentity,
-    manualSubtitleOffsetSeconds,
-  );
+  const playingPodcastDownloadPath =
+    normalizedSourceType === "podcast" &&
+    playbackUrl === downloadedPodcastAudioPath
+      ? downloadedPodcastAudioPath
+      : null;
+  const alignedOffset = useMobilePodcastAlignmentOffset({
+    identity: alignmentIdentity,
+    manualOffset: manualSubtitleOffsetSeconds,
+    episodeId: podcastEpisodeId,
+    scopeKey: podcastAccountScopeKey,
+    localPath: playingPodcastDownloadPath,
+    transcriptRevision: podcastTranscriptRevision,
+  });
   const subtitleOffsetSeconds = alignedOffset.seconds;
   const cancelAlignmentRef = useRef<() => void>(() => undefined);
   const adjustedSegments = useMemo(() => {
@@ -946,11 +955,7 @@ export default function UnifiedPlayerRoute() {
   } = usePodcastDownloadPosition({
     episodeId: podcastEpisodeId,
     scopeKey: podcastAccountScopeKey,
-    localPath:
-      normalizedSourceType === "podcast" &&
-      playbackUrl === downloadedPodcastAudioPath
-        ? downloadedPodcastAudioPath
-        : null,
+    localPath: playingPodcastDownloadPath,
     sessionKey: playbackSessionKey,
   });
 

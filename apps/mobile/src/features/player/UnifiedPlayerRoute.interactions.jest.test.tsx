@@ -5,7 +5,11 @@ import {
   type FlatListProps,
   type ListRenderItemInfo,
 } from "react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   act,
   fireEvent,
@@ -132,6 +136,15 @@ const mockAudio = {
 const mockUseInlineAudio = jest.fn((_options: unknown) => mockAudio);
 let mockPersistenceScope: string | null = null;
 const fixturePlaybackUrl = "https://api.test/podcast/810/audio";
+const fixtureDownloadPath = "file:///podcasts/810.mp3";
+const fixtureDownloadEpisode = {
+  id: 810,
+  guid: "episode-810",
+  title: "Downloaded podcast",
+  audio_url: fixturePlaybackUrl,
+  transcript_status: "completed",
+  duration_seconds: 120,
+};
 const mockContent = {
   normalizedSourceType: "podcast",
   loading: false,
@@ -486,6 +499,7 @@ beforeEach(() => {
     normalizedSourceType: "podcast",
     segments,
     adjustedSegments: segments,
+    podcastTranscriptRevision: "r1",
     playbackUrl: fixturePlaybackUrl,
     downloadedPodcastAudioPath: null,
     playbackAccessPending: false,
@@ -576,26 +590,20 @@ it.each([
     const store = useDownloadStore.getState();
     const downloads = store.downloads;
     const episode = {
-      id: 810,
-      guid: "episode-810",
-      title: "Downloaded podcast",
-      audio_url: fixturePlaybackUrl,
-      transcript_status: "completed",
-      duration_seconds: 120,
+      ...fixtureDownloadEpisode,
       position_seconds: savedPosition,
       is_finished: savedPosition > 0,
     };
-    const path = "file:///podcasts/810.mp3";
     mockPersistenceScope = "account-a";
-    store.addDownload(episode, path, 1024, mockPersistenceScope);
+    store.addDownload(episode, fixtureDownloadPath, 1024, mockPersistenceScope);
     store.addDownload(
       { ...episode, position_seconds: 90 },
-      path,
+      fixtureDownloadPath,
       1024,
       "account-b",
     );
-    mockContent.downloadedPodcastAudioPath = path;
-    mockContent.playbackUrl = path;
+    mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+    mockContent.playbackUrl = fixtureDownloadPath;
 
     try {
       const player = await renderPlayer();
@@ -885,7 +893,7 @@ it("aligns on the first tap with saved Live CC consent and keeps the offset adju
         finish = resolve;
       }),
   );
-  await renderPlayer();
+  const streaming = await renderPlayer();
   fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
   for (const description of [
     "Count is total plays, not extra repeats.",
@@ -920,6 +928,109 @@ it("aligns on the first tap with saved Live CC consent and keeps the offset adju
     screen.getByRole("button", { name: "Decrease subtitle offset" }),
   );
   expect(screen.getByText("+36.9s")).toBeVisible();
+
+  streaming.unmount();
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  expect(screen.getByText("+0.0s")).toBeVisible();
+});
+
+it("restores a downloaded alignment from device storage only for the matching transcript and persists Reset", async () => {
+  const { downloads, addDownload } = useDownloadStore.getState();
+  const { persist } = useDownloadStore;
+  const { storage } = persist.getOptions();
+  const wasOnline = onlineManager.isOnline();
+  let savedOnDevice: string | null = null;
+  persist.setOptions({
+    storage: {
+      getItem: () =>
+        savedOnDevice === null ? null : JSON.parse(savedOnDevice),
+      setItem: (_name, value) => {
+        savedOnDevice = JSON.stringify(value);
+      },
+      removeItem: () => {
+        savedOnDevice = null;
+      },
+    },
+  });
+  const restoreDeviceDownloads = async () => {
+    const diskSnapshot = savedOnDevice;
+    useDownloadStore.setState({ downloads: {} });
+    savedOnDevice = diskSnapshot;
+    await persist.rehydrate();
+  };
+  const openTools = () =>
+    fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+
+  mockPersistenceScope = "account-a";
+  mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+  mockContent.playbackUrl = fixtureDownloadPath;
+  subtitleChoices = subtitleConsent(true, true);
+  const align = jest.spyOn(podcastApi, "alignTranscript").mockResolvedValue({
+    status: "matched",
+    transcript_revision: "r1",
+    offset_seconds: 37,
+    media_start_seconds: 45,
+    media_end_seconds: 60,
+  });
+
+  try {
+    addDownload(
+      fixtureDownloadEpisode,
+      fixtureDownloadPath,
+      1024,
+      mockPersistenceScope,
+    );
+    addDownload(fixtureDownloadEpisode, fixtureDownloadPath, 1024, "account-b");
+
+    const first = await renderPlayer();
+    openTools();
+    const button = await screen.findByRole("button", {
+      name: "Align subtitles",
+    });
+    await act(async () => fireEvent.press(button));
+    expect(screen.getByText("+37.0s")).toBeVisible();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Decrease subtitle offset" }),
+    );
+    first.unmount();
+
+    await restoreDeviceDownloads();
+    onlineManager.setOnline(false);
+    const reopened = await renderPlayer();
+    openTools();
+    expect(screen.getByText("+36.9s")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Align subtitles" }),
+    ).toBeNull();
+
+    mockPersistenceScope = "account-b";
+    await reopened.tick(3);
+    expect(screen.getByText("+0.0s")).toBeVisible();
+
+    mockPersistenceScope = "account-a";
+    mockContent.podcastTranscriptRevision = "r2";
+    await reopened.tick(3);
+    expect(screen.getByText("+0.0s")).toBeVisible();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Reset subtitle offset" }),
+    );
+    reopened.unmount();
+
+    mockContent.podcastTranscriptRevision = "r1";
+    await restoreDeviceDownloads();
+    const afterReset = await renderPlayer();
+    openTools();
+    expect(screen.getByText("+0.0s")).toBeVisible();
+    expect(align).toHaveBeenCalledTimes(1);
+    afterReset.unmount();
+  } finally {
+    persist.setOptions({ storage });
+    await act(async () => {
+      useDownloadStore.setState({ downloads });
+      onlineManager.setOnline(wasOnline);
+    });
+  }
 });
 
 const getUnderlinedTokens = () =>

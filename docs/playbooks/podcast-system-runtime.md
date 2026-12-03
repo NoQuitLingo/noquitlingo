@@ -580,11 +580,16 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   input or whole-file decoding. Upload occurs only on the user's action: try
   15 seconds first, with a same-session 30-second fallback only for eligible
   insufficient-match results.
-- Automatic corrections are transient and scoped to audio source/session and
-  transcript revision. They do not overwrite manual preferences or share state
-  between clients. Source retirement, account changes, manual edits and seeks
-  fence in-flight results; an ordinary seek does not itself erase an applied
-  correction. A later ad can require another user-triggered alignment.
+- Automatic corrections normally last only for the current audio source/session
+  and transcript revision. Mobile Intensive Listening retains a successful
+  correction (and later timing nudges) in the account-scoped download record
+  when playing that exact copy. Restore only the numeric offset for a matching
+  transcript revision, including offline and after relaunch. Reset removes it;
+  deleting or replacing the download discards the old correction. Do not store
+  provider output, overwrite manual preferences, or sync this record.
+  Source retirement, account changes, manual edits and seeks fence in-flight
+  results. An ordinary seek does not erase the correction; a later ad can
+  require another explicit alignment.
 - Intensive and normal Expo Audio playback opt into the `expo-audio` recent-PCM
   patch. The installed binary must contain that patch; shipping only JavaScript
   cannot add the native snapshot method. Normal Android Media3 playback uses its
