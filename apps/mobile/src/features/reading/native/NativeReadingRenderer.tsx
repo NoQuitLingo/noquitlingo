@@ -29,6 +29,7 @@ import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
 import { NativeMathImageCompanion } from "./NativeMathImageCompanion";
 import {
+  AndroidProseSpaceProvider,
   getNativeInlineSemanticStyle,
   type NativeInteractiveLookupScope,
   type NativeReviewTargetGeometry,
@@ -2277,7 +2278,7 @@ const NativeReadingRendererBase = forwardRef<
     ],
   );
 
-  return (
+  const reader = (
     <GestureDetector gesture={continuation.gesture}>
       <FlatList
         testID="native-reading-list"
@@ -2494,6 +2495,7 @@ const NativeReadingRendererBase = forwardRef<
       />
     </GestureDetector>
   );
+  return <AndroidProseSpaceProvider>{reader}</AndroidProseSpaceProvider>;
 });
 
 export const NativeReadingRenderer = React.memo(NativeReadingRendererBase);
