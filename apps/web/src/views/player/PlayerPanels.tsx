@@ -604,7 +604,7 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
         )
       }
       data-selected-study-basket-item={isSelected}
-      style={getStudyBasketItemStyle(showSentence ? 148 : 124)}
+      style={getStudyBasketItemStyle(showSentence ? 148 : 104)}
       className={getStudyBasketItemCardClass(isSelected, isScrolling)}
     >
       <div className="flex items-center justify-between gap-1">
@@ -639,13 +639,9 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
         </button>
       </div>
 
-      {showSentence ? (
+      {showSentence && (
         <p className="mt-1 text-sm text-text-secondary leading-snug">
           {item.sentence || t("player:basket.noTranscriptText")}
-        </p>
-      ) : (
-        <p className="mt-1 text-xs text-text-muted">
-          {t("player:transcript.showWhenNeeded")}
         </p>
       )}
 
@@ -1239,15 +1235,16 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             ? "translate-x-0 opacity-100"
             : "opacity-0 pointer-events-none ltr:translate-x-full rtl:-translate-x-full"
         }`}
+        aria-label={t("player:basket.title")}
         aria-hidden={!showStudySidebarDesktop}
         inert={!showStudySidebarDesktop}
       >
         <div className="p-3 border-b border-border space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs uppercase tracking-widest text-text-muted font-mono">
+            <h2 className="min-w-0 text-sm font-semibold text-text-primary">
               {t("player:basket.title")}
             </h2>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {podcastClipTrigger}
               <button
                 onClick={() => setShowStudySidebarDesktop(false)}
@@ -1268,12 +1265,6 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             ))}
         </div>
 
-        {showStudySidebarDesktop && (
-          <StudyBasketSectionJumps
-            counts={sectionCounts}
-            scrollRef={desktopDrawerScrollRef}
-          />
-        )}
         {showStudySidebarDesktop && (
           <div
             ref={desktopDrawerScrollRef}

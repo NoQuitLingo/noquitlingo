@@ -568,7 +568,7 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await expect(
     page.getByRole("heading", { name: "Create review Clips" }),
   ).toBeHidden();
-  await page.getByTitle("Expand study basket").click();
+  await page.getByTitle("Expand Study Log").click();
   const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
   await expect(planTrigger).toBeVisible();
   await expect(planTrigger).toBeEnabled();

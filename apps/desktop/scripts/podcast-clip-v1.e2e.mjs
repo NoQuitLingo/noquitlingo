@@ -849,7 +849,7 @@ async function run() {
       state: "visible",
       timeout: 20_000,
     });
-    await page.getByTitle("Expand study basket").click();
+    await page.getByTitle("Expand Study Log").click();
     const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
     await planTrigger.waitFor({ state: "visible", timeout: 20_000 });
     assert.equal(

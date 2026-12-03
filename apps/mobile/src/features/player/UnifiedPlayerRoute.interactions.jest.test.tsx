@@ -1055,7 +1055,7 @@ it.each(["lookup", "saved sentence"])(
     browseTranscript();
     const scroll = mockScrollToTranscriptIndex;
     scroll.mockClear();
-    fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+    fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
     await act(async () => {
       fireEvent.press(
         screen.getByRole("button", {
@@ -1092,7 +1092,7 @@ it("restores the basket tab, scroll position and selected mark after closing and
     await player.tick(seconds);
     fireEvent.press(screen.getByRole("button", { name: "Mark unclear" }));
   }
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
   fireEvent.press(screen.getByRole("tab", { name: "Unclear Marks (4)" }));
   const list = screen.getByTestId("study-basket-list");
   fireEvent(list, "layout", {
@@ -1112,9 +1112,9 @@ it("restores the basket tab, scroll position and selected mark after closing and
     );
   });
   expect(mockSeek).toHaveBeenCalledTimes(1);
-  fireEvent.press(screen.getByRole("button", { name: "Close study basket" }));
+  fireEvent.press(screen.getByRole("button", { name: "Close Study Log" }));
   expect(screen.queryByTestId("study-basket-list")).toBeNull();
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
 
   expect(
     screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
@@ -1131,7 +1131,7 @@ it("restores the basket tab, scroll position and selected mark after closing and
 
   mockParams.contentId = "811";
   await player.tick(3);
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
   expect(
     screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
   ).toBe(0);
@@ -1148,7 +1148,7 @@ it("keeps the basket list unchanged on playback ticks while actions use the late
   fireEvent.press(screen.getByText("listening"), {
     stopPropagation: jest.fn(),
   });
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
   const basketList = () =>
     screen
       .UNSAFE_getAllByType(FlatList)
@@ -1201,7 +1201,7 @@ it("dispatches only the latest distant basket jump when the transcript lays out"
   }));
   mockTranscriptLayout.scrollLength = 0;
   await renderPlayer();
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
   await act(async () => {
     fireEvent.press(
       screen.getByRole("button", { name: "Open lookup lookup 156" }),

@@ -260,7 +260,7 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
     ).toBeVisible();
     expect((await restored).status()).toBe(200);
     await expect(page.getByText("0:04", { exact: true }).first()).toBeVisible();
-    await page.getByTitle("Expand study basket").click();
+    await page.getByTitle("Expand Study Log").click();
     const planTrigger = page.getByRole("button", {
       name: "Open Clip Plan",
       exact: true,
