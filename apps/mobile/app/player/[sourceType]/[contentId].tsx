@@ -3437,7 +3437,7 @@ export default function UnifiedPlayerRoute() {
             {formatSeconds(currentAudioSeconds)}
           </Text>
           <Text className="text-text-muted text-[10px]">
-            {formatSeconds(totalAudioSeconds)}
+            {totalAudioSeconds > 0 ? formatSeconds(totalAudioSeconds) : "—"}
           </Text>
         </View>
 

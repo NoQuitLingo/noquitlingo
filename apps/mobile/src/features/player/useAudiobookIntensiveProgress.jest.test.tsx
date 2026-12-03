@@ -295,6 +295,46 @@ it("stops showing Play as active when native audio fails in the idle state", asy
   });
 });
 
+it.each([4_638, 0])(
+  "restores the paused Podcast position with a native duration of %i at install",
+  async (durationAtInstall) => {
+    const player = nativePlayer();
+    player.duration = durationAtInstall;
+    player.seekTo.mockImplementation(async (seconds) => {
+      player.emit(seconds, false, durationAtInstall);
+    });
+    mockCreate.mockReturnValueOnce(player);
+
+    const view = renderHook(() =>
+      useInlineExpoAudioPlayer({
+        sourceType: "podcast",
+        contentId: "7",
+        playbackUrl: "file:///downloads/episode.mp3",
+        sessionKey: "podcast/7",
+        initialPositionSeconds: 68,
+        onResetReplay: mockReset,
+      }),
+    );
+
+    // No second status event should be needed to publish an available duration.
+    await waitFor(() => expect(view.result.current.isAudioReady).toBe(true));
+    expect(view.result.current).toMatchObject({
+      currentAudioSeconds: 68,
+      totalAudioSeconds: durationAtInstall,
+      isAudioPlaying: false,
+    });
+    if (!durationAtInstall) {
+      await act(async () => player.emit(68, false, 4_638));
+      expect(view.result.current).toMatchObject({
+        currentAudioSeconds: 68,
+        totalAudioSeconds: 4_638,
+      });
+    }
+    expect(player.seekTo.mock.calls).toEqual([[68]]);
+    expect(player.play).not.toHaveBeenCalled();
+  },
+);
+
 it("leaves the audiobook playing when Podcast Intensive is opened, seeked, and closed without Play", async () => {
   const stop = jest.fn();
   const book = await mobileAudioOwnership.claim({

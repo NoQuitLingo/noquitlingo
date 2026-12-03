@@ -51,6 +51,11 @@ export type InlineAudioObservation = {
   durationSeconds: number;
 };
 
+function readAudioDurationMillis(seconds: number) {
+  const millis = seconds * 1000;
+  return Number.isFinite(millis) && millis > 1 ? millis : 0;
+}
+
 const isUnloadedFailureStatus = (status: AudioStatus) => {
   if (status.isLoaded) return false;
   const playbackState = status.playbackState?.toLowerCase?.() || "";
@@ -77,8 +82,13 @@ export function useInlineExpoAudioPlayer({
   const [audioLoadFailed, setAudioLoadFailed] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isAudioBuffering, setIsAudioBuffering] = useState(false);
-  const [audioPositionMillis, setAudioPositionMillis] = useState(0);
-  const [audioDurationMillis, setAudioDurationMillis] = useState(1);
+  const [
+    {
+      positionMillis: audioPositionMillis,
+      durationMillis: audioDurationMillis,
+    },
+    setAudioClock,
+  ] = useState({ positionMillis: 0, durationMillis: 0 });
   const [reloadGeneration, setReloadGeneration] = useState(0);
 
   // Resume is a seed for a new recording session, never a live seek command.
@@ -105,13 +115,13 @@ export function useInlineExpoAudioPlayer({
     null,
   );
   const audioPositionSecondsRef = useRef(0);
-  const audioDurationMillisRef = useRef(1);
+  const audioDurationMillisRef = useRef(0);
   const fallbackDurationMillisRef = useRef(1);
   const isAudioPlayingRef = useRef(false);
   const audioFailureReportedRef = useRef(false);
   const committedAudioStatusRef = useRef<InlineExpoAudioStatusCommitSnapshot>({
     positionBucket: 0,
-    durationMillis: 1,
+    durationMillis: 0,
     isPlaying: false,
     isBuffering: false,
   });
@@ -275,7 +285,10 @@ export function useInlineExpoAudioPlayer({
         audioDurationMillis: audioDurationMillisRef.current,
         fallbackDurationMillis: fallbackDurationMillisRef.current,
       });
-      setAudioPositionMillis(nextMillis);
+      setAudioClock((previous) => ({
+        ...previous,
+        positionMillis: nextMillis,
+      }));
       audioPositionSecondsRef.current = nextMillis / 1000;
       if (audioObservationRef.current) {
         audioObservationRef.current = {
@@ -303,7 +316,10 @@ export function useInlineExpoAudioPlayer({
           severity: reason === "manual" ? "error" : "warning",
         });
         optimisticSeekRef.current = null;
-        setAudioPositionMillis(previousPositionMillis);
+        setAudioClock((previous) => ({
+          ...previous,
+          positionMillis: previousPositionMillis,
+        }));
         audioPositionSecondsRef.current = previousPositionMillis / 1000;
         if (audioObservationRef.current) {
           audioObservationRef.current = {
@@ -461,15 +477,14 @@ export function useInlineExpoAudioPlayer({
       setAudioLoadFailed(false);
       audioFailureReportedRef.current = false;
       setIsAudioBuffering(true);
-      setAudioPositionMillis(0);
+      setAudioClock({ positionMillis: 0, durationMillis: 0 });
       audioPositionSecondsRef.current = 0;
-      setAudioDurationMillis(1);
-      audioDurationMillisRef.current = 1;
+      audioDurationMillisRef.current = 0;
       setIsAudioPlaying(false);
       isAudioPlayingRef.current = false;
       committedAudioStatusRef.current = {
         positionBucket: 0,
-        durationMillis: 1,
+        durationMillis: 0,
         isPlaying: false,
         isBuffering: true,
       };
@@ -575,7 +590,9 @@ export function useInlineExpoAudioPlayer({
                 optimisticSeekActive,
               });
             audioPositionSecondsRef.current = displayPositionMillis / 1000;
-            const durationMillis = status.duration * 1000 || 1;
+            const durationMillis =
+              readAudioDurationMillis(status.duration) ||
+              audioDurationMillisRef.current;
             audioDurationMillisRef.current = durationMillis;
             audioObservationRef.current = {
               sessionKey,
@@ -599,17 +616,19 @@ export function useInlineExpoAudioPlayer({
             if (previousCommitted.isBuffering !== nextIsBuffering) {
               setIsAudioBuffering(nextIsBuffering);
             }
+            const committedDurationMillis =
+              commitDecision.shouldCommitDurationMillis
+                ? durationMillis
+                : previousCommitted.durationMillis;
             if (commitDecision.shouldCommitPositionMillis) {
-              setAudioPositionMillis(displayPositionMillis);
-            }
-            if (commitDecision.shouldCommitDurationMillis) {
-              setAudioDurationMillis(durationMillis);
+              setAudioClock({
+                positionMillis: displayPositionMillis,
+                durationMillis: committedDurationMillis,
+              });
             }
             committedAudioStatusRef.current = {
               positionBucket: commitDecision.positionBucket,
-              durationMillis: commitDecision.shouldCommitDurationMillis
-                ? durationMillis
-                : previousCommitted.durationMillis,
+              durationMillis: committedDurationMillis,
               isPlaying: nextIsPlaying,
               isBuffering: nextIsBuffering,
             };
@@ -625,21 +644,26 @@ export function useInlineExpoAudioPlayer({
         );
         if (safeInitialPosition > 0) {
           await sound.seekTo(safeInitialPosition);
-          if (!isAdmitted()) return;
-          const initialMillis = safeInitialPosition * 1000;
-          audioPositionSecondsRef.current = safeInitialPosition;
-          setAudioPositionMillis(initialMillis);
-          committedAudioStatusRef.current = {
-            ...committedAudioStatusRef.current,
-            positionBucket: getInlineExpoAudioPositionBucket(initialMillis),
-          };
         }
         if (!isAdmitted()) return;
-        if (sound.isLoaded) {
+        // The loaded event may have arrived during seekTo and been skipped
+        // while the handle was pending. A paused player may not emit again.
+        const isLoaded = !failedBeforeInstall && sound.isLoaded;
+        const initialDurationMillis = isLoaded
+          ? readAudioDurationMillis(sound.duration)
+          : 0;
+        const initialPositionMillis = safeInitialPosition * 1000;
+        audioPositionSecondsRef.current = safeInitialPosition;
+        audioDurationMillisRef.current = initialDurationMillis;
+        setAudioClock({
+          positionMillis: initialPositionMillis,
+          durationMillis: initialDurationMillis,
+        });
+        if (isLoaded) {
           audioObservationRef.current = {
             sessionKey,
             positionSeconds: safeInitialPosition,
-            durationSeconds: sound.duration,
+            durationSeconds: initialDurationMillis / 1000,
           };
         }
         soundRef.current = sound;
@@ -675,14 +699,18 @@ export function useInlineExpoAudioPlayer({
           commitAudioLoadFailure(nativeLoadFailure);
           return;
         }
-        setIsAudioReady(sound.isLoaded);
-        if (sound.isLoaded) {
+        setIsAudioReady(isLoaded);
+        if (isLoaded) {
           setAudioLoadFailed(false);
         }
-        setIsAudioBuffering(!sound.isLoaded);
+        setIsAudioBuffering(!isLoaded);
         committedAudioStatusRef.current = {
-          ...committedAudioStatusRef.current,
-          isBuffering: !sound.isLoaded,
+          positionBucket: getInlineExpoAudioPositionBucket(
+            initialPositionMillis,
+          ),
+          durationMillis: initialDurationMillis,
+          isPlaying: false,
+          isBuffering: !isLoaded,
         };
       } catch (error) {
         if (!isAdmitted()) return;

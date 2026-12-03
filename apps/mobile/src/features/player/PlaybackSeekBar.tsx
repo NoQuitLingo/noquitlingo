@@ -55,15 +55,18 @@ export function PlaybackSeekBar({
   thumbTone = "primary",
   trackTone = "primary",
 }: PlaybackSeekBarProps) {
+  // Some playback owners use 1 ms as the unknown-duration sentinel.
+  const hasDuration = Number.isFinite(durationMillis) && durationMillis > 1;
   const trackWidth = useSharedValue(0);
   const progress = useSharedValue(
-    durationMillis > 0 ? clampUnit(positionMillis / durationMillis) : 0,
+    hasDuration ? clampUnit(positionMillis / durationMillis) : 0,
   );
+  const hasSyncedProgress = useSharedValue(false);
   const isDragging = useSharedValue(false);
   const isSeekPending = useSharedValue(false);
   const hasCommittedSeekPreview = useSharedValue(false);
   const syncedPositionMillis = useSharedValue(positionMillis);
-  const canSeek = !disabled && durationMillis > 1;
+  const canSeek = !disabled && hasDuration;
   const usesLivePosition = livePositionMillis !== undefined;
   const [nativeViewGeneration, setNativeViewGeneration] = useState(0);
 
@@ -116,24 +119,29 @@ export function PlaybackSeekBar({
         isExternalSyncBlocked &&
         (usesLivePosition || hasCommittedSeekPreview.value);
       return {
-        progress:
-          durationMillis > 0 ? clampUnit(nextPosition / durationMillis) : 0,
+        hasDuration,
+        progress: hasDuration ? clampUnit(nextPosition / durationMillis) : 0,
         syncBlocked:
-          isDragging.value || isSeekPending.value || shouldHoldExternalSync,
+          hasDuration &&
+          (isDragging.value || isSeekPending.value || shouldHoldExternalSync),
       };
     },
     (next, previous) => {
       if (
         next.syncBlocked ||
-        (next.progress === previous?.progress &&
+        (next.hasDuration === previous?.hasDuration &&
+          next.progress === previous.progress &&
           next.syncBlocked === previous.syncBlocked)
       ) {
         return;
       }
       hasCommittedSeekPreview.value = false;
-      progress.value = withTiming(next.progress, {
-        duration: POSITION_SYNC_DURATION_MS,
-      });
+      // Resume is an initial placement, not motion from a placeholder.
+      progress.value =
+        next.hasDuration && hasSyncedProgress.value
+          ? withTiming(next.progress, { duration: POSITION_SYNC_DURATION_MS })
+          : next.progress;
+      hasSyncedProgress.value = next.hasDuration;
     },
   );
 
@@ -170,7 +178,7 @@ export function PlaybackSeekBar({
       .onFinalize((_event, success) => {
         if (!isDragging.value) return;
         isDragging.value = false;
-        if (success) return;
+        if (success || !hasDuration) return;
         const nextPosition =
           livePositionMillis?.value ?? syncedPositionMillis.value;
         progress.value = withTiming(clampUnit(nextPosition / durationMillis), {
@@ -191,6 +199,7 @@ export function PlaybackSeekBar({
     commitSeek,
     durationMillis,
     hasCommittedSeekPreview,
+    hasDuration,
     isDragging,
     isSeekPending,
     livePositionMillis,
@@ -243,11 +252,15 @@ export function PlaybackSeekBar({
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="adjustable"
         accessibilityState={{ disabled: !canSeek }}
-        accessibilityValue={{
-          min: 0,
-          max: Math.round(Math.max(0, durationMillis) / 1000),
-          now: Math.round(Math.max(0, positionMillis) / 1000),
-        }}
+        accessibilityValue={
+          hasDuration
+            ? {
+                min: 0,
+                max: Math.round(durationMillis / 1000),
+                now: Math.round(Math.max(0, positionMillis) / 1000),
+              }
+            : undefined
+        }
         onLayout={handleLayout}
         style={styles.touchTarget}
       >

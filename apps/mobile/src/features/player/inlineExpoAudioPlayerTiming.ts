@@ -50,9 +50,12 @@ export function getInlineExpoAudioStatusCommitDecision(
   next: InlineExpoAudioStatusCommitInput,
 ) {
   const positionBucket = getInlineExpoAudioPositionBucket(next.positionMillis);
+  const hadDuration = previous.durationMillis > 0;
+  const hasDuration = next.durationMillis > 0;
   const durationChangedMaterially =
+    hasDuration !== hadDuration ||
     Math.abs(next.durationMillis - previous.durationMillis) >=
-    AUDIO_DURATION_MATERIAL_CHANGE_MILLIS;
+      AUDIO_DURATION_MATERIAL_CHANGE_MILLIS;
   const playStateChanged = next.isPlaying !== previous.isPlaying;
   const bufferStateChanged = next.isBuffering !== previous.isBuffering;
   const positionBucketChanged = positionBucket !== previous.positionBucket;
