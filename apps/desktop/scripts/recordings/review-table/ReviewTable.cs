@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Markup;
 using System.Windows.Media;
 
 public sealed class EvidenceLink
@@ -19,6 +20,7 @@ public sealed class EvidenceLink
 public sealed class ReviewCase
 {
     public string Status { get; set; }
+    public string StatusLabel { get; set; }
     public string Id { get; set; }
     public string Title { get; set; }
     public string Result { get; set; }
@@ -26,37 +28,52 @@ public sealed class ReviewCase
     public List<EvidenceLink> Evidence { get; set; }
 }
 
+internal sealed class ReviewReport
+{
+    public string Locale { get; set; }
+    public Dictionary<string, string> Labels { get; set; }
+    public Dictionary<string, string> StatusLabels { get; set; }
+    public ReviewCase[] Cases { get; set; }
+}
+
 internal static class ReviewTable
 {
+    private static readonly string[] StatusOrder = { "Issue", "No issue", "Pending", "Not applicable" };
+
     [STAThread]
     private static void Main()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        ReviewReport report = null;
         try
         {
-            app.Run(CreateWindow(ReadCases()));
+            report = ReadReport();
+            app.Run(CreateWindow(report));
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "Could not open the QA table", MessageBoxButton.OK, MessageBoxImage.Error);
+            string title = report == null ? "Could not open the QA table" : report.Labels["tableError"];
+            MessageBox.Show(error.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    private static ReviewCase[] ReadCases()
+    private static ReviewReport ReadReport()
     {
-        using (Stream stream = typeof(ReviewTable).Assembly.GetManifestResourceStream("qa-cases"))
+        using (Stream stream = typeof(ReviewTable).Assembly.GetManifestResourceStream("qa-report"))
         using (var reader = new StreamReader(stream))
         {
             var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            return json.Deserialize<ReviewCase[]>(reader.ReadToEnd());
+            return json.Deserialize<ReviewReport>(reader.ReadToEnd());
         }
     }
 
-    private static Window CreateWindow(ReviewCase[] cases)
+    private static Window CreateWindow(ReviewReport report)
     {
+        var labels = report.Labels;
         var window = new Window
         {
-            Title = "Windows Electron QA Review",
+            Title = labels["windowTitle"],
+            Language = XmlLanguage.GetLanguage(report.Locale),
             Width = Math.Min(1400, SystemParameters.WorkArea.Width - 32),
             Height = Math.Min(880, SystemParameters.WorkArea.Height - 36),
             MinWidth = 720,
@@ -76,8 +93,11 @@ internal static class ReviewTable
         DockPanel.SetDock(toolbar, Dock.Top);
         layout.Children.Add(toolbar);
 
-        string[] filters = { "All", "Issue", "No issue", "Pending", "Not applicable" };
-        var status = new ComboBox { Width = 124, Height = 30, ItemsSource = filters, SelectedIndex = 0 };
+        var status = new ComboBox { Width = 124, Height = 30, SelectedValuePath = "Tag" };
+        status.Items.Add(new ComboBoxItem { Content = labels["allStatuses"] });
+        foreach (string value in StatusOrder)
+            status.Items.Add(new ComboBoxItem { Content = report.StatusLabels[value], Tag = value });
+        status.SelectedIndex = 0;
         var search = new TextBox
         {
             Width = 240,
@@ -85,9 +105,11 @@ internal static class ReviewTable
             VerticalContentAlignment = VerticalAlignment.Center,
             Padding = new Thickness(6, 0, 6, 0)
         };
-        toolbar.Children.Add(Label("Status", 0));
+        AutomationProperties.SetName(status, labels["status"]);
+        AutomationProperties.SetName(search, labels["search"]);
+        toolbar.Children.Add(Label(labels["status"], 0));
         toolbar.Children.Add(status);
-        toolbar.Children.Add(Label("Search", 18));
+        toolbar.Children.Add(Label(labels["search"], 18));
         toolbar.Children.Add(search);
         var count = Label(string.Empty, 14);
         toolbar.Children.Add(count);
@@ -108,31 +130,37 @@ internal static class ReviewTable
             BorderThickness = new Thickness(1),
             SelectionMode = DataGridSelectionMode.Single
         };
-        grid.Columns.Add(TextColumn("Status", "Status", 114, true));
-        grid.Columns.Add(TextColumn("Case ID", "Id", 74));
-        grid.Columns.Add(TextColumn("Test case", "Title", 195));
-        var outcome = TextColumn("Observed result", "Result", 380);
+        var statusColumn = TextColumn(labels["status"], "StatusLabel", 114, true);
+        statusColumn.SortMemberPath = "Status";
+        grid.Columns.Add(statusColumn);
+        grid.Columns.Add(TextColumn(labels["caseId"], "Id", 74));
+        grid.Columns.Add(TextColumn(labels["caseTitle"], "Title", 195));
+        var outcome = TextColumn(labels["result"], "Result", 380);
         outcome.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
         outcome.MinWidth = 255;
         grid.Columns.Add(outcome);
-        grid.Columns.Add(LinksColumn("Recordings", "Clips", 228, "Open in the Windows default video player"));
-        grid.Columns.Add(LinksColumn("Evidence", "Evidence", 108, "Open evidence file"));
+        RoutedEventHandler openEvidence = (sender, args) => OpenEvidence((Button)sender, labels);
+        grid.Columns.Add(LinksColumn(labels["recordings"], "Clips", 228, labels["openRecording"], openEvidence));
+        grid.Columns.Add(LinksColumn(labels["evidence"], "Evidence", 108, labels["openEvidence"], openEvidence));
         layout.Children.Add(grid);
 
-        var ordered = cases.OrderBy(item => Array.IndexOf(filters, item.Status)).ToList();
+        foreach (var item in report.Cases)
+            item.StatusLabel = report.StatusLabels[item.Status];
+        var ordered = report.Cases.OrderBy(item => Array.IndexOf(StatusOrder, item.Status)).ToList();
         var view = new ListCollectionView(ordered);
         grid.ItemsSource = view;
         view.Filter = entry =>
         {
             var item = (ReviewCase)entry;
             string query = search.Text.Trim();
-            return (status.SelectedIndex <= 0 || item.Status == (string)status.SelectedItem)
+            string selectedStatus = (string)status.SelectedValue;
+            return (selectedStatus == null || item.Status == selectedStatus)
                 && (Contains(item.Id, query) || Contains(item.Title, query) || Contains(item.Result, query));
         };
         Action refresh = () =>
         {
             view.Refresh();
-            count.Text = string.Format("{0} of {1} cases", view.Count, cases.Length);
+            count.Text = string.Format(labels["caseCount"], view.Count, report.Cases.Length);
         };
         status.SelectionChanged += (sender, args) => refresh();
         search.TextChanged += (sender, args) => refresh();
@@ -189,7 +217,7 @@ internal static class ReviewTable
         style.Triggers.Add(trigger);
     }
 
-    private static DataGridTemplateColumn LinksColumn(string header, string property, double width, string hint)
+    private static DataGridTemplateColumn LinksColumn(string header, string property, double width, string hint, RoutedEventHandler openEvidence)
     {
         var button = new FrameworkElementFactory(typeof(Button));
         button.SetBinding(AutomationProperties.NameProperty, new Binding("Label"));
@@ -201,7 +229,7 @@ internal static class ReviewTable
         button.SetValue(Control.BorderBrushProperty, ColorBrush("#B3C7DF"));
         button.SetValue(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Left);
         button.SetValue(FrameworkElement.ToolTipProperty, hint);
-        button.AddHandler(Button.ClickEvent, new RoutedEventHandler(OpenEvidence));
+        button.AddHandler(Button.ClickEvent, openEvidence);
         var caption = new FrameworkElementFactory(typeof(TextBlock));
         caption.SetBinding(TextBlock.TextProperty, new Binding("Label"));
         caption.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
@@ -222,18 +250,18 @@ internal static class ReviewTable
         };
     }
 
-    private static void OpenEvidence(object sender, RoutedEventArgs args)
+    private static void OpenEvidence(Button button, Dictionary<string, string> labels)
     {
         try
         {
-            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, (string)((Button)sender).Tag);
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, (string)button.Tag);
             if (!File.Exists(path))
-                throw new FileNotFoundException("File missing. Keep the table beside its recordings and evidence.", path);
+                throw new FileNotFoundException(labels["missingFile"], path);
             Process.Start(new ProcessStartInfo { FileName = path, Verb = "open", UseShellExecute = true });
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "Could not open the file", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(error.Message, labels["fileError"], MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

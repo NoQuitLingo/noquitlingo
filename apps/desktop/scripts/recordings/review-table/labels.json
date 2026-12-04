@@ -1,0 +1,52 @@
+{
+  "en-US": {
+    "labels": {
+      "windowTitle": "Windows Electron QA Review",
+      "allStatuses": "All",
+      "status": "Status",
+      "search": "Search",
+      "caseCount": "{0} of {1} cases",
+      "caseId": "Case ID",
+      "caseTitle": "Test case",
+      "result": "Observed result",
+      "recordings": "Recordings",
+      "evidence": "Evidence",
+      "openRecording": "Open in the Windows default video player",
+      "openEvidence": "Open evidence file",
+      "tableError": "Could not open the QA table",
+      "fileError": "Could not open the file",
+      "missingFile": "File missing. Keep the table beside its recordings and evidence."
+    },
+    "statusLabels": {
+      "Issue": "Issue",
+      "No issue": "No issue",
+      "Pending": "Pending",
+      "Not applicable": "Not applicable"
+    }
+  },
+  "zh-CN": {
+    "labels": {
+      "windowTitle": "Windows Electron QA 汇总",
+      "allStatuses": "全部",
+      "status": "状态",
+      "search": "搜索",
+      "caseCount": "{0} / {1} 项",
+      "caseId": "编号",
+      "caseTitle": "子用例",
+      "result": "实际结果",
+      "recordings": "录屏",
+      "evidence": "补充证据",
+      "openRecording": "用 Windows 默认播放器播放",
+      "openEvidence": "打开补充证据",
+      "tableError": "无法打开 QA 汇总表",
+      "fileError": "无法打开文件",
+      "missingFile": "找不到文件。请将汇总表与录屏及补充证据放在同一交付目录。"
+    },
+    "statusLabels": {
+      "Issue": "有问题",
+      "No issue": "无问题",
+      "Pending": "待验证",
+      "Not applicable": "不适用"
+    }
+  }
+}

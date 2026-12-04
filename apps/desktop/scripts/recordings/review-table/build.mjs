@@ -69,18 +69,30 @@ function validateLinks(links, kind, output, caseNumber) {
   });
 }
 
-function readCases(output) {
+function readReport(output) {
   const json = readFileSync(join(output, "review-cases.json"), "utf8").replace(
     /^\uFEFF/u,
     "",
   );
-  const rows = JSON.parse(json);
+  const input = JSON.parse(json);
+  const rows = Array.isArray(input) ? input : input?.cases;
   if (!Array.isArray(rows) || rows.length === 0) {
     throw new Error(
-      "review-cases.json must contain a nonempty array of QA rows.",
+      'review-cases.json must contain a nonempty QA row array or an object with a nonempty "cases" array.',
     );
   }
-  return rows.map((row, index) => {
+
+  const locale = input.locale === undefined ? "en-US" : input.locale;
+  const catalogs = JSON.parse(
+    readFileSync(new URL("labels.json", import.meta.url), "utf8"),
+  );
+  if (typeof locale !== "string" || !Object.hasOwn(catalogs, locale)) {
+    throw new Error(
+      `review-cases.json locale must be one of ${Object.keys(catalogs).join(", ")}.`,
+    );
+  }
+
+  const cases = rows.map((row, index) => {
     const caseNumber = index + 1;
     const status = row?.status;
     if (!statuses.includes(status)) {
@@ -108,9 +120,10 @@ function readCases(output) {
       ),
     };
   });
+  return { locale, ...catalogs[locale], cases };
 }
 
-function compileTable(output, rows) {
+function compileTable(output, report) {
   const compilerFolder = join(
     process.env.WINDIR ?? "C:\\Windows",
     "Microsoft.NET",
@@ -139,7 +152,7 @@ function compileTable(output, rows) {
   const target = join(output, name);
   const staging = mkdtempSync(join(output, ".review-table-"));
   try {
-    writeFileSync(join(staging, "cases.json"), JSON.stringify(rows), "utf8");
+    writeFileSync(join(staging, "report.json"), JSON.stringify(report), "utf8");
     execFileSync(
       compiler,
       [
@@ -149,7 +162,7 @@ function compileTable(output, rows) {
         "/codepage:65001",
         "/optimize+",
         `/out:${name}`,
-        "/resource:cases.json,qa-cases",
+        "/resource:report.json,qa-report",
         ...references.map((file) => `/reference:${file}`),
         fileURLToPath(new URL("ReviewTable.cs", import.meta.url)),
       ],
@@ -182,6 +195,9 @@ function main(args) {
     console.log(
       "The export directory must contain review-cases.json and its linked media and evidence.",
     );
+    console.log(
+      'Provide a row array for English, or an object with "cases" and "locale" ("en-US" or "zh-CN").',
+    );
     process.exitCode = args[0] === "--help" ? 0 : 1;
     return;
   }
@@ -191,12 +207,14 @@ function main(args) {
   const output = realpathSync(
     resolve(process.env.INIT_CWD || process.cwd(), args[0]),
   );
-  const rows = readCases(output);
-  const target = compileTable(output, rows);
+  const report = readReport(output);
+  const target = compileTable(output, report);
   const clips = new Set(
-    rows.flatMap((row) => row.clips.map(({ file }) => file)),
+    report.cases.flatMap((row) => row.clips.map(({ file }) => file)),
   );
-  console.log(`Built ${target} (${rows.length} rows, ${clips.size} clips)`);
+  console.log(
+    `Built ${target} (${report.cases.length} rows, ${clips.size} clips, ${report.locale})`,
+  );
 }
 
 try {

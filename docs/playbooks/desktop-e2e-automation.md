@@ -294,23 +294,30 @@ checkpoints. Use the startup capture procedure below for earlier requests.
 
 The [Windows QA table generator](../../apps/desktop/scripts/recordings/review-table/build.mjs)
 uses a `review-cases.json` file beside the run's sanitized `clips/` and
-`evidence/` directories. Write the case titles, results, and button labels in
-English. Record separate rows for distinct outcomes. Use `Issue` for an
-observed failure, `No issue` for a verified outcome, `Pending` for an unverified
-or blocked step, and `Not applicable` for an excluded case. Base the status on
-the observed behavior.
+`evidence/` directories. Set `locale` to `en-US` for English or `zh-CN` for
+Simplified Chinese. The locale controls window text, filters, and status
+labels. Supply case titles, results, and attachment labels in the report's
+language. An input containing only the case array also works and uses English.
+
+Record separate rows for distinct outcomes. Use `Issue` for an observed
+failure, `No issue` for a verified outcome, `Pending` for an unverified or
+blocked step, and `Not applicable` for an excluded case. Use these status
+values in every locale.
 
 ```json
-[
-  {
-    "status": "Issue",
-    "id": "H02",
-    "title": "Continue after EPUB removal",
-    "result": "Books removed the EPUB, but Home Continue still shows chapter 2.",
-    "clips": [{ "label": "Reproduction", "file": "clips/remove-epub.mp4" }],
-    "evidence": [{ "label": "Checkpoint", "file": "evidence/home.txt" }]
-  }
-]
+{
+  "locale": "en-US",
+  "cases": [
+    {
+      "status": "Issue",
+      "id": "H02",
+      "title": "Continue after EPUB removal",
+      "result": "Home Continue still shows chapter 2 after EPUB removal.",
+      "clips": [{ "label": "Reproduction", "file": "clips/remove-epub.mp4" }],
+      "evidence": [{ "label": "Checkpoint", "file": "evidence/home.txt" }]
+    }
+  ]
+}
 ```
 
 Use relative file paths with forward slashes. `clips` accepts MP4 files.
