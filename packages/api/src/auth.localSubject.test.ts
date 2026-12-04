@@ -100,6 +100,28 @@ describe("Auth-owned verified local subject capability", () => {
       }
     },
   );
+  it("restores the account's provider after expiry and a new runtime", async () => {
+    const f = await fixture();
+    f.fetcher.mockResolvedValueOnce(
+      Response.json({
+        ...user,
+        passwordless_provider: "apple",
+      }),
+    );
+    expect((await f.auth.getCurrentUser())?.passwordless_provider).toBe(
+      "apple",
+    );
+    await f.auth.clearTokens("expired");
+
+    const restarted = new AuthService(f.storage);
+    restarted.setSessionScope(scope);
+    restarted.setRetainedLocalAccessEnabled(true);
+    expect((await restarted.getRetainedCurrentUser())?.user).toMatchObject({
+      id: user.id,
+      passwordless_provider: "apple",
+    });
+  });
+
   it("does not fall back to a live cached session when native retained authority is absent", async () => {
     const f = await fixture();
     f.values.delete(retainedLocalAccessKey(scope));

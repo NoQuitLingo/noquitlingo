@@ -43,12 +43,7 @@ export function providerReturnReceipt(hash: string): string | null {
   return isSocialReceipt(value) ? value : null;
 }
 
-export async function startBrowserProviderSignIn(
-  provider: SocialProvider,
-  intent: Intent,
-  current: () => boolean,
-  signal?: AbortSignal,
-) {
+export async function createProviderAttemptProof() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const hex = (input: Uint8Array) =>
     Array.from(input, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -58,6 +53,16 @@ export async function startBrowserProviderSignIn(
       await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
     ),
   );
+  return { verifier, challenge };
+}
+
+export async function startBrowserProviderSignIn(
+  provider: SocialProvider,
+  intent: Intent,
+  current: () => boolean,
+  signal?: AbortSignal,
+) {
+  const { verifier, challenge } = await createProviderAttemptProof();
   if (!current() || signal?.aborted) throw new AuthRuntimeChangedError();
   const origin = getRuntimeOrigin();
   const started = await startSocialLogin(

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   authService,
@@ -73,11 +79,12 @@ import {
 } from "./browserProviderSignIn";
 import { useOptionalToast } from "../../components/ui/Toast";
 import { useDesktopSessionRecovery } from "../../hooks/useDesktopSessionRecovery";
+import { signInWithDesktopProvider } from "./desktopProviderSignIn";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   reauthenticate: (
-    password: string,
+    credential: string | ProviderSession,
     scope: string,
     episode: number,
   ) => Promise<void>;
@@ -111,11 +118,13 @@ export default function LoginPage({
     signInNotice.current = null;
   }, [dismissToast]);
   useEffect(() => dismissSignInNotice, [dismissSignInNotice]);
-  const [providerOptions, setProviderOptions] = useState<Awaited<
-    ReturnType<typeof getSocialSignInOptions>
-  > | null>(null);
-  const providers = providerOptions?.providers ?? [];
+  const [providerDiscovery, setProviderDiscovery] = useState<{
+    origin: string;
+    options: Awaited<ReturnType<typeof getSocialSignInOptions>>;
+  } | null>(null);
   const [providerPending, setProviderPending] = useState(false);
+  const [waitingForDesktopProvider, setWaitingForDesktopProvider] =
+    useState(false);
   const routeActive = useRef(false);
   const providerFinish = useRef<AbortController | null>(null);
   const providerBusy = useRef(false);
@@ -217,38 +226,61 @@ export default function LoginPage({
     return () => controller.abort();
   }, [allowInviteSignup, extensionHandle, registrationKey, registrationOrigin]);
 
-  const providerEnabled = Boolean(
-    loginWithProvider &&
-    !isDesktopRuntime() &&
-    (isExtensionLogin
-      ? continuation?.transaction
-      : (!backendOverrideEnabled || backendBaseUrl === getRuntimeOrigin()) &&
-        (!isReauthenticationMode ||
-          savedAccountRegistry.accounts.some(
-            (account) =>
-              account.id === savedAccountRegistry.activeAccountId &&
-              account.backendBaseUrl === getRuntimeOrigin(),
-          ))),
+  const desktop = isDesktopRuntime();
+  const savedActiveAccount = savedAccountRegistry.accounts.find(
+    (account) => account.id === savedAccountRegistry.activeAccountId,
+  );
+  const websiteOrigin = getRuntimeOrigin();
+  const providerOrigin =
+    !loginWithProvider || localOnly
+      ? null
+      : desktop
+        ? isExtensionLogin
+          ? null
+          : isReauthenticationMode
+            ? (savedActiveAccount?.backendBaseUrl ?? null)
+            : resolveSignupBackendOrigin(appliedConnectionSettings)
+        : (
+              isExtensionLogin
+                ? continuation?.transaction
+                : (!backendOverrideEnabled ||
+                    backendBaseUrl === websiteOrigin) &&
+                  (!isReauthenticationMode ||
+                    savedActiveAccount?.backendBaseUrl === websiteOrigin)
+            )
+          ? websiteOrigin
+          : null;
+  const providerOptions =
+    providerDiscovery && providerDiscovery.origin === providerOrigin
+      ? providerDiscovery.options
+      : null;
+  const providers = (providerOptions?.providers ?? []).filter(
+    (provider) => !recovery?.provider || recovery.provider === provider,
   );
   const providerMayCreateAccount =
-    providerEnabled &&
+    !desktop &&
     !isExtensionLogin &&
     !isReauthenticationMode &&
     providers.length > 0 &&
     providerOptions?.providerRegistrationAllowed !== false;
   useEffect(() => {
-    setProviderOptions(null);
-    if (!providerEnabled) return;
+    setProviderDiscovery(null);
+    if (!providerOrigin) return;
     const controller = new AbortController();
-    void getSocialSignInOptions(getRuntimeOrigin(), "web", controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setProviderOptions(result);
+    void getSocialSignInOptions(
+      providerOrigin,
+      desktop ? "desktop" : "web",
+      controller.signal,
+    )
+      .then((options) => {
+        if (!controller.signal.aborted)
+          setProviderDiscovery({ origin: providerOrigin, options });
       })
       .catch(() => {
         /* An older/offline backend keeps password sign-in. */
       });
     return () => controller.abort();
-  }, [providerEnabled]);
+  }, [desktop, providerOrigin]);
   useEffect(() => {
     routeActive.current = true;
     const restore = (event: PageTransitionEvent) => {
@@ -258,6 +290,7 @@ export default function LoginPage({
       forgetBrowserProviderSignIn();
       providerBusy.current = false;
       setProviderPending(false);
+      setWaitingForDesktopProvider(false);
       setLoading(false);
     };
     window.addEventListener("pageshow", restore);
@@ -282,7 +315,9 @@ export default function LoginPage({
 
   const handleProviderLogin = async (provider: SocialProvider) => {
     if (
-      !providerEnabled ||
+      !providerOrigin ||
+      !loginWithProvider ||
+      !providers.includes(provider) ||
       providerBusy.current ||
       loading ||
       switchingAccountId
@@ -296,14 +331,54 @@ export default function LoginPage({
     setLoading(true);
     setProviderPending(true);
     setError(null);
+    let attempt: LoginAccountAttempt | undefined;
+    let browserNavigating = false;
     try {
       const scope = isReauthenticationMode
         ? authService.getSessionScope()
         : null;
       const subject =
-        scope && readAccountOwnerSubject(scope, window.localStorage);
+        recovery?.subject ??
+        (scope && readAccountOwnerSubject(scope, window.localStorage));
       if (isReauthenticationMode && (!scope || !subject))
         throw new Error("No verified account to reauthenticate.");
+      const ownsIntent = () =>
+        routeActive.current &&
+        !controller.signal.aborted &&
+        current() &&
+        readAccountRegistry().activeAccountId === previousAccount &&
+        (!scope || authService.getSessionScope() === scope) &&
+        (!recovery ||
+          authService.getReauthenticationEpisode() === recovery.episode) &&
+        (!continuation ||
+          Boolean(readExtensionTransaction(continuation.handle)));
+      if (desktop) {
+        setWaitingForDesktopProvider(true);
+        const session = await signInWithDesktopProvider({
+          provider,
+          origin: providerOrigin,
+          expectedUserId: subject ? Number(subject) : undefined,
+          isCurrent: ownsIntent,
+          signal: controller.signal,
+        });
+        if (!ownsIntent()) throw new AuthRuntimeChangedError();
+        setWaitingForDesktopProvider(false);
+        if (recovery) {
+          await reauthenticate(session, recovery.scope, recovery.episode);
+        } else {
+          if (!isReauthenticationMode) {
+            attempt = beginLoginAccountAttempt({
+              email: session.email,
+              backendBaseUrl: providerOrigin,
+            });
+            activateAccountById(attempt.accountId);
+          }
+          await loginWithProvider(session);
+        }
+        if (routeActive.current && !controller.signal.aborted)
+          navigate(afterSignIn, { replace: true });
+        return;
+      }
       await startBrowserProviderSignIn(
         provider,
         continuation
@@ -325,20 +400,29 @@ export default function LoginPage({
                   ? SIGNUP_TERMS_VERSION
                   : undefined,
               },
-        () =>
-          current() &&
-          readAccountRegistry().activeAccountId === previousAccount &&
-          (!continuation ||
-            Boolean(readExtensionTransaction(continuation.handle))),
+        ownsIntent,
         controller.signal,
       );
+      browserNavigating = true;
     } catch (failure) {
-      providerStart.current = null;
-      providerBusy.current = false;
-      if (!controller.signal.aborted) {
-        setLoading(false);
-        setProviderPending(false);
+      if (
+        attempt &&
+        readAccountRegistry().activeAccountId === attempt.accountId
+      ) {
+        rollbackLoginAccountAttempt(attempt);
+        initializeAuthBaseUrlFromStorage();
+      }
+      if (routeActive.current && !controller.signal.aborted)
         showProviderError(failure);
+    } finally {
+      if (!browserNavigating && providerStart.current === controller) {
+        providerStart.current = null;
+        providerBusy.current = false;
+        if (routeActive.current) {
+          setLoading(false);
+          setProviderPending(false);
+          setWaitingForDesktopProvider(false);
+        }
       }
     }
   };
@@ -679,7 +763,7 @@ export default function LoginPage({
         <LoginSurface
           providerPending={providerPending}
           providerButtons={
-            providerEnabled && providers.length ? (
+            providerOrigin && providers.length ? (
               <>
                 {providerMayCreateAccount ? <SignupLegalNotice /> : null}
                 <ProviderSignInButtons
@@ -688,6 +772,15 @@ export default function LoginPage({
                   pending={providerPending}
                   onPress={(provider) => void handleProviderLogin(provider)}
                 />
+                {waitingForDesktopProvider ? (
+                  <button
+                    type="button"
+                    className="self-center rounded-lg px-3 py-2 text-sm text-text-secondary hover:text-text-primary"
+                    onClick={() => providerStart.current?.abort()}
+                  >
+                    {t("common:actions.cancel")}
+                  </button>
+                ) : null}
               </>
             ) : null
           }
@@ -700,10 +793,11 @@ export default function LoginPage({
                 ? getRuntimeOrigin()
                 : backendBaseUrl,
             backendOverrideEnabled:
-              !isExtensionLogin && (Boolean(recovery) || backendOverrideEnabled),
+              !isExtensionLogin &&
+              (Boolean(recovery) || backendOverrideEnabled),
             extensionAuthorization: isExtensionLogin,
             connectionError,
-            desktopPasswordOnly: isDesktopRuntime() && !localOnly,
+            providerOnlyRecovery: Boolean(recovery?.provider),
             desktopRecovery: recovery !== null,
             email: recovery?.email ?? email,
             error,

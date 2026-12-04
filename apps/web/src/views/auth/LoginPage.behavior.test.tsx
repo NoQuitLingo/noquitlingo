@@ -28,6 +28,7 @@ const authMocks = vi.hoisted(() => ({
   getSocialSignInOptions: vi.fn(),
   startBrowserProviderSignIn: vi.fn(),
   takeBrowserProviderSignIn: vi.fn(),
+  signInWithDesktopProvider: vi.fn(),
   finishSocialLogin: vi.fn(),
   register: vi.fn(),
   navigate: vi.fn(),
@@ -89,6 +90,10 @@ vi.mock("./browserProviderSignIn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./browserProviderSignIn")>()),
   startBrowserProviderSignIn: authMocks.startBrowserProviderSignIn,
   takeBrowserProviderSignIn: authMocks.takeBrowserProviderSignIn,
+}));
+
+vi.mock("./desktopProviderSignIn", () => ({
+  signInWithDesktopProvider: authMocks.signInWithDesktopProvider,
 }));
 
 vi.mock("../../api/auth", async (importOriginal) => ({
@@ -174,6 +179,7 @@ describe("LoginPage behavior", () => {
     authMocks.getSocialSignInOptions.mockReset();
     authMocks.startBrowserProviderSignIn.mockReset();
     authMocks.takeBrowserProviderSignIn.mockReset();
+    authMocks.signInWithDesktopProvider.mockReset();
     authMocks.finishSocialLogin.mockReset();
     authMocks.navigate.mockReset();
     authMocks.updateSetting.mockReset();
@@ -459,6 +465,55 @@ describe("LoginPage behavior", () => {
       );
     },
   );
+
+  it("discovers Desktop providers on the selected server and admits the callback to that server", async () => {
+    const origin = "https://self-hosted.example.com";
+    const session = { email: "mobile@example.com", user_id: 42, origin };
+    window.lumoraDesktop = {} as NonNullable<typeof window.lumoraDesktop>;
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: origin,
+      }),
+    );
+    authMocks.loginWithProvider = vi.fn().mockResolvedValue(undefined);
+    authMocks.getSocialSignInOptions.mockResolvedValue({
+      providers: ["google", "apple"],
+      providerRegistrationAllowed: false,
+    });
+    const callback = deferred<typeof session>();
+    authMocks.signInWithDesktopProvider.mockReturnValue(callback.promise);
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Google/ }),
+    );
+    expect(authMocks.getSocialSignInOptions).toHaveBeenCalledWith(
+      origin,
+      "desktop",
+      expect.any(AbortSignal),
+    );
+    expect(authMocks.signInWithDesktopProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ origin, provider: "google" }),
+    );
+    expect(authMocks.beginLoginAccountAttempt).not.toHaveBeenCalled();
+    await act(() => callback.resolve(session));
+    expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledExactlyOnceWith({
+      email: session.email,
+      backendBaseUrl: origin,
+    });
+    expect(authMocks.activateAccountById).toHaveBeenCalledExactlyOnceWith(
+      "account-1",
+    );
+    expect(authMocks.loginWithProvider).toHaveBeenCalledExactlyOnceWith(
+      session,
+    );
+  });
 
   it("offers the same-origin provider without offering signup on the auth-only entry", async () => {
     const handle = await createExtensionRequest();

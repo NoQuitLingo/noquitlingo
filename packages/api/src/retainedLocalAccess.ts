@@ -51,6 +51,7 @@ export function restoreRetainedLocalAccess(
         is_active: true,
         is_verified: row.user.is_verified,
         email_verification_required: row.user.email_verification_required,
+        passwordless_provider: row.user.passwordless_provider,
         created_at: row.user.created_at,
       },
     };

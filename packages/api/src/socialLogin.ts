@@ -40,7 +40,10 @@ async function request<T>(
   origin: string,
   path: string,
   signal: AbortSignal | undefined,
-  payload?: Schemas["SocialLoginStart"] | Schemas["SocialLoginFinish"],
+  payload?:
+    | Schemas["SocialLoginStart"]
+    | Schemas["SocialLoginFinish"]
+    | Schemas["DesktopSocialLoginFinish"],
 ): Promise<T> {
   if (!socialOrigin(origin))
     throw new ApiError(503, "Provider sign-in unavailable.");
@@ -158,10 +161,34 @@ export async function finishSocialLogin(
     signal,
     payload,
   );
+  return validateProviderSession(tokens, origin, payload.expected_user_id);
+}
+
+export async function finishDesktopSocialLogin(
+  origin: string,
+  payload: Schemas["DesktopSocialLoginFinish"],
+  signal?: AbortSignal,
+): Promise<ProviderSession | null> {
+  const tokens = await request<Schemas["SocialLoginSession"] | null>(
+    origin,
+    "desktop/finish",
+    signal,
+    payload,
+  );
+  return tokens === null
+    ? null
+    : validateProviderSession(tokens, origin, payload.expected_user_id);
+}
+
+function validateProviderSession(
+  tokens: Schemas["SocialLoginSession"],
+  origin: string,
+  expectedUserId: number | null | undefined,
+): ProviderSession {
   if (
     !Number.isSafeInteger(tokens?.user_id) ||
     tokens.user_id <= 0 ||
-    (payload.expected_user_id && tokens.user_id !== payload.expected_user_id) ||
+    (expectedUserId && tokens.user_id !== expectedUserId) ||
     typeof tokens.email !== "string" ||
     !tokens.email ||
     tokens.email.length > 255 ||

@@ -39,7 +39,7 @@ export type LoginSurfaceState = {
   backendBaseUrl: string;
   backendOverrideEnabled: boolean;
   connectionError: string | null;
-  desktopPasswordOnly?: boolean;
+  providerOnlyRecovery?: boolean;
   desktopRecovery?: boolean;
   email: string;
   error: string | null;
@@ -542,15 +542,12 @@ export function LoginSurface({
                     : "auth:login.subtitle.returning",
               )}
             </p>
-          ) : state.desktopPasswordOnly ? (
-            <p className="mx-auto max-w-xs text-[13px] leading-[18px] text-text-secondary">
-              {t("auth:login.subtitle.desktopPasswordOnly")}
-            </p>
           ) : null}
         </header>
 
         {providerButtons}
         <form
+          hidden={state.providerOnlyRecovery}
           noValidate
           onSubmit={handleSubmit}
           className={compact ? "space-y-3" : "space-y-5"}

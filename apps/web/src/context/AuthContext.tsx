@@ -110,7 +110,7 @@ interface AuthContextValue {
   restoreRetainedLocalAccess: () => Promise<boolean>;
   login: (email: string, password: string) => Promise<void>;
   reauthenticate: (
-    password: string,
+    credential: string | ProviderSession,
     scope: string,
     episode: number,
   ) => Promise<void>;
@@ -656,8 +656,13 @@ export function AuthProvider({
   );
 
   const reauthenticate = useCallback(
-    async (password: string, scope: string, episode: number) => {
+    async (
+      credential: string | ProviderSession,
+      scope: string,
+      episode: number,
+    ) => {
       const retained = sessionRef.current;
+      const providerSession = typeof credential !== "string";
       const desktopConnected =
         desktopRuntime.isDesktop &&
         (desktopRuntime.desktopRuntimeMode === "cloud" ||
@@ -667,7 +672,9 @@ export function AuthProvider({
         !retained?.retained ||
         !retained.user.email ||
         retained.user.id == null ||
-        retained.user.passwordless_provider ||
+        Boolean(retained.user.passwordless_provider) !== providerSession ||
+        (providerSession &&
+          String(credential.user_id) !== String(retained.user.id)) ||
         retained.scope !== scope ||
         getAuthSessionScope() !== scope ||
         authService.getReauthenticationEpisode() !== episode
@@ -684,7 +691,13 @@ export function AuthProvider({
       const subject = String(retained.user.id);
       let installed = false;
       try {
-        await authService.reauthenticate(retained.user.email, password, subject);
+        if (providerSession) await authService.loginWithProvider(credential);
+        else
+          await authService.reauthenticate(
+            retained.user.email,
+            credential,
+            subject,
+          );
         installed = true;
         if (!isCurrent()) throw new AuthRuntimeChangedError();
         const admission = await authService.getCurrentUserWithAdmission();

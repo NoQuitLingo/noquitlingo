@@ -681,6 +681,7 @@ export class AuthService {
       is_active,
       is_verified,
       email_verification_required,
+      passwordless_provider,
       created_at,
     } = user;
     if (email_verification_required && is_verified !== true) {
@@ -700,6 +701,7 @@ export class AuthService {
         is_active,
         is_verified,
         email_verification_required,
+        passwordless_provider,
         created_at,
       },
     };
