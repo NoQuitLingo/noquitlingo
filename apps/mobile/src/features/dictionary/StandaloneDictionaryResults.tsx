@@ -212,7 +212,6 @@ export function StandaloneDictionaryResults({
               revision={source.revision}
               body={source.body}
               query={state.text}
-              onLookupTerm={onLookup}
               onClose={onRetire}
               scrollOffsets={scrollOffsets}
               onInteractionStart={onInteractionStart}

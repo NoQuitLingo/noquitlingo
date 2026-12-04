@@ -1984,7 +1984,6 @@ function DictionaryModalContent({
                 revision={activeDictionarySource.revision}
                 body={activeDictionarySource.body}
                 query={inspectorData?.word || selectedWord || ""}
-                onLookupTerm={handleLookupTerm}
                 onClose={onClose}
                 scrollOffsets={dictionaryScrollOffsets}
               />

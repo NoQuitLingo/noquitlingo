@@ -73,6 +73,12 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   owned until running reads finish. Theme changes do not reread records.
   Publisher content remains isolated from app APIs and account credentials;
   adding a device source does not disable the app's history, AI or pronunciation.
+- In the in-app Mobile viewer, a native-admitted cross-reference tap opens the
+  destination in the same linked source without confirmation. It changes the
+  displayed dictionary entry, not the outer lookup or reading context. It never
+  requests online definitions, AI, or a learning write. A missing destination
+  keeps the current entry visible and uses a notice. In-document anchors and
+  source-local audio keep their separate native paths.
 - Android lookups use two workers with JNI outside the catalog lock. Visible page
   reads have a separate bounded queue. Verify the MDX and consumed resources before
   and after I/O; full companion validation belongs to scan/enable/rebuild, not every

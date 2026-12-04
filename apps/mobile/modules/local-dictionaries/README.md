@@ -56,8 +56,10 @@ the capability opt-out. Native changes require a fresh shell, not an OTA update.
   file access, popups, downloads, or file-upload panels. CSP and native navigation
   restrictions are not an all-channel network-firewall claim. Per-source
   enablement is separate from publisher networking.
-- `entry://` links remain bounded suggestions requiring the existing trusted
-  popup confirmation. `sound://` uses source-local native audio; Speex uses the
+- The native navigation delegate emits bounded `entry://` targets for link
+  activations. The in-app viewer follows them locally in the same linked
+  dictionary, without granting access to app or online lookup services.
+  `sound://` uses source-local native audio; Speex uses the
   same bounded Rust decoder as Android/Desktop. Failed optional fonts use system
   fallback; optional audio/images do not discard the readable definition.
 - Close, background, source/account retirement and replacement cancel page work
