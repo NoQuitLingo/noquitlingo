@@ -128,6 +128,7 @@ from app.services.content.podcast.podcast_artwork_cache_service import (
     get_or_create_podcast_artwork_thumbnail,
 )
 from app.config import settings
+from app.services.core.cache_invalidation import invalidate_content
 from app.services.core.observability import ApplicationError
 from app.services.learning.progress_activity import progress_activity_at
 from app.services.content.core.content_service import content_service
@@ -1120,6 +1121,7 @@ async def upsert_audiobook_progress(
             success=True,
             idempotent=True,
         )
+    await invalidate_content(user_id)
     await db.refresh(cursor)
     return _audiobook_progress_payload(
         book_id=book_id,
