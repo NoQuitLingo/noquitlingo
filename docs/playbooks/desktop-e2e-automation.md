@@ -263,33 +263,58 @@ Never commit credentials, tokens, exported offline indexes, or remote diagnostic
 
 ## Desktop Recordings
 
-Record a user journey by adding capture around its Electron E2E driver. Keep
-scenario actions and readiness assertions in `apps/desktop/scripts/`. Share
-capture and export code across scenarios when needed. Keep recording opt-in and
-write each run to a fresh directory under the system temporary directory or a
-caller-specified artifact destination.
+Keep Desktop recording scripts in `apps/desktop/scripts/recordings/`. Start
+with the [recording command](../../apps/desktop/scripts/recordings/record-journey.mjs)
+to run a registered scenario with a fresh Electron profile and local renderer.
 
-### Replay Login To Podcasts
+### Run A Recording Scenario
 
-Use the [Login to Podcasts recorder](../../apps/desktop/scripts/record-login-podcasts.mjs)
-with an installed Electron runtime, a built Desktop shell, and `ffmpeg` and
-`ffprobe` on `PATH`. Supply `LL_DESKTOP_RECORDING_BACKEND_URL`,
-`LL_DESKTOP_RECORDING_EMAIL`, and `LL_DESKTOP_RECORDING_PASSWORD` through the
-local credential loader. The backend URL supplies the origin for the run.
+List the available scenarios with `pnpm --filter @lumoralingo/desktop record:journey --list`.
+For a recording, install the Electron runtime and make `ffmpeg` and `ffprobe`
+available on `PATH`. Set `LL_DESKTOP_RECORDING_BACKEND_URL`. For password
+sign-in, supply `LL_DESKTOP_RECORDING_EMAIL` and
+`LL_DESKTOP_RECORDING_PASSWORD` through the local credential loader.
 
 ```powershell
 pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
 pnpm --filter @lumoralingo/desktop build
-pnpm --filter @lumoralingo/desktop record:login-podcasts
+pnpm --filter @lumoralingo/desktop record:journey login
+pnpm --filter @lumoralingo/desktop record:journey login-to-podcasts
 ```
 
-The command prints the output path. Each run creates `login-to-podcasts.mp4`
-and `receipt.json` inside `lumoralingo-desktop-recordings/login-to-podcasts-*`
-under the OS temporary directory. Pass `--output-dir "D:\Desktop recordings"`
-to the recording command to select another parent directory. Relative paths
-resolve from the directory where you invoke the command. The receipt captures
-the login response status and the visible Home and Podcasts checkpoints. Use
-the startup capture procedure below for earlier requests.
+`record:login-podcasts` is a shortcut for `record:journey login-to-podcasts`.
+Each run creates `<scenario>.mp4` and `receipt.json` in a fresh
+`lumoralingo-desktop-recordings/<scenario>-*` directory under the OS temporary
+directory. Pass `--output-dir "D:\Desktop recordings"` to select another parent
+directory. Relative paths resolve from the directory where you invoke the command.
+The receipt includes the local output path, configured origin, and scenario
+checkpoints. Use the startup capture procedure below for earlier requests.
+
+### Add A Scenario Or Reuse An Action
+
+Add a module under `recordings/scenarios/` and register it in
+`scenarios/index.mjs`. The module provides a unique lowercase hyphenated
+`id`, a `description`, and
+`run(context, prepared)`. Use `prepare(context)` for work that should happen
+before the video starts, and set `requiresCredentials: true` for a password
+scenario. The context supplies the Playwright page, renderer and backend
+origins, optional credentials, and `checkpoint(name, details)`. Wait for a
+page-owned ready condition after each action. Record only controlled status
+codes and route names in checkpoints.
+
+The [login action](../../apps/desktop/scripts/recordings/actions/login.mjs)
+prepares and masks the form on the supplied Playwright page and returns a
+function that submits it. The caller checks the returned status and waits for
+its expected landing page. The [login-to-Podcasts scenario](../../apps/desktop/scripts/recordings/scenarios/login-to-podcasts.mjs)
+reuses sign-in and Home readiness before navigating to Podcasts.
+
+An existing Electron E2E can import
+[`recordPage(page, videoPath, run)`](../../apps/desktop/scripts/recordings/recording.mjs)
+and pass its own Playwright page and awaited actions. Give it a new MP4 path in
+an existing output directory and apply any scene-specific masking before
+calling it. The recorder adds pointer markers, stops capture, and publishes the
+MP4 after a full decode check. The E2E continues to own its fixture, window, and
+assertions.
 
 ### Record A Renderer Journey
 
@@ -297,14 +322,11 @@ the startup capture procedure below for earlier requests.
    origin, scenario, viewport, and artifact paths. Use the isolated launch
    defaults above. For a before/after comparison, replay the same scenario with
    equivalent data, locale, viewport, and fault conditions in fresh profiles.
-2. **Start the renderer.** Reuse the verified cloud-mode setup and sign-in
-   actions in [the live Library journey](../../apps/desktop/scripts/library-live-backend.e2e.mjs)
-   for an authorized real-backend run. If the public site's login opens a
-   browser-extension authorization flow, serve the Desktop renderer locally
-   and set its hosted API origin to the intended backend. Start Vite with
-   `apps/web` as its working directory so Tailwind resolves the Web styles.
-   Verify the actual renderer origin and a styled, actionable control before
-   recording or submitting credentials.
+2. **Start the renderer.** The recording command starts the Desktop renderer
+   on loopback and points it at the selected backend. When starting your own
+   Vite server, use `apps/web` as its working directory so Tailwind resolves the
+   Web styles. Verify the actual renderer origin and a styled, actionable
+   control before recording or submitting credentials.
 3. **Start capture before the first action.** For login, load credentials in
    the runner, prefill the form, and mask the email and password before
    recording. Keep credential values out of child-process environments,
@@ -321,21 +343,14 @@ the startup capture procedure below for earlier requests.
    Save a receipt with the builds, target environment, observed checkpoints,
    and verified video path. Follow the shared [visual evidence checks](visual-automation-verification.md).
 
-Wrap the scenario's awaited actions in the Playwright recording lifecycle.
+Wrap the scenario's awaited actions when the Electron page is ready.
 
 ```js
-await page.screencast.start({
-  path: rawVideoPath,
-  size: { width: 1280, height: 820 },
-});
-try {
-  await runScenario(page);
-} finally {
-  await page.screencast.stop();
-}
+await recordPage(page, videoPath, () => runScenario(page));
 ```
 
-Run these commands in the artifact directory after the screencast closes.
+For a manually captured `capture.webm`, run these commands in the artifact
+directory after the screencast closes.
 
 ```powershell
 ffmpeg -nostdin -v error -xerror -i capture.webm -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart capture.mp4
