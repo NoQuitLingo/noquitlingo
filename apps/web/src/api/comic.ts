@@ -6,6 +6,7 @@ import {
 
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost, apiPut } from "./auth";
+import type { components } from "../types/schema";
 import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
 import {
   readWebPageOcr,
@@ -449,7 +450,33 @@ const comicOcrTaskRef = (job: ContentOcrJobResponse) => ({
 const hasComicOcrTask = (taskId: string) =>
   getSemanticBackgroundTasks().some((task) => task.id === taskId);
 
+const comicOcrJobListeners = new Map<
+  string,
+  Set<(job: ContentOcrJobResponse) => void>
+>();
+
+export function subscribeComicOcrItemJob(
+  sourceId: string,
+  listener: (job: ContentOcrJobResponse) => void,
+) {
+  const listeners = comicOcrJobListeners.get(sourceId) ?? new Set();
+  listeners.add(listener);
+  comicOcrJobListeners.set(sourceId, listeners);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) comicOcrJobListeners.delete(sourceId);
+  };
+}
+
+export async function getComicOcrCapability(signal: AbortSignal) {
+  const capability = await apiGet<
+    components["schemas"]["ContentOcrCapability"]
+  >("/api/content/ocr/capability", { signal });
+  return capability?.comic_item_jobs === true;
+}
+
 function observeComicOcrJob(job: ContentOcrJobResponse): void {
+  comicOcrJobListeners.get(job.source_id)?.forEach((listener) => listener(job));
   const taskRef = comicOcrTaskRef(job);
   const progress = Math.max(0, Math.min(1, job.progress_percent / 100));
   if (job.status === "queued" || job.status === "processing") {

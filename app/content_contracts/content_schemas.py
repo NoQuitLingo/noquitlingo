@@ -275,6 +275,10 @@ class ContentOcrResponse(BaseModel):
         return self
 
 
+class ContentOcrCapability(BaseModel):
+    comic_item_jobs: bool
+
+
 class ContentOcrJobCreateRequest(BaseModel):
     source_id: str
     scope: Literal["item"] = "item"

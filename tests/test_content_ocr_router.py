@@ -113,6 +113,20 @@ def _client() -> TestClient:
     return TestClient(app)
 
 
+@pytest.mark.parametrize(
+    ("provider", "available"), [("fake", True), ("disabled", False)]
+)
+def test_content_ocr_capability_only_advertises_configured_providers(
+    monkeypatch, provider, available
+):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "CONTENT_OCR_PROVIDER", provider)
+    response = _client().get("/api/content/ocr/capability")
+    assert response.status_code == 200
+    assert response.json() == {"comic_item_jobs": available}
+
+
 def test_content_ocr_job_service_uses_route_status_service_cache():
     assert (
         content_ocr.content_ocr_job_service._ocr_service

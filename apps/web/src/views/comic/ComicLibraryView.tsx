@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Images, RefreshCw, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Images,
+  RefreshCw,
+  ScanText,
+  Trash2,
+} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -17,13 +24,19 @@ import {
   matchesLibraryCatalogSearch,
   sortVisualReadingItems,
   supportsLibraryCollectionOrganizer,
+  useCacheAdmission,
   useComicLibraryReadModel,
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
   type VisualReadingProblemReason,
 } from "@lumoralingo/shared";
 
-import { refreshVisualReadingIndex } from "../../api/comic";
+import {
+  getComicOcrCapability,
+  refreshVisualReadingIndex,
+} from "../../api/comic";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import { ComicBatchOcrDialog } from "./ComicBatchOcrDialog";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
@@ -83,6 +96,32 @@ export default function ComicLibraryView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { addToast } = useToast();
+  const desktop = useOptionalDesktopRuntime();
+  const { scope, epoch } = useCacheAdmission(getWebClientCache());
+  const connected =
+    desktop?.isDesktop &&
+    !desktop.loading &&
+    (desktop.desktopRuntimeMode === "cloud" ||
+      desktop.desktopRuntimeMode === "self-hosted");
+  const ocrCapability = useQuery(
+    {
+      queryKey: ["comic-ocr-capability", scope, epoch],
+      queryFn: ({ signal }) => getComicOcrCapability(signal),
+      enabled: Boolean(scope && connected),
+      staleTime: 30_000,
+      retry: false,
+    },
+    getWebClientReadQueryClient(),
+  );
+  const canOcrComic = Boolean(
+    connected && scope && ocrCapability.data === true && !ocrCapability.isError,
+  );
+  const [ocrItem, setOcrItem] = useState<{
+    id: string;
+    title: string;
+    scope: string;
+    epoch: number;
+  } | null>(null);
   const removal = useLibraryEntryRemoval({
     cache: getWebClientCache(),
     onRemoved: (target) => {
@@ -595,6 +634,17 @@ export default function ComicLibraryView() {
                         {content}
                       </div>
                     )}
+                    {canOcrComic && scope && canOpen && item.id?.trim() ? (
+                      <button
+                        type="button"
+                        aria-label={t("content:comic.startOcr", { title })}
+                        title={t("content:comic.ocrWholeComic")}
+                        onClick={() => setOcrItem({ id, title, scope, epoch })}
+                        className={`absolute end-2 top-12 z-20 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${coverOverlayActionMenuButtonClass}`}
+                      >
+                        <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
                     {typeof item.id === "string" && item.id.trim() ? (
                       <button
                         type="button"
@@ -620,6 +670,17 @@ export default function ComicLibraryView() {
         </LibraryHubContent>
       </div>
       <LibraryEntryRemovalDialog removal={removal} />
+      {canOcrComic &&
+      ocrItem &&
+      ocrItem.scope === scope &&
+      ocrItem.epoch === epoch ? (
+        <ComicBatchOcrDialog
+          key={ocrItem.id}
+          sourceId={`comic:${ocrItem.id}:0`}
+          title={ocrItem.title}
+          onClose={() => setOcrItem(null)}
+        />
+      ) : null}
     </LibraryHubShell>
   );
 }

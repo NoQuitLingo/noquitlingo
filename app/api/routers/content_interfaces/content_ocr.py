@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.content_schemas import (
+    ContentOcrCapability,
     ContentOcrJobCreateRequest,
     ContentOcrJobResponse,
     ContentOcrJobStatusResponse,
@@ -14,6 +15,7 @@ from app.models.content.content_schemas import (
     ContentOcrScanRequest,
     ContentOcrTarget,
 )
+from app.services.content.ocr.capabilities import describe_content_ocr_capability
 from app.services.content.ocr.content_ocr_job_service import ContentOcrJobService
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrError,
@@ -238,6 +240,13 @@ async def scan_content_ocr(
         return response
     except ContentOcrError as exc:
         raise _map_ocr_error(exc) from exc
+
+
+@router.get("/api/content/ocr/capability", response_model=ContentOcrCapability)
+async def get_content_ocr_capability(_user_id: str = Depends(get_current_user_id)):
+    return ContentOcrCapability(
+        comic_item_jobs=describe_content_ocr_capability()["available"]
+    )
 
 
 @router.post("/api/content/ocr/jobs", response_model=ContentOcrJobResponse)

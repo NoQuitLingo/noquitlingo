@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,6 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
+import { QueryClient } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
 import {
   ClientReadCache,
@@ -27,6 +30,8 @@ const mocks = vi.hoisted(() => ({
     page_count: number;
   }[],
   cache: null as unknown as ClientReadCache,
+  query: null as unknown as QueryClient,
+  connected: false,
 }));
 vi.mock(
   "../../features/content-upload/ContentUploadExperience",
@@ -58,7 +63,12 @@ vi.mock("@lumoralingo/shared", async (load) => ({
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => mocks.cache,
-  getWebClientReadQueryClient: () => ({}),
+  getWebClientReadQueryClient: () => mocks.query,
+}));
+vi.mock("../../context/DesktopRuntimeContext", async (load) => ({
+  ...(await load<typeof import("../../context/DesktopRuntimeContext")>()),
+  useOptionalDesktopRuntime: () =>
+    mocks.connected ? { isDesktop: true, desktopRuntimeMode: "cloud" } : null,
 }));
 vi.mock("../../components/layout/AppTopNav", () => ({
   default: () => <nav aria-label="App navigation" />,
@@ -79,12 +89,18 @@ beforeEach(() => {
   mocks.loading = false;
   mocks.openFilePicker.mockReset();
   mocks.items = [];
+  mocks.connected = false;
+  mocks.query = new QueryClient();
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   mocks.cache.setScope("comic-account");
+  authService.setSessionScope("comic-account");
 });
 afterEach(() => {
   cleanup();
+  mocks.query.clear();
   mocks.cache.dispose();
+  authService.setSessionScope(null);
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 function LocationProbe() {
@@ -101,6 +117,86 @@ function view() {
     </MemoryRouter>,
   );
 }
+it("starts a connected whole-comic job and shows its progress after reopening", async () => {
+  mocks.connected = true;
+  const sourceId = "comic:42:0";
+  mocks.items = [{ id: "42", title: "Four Pages", page_count: 4 }];
+  const queued = {
+    job_id: "comic-job",
+    source_id: sourceId,
+    status: "queued",
+    progress_percent: 0,
+    total_targets: 4,
+    processed_targets: 0,
+    ready_targets: 0,
+    no_text_targets: 0,
+    failed_targets: 0,
+  };
+  const complete = {
+    ...queued,
+    status: "completed",
+    progress_percent: 100,
+    processed_targets: 4,
+    ready_targets: 3,
+    no_text_targets: 1,
+  };
+  let job: typeof queued | null = null;
+  const submit = vi.fn();
+  vi.spyOn(authService, "authFetch").mockImplementation(async (path, init) => {
+    if (path === "/api/content/ocr/capability")
+      return Response.json({ comic_item_jobs: true });
+    if (String(path).startsWith("/api/content/ocr/jobs?"))
+      return Response.json({ job });
+    if (path === "/api/content/ocr/jobs" && init?.method === "POST") {
+      submit(JSON.parse(String(init.body)));
+      job = queued;
+      return Response.json(queued);
+    }
+    throw new Error(`Unexpected comic OCR request ${path}`);
+  });
+
+  view();
+  const open = await screen.findByRole("button", {
+    name: "Start OCR for Four Pages",
+  });
+  fireEvent.click(open);
+  const scan = await screen.findByRole("button", { name: "OCR Scan" });
+  await waitFor(() => expect(scan).toBeEnabled());
+  vi.useFakeTimers();
+  await act(async () => fireEvent.click(scan));
+  expect(submit).toHaveBeenCalledExactlyOnceWith({
+    source_id: sourceId,
+    scope: "item",
+    trigger: "manual_item_batch",
+    force: true,
+  });
+  const dialog = () =>
+    within(screen.getByRole("dialog", { name: "OCR whole comic" }));
+  expect(dialog().getByRole("status")).toHaveTextContent("OCR queued");
+  fireEvent.click(dialog().getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  job = { ...queued, status: "processing", progress_percent: 25 };
+  await act(async () => fireEvent.click(open));
+  expect(dialog().getByRole("status")).toHaveTextContent("OCR 25%");
+  expect(dialog().getByRole("button", { name: "OCR Scan" })).toBeDisabled();
+
+  job = complete;
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  expect(dialog().getByRole("status")).toHaveTextContent("OCR ready");
+  expect(dialog().getByText("3 ready · 1 no text · 0 failed")).toBeVisible();
+  await act(async () =>
+    fireEvent.click(dialog().getByRole("button", { name: "OCR Retry" })),
+  );
+  expect(submit).toHaveBeenCalledTimes(2);
+
+  await act(async () => {
+    authService.setSessionScope("another-comic-account");
+    mocks.cache.setScope("another-comic-account");
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 it("uses Four Points in cover slots while the comic catalog is loading", () => {
   mocks.loading = true;
   view();
