@@ -1,4 +1,5 @@
 import {
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -8,7 +9,7 @@ import {
   type ComponentType,
   type TouchEvent,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   featureReleaseStatus,
   filterNavigationContinueItems,
@@ -83,6 +84,11 @@ import type {
   ContinueItem,
   SourceCard,
 } from "./navDashboard/types";
+
+const StandaloneLookup = lazy(() => import("./StandaloneLookup"));
+const LOOKUP_PATH = "/nav?tool=lookup";
+const quickActionClass =
+  "inline-flex min-h-10 items-center gap-2 rounded-xl border border-border-default bg-surface-card px-3 text-sm font-medium hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast";
 const HOME_COLLECTION_PREVIEW_LIMIT = 12;
@@ -161,6 +167,15 @@ function homeSetupStorageKey(scope: string | null) {
 }
 
 export default function NavDashboard() {
+  const [searchParams] = useSearchParams();
+  return isDesktopRuntime() && searchParams.get("tool") === "lookup" ? (
+    <StandaloneLookup />
+  ) : (
+    <HomeDashboard />
+  );
+}
+
+function HomeDashboard() {
   const { t, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
   const cache = getWebClientCache();
@@ -826,14 +841,19 @@ export default function NavDashboard() {
         {desktop && view === "home" ? (
           <nav
             aria-label={t("navigation:dashboard.home.quickActions")}
-            className="relative z-10 mx-auto flex w-full max-w-6xl px-5 pt-4 lg:px-10"
+            className="relative z-10 mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-5 pt-4 lg:px-10"
           >
-            <Link
-              to="/sentence-study"
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border-default bg-surface-card px-3 text-sm font-medium hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-            >
+            <Link to="/sentence-study" className={quickActionClass}>
               <SentenceStudyIcon className="h-4 w-4" />
               {t("sources:library.modes.sentenceStudy.title")}
+            </Link>
+            <Link
+              to={LOOKUP_PATH}
+              state={{ fromHome: true }}
+              className={quickActionClass}
+            >
+              <Search aria-hidden="true" className="h-4 w-4" />
+              {t("dictionary:lookup.title")}
             </Link>
           </nav>
         ) : null}
