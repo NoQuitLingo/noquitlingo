@@ -63,6 +63,7 @@ interface PodcastEpisodeListItemProps {
   onToggleFavorite: () => void;
   onOpenPlaylist: () => void;
   intensiveListeningButton: ReactNode;
+  downloadFailureMessage?: string;
   downloadButton: ReactNode;
 }
 
@@ -92,6 +93,7 @@ export default function PodcastEpisodeListItem({
   onToggleFavorite,
   onOpenPlaylist,
   intensiveListeningButton,
+  downloadFailureMessage,
   downloadButton,
 }: PodcastEpisodeListItemProps) {
   const { formatter, t } = useI18n();
@@ -205,6 +207,14 @@ export default function PodcastEpisodeListItem({
                 return null;
               })()}
             </div>
+            {downloadFailureMessage ? (
+              <p
+                role="status"
+                className="mt-1 text-[11px] leading-4 text-status-error-fg"
+              >
+                {downloadFailureMessage}
+              </p>
+            ) : null}
           </div>
 
           <div className="hidden items-center gap-1 sm:flex">

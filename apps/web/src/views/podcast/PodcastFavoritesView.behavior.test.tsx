@@ -241,6 +241,36 @@ describe("PodcastFavoritesView", () => {
     expect(screen.queryByText("NOW")).not.toBeInTheDocument();
   });
 
+  it("explains a terminal insecure download without offering Retry for it", async () => {
+    mocks.downloadState = {
+      42: {
+        status: "error",
+        progress: 0,
+        errorCode: "insecure_audio_source",
+        retryable: false,
+      },
+      43: { status: "error", progress: 0 },
+    };
+    render(
+      <MemoryRouter>
+        <PodcastFavoritesView />
+      </MemoryRouter>,
+    );
+
+    const insecure = within(await screen.findByTestId("favorite-surface-42"));
+    expect(insecure.getByRole("status")).toHaveTextContent(
+      "This episode uses an unencrypted audio connection",
+    );
+    const retry = { name: "Download failed. Click to retry." };
+    expect(insecure.queryByRole("button", retry)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("favorite-surface-43")).getByRole(
+        "button",
+        retry,
+      ),
+    ).toBeEnabled();
+  });
+
   it("shows transfer progress only on the downloading favorite and keeps listening progress separate", async () => {
     const first = favoriteItems[0];
     mocks.getPodcastFavorites.mockResolvedValue([

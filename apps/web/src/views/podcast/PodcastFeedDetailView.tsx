@@ -105,6 +105,7 @@ import {
 import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
 import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
 import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
+import { getTerminalDownloadMessage } from "./podcastDownloadPresentation";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -1997,6 +1998,8 @@ export default function PodcastFeedDetailView() {
               const dState = downloadState[episode.id];
               const isDownloading = dState?.status === "downloading";
               const isError = dState?.status === "error";
+              const terminalDownloadMessage =
+                getTerminalDownloadMessage(dState);
               const episodeTranscriptStatus = resolveEpisodeTranscriptStatus(
                 episode.id,
                 episode.transcript_status,
@@ -2087,6 +2090,7 @@ export default function PodcastFeedDetailView() {
                     <Download className="w-4 h-4" />
                   ),
                   onClick: () => handleDownloadClick(episode),
+                  show: terminalDownloadMessage === null,
                   disabled: isDownloading,
                   className: `${
                     isError
@@ -2149,7 +2153,16 @@ export default function PodcastFeedDetailView() {
                   intensiveListeningButton={renderIntensiveListeningButton(
                     episode,
                   )}
-                  downloadButton={renderDownloadButton(episode)}
+                  downloadFailureMessage={
+                    terminalDownloadMessage
+                      ? t(terminalDownloadMessage)
+                      : undefined
+                  }
+                  downloadButton={
+                    terminalDownloadMessage
+                      ? null
+                      : renderDownloadButton(episode)
+                  }
                 />
               );
             })}

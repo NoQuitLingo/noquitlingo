@@ -30,6 +30,7 @@ import PodcastLayout from "../../components/podcast/PodcastLayout";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import "../../components/ui/navigationEntrance.css";
 import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
+import { getTerminalDownloadMessage } from "./podcastDownloadPresentation";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
@@ -1076,6 +1077,7 @@ export default function PodcastFavoritesView() {
               }),
             });
       const isError = dState?.status === "error";
+      const terminalDownloadMessage = getTerminalDownloadMessage(dState);
       const episodeTranscriptStatus = resolveEpisodeTranscriptStatus(
         episode.id,
         episode.transcript_status,
@@ -1145,6 +1147,7 @@ export default function PodcastFavoritesView() {
             <Download className="w-4 h-4" />
           ),
           onClick: () => void handleDownloadClick(item),
+          show: terminalDownloadMessage === null,
           disabled: false,
           className: `${
             isError
@@ -1235,6 +1238,14 @@ export default function PodcastFavoritesView() {
                     </span>
                   )}
                 </p>
+                {terminalDownloadMessage ? (
+                  <p
+                    role="status"
+                    className="mt-1 text-[11px] leading-4 text-status-error-fg"
+                  >
+                    {t(terminalDownloadMessage)}
+                  </p>
+                ) : null}
                 {transferLabel ? (
                   <div
                     role="progressbar"
@@ -1284,7 +1295,7 @@ export default function PodcastFavoritesView() {
                 </button>
 
                 {renderIntensiveListeningButton(episode)}
-                {renderDownloadButton(item)}
+                {!terminalDownloadMessage && renderDownloadButton(item)}
               </div>
             </div>
           </EpisodeSwipeCard>
