@@ -1,11 +1,12 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import {
   createReadingWordWise,
   ReadingWordWiseContext,
 } from "@lumoralingo/shared";
 import { applyReadingMarkerTap } from "../markerMode";
+import { useReadingLookupCount } from "../useReadingLookupCount";
 import {
   broadcastReadingMarkerHighlightRemoval,
   NativeSentence,
@@ -80,6 +81,74 @@ it("marks a highlighted word known for two physical taps, not duplicate responde
   expect(known).toHaveBeenCalledTimes(1);
   expect(known).toHaveBeenCalledWith("fragile");
   expect(lookup).not.toHaveBeenCalled();
+});
+
+it("decreases the unopened Lookups badge after Quick Note mastery and keeps it down across refreshes", async () => {
+  const knownTerms = new Set<string>();
+  const saveLookup = jest.fn();
+  let finishMastery!: () => void;
+  const markKnown = jest.fn(
+    (_term: string) =>
+      new Promise<void>((resolve) => (finishMastery = resolve)),
+  );
+
+  function Reader({
+    terms,
+    historicalCount,
+  }: {
+    terms: string[];
+    historicalCount: number;
+  }) {
+    const badge = useReadingLookupCount(
+      "epub:book:0",
+      terms,
+      knownTerms,
+      historicalCount,
+    );
+    return (
+      <ReadingLexicalGestureContext.Provider
+        value={{
+          lookup: jest.fn(),
+          markKnown: async (term) => {
+            await markKnown(term);
+            badge.setMastered(term, true);
+            broadcastReadingMarkerHighlightRemoval(term);
+          },
+        }}
+      >
+        <NativeSentence
+          text="A fragile box."
+          sentenceIndex={0}
+          onWordPress={(term) => {
+            badge.rememberLookup(term);
+            saveLookup(term);
+          }}
+        />
+        <Text accessibilityLabel="Lookups">{badge.count}</Text>
+      </ReadingLexicalGestureContext.Provider>
+    );
+  }
+
+  const view = render(<Reader terms={["other"]} historicalCount={1} />);
+  expect(screen.getByText("1")).toBeTruthy();
+  tap("fragile");
+  expect(screen.getByText("2")).toBeTruthy();
+  advance(400);
+
+  tap("fragile");
+  tap("fragile");
+  expect(markKnown).toHaveBeenCalledWith("fragile");
+  expect(saveLookup).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("2")).toBeTruthy(); // No change before the write succeeds.
+
+  await act(async () => finishMastery());
+  expect(screen.getByText("1")).toBeTruthy();
+  // A delayed live read has seen the lookup replay but not the mastery yet.
+  view.rerender(<Reader terms={["fragile", "other"]} historicalCount={3} />);
+  expect(screen.getByText("1")).toBeTruthy();
+  // Once the server also excludes the term, it must not be subtracted again.
+  view.rerender(<Reader terms={["other"]} historicalCount={3} />);
+  expect(screen.getByText("1")).toBeTruthy();
 });
 
 it("recognizes a rapid second tap before the first fallback timer fires", () => {

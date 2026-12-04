@@ -119,6 +119,7 @@ import {
   type ReadingLookupLogItem,
   upsertLookupItem,
 } from "../../src/features/reading/lookupItems";
+import { useReadingLookupCount } from "../../src/features/reading/useReadingLookupCount";
 import {
   buildInitialReadingCollocationEntries,
   getReadingArticleSentences,
@@ -709,6 +710,30 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   >([]);
   const [masteredLookupTexts, setMasteredLookupTexts] = useState<Set<string>>(
     () => new Set(),
+  );
+  const effectiveKnownWords = useMemo(
+    () =>
+      new Set([
+        ...masteredLookupTexts,
+        ...highlightState.masteredWordSet,
+        ...highlightState.masteredPhraseSet,
+      ]),
+    [
+      highlightState.masteredPhraseSet,
+      highlightState.masteredWordSet,
+      masteredLookupTexts,
+    ],
+  );
+  const {
+    count: lookupCountHint,
+    rememberLookup,
+    forgetLookup,
+    setMastered: setLookupMastered,
+  } = useReadingLookupCount(
+    articleSourceId,
+    article?.lookupTerms,
+    effectiveKnownWords,
+    Math.max(lookupItems.length, article?.reader_bootstrap?.lookup.count ?? 0),
   );
   const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
   const [lookupLoadedSourceId, setLookupLoadedSourceId] = useState("");
@@ -1311,7 +1336,16 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       };
       // Persisted history remains lazy; only the explicit new lookup is added
       // to the render model after dictionary interaction settles.
+      const term = canonicalizeLexicalText(text);
+      const generation = lookupLoadGenerationRef.current;
       scheduleDeferredMarkerWork(() => {
+        if (
+          generation !== lookupLoadGenerationRef.current ||
+          locallyMasteredRef.current.has(term)
+        ) {
+          return;
+        }
+        rememberLookup(term);
         setLookupItems((prev) => upsertLookupItem(prev, optimisticLookup));
         startTransition(() => {
           setRenderLookupItems((prev) =>
@@ -1324,6 +1358,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     [
       articleSourceId,
       isContentReviewMode,
+      rememberLookup,
       resolveSentenceIndex,
       scheduleDeferredMarkerWork,
     ],
@@ -1445,19 +1480,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         highlightState,
       ),
     [article, effectiveLookupItems, highlightState, suppressedLookupTextSet],
-  );
-  const effectiveKnownWords = useMemo(
-    () =>
-      new Set([
-        ...masteredLookupTexts,
-        ...highlightState.masteredWordSet,
-        ...highlightState.masteredPhraseSet,
-      ]),
-    [
-      highlightState.masteredPhraseSet,
-      highlightState.masteredWordSet,
-      masteredLookupTexts,
-    ],
   );
 
   const knownWordsRef = useRef(effectiveKnownWords);
@@ -1771,10 +1793,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         ? activityReadyPageSource === articleSourceId
         : visibleSentenceIndex !== null),
     articleSourceId,
-  );
-  const lookupCountHint = Math.max(
-    lookupItems.length,
-    Number(article?.reader_bootstrap?.lookup.count || 0),
   );
   const lookupCountLabel = article?.reader_bootstrap?.lookup.capped
     ? `${lookupCountHint}+`
@@ -2744,6 +2762,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         if (!isCurrent()) return false;
         // Release the route's Mark Known overlays after the durable inverse.
         locallyMasteredRef.current.delete(term);
+        setLookupMastered(term, false);
         startTransition(() => {
           setMasteredLookupTexts((prev) =>
             removeMasteredReadingText(prev, lowerWord),
@@ -2768,6 +2787,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       explainer.getReadingMasteryTarget,
       isContentReviewMode,
       reviewContentRevision,
+      setLookupMastered,
     ],
   );
 
@@ -2922,6 +2942,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             trace?.record("lookup-skipped");
             return;
           }
+          rememberLookup(term);
           setLookupItems((prev) =>
             upsertLookupItem(prev, optimisticLookupInput),
           );
@@ -3013,6 +3034,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       wordWise,
       lookupSourceTitle,
       prefetchContextExplanation,
+      rememberLookup,
       resolveSentenceIndex,
       findUniqueSentenceIndex,
       isContentReviewMode,
@@ -3149,6 +3171,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           isCurrent,
         );
         locallyMasteredRef.current.add(term);
+        setLookupMastered(term, true);
         startTransition(() => {
           setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
           setRenderLookupItems((prev) =>
@@ -3202,6 +3225,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
       closeWordInspector,
       explainer.recordLookupInteraction,
       formatMessage,
+      setLookupMastered,
       wordWise,
     ],
   );
@@ -3529,7 +3553,20 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         prev.includes(normalizedText) ? prev : [...prev, normalizedText],
       );
 
+      const forgetIfLastLocalLookup = () => {
+        const term = canonicalizeLexicalText(item.text);
+        if (
+          !previousItems.some(
+            (entry) =>
+              entry.key !== item.key &&
+              canonicalizeLexicalText(entry.text) === term,
+          )
+        ) {
+          forgetLookup(term);
+        }
+      };
       if (!item.id) {
+        forgetIfLastLocalLookup();
         return;
       }
 
@@ -3547,6 +3584,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         await apiDelete(
           `/api/vocabulary/logs/${item.id}${query ? `?${query}` : ""}`,
         );
+        forgetIfLastLocalLookup();
         void refetch();
       } catch (error) {
         setLookupItems(previousItems);
@@ -3575,6 +3613,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     [
       articleSourceId,
       findUniqueSentenceIndex,
+      forgetLookup,
       lookupItems,
       refetch,
       renderLookupItems,

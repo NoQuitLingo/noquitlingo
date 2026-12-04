@@ -121,12 +121,13 @@ export function projectReadingState(
     return { source_id: string(row.source_id), title: string(row.title) };
   };
   const metadata = object(raw.metadata);
+  const highlights = array(raw.study_highlights).map(string);
   const projected: ReadingState = {
     requested_source_id: sourceId,
     id,
     source_type: type,
     core_revision: revision,
-    study_highlights: array(raw.study_highlights).map(string),
+    study_highlights: highlights,
     unclear_sentences: array(raw.unclear_sentences).map((value) => {
       const row = object(value);
       return {
@@ -148,6 +149,17 @@ export function projectReadingState(
       revisions: { core: revision, study: string(versions.study) },
     },
   };
+  if (raw.lookup_highlight_indices != null) {
+    let previous = -1;
+    projected.lookup_highlight_indices = array(
+      raw.lookup_highlight_indices,
+    ).map((value) => {
+      const index = integer(value);
+      if (index <= previous || index >= highlights.length) invalid();
+      previous = index;
+      return index;
+    });
+  }
   if (metadata.resume_anchor != null) {
     const anchor = object(metadata.resume_anchor);
     if (anchor.kind !== "sentence" && anchor.kind !== "page") invalid();
@@ -253,6 +265,9 @@ export function combineReadingCoreState(
   return {
     ...core,
     study_highlights: state.study_highlights,
+    lookupTerms: state.lookup_highlight_indices?.map(
+      (index) => state.study_highlights[index]!,
+    ),
     unclear_sentences: state.unclear_sentences,
     reader_bootstrap: state.reader_bootstrap,
     ...(state.collocation_bootstrap

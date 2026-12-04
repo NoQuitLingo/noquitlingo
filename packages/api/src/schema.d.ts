@@ -12930,6 +12930,11 @@ export interface components {
             core_revision: string;
             /** Study Highlights */
             study_highlights: string[];
+            /**
+             * Lookup Highlight Indices
+             * @description Ordered positions of active study highlights backed by chapter lookups.
+             */
+            lookup_highlight_indices?: number[] | null;
             /** Unclear Sentences */
             unclear_sentences: components["schemas"]["ReadingUnclearSentence"][];
             metadata: components["schemas"]["ReadingStateMetadata"];

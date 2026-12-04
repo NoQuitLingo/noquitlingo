@@ -207,6 +207,10 @@ async def test_real_routes_page_repetitive_history_after_complete_transport_refu
     assert payload["study_highlights"] == expected["study_highlights"]
     assert payload["unclear_sentences"] == expected["unclear_sentences"]
     assert payload["reader_bootstrap"]["lookup"]["count"] == expected["lookup_count"]
+    if route == "reading/state":
+        assert payload["lookup_highlight_indices"] == [0]
+    else:
+        assert "lookup_highlight_indices" not in payload
     assert actual_pages and max(actual_pages) < pages._PAGE_ROWS
     assert refused_pages  # Actual page preflight adapts, not a lowered content limit.
     assert book.files.read_cache.used_bytes == 0

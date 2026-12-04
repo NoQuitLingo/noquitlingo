@@ -173,8 +173,8 @@ class StudyOutputSizing:
 
     @property
     def output_bytes(self):
-        # JSON escaping can expand each input byte sixfold. Allow row framing and
-        # Pydantic scalar spelling; duplicates/mastered rows only reduce output.
+        # JSON escaping can expand each input byte sixfold. Row framing includes
+        # a possible integer lookup index per highlight and Pydantic scalar spelling.
         return (
             64 * 1024
             + 6 * (self.canonical_bytes + self.unclear_bytes)
@@ -395,7 +395,7 @@ def mark_mastered_study_keys(projection, snapshot):
 
 @contextmanager
 def study_json_fields(projection, *, reading_state=False):
-    """Consume both mandatory arrays inside one charged blocking encode call."""
+    """Consume study arrays inside one charged blocking encode call."""
     with _database(projection) as handles:
         if _output_sizing(handles) != projection.sizing:
             raise StorageError("storage.integrity_failed")
@@ -408,6 +408,18 @@ def study_json_fields(projection, *, reading_state=False):
             )
             for row in cursor:
                 yield row[0]
+
+        def lookup_indices():
+            # Same ordered groups as study_highlights. Stream just the positions
+            # of looked-up groups without retaining strings or an index list.
+            cursor = handles.own(
+                handles.db.execute(
+                    "SELECT max(looked_up) FROM highlights WHERE canonical_text IS NOT NULL AND mastered=0 GROUP BY canonical_text ORDER BY canonical_text"
+                )
+            )
+            for index, (looked_up,) in enumerate(cursor):
+                if looked_up:
+                    yield index
 
         def unclear():
             cursor = handles.own(
@@ -424,6 +436,11 @@ def study_json_fields(projection, *, reading_state=False):
         yield {
             "study_highlights": Array(highlights()),
             "unclear_sentences": Array(unclear()),
+            **(
+                {"lookup_highlight_indices": Array(lookup_indices())}
+                if reading_state
+                else {}
+            ),
         }
 
 

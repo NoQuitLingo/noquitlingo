@@ -130,6 +130,7 @@ async def ordinary_personal_payload(book, **options):
         cache.namespaced(
             "content",
             "bundle_overlay",
+            "v2",
             "u",
             "alice",
             "ver",
@@ -187,7 +188,9 @@ async def test_state_matches_existing_route_without_hydration_or_sql_during_work
     ) as client:
         query = {"source_id": book.source_ids[0]}
         expected = project_reading_state(
-            await ordinary_personal_payload(book, include_sentences=False),
+            await ordinary_personal_payload(
+                book, include_sentences=False, include_lookup_highlight_indices=True
+            ),
             book.source_ids[0],
         ).model_dump(mode="json", exclude_none=True)
         assert set(expected["study_highlights"]) == {
@@ -196,6 +199,7 @@ async def test_state_matches_existing_route_without_hydration_or_sql_during_work
             "they're ready",
         }
         assert expected["reader_bootstrap"]["lookup"]["count"] == 2
+        assert expected["lookup_highlight_indices"] == [0]
         await book.files.read_cache.aclose()
         book.files.read_cache = StorageReadCache(
             total_bytes=20 * 1024**2, retained_bytes=0
@@ -245,7 +249,9 @@ async def test_state_matches_existing_route_without_hydration_or_sql_during_work
             )
             await db.commit()
         fresh = await client.get("/api/content/reading/state", params=query)
+        assert fresh.status_code == 200, fresh.text
         assert "alpha" not in fresh.json()["study_highlights"]
+        assert fresh.json()["lookup_highlight_indices"] == []
         assert fresh.json()["reader_bootstrap"]["lookup"]["count"] == 2
         before = len(opens)
         denied = await client.get(
@@ -324,6 +330,18 @@ async def test_state_aliases_preserve_requested_id_but_overlay_the_canonical_uni
                 ),
             ),
         }
+        db.add_all(
+            [
+                VocabLearningLog(
+                    user_id="alice",
+                    source_type="epub",
+                    source_id=legacy,
+                    lookup_key=f"legacy-{index}",
+                    word=term,
+                )
+                for index, term in enumerate(("Alpha", "zebra"))
+            ]
+        )
         await db.commit()
     app = product_app(None, book.files, book.sessions)
     async with AsyncClient(
@@ -333,6 +351,11 @@ async def test_state_aliases_preserve_requested_id_but_overlay_the_canonical_uni
             "/api/content/reading/state", params={"source_id": target["source_id"]}
         )
         assert oracle.status_code == 200, oracle.text
+        state = oracle.json()
+        assert [
+            state["study_highlights"][index]
+            for index in state["lookup_highlight_indices"]
+        ] == ["alpha", "zebra"]
         for alias in (
             build_epub_source_id(book.filename, target["unit_index"]),
             legacy,
@@ -389,7 +412,10 @@ async def test_optional_bootstrap_matches_existing_cache_projection_with_only_th
         }
         expected = project_reading_state(
             await ordinary_personal_payload(
-                book, include_sentences=False, include_collocation_bootstrap=True
+                book,
+                include_sentences=False,
+                include_collocation_bootstrap=True,
+                include_lookup_highlight_indices=True,
             ),
             book.source_ids[0],
         ).model_dump(mode="json", exclude_none=True)

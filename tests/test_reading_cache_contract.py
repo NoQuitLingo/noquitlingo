@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.routers.content_interfaces import content_bundle as router
-from app.models.orm import ContentProgress
+from app.models.orm import ContentProgress, VocabLearningLog
 from app.services.content.core.reading_cache_projection import (
     project_reading_core,
     project_reading_state,
@@ -45,6 +45,7 @@ def _payload():
             "toc": [{"title": "Chapter", "source_id": EPUB_SOURCE_ID}],
         },
         "study_highlights": ["private-learning"],
+        "lookup_highlight_indices": [0],
         "unclear_sentences": [],
         "reader_bootstrap": {
             "schema_version": 1,
@@ -65,7 +66,11 @@ def test_wire_projections_separate_core_and_state_without_mutating_input():
     assert core["metadata"] == {
         key: payload["metadata"][key] for key in ("artifact_key", "filename", "toc")
     }
-    assert "study_highlights" not in core and "reader_bootstrap" not in core
+    assert (
+        not {"study_highlights", "lookup_highlight_indices", "reader_bootstrap"}
+        & core.keys()
+    )
+    assert state["lookup_highlight_indices"] == [0]
     assert not {"blocks", "full_text", "sentences", "title"} & state.keys()
     assert state["metadata"] == {"resume_anchor": {"kind": "sentence", "index": 1}}
     assert payload == before
@@ -162,14 +167,23 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
                 else value
             )
 
-        db_session.add(
-            ContentProgress(
-                user_id="owner",
-                source_type="plain_text",
-                source_id=source_id,
-                anchor_kind="sentence",
-                anchor_index=1,
-            )
+        db_session.add_all(
+            [
+                ContentProgress(
+                    user_id="owner",
+                    source_type="plain_text",
+                    source_id=source_id,
+                    anchor_kind="sentence",
+                    anchor_index=1,
+                ),
+                VocabLearningLog(
+                    user_id="owner",
+                    source_type="plain_text",
+                    source_id=source_id,
+                    word="Two",
+                    lookup_key="plain-text-two",
+                ),
+            ]
         )
         await db_session.commit()
         state = await client.get(
@@ -184,6 +198,8 @@ async def test_plain_text_core_conditional_requests_recheck_authority_and_state_
             "index": 1,
         }
         assert not {"blocks", "full_text", "sentences"} & state.json().keys()
+        assert state.json()["study_highlights"] == ["two"]
+        assert state.json()["lookup_highlight_indices"] == [0]
         # An ETag is not an access capability, including the wildcard form.
         current_user = "other"
         denied = await client.get(

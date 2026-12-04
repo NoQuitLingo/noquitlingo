@@ -99,6 +99,21 @@ describe("Reading live state", () => {
       }),
     ).toThrow();
   });
+  it("projects chapter lookup membership separately from other study highlights", () => {
+    const state = projectReadingState(
+      {
+        ...body(),
+        study_highlights: ["click-only", "one"],
+        lookup_highlight_indices: [1],
+      },
+      sourceId,
+    );
+    expect(combineReadingCoreState(core, state).lookupTerms).toEqual(["one"]);
+    expect(
+      combineReadingCoreState(core, projectReadingState(body(), sourceId))
+        .lookupTerms,
+    ).toBeUndefined();
+  });
   it("rejects malformed or differently bound state instead of normalizing it to zero", () => {
     for (const bad of [
       { ...body(), requested_source_id: "epub:other:0" },
@@ -112,6 +127,8 @@ describe("Reading live state", () => {
         metadata: { resume_anchor: { kind: "sentence", index: "0" } },
       },
       { ...body(), study_highlights: null },
+      { ...body(), lookup_highlight_indices: [1] },
+      { ...body(), lookup_highlight_indices: [0, 0] },
       { ...body(), reader_bootstrap: null },
     ])
       expect(() => projectReadingState(bad, sourceId)).toThrow();
