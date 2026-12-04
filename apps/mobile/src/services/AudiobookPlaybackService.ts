@@ -129,6 +129,7 @@ class AudiobookPlaybackService {
     typeof mobileUsageActivity.beginAttempt
   > | null = null;
   private media3Session: Media3AudioSession | null = null;
+  private blockedMedia3NextChapterId: string | null = null;
   private unsubscribeMedia3Reconnect: (() => void) | null = null;
   private media3ProgressDrainInFlight = false;
   private nextMedia3ProgressDrainAt = 0;
@@ -431,8 +432,8 @@ class AudiobookPlaybackService {
           onEvent: (event) => {
             if (!this.isCurrent(generation, lease)) return;
             if (
-              event.type === "playback_failed" ||
-              event.type === "start_failed"
+              !this.blockedMedia3NextChapterId &&
+              (event.type === "playback_failed" || event.type === "start_failed")
             ) {
               this.patch({
                 errorCode:
@@ -523,10 +524,17 @@ class AudiobookPlaybackService {
     const lease = this.ownershipLease;
     const generation = this.commandGeneration;
     if (!lease || !this.isCurrent(generation, lease)) return;
-    if (this.state.errorCode === "next_chapter_offline") {
+    if (
+      this.state.errorCode === "next_chapter_offline" &&
+      !this.blockedMedia3NextChapterId
+    ) {
       this.nextUnavailable = false;
       await this.fillLookahead(generation, lease);
       if (!this.isCurrent(generation, lease)) return;
+      if (this.blockedMedia3NextChapterId) {
+        this.media3Session?.resume();
+        return;
+      }
       if (this.nextUnavailable && this.currentIndex === this.queue.length - 1)
         return;
       this.patch({ errorCode: null });
@@ -542,8 +550,8 @@ class AudiobookPlaybackService {
       }
     }
     if (this.media3Session) {
+      // Native may still be holding the queued successor. Wait for its status.
       this.media3Session.resume();
-      this.patch({ isAudioPlaying: true, isAudioBuffering: false });
       return;
     }
     if (!this.expoPlayer) return;
@@ -662,6 +670,7 @@ class AudiobookPlaybackService {
     this.unsubscribeMedia3Reconnect = null;
     const media3 = this.media3Session;
     this.media3Session = null;
+    this.blockedMedia3NextChapterId = null;
     if (media3) {
       await media3.remove();
       const runtimeCurrent = this.runtimeCurrent;
@@ -915,9 +924,13 @@ class AudiobookPlaybackService {
     lease: MobileAudioOwnershipLease,
   ) {
     if (!this.isCurrent(generation, lease)) return;
+    this.blockedMedia3NextChapterId = status.blockedNextChapterId ?? null;
+    const held = this.blockedMedia3NextChapterId !== null;
+    const playing = !held && status.playing;
+    const buffering = !held && status.isBuffering;
     this.invitationAudio?.status(
-      status.isLoaded && status.playing && !status.isBuffering,
-      !status.isLoaded || status.playing || status.isBuffering,
+      status.isLoaded && playing && !buffering,
+      !status.isLoaded || playing || buffering,
     );
     const indexById = this.queue.findIndex(
       (item) => item.trackId === status.mediaId,
@@ -937,23 +950,24 @@ class AudiobookPlaybackService {
       ),
       audioPositionMillis: Math.max(0, status.positionMillis),
       errorCode:
-        status.didJustFinish &&
-        this.nextUnavailable &&
-        nextIndex === this.queue.length - 1
+        held ||
+        (status.didJustFinish &&
+          this.nextUnavailable &&
+          nextIndex === this.queue.length - 1)
           ? "next_chapter_offline"
           : null,
-      isAudioBuffering: status.isBuffering,
-      isAudioPlaying: status.playing,
+      isAudioBuffering: buffering,
+      isAudioPlaying: playing,
       isAudioReady: true,
       isNativeQueue: true,
       playbackRate: this.state.playbackRate,
     });
-    if (changedChapter) void this.fillLookahead(generation, lease);
+    if (changedChapter && !held) void this.fillLookahead(generation, lease);
     if (status.didJustFinish && wasPlaying) {
       void audiobookProgressService
         .reconcileNativeSnapshots(() => this.isCurrent(generation, lease))
         .catch((error) => this.reportNativeProgressFailure(error));
-    } else if (status.playing && !status.isBuffering && this.media3Session) {
+    } else if (playing && !buffering && this.media3Session) {
       const now = Date.now();
       if (
         !this.media3ProgressDrainInFlight &&
