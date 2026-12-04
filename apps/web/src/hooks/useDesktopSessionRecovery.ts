@@ -15,12 +15,11 @@ export function useDesktopSessionRecovery() {
   const scope = getAuthSessionScope();
   const eligible = Boolean(
     runtime?.isDesktop &&
-      (runtime.desktopRuntimeMode === "cloud" ||
-        runtime.desktopRuntimeMode === "self-hosted") &&
-      hasRetainedLocalAccess &&
-      user?.email &&
-      user.id != null &&
-      !user.passwordless_provider,
+    (runtime.desktopRuntimeMode === "cloud" ||
+      runtime.desktopRuntimeMode === "self-hosted") &&
+    hasRetainedLocalAccess &&
+    user?.email &&
+    user.id != null,
   );
   const available = eligible && episode !== null && scope !== null;
   const requestedEpisode: unknown = location.state?.desktopRecoveryEpisode;
@@ -34,7 +33,13 @@ export function useDesktopSessionRecovery() {
     (requestedEpisode === episode ||
       (recoveryPending?.episode === requestedEpisode &&
         recoveryPending.isCurrent()))
-      ? { scope, episode: requestedEpisode, email: user?.email ?? "" }
+      ? {
+          scope,
+          episode: requestedEpisode,
+          email: user?.email ?? "",
+          subject: String(user?.id),
+          provider: user?.passwordless_provider ?? null,
+        }
       : null;
 
   const openRecovery = useCallback(() => {

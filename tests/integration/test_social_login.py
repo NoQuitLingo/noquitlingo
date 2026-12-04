@@ -95,6 +95,14 @@ async def return_from_browser(
     )
     assert "no-store" in response.headers["cache-control"]
     assert response.headers["referrer-policy"] == "no-referrer"
+    if channel == "desktop":
+        assert response.status_code == 200
+        assert "Return to LumoraLingo" in response.text
+        assert code not in response.text
+        assert (
+            "location" not in response.headers and "set-cookie" not in response.headers
+        )
+        return None
     if channel == "android":
         assert response.status_code == 200
         match = re.search(
@@ -177,6 +185,63 @@ async def test_google_login_handoff_is_single_use_and_keeps_the_subject(
     assert (await finish(client, proof, callback_receipt=receipt)).json()[
         "error"
     ] == "auth.social.registration.closed"
+
+
+@pytest.mark.parametrize("provider", ["google", "apple"])
+@pytest.mark.asyncio
+async def test_desktop_finishes_the_existing_mobile_account_only_after_callback(
+    db_only_client, provider_edge, monkeypatch, provider
+):
+    client = db_only_client
+    started, proof = await start(client, provider, "android")
+    receipt = await return_from_browser(client, provider, started, channel="android")
+    mobile = await finish(client, proof, callback_receipt=receipt)
+    assert mobile.status_code == 200, mobile.text
+    subject = mobile.json()["user_id"]
+
+    monkeypatch.setattr(settings, "AUTH_SOCIAL_MOBILE_SCHEME", "")
+    providers = await client.get("/api/auth/social/providers?channel=desktop")
+    assert provider in providers.json()["providers"]
+    assert providers.json()["provider_registration_allowed"] is False
+
+    started, proof = await start(client, provider, "desktop", terms_version=None)
+    endpoint = "/api/auth/social/desktop/finish"
+    pending = await client.post(endpoint, json=proof)
+    assert pending.status_code == 200 and pending.json() is None
+    assert (
+        await client.post(endpoint, json={**proof, "verifier": "0" * 64})
+    ).status_code == 400
+    await return_from_browser(client, provider, started, channel="desktop")
+    desktop = await client.post(endpoint, json={**proof, "expected_user_id": subject})
+    assert desktop.status_code == 200, desktop.text
+    assert desktop.json()["user_id"] == subject
+    assert desktop.json()["account_created"] is False
+    assert "set-cookie" not in desktop.headers
+    assert (await client.post(endpoint, json=proof)).status_code == 400
+
+    started, proof = await start(client, provider, "desktop", terms_version=None)
+    await return_from_browser(
+        client, provider, started, channel="desktop", claims={"sub": "wrong-account"}
+    )
+    rejected = await client.post(endpoint, json={**proof, "expected_user_id": subject})
+    assert rejected.status_code == 403
+    assert rejected.json()["error"] == "auth.social.wrong.account"
+
+    started, proof = await start(client, provider, "desktop", terms_version=None)
+    await return_from_browser(
+        client, provider, started, channel="desktop", cancelled=True
+    )
+    cancelled = await client.post(endpoint, json=proof)
+    assert cancelled.status_code == 400
+    assert cancelled.json()["error"] == "auth.social.cancelled"
+
+    started, proof = await start(client, provider, "desktop")
+    await return_from_browser(
+        client, provider, started, channel="desktop", claims={"sub": "unknown-account"}
+    )
+    unknown = await client.post(endpoint, json=proof)
+    assert unknown.status_code == 403
+    assert unknown.json()["error"] == "auth.social.registration.closed"
 
 
 @pytest.mark.parametrize(
@@ -283,12 +348,13 @@ async def test_apple_native_and_browser_share_subject_but_not_audience(
     assert profile.json()["email"].endswith("@privaterelay.appleid.com")
 
     user_id = first.json()["user_id"]
-    started, proof = await start(client, "apple", "android")
-    receipt = await return_from_browser(
-        client, "apple", started, channel="android", claims={"email": None}
+    started, proof = await start(client, "apple", "desktop")
+    await return_from_browser(
+        client, "apple", started, channel="desktop", claims={"email": None}
     )
-    linked = await finish(
-        client, proof, callback_receipt=receipt, expected_user_id=user_id
+    linked = await client.post(
+        "/api/auth/social/desktop/finish",
+        json={**proof, "expected_user_id": user_id},
     )
     assert linked.status_code == 200
     assert linked.json()["user_id"] == user_id

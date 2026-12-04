@@ -164,7 +164,7 @@ class RegistrationStatusResponse(BaseModel):
 
 
 SocialProvider = Literal["google", "apple"]
-SocialChannel = Literal["web", "ios", "android"]
+SocialChannel = Literal["web", "ios", "android", "desktop"]
 
 
 class SocialLoginProviders(BaseModel):
@@ -189,18 +189,21 @@ class SocialLoginStarted(BaseModel):
     nonce: str | None = None
 
 
-class SocialLoginFinish(BaseModel):
+class DesktopSocialLoginFinish(BaseModel):
     attempt_id: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
     verifier: str = Field(pattern=r"^[A-Za-z0-9_-]{32,128}$", repr=False)
+    expected_user_id: int | None = Field(default=None, gt=0, le=2147483647)
+    model_config = {"extra": "forbid"}
+
+
+class SocialLoginFinish(DesktopSocialLoginFinish):
+    invitation_code: str | None = Field(default=None, max_length=64, repr=False)
     native_code: str | None = Field(
         default=None, min_length=1, max_length=2048, repr=False
     )
     callback_receipt: str | None = Field(
         default=None, pattern=r"^[A-Za-z0-9_-]{43}$", repr=False
     )
-    expected_user_id: int | None = Field(default=None, gt=0, le=2147483647)
-    invitation_code: str | None = Field(default=None, max_length=64, repr=False)
-    model_config = {"extra": "forbid"}
 
 
 class UserResponse(BaseModel):

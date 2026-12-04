@@ -367,6 +367,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/social/desktop/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish Desktop Login */
+        post: operations["finish_desktop_login_api_auth_social_desktop_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/extension/authorization-context": {
         parameters: {
             query?: never;
@@ -8377,6 +8394,15 @@ export interface components {
             /** Content Root */
             content_root: string;
         };
+        /** DesktopSocialLoginFinish */
+        DesktopSocialLoginFinish: {
+            /** Attempt Id */
+            attempt_id: string;
+            /** Verifier */
+            verifier: string;
+            /** Expected User Id */
+            expected_user_id?: number | null;
+        };
         /**
          * DetectCollocationsBatchRequest
          * @description Request to detect collocations for multiple sentences at once.
@@ -13499,14 +13525,14 @@ export interface components {
             attempt_id: string;
             /** Verifier */
             verifier: string;
-            /** Native Code */
-            native_code?: string | null;
-            /** Callback Receipt */
-            callback_receipt?: string | null;
             /** Expected User Id */
             expected_user_id?: number | null;
             /** Invitation Code */
             invitation_code?: string | null;
+            /** Native Code */
+            native_code?: string | null;
+            /** Callback Receipt */
+            callback_receipt?: string | null;
         };
         /** SocialLoginProviders */
         SocialLoginProviders: {
@@ -13561,7 +13587,7 @@ export interface components {
              * Channel
              * @enum {string}
              */
-            channel: "web" | "ios" | "android";
+            channel: "web" | "ios" | "android" | "desktop";
             /** Challenge */
             challenge: string;
             /** Terms Version */
@@ -15671,7 +15697,7 @@ export interface operations {
     list_providers_api_auth_social_providers_get: {
         parameters: {
             query: {
-                channel: "web" | "ios" | "android";
+                channel: "web" | "ios" | "android" | "desktop";
             };
             header?: never;
             path?: never;
@@ -15752,6 +15778,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SocialLoginSession"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_desktop_login_api_auth_social_desktop_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesktopSocialLoginFinish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialLoginSession"] | null;
                 };
             };
             /** @description Validation Error */
