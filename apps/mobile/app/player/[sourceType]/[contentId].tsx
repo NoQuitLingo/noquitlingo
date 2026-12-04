@@ -89,6 +89,7 @@ import {
 import { HeaderBackButton } from "../../../src/components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../../src/components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../../src/components/ui/RetryIconButton";
+import { StyledPressable } from "../../../src/components/ui/StyledPressable";
 import { ToolsToggleButton } from "../../../src/components/ui/ToolsToggleButton";
 import {
   getMobileActionFailureFeedback,
@@ -190,6 +191,7 @@ const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
 const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
 const TRANSCRIPT_INITIAL_PREVIEW_ROWS = 8;
+const TRANSCRIPT_LOCATE_BUTTON_SIZE = 44;
 
 type TranscriptVisibleWindow = {
   visibleStartIndex: number;
@@ -205,6 +207,21 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
   },
   transcriptViewport: { flex: 1, minHeight: 0 },
   transcriptList: { flex: 1 },
+  transcriptLocateButton: {
+    position: "absolute",
+    end: 16,
+    bottom: 12,
+    zIndex: 1,
+    width: TRANSCRIPT_LOCATE_BUTTON_SIZE,
+    height: TRANSCRIPT_LOCATE_BUTTON_SIZE,
+    borderRadius: TRANSCRIPT_LOCATE_BUTTON_SIZE / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  transcriptLocateButtonPressed: { backgroundColor: colors.surface.raised },
   unavailableHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -1295,6 +1312,8 @@ export default function UnifiedPlayerRoute() {
     selectedSegmentId ?? activeSegment?.id ?? visualActiveSegment?.id ?? null;
   const activeTranscriptSegmentIndex =
     visualActiveSegment?.segmentIndex ?? null;
+  const showTranscriptLocator =
+    normalizedSourceType === "podcast" && visualActiveSegmentIndex !== null;
 
   const clearManualPeek = useCallback(() => {
     setManuallyRevealedSegmentIds(new Set());
@@ -3251,7 +3270,9 @@ export default function UnifiedPlayerRoute() {
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 12,
-            paddingBottom: 24,
+            paddingBottom: showTranscriptLocator
+              ? 24 + TRANSCRIPT_LOCATE_BUTTON_SIZE
+              : 24,
           }}
           onLayout={flushPendingTranscriptJump}
           onLoad={flushPendingTranscriptJump}
@@ -3316,6 +3337,20 @@ export default function UnifiedPlayerRoute() {
           onViewableItemsChanged={handleTranscriptViewableItemsChanged}
           viewabilityConfig={transcriptViewabilityConfigRef.current}
         />
+        {showTranscriptLocator ? (
+          <StyledPressable
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t("player:actions.backToPlaying")}
+            onPress={returnToPlayingTranscript}
+            style={({ pressed }) => [
+              themedPlayerRouteStyles.transcriptLocateButton,
+              pressed && themedPlayerRouteStyles.transcriptLocateButtonPressed,
+            ]}
+          >
+            <LocateFixed size={18} color={colors.text.secondary} />
+          </StyledPressable>
+        ) : null}
       </View>
 
       <View
@@ -3398,15 +3433,6 @@ export default function UnifiedPlayerRoute() {
                 </Text>
               </Pressable>
             ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("player:actions.backToPlaying")}
-              onPress={returnToPlayingTranscript}
-              hitSlop={4}
-              className="h-9 w-9 rounded-lg items-center justify-center"
-            >
-              <LocateFixed size={16} color={colors.text.secondary} />
-            </Pressable>
           </View>
         ) : null}
 
