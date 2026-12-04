@@ -376,6 +376,22 @@ const enableTextNodePointerEvents = (textLayer: HTMLElement) => {
   });
 };
 
+const getPositionedTokenStarts = (source: string, tokens: PdfTextToken[]) => {
+  const nonSeparator = /[^\s\p{P}\p{S}]/u;
+  const starts: number[] = [];
+  let end = 0;
+  for (const token of tokens) {
+    const text = String(token.text || "");
+    if (!token.bbox || !text.trim()) continue;
+    const start = source.indexOf(text, end);
+    // Never skip missing words to make the positioned tokens fit.
+    if (start < 0 || nonSeparator.test(source.slice(end, start))) return null;
+    starts.push(start);
+    end = start + text.length;
+  }
+  return nonSeparator.test(source.slice(end)) ? null : starts;
+};
+
 const renderStructuredTextLayer = (
   textLayer: HTMLElement,
   textPage: PdfTextPage,
@@ -393,7 +409,12 @@ const renderStructuredTextLayer = (
   const scaleX = viewport.width / sourceWidth;
   const scaleY = viewport.height / sourceHeight;
   const fragment = document.createDocumentFragment();
-  type Word = { text: string; box: NonNullable<PdfTextToken["bbox"]> };
+  type Word = {
+    text: string;
+    box: NonNullable<PdfTextToken["bbox"]>;
+    before: string;
+    after: string | null;
+  };
   let words: Word[] = [];
   let top = 0;
   let bottom = 0;
@@ -419,10 +440,15 @@ const renderStructuredTextLayer = (
       fontSize: "0",
       lineHeight: "0",
     });
+    const appendSeparator = (separator: string) => {
+      // The line boxes supply visual breaks; Range.toString() needs whitespace
+      // in the DOM, not another break inside the preformatted line.
+      line.append(separator.replace(/\r\n|[\r\n\u2028\u2029]/g, " "));
+    };
     let edge = rtl ? first.x + first.width : first.x;
-    for (const { text, box } of words) {
+    for (const { text, box, before, after } of words) {
       const element = document.createElement("span");
-      element.textContent = text + " ";
+      element.textContent = after === null ? text + " " : text;
       const height = box.height * scaleY;
       const gap = rtl ? edge - box.x - box.width : box.x - edge;
       Object.assign(element.style, {
@@ -438,7 +464,10 @@ const renderStructuredTextLayer = (
         userSelect: "text",
         pointerEvents: "auto",
       });
+      // Keep separators in the zero-font line, outside the lexical word box.
+      if (before) appendSeparator(before);
       line.append(element);
+      if (after) appendSeparator(after);
       edge = rtl ? box.x : box.x + box.width;
     }
     fragment.append(line);
@@ -446,11 +475,33 @@ const renderStructuredTextLayer = (
   };
 
   for (const span of textPage.spans ?? []) {
-    for (const token of span.tokens ?? []) {
+    const source = String(span.text || "");
+    const tokens = span.tokens ?? [];
+    const starts = getPositionedTokenStarts(source, tokens);
+    let index = 0;
+    for (const token of tokens) {
       const box = token.bbox;
       const text = String(token.text || "");
       if (!box || !text.trim()) continue;
-      const previous = words.at(-1)?.box;
+      const start = starts?.[index];
+      const before =
+        index === 0 && start !== undefined ? source.slice(0, start) : "";
+      const after =
+        start === undefined
+          ? null
+          : source.slice(start + text.length, starts?.[index + 1]);
+      const previousWord = words.at(-1);
+      if (
+        index === 0 &&
+        previousWord &&
+        previousWord.after !== null &&
+        !/\s$/.test(previousWord.after || previousWord.text) &&
+        !/^\s/.test(before || text)
+      ) {
+        // Match the span boundary in pageTextRef even across visual lines.
+        previousWord.after += " ";
+      }
+      const previous = previousWord?.box;
       const nextBottom = box.y + box.height;
       const overlap = Math.min(bottom, nextBottom) - Math.max(top, box.y);
       const nextDirection = previous && box.x < previous.x ? "rtl" : "ltr";
@@ -469,7 +520,8 @@ const renderStructuredTextLayer = (
         bottom = Math.max(bottom, nextBottom);
         direction = nextDirection;
       }
-      words.push({ text, box });
+      words.push({ text, box, before, after });
+      index += 1;
     }
   }
   appendLine();
