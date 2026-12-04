@@ -250,6 +250,9 @@ export function useUnifiedPlayerBundle({
         ? (liveAudio?.result?.audioUrl ?? "")
         : (bundle.audio_url ?? ""),
     podcastAudioSource: bundle ? (liveAudio?.result?.source ?? null) : null,
+    podcastDesktopDownload: bundle
+      ? liveAudio?.result?.desktopDownload
+      : undefined,
     audioSourcePending: Boolean(
       bundle && sourceType === "podcast" && liveAudio.pending,
     ),

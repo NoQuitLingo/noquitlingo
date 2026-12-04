@@ -49,6 +49,8 @@ export function PodcastRecentClipPanel({
     "dictation",
     Boolean(segment),
   );
+  const { allowed: phraseAllowed, confirm: confirmPhrase } =
+    useAiFeaturePermission("phrase", Boolean(segment));
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
   const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
   const client = useMemo(
@@ -60,11 +62,12 @@ export function PodcastRecentClipPanel({
             request,
             signal,
           ),
+        confirmPhrase,
       ),
-    [segment?.episodeId],
+    [confirmPhrase, segment?.episodeId],
   );
   const conversation = useRecentPodcastQuestions({
-    segment,
+    segment: phraseAllowed ? segment : null,
     client,
     learningLanguage: settings.learningLanguage,
     explanationLocale: settings.explanationLocale,
@@ -247,11 +250,13 @@ export function PodcastRecentClipPanel({
                   )}
                 </p>
               ) : null}
-              <ContextualLookupConversation conversation={conversation} />
+              {phraseAllowed ? (
+                <ContextualLookupConversation conversation={conversation} />
+              ) : null}
             </>
           )}
         </div>
-        {segment ? (
+        {segment && phraseAllowed ? (
           <ContextualLookupComposer
             conversation={conversation}
             sessionKey={segment.captureId}

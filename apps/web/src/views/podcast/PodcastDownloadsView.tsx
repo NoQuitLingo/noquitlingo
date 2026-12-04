@@ -84,16 +84,11 @@ import {
   getLocalPodcastEpisodesBatch,
 } from "../../utils/podcastLocalAdapter";
 import { listDesktopExportedAudioRecordsAsync } from "../../utils/desktopAudioLibrary";
+import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
+import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
 import {
-  assertPodcastLocalTranscriptionCanPersist,
-  resumePendingPodcastLocalTranscriptionJobs,
-  runPodcastLocalTranscriptionFlow,
-} from "./runPodcastLocalTranscriptionFlow";
-import {
-  forgetDesktopLocalTranscriptionJob,
   mapActiveTranscriptionJobsToTranscriptStatus,
   resolveLocalOnlyTranscriptStatus,
-  rememberDesktopLocalTranscriptionJob,
 } from "./podcastTranscriptionJobs";
 import {
   createTranscriptActionController,
@@ -152,6 +147,17 @@ interface ConfirmAction {
 }
 
 export default function PodcastDownloadsView() {
+  const [pageLifetime, setPageLifetime] = useState<AbortSignal>();
+  useEffect(() => {
+    const controller = new AbortController();
+    setPageLifetime(controller.signal);
+    return () => controller.abort();
+  }, []);
+  const capturePageGuard = useCallback(() => {
+    const isRuntimeCurrent = authService.captureRuntimeGuard();
+    return () =>
+      Boolean(pageLifetime && !pageLifetime.aborted && isRuntimeCurrent());
+  }, [pageLifetime]);
   const navigate = useNavigate();
   const {
     currentEpisode,
@@ -506,8 +512,11 @@ export default function PodcastDownloadsView() {
       return;
     }
 
+    const isSurfaceCurrent = capturePageGuard();
+    if (!isSurfaceCurrent()) return;
     void resumePendingPodcastLocalTranscriptionJobs({
       onCompleted: (episodeId) => {
+        if (!isSurfaceCurrent()) return;
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "completed" }));
         setEpisodes((prev) =>
           prev.map((item) =>
@@ -521,6 +530,7 @@ export default function PodcastDownloadsView() {
         );
       },
       onFailed: (episodeId, error) => {
+        if (!isSurfaceCurrent()) return;
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
         addToast(
           getErrorMessage(
@@ -532,7 +542,7 @@ export default function PodcastDownloadsView() {
         );
       },
     });
-  }, [addToast, desktopRuntime, offlineEpisodes]);
+  }, [addToast, capturePageGuard, desktopRuntime, offlineEpisodes]);
 
   useEffect(() => {
     void loadFavoriteIds();
@@ -842,41 +852,41 @@ export default function PodcastDownloadsView() {
         return;
       }
 
-      // Start transcription
-      let transcriptionJobId: string | null | undefined;
+      const isSurfaceCurrent = capturePageGuard();
+      let acceptedExecutor: "publisher_url" | "desktop_local" | undefined;
       try {
-        await assertPodcastLocalTranscriptionCanPersist();
-        if (forceRestart) {
-          setRetranscribingEpisodeIds((prev) => ({
-            ...prev,
-            [episode.id]: true,
-          }));
-        } else {
-          clearRetranscribingEpisode(episode.id);
-        }
-        const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
-          episode.id,
-          { force: forceRestart, executor: "desktop_local" },
-        );
-        transcriptionJobId = transcriptionJob.job_id;
-        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
-        void cacheDesktopLocalPodcastEpisode(
-          { ...episode, transcript_status: "pending" },
-          feed,
-        );
-        rememberDesktopLocalTranscriptionJob(transcriptionJobId, {
+        const completed = await runDesktopPodcastTranscription({
           episodeId: episode.id,
-        });
-
-        await runPodcastLocalTranscriptionFlow({
-          episodeId: episode.id,
-          jobId: transcriptionJobId,
+          force: forceRestart,
+          localOnly: localOnlyMode,
+          isSurfaceCurrent,
+          onAccepted: (executor) => {
+            acceptedExecutor = executor;
+            if (forceRestart) {
+              setRetranscribingEpisodeIds((prev) => ({
+                ...prev,
+                [episode.id]: true,
+              }));
+            } else {
+              clearRetranscribingEpisode(episode.id);
+            }
+            setTranscriptStatus((prev) => ({
+              ...prev,
+              [episode.id]: "pending",
+            }));
+            if (executor === "desktop_local")
+              void cacheDesktopLocalPodcastEpisode(
+                { ...episode, transcript_status: "pending" },
+                feed,
+              );
+          },
           needsDownload: !offlineEpisodes.has(episode.id),
           ensureDownloaded: async () => {
             void cacheDesktopLocalPodcastEpisode(episode, feed);
             await startDownload(episode);
           },
           onStage: (stage) => {
+            if (!isSurfaceCurrent()) return;
             if (stage === "downloading") {
               addToast(
                 t(
@@ -895,9 +905,11 @@ export default function PodcastDownloadsView() {
               }));
               addToast(
                 t(
-                  forceRestart
-                    ? "podcast:feed.transcript.regenerating"
-                    : "podcast:feed.transcript.generating",
+                  acceptedExecutor === "publisher_url"
+                    ? "podcast:transcription.startedNotice"
+                    : forceRestart
+                      ? "podcast:feed.transcript.regenerating"
+                      : "podcast:feed.transcript.generating",
                 ),
                 "info",
               );
@@ -926,6 +938,7 @@ export default function PodcastDownloadsView() {
           },
         });
 
+        if (!completed || !isSurfaceCurrent()) return;
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
         void cacheDesktopLocalPodcastEpisode(
@@ -951,14 +964,15 @@ export default function PodcastDownloadsView() {
           "success",
         );
       } catch (e: unknown) {
-        forgetDesktopLocalTranscriptionJob(transcriptionJobId);
+        if (!isSurfaceCurrent()) return;
         clearRetranscribingEpisode(episode.id);
-        if (transcriptionJobId) {
+        if (acceptedExecutor) {
           setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-          void cacheDesktopLocalPodcastEpisode(
-            { ...episode, transcript_status: "failed" },
-            feed,
-          );
+          if (acceptedExecutor === "desktop_local")
+            void cacheDesktopLocalPodcastEpisode(
+              { ...episode, transcript_status: "failed" },
+              feed,
+            );
         }
         addToast(
           getErrorMessage(
@@ -975,7 +989,9 @@ export default function PodcastDownloadsView() {
       addToast,
       clearRetranscribingEpisode,
       dismissTranscriptActionHint,
+      capturePageGuard,
       episodes,
+      localOnlyMode,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
       settings.transcriptionRemoteUrl,

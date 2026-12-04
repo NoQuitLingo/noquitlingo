@@ -655,7 +655,10 @@ export async function saveTranscriptionResult(payload: {
 
 export async function startPodcastTranscriptionJob(
   episodeId: number,
-  options: { force?: boolean; executor?: "server" | "desktop_local" } = {},
+  options: {
+    force?: boolean;
+    executor?: "server" | "desktop_local" | "publisher_url";
+  } = {},
 ): Promise<StartPodcastTranscriptionJobResponse> {
   return apiPost(`${BASE_URL}/episode/${episodeId}/transcription-job`, {
     force: options.force ?? false,
@@ -665,8 +668,11 @@ export async function startPodcastTranscriptionJob(
 
 export async function getPodcastTranscriptionJob(
   jobId: string,
+  signal?: AbortSignal,
 ): Promise<PodcastTranscriptionJob> {
-  return apiGet(`${BASE_URL}/transcription-jobs/${encodeURIComponent(jobId)}`);
+  return apiGet(`${BASE_URL}/transcription-jobs/${encodeURIComponent(jobId)}`, {
+    signal,
+  });
 }
 
 export async function getCurrentPodcastTranscriptionJob(
@@ -679,8 +685,10 @@ export async function getCurrentPodcastTranscriptionJob(
 
 export async function getPodcastTranscriptionJobsBatch(
   episodeIds: number[],
+  signal?: AbortSignal,
 ): Promise<PodcastTranscriptionJobsBatchResponse> {
   const url = `${BASE_URL}/transcription-jobs/batch`;
+  if (signal) return apiPost(url, { episode_ids: episodeIds }, { signal });
   return dedupeInFlightRead(`POST:${url}:${episodeIds.join(",")}`, () =>
     apiPost(url, { episode_ids: episodeIds }),
   );

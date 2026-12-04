@@ -1,0 +1,208 @@
+import {
+  ApiError,
+  authService,
+  podcastApi,
+  runWithRequestDeadline,
+} from "@lumoralingo/api";
+import {
+  getPodcastBackgroundTasks,
+  podcastTaskActivity,
+  removePodcastBackgroundTask,
+  type PodcastBackgroundTaskActivity,
+} from "@lumoralingo/shared/current-activity";
+import { subscribeAuthSessionScope } from "../../api/auth";
+import { getActivityPlatform } from "../../currentActivity/platform";
+import {
+  getPodcastTranscriptionJob,
+  startPodcastTranscriptionJob,
+  type StartPodcastTranscriptionJobResponse,
+} from "../../api/podcast";
+import { getWebClientCache } from "../../lib/webClientCache";
+import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
+import {
+  assertPodcastLocalTranscriptionCanPersist,
+  runPodcastLocalTranscriptionFlow,
+} from "./runPodcastLocalTranscriptionFlow";
+import {
+  forgetDesktopLocalTranscriptionJob,
+  rememberDesktopLocalTranscriptionJob,
+} from "./podcastTranscriptionJobs";
+
+const active = new Map<number, () => boolean>();
+const POLL_INTERVAL_MS = 2_000;
+
+type TranscriptionInput = Omit<
+  Parameters<typeof runPodcastLocalTranscriptionFlow>[0],
+  "jobId"
+> & {
+  force: boolean;
+  localOnly: boolean;
+  isSurfaceCurrent: () => boolean;
+  onAccepted: (executor: "publisher_url" | "desktop_local") => void;
+};
+
+async function trackPublisherTranscription(
+  response: StartPodcastTranscriptionJobResponse,
+  { episodeId, activity, isSurfaceCurrent, onStage }: TranscriptionInput,
+  isCurrent: () => boolean,
+) {
+  const jobId = response.job_id;
+  const task = jobId
+    ? {
+        taskId: `podcast-transcription:${jobId}`,
+        platform: getActivityPlatform(),
+        sourceId: "web:podcast-publisher-transcription",
+        resource: activity?.resource ?? {
+          type: "podcast_episode" as const,
+          id: String(episodeId),
+          title: activity?.episodeTitle,
+        },
+      }
+    : null;
+  let ownedTask: PodcastBackgroundTaskActivity | undefined;
+  const removeActivity = () => {
+    if (ownedTask && getPodcastBackgroundTasks().includes(ownedTask))
+      removePodcastBackgroundTask(ownedTask.id);
+  };
+  const unsubscribe = subscribeAuthSessionScope(removeActivity);
+  let publishedStatus: string | undefined;
+  let status = resolveTranscriptStatus(response.status);
+  let errorCode: string | null | undefined;
+  let failures = 0;
+  const operation = activity?.operation ?? "transcribe";
+  try {
+    while (isCurrent()) {
+      if (status === "completed") {
+        if (task) podcastTaskActivity.transcriptionCompleted(task);
+        return true;
+      }
+      if (status === "failed") {
+        const code = errorCode ?? "transcription_failed";
+        if (task)
+          podcastTaskActivity.transcriptionFailed({ ...task, errorCode: code });
+        throw new ApiError(502, "Podcast transcription failed.", undefined, {
+          code,
+          params: {},
+          retryable: false,
+        });
+      }
+      if (publishedStatus !== status) {
+        const stage = status === "processing" ? "transcribing" : "queued";
+        if (task) {
+          if (ownedTask)
+            ownedTask = podcastTaskActivity.transcriptionStage({
+              ...task,
+              operation,
+              stage,
+            });
+          else {
+            podcastTaskActivity.transcriptionStarted({
+              ...task,
+              operation,
+              stage,
+              executor: "server",
+            });
+            ownedTask = getPodcastBackgroundTasks().find(
+              ({ id }) => id === task.taskId,
+            );
+          }
+        }
+        publishedStatus = status;
+        if (stage === "transcribing" && isSurfaceCurrent()) onStage?.(stage);
+      }
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+      if (!isCurrent()) return false;
+      try {
+        const update = await runWithRequestDeadline(async (signal) => {
+          if (jobId) {
+            const job = await getPodcastTranscriptionJob(jobId, signal);
+            if (job.id !== jobId || job.episode_id !== episodeId)
+              throw new Error("Unexpected podcast transcription job.");
+            return { status: job.status, errorCode: job.error_code };
+          }
+          // A job started by another account has no job ID available to this account.
+          const [item] = await podcastApi.getEpisodesBatch([episodeId], {
+            signal,
+          });
+          return { status: item?.episode.transcript_status, errorCode: null };
+        }, 15_000);
+        if (!isCurrent()) return false;
+        const nextStatus = ["cancelled", "interrupted"].includes(
+          update.status ?? "",
+        )
+          ? "failed"
+          : resolveTranscriptStatus(update.status);
+        if (nextStatus === "none")
+          throw new Error("Podcast transcription status unavailable.");
+        status = nextStatus;
+        errorCode = update.errorCode;
+        failures = 0;
+      } catch (error) {
+        if (!isCurrent()) return false;
+        failures += 1;
+        if (
+          (error instanceof ApiError &&
+            [401, 403, 404].includes(error.status)) ||
+          failures >= 3
+        )
+          throw error;
+      }
+    }
+    return false;
+  } finally {
+    unsubscribe();
+    removeActivity();
+  }
+}
+
+export async function runDesktopPodcastTranscription(
+  input: TranscriptionInput,
+) {
+  const { episodeId, force, isSurfaceCurrent, localOnly, onAccepted } = input;
+  if (active.get(episodeId)?.()) return false;
+  const isCurrent = authService.captureRuntimeGuard();
+  active.set(episodeId, isCurrent);
+  try {
+    const publisher =
+      !localOnly && (await podcastApi.usesPublisherTranscription());
+    if (!isCurrent() || !isSurfaceCurrent()) return false;
+    if (!publisher) await assertPodcastLocalTranscriptionCanPersist();
+    if (!isCurrent() || !isSurfaceCurrent()) return false;
+    const response = await startPodcastTranscriptionJob(episodeId, {
+      force,
+      executor: publisher ? "publisher_url" : "desktop_local",
+    });
+    if (!isCurrent()) return false;
+    if (publisher) {
+      const cache = getWebClientCache();
+      const admission = cache.getAdmission();
+      if (isSurfaceCurrent()) onAccepted("publisher_url");
+      try {
+        return await trackPublisherTranscription(response, input, isCurrent);
+      } finally {
+        if (
+          isCurrent() &&
+          admission.scope &&
+          cache.getAdmission() === admission
+        )
+          void cache.refreshScope(admission.scope, [
+            "podcast-catalog",
+            "player-core",
+          ]);
+      }
+    }
+    const jobId = response.job_id;
+    rememberDesktopLocalTranscriptionJob(jobId, { episodeId });
+    if (!isSurfaceCurrent()) return false;
+    onAccepted("desktop_local");
+    try {
+      await runPodcastLocalTranscriptionFlow({ ...input, jobId });
+    } catch (error) {
+      forgetDesktopLocalTranscriptionJob(jobId);
+      throw error;
+    }
+    return isCurrent();
+  } finally {
+    if (active.get(episodeId) === isCurrent) active.delete(episodeId);
+  }
+}
