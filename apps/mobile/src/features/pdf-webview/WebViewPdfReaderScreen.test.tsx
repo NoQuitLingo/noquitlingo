@@ -1304,6 +1304,72 @@ describe("native PDF host lifetime", () => {
     expect(mocks.openLookup).toHaveBeenCalledTimes(1);
   });
 
+  it("offers PDF selection controls in the native header and reveals colors on demand", async () => {
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    expect(bootstrap()).toHaveProperty("nativeSelectionHeader", true);
+    const owner = bootstrap().session;
+    const sourceId = owner.sourceId;
+    const updateSelection = (selection: unknown) =>
+      message(mocks.props, {
+        type: "PDF_SELECTION_HEADER",
+        sourceId,
+        selection,
+      });
+    const actions = () =>
+      mocks.inject.mock.calls.flatMap(([script]) => {
+        const literal = /data: (".*") }/.exec(script)?.[1];
+        const command = literal
+          ? unwrapPdfReaderMessage(JSON.parse(literal), owner)
+          : null;
+        return command &&
+          (command as { type: string }).type === "PDF_SELECTION_ACTION"
+          ? [command]
+          : [];
+      });
+    await act(async () => {
+      message(mocks.props, {
+        type: "PDF_PAGE_RENDERED",
+        sourceId,
+        pageIndex: 0,
+      });
+      updateSelection({ id: 3, canHighlight: true, canLookup: true });
+    });
+    expect(screen.queryByTestId("native-pdf-title")).not.toBeNull();
+    expect(screen.queryByLabelText("Highlight Green")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Lookup selection"));
+    expect(actions()).toEqual([
+      { type: "PDF_SELECTION_ACTION", selectionId: 3, action: "lookup" },
+    ]);
+    fireEvent.press(screen.getByLabelText("Highlight"));
+    expect(screen.queryByTestId("native-pdf-title")).toBeNull();
+    for (const color of ["Yellow", "Green", "Blue", "Pink", "Purple"]) {
+      expect(screen.queryByLabelText(`Highlight ${color}`)).not.toBeNull();
+    }
+    expect(actions()).toHaveLength(1);
+    fireEvent.press(screen.getByLabelText("Highlight Green"));
+    expect(actions().at(-1)).toEqual({
+      type: "PDF_SELECTION_ACTION",
+      selectionId: 3,
+      action: "highlight",
+      color: "green",
+    });
+    await act(async () => updateSelection(null));
+    expect(screen.queryByTestId("native-pdf-title")).not.toBeNull();
+    expect(screen.queryByTestId("native-pdf-selection-actions")).toBeNull();
+
+    await act(async () =>
+      updateSelection({ id: 4, canHighlight: true, canLookup: false }),
+    );
+    expect(screen.queryByLabelText("Lookup selection")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Clear"));
+    expect(actions().at(-1)).toEqual({
+      type: "PDF_SELECTION_ACTION",
+      selectionId: 4,
+      action: "clear",
+    });
+  });
+
   it("offers a direct reload for revision conflicts without an automatic conflict loop", async () => {
     renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
     await screen.findByTestId("native-pdf-webview");

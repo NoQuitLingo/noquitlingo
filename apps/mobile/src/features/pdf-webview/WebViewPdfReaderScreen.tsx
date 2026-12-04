@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
+import { BookOpen, Highlighter, X } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import {
@@ -98,6 +99,7 @@ import {
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
   type NativePdfReaderMessage,
+  type PdfSelectionHeaderState,
 } from "./pdfBridge";
 import { resolveMobilePdfWebOrigin } from "./pdfWebOrigin";
 import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
@@ -106,12 +108,15 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { themeVariablesByTheme } from "../../styles/tokens";
 import { mobileRoutes } from "../../navigation/routes";
 
 type WebViewPdfReaderScreenProps = {
   itemId: string;
   onReaderUnavailable?: () => void;
 };
+
+const selectionColors = ["yellow", "green", "blue", "pink", "purple"] as const;
 
 const createBootstrapScript = (
   accessToken: string | null,
@@ -121,7 +126,7 @@ const createBootstrapScript = (
 ) => {
   return `
     (function () {
-      window.__lumoraNativePdfBootstrap = ${JSON.stringify({ session, accessToken, colorScheme })};
+      window.__lumoraNativePdfBootstrap = ${JSON.stringify({ session, accessToken, colorScheme, nativeSelectionHeader: true })};
       try {
         localStorage.setItem(${JSON.stringify(UI_LOCALE_BOOTSTRAP_STORAGE_KEY)}, ${JSON.stringify(locale)});
       } catch (error) {}
@@ -162,7 +167,7 @@ function NativePdfReaderLifetime({
   onReaderUnavailable,
   onRestart,
 }: WebViewPdfReaderScreenProps & { onRestart: () => void }) {
-  const { colors, colorScheme } = useMobileTheme();
+  const { colors, colorScheme, themeId } = useMobileTheme();
   const { formatMessage, locale, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -230,6 +235,11 @@ function NativePdfReaderLifetime({
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
   const [readerTitle, setReaderTitle] = useState("");
+  const [selectionHeader, setSelectionHeader] =
+    useState<PdfSelectionHeaderState | null>(null);
+  const [paletteSelectionId, setPaletteSelectionId] = useState<number | null>(
+    null,
+  );
   const [pageRendered, setPageRendered] = useState(false);
   const [error, setError] = useState<MessageDescriptor | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
@@ -405,6 +415,8 @@ function NativePdfReaderLifetime({
     setLoadingToken(true);
     setReaderReady(false);
     setReaderTitle("");
+    setSelectionHeader(null);
+    setPaletteSelectionId(null);
     // Cached admission can display before any refresh HTTP. The host will handle
     // a real 401 independently; an expired stored token does not delay first paint.
     void runWithRequestDeadline(
@@ -879,6 +891,14 @@ function NativePdfReaderLifetime({
           setPageIndex(Math.max(0, Math.floor(message.pageIndex)));
           setFocusedRegionText(message.text);
           break;
+        case "PDF_SELECTION_HEADER":
+          setSelectionHeader(message.selection);
+          setPaletteSelectionId((id) =>
+            message.selection?.canHighlight && message.selection.id === id
+              ? id
+              : null,
+          );
+          break;
         case "HIGHLIGHT_CREATED":
           break;
         case "HIGHLIGHT_DELETED":
@@ -920,6 +940,9 @@ function NativePdfReaderLifetime({
   const failure = itemId
     ? error
     : describeMessage("content:pdf.unavailableShort");
+  const selection = !failure && pageRendered ? selectionHeader : null;
+  const showPalette =
+    selection?.canHighlight && paletteSelectionId === selection.id;
 
   return (
     <SafeAreaView
@@ -935,23 +958,120 @@ function NativePdfReaderLifetime({
             else router.replace(mobileRoutes.tabLibrary() as never);
           }}
         />
-        <Pressable
-          testID="native-pdf-title"
-          accessibilityRole="button"
-          accessibilityLabel={readerTitle || t("content:pdf.readerTitle")}
-          disabled={!readerTitle}
-          onPress={() => {
-            void showNativeAlert({
-              title: t("content:pdf.title"),
-              message: readerTitle,
-            });
-          }}
-          style={themedStyles.toolbarTitleButton}
-        >
-          <Text numberOfLines={1} style={themedStyles.toolbarTitle}>
-            {readerTitle || t("content:pdf.readerTitle")}
-          </Text>
-        </Pressable>
+        {!showPalette ? (
+          <Pressable
+            testID="native-pdf-title"
+            accessibilityRole="button"
+            accessibilityLabel={readerTitle || t("content:pdf.readerTitle")}
+            disabled={!readerTitle}
+            onPress={() => {
+              void showNativeAlert({
+                title: t("content:pdf.title"),
+                message: readerTitle,
+              });
+            }}
+            style={themedStyles.toolbarTitleButton}
+          >
+            <Text numberOfLines={1} style={themedStyles.toolbarTitle}>
+              {readerTitle || t("content:pdf.readerTitle")}
+            </Text>
+          </Pressable>
+        ) : null}
+        {selection ? (
+          <View
+            style={themedStyles.selectionActions}
+            testID="native-pdf-selection-actions"
+          >
+            {showPalette ? (
+              selectionColors.map((color) => (
+                <Pressable
+                  key={color}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("content:pdf.highlightColor", {
+                    color: t(`content:pdf.colors.${color}`),
+                  })}
+                  onPress={() =>
+                    sendToReader({
+                      type: "PDF_SELECTION_ACTION",
+                      selectionId: selection.id,
+                      action: "highlight",
+                      color,
+                    })
+                  }
+                  style={({ pressed }) => [
+                    themedStyles.selectionAction,
+                    pressed && themedStyles.selectionActionPressed,
+                  ]}
+                >
+                  <View
+                    style={[
+                      themedStyles.selectionSwatch,
+                      {
+                        backgroundColor: String(
+                          themeVariablesByTheme[themeId][
+                            `--component-reader-pdfHighlight-${color}-swatch`
+                          ],
+                        ),
+                      },
+                    ]}
+                  />
+                </Pressable>
+              ))
+            ) : (
+              <>
+                {selection.canLookup ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("content:pdf.lookupSelection")}
+                    onPress={() =>
+                      sendToReader({
+                        type: "PDF_SELECTION_ACTION",
+                        selectionId: selection.id,
+                        action: "lookup",
+                      })
+                    }
+                    style={({ pressed }) => [
+                      themedStyles.selectionAction,
+                      pressed && themedStyles.selectionActionPressed,
+                    ]}
+                  >
+                    <BookOpen color={colors.text.primary} size={20} />
+                  </Pressable>
+                ) : null}
+                {selection.canHighlight ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("content:pdf.highlight")}
+                    onPress={() => setPaletteSelectionId(selection.id)}
+                    style={({ pressed }) => [
+                      themedStyles.selectionAction,
+                      pressed && themedStyles.selectionActionPressed,
+                    ]}
+                  >
+                    <Highlighter color={colors.text.primary} size={20} />
+                  </Pressable>
+                ) : null}
+              </>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("common:actions.clear")}
+              onPress={() =>
+                sendToReader({
+                  type: "PDF_SELECTION_ACTION",
+                  selectionId: selection.id,
+                  action: "clear",
+                })
+              }
+              style={({ pressed }) => [
+                themedStyles.selectionAction,
+                pressed && themedStyles.selectionActionPressed,
+              ]}
+            >
+              <X color={colors.text.secondary} size={20} />
+            </Pressable>
+          </View>
+        ) : null}
       </View>
       <View style={themedStyles.readerSurface}>
         {itemId &&
@@ -1150,6 +1270,27 @@ const styles = createThemedStyles(({ colors }) => ({
     color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
+  },
+  selectionActions: {
+    marginStart: "auto",
+    flexDirection: "row",
+  },
+  selectionAction: {
+    width: 44,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+  },
+  selectionActionPressed: {
+    backgroundColor: colors.action.ghostBgHover,
+  },
+  selectionSwatch: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border.default,
   },
   readerSurface: {
     flex: 1,
