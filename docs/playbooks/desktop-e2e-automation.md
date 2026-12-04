@@ -290,6 +290,45 @@ directory. Relative paths resolve from the directory where you invoke the comman
 The receipt includes the local output path, configured origin, and scenario
 checkpoints. Use the startup capture procedure below for earlier requests.
 
+### Generate A Click-To-Play QA Table On Windows
+
+The [Windows QA table generator](../../apps/desktop/scripts/recordings/review-table/build.mjs)
+uses a `review-cases.json` file beside the run's sanitized `clips/` and
+`evidence/` directories. Write the case titles, results, and button labels in
+English. Record separate rows for distinct outcomes. Use `Issue` for an
+observed failure, `No issue` for a verified outcome, `Pending` for an unverified
+or blocked step, and `Not applicable` for an excluded case. Base the status on
+the observed behavior.
+
+```json
+[
+  {
+    "status": "Issue",
+    "id": "H02",
+    "title": "Continue after EPUB removal",
+    "result": "Books removed the EPUB, but Home Continue still shows chapter 2.",
+    "clips": [{ "label": "Reproduction", "file": "clips/remove-epub.mp4" }],
+    "evidence": [{ "label": "Checkpoint", "file": "evidence/home.txt" }]
+  }
+]
+```
+
+Use relative file paths with forward slashes. `clips` accepts MP4 files.
+`evidence` accepts TXT, JSON, JSONL, Markdown, PNG, JPEG, and PDF files. Omit
+either field for a row without that kind of attachment. The generator uses the
+.NET Framework 4.x C# compiler and WPF assemblies. Run it from the repository
+root on Windows.
+
+```powershell
+pnpm --filter @lumoralingo/desktop record:review-table ".local/runtime-behavior-audits/<run-id>/sanitized-export"
+```
+
+Open `Open-Electron-QA.exe` in the export directory. Use the Status filter or
+search by case ID, title, or observed result. Click a recording to open it in
+the Windows default MP4 player. Keep the EXE beside `clips/` and `evidence/`
+when moving the report. Close an open review window before regenerating that
+EXE.
+
 ### Add A Scenario Or Reuse An Action
 
 Add a module under `recordings/scenarios/` and register it in
