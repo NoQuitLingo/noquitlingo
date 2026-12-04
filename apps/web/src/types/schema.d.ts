@@ -1088,6 +1088,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/ocr/capability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Ocr Capability */
+        get: operations["get_content_ocr_capability_api_content_ocr_capability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/ocr/jobs": {
         parameters: {
             query?: never;
@@ -7313,6 +7330,11 @@ export interface components {
             width: number;
             /** Height */
             height: number;
+        };
+        /** ContentOcrCapability */
+        ContentOcrCapability: {
+            /** Comic Item Jobs */
+            comic_item_jobs: boolean;
         };
         /** ContentOcrDiagnostics */
         ContentOcrDiagnostics: {
@@ -17251,6 +17273,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentOcrResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_ocr_capability_api_content_ocr_capability_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentOcrCapability"];
                 };
             };
             /** @description Validation Error */
