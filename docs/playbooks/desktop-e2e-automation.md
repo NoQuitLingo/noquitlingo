@@ -273,6 +273,111 @@ This journey is read-oriented and on-demand; do not add it to the credential-fre
 
 Never commit credentials, tokens, exported offline indexes, or remote diagnostic reports. Reports redact URL credentials and sensitive query parameters, but scenario metadata must also avoid account-specific values.
 
+## Desktop Recordings
+
+Record a user journey by adding capture around its Electron E2E driver. Keep
+scenario actions and readiness assertions in `apps/desktop/scripts/`. Share
+capture and export code across scenarios when needed. Keep recording opt-in and
+write each run to a fresh directory under the system temporary directory or a
+caller-specified artifact destination.
+
+### Replay Login To Podcasts
+
+Use the [Login to Podcasts recorder](../../apps/desktop/scripts/record-login-podcasts.mjs)
+with an installed Electron runtime, a built Desktop shell, and `ffmpeg` and
+`ffprobe` on `PATH`. Supply `LL_DESKTOP_RECORDING_BACKEND_URL`,
+`LL_DESKTOP_RECORDING_EMAIL`, and `LL_DESKTOP_RECORDING_PASSWORD` through the
+local credential loader. The backend URL supplies the origin for the run.
+
+```powershell
+pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
+pnpm --filter @lumoralingo/desktop build
+pnpm --filter @lumoralingo/desktop record:login-podcasts
+```
+
+The command prints the output path. Each run creates `login-to-podcasts.mp4`
+and `receipt.json` inside `lumoralingo-desktop-recordings/login-to-podcasts-*`
+under the OS temporary directory. Pass `--output-dir "D:\Desktop recordings"`
+to the recording command to select another parent directory. Relative paths
+resolve from the directory where you invoke the command. The receipt captures
+the login response status and the visible Home and Podcasts checkpoints. Use
+the startup capture procedure below for earlier requests.
+
+### Record A Renderer Journey
+
+1. **Prepare the run.** Resolve the Electron and renderer builds, backend
+   origin, scenario, viewport, and artifact paths. Use the isolated launch
+   defaults above. For a before/after comparison, replay the same scenario with
+   equivalent data, locale, viewport, and fault conditions in fresh profiles.
+2. **Start the renderer.** Reuse the verified cloud-mode setup and sign-in
+   actions in [the live Library journey](../../apps/desktop/scripts/library-live-backend.e2e.mjs)
+   for an authorized real-backend run. If the public site's login opens a
+   browser-extension authorization flow, serve the Desktop renderer locally
+   and set its hosted API origin to the intended backend. Start Vite with
+   `apps/web` as its working directory so Tailwind resolves the Web styles.
+   Verify the actual renderer origin and a styled, actionable control before
+   recording or submitting credentials.
+3. **Start capture before the first action.** For login, load credentials in
+   the runner, prefill the form, and mask the email and password before
+   recording. Keep credential values out of child-process environments,
+   action annotations, and evidence. Use Playwright locators to click the
+   visible controls. Optional `page.screencast.showActions()` markers can make
+   the clicks easier to follow after credential entry.
+4. **Assert the result and stop capture.** For Login → Home → Podcasts, verify
+   the real login response, wait for Home, click the visible Podcasts tab,
+   and wait for the Podcast library content or empty state. Leave the result
+   visible briefly in the video. Stop the screencast before closing Electron,
+   then close the owned server and remove the temporary profiles.
+5. **Verify and deliver.** Export MP4, check its metadata, decode the entire
+   file, and inspect frames for the first action, transition, and final state.
+   Save a receipt with the builds, target environment, observed checkpoints,
+   and verified video path. Follow the shared [visual evidence checks](visual-automation-verification.md).
+
+Wrap the scenario's awaited actions in the Playwright recording lifecycle.
+
+```js
+await page.screencast.start({
+  path: rawVideoPath,
+  size: { width: 1280, height: 820 },
+});
+try {
+  await runScenario(page);
+} finally {
+  await page.screencast.stop();
+}
+```
+
+Run these commands in the artifact directory after the screencast closes.
+
+```powershell
+ffmpeg -nostdin -v error -xerror -i capture.webm -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart capture.mp4
+ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height capture.mp4
+ffmpeg -nostdin -v error -xerror -i capture.mp4 -map 0 -f null -
+```
+
+### Capture Windows Native UI
+
+For native menus, system dialogs, and window behavior, use FFmpeg `gdigrab` in
+an interactive Windows session. Capture a desktop region that includes the
+popup. Use Windows input for the native controls and Playwright for renderer
+steps. Native input requires the target window's foreground focus. Verify that
+the popup, action, and result all appear in the exported video.
+
+### Capture Startup Network Evidence
+
+Attach the listener through `webContents.debugger` and await `Network.enable`
+before the first `loadURL` when the journey needs startup evidence. Playwright
+listeners added after `firstWindow()` begin coverage when installed. Instrument
+requests from the Electron main process or backend sidecar at their source when
+they matter to the scenario.
+
+Use the request timeline's clock for the capture start and action checkpoints.
+For authenticated runs, retain only allowlisted request paths or route
+patterns, methods, relative timestamps, durations, and status codes. Verify
+that the expected initial document and bootstrap requests are present before
+labeling the evidence as a startup capture. Save it beside the video and
+receipt.
+
 ## Command Pattern
 
 Fast fixture example:

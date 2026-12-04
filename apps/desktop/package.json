@@ -50,6 +50,7 @@
     "test:linux-sandbox-runtime:required": "node scripts/linux-sandbox-runtime.test.mjs --require",
     "test:e2e": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/e2e-runtime.mjs && node scripts/context-inspector.e2e.mjs",
     "test:e2e:library-live": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/library-live-backend.e2e.mjs",
+    "record:login-podcasts": "node scripts/record-login-podcasts.mjs",
     "test:context-inspector-pointer": "node scripts/context-inspector-pointer.test.mjs && node scripts/ipc-security-guards.test.mjs && node scripts/renderer-polish-style.test.mjs",
     "test:e2e:context-inspector": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/context-inspector.e2e.mjs",
     "test:e2e:reading-lookup": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/activity-journey-runner.mjs activity-journeys/reading-lookup-feedback.mjs",
