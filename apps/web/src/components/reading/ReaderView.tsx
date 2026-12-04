@@ -70,6 +70,7 @@ import type { SentenceRange } from "./readingNodes";
 import { getReaderSourceLabel } from "./readerSourceLabel";
 import { useOptionalToast } from "../ui";
 import { ReadingFinale, ReadingFinaleFooter } from "./ReadingFinale";
+import { ReadingGuide } from "./ReadingGuide";
 import type { SourceShelfItem } from "@lumoralingo/api";
 
 interface SentenceItem {
@@ -170,6 +171,7 @@ interface ReaderViewProps {
   onTocFragmentHandled?: () => void;
   reviewWorkspaceHeader?: ReactNode;
   suppressReadingControls?: boolean;
+  enableReadingGuide?: boolean;
   reviewTitle?: string;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
   onTocOpen?: () => void;
@@ -224,6 +226,7 @@ const ReaderView = ({
   onTocFragmentHandled,
   reviewWorkspaceHeader,
   suppressReadingControls = false,
+  enableReadingGuide = false,
   reviewTitle,
   tocProgressBySourceId,
   onTocOpen,
@@ -1425,6 +1428,21 @@ const ReaderView = ({
                       </span>
                     </button>
                   )}
+
+                  {enableReadingGuide &&
+                    article.source_type === "epub" &&
+                    readerChromeState.showTextLearningControls && (
+                      <ReadingGuide
+                        key={article.id}
+                        autoOpenReady={
+                          visibleSentenceRange !== null &&
+                          !chrome.hidden &&
+                          !tocOpen &&
+                          !selectedWord
+                        }
+                        hasToc={hasToc}
+                      />
+                    )}
                 </>
               )}
             </div>

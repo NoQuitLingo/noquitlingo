@@ -1,4 +1,11 @@
-import { act, cleanup, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { StrictMode, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -109,6 +116,30 @@ describe("ReaderView visible sentence ownership", () => {
     authService.setSessionScope(null);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("shows the desktop EPUB guide once when prose is ready and reopens it from More", () => {
+    window.localStorage.clear();
+    renderer.publishOnMount = false;
+    const props = { ...makeProps(), enableReadingGuide: true };
+    const guide = () => screen.queryByRole("dialog", { name: "Reading guide" });
+    const firstOpen = render(reader(props));
+
+    expect(guide()).not.toBeInTheDocument();
+    act(() => renderer.publish?.({ start: 0, end: 0 }));
+    expect(guide()).toBeInTheDocument();
+    fireEvent.click(
+      within(guide()!).getByRole("button", { name: "Close dialog" }),
+    );
+    expect(guide()).not.toBeInTheDocument();
+    firstOpen.unmount();
+
+    renderer.publishOnMount = true;
+    render(reader(props));
+    expect(guide()).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reader actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reading guide" }));
+    expect(guide()).toBeInTheDocument();
   });
 
   it("does not prefetch the next core when the foreground chapter settles", async () => {
