@@ -156,7 +156,6 @@ Focused gates:
 
 ```powershell
 uv run pytest tests/test_local_recovery_archive.py tests/test_local_recovery_managed_files.py tests/test_local_recovery_install.py tests/test_sqlite_online_backup.py -q -o addopts=
-pnpm --filter @lumoralingo/desktop test:local-recovery
 pnpm --filter @lumoralingo/desktop test:e2e:local-recovery
 pnpm --filter @lumoralingo/desktop test:e2e:local-recovery --damaged-cache
 ```

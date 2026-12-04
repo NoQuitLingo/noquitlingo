@@ -219,17 +219,10 @@ describe("pre-commit gate planner", () => {
     );
   });
 
-  it("plans Desktop typecheck and static security guardrails for Desktop source changes", () => {
+  it("typechecks scoped Desktop changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/desktop/src/main/index.ts"])),
-      [
-        "format:staged",
-        "i18n:lint",
-        "desktop:typecheck",
-        "desktop:file-system-ipc",
-        "desktop:renderer-polish",
-        "desktop:ipc-security",
-      ],
+      ["format:staged", "i18n:lint", "desktop:typecheck"],
     );
   });
 

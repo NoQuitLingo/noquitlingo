@@ -12,9 +12,7 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 
 ```powershell
 pnpm dev:desktop
-pnpm --filter @lumoralingo/desktop test:contracts # Node/VM boundaries, no app build
-pnpm --filter @lumoralingo/desktop test:runtime   # build once, then Electron smoke
-pnpm test:desktop:smoke                         # both phases
+pnpm test:desktop:smoke
 pnpm test:desktop:e2e
 pnpm --filter @lumoralingo/desktop test:audio-network # isolated proxy, media and download IPC
 pnpm dist:desktop:win
@@ -116,12 +114,6 @@ clearing are separate operations.
   and checkpoint plus integrity results. An unsupported runtime fails release,
   even if the build machine's Python version looked correct. See
   [Database Management](database-management.md#desktop-local-only-sqlite).
-- After building sidecars, `pnpm --filter @lumoralingo/desktop test:local-sqlite`
-  starts the actual frozen Python executable with an isolated content root and
-  business database. It verifies local profile auth, concurrent mutation dedupe,
-  forced-stop/restart recovery, migration ledger/integrity and retained logical
-  export. It never uses the current user's local database. This does not replace
-  Electron LocalProfile/full recovery archive or real renderer acceptance tests.
 - Standard packaged desktop sidecar does not bundle PaddleOCR-VL. Local Content OCR should default to disabled in packaged sidecar unless an OCR-capable runtime is explicitly shipped or configured; use Official API or an external/managed backend for OCR.
 - Backend-generated speech in the standard packaged Desktop sidecar uses the same zero-key Edge default as the backend. Lookup pronunciation defaults to local Nano WASM in the shared Web worker (Eleanor, with ten synced voice choices) and can explicitly use a synced server/provider selection; see [Voice Integrations](voice-integrations.md). The sidecar does not bundle GPU model frameworks or weights; selecting a better backend provider remains an explicit backend/Worker configuration.
 
@@ -145,8 +137,6 @@ clearing are separate operations.
 - Verification commands:
   - `pnpm test:desktop:smoke`
   - `pnpm test:desktop:e2e`
-  - `pnpm --filter @lumoralingo/desktop test:sandbox-tools`
-  - `pnpm --filter @lumoralingo/desktop test:linux-package`
   - `pnpm --filter @lumoralingo/desktop verify:linux-package`
   - `pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required` (release CI only)
 
@@ -198,8 +188,7 @@ clearing are separate operations.
   clamps validation time to the captured main-process time and shifts expiry by
   the same amount before publication or media revalidation. This preserves the
   original retention lifetime and never freshens older entries. Do not relax the
-  SQLite index's future-timestamp guard. `test:client-cache` and desktop smoke
-  exercise these boundaries through real IPC handlers and SQLite stores.
+  SQLite index's future-timestamp guard.
 
 - Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
@@ -352,7 +341,7 @@ independently administered; see
 
 - NSIS creates desktop/start-menu shortcuts and can auto-run app after install.
 - Window/tray icons come from `apps/desktop/assets/icons` and are packaged to runtime `resources/icons`.
-- Tray artwork stays in `tray-icon.svg` and `tray-icon-win.svg`. After editing either source, run `pnpm --filter @lumoralingo/desktop icons:generate` with the pinned Electron runtime and commit the generated assets. `pnpm --filter @lumoralingo/desktop test:tray-icons` checks the assets and actual tray image handoff.
+- Tray artwork stays in `tray-icon.svg` and `tray-icon-win.svg`. After editing either source, run `pnpm --filter @lumoralingo/desktop icons:generate` with the pinned Electron runtime and commit the generated assets.
 - Windows prefers the file-backed `tray-icon-win.ico`, with directly rendered frames at 16–64px (4px steps) plus 256px. Generation also refreshes the 64px `tray-icon-win.png` fallback. Electron selects the system small-icon size from the ICO; do not resize or PNG-round-trip that `NativeImage`, which discards its ICO path.
 - Keep the Windows tray tile flat: no tinted outline or inset border, which reads as a blurry rim at notification-area sizes. Regression tests must check that straight perimeter pixels equal the tile fill, not only that generated assets match the SVG. Normal antialiasing at rounded corners and logo curves should remain.
 - macOS prefers `tray-iconTemplate.png` (18px) with `tray-iconTemplate@2x.png` (36px). Preserve both representations and the template flag; normalizing to a single 18px PNG makes Retina menu bars blurry. The existing PNG normalization is an emergency fallback only for these platforms; Linux retains its existing path.

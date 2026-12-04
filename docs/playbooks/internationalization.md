@@ -208,7 +208,6 @@ pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile lint
 pnpm --filter @lumoralingo/mobile test
 pnpm --filter @lumoralingo/mobile test:jest
-pnpm --filter @lumoralingo/desktop test:runtime-settings
 ```
 
 Before final cross-frontend handoff, run `pnpm test:ci`. Run Web Playwright, Mobile Maestro, Desktop smoke/E2E, and native-device checks according to the changed behavior and the frontend/mobile testing playbook.

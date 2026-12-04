@@ -22,14 +22,14 @@ logic.
 
 ## Maintained Gates
 
-| Scope                         | Commands                                                                                                                                         |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Complete Web/Mobile fast gate | `pnpm test:ci`                                                                                                                                   |
-| Web                           | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` in `@lumoralingo/web`                                                                         |
-| Mobile                        | `test`, `test:jest`, `typecheck`, `lint` in `@lumoralingo/mobile`                                                                                |
-| Shared API client             | `test`, `typecheck` in `@lumoralingo/api`                                                                                                        |
-| Shared logic                  | `test`, `typecheck` in `@lumoralingo/shared`                                                                                                     |
-| Desktop                       | `test:contracts` (Node), `test:runtime` (build-once Electron smoke), `test:e2e` in `@lumoralingo/desktop`; root smoke composes contracts/runtime |
+| Scope                         | Commands                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Complete Web/Mobile fast gate | `pnpm test:ci`                                                                                                   |
+| Web                           | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` in `@lumoralingo/web`                                         |
+| Mobile                        | `test`, `test:jest`, `typecheck`, `lint` in `@lumoralingo/mobile`                                                |
+| Shared API client             | `test`, `typecheck` in `@lumoralingo/api`                                                                        |
+| Shared logic                  | `test`, `typecheck` in `@lumoralingo/shared`                                                                     |
+| Desktop                       | `test:runtime` (build-once Electron smoke), `test:e2e` in `@lumoralingo/desktop`; root smoke runs `test:runtime` |
 
 Packages without stable scripts are not silently represented as covered. Prefer
 focused checks for affected behavior, following

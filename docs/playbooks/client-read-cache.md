@@ -565,9 +565,9 @@ Check cancellation inside the serialized file/index queue before index access,
 between index and file access, and after an uncancellable file open. Release a
 late file lease and reject the obsolete result; keep physical queue ownership
 until the admitted work settles. A check only in the caller's queue leaves obsolete
-reads able to delay current visible demand. The implementation and focused guards
-live in `clientCache/media/{sqliteMediaIndex,fileMediaStorage}.ts`,
-`mediaReadCacheConcurrency.test.ts` and Desktop's `cache-database.test.mjs`.
+reads able to delay current visible demand. See the implementation in
+`clientCache/media/{sqliteMediaIndex,fileMediaStorage}.ts` and the focused
+concurrency checks in `mediaReadCacheConcurrency.test.ts`.
 
 ## Mutation And Invalidation
 

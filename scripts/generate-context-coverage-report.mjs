@@ -846,7 +846,6 @@ const reportLines = [
   "pnpm context:coverage",
   "pnpm context:coverage:check",
   "pnpm --filter @lumoralingo/shared test -- currentActivity",
-  "pnpm --filter @lumoralingo/desktop test:context-contract-harness",
   "pnpm --filter @lumoralingo/desktop test:e2e:context-inspector",
   "```",
   "",

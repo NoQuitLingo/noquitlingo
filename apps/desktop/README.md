@@ -156,11 +156,10 @@ Desktop icon assets live in `apps/desktop/assets/icons`.
 - `tray-icon-win.png`: generated 64px Windows fallback, kept in sync with the ICO
 - `tray-iconTemplate.png` / `tray-iconTemplate@2x.png`: generated macOS 18px / 36px template images
 
-After editing a tray SVG, regenerate and verify the committed assets:
+After editing a tray SVG, regenerate the assets:
 
 ```bash
 pnpm --filter @lumoralingo/desktop icons:generate
-pnpm --filter @lumoralingo/desktop test:tray-icons
 ```
 
 Generation uses the pinned Electron renderer without additional image-tool dependencies. Windows passes its file-backed ICO through unchanged so Electron can select the native size. macOS preserves both PNG scale representations for Retina menu bars. Do not resize or PNG-round-trip these primary images; the older PNG assets remain fallbacks (and the existing Linux path).
@@ -206,7 +205,7 @@ This compiles `scripts/desktop_sidecar_backend.py` into `apps/desktop/resources/
 pnpm test:desktop:smoke
 ```
 
-The smoke script starts a local fixture page, boots desktop preview, verifies URL load in logs, then auto-exits.
+The smoke command builds the desktop shell, runs the audio network journey, and verifies that the desktop preview loads a local fixture page.
 
 ## Runtime E2E Regression
 
@@ -221,7 +220,6 @@ This Playwright Electron test validates preload IPC runtime access, settings sna
 Desktop route performance journeys use a generic Electron runner with isolated `userData` and `appData`, repeated timings, semantic readiness checks, sanitized request timelines, and optional budgets.
 
 ```bash
-pnpm --filter @lumoralingo/desktop test:route-performance-probe
 pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 

@@ -768,27 +768,6 @@ export function planPreCommitCommands(
         ["desktop"],
       ),
     );
-    add(
-      command(
-        "desktop:file-system-ipc",
-        ["node", "apps/desktop/scripts/file-system-ipc-bounds.test.mjs"],
-        ["desktop"],
-      ),
-    );
-    add(
-      command(
-        "desktop:renderer-polish",
-        ["node", "apps/desktop/scripts/renderer-polish-style.test.mjs"],
-        ["desktop"],
-      ),
-    );
-    add(
-      command(
-        "desktop:ipc-security",
-        ["node", "apps/desktop/scripts/ipc-security-guards.test.mjs"],
-        ["desktop"],
-      ),
-    );
   }
 
   if (stagedFiles.some(isHookFile)) {

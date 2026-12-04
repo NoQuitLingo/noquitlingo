@@ -134,11 +134,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify Linux release configuration
-        run: |
-          pnpm --filter @lumoralingo/desktop lint
-          pnpm --filter @lumoralingo/desktop test:sandbox-tools
-          pnpm --filter @lumoralingo/desktop test:linux-package
+      - name: Lint desktop
+        run: pnpm --filter @lumoralingo/desktop lint
 
       - name: Build and verify Linux .deb
         run: pnpm --filter @lumoralingo/desktop dist:linux

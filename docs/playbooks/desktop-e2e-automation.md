@@ -136,12 +136,6 @@ The control inventory is automation evidence only. It must never be published as
 
 The Runner enforces loopback URLs, isolated Electron `userData` and app-data paths, disabled sidecars, removal of diagnostic credentials from the Electron child environment, artifact redaction, masked credential inputs, report persistence on failure, Electron shutdown, and temporary-directory cleanup. “Complete Inspector state” still means the sanitizer-, capacity-, and TTL-bounded local read model, not permanent history.
 
-Run the pure mechanism tests with:
-
-```powershell
-pnpm --filter @lumoralingo/desktop test:activity-journey-runner
-```
-
 ### Journey Catalog And Orchestration
 
 `apps/desktop/scripts/activity-journey-catalog.mjs` is the executable audit plan.
@@ -199,12 +193,6 @@ Journey linkage alone is not semantic evidence. A capability marked `journey` in
 
 ```powershell
 pnpm context:coverage:check
-```
-
-Run orchestration mechanism tests with:
-
-```powershell
-pnpm --filter @lumoralingo/desktop test:activity-journey-orchestrator
 ```
 
 ## Route Performance Probes
@@ -392,10 +380,9 @@ Full-page example:
 pnpm --filter @lumoralingo/web build && pnpm build && node scripts/<feature>-full-page.e2e.mjs
 ```
 
-Performance probe examples:
+Performance probe example:
 
 ```powershell
-pnpm --filter @lumoralingo/desktop test:route-performance-probe
 pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 

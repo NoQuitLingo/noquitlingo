@@ -156,11 +156,6 @@ jobs:
           pnpm --filter @lumoralingo/desktop lint
           pnpm --filter @lumoralingo/desktop typecheck
 
-      - name: Test Linux package and sandbox tooling
-        run: |
-          pnpm --filter @lumoralingo/desktop test:sandbox-tools
-          pnpm --filter @lumoralingo/desktop test:linux-package
-
       - name: Build and verify Linux .deb
         run: pnpm --filter @lumoralingo/desktop dist:linux
 

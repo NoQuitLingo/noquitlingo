@@ -44,7 +44,7 @@ function parseArguments(argv) {
 }
 
 function printHelp() {
-  console.log(`Usage: node scripts/linux-sandbox-runtime.test.mjs [options]
+  console.log(`Usage: node scripts/verify-linux-sandbox-runtime.mjs [options]
 
 Options:
   --require                Fail when the host cannot start sandboxed Chromium

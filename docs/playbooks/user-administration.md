@@ -195,9 +195,6 @@ restore gate, not an automatic guarantee of the existing backup script.
 - `uv run pytest tests/e2e/test_managed_audiobook_browser.py::test_account_deletion_preserves_shared_content_and_other_local_accounts -q`
   starts a real isolated local App/Web pair with throwaway accounts and shared
   uploaded content. Never run a destructive journey with a personal/admin account.
-- Desktop build plus `node scripts/account-erasure.test.mjs` proves built sandbox
-  preload → trusted main IPC → durable SQLite erasure and restart fencing.
-  `scripts/audiobook-download-ipc.test.mjs` covers captured-owner media deletion.
 - Run the focused shared API/local-store, Web account-menu and Mobile account/
   download-owner suites plus affected typechecks. Native-device and packaged
   Electron UI qualification remain distinct from a Chromium journey.
