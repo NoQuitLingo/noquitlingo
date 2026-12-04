@@ -82,6 +82,7 @@ export const applyReadingMarkerTap = async ({
   keepLearning,
   isCurrent,
   saveLookup,
+  playPronunciation,
   trace,
 }: {
   lookup: UpsertLookupInput;
@@ -89,8 +90,10 @@ export const applyReadingMarkerTap = async ({
   keepLearning?: () => Promise<boolean>;
   isCurrent: () => boolean;
   saveLookup: () => void;
+  playPronunciation?: () => void;
   trace?: MobileWordWiseTrace;
 }) => {
+  if (playPronunciation && isCurrent()) playPronunciation();
   if (keepLearning && !(await keepLearning())) {
     trace?.record("keep-learning-declined");
     return;

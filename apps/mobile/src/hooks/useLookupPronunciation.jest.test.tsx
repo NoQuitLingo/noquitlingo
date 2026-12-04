@@ -1,5 +1,12 @@
-import { act, cleanup, renderHook } from "@testing-library/react-native";
+import { createRef } from "react";
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+} from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
+import { ReadingMarkerPronunciation } from "../features/reading/ReadingMarkerPronunciation";
 import { useLookupPronunciation } from "./useLookupPronunciation";
 
 const mockServer = {
@@ -32,11 +39,17 @@ jest.mock("../services/NanoSpeechService", () => ({
     }
   },
 }));
-jest.mock("@lumoralingo/store", () => ({
-  useSettingsStore: (
-    select: (state: { lookupPronunciationClientVoice: string }) => unknown,
-  ) => select({ lookupPronunciationClientVoice: "eleanor" }),
-}));
+jest.mock("@lumoralingo/store", () => {
+  const settings = {
+    lookupPronunciationClientVoice: "eleanor",
+    lookupPronunciationSource: "server",
+    lookupPronunciationServerProvider: "edge",
+  };
+  return {
+    useSettingsStore: (select: (state: typeof settings) => unknown) =>
+      select(settings),
+  };
+});
 jest.mock("../utils/mobileActionFailure", () => ({
   reportMobileActionFailure: jest.fn(),
 }));
@@ -215,6 +228,33 @@ describe("native lookup pronunciation", () => {
     expect(result.current.isPlaying).toBe(false);
     expect(mockServer.play).not.toHaveBeenCalled();
   });
+  it("plays the marker tap with the selected provider and does not replay on re-entry", async () => {
+    const playMarkerTerm = createRef<(text: string) => void>();
+    const readerAudio = (enabled: boolean) => (
+      <ReadingMarkerPronunciation
+        ref={playMarkerTerm}
+        enabled={enabled}
+        sourceId="epub:book:1"
+      />
+    );
+    const { rerender } = render(readerAudio(true));
+
+    await act(async () => playMarkerTerm.current?.("Glass house"));
+    expect(mockServer.play).toHaveBeenCalledWith(
+      "Glass house",
+      { provider: "edge" },
+      expect.any(Function),
+    );
+    expect(mockClient.play).not.toHaveBeenCalled();
+
+    rerender(readerAudio(false));
+    expect(mockServer.stop).toHaveBeenCalledTimes(1);
+    await act(async () => playMarkerTerm.current?.("Another term"));
+    rerender(readerAudio(true));
+    await act(async () => undefined);
+    expect(mockServer.play).toHaveBeenCalledTimes(1);
+  });
+
   it("gates automatic pronunciation and keeps automatic failures non-blocking", async () => {
     const onStarted = jest.fn();
     const { result, rerender } = renderHook(

@@ -185,8 +185,9 @@ page/image readers.
 
 - A marker tap saves a highlight and reveals a hint without opening lookup.
   Quick-marking a mastered target commits Keep Learning before restoring its
-  highlight and hint. If the write fails, the term stays mastered. A normal
-  click outside Marker Mode opens lookup.
+  highlight and hint. If the write fails, the term stays mastered. On Mobile,
+  a marker tap also plays the selected term when Auto-Pronunciation is enabled.
+  A normal click outside Marker Mode opens lookup.
 - Web/Desktop Ctrl/Command-click quick-marks while Marker Mode is off. Two short
   Ctrl/Command key taps toggle automatic hints; ignore editing, dialogs,
   held/repeated keys, unrelated shortcuts, pointer gestures, and window blur.

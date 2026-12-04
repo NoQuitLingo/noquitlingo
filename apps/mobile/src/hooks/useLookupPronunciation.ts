@@ -79,9 +79,9 @@ export function useLookupPronunciation({
   }, [onStarted]);
 
   const play = useCallback(
-    (trigger: PronunciationTrigger = "explicit") => {
+    (trigger: PronunciationTrigger = "explicit", selection = text) => {
       if (trigger === "auto" && source === "server" && automatic.denied) return;
-      const term = text?.trim();
+      const term = selection?.trim();
       if (!enabled || !term || AppState.currentState !== "active") return;
       // Read readiness imperatively: completion must not replay a previously selected word.
       if (

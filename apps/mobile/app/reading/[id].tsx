@@ -120,6 +120,7 @@ import {
   upsertLookupItem,
 } from "../../src/features/reading/lookupItems";
 import { useReadingLookupCount } from "../../src/features/reading/useReadingLookupCount";
+import { ReadingMarkerPronunciation } from "../../src/features/reading/ReadingMarkerPronunciation";
 import {
   buildInitialReadingCollocationEntries,
   getReadingArticleSentences,
@@ -1374,6 +1375,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     logLookups: !isContentReviewMode,
     contentRevision: lookupContentRevision,
   });
+  const automaticPronunciationAllowed =
+    autoPronounce && explainer.automaticLookupAudioAllowed;
+  const playMarkerPronunciationRef = useRef<((text: string) => void) | null>(
+    null,
+  );
   const activityRecentLookups = useMemo(
     () =>
       selectLatestReadingLookupHistory(
@@ -2999,6 +3005,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
             : undefined,
           isCurrent,
           saveLookup,
+          playPronunciation: () => playMarkerPronunciationRef.current?.(word),
           ...(trace ? { trace } : {}),
         });
       } catch (error) {
@@ -4205,6 +4212,17 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           onDeleteItem={handleDeleteLookupItem}
         />
 
+        {!isContentReviewMode && !isPageReader ? (
+          <ReadingMarkerPronunciation
+            key={articleSourceId}
+            ref={playMarkerPronunciationRef}
+            enabled={
+              isReaderFocused && automaticPronunciationAllowed && !modalVisible
+            }
+            sourceId={articleSourceId}
+          />
+        ) : null}
+
         {/* Dictionary Modal */}
         <DictionaryModal
           visible={modalVisible}
@@ -4228,7 +4246,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
           onMarkAsKnown={handleMarkAsKnown}
           onAddToReview={handleAddToReview}
           showVocabularyActions={!isContentReviewMode}
-          autoPronounce={autoPronounce && explainer.automaticLookupAudioAllowed}
+          autoPronounce={automaticPronunciationAllowed}
           onPronunciationStarted={recordPronunciationStarted}
           onLookupInteraction={explainer.recordLookupInteraction}
           onLookupTerm={handleRelatedTermLookup}
