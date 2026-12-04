@@ -4,7 +4,10 @@ import type {
   ContextualLookupTurnRequest,
 } from "@lumoralingo/shared";
 
-import { createWebContextualLookupStreamClient } from "./webContextualLookupStreamClient";
+import {
+  createWebContextualLookupStreamClient,
+  createWebFollowUpStreamClient,
+} from "./webContextualLookupStreamClient";
 
 const request = {
   learning_language: "en",
@@ -49,6 +52,34 @@ function handlers() {
 }
 
 describe("webContextualLookupStreamClient", () => {
+  it("checks permission again on retry before transmitting the follow-up", async () => {
+    const requestStream = vi.fn(async () => responseFromChunks([], 503));
+    const confirmUse = vi
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const client = createWebFollowUpStreamClient(requestStream, confirmUse);
+    const first = handlers();
+    client.streamTurn(request, first);
+    await vi.waitFor(() =>
+      expect(first.onTransportError).toHaveBeenCalledWith({
+        code: "upstream_error",
+        retryable: true,
+      }),
+    );
+
+    const retry = handlers();
+    client.streamTurn(request, retry);
+    await vi.waitFor(() =>
+      expect(retry.onTransportError).toHaveBeenCalledWith({
+        code: "feature_unavailable",
+        retryable: false,
+      }),
+    );
+    expect(confirmUse).toHaveBeenCalledTimes(2);
+    expect(requestStream).toHaveBeenCalledTimes(1);
+  });
+
   it("preserves a safe quota rejection before a stream opens without retrying", async () => {
     const requestStream = vi.fn(async () =>
       Response.json(

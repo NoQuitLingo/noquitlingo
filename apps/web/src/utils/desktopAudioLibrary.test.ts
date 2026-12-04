@@ -53,8 +53,10 @@ import {
   pruneInvalidDesktopExportedAudioRecords,
   registerDesktopRepairedAudio,
   restoreDesktopExportedAudioPathsFromSearchDirectories,
+  resolveDesktopExportedAudioForPlayback,
   resolveDesktopExportedAudioPathForPlayback,
   setDesktopExportedAudioPath,
+  updateDesktopPodcastSubtitleAlignment,
 } from "./desktopAudioLibrary";
 
 let scopeCounter = 0;
@@ -758,6 +760,58 @@ describe("desktopAudioLibrary", () => {
           42: expect.objectContaining({ ownsFile: false }),
           43: expect.objectContaining({ ownsFile: true }),
         }),
+      }),
+    );
+  });
+
+  it("restores a saved alignment from the desktop index and persists its removal", async () => {
+    isDesktopRuntimeMock.mockReturnValue(true);
+    vi.mocked(getDesktopAppDataFilePath).mockImplementation(
+      async (name) => `D:/fixture/${name}`,
+    );
+    const path = "D:/fixture/42_Episode.mp3";
+    const alignment = {
+      transcriptRevision: "revision-one",
+      offsetSeconds: -1.2,
+    };
+    statDesktopPathMock.mockResolvedValue({
+      exists: true,
+      isDirectory: false,
+      size: 4096,
+      mtimeMs: 1,
+    });
+    await setDesktopExportedAudioPath(42, path, { size: 4096, mtimeMs: 1 });
+    const original = await resolveDesktopExportedAudioForPlayback(42);
+    if (!original) throw new Error("Fixture download was not admitted");
+    const saved = updateDesktopPodcastSubtitleAlignment(
+      42,
+      original,
+      () => alignment,
+    );
+    expect(saved).not.toBeNull();
+    await saved?.persisted;
+
+    const diskIndex = vi.mocked(writeDesktopJsonFile).mock.lastCall?.[1];
+    localStorage.removeItem(
+      `desktop_exported_audio_map_v2::${encodeURIComponent(authService.getSessionScope()!)}`,
+    );
+    vi.mocked(readDesktopJsonFile).mockResolvedValue(diskIndex);
+    const restored = await resolveDesktopExportedAudioForPlayback(42);
+    expect(restored?.subtitleAlignment).toEqual(alignment);
+    if (!restored) throw new Error("Fixture download was not restored");
+    const reset = updateDesktopPodcastSubtitleAlignment(
+      42,
+      restored,
+      () => undefined,
+    );
+    expect(reset).not.toBeNull();
+    await reset?.persisted;
+    expect(writeDesktopJsonFile).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        records: {
+          42: expect.objectContaining({ path, subtitleAlignment: undefined }),
+        },
       }),
     );
   });

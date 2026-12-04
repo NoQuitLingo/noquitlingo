@@ -46,7 +46,6 @@ import {
   useCollocationLoader,
   usePodcastClipPlan,
   usePodcastClipPractice,
-  usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
 } from "@lumoralingo/shared";
 import type { AudioLoopReplayEvent, LookupOrigin } from "@lumoralingo/shared";
@@ -135,6 +134,7 @@ import {
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 import { resolveAdjacentSentenceContext } from "./playerSentenceContext";
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
+import { useDesktopPodcastAlignmentOffset } from "./useDesktopPodcastAlignmentOffset";
 import { AudiobookTranscriptPicker } from "../../components/audiobook/AudiobookTranscriptPicker";
 import { buildMediaActivityContribution } from "../../currentActivity/buildMediaActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
@@ -440,6 +440,7 @@ export default function UnifiedPlayerView() {
     retryPodcastAudio,
     audioSourcePending,
     podcastAudioSource,
+    podcastDesktopDownload,
     transcriptionStatus,
     transcribeAudiobook,
     transcriptChoices,
@@ -576,10 +577,13 @@ export default function UnifiedPlayerView() {
     sourceType === "podcast" && audioUrl && podcastTranscriptRevision
       ? JSON.stringify([scopedContentId, audioUrl, podcastTranscriptRevision])
       : null;
-  const alignedOffset = usePodcastAlignmentOffset(
-    alignmentIdentity,
-    manualSubtitleOffset,
-  );
+  const alignedOffset = useDesktopPodcastAlignmentOffset({
+    identity: alignmentIdentity,
+    manualOffset: manualSubtitleOffset,
+    episodeId: Number(contentId),
+    download: podcastDesktopDownload,
+    transcriptRevision: podcastTranscriptRevision,
+  });
   const subtitleOffsetSeconds = alignedOffset.seconds;
   const {
     isAutomatic,

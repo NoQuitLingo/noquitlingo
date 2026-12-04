@@ -102,16 +102,9 @@ import {
   cacheDesktopLocalPodcastEpisode,
   getLocalPodcastEpisodesBatch,
 } from "../../utils/podcastLocalAdapter";
-import {
-  assertPodcastLocalTranscriptionCanPersist,
-  resumePendingPodcastLocalTranscriptionJobs,
-  runPodcastLocalTranscriptionFlow,
-} from "./runPodcastLocalTranscriptionFlow";
-import {
-  forgetDesktopLocalTranscriptionJob,
-  resolveLocalOnlyTranscriptStatus,
-  rememberDesktopLocalTranscriptionJob,
-} from "./podcastTranscriptionJobs";
+import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
+import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
+import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -1084,38 +1077,34 @@ export default function PodcastFeedDetailView() {
         return;
       }
 
-      // Start transcription and client-side download in parallel
-      let transcriptionJobId: string | null | undefined;
+      let acceptedExecutor: "publisher_url" | "desktop_local" | undefined;
       try {
-        await assertPodcastLocalTranscriptionCanPersist();
-        if (!isCurrent()) return;
-        const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
-          episode.id,
-          { force: forceRestart, executor: "desktop_local" },
-        );
-        if (!isCurrent()) return;
-        transcriptionJobId = transcriptionJob.job_id;
-        if (forceRestart) {
-          setRetranscribingEpisodeIds((prev) => ({
-            ...prev,
-            [episode.id]: true,
-          }));
-        } else {
-          clearRetranscribingEpisode(episode.id);
-        }
-        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
-        finishPreparing();
-        void cacheDesktopLocalPodcastEpisode(
-          { ...episode, transcript_status: "pending" },
-          feed,
-        );
-        rememberDesktopLocalTranscriptionJob(transcriptionJobId, {
+        const completed = await runDesktopPodcastTranscription({
           episodeId: episode.id,
-        });
-
-        await runPodcastLocalTranscriptionFlow({
-          episodeId: episode.id,
-          jobId: transcriptionJobId,
+          force: forceRestart,
+          localOnly: localOnlyMode,
+          isSurfaceCurrent: isCurrent,
+          onAccepted: (executor) => {
+            acceptedExecutor = executor;
+            if (forceRestart) {
+              setRetranscribingEpisodeIds((prev) => ({
+                ...prev,
+                [episode.id]: true,
+              }));
+            } else {
+              clearRetranscribingEpisode(episode.id);
+            }
+            setTranscriptStatus((prev) => ({
+              ...prev,
+              [episode.id]: "pending",
+            }));
+            finishPreparing();
+            if (executor === "desktop_local")
+              void cacheDesktopLocalPodcastEpisode(
+                { ...episode, transcript_status: "pending" },
+                feed,
+              );
+          },
           needsDownload: !offlineEpisodes.has(episode.id),
           ensureDownloaded: async () => {
             if (!isCurrent()) throw new Error("Podcast action cancelled");
@@ -1142,9 +1131,11 @@ export default function PodcastFeedDetailView() {
               }));
               addToast(
                 t(
-                  forceRestart
-                    ? "podcast:feed.transcript.regenerating"
-                    : "podcast:feed.transcript.generating",
+                  acceptedExecutor === "publisher_url"
+                    ? "podcast:transcription.startedNotice"
+                    : forceRestart
+                      ? "podcast:feed.transcript.regenerating"
+                      : "podcast:feed.transcript.generating",
                 ),
                 "info",
               );
@@ -1173,14 +1164,14 @@ export default function PodcastFeedDetailView() {
           },
         });
 
-        if (!isCurrent()) return;
+        if (!completed || !isCurrent()) return;
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
         void cacheDesktopLocalPodcastEpisode(
           { ...episode, transcript_status: "completed" },
           feed,
         );
-        if (cacheScope)
+        if (cacheScope && acceptedExecutor === "desktop_local")
           void cache.refreshScope(cacheScope, [
             "podcast-catalog",
             "player-core",
@@ -1195,14 +1186,14 @@ export default function PodcastFeedDetailView() {
         );
       } catch (e: unknown) {
         if (!isCurrent()) return;
-        forgetDesktopLocalTranscriptionJob(transcriptionJobId);
         clearRetranscribingEpisode(episode.id);
-        if (transcriptionJobId) {
+        if (acceptedExecutor) {
           setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-          void cacheDesktopLocalPodcastEpisode(
-            { ...episode, transcript_status: "failed" },
-            feed,
-          );
+          if (acceptedExecutor === "desktop_local")
+            void cacheDesktopLocalPodcastEpisode(
+              { ...episode, transcript_status: "failed" },
+              feed,
+            );
         }
         addToast(
           getErrorMessage(
@@ -1222,6 +1213,7 @@ export default function PodcastFeedDetailView() {
       dismissTranscriptActionHint,
       feed,
       feedArtworkUrl,
+      localOnlyMode,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
       settings.transcriptionRemoteUrl,

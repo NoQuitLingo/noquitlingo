@@ -306,10 +306,12 @@ If provider submission fails with `InvalidApiKey`, check that the key belongs to
 
 When usage enforcement is on and the configured provider is `aliyun_official`
 with model `fun-asr`, `GET /api/podcast/transcription/capability` tells updated
-Mobile clients to start a publisher job instead of uploading. This indicates
-transport, not offer readiness. Deploy the App before distributing the client
-change; older clients and self-hosted upload flows remain on the upload API.
-Desktop-local execution is unchanged.
+Mobile and Connected Desktop clients to start a publisher job. The capability
+selects the transport. Job admission checks offer readiness. Deploy the App
+before distributing the client change. Older Mobile clients and self-hosted
+Mobile upload flows continue to use the upload API. Connected Desktop uses the
+server job when it advertises `publisher_url`. Local-Only profiles and servers
+without the capability continue to use Desktop-local execution.
 
 The job reads its stored HTTPS enclosure from RSS. A publisher-provided duration
 is preferred; playback-reported timing is not used. Older rows have no RSS-only

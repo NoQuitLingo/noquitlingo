@@ -128,6 +128,7 @@ export function createWebContextualLookupStreamClient(
 
 export function createWebFollowUpStreamClient<TRequest>(
   requestStream: (request: TRequest, signal: AbortSignal) => Promise<Response>,
+  confirmUse?: () => Promise<boolean>,
 ) {
   return {
     streamTurn(request: TRequest, handlers: ContextualLookupStreamHandlers) {
@@ -144,6 +145,21 @@ export function createWebFollowUpStreamClient<TRequest>(
 
       void (async () => {
         try {
+          if (confirmUse) {
+            const allowed = await confirmUse();
+            if (closed || !runtimeCurrent()) {
+              cleanup();
+              return;
+            }
+            if (!allowed) {
+              closed = true;
+              handlers.onTransportError({
+                code: "feature_unavailable",
+                retryable: false,
+              });
+              return;
+            }
+          }
           const response = await requestStream(request, controller.signal);
           if (closed || !runtimeCurrent()) {
             cleanup();

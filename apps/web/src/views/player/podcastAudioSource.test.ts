@@ -16,9 +16,15 @@ import {
   readDesktopBinaryFile,
   statDesktopPath,
 } from "../../utils/desktopBridge";
-import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
+import { resolveDesktopExportedAudioForPlayback } from "../../utils/desktopAudioLibrary";
 import { authFetch } from "../../api/auth";
 
+const download = (path: string) => ({
+  path,
+  size: 3,
+  mtimeMs: 1,
+  updatedAt: "2026-12-01T00:00:00Z",
+});
 const localStorageStore = new Map<string, string>();
 const localStorageMock = {
   getItem: (key: string) => localStorageStore.get(key) ?? null,
@@ -51,7 +57,7 @@ vi.mock("../../utils/desktopBridge", () => ({
 }));
 
 vi.mock("../../utils/desktopAudioLibrary", () => ({
-  resolveDesktopExportedAudioPathForPlayback: vi.fn(),
+  resolveDesktopExportedAudioForPlayback: vi.fn(),
 }));
 
 vi.mock("../../api/auth", () => ({
@@ -126,9 +132,7 @@ describe("resolvePodcastAudioUrl", () => {
       size: 3,
       mtimeMs: 1,
     });
-    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
-      null,
-    );
+    vi.mocked(resolveDesktopExportedAudioForPlayback).mockResolvedValue(null);
     vi.mocked(authFetch).mockReset();
     vi.stubGlobal("localStorage", localStorageMock);
     localStorageStore.clear();
@@ -136,8 +140,8 @@ describe("resolvePodcastAudioUrl", () => {
 
   it("does not read the entire desktop file when local streaming is unavailable", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
-    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
-      "C:/Downloads/podcasts/101.mp3",
+    vi.mocked(resolveDesktopExportedAudioForPlayback).mockResolvedValue(
+      download("C:/Downloads/podcasts/101.mp3"),
     );
     vi.mocked(statDesktopPath).mockResolvedValue({
       exists: true,
@@ -208,8 +212,8 @@ describe("resolvePodcastAudioUrl", () => {
 
   it("keeps the desktop blob fallback for small local audio files", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
-    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
-      "C:/Downloads/podcasts/101.mp3",
+    vi.mocked(resolveDesktopExportedAudioForPlayback).mockResolvedValue(
+      download("C:/Downloads/podcasts/101.mp3"),
     );
     vi.mocked(readDesktopBinaryFile).mockResolvedValue({
       fileName: "101.mp3",
@@ -232,8 +236,8 @@ describe("resolvePodcastAudioUrl", () => {
 
   it("uses the desktop local media stream URL when available", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
-    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
-      "C:/Downloads/podcasts/101_large.mp3",
+    vi.mocked(resolveDesktopExportedAudioForPlayback).mockResolvedValue(
+      download("C:/Downloads/podcasts/101_large.mp3"),
     );
     vi.mocked(createDesktopLocalMediaUrl).mockResolvedValue(
       "lumoralingo-media://local-audio/token/101_large.mp3",
@@ -247,6 +251,7 @@ describe("resolvePodcastAudioUrl", () => {
     expect(resolved).toEqual({
       audioUrl: "lumoralingo-media://local-audio/token/101_large.mp3",
       source: "desktop-file",
+      desktopDownload: download("C:/Downloads/podcasts/101_large.mp3"),
       reason: "desktop-local-stream",
     });
     expect(createDesktopLocalMediaUrl).toHaveBeenCalledWith(
@@ -258,8 +263,8 @@ describe("resolvePodcastAudioUrl", () => {
 
   it("decodes a small desktop payload with chunked atob", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
-    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
-      "C:/Downloads/podcasts/102.mp3",
+    vi.mocked(resolveDesktopExportedAudioForPlayback).mockResolvedValue(
+      download("C:/Downloads/podcasts/102.mp3"),
     );
 
     const raw = Buffer.alloc(96_000, 1);
@@ -301,8 +306,8 @@ describe("resolvePodcastAudioUrl", () => {
 
   it("normalizes generic desktop binary MIME for mp3 playback", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
-    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
-      "C:/Downloads/podcasts/103.mp3",
+    vi.mocked(resolveDesktopExportedAudioForPlayback).mockResolvedValue(
+      download("C:/Downloads/podcasts/103.mp3"),
     );
     vi.mocked(readDesktopBinaryFile).mockResolvedValue({
       fileName: "103.mp3",
@@ -354,7 +359,7 @@ describe("resolvePodcastAudioUrl", () => {
 
   it("falls back to cache when desktop local-file resolution throws", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
-    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockRejectedValue(
+    vi.mocked(resolveDesktopExportedAudioForPlayback).mockRejectedValue(
       new Error("desktop index missing"),
     );
     vi.mocked(getCachedAudioUrl).mockResolvedValueOnce("blob:cached-proxy");

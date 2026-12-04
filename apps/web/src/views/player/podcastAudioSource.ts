@@ -10,7 +10,10 @@ import {
   readDesktopBinaryFile,
   statDesktopPath,
 } from "../../utils/desktopBridge";
-import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
+import {
+  resolveDesktopExportedAudioForPlayback,
+  type DesktopAudioRecord,
+} from "../../utils/desktopAudioLibrary";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { authFetch } from "../../api/auth";
 import {
@@ -25,6 +28,7 @@ export type PodcastAudioUrlSource =
 export type ResolvedPodcastAudioSource = {
   audioUrl: string;
   source: PodcastAudioUrlSource;
+  desktopDownload?: DesktopAudioRecord;
   ownedObjectUrl?: string;
   release?: () => void;
   reason?: string;
@@ -234,14 +238,16 @@ async function resolveAudioForRuntime(
 ): Promise<ResolvedPodcastAudioSource> {
   if (isDesktopRuntime()) {
     try {
-      const localPath =
-        await resolveDesktopExportedAudioPathForPlayback(episodeId);
-      if (localPath) {
+      const desktopDownload =
+        await resolveDesktopExportedAudioForPlayback(episodeId);
+      if (desktopDownload) {
+        const localPath = desktopDownload.path;
         const streamUrl = await createDesktopLocalMediaUrl(localPath);
         if (streamUrl) {
           return {
             audioUrl: streamUrl,
             source: "desktop-file",
+            desktopDownload,
             reason: "desktop-local-stream",
           };
         }
@@ -266,6 +272,7 @@ async function resolveAudioForRuntime(
             return {
               audioUrl: objectUrl,
               source: "desktop-file",
+              desktopDownload,
               ownedObjectUrl: objectUrl,
               reason: "desktop-local-file",
             };
