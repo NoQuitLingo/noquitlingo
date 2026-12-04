@@ -353,12 +353,12 @@ export default function AudiobookPlayerBar() {
     resolveLargeCoverImageUrl(book) ??
     resolveCoverImageUrl(book.cover_image_url) ??
     null;
-  const errorMessage =
-    playback.errorCode === "next_chapter_offline"
-      ? t("content:audiobook.nextChapterOffline")
-      : playback.errorCode
-        ? t("content:audiobook.tryAudioAgain")
-        : null;
+  const nextChapterOffline = playback.errorCode === "next_chapter_offline";
+  const errorMessage = nextChapterOffline
+    ? t("content:audiobook.nextChapterOffline")
+    : playback.errorCode
+      ? t("content:audiobook.tryAudioAgain")
+      : null;
 
   const transport = {
     isPlaying: playback.isPlaying,
@@ -375,7 +375,11 @@ export default function AudiobookPlayerBar() {
     ),
     backLabel: t("content:audiobook.skipBack"),
     forwardLabel: t("content:audiobook.skipForward"),
-    onToggle: playback.errorCode ? playback.retry : playback.toggle,
+    onToggle: nextChapterOffline
+      ? playback.playNext
+      : playback.errorCode
+        ? playback.retry
+        : playback.toggle,
     onBack: () => playback.skip(-10),
     onForward: () => playback.skip(15),
   };

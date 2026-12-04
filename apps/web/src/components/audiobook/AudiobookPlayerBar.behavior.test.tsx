@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -142,6 +143,24 @@ afterEach(() => {
   cleanup();
   webAudioOwnership.retireActive();
   vi.clearAllMocks();
+});
+
+it("tries the next chapter instead of retrying the finished chapter", () => {
+  const playNext = vi.fn();
+  const retry = vi.fn();
+  mocks.playback.mockReturnValue({
+    ...mocks.playback(),
+    errorCode: "next_chapter_offline",
+    playNext,
+    retry,
+  });
+  render(<Surfaces />);
+  const controls = within(
+    screen.getByTestId("desktop-podcast-playback-controls"),
+  );
+  fireEvent.click(controls.getByRole("button", { name: "Try audio again" }));
+  expect(playNext).toHaveBeenCalledOnce();
+  expect(retry).not.toHaveBeenCalled();
 });
 
 it("names the ready chapter action Transcript independently of the responsive text", () => {

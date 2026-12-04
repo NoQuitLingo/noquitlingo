@@ -47,7 +47,9 @@ export function useStartAudiobookListening() {
         playback.chapter
       ) {
         intent.current += 1;
-        if (playback.errorCode) await playback.retry();
+        if (playback.errorCode === "next_chapter_offline")
+          await playback.playNext();
+        else if (playback.errorCode) await playback.retry();
         else if (toggleIfActive) playback.toggle();
         else if (!playback.isPlaying && !playback.isLoading)
           await playback.resume();
