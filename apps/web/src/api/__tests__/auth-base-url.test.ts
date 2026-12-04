@@ -5,6 +5,7 @@ import {
   initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage,
 } from "../auth";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 
 function createJsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -25,16 +26,19 @@ describe("auth backend base url", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(createJsonResponse({ registration_allowed: true }));
 
-    initializeAuthBaseUrlFromSettings({
+    const origin = initializeAuthBaseUrlFromSettings({
       backendOverrideEnabled: true,
       backendBaseUrl: "https://demo.example.com/",
     });
 
-    await checkRegistrationStatus();
+    await checkRegistrationStatus({
+      origin,
+      signal: new AbortController().signal,
+    });
 
     expect(fetchSpy).toHaveBeenCalledWith(
       "https://demo.example.com/api/auth/registration-status",
-      expect.objectContaining({ headers: expect.any(Headers) }),
+      expect.objectContaining({ credentials: "omit" }),
     );
     expect(authService.getBaseUrl()).toBe("https://demo.example.com");
   });
@@ -44,16 +48,20 @@ describe("auth backend base url", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(createJsonResponse({ registration_allowed: true }));
 
-    initializeAuthBaseUrlFromSettings({
+    const baseUrl = initializeAuthBaseUrlFromSettings({
       backendOverrideEnabled: false,
       backendBaseUrl: "https://demo.example.com",
     });
+    const runtimeOrigin = getRuntimeOrigin();
 
-    await checkRegistrationStatus();
+    await checkRegistrationStatus({
+      origin: baseUrl || runtimeOrigin,
+      signal: new AbortController().signal,
+    });
 
     expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/auth/registration-status",
-      expect.objectContaining({ headers: expect.any(Headers) }),
+      `${runtimeOrigin}/api/auth/registration-status`,
+      expect.objectContaining({ credentials: "omit" }),
     );
     expect(authService.getBaseUrl()).toBe("");
   });
@@ -63,7 +71,7 @@ describe("auth backend base url", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(createJsonResponse({ registration_allowed: true }));
 
-    initializeAuthBaseUrlFromStorage({
+    const origin = initializeAuthBaseUrlFromStorage({
       getItem: (key: string) =>
         key === "user_settings"
           ? JSON.stringify({
@@ -75,11 +83,14 @@ describe("auth backend base url", () => {
       removeItem: () => {},
     });
 
-    await checkRegistrationStatus();
+    await checkRegistrationStatus({
+      origin,
+      signal: new AbortController().signal,
+    });
 
     expect(fetchSpy).toHaveBeenCalledWith(
       "https://persisted.example.com/api/auth/registration-status",
-      expect.objectContaining({ headers: expect.any(Headers) }),
+      expect.objectContaining({ credentials: "omit" }),
     );
     expect(authService.getBaseUrl()).toBe("https://persisted.example.com");
   });

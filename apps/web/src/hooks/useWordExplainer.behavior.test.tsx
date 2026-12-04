@@ -1,7 +1,7 @@
 import React from "react";
 import { render } from "@testing-library/react";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
 const cacheMocks = vi.hoisted(() => {
@@ -16,16 +16,6 @@ vi.mock("../lib/webClientCache", () => ({
 const sharedMocks = vi.hoisted(() => ({
   buildLookupAnalytics: vi.fn(() => null as Record<string, unknown> | null),
   useWordExplainer: vi.fn(),
-}));
-
-const deviceMocks = vi.hoisted(() => ({
-  supported: false,
-  catalog: undefined as undefined | { sources: Array<{ enabled: boolean }> },
-}));
-vi.mock("@lumoralingo/shared/local-dictionaries/view-model", () => ({
-  useDeviceDictionaryCatalog: () => ({
-    data: { ...deviceMocks, lookupPolicy: "selected-online" },
-  }),
 }));
 
 const activityMocks = vi.hoisted(() => ({
@@ -50,11 +40,6 @@ const desktopRuntimeMocks = vi.hoisted(() => ({
   },
 }));
 
-const dictionaryApiMocks = vi.hoisted(() => ({
-  listSources: vi.fn(),
-  lookupSources: vi.fn(),
-}));
-
 const analyticsMocks = vi.hoisted(() => ({
   trackEvent: vi.fn(),
 }));
@@ -68,8 +53,12 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("../utils/currentActivity", () => activityMocks);
 vi.mock("../api/client", () => apiClientMocks);
 
-vi.mock("../api/dictionary", () => ({
-  dictionaryApi: dictionaryApiMocks,
+vi.mock("./useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    allowed: false,
+    canUse: () => false,
+    confirm: async () => false,
+  }),
 }));
 
 vi.mock("../context/GlobalContext", () => ({
@@ -126,16 +115,16 @@ describe("web useWordExplainer", () => {
     activityProbe.clear();
     apiClientMocks.setLexicalMastery.mockReset();
     latestExplainer = null;
-    deviceMocks.supported = false;
-    deviceMocks.catalog = undefined;
     globalStateMocks.settings = {
       enabledDictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
       contextualLookupMaxTurns: 8,
     };
     desktopRuntimeMocks.runtime = null;
-    dictionaryApiMocks.listSources.mockReset();
-    dictionaryApiMocks.lookupSources.mockReset();
     analyticsMocks.trackEvent.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("injects enabled dictionary sources and follow-up limit from web settings", () => {
@@ -151,23 +140,25 @@ describe("web useWordExplainer", () => {
   });
 
   it.each([
-    ["local-only", false, undefined, false],
-    ["selected-online", false, undefined, true],
-    ["selected-online", true, undefined, true],
-    ["selected-online", true, { sources: [{ enabled: true }] }, true],
-    ["selected-online", true, { sources: [{ enabled: false }] }, true],
+    ["local-only", false, false],
+    ["local-only", true, false],
+    ["selected-online", false, true],
+    ["selected-online", true, true],
   ] as const)(
-    "keeps explicit caller policy %s independent of device state %s/%s",
-    (policy, supported, catalog, allowed) => {
-      deviceMocks.supported = supported;
-      deviceMocks.catalog = catalog
-        ? { sources: [...catalog.sources] }
-        : undefined;
+    "keeps automatic lookup audio tied to %s with device availability %s",
+    (policy, available, allowed) => {
+      vi.stubGlobal("lumoraDesktop", {
+        localDictionaries: { available, request: vi.fn() },
+      });
       sharedMocks.useWordExplainer.mockReturnValue({
         ...sharedMocks.useWordExplainer.getMockImplementation()?.(),
         lookupPolicy: policy,
       });
-      render(<Harness />);
+      render(<Harness options={{ lookupPolicy: policy }} />);
+
+      expect(sharedMocks.useWordExplainer).toHaveBeenCalledWith(
+        expect.objectContaining({ lookupPolicy: policy }),
+      );
       expect(latestExplainer?.automaticLookupAudioAllowed).toBe(allowed);
     },
   );
@@ -311,24 +302,6 @@ describe("web useWordExplainer", () => {
       isDesktop: true,
       desktopRuntimeMode: "local-only",
     };
-    dictionaryApiMocks.listSources.mockResolvedValue({
-      items: [
-        {
-          source_id: "local_demo",
-          display_name: "Local Demo",
-          kind: "local",
-          format: "runtime-db",
-          status: "ready",
-          capabilities: ["entry"],
-          artifact_version: 1,
-        },
-      ],
-    });
-    dictionaryApiMocks.lookupSources.mockResolvedValue({
-      word: "offline",
-      found: true,
-      results: [],
-    });
     const onLookupLogged = vi.fn();
     render(<Harness options={{ onLookupLogged }} />);
 

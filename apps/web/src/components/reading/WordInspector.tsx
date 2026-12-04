@@ -37,6 +37,7 @@ import type {
 import {
   useLookupReviewToggle,
   type ContextualLookupConversationViewModel,
+  type InspectorData as SharedInspectorData,
   type LookupObservationDetail,
   type LookupOrigin,
   type LookupReviewAction,
@@ -85,7 +86,7 @@ interface DictionarySourcePayload {
   status?: "pending" | "found" | "not-found" | "unavailable" | "error";
 }
 
-interface InspectorData {
+interface InspectorData extends Pick<SharedInspectorData, "lookupOwnership"> {
   word?: string;
   lookupPolicy?: "local-only" | "selected-online";
   preferredSourceId?: string;
@@ -859,7 +860,11 @@ const LexicalWordInspector = ({
     activeDictionarySource?.source?.origin === "device";
   const linkedExplanationKey =
     htmlActive && !localOnly && (contextExplanation.trim() || isExplaining)
-      ? JSON.stringify([tabOwner, effectiveTab, activeDictionarySource.revision])
+      ? JSON.stringify([
+          tabOwner,
+          effectiveTab,
+          activeDictionarySource.revision,
+        ])
       : null;
   const showLinkedExplanation =
     linkedExplanationKey !== null &&
@@ -1123,16 +1128,20 @@ const LexicalWordInspector = ({
                           {t("dictionary:status.generatingImage")}
                         </span>
                       </div>
-                    ) : visualization ?? (
-                      <button
-                        onClick={
-                          generatedImage ? protectedImage.retry : onGenerateImage
-                        }
-                        className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
-                      >
-                        <ImageIcon className="w-3 h-3" />
-                        {t("dictionary:actions.generateVisualization")}
-                      </button>
+                    ) : (
+                      (visualization ?? (
+                        <button
+                          onClick={
+                            generatedImage
+                              ? protectedImage.retry
+                              : onGenerateImage
+                          }
+                          className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
+                        >
+                          <ImageIcon className="w-3 h-3" />
+                          {t("dictionary:actions.generateVisualization")}
+                        </button>
+                      ))
                     )}
                   </div>
                 )}
@@ -1158,12 +1167,13 @@ const LexicalWordInspector = ({
               <ContextualLookupConversation
                 ref={conversationHandleRef}
                 conversation={conversation}
-                onBeforeResponse={onMeaningExposure ? beforeFollowUp : undefined}
+                onBeforeResponse={
+                  onMeaningExposure ? beforeFollowUp : undefined
+                }
                 disclosureIdentity={disclosureIdentity}
               />
             </div>
           ) : null}
-
         </div>
         {/* Keep the linked page laid out at its original size. Collapsing a
             linked iframe resets its internal scroll even without remounting. */}

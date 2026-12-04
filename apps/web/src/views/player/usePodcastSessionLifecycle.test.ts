@@ -76,6 +76,8 @@ describe("persistPodcastPositionFromPlayer", () => {
     success: true,
     is_finished: false,
     conflict_resolved: false,
+    position_seconds: 42,
+    server_timestamp: 1_725_000_001_000,
   });
 
   it("lets Local-Only sidecar persistence own the backend write", async () => {

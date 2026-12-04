@@ -9,7 +9,15 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { getCategories } from "../../api/podcast";
 import * as stories from "./Podcast.stories";
+
+vi.mock("../../api/podcast", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/podcast")>()),
+  getCategories: vi
+    .fn()
+    .mockRejectedValue(new Error("Unexpected non-fixture category read")),
+}));
 
 vi.mock(
   "../../components/CachedImage",
@@ -74,48 +82,53 @@ describe("podcast discovery story lifecycle", () => {
     expect(await screen.findByText("Clear Speech Daily")).toBeInTheDocument();
   });
 
-  it("dismisses, replays and locally recovers a rejected read", async () => {
+  it("keeps a rejected read visible until retry and restores it on reset", async () => {
     render(<ChannelDiscoveryLoadFailure />);
-    const notice = await notifications().findByRole("alert");
-    expect(notice).toHaveTextContent("We couldn't load podcasts. Try again.");
+    const failureMessage = "We couldn't load podcasts. Try again.";
+    expect(await screen.findByRole("alert")).toHaveTextContent(failureMessage);
+    expect(notifications().queryByRole("alert")).not.toBeInTheDocument();
     vi.useFakeTimers();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
-    expect(notifications().getByRole("alert")).toBeInTheDocument();
-    fireEvent.click(
-      within(notice).getByRole("button", { name: "Dismiss notification" }),
-    );
-    await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(notifications().queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(failureMessage);
     vi.useRealTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Replay feedback" }));
-    expect(await notifications().findByRole("alert")).toHaveTextContent(
-      "We couldn't load podcasts.",
-    );
+
     recover();
-    submit();
-    expect(await screen.findByText("Clear Speech Daily")).toBeInTheDocument();
-    // The toast's real action resets both the controller and the notification host.
     fireEvent.click(
-      notifications().getByRole("button", { name: "Reset preview" }),
+      within(screen.getByRole("alert")).getByRole("button", {
+        name: "Try again",
+      }),
     );
-    expect(await notifications().findByRole("alert")).toHaveTextContent(
-      "We couldn't load podcasts.",
-    );
+    expect(await screen.findByText("Clear Speech Daily")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset preview" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(failureMessage);
     expect(screen.queryByText("Clear Speech Daily")).not.toBeInTheDocument();
   });
 
   it("can reload failed categories without touching the shared API", async () => {
     render(<ChannelDiscoveryCategoriesFailure />);
-    expect(await notifications().findByRole("alert")).toHaveTextContent(
-      "We couldn't load podcast categories.",
+    expect(await screen.findByText("Clear Speech Daily")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "We couldn't load podcast categories. Try again.",
     );
+    expect(notifications().queryByRole("alert")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Education" }),
     ).not.toBeInTheDocument();
+
+    const retry = screen.getByRole("button", { name: "Try again" });
+    fireEvent.click(retry);
+    expect(retry).toBeDisabled();
+    await waitFor(() => expect(retry).toBeEnabled());
+
+    // This fixture remounts discovery when recovery is enabled.
     recover();
     expect(
       await screen.findByRole("button", { name: "Education" }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(getCategories).not.toHaveBeenCalled();
   });
 
   it.each([

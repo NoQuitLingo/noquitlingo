@@ -32,17 +32,11 @@ import {
   podcastTrendingSnapshot,
   usePodcastDiscoverySnapshot,
 } from "../../lib/podcastDiscoverySnapshots";
+import offlineStarterShows from "./offlineStarterShows.json";
 import "../ui/navigationEntrance.css";
 
 type NotifyType = "success" | "error" | "info";
 type PodcastSearchItem = PodcastDiscoveryEntry;
-
-// A read-only fallback. Don't attach URLs or render live show actions for it.
-const OFFLINE_STARTER_SHOWS = [
-  { title: "6 Minute English", publisher: "BBC Learning English" },
-  { title: "All Ears English Podcast", publisher: "All Ears English" },
-  { title: "The English We Speak", publisher: "BBC Learning English" },
-];
 
 type DiscoveryRequest = { query?: string; category: PodcastCategory | null };
 type DiscoveryRead = {
@@ -278,7 +272,8 @@ export default function PodcastChannelDiscovery({
   useEffect(() => {
     const queryPropChanged = lastQueryProp.current !== initialQuery;
     lastQueryProp.current = initialQuery;
-    const networkChanged = lastNetworkUnavailable.current !== networkUnavailable;
+    const networkChanged =
+      lastNetworkUnavailable.current !== networkUnavailable;
     lastNetworkUnavailable.current = networkUnavailable;
     const input = classifyPodcastSearchInput(
       queryPropChanged
@@ -458,7 +453,7 @@ export default function PodcastChannelDiscovery({
   const shownCategories = offlineBrowse ? (savedCategories ?? []) : categories;
   const offlineShows = savedTrending?.length
     ? savedTrending.map(({ title, author }) => ({ title, publisher: author }))
-    : OFFLINE_STARTER_SHOWS;
+    : offlineStarterShows;
 
   useDetailedActivitySource({
     ownerId: "web:podcast-search",

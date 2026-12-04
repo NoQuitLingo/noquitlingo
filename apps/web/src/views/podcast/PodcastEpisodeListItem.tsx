@@ -97,7 +97,7 @@ export default function PodcastEpisodeListItem({
   const { formatter, t } = useI18n();
   const imageUrl = resolvePodcastEpisodeListCover(
     episode,
-    feedImageUrl,
+    feedImageUrl ?? undefined,
     feedImageSourceUrl,
   );
 

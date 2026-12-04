@@ -70,6 +70,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         if (!(await confirm()) || !canUse() || signal.aborted)
           throw new ApiError(403, "AI permission required", undefined, {
             code: "ai.consent.required",
+            params: {},
+            retryable: false,
           });
         return contextualLookupApi.streamFollowUp(payload, signal);
       }),

@@ -51,6 +51,13 @@ vi.mock("../api/dictionary", () => ({
   dictionaryApi: dictionaryApiMocks,
 }));
 
+vi.mock("./useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    canUse: () => false,
+    confirm: async () => false,
+  }),
+}));
+
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: {

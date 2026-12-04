@@ -53,7 +53,11 @@ function SavedLibraryQueries({ idle }: { idle: boolean }) {
       ...(books ?? []).slice(0, LIBRARY_COVERS_PER_SHELF),
       ...(feeds ?? []).slice(0, LIBRARY_COVERS_PER_SHELF),
     ];
-    return [...new Set(items.map(resolveListCoverImageUrl))];
+    return [
+      ...new Set(
+        items.map(resolveListCoverImageUrl).filter((uri) => uri !== undefined),
+      ),
+    ];
   }, [books, feeds, idle]);
   useSavedCoverWarmup(covers);
   return null;

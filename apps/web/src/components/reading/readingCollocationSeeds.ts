@@ -10,7 +10,7 @@ export function readingCollocationSeeds(
   blocks: readonly ContentBlock[],
   snapshot: CollocationBootstrapSnapshot | undefined,
 ): InitialCollocationEntry[] {
-  if (!snapshot?.entries.length) return [];
+  if (!snapshot?.entries?.length) return [];
   const hits = new Map(
     snapshot.entries.map((entry) => [entry.sentence_index, entry.collocations]),
   );
