@@ -8,7 +8,7 @@ import {
   type ComponentType,
   type TouchEvent,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   featureReleaseStatus,
   filterNavigationContinueItems,
@@ -55,6 +55,7 @@ import {
   ForwardChevronIcon,
 } from "../components/ui/DirectionalIcons";
 import NavSetupGuide from "../components/nav/NavSetupGuide";
+import { SentenceStudyIcon } from "../components/ui/SentenceStudyIcon";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { useOptionalWebContentUploads } from "../features/content-upload/ContentUploadExperience";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
@@ -821,6 +822,21 @@ export default function NavDashboard() {
             backgroundSize: "80px 80px",
           }}
         />
+
+        {desktop && view === "home" ? (
+          <nav
+            aria-label={t("navigation:dashboard.home.quickActions")}
+            className="relative z-10 mx-auto flex w-full max-w-6xl px-5 pt-4 lg:px-10"
+          >
+            <Link
+              to="/sentence-study"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border-default bg-surface-card px-3 text-sm font-medium hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <SentenceStudyIcon className="h-4 w-4" />
+              {t("sources:library.modes.sentenceStudy.title")}
+            </Link>
+          </nav>
+        ) : null}
 
         {showHomeLoadingSkeleton ? (
           <NavDashboardLoadingSkeleton />

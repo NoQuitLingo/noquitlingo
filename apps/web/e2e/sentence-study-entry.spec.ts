@@ -7,6 +7,65 @@ import {
 } from "./helpers/apiMock";
 import { readingUnits } from "./helpers/interactionLocalData";
 
+test("Standalone Study keeps the catalog usable when the last EPUB unit is stale", async ({
+  page,
+}) => {
+  await installAuthenticatedSession(page);
+  const unitsRequests: string[] = [];
+  await installStrictApiMock(page, "Study stale resume", async (route, url) => {
+    if (url.pathname === "/api/content/catalog/epub") {
+      await route.fulfill({
+        json: {
+          items: [
+            { id: "first-book", title: "First book", size_bytes: 1024 },
+            { id: "saved-book", title: "Saved book", size_bytes: 1024 },
+          ],
+        },
+      });
+      return true;
+    }
+    if (url.pathname === "/api/sentence-study/last-session") {
+      await route.fulfill({ json: { source_id: "epub:saved-book@u2:0" } });
+      return true;
+    }
+    if (url.pathname === "/api/content/units/epub") {
+      const item = url.searchParams.get("item_id") ?? "";
+      unitsRequests.push(item);
+      if (item === "saved-book") {
+        await route.fulfill({
+          json: readingUnits(item, [
+            {
+              source_id: "epub:saved-book@u3:0",
+              title: "Available chapter",
+              sentence_count: 3,
+            },
+          ]),
+        });
+      } else if (item === "first-book") {
+        await route.fulfill({ json: readingUnits(item, []) });
+      } else {
+        await route.fulfill({
+          status: 404,
+          json: { detail: "Book not found" },
+        });
+      }
+      return true;
+    }
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    return fulfillNavBootstrapRoute(route, url);
+  });
+
+  await page.goto("/sentence-study", { waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("button", { name: "Saved book", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Available chapter", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(unitsRequests).toEqual(["saved-book"]);
+});
+
 test("Study catalog failure remains unavailable until a successful retry", async ({
   page,
 }) => {
@@ -74,7 +133,7 @@ test("Study catalog failure remains unavailable until a successful retry", async
   ).toHaveCount(0);
   await expect(page.getByText("private catalog diagnostic")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Back to library", exact: true }),
+    page.getByRole("alert").getByRole("button", { name: "Back", exact: true }),
   ).toBeVisible();
 
   const beforeRetry = catalogRequests;

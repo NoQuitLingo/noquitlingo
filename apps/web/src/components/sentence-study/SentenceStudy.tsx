@@ -43,10 +43,7 @@ import type { Collocation } from "../content/types";
 import { useNavigate } from "react-router-dom";
 
 // Local imports
-import sentenceStudyApi, {
-  getSentenceStudyItemId,
-  getSentenceStudySourceType,
-} from "./api";
+import sentenceStudyApi, { getSentenceStudySourceType } from "./api";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
 import { useWebSentenceHelp } from "../reading/SentenceHelpPanel";
@@ -82,6 +79,7 @@ import {
 import { useToast } from "../../components/ui/Toast";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { navigateBackOr } from "../../utils/navigation";
+import { parseEpubItemIdFromSourceId } from "../../utils/epubSourceId";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
 import {
   reportWebActionFailure,
@@ -922,95 +920,52 @@ const ScopedSentenceStudy = () => {
         const booksList = (booksData.items || []) as BookItem[];
         setBooks(booksList);
 
+        const lastSourceId = lastSession?.source_id;
         if (
-          !urlSourceId &&
           !preferredBookId &&
-          lastSession?.source_id &&
-          getSentenceStudySourceType(lastSession.source_id) === "plain_text"
+          lastSourceId &&
+          getSentenceStudySourceType(lastSourceId) === "plain_text"
         ) {
-          await startStudyingRef.current(lastSession.source_id);
+          await startStudyingRef.current(lastSourceId);
           return;
         }
 
-        if (preferredBookId && !urlSourceId) {
-          const selected = booksList.find(
-            (book) =>
-              book.id === preferredBookId || book.filename === preferredBookId,
-          );
-          setSelectedBook(
-            selected || {
+        const findBook = (reference: string) =>
+          booksList.find((book) => book.id === reference) ??
+          booksList.find((book) => book.filename === reference);
+        // Standalone entry may have a stale saved source. Only use it to pick
+        // an owned catalog book, and resume only an exact unit match below.
+        const resumeItemId =
+          !preferredBookId && lastSourceId
+            ? parseEpubItemIdFromSourceId(lastSourceId)
+            : null;
+        const resumeBook = resumeItemId ? findBook(resumeItemId) : undefined;
+        const book = preferredBookId
+          ? (findBook(preferredBookId) ?? {
               id: preferredBookId,
               title: preferredBookId,
               size_bytes: 0,
-            },
-          );
-          const selectedBookId =
-            selected?.id || selected?.filename || preferredBookId;
-          const selectedArticles =
-            await sentenceStudyApi.getArticles(selectedBookId);
-          if (cancelled) return;
-          const filtered = (
-            (selectedArticles.units || []) as ArticleItem[]
-          ).filter(isSentenceStudyCapableArticle);
-          const sorted = sortArticlesByActivity(filtered);
-          setArticles(sorted);
-          setView(VIEW_STATES.ARTICLE_LIST);
-          return;
-        }
+            })
+          : (resumeBook ?? booksList[0]);
+        if (!book) return;
 
-        // Auto-select first book if available and no URL params
+        setSelectedBook(book);
+        const articlesData = await sentenceStudyApi.getArticles(
+          book.id || book.filename || "",
+        );
+        if (cancelled) return;
+        const filtered = ((articlesData.units || []) as ArticleItem[]).filter(
+          isSentenceStudyCapableArticle,
+        );
+        const sorted = sortArticlesByActivity(filtered);
+        setArticles(sorted);
+        setView(VIEW_STATES.ARTICLE_LIST);
         if (
-          !urlSourceId &&
-          booksList.length > 0 &&
-          (!preferredBookId ||
-            !booksList.some(
-              (book) =>
-                book.id === preferredBookId ||
-                book.filename === preferredBookId,
-            ))
+          resumeBook &&
+          lastSourceId &&
+          sorted.some((article) => article.source_id === lastSourceId)
         ) {
-          // We need to call selectBook, but we're inside useEffect.
-          // We can set selectedBook directly and load articles, OR just call selectBook logic.
-          const defaultBook = booksList[0];
-          setSelectedBook(defaultBook);
-          // Load articles for default book immediately
-          const defaultBookId = defaultBook.id || defaultBook.filename || "";
-          const articlesData =
-            await sentenceStudyApi.getArticles(defaultBookId);
-          if (cancelled) return;
-          const filtered = ((articlesData.units || []) as ArticleItem[]).filter(
-            isSentenceStudyCapableArticle,
-          );
-          const sorted = sortArticlesByActivity(filtered);
-          setArticles(sorted);
-          setView(VIEW_STATES.ARTICLE_LIST);
-        }
-
-        // Restore last session
-        if (lastSession?.source_id) {
-          const itemId = getSentenceStudyItemId(lastSession.source_id);
-          if (itemId) {
-            const book = booksList.find(
-              (b) => b.id === itemId || b.filename === itemId,
-            );
-            setSelectedBook(
-              book || { id: itemId, title: itemId, size_bytes: 0 },
-            );
-
-            const articlesData = await sentenceStudyApi.getArticles(itemId);
-            if (cancelled) return;
-            const filtered = (
-              (articlesData.units || []) as ArticleItem[]
-            ).filter(isSentenceStudyCapableArticle);
-            const sorted = sortArticlesByActivity(filtered);
-            setArticles(sorted);
-
-            if (sorted.find((a) => a.source_id === lastSession.source_id)) {
-              await startStudyingRef.current(lastSession.source_id);
-            } else {
-              setView(VIEW_STATES.ARTICLE_LIST);
-            }
-          }
+          await startStudyingRef.current(lastSourceId);
         }
       } catch (e) {
         if (cancelled) return;
