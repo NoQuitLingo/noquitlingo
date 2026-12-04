@@ -1089,6 +1089,11 @@ class AudioService {
       }
       return podcastApi.session.getCurrentList(limit);
     };
+    // When falling back to the iOS download and its local cursor, an optional
+    // server queue must not hold up starting the retained audio.
+    const discoverCurrentList =
+      listeningMode === "normal" &&
+      !(Platform.OS === "ios" && startWithLocalDownload);
     const preparePlaybackPlan = async (
       forMedia3: boolean,
     ): Promise<Media3AutoplayQueueRepairResult | null> => {
@@ -1096,11 +1101,9 @@ class AudioService {
         currentEpisode: episode,
         currentUri: uri,
         desiredLookahead: MEDIA3_NATIVE_QUEUE_LOOKAHEAD_EPISODES,
-        fetchCurrentList:
-          listeningMode === "normal"
-            ? (limit) =>
-                loadPodcastCurrentListWithRetry(fetchCurrentList, limit)
-            : undefined,
+        fetchCurrentList: discoverCurrentList
+          ? (limit) => loadPodcastCurrentListWithRetry(fetchCurrentList, limit)
+          : undefined,
         initialContext: initialPlaybackContext,
         resolveEpisodeUri: (queuedEpisode) =>
           isCurrentPlayback()

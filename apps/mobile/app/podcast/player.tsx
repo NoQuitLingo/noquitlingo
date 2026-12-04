@@ -162,7 +162,7 @@ const CAPTION_LOOKAHEAD_MIN = -3;
 const CAPTION_LOOKAHEAD_MAX = 8;
 const CAPTION_LOOKAHEAD_STEP = 0.5;
 const CAPTION_LOOKAHEAD_DEFAULT = 4;
-const ANDROID_DOWNLOAD_PROGRESS_GRACE_MS = 1_000;
+const DOWNLOAD_PROGRESS_GRACE_MS = 1_000;
 
 const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
 const getIsOnline = () => onlineManager.isOnline();
@@ -437,11 +437,11 @@ function PodcastPlayerScreen() {
     getIsOnline,
     getIsOnline,
   );
-  // A connected interface (including a VPN) doesn't prove that the server
-  // can answer. Give Android downloads a short window for fresh progress;
-  // the retained file should not have to wait for the API request to fail.
+  // At cold start, connectivity can still report online while the server is
+  // unreachable. Give native downloads a short window for fresh progress,
+  // then start from the scoped file and its retained cursor.
   const downloadRefreshKey =
-    Platform.OS === "android" &&
+    (Platform.OS === "android" || Platform.OS === "ios") &&
     isInitializingRoute &&
     download &&
     isOnline &&
@@ -458,7 +458,7 @@ function PodcastPlayerScreen() {
     }
     const timer = setTimeout(
       () => setExpiredDownloadRefreshKey(downloadRefreshKey),
-      ANDROID_DOWNLOAD_PROGRESS_GRACE_MS,
+      DOWNLOAD_PROGRESS_GRACE_MS,
     );
     return () => clearTimeout(timer);
   }, [downloadRefreshKey]);
