@@ -605,6 +605,21 @@ const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
 const normalizeSelectionContext = (value: string) =>
   value.trim().replace(/\s+/g, " ");
 
+const getNormalizedTextLayerText = (root: Node) => {
+  // Range.toString() drops the <br> between PDF.js lines. Keep explicit
+  // breaks, but don't insert spaces between inline spans of the same word.
+  const walker = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
+  let text = "";
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) text += node.nodeValue;
+    else if (node.nodeName === "BR") text += " ";
+  }
+  return normalizeSelectionContext(text);
+};
+
 const hashNormalizedPageText = (value: string) => {
   let hash = 0x811c9dc5;
   for (let index = 0; index < value.length; index += 1) {
@@ -628,18 +643,15 @@ const getSelectionSelectorContext = (
     suffixRange.selectNodeContents(textLayer);
     suffixRange.setStart(selectedRange.endContainer, selectedRange.endOffset);
     const normalizedExact = normalizeSelectionContext(exact);
-    const normalizedDomText = normalizeSelectionContext(
-      textLayer.textContent || "",
-    );
+    const normalizedDomText = getNormalizedTextLayerText(textLayer);
     const normalizedPageText = normalizeSelectionContext(canonicalPageText);
-    const normalizedTextBefore = normalizeSelectionContext(
-      prefixRange.toString(),
+    const normalizedTextBefore = getNormalizedTextLayerText(
+      prefixRange.cloneContents(),
     );
     const prefix = normalizedTextBefore.slice(-96);
-    const suffix = normalizeSelectionContext(suffixRange.toString()).slice(
-      0,
-      96,
-    );
+    const suffix = getNormalizedTextLayerText(
+      suffixRange.cloneContents(),
+    ).slice(0, 96);
     if (normalizedPageText !== normalizedDomText) {
       return {
         exact: normalizedExact,
@@ -1093,7 +1105,7 @@ export function PdfJsPage({
         clearDomSelection();
         return;
       }
-      const selectedText = normalizeSelectionContext(range.toString());
+      const selectedText = getNormalizedTextLayerText(range.cloneContents());
       if (!selectedText) return;
       const rects = getSelectionRects(range, pageElement);
       if (rects.length === 0) return;
