@@ -1,12 +1,18 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { validateBackendOriginInput } from "@lumoralingo/shared";
 import { Cloud, HardDrive, Server } from "lucide-react";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
-import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
+import { useToast } from "../ui/Toast";
 
 export default function DesktopFirstRun() {
   const { formatMessage, t } = useI18n();
@@ -16,13 +22,23 @@ export default function DesktopFirstRun() {
     chooseSelfHosted,
     cloudChoiceAvailable,
   } = useDesktopRuntime();
+  const { addToast, dismissToast } = useToast();
+  const serverNotice = useRef<number | null>(null);
   const [selfHostedOrigin, setSelfHostedOrigin] = useState("");
+  const [invalidServer, setInvalidServer] = useState(false);
   const [error, setError] = useState<MessageDescriptor | null>(null);
   const [submitting, setSubmitting] = useState<
     "cloud" | "local-only" | "self-hosted" | null
   >(null);
 
+  const dismissServerNotice = () => {
+    if (serverNotice.current === null) return;
+    dismissToast(serverNotice.current);
+    serverNotice.current = null;
+  };
+
   const handleCloud = async () => {
+    dismissServerNotice();
     setError(null);
     setSubmitting("cloud");
     try {
@@ -51,6 +67,7 @@ export default function DesktopFirstRun() {
   };
 
   const handleLocalOnly = async () => {
+    dismissServerNotice();
     setError(null);
     setSubmitting("local-only");
     try {
@@ -76,28 +93,30 @@ export default function DesktopFirstRun() {
   };
 
   const handleSelfHosted = async () => {
+    dismissServerNotice();
     setError(null);
+    const validation = validateBackendOriginInput(selfHostedOrigin);
+    setInvalidServer(!validation.ok);
+    if (!validation.ok) return;
+
     setSubmitting("self-hosted");
-    try {
-      const ok = await chooseSelfHosted(selfHostedOrigin);
-      if (!ok) {
-        setError(describeMessage("desktop:firstRun.errors.invalidServer"));
-      }
-    } catch (error) {
-      setError(
-        resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "desktop:firstRun.errors.serverTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "desktop:firstRun.errors.serverMessage",
-            ),
-          },
-          { operation: "desktop.first_run.self_hosted" },
-        ).messageDescriptor,
+    const showConnectionNotice = () => {
+      serverNotice.current = addToast(
+        t("desktop:firstRun.errors.serverMessage"),
+        "warning",
       );
+    };
+    try {
+      // Check the entered server without changing the active auth origin. A
+      // valid response can still advertise that registration is closed.
+      await authService.checkRegistrationStatus({ origin: validation.origin });
+      if (!(await chooseSelfHosted(validation.origin))) showConnectionNotice();
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "desktop.first_run.self_hosted",
+        severity: "warning",
+      });
+      showConnectionNotice();
     } finally {
       setSubmitting(null);
     }
@@ -191,11 +210,28 @@ export default function DesktopFirstRun() {
               {t("desktop:firstRun.server.address")}
               <input
                 value={selfHostedOrigin}
-                onChange={(event) => setSelfHostedOrigin(event.target.value)}
+                onChange={(event) => {
+                  setSelfHostedOrigin(event.target.value);
+                  setInvalidServer(false);
+                }}
+                disabled={submitting === "self-hosted"}
+                aria-invalid={invalidServer || undefined}
+                aria-describedby={
+                  invalidServer ? "first-run-server-error" : undefined
+                }
                 placeholder="https://api.example.com"
                 className="mt-2 w-full rounded-md border border-border-subtle bg-surface-canvas px-3 py-2 text-sm text-text-primary outline-none focus:border-action-primary-bg"
               />
             </label>
+            {invalidServer ? (
+              <p
+                id="first-run-server-error"
+                role="alert"
+                className="text-sm text-status-error-fg"
+              >
+                {t("desktop:firstRun.errors.invalidServer")}
+              </p>
+            ) : null}
             <button
               type="button"
               onClick={handleSelfHosted}
