@@ -35,6 +35,10 @@ import {
   type NativeWordWiseFlow,
 } from "./NativeWordWiseTips";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
+import {
+  createCollocationUnderlineGeometry,
+  NativeCollocationUnderlines,
+} from "./NativeCollocationUnderlines";
 import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
 import {
   getNativeSourceRowStyle,
@@ -82,6 +86,7 @@ interface NativeSentenceProps {
   paragraphContinues?: boolean;
   /** Defined when these tokens flow directly in their source paragraph. */
   flowSeparator?: " " | "";
+  flowRowRef?: React.RefObject<View | null>;
   wordWiseFlow?: NativeWordWiseFlow;
   flowHintGap?: number;
   firstLineIndentEm?: number;
@@ -777,6 +782,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   compactSpacing = false,
   paragraphContinues = false,
   flowSeparator,
+  flowRowRef,
   wordWiseFlow,
   flowHintGap,
   firstLineIndentEm,
@@ -1553,6 +1559,18 @@ export const NativeSentence = React.memo(function NativeSentence({
     [spans, useLookupScopedPlainText],
   );
 
+  const underlineGeometry = React.useMemo(
+    () => createCollocationUnderlineGeometry(layoutUnits),
+    [layoutUnits],
+  );
+  const stackedRowRef = React.useRef<View>(null);
+  const setStackedRow = React.useCallback(
+    (row: View | null) => {
+      stackedRowRef.current = row;
+      wordWiseGeometry.row = row;
+    },
+    [wordWiseGeometry],
+  );
   const reviewTokens = React.useRef(new Map<string, Text>());
   const reviewMeasurementOwner = React.useRef(reviewGeometry);
   reviewMeasurementOwner.current = reviewGeometry;
@@ -1743,20 +1761,24 @@ export const NativeSentence = React.memo(function NativeSentence({
         : undefined
       : shouldUseTokenBox
         ? [
-            getNativeSentenceTokenStyle(
-              span.variant,
-              themeId,
-              isNativeSentenceStudyHighlightEmphasized(
-                span,
-                emphasizedStudyWordSet,
-                emphasizedStudyPhraseSet,
-              ),
-              Platform.OS === "android" && onReviewSelect && !inline
-                ? reviewSelected
-                  ? "selected"
-                  : "page"
-                : undefined,
-            ),
+            // Keep the transparent bottom inset and original hit boxes. The
+            // reader paints detected phrases once per line, not once per token.
+            span.variant === "collocation"
+              ? baseInteractiveTokenStyle
+              : getNativeSentenceTokenStyle(
+                  span.variant,
+                  themeId,
+                  isNativeSentenceStudyHighlightEmphasized(
+                    span,
+                    emphasizedStudyWordSet,
+                    emphasizedStudyPhraseSet,
+                  ),
+                  Platform.OS === "android" && onReviewSelect && !inline
+                    ? reviewSelected
+                      ? "selected"
+                      : "page"
+                    : undefined,
+                ),
             getNativeSentenceTokenJoinStyle(span),
           ]
         : undefined;
@@ -1777,14 +1799,19 @@ export const NativeSentence = React.memo(function NativeSentence({
         ? wordWiseGeometry
         : undefined;
 
+    const ink = underlineGeometry?.targets.get(span.key);
+    const onTokenLayout =
+      onUnitLayout ??
+      (reviewSpanKeys.has(span.key) ? measureReviewTarget : undefined);
     return (
       <Text
         {...disableCssInteropProps}
         key={span.key}
         {...inlineTouchProps}
         ref={
-          hintGeometry || reviewSpanKeys.has(span.key)
+          ink || hintGeometry || reviewSpanKeys.has(span.key)
             ? (node) => {
+                if (ink) ink.node = node;
                 if (hintGeometry) {
                   const key = nativeWordWiseTokenKey(sentenceIndex, span.key);
                   if (node) hintGeometry.tokens.set(key, node);
@@ -1798,8 +1825,12 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
         onLayout={
-          onUnitLayout ??
-          (reviewSpanKeys.has(span.key) ? measureReviewTarget : undefined)
+          ink
+            ? (event) => {
+                onTokenLayout?.(event);
+                underlineGeometry?.invalidate?.();
+              }
+            : onTokenLayout
         }
         testID={
           canPress && span.lookupText
@@ -1883,13 +1914,19 @@ export const NativeSentence = React.memo(function NativeSentence({
         )
           ? wordWiseFlow?.geometry
           : undefined;
-      const onLayout = hintGeometry
-        ? (event: LayoutChangeEvent) => {
-            reportLayout?.(event);
-            hintGeometry.changed();
-          }
-        : reportLayout;
       const spaceAfter = inline && last ? flowSeparator : "";
+      const containsGroupedInk =
+        (unit.spans.length > 1 || spaceAfter) &&
+        underlineGeometry &&
+        unit.spans.some((span) => underlineGeometry.targets.has(span.key));
+      const onLayout =
+        hintGeometry || containsGroupedInk
+          ? (event: LayoutChangeEvent) => {
+              reportLayout?.(event);
+              hintGeometry?.changed();
+              if (containsGroupedInk) underlineGeometry?.invalidate?.();
+            }
+          : reportLayout;
       if (unit.spans.length === 1 && !spaceAfter) {
         return renderSpan(unit.spans[0], inline, onLayout, hintedTerms);
       }
@@ -1949,6 +1986,16 @@ export const NativeSentence = React.memo(function NativeSentence({
       ? continuingParagraphSentenceContainerStyle
       : sentenceContainerStyle;
 
+  const underlineLayer = underlineGeometry ? (
+    <NativeCollocationUnderlines
+      geometry={underlineGeometry}
+      rowRef={flowRowRef ?? stackedRowRef}
+      sentenceIndex={sentenceIndex}
+      color={colors.learning.collocationUnderline}
+      thickness={tokenBottomInset}
+    />
+  ) : null;
+
   if (flowSeparator !== undefined) {
     const renderFlowTokens = (hintedTerms?: ReadonlySet<string>) => (
       <>
@@ -1957,6 +2004,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           testID={`native-first-line-indent-${sentenceIndex}`}
         />
         {renderUnits(true, hintedTerms)}
+        {underlineLayer}
       </>
     );
     return wordWiseFlow ? (
@@ -2028,13 +2076,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         style={[nativeReadingTokenRowStyle, getNativeSourceRowStyle(textAlign)]}
         onTouchMove={handleTokenTouchMove}
         onTouchCancel={handleTokenTouchCancel}
-        ref={
-          wordWise
-            ? (node) => {
-                wordWiseGeometry.row = node;
-              }
-            : undefined
-        }
+        ref={wordWise || underlineGeometry ? setStackedRow : undefined}
         onLayout={
           wordWise || reviewGeometry
             ? (event) => {
@@ -2054,6 +2096,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           />
         ) : null}
         {renderUnits(false)}
+        {underlineLayer}
         {reviewSelected ? (
           <Pressable
             accessibilityRole="button"

@@ -322,8 +322,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   const flowHintGap = wordWiseFlow
     ? Math.ceil(NATIVE_FLOW_HINT_LINE_HEIGHT * fontScale) + 2
     : undefined;
+  const flowRowRef = React.useRef<View>(null);
   const setFlowRow = React.useCallback(
     (row: View | null) => {
+      flowRowRef.current = row;
       if (wordWiseFlow) wordWiseFlow.geometry.row = row;
     },
     [wordWiseFlow],
@@ -363,6 +365,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         onReviewSelect={onReviewSelect}
         compactSpacing={Boolean(node.listKind)}
         flowSeparator={flowSeparators?.[offset]}
+        flowRowRef={flowSeparators ? flowRowRef : undefined}
         wordWiseFlow={wordWiseFlow}
         flowHintGap={flowHintGap}
         paragraphContinues={
@@ -409,13 +412,13 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   return (
     <View
       testID={`${node.nodeId}:paragraph`}
-      collapsable={wordWiseFlow ? false : undefined}
+      collapsable={flowSeparators ? false : undefined}
       // These short prose cells scroll as a unit. Reuse their drawing on
       // Android without replacing the individual text or lookup targets.
       renderToHardwareTextureAndroid={
         Boolean(flowSeparators) && !node.mathImage
       }
-      ref={wordWiseFlow ? setFlowRow : undefined}
+      ref={flowSeparators ? setFlowRow : undefined}
       onLayout={wordWiseFlow ? onFlowLayout : undefined}
       style={[
         themedStyles.container,

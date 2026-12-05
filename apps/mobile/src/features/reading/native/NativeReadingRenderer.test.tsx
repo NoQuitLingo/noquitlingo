@@ -9,8 +9,6 @@ import {
 } from "@testing-library/react-native/pure";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { colorTokensByTheme } from "../../../styles/tokens";
-
 const flatListHarness = vi.hoisted(() => {
   let latestProps: any;
   let renderCount = 0;
@@ -115,6 +113,11 @@ import type { NativeReadingNode } from "./types";
 const renderTree = (element: React.ReactElement) => {
   return render(element);
 };
+
+const focusUnderlines = () =>
+  screen.queryAllByTestId("collocation-underlines-0", {
+    includeHiddenElements: true,
+  });
 
 const fireSentenceLayout = (
   testID: string,
@@ -499,41 +502,35 @@ describe("NativeReadingRenderer", () => {
         criticalSentenceRange={{ startIndex: 0, endIndex: 1 }}
       />,
     );
-    const getFocusTextStyles = () =>
-      screen
-        .UNSAFE_getAllByType(Text)
-        .filter(
-          (instance) =>
-            typeof instance.props.children === "string" &&
-            instance.props.children.toLowerCase().includes("focus"),
-        )
-        .map((instance) => JSON.stringify(instance.props.style));
-
-    expect(getFocusTextStyles().length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId("token-0-focus").length).toBeGreaterThan(0);
 
     try {
-      const focusUnderlineColor =
-        colorTokensByTheme.light.learning.collocationUnderline;
-
       act(() => {
         latestFlatListProps().onScrollBeginDrag?.();
         published = true;
         listeners.forEach((listener) => listener());
       });
 
-      expect(getFocusTextStyles().join("|")).not.toContain(focusUnderlineColor);
+      expect(focusUnderlines()).toHaveLength(0);
 
       act(() => {
         latestFlatListProps().onMomentumScrollEnd?.();
       });
 
-      expect(getFocusTextStyles().join("|")).not.toContain(focusUnderlineColor);
+      expect(focusUnderlines()).toHaveLength(0);
 
       act(() => {
         vi.runOnlyPendingTimers();
       });
 
-      expect(getFocusTextStyles().join("|")).toContain(focusUnderlineColor);
+      expect(focusUnderlines()).not.toHaveLength(0);
+      // The overlay is the only visible stroke; the tappable box keeps its inset.
+      expect(
+        StyleSheet.flatten(screen.getByText("Focus").props.style),
+      ).toMatchObject({
+        borderBottomColor: "transparent",
+        borderBottomWidth: 1.5,
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -573,29 +570,16 @@ describe("NativeReadingRenderer", () => {
       />
     );
     const tree = renderTree(renderReader({ startIndex: 0, endIndex: 1 }));
-    const getFocusTextStyles = () =>
-      screen
-        .UNSAFE_getAllByType(Text)
-        .filter(
-          (instance) =>
-            typeof instance.props.children === "string" &&
-            instance.props.children.toLowerCase().includes("focus"),
-        )
-        .map((instance) => JSON.stringify(instance.props.style))
-        .join("|");
-    const focusUnderlineColor =
-      colorTokensByTheme.light.learning.collocationUnderline;
-
     act(() => {
       published = true;
       listeners.forEach((listener) => listener());
     });
-    expect(getFocusTextStyles()).not.toContain(focusUnderlineColor);
+    expect(focusUnderlines()).toHaveLength(0);
 
     act(() => {
       tree.rerender(renderReader(null));
     });
-    expect(getFocusTextStyles()).toContain(focusUnderlineColor);
+    expect(focusUnderlines()).not.toHaveLength(0);
   });
 
   it("keeps newly rendered unmeasured paragraphs tokenized during active scroll", () => {
