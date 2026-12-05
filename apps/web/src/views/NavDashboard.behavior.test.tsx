@@ -910,9 +910,14 @@ describe("NavDashboard behavior", () => {
           <NavDashboard />
         </MemoryRouter>,
       );
-      await user.click(
-        await screen.findByRole("button", { name: "Add a book" }),
-      );
+      const addBook = await screen.findByRole("button", { name: "Add a book" });
+      expect(
+        screen.queryByRole("link", { name: "Sentence Study" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: "Look up" }),
+      ).not.toBeInTheDocument();
+      await user.click(addBook);
       await user.click(screen.getByRole("button", { name: "Choose a file" }));
       expect(navMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
         "reading",

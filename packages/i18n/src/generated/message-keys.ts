@@ -2242,7 +2242,6 @@ export const MESSAGE_KEYS = [
   "navigation:dashboard.home.firstSessionDescription",
   "navigation:dashboard.home.firstSessionTitle",
   "navigation:dashboard.home.oneTapDescription",
-  "navigation:dashboard.home.quickActions",
   "navigation:dashboard.modeCount",
   "navigation:dashboard.modes.casualListening.description",
   "navigation:dashboard.modes.casualListening.title",

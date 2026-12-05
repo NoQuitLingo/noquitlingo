@@ -111,8 +111,7 @@
       "allEmptyDescription": "You can resume reading or listening here next time.",
       "firstSessionTitle": "Start your first 5-minute session",
       "firstSessionDescription": "Choose an item and LumoraLingo will remember your progress here.",
-      "oneTapDescription": "One tap opens the learning workspace.",
-      "quickActions": "Quick actions"
+      "oneTapDescription": "One tap opens the learning workspace."
     },
     "actions": {
       "findPodcasts": "Find Podcasts",
