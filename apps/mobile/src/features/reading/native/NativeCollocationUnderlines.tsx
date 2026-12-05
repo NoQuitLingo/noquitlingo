@@ -15,31 +15,52 @@ import {
 type Target = { group: number; node: Text | null };
 interface UnderlineGeometry {
   targets: Map<string, Target>;
+  groups: Map<string, Target[]>;
   invalidate?: () => void;
 }
 
 /** Keep the actual (possibly CJK/semantic-split) ink hosts in source order.
  * Interior spaces remain tappable but need neither refs nor measurements. */
-export function createCollocationUnderlineGeometry(
+export function useCollocationUnderlineGeometry(
   units: readonly NativeCjkFlexLayoutUnit[],
 ): UnderlineGeometry | undefined {
-  let geometry: UnderlineGeometry | undefined;
-  for (const unit of units) {
-    for (const span of unit.spans) {
-      if (
-        span.variant !== "collocation" ||
-        span.lookupGroupStart == null ||
-        !/\S/u.test(span.text)
-      )
-        continue;
-      geometry ??= { targets: new Map() };
-      geometry.targets.set(span.key, {
-        group: span.lookupGroupStart,
-        node: null,
-      });
+  // A marker or WordWise update can rebuild all the layout units without
+  // changing a single collocation host. Own the measurements by those hosts,
+  // not by the identity of the freshly tokenized sentence.
+  const signature = React.useMemo(() => {
+    const groups = new Map<number, string[]>();
+    for (const unit of units) {
+      for (const span of unit.spans) {
+        const group = span.lookupGroupStart;
+        if (
+          span.variant !== "collocation" ||
+          group == null ||
+          !/\S/u.test(span.text)
+        )
+          continue;
+        const keys = groups.get(group);
+        if (keys) keys.push(span.key);
+        else groups.set(group, [span.key]);
+      }
     }
-  }
-  return geometry;
+    return groups.size ? JSON.stringify([...groups]) : "";
+  }, [units]);
+  return React.useMemo(() => {
+    if (!signature) return;
+    const targets = new Map<string, Target>();
+    const groups = new Map<string, Target[]>();
+    for (const [group, keys] of JSON.parse(signature) as [number, string[]][]) {
+      groups.set(
+        JSON.stringify([group, keys]),
+        keys.map((key) => {
+          const target: Target = { group, node: null };
+          targets.set(key, target);
+          return target;
+        }),
+      );
+    }
+    return { targets, groups };
+  }, [signature]);
 }
 
 function measureInk(
@@ -80,10 +101,9 @@ export function NativeCollocationUnderlines({
 }) {
   const origin = React.useRef<LayoutRectangle | null>(null);
   const { scale } = useWindowDimensions();
-  const [paint, setPaint] = React.useState<{
-    owner: UnderlineGeometry;
-    bars: Bars;
-  } | null>(null);
+  const [paint, setPaint] = React.useState<ReadonlyMap<string, Bars>>(
+    () => new Map(),
+  );
   React.useLayoutEffect(() => {
     let version = 0;
     let frame: number | undefined;
@@ -98,13 +118,21 @@ export function NativeCollocationUnderlines({
         if (!row || !offset) return;
         // Nested punctuation groups can move without relaying out their Text.
         // Measure against the actual paragraph/stacked row, never the viewport.
-        const boxes = Array.from(geometry.targets.values(), (target) =>
-          measureInk(target, row, offset),
+        const measurements = Array.from(
+          geometry.groups,
+          async ([key, targets]) => {
+            const rects = await Promise.all(
+              targets.map((target) => measureInk(target, row, offset)),
+            );
+            return [
+              key,
+              layoutCollocationUnderlines(rects, scale, thickness),
+            ] as const;
+          },
         );
-        void Promise.all(boxes).then((rects) => {
+        void Promise.all(measurements).then((groups) => {
           if (version !== measuredVersion || row !== rowRef.current) return;
-          const bars = layoutCollocationUnderlines(rects, scale, thickness);
-          setPaint({ owner: geometry, bars });
+          setPaint(new Map(groups));
         });
       });
     };
@@ -131,10 +159,10 @@ export function NativeCollocationUnderlines({
         geometry.invalidate?.();
       }}
     >
-      {paint?.owner === geometry &&
-        paint.bars.map((bar, index) => (
+      {Array.from(geometry.groups.keys(), (key) =>
+        paint.get(key)?.map((bar, index) => (
           <View
-            key={index}
+            key={`${key}:${index}`}
             cssInterop={false}
             style={{
               position: "absolute",
@@ -143,7 +171,8 @@ export function NativeCollocationUnderlines({
               backgroundColor: color,
             }}
           />
-        ))}
+        )),
+      )}
     </View>
   );
 }

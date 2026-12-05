@@ -36,7 +36,7 @@ import {
 } from "./NativeWordWiseTips";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
 import {
-  createCollocationUnderlineGeometry,
+  useCollocationUnderlineGeometry,
   NativeCollocationUnderlines,
 } from "./NativeCollocationUnderlines";
 import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
@@ -1559,10 +1559,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     [spans, useLookupScopedPlainText],
   );
 
-  const underlineGeometry = React.useMemo(
-    () => createCollocationUnderlineGeometry(layoutUnits),
-    [layoutUnits],
-  );
+  const underlineGeometry = useCollocationUnderlineGeometry(layoutUnits);
   const stackedRowRef = React.useRef<View>(null);
   const setStackedRow = React.useCallback(
     (row: View | null) => {
@@ -1988,6 +1985,7 @@ export const NativeSentence = React.memo(function NativeSentence({
 
   const underlineLayer = underlineGeometry ? (
     <NativeCollocationUnderlines
+      key={`${sentenceIndex}:${text}`}
       geometry={underlineGeometry}
       rowRef={flowRowRef ?? stackedRowRef}
       sentenceIndex={sentenceIndex}
