@@ -96,6 +96,7 @@ interface ToggleProps {
   value: boolean;
   onChange: (next: boolean) => void;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
   disabled?: boolean;
 }
 
@@ -103,11 +104,13 @@ export const Toggle = ({
   value,
   onChange,
   ariaLabel,
+  ariaDescribedBy,
   disabled = false,
 }: ToggleProps) => (
   <button
     type="button"
     aria-label={ariaLabel}
+    aria-describedby={ariaDescribedBy}
     disabled={disabled}
     onClick={() => onChange(!value)}
     aria-pressed={value}

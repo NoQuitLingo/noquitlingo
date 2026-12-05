@@ -85,6 +85,7 @@ type AddFilesResult = {
 };
 
 interface WebContentUploadContextValue {
+  enabled: boolean;
   snapshot: ContentUploadQueueSnapshot;
   addFiles: (
     files: readonly File[],
@@ -1119,6 +1120,7 @@ export function WebContentUploadProvider({
 
   const contextValue = useMemo<WebContentUploadContextValue>(
     () => ({
+      enabled,
       snapshot,
       addFiles,
       addFolder,
@@ -1137,6 +1139,7 @@ export function WebContentUploadProvider({
       addFiles,
       addFolder,
       canSelectFolders,
+      enabled,
       openFilePicker,
       openFolderPicker,
       queue,

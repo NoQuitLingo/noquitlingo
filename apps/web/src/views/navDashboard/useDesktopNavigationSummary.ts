@@ -106,5 +106,9 @@ export function useDesktopNavigationSummary(
     await catalog.refetch();
     if (catalog.data?.items.length) await full.actions.refresh();
   }, [enabled, catalog.refetch, catalog.data, full.actions.refresh]);
-  return { value, refresh };
+  return {
+    value,
+    refresh,
+    deviceCatalogResolved: !enabled || catalog.isSuccess,
+  };
 }

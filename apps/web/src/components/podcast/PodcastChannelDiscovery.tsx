@@ -95,6 +95,8 @@ interface PodcastChannelDiscoveryProps {
   onNotify?: (message: string, type: NotifyType) => void;
   onPreview?: (podcast: PodcastSearchItem) => Promise<void> | void;
   onFeedUrlSubmit?: (rssUrl: string) => Promise<void> | void;
+  onSubscribed?: () => void;
+  showSubscribeSuccessNotice?: boolean;
 }
 
 export default function PodcastChannelDiscovery({
@@ -105,6 +107,8 @@ export default function PodcastChannelDiscovery({
   onNotify: onNotifyProp,
   onPreview,
   onFeedUrlSubmit,
+  onSubscribed,
+  showSubscribeSuccessNotice = true,
 }: PodcastChannelDiscoveryProps) {
   const { formatter, t } = useI18n();
   const notifyRef = useRef(onNotifyProp);
@@ -366,10 +370,13 @@ export default function PodcastChannelDiscovery({
       await api.subscribeToPodcast(rssUrl, { title: podcast.title });
       if (!isCurrent()) return;
       setSubscribed((prev) => ({ ...prev, [rssUrl]: true }));
-      onNotify?.(
-        t("podcast:actions.subscribedTo", { title: podcast.title }),
-        "success",
-      );
+      onSubscribed?.();
+      if (showSubscribeSuccessNotice) {
+        onNotify(
+          t("podcast:actions.subscribedTo", { title: podcast.title }),
+          "success",
+        );
+      }
     } catch (error) {
       if (!isCurrent()) return;
       const feedback = resolveWebActionFailure(
@@ -511,8 +518,16 @@ export default function PodcastChannelDiscovery({
               setQuery(e.target.value);
               setFeedError(null);
             }}
-            aria-label={t("podcast:discovery.searchA11y")}
-            placeholder={t("podcast:discovery.searchPlaceholder")}
+            aria-label={t(
+              compact && !onFeedUrlSubmit
+                ? "navigation:dashboard.setup.searchPodcasts"
+                : "podcast:discovery.searchA11y",
+            )}
+            placeholder={t(
+              compact && !onFeedUrlSubmit
+                ? "navigation:dashboard.setup.searchPodcasts"
+                : "podcast:discovery.searchPlaceholder",
+            )}
             className={
               compact
                 ? "w-full ps-12 pe-4 py-3 bg-surface-raised border border-border rounded-xl text-text-primary placeholder:text-text-muted"
@@ -677,10 +692,88 @@ export default function PodcastChannelDiscovery({
                     })
                   : t("podcast:discovery.searchResults")}
             </h2>
-            <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            <div
+              className={
+                compact
+                  ? "space-y-2"
+                  : "grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
+              }
+            >
               {displayList.map((podcast) => {
                 const artworkImageUrl = resolveListCoverImageUrl(podcast);
                 const episodeCount = podcast.episode_count ?? 0;
+                const isSubscribed =
+                  subscribed[podcast.rss_url] || podcast.is_subscribed;
+                const isSubscribing = subscribing[podcast.rss_url];
+                const subscribeButton = podcast.rss_url ? (
+                  <button
+                    type="button"
+                    aria-label={t(
+                      isSubscribed
+                        ? "podcast:actions.subscribedTo"
+                        : "podcast:actions.subscribeTo",
+                      { title: podcast.title },
+                    )}
+                    aria-busy={isSubscribing || undefined}
+                    onClick={(event) => void handleSubscribe(event, podcast)}
+                    disabled={isSubscribing || isSubscribed}
+                    className={
+                      compact
+                        ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border text-text-primary enabled:hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:text-text-muted"
+                        : `absolute end-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`
+                    }
+                  >
+                    {isSubscribing ? (
+                      <Loader2
+                        aria-hidden="true"
+                        className="h-4 w-4 animate-spin"
+                      />
+                    ) : isSubscribed ? (
+                      <Check aria-hidden="true" className="h-4 w-4" />
+                    ) : (
+                      <Plus aria-hidden="true" className="h-4 w-4" />
+                    )}
+                  </button>
+                ) : null;
+                if (compact)
+                  return (
+                    <div
+                      key={podcast.rss_url}
+                      onClick={
+                        onPreview
+                          ? () => void handlePreview(podcast)
+                          : undefined
+                      }
+                      className={`flex min-w-0 items-center gap-3 rounded-xl border border-border-subtle bg-surface-card p-2.5 pe-3 ${onPreview ? "cursor-pointer hover:bg-surface-raised" : ""}`}
+                    >
+                      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-raised">
+                        <Headphones
+                          aria-hidden="true"
+                          className="h-5 w-5 text-text-muted"
+                        />
+                        {artworkImageUrl ? (
+                          <PodcastArtworkImage
+                            src={artworkImageUrl}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 h-full w-full object-cover"
+                          />
+                        ) : null}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3
+                          className="truncate text-sm font-semibold text-text-primary"
+                          title={podcast.title}
+                        >
+                          {podcast.title}
+                        </h3>
+                        <p className="truncate text-xs text-text-secondary">
+                          {podcast.author || t("podcast:labels.unknownAuthor")}
+                        </p>
+                      </div>
+                      {subscribeButton}
+                    </div>
+                  );
                 return (
                   <div
                     key={podcast.rss_url}
@@ -708,36 +801,7 @@ export default function PodcastChannelDiscovery({
                       ) : null}
                       <CoverRevealPlaceholder />
                       <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60" />
-                      {podcast.rss_url ? (
-                        <button
-                          type="button"
-                          aria-label={t(
-                            subscribed[podcast.rss_url] || podcast.is_subscribed
-                              ? "podcast:actions.subscribedTo"
-                              : "podcast:actions.subscribeTo",
-                            { title: podcast.title },
-                          )}
-                          aria-busy={subscribing[podcast.rss_url] || undefined}
-                          onClick={(event) =>
-                            void handleSubscribe(event, podcast)
-                          }
-                          disabled={
-                            subscribing[podcast.rss_url] ||
-                            subscribed[podcast.rss_url] ||
-                            podcast.is_subscribed
-                          }
-                          className={`absolute end-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
-                        >
-                          {subscribing[podcast.rss_url] ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : subscribed[podcast.rss_url] ||
-                            podcast.is_subscribed ? (
-                            <Check className="h-4 w-4" />
-                          ) : (
-                            <Plus className="h-4 w-4" />
-                          )}
-                        </button>
-                      ) : null}
+                      {subscribeButton}
                     </div>
 
                     <div className="p-5">

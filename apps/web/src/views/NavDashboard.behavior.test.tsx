@@ -8,9 +8,11 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Suspense } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  aiConsentApi,
   notifyContentUploadBatchCompleted,
   publishApiMutation,
 } from "@lumoralingo/api";
@@ -139,6 +141,7 @@ afterEach(() => {
   business.dispose();
   cacheFixture.queries.dispose();
   cacheFixture.cache.dispose();
+  vi.restoreAllMocks();
 });
 import type { ContinueApiItem } from "./navDashboard/types";
 
@@ -238,11 +241,17 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
 }));
-vi.mock("../features/content-upload/ContentUploadExperience", () => ({
-  useOptionalWebContentUploads: () => ({
+vi.mock("../features/content-upload/ContentUploadExperience", () => {
+  const useUploads = () => ({
+    enabled: true,
     openFilePicker: navMocks.openFilePicker,
-  }),
-}));
+    snapshot: { items: [] },
+  });
+  return {
+    useOptionalWebContentUploads: useUploads,
+    useWebContentUploads: useUploads,
+  };
+});
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
@@ -253,6 +262,9 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
 });
 
 vi.mock("../api/podcast", () => ({
+  getCategories: async () => [],
+  getTrendingPodcasts: async () => [],
+  searchPodcasts: async () => [],
   subscribeToPodcast: navMocks.subscribeToPodcast,
 }));
 
@@ -885,62 +897,75 @@ describe("NavDashboard behavior", () => {
   });
 
   it.each(["cloud", "local-only"] as const)(
-    "uses the reading picker and scopes setup dismissal in Desktop %s mode",
+    "uses the direct reading picker and completes setup for the Desktop %s owner",
     async (mode) => {
       const user = userEvent.setup();
       desktopRuntimeMocks.runtime = {
         isDesktop: true,
         desktopRuntimeMode: mode,
       };
-      const connectedKey =
-        "home-setup-v1:https%3A%2F%2Fdashboard.test:account-a";
-      const localKey =
-        "home-setup-v1:http%3A%2F%2Fdesktop.local:local%3Asetup-profile";
-      if (mode === "local-only") {
-        cacheFixture.cache.setScope(
-          createCacheScope("http://desktop.local", "local:setup-profile"),
-        );
-        // A previously dismissed connected guide must not dismiss Local-Only.
-        localStorage.setItem(connectedKey, "dismissed");
-      }
+      const connectedScope = createCacheScope(
+        "https://dashboard.test",
+        "account-a",
+      );
+      const scope =
+        mode === "cloud"
+          ? connectedScope
+          : createCacheScope("http://desktop.local", "local:setup-profile");
+      cacheFixture.cache.setScope(scope);
+      // The legacy dismissal belongs to Cloud, not the Local-Only owner.
+      localStorage.setItem(
+        "home-setup-v1:https%3A%2F%2Fdashboard.test:account-a",
+        "dismissed",
+      );
+      vi.spyOn(aiConsentApi, "read").mockResolvedValue({ choices: [] });
       navMocks.getContinueItems.mockResolvedValue({ items: [] });
       navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
       render(
         <MemoryRouter>
-          <NavDashboard />
+          <Suspense fallback={null}>
+            <NavDashboard />
+          </Suspense>
         </MemoryRouter>,
       );
-      const addBook = await screen.findByRole("button", { name: "Add a book" });
+      if (mode === "cloud") {
+        await user.click(
+          await screen.findByRole("button", { name: "Setup guide" }),
+        );
+      }
       expect(
-        screen.queryByRole("link", { name: "Sentence Study" }),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("link", { name: "Look up" }),
-      ).not.toBeInTheDocument();
-      await user.click(addBook);
+        await screen.findByRole("heading", {
+          name: "Learn English with books and podcasts",
+        }),
+      ).toBeVisible();
+      await user.click(
+        screen.getByRole("button", {
+          name: "Track your reading and listening time",
+        }),
+      );
+      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Choose a file" }));
       expect(navMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
         "reading",
       );
-      expect(screen.getByText("library/books")).toBeVisible();
-      const reads = navMocks.getSourceSummary.mock.calls.length;
-      await user.click(screen.getByRole("button", { name: "Refresh" }));
-      await waitFor(() =>
-        expect(navMocks.getSourceSummary.mock.calls.length).toBeGreaterThan(
-          reads,
-        ),
-      );
+      expect(screen.queryByText("library/books")).not.toBeInTheDocument();
       expect(navMocks.navigate).not.toHaveBeenCalledWith("/library");
-      expect(screen.getByRole("progressbar")).toHaveAttribute(
-        "aria-valuenow",
-        "0",
-      );
+
       await user.click(
-        screen.getByRole("button", { name: "Dismiss setup guide" }),
+        screen.getByRole("button", { name: "Skip to podcasts" }),
       );
+      await user.click(await screen.findByRole("button", { name: "Not now" }));
       expect(
-        localStorage.getItem(mode === "local-only" ? localKey : connectedKey),
-      ).toBe("dismissed");
+        await screen.findByRole("button", { name: "Setup guide" }),
+      ).toBeVisible();
+      expect(localStorage.getItem(`desktop-home-setup-v1:${scope}`)).toBe(
+        "complete",
+      );
+      if (mode === "local-only") {
+        expect(
+          localStorage.getItem(`desktop-home-setup-v1:${connectedScope}`),
+        ).toBeNull();
+      }
     },
   );
 
