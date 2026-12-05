@@ -15,6 +15,20 @@
     "refresh": "刷新选项"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "开启词书高亮。",
+      "hideHighlights": "关闭词书高亮。",
+      "lookup": "点击「{{phrase}}」查询释义。",
+      "closeDefinition": "关闭释义以继续。",
+      "enableMarker": "开启标记模式。",
+      "mark": "点击「{{phrase}}」，添加高亮并显示提示。",
+      "disableMarker": "关闭标记模式，再次查询该短语。",
+      "known": "双击「{{phrase}}」将它标为已掌握。",
+      "contents": "打开目录，试着切换章节。",
+      "selectChapter": "在示例中选择「{{chapter}}」。",
+      "more": "打开「更多」，查看阅读菜单。",
+      "moreWithStudy": "打开「更多」，找到「{{study}}」和阅读指引。"
+    },
     "title": "阅读指引",
     "highlightsDescription": "点击第一个图标，显示词书高亮。",
     "highlightsHideInstruction": "再次点击第一个图标，隐藏词书高亮。",

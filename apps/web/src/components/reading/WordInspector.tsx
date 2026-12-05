@@ -3,6 +3,7 @@ import {
   useState,
   useMemo,
   useEffect,
+  useLayoutEffect,
   useEffectEvent,
   useRef,
   useCallback,
@@ -200,7 +201,12 @@ interface WordInspectorProps {
   showVocabularyActions?: boolean;
   contextualLookupSessionKey?: string | null;
   conversation?: ContextualLookupConversationViewModel;
+  /** Bundled definitions, independent of the live lookup. */
+  practice?: { promptId: string };
 }
+
+const practiceTargetClass =
+  "ring-2 ring-category-reading-border ring-offset-2 ring-offset-surface-canvas";
 
 const markdownComponents: Record<
   string,
@@ -247,6 +253,7 @@ function WordInspectorFrame({
   onUserActivity,
   reserveReviewSidebarSpace,
   htmlActive,
+  closePromptId,
   children,
 }: {
   label: string;
@@ -256,32 +263,40 @@ function WordInspectorFrame({
   onUserActivity?: () => void;
   reserveReviewSidebarSpace?: boolean;
   htmlActive?: boolean;
+  closePromptId?: string;
   children: ReactNode;
 }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  // The sample inspector must leave the guide's toolbar reachable.
+  const isPractice = Boolean(closePromptId);
   const cardRef = useModalFocus<HTMLDivElement>({
-    open: true,
+    open: !isPractice,
     onClose,
     focusContainerOnOpen: true,
   });
+  useLayoutEffect(() => {
+    if (isPractice) closeRef.current?.focus({ preventScroll: true });
+  }, [isPractice]);
   return (
     <div
       className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pe-8 ${
         reserveReviewSidebarSpace ? "lg:ps-[calc(18rem+2rem)]" : ""
       }`}
     >
-      {/* Backdrop for mobile only - blurred */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent md:backdrop-blur-none"
-        onClick={onClose}
-      ></div>
+      {!isPractice && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent md:backdrop-blur-none"
+          onClick={onClose}
+        />
+      )}
 
       {/* Card - Glassmorphism & Cyber-Noir Style */}
       <div
         ref={cardRef}
         data-word-inspector
         role="dialog"
-        aria-modal="true"
+        aria-modal={isPractice ? undefined : true}
         aria-label={label}
         tabIndex={-1}
         style={
@@ -305,12 +320,14 @@ function WordInspectorFrame({
         <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-raised/60 p-5">
           {header}
           <button
+            ref={closeRef}
             type="button"
             aria-label={closeLabel}
+            aria-describedby={closePromptId}
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
+            className={`flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${closePromptId ? practiceTargetClass : ""}`}
           >
-            <X className="w-5 h-5" />
+            <X aria-hidden="true" className="size-5" />
           </button>
         </div>
 
@@ -320,15 +337,17 @@ function WordInspectorFrame({
   );
 }
 
+interface ReviewToggleProps {
+  term: string;
+  onAddToReview: LookupReviewAction;
+  onMarkAsKnown: LookupReviewAction;
+}
+
 function WordInspectorReviewToggle({
   term,
   onAddToReview,
   onMarkAsKnown,
-}: {
-  term: string;
-  onAddToReview: LookupReviewAction;
-  onMarkAsKnown: LookupReviewAction;
-}) {
+}: ReviewToggleProps) {
   const { t, formatMessage } = useI18n();
   const toast = useOptionalToast();
   const highlights = useHighlightState();
@@ -490,14 +509,17 @@ const LexicalWordInspector = ({
   showVocabularyActions = true,
   contextualLookupSessionKey = null,
   conversation,
+  practice,
 }: WordInspectorProps) => {
   const { t, formatter, formatMessage } = useI18n();
   const toast = useOptionalToast();
   const globalSettings = useOptionalGlobalState()?.state.settings;
+  const desktop = useOptionalDesktopRuntime();
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
-  const localOnly = typedInspectorData?.lookupPolicy === "local-only";
+  const localOnly =
+    Boolean(practice) || typedInspectorData?.lookupPolicy === "local-only";
   const localDesktopImages =
-    useOptionalDesktopRuntime()?.desktopRuntimeMode === "local-only";
+    !practice && desktop?.desktopRuntimeMode === "local-only";
   const disclosureIdentity = JSON.stringify([
     meaningExposureKey,
     contextualLookupSessionKey,
@@ -1007,6 +1029,7 @@ const LexicalWordInspector = ({
       onUserActivity={onUserActivity}
       reserveReviewSidebarSpace={reserveReviewSidebarSpace}
       htmlActive={htmlActive}
+      closePromptId={practice?.promptId}
       header={
         <>
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -1064,14 +1087,14 @@ const LexicalWordInspector = ({
               <FileText className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : null}
-          {showVocabularyActions && onAddToReview ? (
+          {!practice && showVocabularyActions && onAddToReview && (
             <WordInspectorReviewToggle
               key={JSON.stringify([disclosureIdentity, lookupSourceKey])}
               term={selectedWord}
               onAddToReview={onAddToReview}
               onMarkAsKnown={onMarkAsKnown}
             />
-          ) : null}
+          )}
         </>
       }
     >

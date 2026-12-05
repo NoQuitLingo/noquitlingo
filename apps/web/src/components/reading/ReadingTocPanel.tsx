@@ -1,5 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import {
   countNavigableEpubTocItems,
@@ -33,6 +33,7 @@ interface ReadingTocPanelProps {
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
   onClose: () => void;
   onSelectSourceId: (action: ReadingTocItemAction) => void;
+  practiceTarget?: { sourceId: string; promptId: string };
 }
 
 function getTocProgressLabel(
@@ -68,12 +69,20 @@ const ReadingTocPanel = ({
   tocProgressBySourceId = {},
   onClose,
   onSelectSourceId,
+  practiceTarget,
 }: ReadingTocPanelProps) => {
   const { t, formatter } = useI18n();
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
+  const practiceItemRef = useRef<HTMLButtonElement>(null);
+  const practiceSourceId = practiceTarget?.sourceId;
   const flatItems = flattenEpubToc(toc);
   const activeItem = findActiveEpubTocItem(toc, currentSourceId);
   const navigableCount = countNavigableEpubTocItems(toc);
+
+  useLayoutEffect(() => {
+    if (practiceSourceId)
+      practiceItemRef.current?.focus({ preventScroll: true });
+  }, [practiceSourceId]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -121,6 +130,8 @@ const ReadingTocPanel = ({
             {flatItems.map(({ item, depth }) => {
               const action = resolveReadingTocItemAction(item, currentSourceId);
               const isCurrent = activeItem?.id === item.id;
+              const isPracticeTarget =
+                action && action.sourceId === practiceSourceId;
               const progressLabel = item.source_id
                 ? getTocProgressLabel(
                     tocProgressBySourceId[item.source_id],
@@ -135,11 +146,20 @@ const ReadingTocPanel = ({
               return (
                 <button
                   key={item.id}
-                  ref={isCurrent ? activeItemRef : undefined}
+                  ref={
+                    isPracticeTarget
+                      ? practiceItemRef
+                      : isCurrent
+                        ? activeItemRef
+                        : undefined
+                  }
                   type="button"
                   data-depth={depth}
                   disabled={!action}
                   aria-current={isCurrent ? "page" : undefined}
+                  aria-describedby={
+                    isPracticeTarget ? practiceTarget?.promptId : undefined
+                  }
                   onClick={() => {
                     if (action) {
                       onSelectSourceId({ ...action, depth });
@@ -151,7 +171,7 @@ const ReadingTocPanel = ({
                       : action
                         ? "border-transparent text-text-secondary hover:border-border hover:bg-surface-raisedHover hover:text-text-primary"
                         : "cursor-not-allowed border-transparent text-text-muted/60"
-                  }`}
+                  } ${isPracticeTarget ? "ring-2 ring-category-reading-border ring-inset" : ""}`}
                   style={{ paddingInlineStart: `${0.75 + depth * 1}rem` }}
                 >
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">

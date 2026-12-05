@@ -15,6 +15,20 @@
     "refresh": "Atualizar opções"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "Ative os destaques do livro de palavras.",
+      "hideHighlights": "Desative os destaques do livro de palavras.",
+      "lookup": "Clique em “{{phrase}}” para consultar o significado.",
+      "closeDefinition": "Feche a definição para continuar.",
+      "enableMarker": "Ative o modo marcador.",
+      "mark": "Clique em “{{phrase}}” para destacar a expressão e ver uma dica.",
+      "disableMarker": "Desative o modo marcador para consultar a expressão de novo.",
+      "known": "Clique duas vezes em “{{phrase}}” para marcá-la como conhecida.",
+      "contents": "Abra o sumário para experimentar a troca de capítulo.",
+      "selectChapter": "Selecione “{{chapter}}” no exemplo.",
+      "more": "Abra Mais para ver o menu de leitura.",
+      "moreWithStudy": "Abra Mais para encontrar “{{study}}” e o guia de leitura."
+    },
     "title": "Guia de leitura",
     "highlightsDescription": "Toque no primeiro ícone para mostrar os destaques do livro de palavras.",
     "highlightsHideInstruction": "Toque novamente no primeiro ícone para ocultar os destaques do livro de palavras.",

@@ -15,6 +15,20 @@
     "refresh": "Actualiser les choix"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "Activez les surlignages du carnet de mots.",
+      "hideHighlights": "Désactivez les surlignages du carnet de mots.",
+      "lookup": "Cliquez sur « {{phrase}} » pour consulter sa définition.",
+      "closeDefinition": "Fermez la définition pour continuer.",
+      "enableMarker": "Activez le mode marqueur.",
+      "mark": "Cliquez sur « {{phrase}} » pour surligner l’expression et afficher un indice.",
+      "disableMarker": "Désactivez le mode marqueur pour consulter à nouveau l’expression.",
+      "known": "Double-cliquez sur « {{phrase}} » pour l’indiquer comme connue.",
+      "contents": "Ouvrez la table des matières pour essayer de changer de chapitre.",
+      "selectChapter": "Choisissez « {{chapter}} » dans l’exemple.",
+      "more": "Ouvrez Plus pour afficher le menu de lecture.",
+      "moreWithStudy": "Ouvrez Plus pour accéder à « {{study}} » et au guide de lecture."
+    },
     "title": "Guide de lecture",
     "highlightsDescription": "Touchez la première icône pour afficher les surlignages du carnet de mots.",
     "highlightsHideInstruction": "Touchez de nouveau la première icône pour masquer les surlignages du carnet de mots.",

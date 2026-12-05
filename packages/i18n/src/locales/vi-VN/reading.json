@@ -15,6 +15,20 @@
     "refresh": "Làm mới lựa chọn"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "Bật tô sáng từ sổ từ vựng.",
+      "hideHighlights": "Tắt tô sáng từ sổ từ vựng.",
+      "lookup": "Nhấp vào “{{phrase}}” để tra nghĩa.",
+      "closeDefinition": "Đóng phần định nghĩa để tiếp tục.",
+      "enableMarker": "Bật chế độ đánh dấu.",
+      "mark": "Nhấp vào “{{phrase}}” để tô sáng cụm từ và xem gợi ý.",
+      "disableMarker": "Tắt chế độ đánh dấu để tra lại cụm từ.",
+      "known": "Nhấp đúp vào “{{phrase}}” để đánh dấu đã biết.",
+      "contents": "Mở mục lục để thử chuyển chương.",
+      "selectChapter": "Chọn “{{chapter}}” trong ví dụ.",
+      "more": "Mở Thêm để xem menu đọc.",
+      "moreWithStudy": "Mở Thêm để tìm “{{study}}” và hướng dẫn đọc."
+    },
     "title": "Hướng dẫn đọc",
     "highlightsDescription": "Chạm vào biểu tượng đầu tiên để bật tô sáng từ sổ từ vựng.",
     "highlightsHideInstruction": "Chạm lại vào biểu tượng đầu tiên để ẩn phần tô sáng từ sổ từ vựng.",

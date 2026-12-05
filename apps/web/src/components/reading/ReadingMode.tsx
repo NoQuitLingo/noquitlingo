@@ -3777,8 +3777,8 @@ const ScopedReadingMode = ({
             onTocFragmentHandled={handleTocFragmentHandled}
             reviewWorkspaceHeader={null}
             suppressReadingControls={isContentReviewMode}
-            enableReadingGuide={
-              desktopReader &&
+            desktopReader={desktopReader}
+            readingGuideReady={
               activityReadyArticle === selectedArticle.id &&
               !isWaitingForInitialPosition
             }

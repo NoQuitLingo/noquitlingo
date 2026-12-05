@@ -15,6 +15,20 @@
     "refresh": "Actualizar opciones"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "Activa el resaltado de tu vocabulario.",
+      "hideHighlights": "Desactiva el resaltado de tu vocabulario.",
+      "lookup": "Haz clic en «{{phrase}}» para consultar su significado.",
+      "closeDefinition": "Cierra la definición para continuar.",
+      "enableMarker": "Activa el modo marcador.",
+      "mark": "Haz clic en «{{phrase}}» para resaltarlo y ver una pista.",
+      "disableMarker": "Desactiva el modo marcador para consultar la frase de nuevo.",
+      "known": "Haz doble clic en «{{phrase}}» para marcarla como conocida.",
+      "contents": "Abre el índice para probar el cambio de capítulo.",
+      "selectChapter": "Elige «{{chapter}}» en el ejemplo.",
+      "more": "Abre Más para ver el menú de lectura.",
+      "moreWithStudy": "Abre Más para encontrar «{{study}}» y la guía de lectura."
+    },
     "title": "Guía de lectura",
     "highlightsDescription": "Toca el primer ícono para mostrar el resaltado de tu vocabulario.",
     "highlightsHideInstruction": "Toca de nuevo el primer ícono para ocultar el resaltado de tu vocabulario.",

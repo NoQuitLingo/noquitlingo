@@ -15,6 +15,20 @@
     "refresh": "選択肢を更新"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "単語帳のハイライトをオンにします。",
+      "hideHighlights": "単語帳のハイライトをオフにします。",
+      "lookup": "「{{phrase}}」をクリックして意味を調べます。",
+      "closeDefinition": "意味を閉じると次に進みます。",
+      "enableMarker": "マーカーモードをオンにします。",
+      "mark": "「{{phrase}}」をクリックしてハイライトし、ヒントを表示します。",
+      "disableMarker": "マーカーモードをオフにして、もう一度意味を調べます。",
+      "known": "「{{phrase}}」をダブルクリックして習得済みにします。",
+      "contents": "目次を開いて、章を切り替えてみましょう。",
+      "selectChapter": "例文の「{{chapter}}」を選びます。",
+      "more": "「その他」を開いて読書メニューを表示します。",
+      "moreWithStudy": "「その他」から「{{study}}」と読書ガイドを開けます。"
+    },
     "title": "読書ガイド",
     "highlightsDescription": "最初のアイコンをタップして単語帳のハイライトを表示します。",
     "highlightsHideInstruction": "最初のアイコンをもう一度タップして単語帳のハイライトを非表示にします。",

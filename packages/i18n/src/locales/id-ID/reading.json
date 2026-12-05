@@ -15,6 +15,20 @@
     "refresh": "Muat ulang pilihan"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "Aktifkan sorotan buku kata.",
+      "hideHighlights": "Nonaktifkan sorotan buku kata.",
+      "lookup": "Klik “{{phrase}}” untuk mencari artinya.",
+      "closeDefinition": "Tutup definisi untuk melanjutkan.",
+      "enableMarker": "Aktifkan mode penanda.",
+      "mark": "Klik “{{phrase}}” untuk menyorotnya dan melihat petunjuk.",
+      "disableMarker": "Nonaktifkan mode penanda untuk mencari arti frasa itu lagi.",
+      "known": "Klik dua kali “{{phrase}}” untuk menandainya sebagai sudah dikenal.",
+      "contents": "Buka daftar isi untuk mencoba berpindah bab.",
+      "selectChapter": "Pilih “{{chapter}}” pada contoh.",
+      "more": "Buka Lainnya untuk melihat menu membaca.",
+      "moreWithStudy": "Buka Lainnya untuk menemukan “{{study}}” dan panduan membaca."
+    },
     "title": "Panduan membaca",
     "highlightsDescription": "Ketuk ikon pertama untuk menampilkan sorotan buku kata.",
     "highlightsHideInstruction": "Ketuk ikon pertama lagi untuk menyembunyikan sorotan buku kata.",

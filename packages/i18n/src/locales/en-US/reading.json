@@ -15,6 +15,20 @@
     "refresh": "Refresh choices"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "Turn on wordbook highlights.",
+      "hideHighlights": "Turn off wordbook highlights.",
+      "lookup": "Click “{{phrase}}” to look it up.",
+      "closeDefinition": "Close the definition to continue.",
+      "enableMarker": "Turn on Marker mode.",
+      "mark": "Click “{{phrase}}” to highlight it and show a hint.",
+      "disableMarker": "Turn off Marker mode to look up the phrase again.",
+      "known": "Double-click “{{phrase}}” to mark it as known.",
+      "contents": "Open the table of contents to try switching chapters.",
+      "selectChapter": "Choose {{chapter}} in the sample.",
+      "more": "Open More to see the reader menu.",
+      "moreWithStudy": "Open More for {{study}} and the reading guide."
+    },
     "title": "Reading guide",
     "highlightsDescription": "Tap the first icon to show wordbook highlights.",
     "highlightsHideInstruction": "Tap the first icon again to hide wordbook highlights.",

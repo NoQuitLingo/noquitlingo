@@ -15,6 +15,20 @@
     "refresh": "Auswahl aktualisieren"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "Schalte die Hervorhebungen aus dem Vokabelheft ein.",
+      "hideHighlights": "Schalte die Hervorhebungen aus dem Vokabelheft aus.",
+      "lookup": "Klicke auf „{{phrase}}“, um den Ausdruck nachzuschlagen.",
+      "closeDefinition": "Schließe die Definition, um fortzufahren.",
+      "enableMarker": "Schalte den Markierungsmodus ein.",
+      "mark": "Klicke auf „{{phrase}}“, um den Ausdruck hervorzuheben und einen Hinweis zu sehen.",
+      "disableMarker": "Schalte den Markierungsmodus aus, um den Ausdruck erneut nachzuschlagen.",
+      "known": "Doppelklicke auf „{{phrase}}“, um den Ausdruck als bekannt zu markieren.",
+      "contents": "Öffne das Inhaltsverzeichnis und probiere den Kapitelwechsel aus.",
+      "selectChapter": "Wähle im Beispiel „{{chapter}}“.",
+      "more": "Öffne „Mehr“, um das Lesemenü zu sehen.",
+      "moreWithStudy": "Unter „Mehr“ findest du „{{study}}“ und die Lesehilfe."
+    },
     "title": "Lesehilfe",
     "highlightsDescription": "Tippe auf das erste Symbol, um die Hervorhebungen aus dem Vokabelheft anzuzeigen.",
     "highlightsHideInstruction": "Tippe erneut auf das erste Symbol, um die Hervorhebungen aus dem Vokabelheft auszublenden.",

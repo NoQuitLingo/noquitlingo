@@ -15,6 +15,20 @@
     "refresh": "重新整理選項"
   },
   "guide": {
+    "desktop": {
+      "showHighlights": "開啟單字書的醒目標示。",
+      "hideHighlights": "關閉單字書的醒目標示。",
+      "lookup": "點選「{{phrase}}」查詢釋義。",
+      "closeDefinition": "關閉釋義以繼續。",
+      "enableMarker": "開啟標記模式。",
+      "mark": "點選「{{phrase}}」，加上醒目標示並顯示提示。",
+      "disableMarker": "關閉標記模式，再次查詢這個片語。",
+      "known": "按兩下「{{phrase}}」將它標為已熟悉。",
+      "contents": "開啟目錄，試著切換章節。",
+      "selectChapter": "在範例中選擇「{{chapter}}」。",
+      "more": "開啟「更多」，查看閱讀選單。",
+      "moreWithStudy": "開啟「更多」，找到「{{study}}」與閱讀指引。"
+    },
     "title": "閱讀指引",
     "highlightsDescription": "點按第一個圖示，顯示單字書的醒目標示。",
     "highlightsHideInstruction": "再次點按第一個圖示，隱藏單字書的醒目標示。",
