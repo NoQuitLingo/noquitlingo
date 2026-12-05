@@ -1186,19 +1186,18 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
   await expect(page.locator('[data-collocation="true"]').first()).toBeVisible();
   await toggle.click();
   await expect(
-    page
-      .getByRole("button", {
-        name: /Hint unavailable. Your highlights are unchanged./,
-      })
-      .first(),
+    page.getByRole("alert").filter({
+      hasText: "Hints unavailable. Highlights unchanged.",
+    }),
   ).toBeVisible();
   await expect(page.getByText("private provider address")).toHaveCount(0);
   expect(marks).toEqual([]);
   expect(lookupTerms).toEqual([]);
   failHints = false;
   await page
-    .getByRole("button", { name: /Try again/ })
-    .first()
+    .locator("header")
+    .filter({ has: toggle })
+    .getByRole("button", { name: "Try again", exact: true })
     .click();
   await expect(
     page

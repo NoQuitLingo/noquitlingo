@@ -61,8 +61,11 @@ close control. A timed recovery notice can omit it when a durable recovery entry
 remains available after it disappears. Preserve queueing and screen-reader
 behavior.
 Native Mobile and narrow Web place notices below the top safe area/header;
-desktop Web defaults to the bottom end, above the player. Explicit top/bottom
-placement remains available on desktop Web and native hosts for specialized callers.
+desktop Web and Electron default to the bottom end, clear of the audio player,
+reader controls, and upload status stack. Leave the header and toolbar usable.
+Explicit top/bottom placement remains available for specialized callers. Prefer
+one line on desktop when space permits; allow readable wrapping without clipping
+or leaving a short last line when the notice can reasonably be wider.
 Native dialogs are overlays: keep their presentation anchors out of the root
 navigator’s layout. A SwiftUI alert trigger can have a measured height even
 when it only contains empty text.
@@ -108,6 +111,16 @@ Use contextual update feedback with a retry that does not restart healthy audio
 or learning sessions. Automatic optional OCR status checks remain quiet; an
 explicit scan may report its own failure. Pull-to-refresh indicators track the
 user's refresh gesture, not all background cache reads.
+
+## Desktop Notice Retry Controls
+
+Do not show a text retry button in the desktop notice list. Reuse the original
+control when it can repeat the action safely. When separate recovery is needed,
+prefer a localized retry icon next to the affected task, inside its dialog or
+panel if it has one. A necessary retry in a notice also uses a retry icon, not
+a disclosure chevron. Replace a contextual operation's previous notice and retire
+it with the operation. Do not remove primary recovery on a blocking screen or
+replace task-specific actions such as **Choose another file**.
 
 ## Mobile Retry Controls
 

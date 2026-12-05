@@ -149,10 +149,7 @@ function ActivityPdfPage({
   );
 }
 
-function usePdfWriteNotice(
-  text: string | null,
-  retry?: () => Promise<void>,
-) {
+function usePdfWriteNotice(text: string | null, retry?: () => Promise<void>) {
   const toast = useOptionalToast();
   const { t } = useI18n();
   const label = t("common:actions.retry");
@@ -167,6 +164,7 @@ function usePdfWriteNotice(
       undefined,
       retry
         ? {
+            kind: "retry",
             label,
             onClick: () => {
               if (!active || retrying) return;

@@ -11,6 +11,7 @@ import { ContentUploadDestinationDialog } from "../../features/content-upload/Co
 import { useStoryPortalTheme } from "../useStoryPortalTheme";
 import {
   ContentUploadDropOverlay,
+  ContentUploadNoticeStack,
   ContentUploadProgressPanel,
   ContentUploadUnsupportedNotice,
   WebContentUploadPickerButton,
@@ -344,16 +345,18 @@ function UploadProgressPreview({
       }
       onChooseFiles={chooseFiles}
     >
-      <ContentUploadProgressPanel
-        cancel={async (id) => changePhase(id, "canceled")}
-        clearSettled={() => setSnapshot(queueSnapshot([]))}
-        openFilePicker={chooseFiles}
-        pause={(id) => changePhase(id, "paused")}
-        reselect={(id) => changePhase(id, "uploading")}
-        resume={(id) => changePhase(id, "uploading")}
-        retry={(id) => changePhase(id, "ready")}
-        snapshot={snapshot}
-      />
+      <ContentUploadNoticeStack>
+        <ContentUploadProgressPanel
+          cancel={async (id) => changePhase(id, "canceled")}
+          clearSettled={() => setSnapshot(queueSnapshot([]))}
+          openFilePicker={chooseFiles}
+          pause={(id) => changePhase(id, "paused")}
+          reselect={(id) => changePhase(id, "uploading")}
+          resume={(id) => changePhase(id, "uploading")}
+          retry={(id) => changePhase(id, "ready")}
+          snapshot={snapshot}
+        />
+      </ContentUploadNoticeStack>
     </LibraryBackdrop>
   );
 }
@@ -369,13 +372,15 @@ function UnsupportedSelectionPreview() {
       }
       onChooseFiles={() => setVisible(false)}
     >
-      {visible ? (
-        <ContentUploadUnsupportedNotice
-          comicsEnabled
-          onChooseAnother={() => setVisible(false)}
-          onDismiss={() => setVisible(false)}
-        />
-      ) : null}
+      <ContentUploadNoticeStack>
+        {visible ? (
+          <ContentUploadUnsupportedNotice
+            comicsEnabled
+            onChooseAnother={() => setVisible(false)}
+            onDismiss={() => setVisible(false)}
+          />
+        ) : null}
+      </ContentUploadNoticeStack>
     </LibraryBackdrop>
   );
 }

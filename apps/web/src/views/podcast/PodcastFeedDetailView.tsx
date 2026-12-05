@@ -71,6 +71,7 @@ import {
 } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
+import { useScopedToast } from "../../components/ui/Toast";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import PodcastBackgroundAmbience from "../../components/podcast/PodcastBackgroundAmbience";
 import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
@@ -323,6 +324,9 @@ export default function PodcastFeedDetailView() {
     pageEpoch.current.generation++;
   }
   const renderGeneration = pageEpoch.current.generation;
+  const { showScopedToast: showTranscriptStatusNotice } = useScopedToast(
+    String(renderGeneration),
+  );
   const justSubscribed = subscriptionReceipt === renderGeneration;
   const subscriptionConfirmed = justSubscribed || isSubscribed === true;
   const canRefreshPublisher = subscriptionConfirmed && !episodeImportIncomplete;
@@ -1297,11 +1301,12 @@ export default function PodcastFeedDetailView() {
             operation: "podcast.transcript.status_poll",
             severity: "warning",
           });
-          addToast(
+          showTranscriptStatusNotice(
             t("podcast:feed.transcript.statusCheckFailed"),
             "warning",
             undefined,
             {
+              kind: "retry",
               label: t("common:actions.retry"),
               onClick: () => void poll(),
             },
@@ -1319,6 +1324,7 @@ export default function PodcastFeedDetailView() {
       renderGeneration,
       capturePageGuard,
       resolveCurrentEpisode,
+      showTranscriptStatusNotice,
       cache,
       t,
     ],

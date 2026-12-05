@@ -102,8 +102,6 @@ function PodcastUploadStatus() {
         t("learning:reviewHub.podcast.uploading"),
         "info",
         3000,
-        undefined,
-        "top",
       );
     });
     return () => {
@@ -954,7 +952,9 @@ function ScopedReviewHub({
                       <ReviewBookGroup
                         key={book.id}
                         book={
-                          localPodcastBrowse ? { ...book, cover_url: null } : book
+                          localPodcastBrowse
+                            ? { ...book, cover_url: null }
+                            : book
                         }
                         category={value.category}
                         disabled={!unitsAdmitted}
@@ -999,7 +999,11 @@ function ScopedReviewHub({
                       onExpand={() => toggleExpanded(unit.id)}
                       onOpen={(entry) => open(unit, entry)}
                       onSource={() =>
-                        change({ ...value, source: unit.source_id, view: "book" })
+                        change({
+                          ...value,
+                          source: unit.source_id,
+                          view: "book",
+                        })
                       }
                     />
                   ))}

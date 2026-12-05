@@ -17,6 +17,7 @@ import { useNavigate } from "react-router-dom";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
+import { useBottomNoticeClearance } from "../../hooks/useBottomNoticeClearance";
 import { CollapsibleReaderChrome } from "./CollapsibleReaderChrome";
 import {
   Zap,
@@ -68,7 +69,8 @@ import { buildContentImageUrl } from "../../utils/mediaUrl";
 import { useReadingPageSections } from "./useReadingPageSections";
 import type { SentenceRange } from "./readingNodes";
 import { getReaderSourceLabel } from "./readerSourceLabel";
-import { useOptionalToast } from "../ui";
+import { useScopedToast } from "../ui/Toast";
+import { RetryIconButton } from "../ui/RetryIconButton";
 import { ReadingFinale, ReadingFinaleFooter } from "./ReadingFinale";
 import { ReadingGuide } from "./ReadingGuide";
 import type { SourceShelfItem } from "@lumoralingo/api";
@@ -135,6 +137,7 @@ interface ReaderViewProps {
   setMarkerModeEnabled: (enabled: boolean) => void;
   wordWiseEnabled?: boolean;
   onToggleWordWise?: () => void;
+  onRetryWordWise?: () => void;
   onQuickHighlight?: (
     word: string,
     sentence: string,
@@ -202,6 +205,7 @@ const ReaderView = ({
   setMarkerModeEnabled,
   wordWiseEnabled = false,
   onToggleWordWise,
+  onRetryWordWise,
   onQuickHighlight,
   onMarkKnown,
   onSentenceClick,
@@ -242,7 +246,14 @@ const ReaderView = ({
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const { t, formatMessage, formatter } = useI18n();
-  const toast = useOptionalToast();
+  const {
+    showScopedToast: showSectionNotice,
+    dismissScopedToast: clearSectionNotice,
+  } = useScopedToast(article.id);
+  const backToTopRef = useBottomNoticeClearance(
+    "--app-reader-notice-clearance",
+    "1.5rem",
+  );
   const mainRef = useRef<HTMLElement | null>(null);
   // This acknowledgment is independent of material preparation and Virtuoso's
   // rendered range. Recheck on native browser scroll/layout, and synchronously
@@ -521,19 +532,22 @@ const ReaderView = ({
 
   const loadAdjacentPageSection = useCallback(
     async (direction: "previous" | "next") => {
-      if ((await loadAdjacent(direction)) === "unavailable") {
-        toast?.addToast(
+      const result = await loadAdjacent(direction);
+      if (result === "ready") clearSectionNotice();
+      if (result === "unavailable") {
+        showSectionNotice(
           t("reading:feedback.sectionUnavailable"),
           "error",
           undefined,
           {
+            kind: "retry",
             label: t("reading:actions.tryAgain"),
             onClick: () => void loadAdjacentPageSection(direction),
           },
         );
       }
     },
-    [loadAdjacent, t, toast],
+    [clearSectionNotice, loadAdjacent, showSectionNotice, t],
   );
 
   const previousPageSection = isPageReader
@@ -1382,6 +1396,13 @@ const ReaderView = ({
                       >
                         <Languages className="h-3.5 w-3.5" />
                       </button>
+                      {onRetryWordWise ? (
+                        <RetryIconButton
+                          label={t("common:actions.retry")}
+                          description={t("reading:wordWise.hintUnavailable")}
+                          onClick={onRetryWordWise}
+                        />
+                      ) : null}
                     </div>
                   )}
 
@@ -1500,13 +1521,11 @@ const ReaderView = ({
                     className="mx-auto mb-4 flex max-w-3xl items-center justify-center gap-3 px-4 text-sm text-secondary"
                   >
                     <span>{t("reading:feedback.sectionUnavailable")}</span>
-                    <button
-                      type="button"
-                      className="font-medium text-primary underline underline-offset-4"
+                    <RetryIconButton
+                      label={t("reading:actions.tryAgain")}
+                      description={t("reading:feedback.sectionUnavailable")}
                       onClick={() => void retryNavigation()}
-                    >
-                      {t("reading:actions.tryAgain")}
-                    </button>
+                    />
                   </div>
                 )}
                 <PageReadingRenderer
@@ -1682,6 +1701,7 @@ const ReaderView = ({
 
           {showBackToTop && (
             <button
+              ref={backToTopRef}
               onClick={handleScrollToTop}
               className="absolute bottom-4 end-4 md:bottom-6 md:end-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raisedHover hover:text-text-primary"
               title={t("reading:actions.backToTop")}

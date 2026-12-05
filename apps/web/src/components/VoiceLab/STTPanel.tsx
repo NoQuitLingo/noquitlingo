@@ -61,10 +61,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
         "voice_lab.microphone.start",
         describeMessage("voice:lab.failure.microphoneBrowser"),
       );
-      addToast(formatMessage(message), "error", undefined, {
-        label: t("voice:lab.common.tryAgain"),
-        onClick: () => void startRecording(),
-      });
+      addToast(formatMessage(message), "error");
     }
   };
 
@@ -98,10 +95,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
         "voice_lab.transcription.create",
         describeMessage("voice:lab.failure.transcriptionCreate"),
       );
-      addToast(formatMessage(message), "error", undefined, {
-        label: t("voice:lab.common.tryAgain"),
-        onClick: () => void handleTranscribe(),
-      });
+      addToast(formatMessage(message), "error");
     } finally {
       setLoading(false);
     }

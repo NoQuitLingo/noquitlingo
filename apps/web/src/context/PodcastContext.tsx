@@ -693,7 +693,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const current = authService.captureRuntimeGuard();
       const wasPlaying = audio && !audio.paused;
       pause();
-      if (!audio || !episodeId || !wasPlaying || !owner?.isCurrent() || !capture)
+      if (
+        !audio ||
+        !episodeId ||
+        !wasPlaying ||
+        !owner?.isCurrent() ||
+        !capture
+      )
         return;
       const position = audio.currentTime;
       const rate = audio.playbackRate;
@@ -724,7 +730,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         ...trigger,
         onNotReady:
           trigger?.onNotReady ??
-          (() => addToast(t("player:recentTranscription.notReadyNotice"), "info")),
+          (() =>
+            addToast(t("player:recentTranscription.notReadyNotice"), "info")),
       });
     },
     [addToast, canUploadClip, notifyClipPermission, requestClip, t],
@@ -2320,6 +2327,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           "warning",
           undefined,
           {
+            kind: "retry",
             label: t("podcast:actions.tryAgain"),
             onClick: () => void playNextInQueueRef.current?.(),
           },
@@ -2368,6 +2376,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         "warning",
         undefined,
         {
+          kind: "retry",
           label: t("podcast:actions.tryAgain"),
           onClick: () => void playNextInQueueRef.current?.(),
         },
@@ -2537,7 +2546,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         !audio?.src ||
         !audio.readyState ||
         audio.ended
-      ) return false;
+      )
+        return false;
       if (audio.paused && !intendedPlayingRef.current && !isLoading)
         togglePlayPause();
       return true;

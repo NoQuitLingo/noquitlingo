@@ -154,6 +154,7 @@ import {
 } from "../../utils/actionFailureReporting";
 
 import { useToast } from "../ui";
+import { useScopedToast } from "../ui/Toast";
 import {
   parseReviewChapterLocation,
   canonicalizeLexicalText,
@@ -612,6 +613,38 @@ const ScopedReadingMode = ({
   } = useGlobalState();
   const activeAccount = getActiveAccountProfile();
   const { addToast } = useToast();
+  const wordWiseScopeKey = JSON.stringify([
+    activeAccount?.backendBaseUrl,
+    activeAccount?.id,
+    selectedArticle?.id,
+  ]);
+  const noticeScopeKey = JSON.stringify([
+    wordWiseScopeKey,
+    bootstrapTarget.sourceId,
+    selectedArticle?.core_revision,
+    reviewTaskKey,
+  ]);
+  const {
+    showScopedToast: showWordWiseNotice,
+    dismissScopedToast: clearWordWiseNotice,
+  } = useScopedToast(noticeScopeKey);
+  const {
+    showScopedToast: showReadingWriteNotice,
+    dismissScopedToast: clearReadingWriteNotice,
+  } = useScopedToast(noticeScopeKey);
+  const wordWiseOwner = useMemo(() => Symbol(noticeScopeKey), [noticeScopeKey]);
+  const [wordWiseRetry, setWordWiseRetry] = useState<{
+    owner: symbol;
+    run: () => void;
+  } | null>(null);
+  const retryWordWise =
+    wordWiseRetry && wordWiseRetry.owner === wordWiseOwner
+      ? () => {
+          setWordWiseRetry(null);
+          clearWordWiseNotice();
+          wordWiseRetry.run();
+        }
+      : undefined;
   const [readerForeground, setReaderForeground] = useState(
     () => !document.hidden,
   );
@@ -623,11 +656,7 @@ const ScopedReadingMode = ({
   const {
     data: { controller: wordWise },
   } = useReadingWordWise({
-    scopeKey: JSON.stringify([
-      activeAccount?.backendBaseUrl,
-      activeAccount?.id,
-      selectedArticle?.id,
-    ]),
+    scopeKey: wordWiseScopeKey,
     autoEnabled: settings.readingWordWiseEnabled === true,
     includeUnhighlightedCollocations:
       settings.readingWordWiseIncludeUnhighlightedCollocations === true,
@@ -637,30 +666,21 @@ const ScopedReadingMode = ({
       const reason = formatMessage(
         getActionFailureFeedback(error).messageDescriptor,
       );
-      addToast(
+      showWordWiseNotice(
         automatic ? t("reading:wordWise.automaticPaused", { reason }) : reason,
         "warning",
         4500,
-        undefined,
-        "top",
       );
     },
     onFailure: (retry) => {
       const stillAdmitted = authService.captureLocalAdmissionGuard();
-      addToast(
-        t("reading:wordWise.failed"),
-        "warning",
-        5000,
-        {
-          label: t("common:actions.retry"),
-          showLabel: true,
-          autoDismiss: true,
-          onClick: () => {
-            if (stillAdmitted()) retry();
-          },
+      setWordWiseRetry({
+        owner: wordWiseOwner,
+        run: () => {
+          if (stillAdmitted()) retry();
         },
-        "top",
-      );
+      });
+      showWordWiseNotice(t("reading:wordWise.failed"), "warning", 5000);
     },
   });
   const highlightState = useHighlightState();
@@ -2594,7 +2614,10 @@ const ScopedReadingMode = ({
       const term = canonicalizeLexicalText(word);
       if (!term || masteryInFlight.current.has(term)) return false;
       masteryInFlight.current.add(term);
-      if (source === "quick-mark") closeInspector();
+      if (source === "quick-mark") {
+        clearReadingWriteNotice();
+        closeInspector();
+      }
       try {
         const readingTarget =
           !mastered &&
@@ -2688,7 +2711,8 @@ const ScopedReadingMode = ({
         );
         const message = formatMessage(feedback.messageDescriptor);
         if (source === "quick-mark") {
-          addToast(message, "error", 0, {
+          showReadingWriteNotice(message, "error", undefined, {
+            kind: "retry",
             label: t("common:actions.retry"),
             onClick: () => {
               if (isCurrent())
@@ -2705,6 +2729,7 @@ const ScopedReadingMode = ({
     },
     [
       addToast,
+      clearReadingWriteNotice,
       closeInspector,
       formatMessage,
       getReadingMasteryTarget,
@@ -2713,6 +2738,7 @@ const ScopedReadingMode = ({
       reviewArticleSentences,
       reviewContentRevision,
       selectedArticle,
+      showReadingWriteNotice,
       t,
       wordWise,
     ],
@@ -2761,6 +2787,7 @@ const ScopedReadingMode = ({
       )
         return;
 
+      clearReadingWriteNotice();
       const generation = ++lookupSelectionGeneration.current;
       const expectedTask = reviewTaskRef.current;
       const expectedEpoch = articleLoadEpochRef.current;
@@ -2799,20 +2826,26 @@ const ScopedReadingMode = ({
             },
             { operation: "reading.marker.keep_learning" },
           );
-          addToast(formatMessage(feedback.messageDescriptor), "error", 0, {
-            label: t("common:actions.retry"),
-            onClick: () => {
-              if (isCurrent())
-                void handleWordClick(
-                  word,
-                  sentence,
-                  keyWord,
-                  lookupOrigin,
-                  quickHighlight,
-                  sentenceIndexHint,
-                );
+          showReadingWriteNotice(
+            formatMessage(feedback.messageDescriptor),
+            "error",
+            undefined,
+            {
+              kind: "retry",
+              label: t("common:actions.retry"),
+              onClick: () => {
+                if (isCurrent())
+                  void handleWordClick(
+                    word,
+                    sentence,
+                    keyWord,
+                    lookupOrigin,
+                    quickHighlight,
+                    sentenceIndexHint,
+                  );
+              },
             },
-          });
+          );
           return;
         }
       }
@@ -2961,6 +2994,8 @@ const ScopedReadingMode = ({
       updateLookupMastery,
       wordWise,
       addToast,
+      clearReadingWriteNotice,
+      showReadingWriteNotice,
       formatMessage,
       prefetchContextExplanation,
       t,
@@ -3689,6 +3724,7 @@ const ScopedReadingMode = ({
             reviewPosition={reviewPosition}
             markerModeEnabled={effectiveMarkerModeEnabled}
             wordWiseEnabled={settings.readingWordWiseEnabled === true}
+            onRetryWordWise={retryWordWise}
             onToggleWordWise={() =>
               updateSetting(
                 "readingWordWiseEnabled",

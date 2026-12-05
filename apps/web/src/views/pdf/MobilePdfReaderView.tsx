@@ -121,6 +121,7 @@ function usePdfReaderNotice(
   text: string | undefined,
   action?: () => void | Promise<void>,
   label?: string,
+  kind?: "retry",
 ) {
   const { addToast, dismissToast } = useToast();
   const [attempt, setAttempt] = useState(0);
@@ -133,6 +134,7 @@ function usePdfReaderNotice(
       undefined,
       action && label
         ? {
+            kind,
             label,
             autoDismiss: true,
             onClick: () => {
@@ -152,7 +154,7 @@ function usePdfReaderNotice(
       current = false;
       dismissToast(id);
     };
-  }, [action, addToast, attempt, dismissToast, label, text]);
+  }, [action, addToast, attempt, dismissToast, kind, label, text]);
 }
 
 export default function MobilePdfReaderView() {
@@ -316,6 +318,7 @@ function MobilePdfReaderLifetime({
       ? selectionError.retry
       : annotationModel.actions.refresh,
     retryLabel,
+    "retry",
   );
   // Cache validation may deserialize the same proof again. Preserve its value
   // identity, including hierarchical evidence, without restarting PDF.js.

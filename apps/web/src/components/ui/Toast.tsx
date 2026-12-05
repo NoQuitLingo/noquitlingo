@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import React, {
 import type { ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { ChevronRight, X } from "lucide-react";
+import { RetryIconButton } from "./RetryIconButton";
 
 type ToastType = "success" | "error" | "warning" | "info";
 
@@ -17,7 +19,7 @@ export interface ToastAction {
   label: string;
   onClick: () => void;
   autoDismiss?: boolean;
-  showLabel?: boolean;
+  kind?: "retry";
 }
 
 interface ToastData {
@@ -111,7 +113,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
             <div
               key={placement}
               data-toast-placement={placement}
-              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-[100] lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+var(--app-player-notice-clearance,0px))]"}`}
+              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-[100] lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))]"}`}
             >
               {placedToasts.map((toast) => (
                 <ToastItem key={toast.id} {...toast} onDismiss={dismissToast} />
@@ -133,6 +135,28 @@ export const useToast = () => {
   }
   return context;
 };
+
+// A contextual operation owns one notice at a time. Its retry must not
+// outlive the route, document, or operation that created it.
+export function useScopedToast(scopeKey: string) {
+  const toast = useOptionalToast();
+  const noticeId = useRef<number | null>(null);
+  const dismissScopedToast = useCallback(() => {
+    if (noticeId.current !== null) toast?.dismissToast(noticeId.current);
+    noticeId.current = null;
+  }, [toast]);
+  useLayoutEffect(() => dismissScopedToast, [dismissScopedToast, scopeKey]);
+
+  const showScopedToast = useCallback(
+    (...args: Parameters<ToastContextValue["addToast"]>) => {
+      dismissScopedToast();
+      noticeId.current = toast?.addToast(...args) ?? null;
+    },
+    [dismissScopedToast, toast],
+  );
+
+  return { showScopedToast, dismissScopedToast };
+}
 
 const ToastItem = ({
   id,
@@ -169,6 +193,13 @@ const ToastItem = ({
   }, [action, dismiss, duration, paused]);
 
   const role = type === "error" || type === "warning" ? "alert" : "status";
+  const activate = () => {
+    if (dismissedRef.current) return;
+    dismiss();
+    action?.onClick();
+  };
+  const messageClass =
+    "min-w-0 whitespace-pre-line text-sm leading-[22px] text-text-primary [overflow-wrap:anywhere] [text-wrap:pretty]";
 
   return (
     <div
@@ -182,7 +213,7 @@ const ToastItem = ({
           setPaused(false);
       }}
       className={`
-        pointer-events-auto flex w-fit max-w-[min(390px,100%)] items-center
+        pointer-events-auto flex w-fit max-w-[min(390px,100%)] items-center lg:max-w-[min(36rem,calc(100vw-3rem))]
         rounded-3xl border border-border-default bg-surface-raised shadow-soft
         transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none
         ${
@@ -194,33 +225,39 @@ const ToastItem = ({
         }
       `}
     >
-      <button
-        type="button"
-        aria-label={action?.label ?? t("common:a11y.dismissNotification")}
-        aria-describedby={messageId}
-        onClick={() => {
-          action?.onClick();
-          dismiss();
-        }}
-        className={`flex min-w-0 flex-1 items-start gap-2.5 rounded-3xl px-[18px] py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-status-info-fg ${action ? "pe-1" : ""}`}
-      >
-        <span
-          id={messageId}
-          className="min-w-0 whitespace-pre-line text-sm leading-[22px] text-text-primary [overflow-wrap:anywhere]"
-        >
-          {message}
-        </span>
-        {action?.showLabel ? (
-          <span className="shrink-0 self-center text-sm font-semibold text-text-primary">
-            {action.label}
+      {action?.kind === "retry" ? (
+        <>
+          <span
+            id={messageId}
+            className={`${messageClass} flex-1 py-3 ps-[18px] pe-2`}
+          >
+            {message}
           </span>
-        ) : action ? (
-          <ChevronRight
-            className="mt-1 h-4 w-4 flex-none text-text-muted rtl:rotate-180"
-            aria-hidden="true"
+          <RetryIconButton
+            label={action.label}
+            describedBy={messageId}
+            onClick={activate}
           />
-        ) : null}
-      </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          aria-label={action?.label ?? t("common:a11y.dismissNotification")}
+          aria-describedby={messageId}
+          onClick={activate}
+          className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-3xl px-[18px] py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-status-info-fg ${action ? "pe-1" : ""}`}
+        >
+          <span id={messageId} className={messageClass}>
+            {message}
+          </span>
+          {action ? (
+            <ChevronRight
+              className="h-4 w-4 flex-none text-text-muted rtl:rotate-180"
+              aria-hidden="true"
+            />
+          ) : null}
+        </button>
+      )}
       {action ? (
         <button
           type="button"

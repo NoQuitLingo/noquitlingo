@@ -21,7 +21,6 @@ import {
   Pause,
   Play,
   Plus,
-  RotateCcw,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -68,7 +67,9 @@ import {
 } from "../../api/auth";
 import { libraryHubPrimaryActionClass } from "../../components/library/libraryHubStyles";
 import { useOptionalToast } from "../../components/ui/Toast";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useAuth } from "../../context/AuthContext";
+import { useBottomNoticeClearance } from "../../hooks/useBottomNoticeClearance";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import { useIncreasingProgress } from "../../hooks/useIncreasingProgress";
 import { getWebClientCache } from "../../lib/webClientCache";
@@ -355,6 +356,22 @@ function UploadQueueRing({
   );
 }
 
+export function ContentUploadNoticeStack({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const stackRef = useBottomNoticeClearance("--app-upload-notice-clearance");
+  return (
+    <div
+      ref={stackRef}
+      className="pointer-events-none fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] end-4 z-[85] flex flex-col items-end gap-2 lg:bottom-[calc(0.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px)))]"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function ContentUploadProgressPanel({
   cancel,
   clearSettled,
@@ -429,7 +446,7 @@ export function ContentUploadProgressPanel({
       aria-label={t("sources:uploads.progress.regionLabel")}
       aria-live="polite"
       role={failed ? "alert" : "status"}
-      className="fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] end-4 z-[85] flex w-[min(27rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-2 pe-3 shadow-soft backdrop-blur-xl sm:rounded-full lg:bottom-[calc(0.5rem+var(--app-player-notice-clearance,0px))]"
+      className="pointer-events-auto flex w-[min(27rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-2 pe-3 shadow-soft backdrop-blur-xl sm:rounded-full"
       data-testid="content-upload-progress"
     >
       <UploadQueueRing
@@ -454,7 +471,9 @@ export function ContentUploadProgressPanel({
           className={
             ["uploading", "paused"].includes(displayItem.phase)
               ? "sr-only"
-              : "mt-0.5 truncate text-xs text-text-muted"
+              : failed
+                ? "mt-0.5 text-xs text-text-muted [overflow-wrap:anywhere] [text-wrap:pretty]"
+                : "mt-0.5 truncate text-xs text-text-muted"
           }
           title={status}
         >
@@ -504,25 +523,22 @@ export function ContentUploadProgressPanel({
         </button>
       ) : null}
       {failed ? (
-        <button
-          type="button"
-          onClick={() => {
-            if (displayItem.retryable) retry(displayItem.id);
-            else openFilePicker();
-          }}
-          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-card px-3 text-xs font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60"
-        >
-          {displayItem.retryable ? (
-            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-          ) : (
+        displayItem.retryable ? (
+          <RetryIconButton
+            label={t("common:actions.retry")}
+            description={displayItem.name}
+            onClick={() => retry(displayItem.id)}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={openFilePicker}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-card px-3 text-xs font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60"
+          >
             <UploadCloud aria-hidden="true" className="h-3.5 w-3.5" />
-          )}
-          {t(
-            displayItem.retryable
-              ? "sources:uploads.actions.retry"
-              : "sources:uploads.actions.chooseAnother",
-          )}
-        </button>
+            {t("sources:uploads.actions.chooseAnother")}
+          </button>
+        )
       ) : null}
       {!snapshot.isActive ? (
         <button
@@ -543,13 +559,11 @@ export function ContentUploadUnsupportedNotice({
   onDismiss,
   comicsEnabled,
   skippedCount = 0,
-  stacked = false,
 }: {
   onChooseAnother: () => void;
   onDismiss: () => void;
   comicsEnabled: boolean;
   skippedCount?: number;
-  stacked?: boolean;
 }) {
   const { formatter, t } = useI18n();
   const message = skippedCount
@@ -569,16 +583,12 @@ export function ContentUploadUnsupportedNotice({
       data-testid="content-upload-unsupported"
       data-tone="neutral"
       role="alert"
-      className={`fixed end-4 z-[86] flex w-[min(25rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-2 ps-3 shadow-soft backdrop-blur-xl sm:rounded-full ${
-        stacked
-          ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] lg:bottom-[calc(5.5rem+var(--app-player-notice-clearance,0px))]"
-          : "bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] lg:bottom-[calc(0.5rem+var(--app-player-notice-clearance,0px))]"
-      }`}
+      className="pointer-events-auto flex w-[min(25rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-2 ps-3 shadow-soft backdrop-blur-xl sm:rounded-full"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-primary">
         <FileText aria-hidden="true" className="h-4 w-4" />
       </span>
-      <p className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">
+      <p className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary [text-wrap:pretty]">
         {message}
       </p>
       <button
@@ -778,7 +788,11 @@ export function WebContentUploadProvider({
     const readyKinds = batchReadyKinds.current;
     batchScopeRef.current = null;
     batchReadyKinds.current = new Set();
-    if (readyKinds.size && completedScope?.scope && completedScope.isCurrent()) {
+    if (
+      readyKinds.size &&
+      completedScope?.scope &&
+      completedScope.isCurrent()
+    ) {
       markUploadShelvesForRefresh(completedScope.scope, readyKinds);
       notifyContentUploadBatchCompleted(completedScope.scope, [...readyKinds]);
     }
@@ -1211,28 +1225,29 @@ export function WebContentUploadProvider({
       {dropActive ? (
         <ContentUploadDropOverlay comicsEnabled={comicsEnabled} />
       ) : null}
-      {unsupportedSelection ? (
-        <ContentUploadUnsupportedNotice
-          comicsEnabled={comicsEnabled}
-          skippedCount={unsupportedSelection.skippedCount}
-          stacked={snapshot.totalCount > 0}
-          onChooseAnother={() => {
-            setUnsupportedSelection(null);
-            openFilePicker();
-          }}
-          onDismiss={() => setUnsupportedSelection(null)}
+      <ContentUploadNoticeStack>
+        {unsupportedSelection ? (
+          <ContentUploadUnsupportedNotice
+            comicsEnabled={comicsEnabled}
+            skippedCount={unsupportedSelection.skippedCount}
+            onChooseAnother={() => {
+              setUnsupportedSelection(null);
+              openFilePicker();
+            }}
+            onDismiss={() => setUnsupportedSelection(null)}
+          />
+        ) : null}
+        <ContentUploadProgressPanel
+          cancel={cancelTransfer}
+          clearSettled={() => queue.clearSettled()}
+          openFilePicker={openFilePicker}
+          pause={(id) => queue.pause(id)}
+          reselect={reselect}
+          resume={(id) => queue.resume(id)}
+          retry={retry}
+          snapshot={progressSnapshot}
         />
-      ) : null}
-      <ContentUploadProgressPanel
-        cancel={cancelTransfer}
-        clearSettled={() => queue.clearSettled()}
-        openFilePicker={openFilePicker}
-        pause={(id) => queue.pause(id)}
-        reselect={reselect}
-        resume={(id) => queue.resume(id)}
-        retry={retry}
-        snapshot={progressSnapshot}
-      />
+      </ContentUploadNoticeStack>
     </WebContentUploadContext.Provider>
   );
 }

@@ -1512,17 +1512,12 @@ const SettingsPage = () => {
         await navigator.clipboard.writeText(text);
       }
       setEnvironmentCopyStatus("copied");
-      setDesktopActionMessage(
-        describeMessage("settings:web.desktop.diagnostics.infoCopied"),
-      );
     } catch (error) {
       setEnvironmentCopyStatus("failed");
-      setDesktopActionMessage(
-        resolveSettingsActionFailure(
-          error,
-          "settings.environment_info.copy",
-          "settings:web.desktop.diagnostics.copyError",
-        ),
+      resolveSettingsActionFailure(
+        error,
+        "settings.environment_info.copy",
+        "settings:web.desktop.diagnostics.copyError",
       );
     }
     environmentCopyResetTimerRef.current = setTimeout(() => {
@@ -1673,27 +1668,19 @@ const SettingsPage = () => {
 
   const saveDesktopDictionaryArtifactDir = async (directory: string) => {
     if (!canConfigureDesktopDictionaryArtifacts) {
-      setDesktopActionMessage(
-        describeMessage("settings:web.dictionary.folderLocalOnly"),
-      );
+      toast?.addToast(t("settings:web.dictionary.folderLocalOnly"), "warning");
       return;
     }
 
-    const dictionaryArtifactDir = directory.trim();
-    setDesktopSettingsSnapshot((current) => ({
-      ...(current || createDefaultDesktopSettingsSnapshot(desktopInfo)),
-      dictionaryArtifactDir,
-    }));
     try {
       const committed = await patchDesktopSettingsSnapshot({
-        dictionaryArtifactDir,
+        dictionaryArtifactDir: directory.trim(),
       });
-      setDesktopActionMessage(
-        describeMessage(
-          committed
-            ? "settings:web.dictionary.folderSaved"
-            : "settings:web.dictionary.folderNotSaved",
-        ),
+      toast?.addToast(
+        committed
+          ? t("settings:web.dictionary.folderSaved")
+          : t("settings:web.dictionary.folderNotSaved"),
+        committed ? "success" : "error",
       );
       if (committed) {
         persistedDesktopSettingsSnapshotRef.current = committed;
@@ -1702,30 +1689,33 @@ const SettingsPage = () => {
         void refreshDictionaryImportCapabilities();
       }
     } catch (error) {
-      setDesktopActionMessage(
-        resolveSettingsActionFailure(
-          error,
-          "settings.dictionary_artifacts.save",
-          "settings:web.dictionary.folderSaveError",
-        ),
+      const message = resolveSettingsActionFailure(
+        error,
+        "settings.dictionary_artifacts.save",
+        "settings:web.dictionary.folderSaveError",
       );
+      toast?.addToast(formatMessage(message), "error");
     }
   };
 
   const handleChooseDictionaryArtifactDir = async () => {
     if (!canConfigureDesktopDictionaryArtifacts) {
-      setDesktopActionMessage(
-        describeMessage("settings:web.dictionary.folderLocalOnly"),
+      toast?.addToast(t("settings:web.dictionary.folderLocalOnly"), "warning");
+      return;
+    }
+    try {
+      const selected = await pickDesktopDirectory(
+        t("settings:web.dictionary.chooseProcessedFolder"),
       );
-      return;
+      if (selected) await saveDesktopDictionaryArtifactDir(selected);
+    } catch (error) {
+      const message = resolveSettingsActionFailure(
+        error,
+        "settings.dictionary_artifacts.choose_folder",
+        "settings:web.dictionary.folderSaveError",
+      );
+      toast?.addToast(formatMessage(message), "error");
     }
-    const selected = await pickDesktopDirectory(
-      t("settings:web.dictionary.chooseProcessedFolder"),
-    );
-    if (!selected) {
-      return;
-    }
-    await saveDesktopDictionaryArtifactDir(selected);
   };
 
   useEffect(() => {

@@ -10,6 +10,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { X } from "lucide-react";
 import {
   useActiveLearning,
   useLearningAttempt,
@@ -77,6 +78,7 @@ import {
   snapshotLocalResource,
 } from "@lumoralingo/shared/local-data";
 import { useToast } from "../../components/ui/Toast";
+import { RetryIconButton } from "../ui/RetryIconButton";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { navigateBackOr } from "../../utils/navigation";
 import { parseEpubItemIdFromSourceId } from "../../utils/epubSourceId";
@@ -2281,55 +2283,55 @@ const ScopedSentenceStudy = () => {
     }
   };
 
+  const progressNotice = view === VIEW_STATES.STUDYING ? progressError : null;
+  const loadNotice =
+    !cachedPreview &&
+    view !== VIEW_STATES.BOOK_SHELF &&
+    (view !== VIEW_STATES.ARTICLE_LIST || articles.length > 0)
+      ? loadError
+      : null;
+  const recoveryNoticeClass =
+    "pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-3xl border border-border-default bg-surface-raised ps-4 pe-1 py-1 text-sm shadow-soft";
+  const retryLabel = t("learning:sentenceStudy.actions.tryAgain");
+
   return (
     <>
       {renderView()}
 
-      {progressError && view === VIEW_STATES.STUDYING ? (
-        <div
-          role="alert"
-          className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"
-        >
-          <span className="min-w-0 flex-1 text-text-secondary">
-            {formatMessage(progressError)}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              void progressRetryRef.current?.();
-            }}
-            className="shrink-0 font-semibold text-action-primary-bg hover:underline"
-          >
-            {t("learning:sentenceStudy.actions.tryAgain")}
-          </button>
-        </div>
-      ) : null}
-
-      {loadError &&
-      !cachedPreview &&
-      view !== VIEW_STATES.BOOK_SHELF &&
-      (view !== VIEW_STATES.ARTICLE_LIST || articles.length > 0) ? (
-        <div
-          role="alert"
-          className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"
-        >
-          <span className="min-w-0 flex-1 text-text-secondary">
-            {formatMessage(loadError)}
-          </span>
-          <button
-            type="button"
-            onClick={retryLoad}
-            className="shrink-0 font-semibold text-action-primary-bg hover:underline"
-          >
-            {t("learning:sentenceStudy.actions.tryAgain")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setLoadError(null)}
-            className="shrink-0 text-text-muted hover:text-text-primary"
-          >
-            {t("learning:sentenceStudy.actions.dismiss")}
-          </button>
+      {progressNotice || loadNotice ? (
+        <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] z-[70] mx-auto flex max-w-xl flex-col items-center gap-2">
+          {progressNotice ? (
+            <div role="alert" className={recoveryNoticeClass}>
+              <span className="min-w-0 text-text-primary [overflow-wrap:anywhere] [text-wrap:pretty]">
+                {formatMessage(progressNotice)}
+              </span>
+              <RetryIconButton
+                label={retryLabel}
+                description={formatMessage(progressNotice)}
+                onClick={() => void progressRetryRef.current?.()}
+              />
+            </div>
+          ) : null}
+          {loadNotice ? (
+            <div role="alert" className={recoveryNoticeClass}>
+              <span className="min-w-0 text-text-primary [overflow-wrap:anywhere] [text-wrap:pretty]">
+                {formatMessage(loadNotice)}
+              </span>
+              <RetryIconButton
+                label={retryLabel}
+                description={formatMessage(loadNotice)}
+                onClick={retryLoad}
+              />
+              <button
+                type="button"
+                onClick={() => setLoadError(null)}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                aria-label={t("learning:sentenceStudy.actions.dismiss")}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
