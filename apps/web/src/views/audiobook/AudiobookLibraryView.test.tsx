@@ -1057,6 +1057,11 @@ describe("AudiobookLibraryView card actions", () => {
     expect(
       await screen.findByRole("heading", { name: "No audiobooks yet" }),
     ).not.toBeNull();
+    const shelf = within(screen.getByRole("main"));
+    expect(shelf.getAllByRole("button")).toEqual([
+      shelf.getByRole("button", { name: "Add audiobook" }),
+    ]);
+    expect(shelf.queryByRole("searchbox")).toBeNull();
   });
 
   it("shows colliding local and remote books and retains the selected origin", async () => {

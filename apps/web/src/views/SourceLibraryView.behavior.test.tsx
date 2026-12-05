@@ -2747,16 +2747,14 @@ describe("SourceLibraryView", () => {
         expect(
           screen.getByText("Supported files: EPUB, PDF, MOBI, AZW, and AZW3"),
         ).toBeVisible();
-        await userEvent
-          .setup()
-          .click(screen.getByRole("button", { name: "Add a book" }));
+        const shelf = within(screen.getByRole("main"));
+        const addBook = shelf.getByRole("button", { name: "Add a book" });
+        expect(shelf.getAllByRole("button")).toEqual([addBook]);
+        expect(shelf.queryByRole("searchbox")).toBeNull();
+        await userEvent.setup().click(addBook);
         expect(
           contentUploadMocks.openFilePicker,
         ).toHaveBeenCalledExactlyOnceWith("reading");
-
-        expect(
-          screen.queryByRole("button", { name: /import local text/i }),
-        ).toBeNull();
       } finally {
         await act(async () => page.resolve(library));
       }

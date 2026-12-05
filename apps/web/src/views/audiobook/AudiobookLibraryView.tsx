@@ -15,6 +15,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Book,
+  Headphones,
   Heart,
   Loader2,
   Pause,
@@ -32,6 +33,7 @@ import {
 } from "../../api/audiobook";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
+import { LibraryHubEmptyState } from "../../components/library/LibraryHubEmptyState";
 import {
   LibraryHubContent,
   LibraryHubSearchInput,
@@ -189,6 +191,13 @@ function AudiobookLibraryContent({
     (isLoading || data.isRefreshing);
   const resultsUnavailable =
     visibleAudiobooks.length === 0 && !data.isComplete && !pendingResults;
+  const showEmptyAudiobooks =
+    data.isComplete &&
+    !isLoading &&
+    (!error || data.hasContent) &&
+    !activeCollectionKey &&
+    !librarySearchQuery.trim() &&
+    audiobooks.length === 0;
   const searchNoun = t("sources:library.searchNouns.audiobook");
   const activeItemCount = activeCollection?.count ?? audiobooks.length;
   const organizerSource =
@@ -361,83 +370,87 @@ function AudiobookLibraryContent({
           title={t("content:audiobook.title")}
           className="pb-32"
         >
-          <LibraryHubToolbar
-            summary={
-              !data.isComplete && !activeCollection ? (
-                <span
-                  aria-hidden="true"
-                  className="block h-4 w-28 rounded-full bg-surface-raised motion-safe:animate-pulse"
-                />
-              ) : (
-                <p className="text-sm font-semibold text-text-secondary">
-                  {t("sources:library.itemCount", {
-                    count: activeItemCount,
-                    formattedCount: formatter.formatNumber(activeItemCount),
-                  })}
-                </p>
-              )
-            }
-            search={
-              audiobooks.length > 0 || isLoading ? (
-                <LibraryHubSearchInput
-                  ariaLabel={t("sources:library.search.label", {
-                    noun: searchNoun,
-                  })}
-                  clearLabel={t("sources:library.actions.clearSearch")}
-                  clearTitle={t("sources:library.actions.clearSearchTitle")}
-                  onChange={setLibrarySearchQuery}
-                  placeholder={t("sources:library.search.placeholder", {
-                    noun: searchNoun,
-                  })}
-                  value={librarySearchQuery}
-                />
-              ) : undefined
-            }
-            actions={
-              <>
-                <button
-                  type="button"
-                  aria-label={t("content:audiobook.addAudiobook")}
-                  title={t("content:audiobook.addAudiobook")}
-                  onClick={() => setAddDialogOpen(true)}
-                  className={libraryHubPrimaryActionClass}
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden sm:block">
-                    {t("common:actions.add")}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("common:actions.refresh")}
-                  title={t("common:actions.refresh")}
-                  disabled={refreshing}
-                  onClick={() => void refresh()}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                </button>
-              </>
-            }
-          />
+          {!showEmptyAudiobooks ? (
+            <>
+              <LibraryHubToolbar
+                summary={
+                  !data.isComplete && !activeCollection ? (
+                    <span
+                      aria-hidden="true"
+                      className="block h-4 w-28 rounded-full bg-surface-raised motion-safe:animate-pulse"
+                    />
+                  ) : (
+                    <p className="text-sm font-semibold text-text-secondary">
+                      {t("sources:library.itemCount", {
+                        count: activeItemCount,
+                        formattedCount: formatter.formatNumber(activeItemCount),
+                      })}
+                    </p>
+                  )
+                }
+                search={
+                  audiobooks.length > 0 || isLoading ? (
+                    <LibraryHubSearchInput
+                      ariaLabel={t("sources:library.search.label", {
+                        noun: searchNoun,
+                      })}
+                      clearLabel={t("sources:library.actions.clearSearch")}
+                      clearTitle={t("sources:library.actions.clearSearchTitle")}
+                      onChange={setLibrarySearchQuery}
+                      placeholder={t("sources:library.search.placeholder", {
+                        noun: searchNoun,
+                      })}
+                      value={librarySearchQuery}
+                    />
+                  ) : undefined
+                }
+                actions={
+                  <>
+                    <button
+                      type="button"
+                      aria-label={t("content:audiobook.addAudiobook")}
+                      title={t("content:audiobook.addAudiobook")}
+                      onClick={() => setAddDialogOpen(true)}
+                      className={libraryHubPrimaryActionClass}
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span className="hidden sm:block">
+                        {t("common:actions.add")}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("common:actions.refresh")}
+                      title={t("common:actions.refresh")}
+                      disabled={refreshing}
+                      onClick={() => void refresh()}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </>
+                }
+              />
 
-          <LibraryCollectionFilter
-            action={
-              organizerSource ? (
-                <LibraryCollectionOrganizer
-                  source={organizerSource}
-                  onApplied={handleCollectionsApplied}
-                />
-              ) : undefined
-            }
-            activeCollectionKey={activeCollectionKey}
-            itemCount={data.isComplete ? audiobooks.length : null}
-            onSelect={setActiveCollection}
-            options={collectionOptions}
-          />
+              <LibraryCollectionFilter
+                action={
+                  organizerSource ? (
+                    <LibraryCollectionOrganizer
+                      source={organizerSource}
+                      onApplied={handleCollectionsApplied}
+                    />
+                  ) : undefined
+                }
+                activeCollectionKey={activeCollectionKey}
+                itemCount={data.isComplete ? audiobooks.length : null}
+                onSelect={setActiveCollection}
+                options={collectionOptions}
+              />
+            </>
+          ) : null}
 
           {isLoading || pendingResults ? (
             <div
@@ -471,24 +484,16 @@ function AudiobookLibraryContent({
                 {t("common:actions.retry")}
               </button>
             </div>
-          ) : audiobooks.length === 0 ? (
-            <div className="max-w-xl rounded-[2rem] border border-border bg-surface-card/95 p-6 shadow-card backdrop-blur-xl">
-              <Book className="mb-4 h-10 w-10 text-text-muted" />
-              <h2 className="text-base font-bold text-text-primary">
-                {t("content:audiobook.empty")}
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                {t("sources:uploads.selection.audiobookFormats")}
-              </p>
-              <button
-                type="button"
-                onClick={() => setAddDialogOpen(true)}
-                className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-full bg-action-primary-bg px-4 text-sm font-semibold text-action-primary-fg"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                {t("content:audiobook.addAudiobook")}
-              </button>
-            </div>
+          ) : showEmptyAudiobooks ? (
+            <LibraryHubEmptyState
+              icon={Headphones}
+              title={t("content:audiobook.empty")}
+              message={t("sources:uploads.selection.audiobookFormats")}
+              addAction={{
+                label: t("content:audiobook.addAudiobook"),
+                onClick: () => setAddDialogOpen(true),
+              }}
+            />
           ) : visibleAudiobooks.length === 0 ? (
             <div className="max-w-xl rounded-[2rem] border border-border-default bg-surface-card/95 p-6 shadow-card backdrop-blur-xl">
               <Book className="mb-4 h-10 w-10 text-text-muted" />
@@ -606,7 +611,9 @@ function AudiobookLibraryContent({
                           title={book.title}
                           favorite={favorite}
                           canUnsubscribe={canUnsubscribe}
-                          onToggleFavorite={() => toggleFavorite(book.catalog_key)}
+                          onToggleFavorite={() =>
+                            toggleFavorite(book.catalog_key)
+                          }
                           onRemove={() => {
                             if (canUnsubscribe) setUnsubscribeTarget(book);
                             else if (removableItemId)
