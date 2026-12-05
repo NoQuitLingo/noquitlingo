@@ -11,6 +11,7 @@ import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/curren
 import { GlobalProvider } from "./context/GlobalContext";
 import { NanoPreparationHost } from "./services/NanoPreparationHost";
 import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";
+import { LibraryHubShell } from "./components/library/LibraryHubShell";
 import { FeatureRoute } from "./components/FeatureRoute";
 import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
 import { resetWebComicOcrRuntime } from "./api/comic";
@@ -58,7 +59,6 @@ const VoiceMode = lazy(() => import("./views/VoiceMode"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
 const BookLibraryView = lazy(() => import("./views/SourceLibraryView"));
-import { SourceLibraryLoading } from "./views/sourceLibrary/SourceLibraryLoading";
 const PdfReaderView = lazy(() => import("./views/pdf/PdfReaderView"));
 const MobilePdfReaderView = lazy(
   () => import("./views/pdf/MobilePdfReaderView"),
@@ -213,6 +213,16 @@ function PublicRoute({ children }: { children: ReactNode }) {
   return children;
 }
 
+function BooksLibraryRoute() {
+  return (
+    <LibraryHubShell activeCategory="books">
+      <Suspense fallback={null}>
+        <BookLibraryView />
+      </Suspense>
+    </LibraryHubShell>
+  );
+}
+
 function AppRoutes() {
   const comicsEnabled = useFeatureEnabled("comics");
   useEffect(() => {
@@ -270,9 +280,7 @@ function AppRoutes() {
           path="/library"
           element={
             <ProtectedRoute>
-              <Suspense fallback={<SourceLibraryLoading />}>
-                <BookLibraryView />
-              </Suspense>
+              <BooksLibraryRoute />
             </ProtectedRoute>
           }
         />

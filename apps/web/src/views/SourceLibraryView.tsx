@@ -40,12 +40,10 @@ import {
   useLibraryEntryRemoval,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
-  useLocalDataResource,
   type SourceShelfSearchRequest,
 } from "@lumoralingo/shared";
 import {
   getLocalDataRuntime,
-  libraryDirectoryLocalResource,
   libraryPageLocalResource,
 } from "@lumoralingo/shared/local-data";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
@@ -60,7 +58,6 @@ import { LibraryEntryRemovalDialog } from "../components/library/LibraryEntryRem
 import {
   LibraryHubContent,
   LibraryHubSearchInput,
-  LibraryHubShell,
   LibraryHubToolbar,
 } from "../components/library/LibraryHubShell";
 import {
@@ -82,10 +79,7 @@ import {
   LOCAL_LIBRARY_PAGE_SIZE,
 } from "./sourceLibrary/booksLibraryQuery";
 import "./sourceLibrary/sourceShelfEntrance.css";
-import {
-  SourceLibraryLoadingPanel,
-  SourceShelfSkeleton,
-} from "./sourceLibrary/SourceShelfSkeleton";
+import { SourceShelfSkeleton } from "./sourceLibrary/SourceShelfSkeleton";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
 import {
@@ -902,40 +896,13 @@ export default function SourceLibraryView() {
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
   });
-  const directoryResource = useMemo(
-    () => libraryDirectoryLocalResource(authFetch, locale),
-    [locale],
-  );
-  const directory = useLocalDataResource({
-    runtime: getLocalDataRuntime(cache)!,
-    resource: directoryResource,
-    queryClient: getWebClientReadQueryClient(),
-  });
   const {
     sources,
+    directoryItemCount,
     isLoading: loading,
     isLoadingMore: loadingMoreShelf,
   } = shelf.data;
   const refreshLibrary = shelf.actions.refresh;
-  const cacheFailureMessage =
-    shelf.data.failure &&
-    (!shelf.data.hasDirectory ||
-      !shelf.data.hasPage ||
-      (shelf.data.failure instanceof CacheReadError &&
-        ["forbidden", "not-found"].includes(shelf.data.failure.code)))
-      ? formatMessage(
-          getActionFailureFeedback(shelf.data.failure, {
-            titleDescriptor: describeMessage(
-              "sources:library.errors.sourcesTitle",
-            ),
-            messageDescriptor: describeMessage(
-              shelf.data.hasDirectory
-                ? "sources:library.errors.itemsMessage"
-                : "sources:library.errors.sourcesMessage",
-            ),
-          }).messageDescriptor,
-        )
-      : null;
   const clearIndexPollTimeout = useCallback(() => {
     if (indexPollTimeoutRef.current) {
       clearTimeout(indexPollTimeoutRef.current);
@@ -1001,10 +968,6 @@ export default function SourceLibraryView() {
         )
       : items;
   }, [activeCollection, activeSource]);
-  // Filtered page totals describe only their collection, never the full shelf.
-  const directoryItemCount = directory.data?.sources.find(
-    (source) => source.source_id === activeSourceId,
-  )?.item_count;
   const searchCommittedShelf = useCallback(
     async (request: SourceShelfSearchRequest) => {
       const runtime = getLocalDataRuntime(cache);
@@ -1512,19 +1475,59 @@ export default function SourceLibraryView() {
   const shelfActionAriaLabel = refreshingShelf
     ? t("sources:library.actions.refreshing")
     : shelfIndexingActionLabel || t("sources:library.actions.refresh");
-  const shelfActionBusy = loading || refreshingShelf || shelfIndexingActive;
+  const shelfActionBusy = refreshingShelf || shelfIndexingActive;
   const shelfSearchNoun = formatShelfSearchNoun(activeSource?.source_type, t);
   const hasShelfSearchQuery = shelfSearchQuery.trim().length > 0;
+  // An admitted zero count is usable even before the independent page read.
+  const directoryConfirmsEmpty =
+    !activeLibraryCollectionKey &&
+    shelf.data.directoryConfirmsEmpty &&
+    !activeSource?.items.length;
+  const shelfFailure = shelf.data.failure;
+  const cacheFailureMessage =
+    shelfFailure &&
+    ((!directoryConfirmsEmpty &&
+      (!shelf.data.hasDirectory || !shelf.data.hasPage)) ||
+      (shelfFailure instanceof CacheReadError &&
+        ["forbidden", "not-found"].includes(shelfFailure.code)))
+      ? formatMessage(
+          getActionFailureFeedback(shelfFailure, {
+            titleDescriptor: describeMessage(
+              "sources:library.errors.sourcesTitle",
+            ),
+            messageDescriptor: describeMessage(
+              shelf.data.hasDirectory
+                ? "sources:library.errors.itemsMessage"
+                : "sources:library.errors.sourcesMessage",
+            ),
+          }).messageDescriptor,
+        )
+      : null;
+  const showShelfItemCount =
+    !cacheFailureMessage &&
+    (directoryConfirmsEmpty ||
+      (!loading && (activeSource || shelf.data.hasDirectory)));
+  const knownShelfItemCount =
+    (activeLibraryCollectionKey
+      ? activeCollection?.count
+      : directoryItemCount) ?? 0;
+  const showShelfSkeleton =
+    (loading || loadingMoreShelf) &&
+    activeSource !== null &&
+    !cacheFailureMessage &&
+    !hasShelfSearchQuery &&
+    filteredItems.length === 0 &&
+    knownShelfItemCount > 0;
   const showEmptyBooksPrompt =
-    !loading &&
-    !shelf.data.failure &&
-    shelf.data.hasDirectory &&
+    !cacheFailureMessage &&
     !activeLibraryCollectionKey &&
     !hasShelfSearchQuery &&
-    (!activeSource ||
-      (shelf.data.hasPage &&
+    (directoryConfirmsEmpty ||
+      (!loading &&
+        shelf.data.hasDirectory &&
+        shelf.data.hasPage &&
         activeItemCount === 0 &&
-        !activeSource.has_more_items));
+        !activeSource?.has_more_items));
   const emptyBooksPrompt = showEmptyBooksPrompt ? (
     <>
       <h2 className="text-lg font-semibold text-text-primary">
@@ -1546,9 +1549,22 @@ export default function SourceLibraryView() {
   const loadingMoreDisplayedItems = shelfSearch.data.isActive
     ? shelfSearch.data.isLoadingMore
     : loadingMoreShelf;
+  const showPaginationProgress =
+    !loading &&
+    loadingMoreDisplayedItems &&
+    (shelfSearch.data.isActive || filteredItems.length > 0);
+  const showEmptyShelf =
+    showEmptyBooksPrompt ||
+    (!loading &&
+      !loadingInitialShelfSearch &&
+      !loadingMoreDisplayedItems &&
+      shelf.data.hasPage &&
+      !cacheFailureMessage &&
+      !searchFailureMessage &&
+      filteredItems.length === 0);
 
   return (
-    <LibraryHubShell activeCategory="books">
+    <>
       <div
         ref={shelfScrollRef}
         data-source-library-scroll
@@ -1592,12 +1608,7 @@ export default function SourceLibraryView() {
           >
             <LibraryHubToolbar
               summary={
-                loading ? (
-                  <span
-                    aria-hidden="true"
-                    className="block h-4 w-36 rounded-full bg-surface-raised motion-safe:animate-pulse"
-                  />
-                ) : (
+                showShelfItemCount ? (
                   <p className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
                     <span className="shrink-0 font-semibold text-text-secondary">
                       {formatItemCount(activeItemCount, { formatter, t })}
@@ -1618,7 +1629,7 @@ export default function SourceLibraryView() {
                       </>
                     ) : null}
                   </p>
-                )
+                ) : null
               }
               search={
                 activeSource ? (
@@ -1650,7 +1661,7 @@ export default function SourceLibraryView() {
                     className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-50 ${
                       shelfActionBusy ? "w-auto gap-2 px-4" : "w-10"
                     }`}
-                    disabled={shelfActionBusy}
+                    disabled={loading || shelfActionBusy}
                   >
                     <span
                       className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center"
@@ -1693,9 +1704,7 @@ export default function SourceLibraryView() {
               }
             />
 
-            {loading && !activeSource ? (
-              <SourceLibraryLoadingPanel />
-            ) : activeSource ? (
+            {activeSource ? (
               <div>
                 {shelf.data.hasDirectory ? (
                   <LibraryCollectionFilter
@@ -1717,13 +1726,7 @@ export default function SourceLibraryView() {
                     onSelect={handleSelectLibraryCollection}
                     options={libraryCollectionOptions}
                   />
-                ) : (
-                  <div
-                    className="mb-4 h-10 rounded-xl bg-surface-raised"
-                    role="status"
-                    aria-label={t("sources:library.loading.shelfItems")}
-                  />
-                )}
+                ) : null}
 
                 {activeSource ? (
                   <section
@@ -1738,14 +1741,14 @@ export default function SourceLibraryView() {
                         onRetry={() => void shelfSearch.actions.retry()}
                       />
                     ) : null}
-                    {!loadingInitialShelfSearch &&
-                    (loading || loadingMoreDisplayedItems) &&
-                    filteredItems.length === 0 ? (
+                    {showShelfSkeleton ? (
                       <div
                         role="status"
                         aria-label={t("sources:library.loading.shelfItems")}
                       >
-                        <SourceShelfSkeleton />
+                        <SourceShelfSkeleton
+                          count={Math.min(knownShelfItemCount, 6)}
+                        />
                       </div>
                     ) : null}
                     {!loadingInitialShelfSearch && filteredItems.length > 0 ? (
@@ -1782,7 +1785,7 @@ export default function SourceLibraryView() {
                       className="h-8"
                       aria-hidden="true"
                     />
-                    {loadingMoreDisplayedItems ? (
+                    {showPaginationProgress ? (
                       <div
                         className="mt-2 flex justify-center text-sm text-text-muted"
                         role="status"
@@ -1798,12 +1801,7 @@ export default function SourceLibraryView() {
                         </span>
                       </div>
                     ) : null}
-                    {!loadingInitialShelfSearch &&
-                    !loadingMoreDisplayedItems &&
-                    shelf.data.hasPage &&
-                    !cacheFailureMessage &&
-                    !searchFailureMessage &&
-                    filteredItems.length === 0 ? (
+                    {showEmptyShelf ? (
                       <div
                         className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-soft"
                         role="status"
@@ -1838,7 +1836,7 @@ export default function SourceLibraryView() {
                   </div>
                 )}
               </div>
-            ) : !shelf.data.hasDirectory || cacheFailureMessage ? null : (
+            ) : shelf.data.directoryConfirmsEmpty && !cacheFailureMessage ? (
               <div className="navigation-content-entrance rounded-lg border border-border bg-surface-card p-5 shadow-soft">
                 {emptyBooksPrompt ?? (
                   <p className="text-sm text-text-muted">
@@ -1846,11 +1844,11 @@ export default function SourceLibraryView() {
                   </p>
                 )}
               </div>
-            )}
+            ) : null}
           </LibraryHubContent>
         )}
       </div>
       <LibraryEntryRemovalDialog removal={removal} />
-    </LibraryHubShell>
+    </>
   );
 }

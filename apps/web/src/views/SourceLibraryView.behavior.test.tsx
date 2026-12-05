@@ -40,9 +40,12 @@ const activityProbe = createCurrentActivityTestProbe();
 import SourceLibraryPage, { LocalShelfDetail } from "./SourceLibraryView";
 import { getWebI18nRuntime } from "../i18n/webI18n";
 import { ToastProvider } from "../components/ui/Toast";
+import { LibraryHubShell } from "../components/library/LibraryHubShell";
 const SourceLibraryView = () => (
   <ToastProvider>
-    <SourceLibraryPage />
+    <LibraryHubShell activeCategory="books">
+      <SourceLibraryPage />
+    </LibraryHubShell>
   </ToastProvider>
 );
 vi.mock(
@@ -2709,9 +2712,9 @@ describe("SourceLibraryView", () => {
   });
 
   it.each([false, true])(
-    "offers the reading picker in a confirmed empty Books shelf (source retained: %s)",
+    "offers the reading picker from a confirmed empty directory before cards arrive (source retained: %s)",
     async (hasSource) => {
-      sourcesApiMocks.getLocalSourceLibrary.mockResolvedValue({
+      const library = {
         schema_version: "1.0",
         sources: hasSource
           ? [
@@ -2725,30 +2728,38 @@ describe("SourceLibraryView", () => {
               },
             ]
           : [],
-      });
-
-      render(
-        <MemoryRouter initialEntries={["/library"]}>
-          <SourceLibraryView />
-        </MemoryRouter>,
+      };
+      const page = Promise.withResolvers<typeof library>();
+      sourcesApiMocks.getLocalSourceLibrary.mockImplementation(
+        async ({ itemsLimit }) => (itemsLimit === 0 ? library : page.promise),
       );
 
-      expect(
-        await screen.findByRole("heading", { name: "No books yet" }),
-      ).toBeVisible();
-      expect(
-        screen.getByText("Supported files: EPUB, PDF, MOBI, AZW, and AZW3"),
-      ).toBeVisible();
-      await userEvent
-        .setup()
-        .click(screen.getByRole("button", { name: "Add a book" }));
-      expect(contentUploadMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
-        "reading",
-      );
+      try {
+        render(
+          <MemoryRouter initialEntries={["/library"]}>
+            <SourceLibraryView />
+          </MemoryRouter>,
+        );
 
-      expect(
-        screen.queryByRole("button", { name: /import local text/i }),
-      ).toBeNull();
+        expect(
+          await screen.findByRole("heading", { name: "No books yet" }),
+        ).toBeVisible();
+        expect(
+          screen.getByText("Supported files: EPUB, PDF, MOBI, AZW, and AZW3"),
+        ).toBeVisible();
+        await userEvent
+          .setup()
+          .click(screen.getByRole("button", { name: "Add a book" }));
+        expect(
+          contentUploadMocks.openFilePicker,
+        ).toHaveBeenCalledExactlyOnceWith("reading");
+
+        expect(
+          screen.queryByRole("button", { name: /import local text/i }),
+        ).toBeNull();
+      } finally {
+        await act(async () => page.resolve(library));
+      }
     },
   );
 

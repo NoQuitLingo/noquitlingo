@@ -190,13 +190,15 @@ export function useSourceLibraryReadModel({
       }),
     );
   }, [directory.data, page.data, selectedId, state.data, denied]);
+  const directorySource = directory.data?.sources.find(
+    (source) => source.source_id === selectedId,
+  );
   // A complete directory can attest that this account has no selected source.
   // Its usable empty state must survive upload-triggered page acquisition;
   // unknown directory admission still permits the independent page fallback.
-  const selectedSourceAbsent =
-    directory.coverage === "complete" &&
-    directory.data !== undefined &&
-    !directory.data.sources.some((source) => source.source_id === selectedId);
+  const hasCompleteDirectory =
+    directory.coverage === "complete" && directory.data !== undefined;
+  const selectedSourceAbsent = hasCompleteDirectory && !directorySource;
   const refresh = useCallback(
     () =>
       Promise.all([
@@ -396,11 +398,13 @@ export function useSourceLibraryReadModel({
       sources,
       sourceId: selectedId,
       // The selected page may report a collection total, not the whole source.
-      directoryItemCount: denied
-        ? undefined
-        : directory.data?.sources.find(
-            (source) => source.source_id === selectedId,
-          )?.item_count,
+      directoryItemCount: denied ? undefined : directorySource?.item_count,
+      directoryConfirmsEmpty:
+        !denied &&
+        hasCompleteDirectory &&
+        (!directorySource ||
+          (directorySource.item_count === 0 &&
+            !directorySource.has_more_items)),
       hasDirectory: !!directory.data,
       hasPage: !!page.data || !selectedId,
       isLoadMoreError: !!pageError,
