@@ -61,6 +61,7 @@ const PODCAST_AUDIO_UPDATE_INTERVAL_MS = 500;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
 const MEDIA3_STATE_READY = 3;
+const MEDIA3_DISCONTINUITY_REASON_SEEK = 1;
 
 export type PodcastPlaybackStatus = {
   actualPlayingSnapshot?: ActualPlayingSnapshot | null;
@@ -347,7 +348,7 @@ export class ExpoAudioPodcastBackend {
       updateInterval: PODCAST_AUDIO_UPDATE_INTERVAL_MS,
       enableRecentAudioWithSampling: true,
     });
-    const resumeDuration = completedDownloadResume?.durationProbe;
+    let resumeDuration = completedDownloadResume?.durationProbe;
     let initialPositionSeconds = startPositionSeconds;
     let nativeResumeDuration = 0;
     onAudioPlayerCreated?.(player);
@@ -355,7 +356,11 @@ export class ExpoAudioPodcastBackend {
       "playbackStatusUpdate",
       (status) => {
         if (status.error) resumeDuration?.cancel();
-        else if (status.isLoaded) resumeDuration?.observe(status.duration);
+        else if (resumeDuration) {
+          if (status.isLoaded) resumeDuration.observe(status.duration);
+          // The paused probe clock is not the listener's resume position.
+          return;
+        }
         onStatus(normalizeExpoAudioPlaybackStatus(status));
       },
     );
@@ -382,6 +387,7 @@ export class ExpoAudioPodcastBackend {
       if (isStartCurrent?.() !== false && initialPositionSeconds > 0) {
         await player.seekTo(initialPositionSeconds);
       }
+      resumeDuration = undefined;
       if (
         isStartCurrent?.() !== false &&
         completedDownloadResume?.shouldAutoplay() !== false
@@ -456,7 +462,9 @@ export class Media3PodcastBackend {
   }: StartPodcastPlaybackOptions): Promise<PodcastPlaybackHandle | null> {
     // Prepare at zero without playing. Seeking to an unvalidated saved cursor
     // can hit EOF (or advance the native queue) before JS gets a duration.
-    const resumeDuration = completedDownloadResume?.durationProbe;
+    let resumeDuration = completedDownloadResume?.durationProbe;
+    let awaitingResumeClock = false;
+    const episodeId = String(episode.id);
     let positionSeconds = Math.max(0, startPositionSeconds);
     let durationSeconds = positiveFiniteSeconds(episode.duration_seconds);
     const session = await startMedia3Audio(
@@ -465,7 +473,7 @@ export class Media3PodcastBackend {
         cacheOwnerScope,
         emitPcm: Boolean(onChunk),
         localActivityTracking,
-        episodeId: String(episode.id),
+        episodeId,
         initialFallbackUri,
         isPlaying: !resumeDuration,
         playbackRate: normalizePlaybackRate(playbackRate),
@@ -487,16 +495,41 @@ export class Media3PodcastBackend {
       {
         onEvent: (event) => {
           if (event.type === "playback_failed") resumeDuration?.cancel();
+          if (
+            awaitingResumeClock &&
+            event.type === "position_discontinuity" &&
+            event.reason === MEDIA3_DISCONTINUITY_REASON_SEEK &&
+            event.newMediaId === episodeId &&
+            event.newPositionMs === 0
+          ) {
+            // An explicit rewind (including from the lock screen) is real zero.
+            awaitingResumeClock = false;
+          }
           onEvent?.(event);
         },
         onChunk,
         onStatus: (status) => {
-          if (
-            status.playbackState === MEDIA3_STATE_READY &&
-            status.mediaId === String(episode.id)
-          ) {
-            resumeDuration?.observe(status.duration);
+          if (resumeDuration) {
+            if (
+              status.playbackState === MEDIA3_STATE_READY &&
+              status.mediaId === episodeId
+            ) {
+              resumeDuration.observe(status.duration);
+            }
+            return;
           }
+          // seek() posts to Android's main thread. A last paused tick from the
+          // duration probe may already be on its way to JS when seek() returns.
+          if (
+            awaitingResumeClock &&
+            (!status.mediaId || status.mediaId === episodeId) &&
+            status.currentTime === 0 &&
+            !status.playing &&
+            !status.didJustFinish
+          ) {
+            return;
+          }
+          awaitingResumeClock = false;
           onStatus(normalizeMedia3PlaybackStatus(status));
         },
       },
@@ -516,6 +549,8 @@ export class Media3PodcastBackend {
             duration,
           );
         }
+        resumeDuration = undefined;
+        awaitingResumeClock = positionSeconds > 0;
         try {
           if (positionSeconds > 0) session.seek(positionSeconds);
           if (completedDownloadResume.shouldAutoplay()) session.resume();

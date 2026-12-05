@@ -209,6 +209,7 @@ describe("ExpoAudioPodcastBackend", () => {
   it("waits for the downloaded file's duration before starting a completed Expo replay", async () => {
     const player = createMockPlayer({ isLoaded: false, duration: 0 });
     createAudioPlayerMock.mockReturnValue(player);
+    const onStatus = vi.fn();
     const start = new ExpoAudioPodcastBackend().start({
       episode: createMockEpisode({ is_finished: true, position_seconds: 24 }),
       completedDownloadResume: {
@@ -216,16 +217,20 @@ describe("ExpoAudioPodcastBackend", () => {
         durationProbe: createPodcastResumeDurationProbe(),
         shouldAutoplay: () => true,
       },
-      onStatus: vi.fn(),
+      onStatus,
       playbackRate: 1,
       startPositionSeconds: 24,
       uri: "file:///downloads/episode.mp3",
     });
     expect(player.play).not.toHaveBeenCalled();
     expect(player.seekTo).not.toHaveBeenCalled();
-    player.addListener.mock.calls[0]![1]({ isLoaded: true, duration: 24 });
+    const emit = player.addListener.mock.calls[0]![1];
+    emit({ isLoaded: true, duration: 24, currentTime: 0, playing: false });
+    expect(onStatus).not.toHaveBeenCalled();
 
     expect((await start).initialPositionSeconds).toBe(0);
+    emit({ isLoaded: true, duration: 24, currentTime: 1, playing: true });
+    expect(onStatus.mock.lastCall?.[0].currentTime).toBe(1);
     expect(player.seekTo).not.toHaveBeenCalled();
     expect(player.play).toHaveBeenCalledOnce();
   });

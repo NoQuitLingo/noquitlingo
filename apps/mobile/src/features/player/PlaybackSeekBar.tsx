@@ -223,9 +223,9 @@ export function PlaybackSeekBar({
     const width = Math.max(trackWidth.value, 0);
     const maxThumbOffset = Math.max(0, width - SEEK_THUMB_SIZE);
     return {
-      // Keep the leading handle visible while native layout/playback timing
-      // settles instead of hiding it together with the unmeasured fill.
-      opacity: 1,
+      // Zero can be placed without a measurement. A resumed thumb cannot:
+      // painting it at translateX=0 would briefly show a false rewind.
+      opacity: width > 0 || progress.value === 0 ? 1 : 0,
       transform: [
         {
           translateX: Math.max(

@@ -239,6 +239,28 @@ describe("PlaybackSeekBar under Jest", () => {
     });
   });
 
+  it("does not paint a resumed thumb at zero before measuring the track", () => {
+    render(
+      <PlaybackSeekBar
+        accessibilityLabel="Seek test audio"
+        durationMillis={120_000}
+        onSeek={jest.fn()}
+        positionMillis={90_000}
+        testIDPrefix="test-seek-bar"
+      />,
+    );
+    expect(readAnimatedStyle("test-seek-bar-thumb").opacity).toBe(0);
+    act(() => {
+      screen
+        .getByTestId("test-seek-bar-touch-target")
+        .props.onLayout(layoutEvent(200));
+    });
+    expect(readAnimatedStyle("test-seek-bar-thumb")).toMatchObject({
+      opacity: 1,
+      transform: [{ translateX: 144 }, { scale: 1 }],
+    });
+  });
+
   it("keeps restored podcast progress neutral until its duration is known", () => {
     const onSeek = jest.fn();
     const seekBar = (positionMillis: number, durationMillis: number) => (

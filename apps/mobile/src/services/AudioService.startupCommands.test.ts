@@ -1681,18 +1681,36 @@ describe("AudioService startup and commands", () => {
   });
 
   it.each([
-    { intent: "play", savedDuration: 60, savedPosition: 24, expectedStart: 0 },
-    { intent: "play", savedDuration: 8, savedPosition: 9, expectedStart: 9 },
-    { intent: "pause", savedDuration: 60, savedPosition: 9, expectedStart: 9 },
+    {
+      intent: "play",
+      savedDuration: 60,
+      savedPosition: 24,
+      positions: [24, 0],
+    },
+    { intent: "play", savedDuration: 8, savedPosition: 9, positions: [0, 9] },
+    { intent: "pause", savedDuration: 60, savedPosition: 9, positions: [9] },
+    {
+      intent: "play",
+      savedDuration: 5_940,
+      savedPosition: 5_400,
+      fileDuration: 5_880,
+      positions: [5_400],
+    },
     {
       intent: "dismiss",
       savedDuration: 60,
       savedPosition: 9,
-      expectedStart: null,
+      positions: null,
     },
   ])(
     "validates a completed Media3 download at $savedPosition/$savedDuration with $intent intent",
-    async ({ intent, savedDuration, savedPosition, expectedStart }) => {
+    async ({
+      intent,
+      savedDuration,
+      savedPosition,
+      fileDuration = 24,
+      positions,
+    }) => {
       (Platform as any).OS = "android";
       vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
       const session = {
@@ -1723,6 +1741,18 @@ describe("AudioService startup and commands", () => {
         .addDownload(episode, localPath, 1024, scope.scopeId);
       vi.mocked(getInfoAsync).mockResolvedValue({ exists: true } as any);
 
+      const visiblePositions: number[] = [];
+      const unsubscribe = usePodcastStore.subscribe(
+        ({ currentEpisode, position }) => {
+          const seconds = position / 1000;
+          if (
+            currentEpisode?.id === episode.id &&
+            visiblePositions.at(-1) !== seconds
+          ) {
+            visiblePositions.push(seconds);
+          }
+        },
+      );
       try {
         const play = audioService.playEpisode(
           episode,
@@ -1750,24 +1780,40 @@ describe("AudioService startup and commands", () => {
         if (intent === "pause") await audioService.pause();
         if (intent === "dismiss") await audioService.unload();
         const listeners = vi.mocked(startMedia3Audio).mock.calls[0]?.[1];
-        listeners?.onStatus?.({
-          ...createMedia3Status({
-            duration: 24,
-            durationMillis: 24_000,
-            playing: false,
-          }),
-          isLoaded: true,
+        const preparing = {
+          ...createMedia3Status(),
+          isLoaded: true as const,
           mediaId: String(episode.id),
-        });
+          duration: 0,
+          durationMillis: 0,
+          isBuffering: true,
+          playbackState: 2,
+          playing: false,
+        };
+        listeners?.onStatus?.(preparing);
+        await Promise.resolve();
+        const readyAtZero = {
+          ...preparing,
+          duration: fileDuration,
+          durationMillis: fileDuration * 1000,
+          isBuffering: false,
+          playbackState: 3,
+        };
+        listeners?.onStatus?.(readyAtZero);
         await play;
 
         expect(session.resume).toHaveBeenCalledTimes(intent === "play" ? 1 : 0);
-        if (expectedStart === null) {
+        if (positions === null) {
           expect(session.seek).not.toHaveBeenCalled();
           expect(session.remove).toHaveBeenCalledOnce();
           expect(podcastApi.session.startV2).not.toHaveBeenCalled();
           return;
         }
+        // A native tick sampled before the seek can reach JS after startup.
+        listeners?.onStatus?.(readyAtZero);
+        await Promise.resolve();
+        expect(visiblePositions).toEqual(positions);
+        const expectedStart = positions.at(-1)!;
         if (expectedStart > 0) {
           expect(session.seek).toHaveBeenCalledWith(expectedStart);
           if (intent === "play")
@@ -1776,7 +1822,7 @@ describe("AudioService startup and commands", () => {
         expect(podcastApi.session.ingestV2).toHaveBeenCalledWith(
           expect.objectContaining({
             position_seconds: expectedStart,
-            duration_seconds: 24,
+            duration_seconds: fileDuration,
             is_playing: intent === "play",
             reason: "manual",
           }),
@@ -1784,7 +1830,27 @@ describe("AudioService startup and commands", () => {
         expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(
           true,
         );
+        if (intent === "pause") {
+          // A real lock-screen rewind before the next clock sample is not a probe tick.
+          listeners?.onEvent?.({
+            type: "position_discontinuity",
+            reason: 1,
+            timestampMs: 1,
+            newMediaId: String(episode.id),
+            newPositionMs: 0,
+          });
+        }
+        const seconds = intent === "play" ? expectedStart + 1 : 0;
+        listeners?.onStatus?.({
+          ...readyAtZero,
+          currentTime: seconds,
+          positionMillis: seconds * 1000,
+          playing: intent === "play",
+        });
+        await Promise.resolve();
+        expect(usePodcastStore.getState().position).toBe(seconds * 1000);
       } finally {
+        unsubscribe();
         await audioService.unload();
       }
     },

@@ -63,6 +63,7 @@ vi.mock("react-native", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
+  authFetch: vi.fn(),
   localStorageAdapter: {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
