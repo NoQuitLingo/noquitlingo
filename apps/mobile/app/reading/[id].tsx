@@ -21,7 +21,6 @@ import { ReadingFinale } from "../../src/features/reading/native/ReadingFinale";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { mobileReadingRequest } from "../../src/lib/mobileChapterDelivery";
 import {
-  StyleSheet,
   View,
   Text,
   TouchableOpacity,
@@ -456,13 +455,24 @@ function ScopedReadingScreen() {
           router.back();
         }}
       >
-        {(reader) => <ReadyReadingScreen reader={reader} />}
+        {(reader, onResumeReadyChange) => (
+          <ReadyReadingScreen
+            reader={reader}
+            onResumeReadyChange={onResumeReadyChange}
+          />
+        )}
       </ReadingCacheBoundary>
     </>
   );
 }
 
-function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
+function ReadyReadingScreen({
+  reader,
+  onResumeReadyChange,
+}: {
+  reader: CachedMobileReader;
+  onResumeReadyChange?: (ready: boolean) => void;
+}) {
   const chapter = useMobileReviewChapter();
   const [selectedHelpSentence, setSelectedHelpSentence] =
     useState<SentenceHelpTarget | null>(null);
@@ -2223,6 +2233,11 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const [positionedResumeKey, setPositionedResumeKey] = useState("");
   const preparingResume =
     stageProseResume && positionedResumeKey !== restoreRequestKey;
+  useLayoutEffect(() => {
+    if (preparingResume || !onResumeReadyChange) return;
+    onResumeReadyChange(true);
+    return () => onResumeReadyChange(false);
+  }, [onResumeReadyChange, preparingResume]);
   const {
     data: { controller: wordWise },
   } = useReadingWordWise({
@@ -3860,17 +3875,10 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     );
   }
 
-  // Let native lay out the bookmarked sentence and its available decorations
-  // behind the existing loading surface; never wait for a network hint to read.
-  const readingSurface = (
+  return (
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
-      style={preparingResume ? [surfaces.page, { opacity: 0 }] : surfaces.page}
-      accessibilityElementsHidden={preparingResume}
-      importantForAccessibility={
-        preparingResume ? "no-hide-descendants" : "auto"
-      }
-      pointerEvents={preparingResume ? "none" : "auto"}
+      style={surfaces.page}
       onTouchStart={() => {
         recordArticleReviewInteraction();
         recordActiveLearning();
@@ -4299,20 +4307,6 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         />
       ) : null}
     </SafeAreaView>
-  );
-  return (
-    <>
-      {readingSurface}
-      {preparingResume && (
-        <View style={StyleSheet.absoluteFill}>
-          <MobileReadingLoadState
-            error={null}
-            onRetry={refetch}
-            onBack={exitReading}
-          />
-        </View>
-      )}
-    </>
   );
 }
 

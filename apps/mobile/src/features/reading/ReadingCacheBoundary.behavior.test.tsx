@@ -483,24 +483,46 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
       ).toBeUndefined();
     },
   );
-  it("does not publish a temporary reader while the durable entry bookmark is pending", async () => {
+  it("keeps one loading indicator until the saved sentence is selected and positioned on resume", async () => {
     await seed();
     const selected = deferred<string | null>();
     storage.getItem.mockImplementation(async (key) =>
       key === bookmarkKey() ? selected.promise : (saved.get(key) ?? null),
     );
-    await mount();
+    let reportResumeReady: ((ready: boolean) => void) | undefined;
+    render(
+      <QueryClientProvider client={queries.client}>
+        <ReadingCacheBoundary
+          sourceId={id}
+          trackingOwner="reading"
+          isResumeEntry
+          includeCollocationBootstrap={false}
+          onBack={vi.fn()}
+        >
+          {(reader, onResumeReadyChange) => {
+            reportResumeReady = onResumeReadyChange;
+            return <InteractiveReader reader={reader} />;
+          }}
+        </ReadingCacheBoundary>
+      </QueryClientProvider>,
+    );
     await waitFor(() =>
       expect(storage.getItem).toHaveBeenCalledWith(bookmarkKey()),
     );
-    expect(screen.queryByTestId("interactive-reader")).toBeNull();
-    expect(screen.getByTestId("mobile-reading-loading-indicator")).toBeTruthy();
+    expect(fixture.mounted).not.toHaveBeenCalled();
+    const spinner = screen.getByLabelText("Loading book");
     expect(fixture.preview).not.toHaveBeenCalled();
     await act(async () => {
       selected.resolve(saved.get(bookmarkKey()) ?? null);
     });
-    await screen.findByTestId("interactive-reader");
+    await waitFor(() => expect(fixture.mounted).toHaveBeenCalledOnce());
     expect(readyReader?.article?.metadata.resume_anchor.index).toBe(1);
+    expect(screen.getByLabelText("Loading book")).toBe(spinner);
+    expect(screen.queryByTestId("interactive-reader")).toBeNull();
+
+    await act(async () => reportResumeReady!(true));
+    expect(screen.getByText("Position 1")).toBeTruthy();
+    expect(screen.queryByLabelText("Loading book")).toBeNull();
     expect(fixture.mounted).toHaveBeenCalledOnce();
     expect(fixture.preview).not.toHaveBeenCalled();
     storage.getItem.mockImplementation(async (key) => saved.get(key) ?? null);

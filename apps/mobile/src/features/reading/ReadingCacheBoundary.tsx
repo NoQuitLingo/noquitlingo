@@ -1,5 +1,10 @@
-import React, { useCallback, useRef, useSyncExternalStore } from "react";
-import { View } from "react-native";
+import React, {
+  useCallback,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { StyleSheet, View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useCachedArticleReader,
@@ -22,7 +27,10 @@ type Props = {
   includeCollocationBootstrap: boolean;
   isResumeEntry?: boolean;
   onBack: () => void;
-  children: (reader: CachedMobileReader) => React.ReactNode;
+  children: (
+    reader: CachedMobileReader,
+    onResumeReadyChange?: (ready: boolean) => void,
+  ) => React.ReactNode;
 };
 
 /** Account/source changes retire interactive state, including batched A→B→A.
@@ -68,6 +76,7 @@ function ScopedReadingCacheBoundary({
     includeSentences: false,
     navigationIntent,
   });
+  const [resumeReady, setResumeReady] = useState(false);
   const readyRevision = useRef<string | null>(null);
   const revision = reader.article
     ? JSON.stringify([
@@ -79,29 +88,39 @@ function ScopedReadingCacheBoundary({
   if (reader.stateReady) readyRevision.current = revision;
   const entryState = (
     <ReadingEntryState
-      error={reader.errorDescriptor}
+      error={reader.stateReady ? null : reader.errorDescriptor}
       isMigrationBlocked={reader.errorCode === "epub.migration.blocked"}
       onBack={onBack}
       onRetry={reader.refetch}
     />
   );
-  if (preserveReviewReader && trackingOwner === "review") {
-    // Changing the Article owner prepares its evidence while retaining the same
-    // canonical reader. Admission/source boundaries still retire this component.
-    const retained = revision != null && readyRevision.current === revision;
-    return (
-      <View style={{ flex: 1 }}>
-        <View
-          style={{ flex: 1, opacity: reader.stateReady ? 1 : 0 }}
-          pointerEvents={reader.stateReady ? "auto" : "none"}
-        >
-          {retained ? children(reader) : null}
-        </View>
-        {!reader.stateReady ? (
-          <View style={{ position: "absolute", inset: 0 }}>{entryState}</View>
-        ) : null}
-      </View>
-    );
+  const resume = isResumeEntry && trackingOwner === "reading";
+  const retainReview = preserveReviewReader && trackingOwner === "review";
+  if (!resume && !retainReview) {
+    return reader.stateReady ? children(reader) : entryState;
   }
-  return reader.stateReady ? children(reader) : entryState;
+
+  // Review retains its canonical reader while preparing new evidence. Resume
+  // mounts the reader for native layout behind the *same* entry indicator.
+  const mountReader = retainReview
+    ? revision != null && readyRevision.current === revision
+    : reader.stateReady;
+  const visible = reader.stateReady && (!resume || resumeReady);
+  return (
+    <View style={{ flex: 1 }}>
+      <View
+        style={{ flex: 1, opacity: visible ? 1 : 0 }}
+        pointerEvents={visible ? "auto" : "none"}
+        accessibilityElementsHidden={!visible}
+        importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
+      >
+        {mountReader
+          ? children(reader, resume ? setResumeReady : undefined)
+          : null}
+      </View>
+      {!visible ? (
+        <View style={StyleSheet.absoluteFill}>{entryState}</View>
+      ) : null}
+    </View>
+  );
 }
