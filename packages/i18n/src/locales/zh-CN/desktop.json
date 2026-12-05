@@ -138,7 +138,7 @@
       "localMessage": "无法完成仅本机设置，请重试。",
       "invalidServer": "请输入以 http:// 或 https:// 开头的完整服务器地址。",
       "serverTitle": "未能连接服务器",
-      "serverMessage": "无法连接此服务器。请检查地址后重试。"
+      "serverMessage": "连接失败，请检查服务器地址。"
     }
   },
   "offline": {

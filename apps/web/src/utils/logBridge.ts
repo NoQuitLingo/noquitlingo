@@ -165,9 +165,9 @@ function postLogPayload(bridgeEndpoint: string, payload: LogPayload) {
 }
 
 function sendBoundedPayload(payload: LogPayload): void {
-  const bridgeEndpoint = resolveApiUrl("/api/logs");
-
   if (postLogToDesktop(payload)) return;
+
+  const bridgeEndpoint = resolveApiUrl("/api/logs");
   if (!canUseUnauthenticatedLogIngress(bridgeEndpoint)) return;
 
   if (navigator.sendBeacon) {

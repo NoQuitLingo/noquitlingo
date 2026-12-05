@@ -44,7 +44,7 @@ it("keeps first-run setup open for a non-backend origin and admits a working ret
   await user.click(connect);
 
   expect(await within(notices).findByRole("alert")).toHaveTextContent(
-    "We couldn't connect this server. Check the address and try again.",
+    "Couldn't connect. Check the server address.",
   );
   expect(address).toHaveValue(fixture);
   expect(connect).toBeEnabled();

@@ -138,7 +138,7 @@
       "localMessage": "Die Einrichtung nur für dieses Gerät konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
       "invalidServer": "Geben Sie eine vollständige Serveradresse ein, die mit http:// oder https:// beginnt.",
       "serverTitle": "Server nicht verbunden",
-      "serverMessage": "Dieser Server konnte nicht verbunden werden. Prüfen Sie die Adresse und versuchen Sie es erneut."
+      "serverMessage": "Verbindung fehlgeschlagen. Adresse prüfen."
     }
   },
   "offline": {

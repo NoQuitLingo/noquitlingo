@@ -138,7 +138,7 @@
       "localMessage": "We couldn't finish device-only setup. Try again.",
       "invalidServer": "Enter a complete server address that starts with http:// or https://.",
       "serverTitle": "Server not connected",
-      "serverMessage": "We couldn't connect this server. Check the address and try again."
+      "serverMessage": "Couldn't connect. Check the server address."
     }
   },
   "offline": {

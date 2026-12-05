@@ -643,7 +643,6 @@ export const usePodcastDownloadManager = ({
         ...prev,
         [episodeId]: { status: "downloading", progress: 0 },
       }));
-      addToast(t("podcast:downloads.started"), "info");
 
       try {
         const desktopDirectoryPath = desktopRuntime

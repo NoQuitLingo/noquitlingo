@@ -138,7 +138,7 @@
       "localMessage": "Impossible de terminer la configuration locale. Réessayez.",
       "invalidServer": "Saisissez une adresse de serveur complète commençant par http:// ou https://.",
       "serverTitle": "Serveur non connecté",
-      "serverMessage": "Impossible de connecter ce serveur. Vérifiez l’adresse et réessayez."
+      "serverMessage": "Connexion impossible. Vérifiez l’adresse."
     }
   },
   "offline": {

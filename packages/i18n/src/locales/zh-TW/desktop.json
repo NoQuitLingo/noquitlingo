@@ -138,7 +138,7 @@
       "localMessage": "無法完成僅本機設定，請重試。",
       "invalidServer": "請輸入以 http:// 或 https:// 開頭的完整伺服器位址。",
       "serverTitle": "未能連線伺服器",
-      "serverMessage": "無法連線此伺服器。請檢查地址後重試。"
+      "serverMessage": "連線失敗，請檢查伺服器位址。"
     }
   },
   "offline": {

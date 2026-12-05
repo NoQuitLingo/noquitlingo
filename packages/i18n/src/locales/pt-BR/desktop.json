@@ -138,7 +138,7 @@
       "localMessage": "Não foi possível concluir a configuração exclusiva do dispositivo. Tente novamente.",
       "invalidServer": "Digite um endereço completo do servidor que comece com http:// ou https://.",
       "serverTitle": "Servidor não conectado",
-      "serverMessage": "Não foi possível conectar este servidor. Verifique o endereço e tente novamente."
+      "serverMessage": "Falha na conexão. Verifique o endereço."
     }
   },
   "offline": {

@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
 
@@ -42,6 +49,7 @@ vi.mock("../../utils/desktopBridge", () => ({
   upsertDesktopTask: vi.fn(async () => undefined),
 }));
 
+import { ToastProvider, useToast } from "../../components/ui/Toast";
 import { usePodcastDownloadManager } from "./usePodcastDownloadManager";
 
 describe("usePodcastDownloadManager", () => {
@@ -240,6 +248,46 @@ describe("usePodcastDownloadManager", () => {
       retryable: true,
     });
     expect(addToast).toHaveBeenLastCalledWith(message, "error");
+  });
+
+  it("shows only the failure notice when a podcast audio source is rejected", async () => {
+    mocks.downloadEpisodeForRuntime.mockRejectedValueOnce(
+      Object.assign(new Error("Insecure audio source"), {
+        code: "insecure_audio_source",
+      }),
+    );
+    const { result } = renderHook(
+      () => {
+        const { addToast } = useToast();
+        return usePodcastDownloadManager({
+          desktopRuntime: true,
+          authReady: true,
+          scopeRefreshKey: "scope",
+          updateDesktopContentDownloadDir: vi.fn(),
+          addToast,
+        });
+      },
+      { wrapper: ToastProvider },
+    );
+    await waitFor(() =>
+      expect(result.current.offlineEpisodesLoading).toBe(false),
+    );
+
+    await act(async () => {
+      await result.current.startDownload({
+        id: 42,
+        title: "Episode",
+        audio_url: "http://cdn.example/episode.mp3",
+      });
+    });
+
+    const notices = within(
+      screen.getByRole("region", { name: "Notifications" }),
+    );
+    expect(notices.getByRole("alert").textContent).toContain(
+      "This episode uses an unencrypted audio connection",
+    );
+    expect(notices.queryByRole("status")).toBeNull();
   });
 
   it("keeps duplicate and indeterminate progress updates stable", async () => {

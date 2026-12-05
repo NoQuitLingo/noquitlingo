@@ -138,7 +138,7 @@
       "localMessage": "Chúng tôi không thể hoàn tất thiết lập chỉ trên thiết bị. Hãy thử lại.",
       "invalidServer": "Nhập địa chỉ máy chủ đầy đủ bắt đầu bằng http:// hoặc https://.",
       "serverTitle": "Máy chủ chưa kết nối",
-      "serverMessage": "Chúng tôi không thể kết nối máy chủ này. Hãy kiểm tra địa chỉ rồi thử lại."
+      "serverMessage": "Không thể kết nối. Hãy kiểm tra địa chỉ."
     }
   },
   "offline": {
