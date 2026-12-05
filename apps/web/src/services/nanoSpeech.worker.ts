@@ -181,8 +181,13 @@ function getOrt(): Promise<typeof import("onnxruntime-web/wasm")> {
 }
 const sessions = new Map<NanoModelId, Promise<NanoInferenceSession>>();
 const runtime: NanoRuntime = {
-  loadFrontend: () =>
-    requireAsset({ url: frontendUrl, ...NANO_ENGLISH_FRONTEND }),
+  async loadEnglish() {
+    const [{ NanoEnglishLexicon }, bytes] = await Promise.all([
+      import("@lumoralingo/shared/speech/nano/english-lexicon"),
+      requireAsset({ url: frontendUrl, ...NANO_ENGLISH_FRONTEND }),
+    ]);
+    return new NanoEnglishLexicon(bytes);
+  },
   loadVoices: () => requireAsset(NANO_ARTIFACTS.voices),
   loadSession(id) {
     const existing = sessions.get(id);

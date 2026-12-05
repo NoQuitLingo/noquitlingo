@@ -13,4 +13,9 @@ export {
   type NanoModelId,
 } from "./catalog";
 export { verifyNanoArtifact } from "./runtime";
-export type { NanoRuntime, NanoInferenceSession, NanoTensor } from "./runtime";
+export type {
+  NanoRuntime,
+  NanoInferenceSession,
+  NanoTensor,
+  NanoEnglishPasses,
+} from "./runtime";

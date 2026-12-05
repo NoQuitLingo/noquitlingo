@@ -59,10 +59,10 @@ function getModelDirectory(): Directory {
   return (modelDirectory = directory);
 }
 
-async function verifyNanoFile(
+async function readVerifiedNanoFile(
   file: File,
   expected: { readonly bytes: number; readonly sha256: string },
-): Promise<void> {
+) {
   const bytes = await file.bytes();
   // Native SHA-256 avoids blocking Hermes in each megabyte of the model.
   // Keep both the pinned length and digest checks on every verification path.
@@ -73,6 +73,7 @@ async function verifyNanoFile(
     ) !== expected.sha256
   )
     throw new Error("Local speech asset verification failed");
+  return bytes;
 }
 
 async function prepareArtifact(
@@ -84,7 +85,7 @@ async function prepareArtifact(
   const target = new File(directory, meta.filename);
   if (target.exists) {
     try {
-      await verifyNanoFile(target, meta);
+      await readVerifiedNanoFile(target, meta);
       progress(meta.bytes, "checking");
       return;
     } catch {
@@ -94,7 +95,7 @@ async function prepareArtifact(
   const legacy = new File(Paths.cache, meta.filename);
   if (legacy.exists) {
     try {
-      await verifyNanoFile(legacy, meta);
+      await readVerifiedNanoFile(legacy, meta);
       legacy.move(target);
       progress(meta.bytes, "checking");
       return;
@@ -113,7 +114,7 @@ async function prepareArtifact(
         onProgress: ({ bytesWritten }) => progress(bytesWritten, "downloading"),
       });
       progress(meta.bytes, "verifying");
-      await verifyNanoFile(file, meta);
+      await readVerifiedNanoFile(file, meta);
       return file;
     } catch (error) {
       removeFile(file);
@@ -143,7 +144,10 @@ export const nativeNanoPreparation = new NanoPreparationController(
     await asset.downloadAsync();
     if (!asset.localUri) throw new Error("Local English data is unavailable");
     try {
-      await verifyNanoFile(new File(asset.localUri), NANO_ENGLISH_FRONTEND);
+      await readVerifiedNanoFile(
+        new File(asset.localUri),
+        NANO_ENGLISH_FRONTEND,
+      );
     } catch {
       // Retire only our cached copy, never a bundled app resource. Retry can
       // materialize/download the public asset again instead of reusing corruption.
@@ -171,7 +175,7 @@ async function requirePreparedArtifact(id: NanoArtifactId): Promise<File> {
   const file = new File(getModelDirectory(), NANO_ARTIFACTS[id].filename);
   try {
     if (!file.exists) throw new Error("Local speech asset is unavailable");
-    await verifyNanoFile(file, NANO_ARTIFACTS[id]);
+    await readVerifiedNanoFile(file, NANO_ARTIFACTS[id]);
     return file;
   } catch {
     nativeNanoPreparation.invalidate();
@@ -180,15 +184,21 @@ async function requirePreparedArtifact(id: NanoArtifactId): Promise<File> {
 }
 
 const runtime: NanoRuntime = {
-  async loadFrontend() {
+  async loadEnglish() {
     if (!preparedFrontendUri || nativeNanoPreparation.getStatus() !== "ready")
       throw new Error("Local English data is not prepared");
+    let bytes: Uint8Array;
     try {
-      return await new File(preparedFrontendUri).bytes();
+      bytes = await readVerifiedNanoFile(
+        new File(preparedFrontendUri),
+        NANO_ENGLISH_FRONTEND,
+      );
     } catch {
       nativeNanoPreparation.invalidate();
       throw new Error("Local English data is unavailable");
     }
+    const { openNativeNanoEnglish } = await import("./nativeNanoEnglish");
+    return openNativeNanoEnglish(bytes);
   },
   async loadVoices() {
     return (await requirePreparedArtifact("voices")).bytes();
@@ -245,8 +255,8 @@ const runtime: NanoRuntime = {
   },
 };
 
-/** Native ORT opens the acoustic model on its worker. Full prepare() would also
- * inflate and build English tables synchronously on the reader's JS thread. */
+/** Only speculate on the acoustic model. The English worker starts on demand,
+ * not while someone is entering a chapter just to read. */
 export function warmNativeNanoSpeech(): void {
   if (
     AppState.currentState !== "active" ||

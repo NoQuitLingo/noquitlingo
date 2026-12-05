@@ -1,3 +1,4 @@
+import { createRequire, Module } from "node:module";
 import { AppState } from "react-native";
 import { afterEach, expect, it, vi } from "vitest";
 import type { NanoRuntime } from "@lumoralingo/shared/speech/nano";
@@ -12,21 +13,40 @@ const native = vi.hoisted(() => ({
   run: vi.fn(),
   createPlayer: vi.fn(),
   download: vi.fn(),
+  openEnglish: vi.fn(),
+  englishUri: "file:///local/english.gz",
+  englishBytes: Uint8Array.of(1),
 }));
 vi.mock("onnxruntime-react-native", () => ({
   InferenceSession: { create: native.createSession },
 }));
 vi.mock("expo-audio", () => ({ createAudioPlayer: native.createPlayer }));
-vi.mock("expo-asset", () => ({ Asset: {} }));
-// A tiny, already-verified private file stands in for the device's acoustic model.
-vi.mock("@lumoralingo/shared/speech/nano/catalog", () => ({
-  NANO_ARTIFACTS: {
-    acoustic: { filename: "acoustic.onnx", bytes: 1, sha256: "00".repeat(32) },
+vi.mock("expo-asset", () => ({
+  Asset: {
+    fromModule: () => ({
+      localUri: native.englishUri,
+      downloadAsync: async () => {},
+    }),
   },
 }));
+vi.mock("./nativeNanoEnglish", () => ({
+  openNativeNanoEnglish: native.openEnglish,
+}));
+vi.mock("@lumoralingo/shared/speech/nano/catalog", () => {
+  // Pinned SHA-256 of the single byte 0x01.
+  const asset = {
+    bytes: 1,
+    sha256: "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a",
+  };
+  return {
+    NANO_ARTIFACTS: { acoustic: { filename: "acoustic.onnx", ...asset } },
+    NANO_ENGLISH_FRONTEND: asset,
+  };
+});
 vi.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
-  digest: async () => new ArrayBuffer(32),
+  digest: (algorithm: string, bytes: Uint8Array<ArrayBuffer>) =>
+    crypto.subtle.digest(algorithm, bytes),
 }));
 vi.mock("expo-file-system", () => ({
   Directory: class {
@@ -36,13 +56,15 @@ vi.mock("expo-file-system", () => ({
     }
   },
   File: class {
-    constructor(_: unknown, name: string) {
-      this.uri = "file:///local/" + name;
+    constructor(base: string, name?: string) {
+      this.uri = name ? "file:///local/" + name : base;
     }
     uri: string;
     exists = true;
     async bytes() {
-      return Uint8Array.of(1);
+      return this.uri === native.englishUri
+        ? native.englishBytes
+        : Uint8Array.of(1);
     }
     static downloadFileAsync = native.download;
   },
@@ -52,6 +74,9 @@ vi.mock("expo-file-system", () => ({
 vi.mock("@lumoralingo/shared/speech/nano", () => ({
   NanoSpeechEngine: class {
     constructor(private runtime: NanoRuntime) {}
+    prepare() {
+      return this.runtime.loadEnglish();
+    }
     async synthesize() {
       return (await this.runtime.loadSession("acoustic")).run({});
     }
@@ -80,6 +105,7 @@ it("warms only ready, foreground speech and shares the native session with playb
   await vi.waitFor(() => expect(native.createSession).toHaveBeenCalledOnce());
   expect(native.createSession.mock.calls[0][0]).toBe("/local/acoustic.onnx");
   expect(native.run).not.toHaveBeenCalled();
+  expect(native.openEnglish).not.toHaveBeenCalled();
   expect(native.createPlayer).not.toHaveBeenCalled();
   expect(native.download).not.toHaveBeenCalled();
 
@@ -91,4 +117,36 @@ it("warms only ready, foreground speech and shares the native session with playb
   await engine.synthesize("take care");
   expect(native.createSession).toHaveBeenCalledOnce();
   expect(native.run).toHaveBeenCalledTimes(2);
+});
+
+it("opens English only on demand, checks the bytes it hands off, and can retry after corruption", async () => {
+  // Metro returns a numeric ID for require("...gz"); Node has no such asset loader.
+  const require = createRequire(import.meta.url);
+  const path =
+    require.resolve("../../../../packages/shared/src/speech/nano/assets/english-frontend.json.gz");
+  const bundledAsset = new Module(path);
+  bundledAsset.exports = 1;
+  bundledAsset.loaded = true;
+  require.cache[path] = bundledAsset;
+  try {
+    expect(await nativeNanoPreparation.ensure()).toBe(true);
+    expect(native.openEnglish).not.toHaveBeenCalled();
+    const engine = await getNativeNanoEngine();
+    native.englishBytes = Uint8Array.of(2); // same size, wrong digest since preparation
+    await expect(engine.prepare()).rejects.toThrow(
+      "Local English data is unavailable",
+    );
+    expect(nativeNanoPreparation.getStatus()).toBe("error");
+    expect(native.openEnglish).not.toHaveBeenCalled();
+
+    native.englishBytes = Uint8Array.of(1);
+    expect(await nativeNanoPreparation.retry()).toBe(true);
+    await engine.prepare();
+    expect(native.openEnglish).toHaveBeenCalledExactlyOnceWith(
+      native.englishBytes,
+    );
+    expect(native.download).not.toHaveBeenCalled();
+  } finally {
+    delete require.cache[path];
+  }
 });

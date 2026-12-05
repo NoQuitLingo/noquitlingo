@@ -14,6 +14,10 @@
       "types": "./src/speech/nano/preparation.ts",
       "default": "./src/speech/nano/preparation.ts"
     },
+    "./speech/nano/english-lexicon": {
+      "types": "./src/speech/nano/english-lexicon.ts",
+      "default": "./src/speech/nano/english-lexicon.ts"
+    },
     "./speech/nano/integrity": {
       "types": "./src/speech/nano/integrity.ts",
       "default": "./src/speech/nano/integrity.ts"

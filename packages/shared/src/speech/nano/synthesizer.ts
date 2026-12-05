@@ -104,14 +104,14 @@ export class NanoSpeechEngine {
     this.ready ??= Promise.all([
       this.runtime.loadSession("acoustic"),
       this.runtime.loadVoices(),
-      this.runtime.loadFrontend(),
+      this.runtime.loadEnglish(),
       // Asset preparation caches the G2P graphs. Do not load their inference
       // sessions until an unfamiliar word actually needs the frontend fallback.
     ])
-      .then(([session, voiceBytes, frontendBytes]) => ({
+      .then(([session, voiceBytes, lexicon]) => ({
         session,
         voices: readNanoVoices(voiceBytes),
-        frontend: new NanoEnglishFrontend(frontendBytes, this.runtime),
+        frontend: new NanoEnglishFrontend(lexicon, this.runtime),
       }))
       .catch((error) => {
         this.ready = null;
