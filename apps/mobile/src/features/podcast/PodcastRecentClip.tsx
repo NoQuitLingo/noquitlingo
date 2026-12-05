@@ -47,8 +47,10 @@ import { audioService } from "../../services/AudioService";
 import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
 import { mobileStorage } from "../../lib/mmkvStorage";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
+import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
   useMobileTheme,
@@ -337,6 +339,12 @@ function RecentClipSheet({
   const { height } = useWindowDimensions();
   const { state } = controller;
   const segment = state.segment ?? null;
+  const highlights = useEffectiveHighlightSets();
+  const transcript = segment?.transcript ?? "";
+  const words = useMemo(
+    () => recentPodcastWords(transcript, highlights),
+    [transcript, highlights],
+  );
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
   // Keep the label stable until the next sheet opens.
   const [showSaveLabel] = useState(
@@ -577,11 +585,18 @@ function RecentClipSheet({
                 testID="podcast-recent-clip-transcript"
                 style={styles.transcript}
               >
-                {recentPodcastWords(segment.transcript).map((token) =>
+                {words.map((token) =>
                   token.isWord ? (
                     <Text
                       key={token.offset}
                       accessibilityRole="button"
+                      style={
+                        token.highlight === "study"
+                          ? styles.studyWord
+                          : token.highlight === "wordbook"
+                            ? styles.wordbookWord
+                            : undefined
+                      }
                       onPressIn={({ nativeEvent: { pageX, pageY } }) => {
                         wordPressOrigin.current = { pageX, pageY };
                       }}
@@ -720,5 +735,16 @@ const panelStyles = createThemedStyles(({ colors }) => ({
     fontSize: 18,
     lineHeight: 30,
     writingDirection: "ltr",
+  },
+  studyWord: {
+    backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.1),
+    textDecorationColor: colors.learning.wordHighlightBorder,
+    textDecorationLine: "underline",
+  },
+  wordbookWord: {
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.05),
+    textDecorationColor: rgbaToken(colors.action.primaryBgRgb, 0.7),
+    textDecorationLine: "underline",
+    textDecorationStyle: "dotted",
   },
 }));

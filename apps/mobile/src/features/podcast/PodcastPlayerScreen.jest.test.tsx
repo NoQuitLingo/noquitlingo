@@ -17,6 +17,7 @@ import {
 } from "@testing-library/react-native";
 import {
   aiConsentApi,
+  highlightStateApi,
   podcastApi,
   type PodcastEpisode,
 } from "@lumoralingo/api";
@@ -26,6 +27,10 @@ import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
 import { mobileStorage } from "../../lib/mmkvStorage";
 import { downloadService } from "../../services/DownloadService";
+import {
+  bindActiveWordbookSnapshot,
+  detachActiveWordbookSnapshot,
+} from "../../lib/activeWordbookSnapshot";
 import {
   confirmNativeDialog,
   showNativeAlert,
@@ -45,6 +50,7 @@ import {
   createCacheScope,
 } from "@lumoralingo/shared/client-cache";
 import {
+  highlightsLocalResource,
   podcastEpisodeLocalResource,
   synchronizePodcastFeed,
 } from "@lumoralingo/shared/local-data";
@@ -194,6 +200,8 @@ jest.mock("@lumoralingo/store", () => ({
       podcastClipShakeEnabled: true,
       podcastClipShakeStrength: 3,
       enabledDictionarySourceIds: [],
+      setActiveWordbookWords: jest.fn(),
+      setActiveWordbookPhrases: jest.fn(),
       setPodcastLiveCaptionLookaheadSeconds: jest.fn((seconds: number) =>
         set({ podcastLiveCaptionLookaheadSeconds: seconds }),
       ),
@@ -429,6 +437,30 @@ function renderPlayer(client = createClient()) {
   return { ...view, client };
 }
 
+function mockRecentClipTranscript(text: string) {
+  const pcmBase64 = Buffer.alloc(15 * 16_000 * 2).toString("base64");
+  jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce({
+    pcmBase64,
+    mediaStartSeconds: 10,
+    mediaEndSeconds: 25,
+    isCurrent: () => true,
+    captureStage: "pre_speed",
+    playbackRate: 1,
+  });
+  jest.mocked(podcastApi.transcribeRecent).mockResolvedValueOnce({
+    text,
+    media_start_seconds: 10,
+    media_end_seconds: 25,
+    prepared_audio: {
+      pcm_base64: pcmBase64,
+      duration_seconds: 15,
+      sample_rate_hz: 16_000,
+      channels: 1,
+      encoding: "pcm_s16le",
+    },
+  });
+}
+
 const clipChoice = (enabled: boolean, liveCC = true) => ({
   choices: [
     {
@@ -581,35 +613,70 @@ describe("PodcastPlayerScreen", () => {
     expect(podcastApi.transcribeRecent).not.toHaveBeenCalled();
   });
 
+  it("updates the open Clip when shared vocabulary highlights change", async () => {
+    const snapshot = {
+      schema_version: 2 as const,
+      revision: "v2:unfamiliar",
+      generated_at: "2026-01-01T00:00:00.000Z",
+      unfamiliar: { words: ["resilient"], phrases: [] },
+      wordbook: { words: [], phrases: [] },
+      mastered: { words: [], phrases: [] },
+    };
+    const resource = highlightsLocalResource();
+    const fetch = jest
+      .spyOn(highlightStateApi, "fetchRemote")
+      .mockResolvedValueOnce({ notModified: false, etag: null, snapshot });
+    const unbind = bindActiveWordbookSnapshot(fixture.runtime);
+    try {
+      await resource.synchronize(await fixture.runtime.context());
+      mockPodcastState.currentEpisode = episode;
+      mockRecentClipTranscript("Resilient learners adapt.");
+      renderPlayer();
+      await fireEventAsync.press(
+        await screen.findByRole("button", {
+          name: "Capture and transcribe the last 15 seconds",
+        }),
+      );
+      const transcript = within(
+        await screen.findByTestId("podcast-recent-clip-transcript"),
+      );
+      const word = () => transcript.getByText("Resilient");
+      await waitFor(() =>
+        expect(word()).toHaveStyle({ textDecorationLine: "underline" }),
+      );
+
+      fetch.mockResolvedValueOnce({
+        notModified: false,
+        etag: null,
+        snapshot: {
+          ...snapshot,
+          revision: "v2:mastered",
+          unfamiliar: { words: [], phrases: [] },
+          mastered: { words: ["resilient"], phrases: [] },
+        },
+      });
+      await act(async () => {
+        await resource.synchronize(await fixture.runtime.context());
+      });
+      await waitFor(() =>
+        expect(word()).not.toHaveStyle({ textDecorationLine: "underline" }),
+      );
+    } finally {
+      unbind();
+      await act(async () => detachActiveWordbookSnapshot());
+      fetch.mockRestore();
+    }
+  });
+
   it("offers Clip dictation and keeps Save Clip compact after the first press", async () => {
     const { choices } = clipChoice(true);
     jest.mocked(aiConsentApi.read).mockResolvedValue({
       choices: [...choices, { ...choices[0]!, feature: "phrase" }],
     });
     mockPodcastState.currentEpisode = episode;
-    const pcmBase64 = Buffer.alloc(15 * 16_000 * 2).toString("base64");
     const openClip = async () => {
       jest.mocked(podcastApi.recentTranscriptionCapability).mockClear();
-      jest.mocked(audioService.snapshotRecentAudio).mockResolvedValueOnce({
-        pcmBase64,
-        mediaStartSeconds: 10,
-        mediaEndSeconds: 25,
-        isCurrent: () => true,
-        captureStage: "pre_speed",
-        playbackRate: 1,
-      });
-      jest.mocked(podcastApi.transcribeRecent).mockResolvedValueOnce({
-        text: "One more example.",
-        media_start_seconds: 10,
-        media_end_seconds: 25,
-        prepared_audio: {
-          pcm_base64: pcmBase64,
-          duration_seconds: 15,
-          sample_rate_hz: 16_000,
-          channels: 1,
-          encoding: "pcm_s16le",
-        },
-      });
+      mockRecentClipTranscript("One more example.");
       const player = renderPlayer();
       const capture = await screen.findByRole("button", {
         name: "Capture and transcribe the last 15 seconds",

@@ -8,6 +8,7 @@ import {
   bindLocalLexicalMastery,
   bindLocalWordbooks,
   highlightStateApi,
+  subscribeApiMutations,
   type HighlightStateResponse,
   type HighlightEntries,
   type WordbookSummary,
@@ -785,9 +786,20 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
     etag: null,
     snapshot: await readLocalResource(runtime, highlightsLocalResource()),
   }));
+  const highlights = highlightsLocalResource();
+  // Online lookup logs bypass local learning commands. Refresh the shared
+  // snapshot on acknowledgement, even if the dictionary has already closed.
+  const removeLookupRefresh = subscribeApiMutations((event) => {
+    if (
+      event.scope === runtime.getAdmission()?.scope &&
+      event.method === "POST" &&
+      event.path === "/api/vocabulary/log"
+    )
+      runtime.requestResourceRefresh(highlights);
+  });
   const resources: LocalResource<unknown>[] = [
     wordbooksLocalResource(),
-    highlightsLocalResource(),
+    highlights,
   ];
   const removers = resources.map((resource) =>
     runtime.registerRecipe({
@@ -859,6 +871,7 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
     unbindMastery();
     unbindBooks();
     unbindHighlights();
+    removeLookupRefresh();
     removers.forEach((remove) => remove());
   };
 }

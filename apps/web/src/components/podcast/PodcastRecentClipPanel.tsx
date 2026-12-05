@@ -18,6 +18,7 @@ import {
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { createWebFollowUpStreamClient } from "../../contextualLookup/webContextualLookupStreamClient";
@@ -45,6 +46,12 @@ export function PodcastRecentClipPanel({
   } = useGlobalState();
   const toast = useOptionalToast();
   const segment = controller.state.segment ?? null;
+  const highlights = useHighlightState();
+  const transcript = segment?.transcript ?? "";
+  const words = useMemo(
+    () => recentPodcastWords(transcript, highlights),
+    [transcript, highlights],
+  );
   const { allowed: dictationAllowed } = useAiFeaturePermission(
     "dictation",
     Boolean(segment),
@@ -226,13 +233,22 @@ export function PodcastRecentClipPanel({
                 className="whitespace-pre-wrap text-base leading-8 text-text-primary"
                 data-testid="podcast-recent-clip-transcript"
               >
-                {recentPodcastWords(segment.transcript).map((token) =>
+                {words.map((token) =>
                   token.isWord ? (
                     <button
                       key={token.offset}
                       type="button"
                       onClick={() => lookup(token.text, token.offset)}
-                      className="inline rounded-sm text-start hover:bg-action-primary-bg/10 hover:text-action-primary-bg focus-visible:outline focus-visible:outline-2"
+                      data-lexical-highlight={
+                        token.highlight ? "true" : undefined
+                      }
+                      className={`inline rounded-sm text-start focus-visible:outline focus-visible:outline-2 ${
+                        token.highlight === "study"
+                          ? "study-highlight-warm text-text-primary"
+                          : token.highlight === "wordbook"
+                            ? "border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5 text-text-primary"
+                            : "hover:bg-action-primary-bg/10 hover:text-action-primary-bg"
+                      }`}
                     >
                       {token.text}
                     </button>
