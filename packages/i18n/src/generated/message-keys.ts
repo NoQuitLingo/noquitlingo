@@ -2042,6 +2042,7 @@ export const MESSAGE_KEYS = [
   "learning:sentenceStudy.errors.missingArticleMessage",
   "learning:sentenceStudy.errors.missingArticleTitle",
   "learning:sentenceStudy.errors.notSupportedMessage",
+  "learning:sentenceStudy.errors.progressNotSaved",
   "learning:sentenceStudy.errors.refreshFailed",
   "learning:sentenceStudy.errors.responseNotSavedMessage",
   "learning:sentenceStudy.errors.responseNotSavedTitle",

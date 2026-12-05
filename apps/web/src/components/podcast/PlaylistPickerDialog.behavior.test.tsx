@@ -65,7 +65,7 @@ describe("creating a playlist from the episode picker", () => {
   it.each([
     {
       error: new ApiError(404, "Episode not found"),
-      notice: "Couldn’t add the episode. Try again later.",
+      notice: "Playlist created. Episode not added.",
     },
     {
       error: new TypeError("Failed to fetch"),

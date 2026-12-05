@@ -37,6 +37,7 @@ import {
 import AppTopNav from "../../components/layout/AppTopNav";
 import CachedImage from "../../components/CachedImage";
 import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
+import { useBottomNoticeClearance } from "../../hooks/useBottomNoticeClearance";
 import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleReaderChrome";
 import { OverflowMarquee } from "../../components/ui/OverflowMarquee";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
@@ -191,6 +192,10 @@ export default function PdfReaderView() {
   const { formatMessage, formatter, t } = useI18n();
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
+  const pageNavigationRef = useBottomNoticeClearance(
+    "--app-reader-notice-clearance",
+    "1rem",
+  );
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
   useLearningAttempt("reading", sourceId, Boolean(sourceId));
   const reader = useWebPdfReadModel(sourceId ?? "");
@@ -1801,6 +1806,7 @@ export default function PdfReaderView() {
         </section>
         {readerMode === "page" ? (
           <nav
+            ref={pageNavigationRef}
             aria-label={t("content:pdf.pageNavigation")}
             className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] z-30 flex justify-center px-3 lg:bottom-4"
           >

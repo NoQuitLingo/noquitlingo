@@ -2112,9 +2112,7 @@ describe("SettingsPage Storybook opener", () => {
     );
     await act(async () => update.reject(new Error("Entries unavailable")));
     expect(
-      await notices.findByText(
-        "We couldn't refresh your wordbooks. Try again.",
-      ),
+      await notices.findByText("Wordbooks could not be refreshed."),
     ).toBeVisible();
     expect(success).toBeVisible();
     expect(

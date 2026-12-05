@@ -530,7 +530,7 @@ describe("mobile podcast feed read-cache integration", () => {
     expect(getActiveNativeNotice()).toBeNull();
     expect(
       screen.queryByText(
-        "We couldn't refresh this podcast. The current episode list is still available. Try again.",
+        "Podcast could not be refreshed. The current episode list is still available.",
       ),
     ).toBeNull();
     fireEvent.press(screen.getByLabelText("Refresh podcast"));

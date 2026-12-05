@@ -87,7 +87,7 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      /save your place on this device/,
+      "Reading position not saved.",
     );
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetryLoad).toHaveBeenCalledOnce();

@@ -1306,7 +1306,7 @@ describe("ReadingMode behavior", () => {
     });
     expect(
       await screen.findByText(
-        "We couldn't update this word. Your previous status was restored; try again.",
+        "Word status not saved. Your previous status was restored.",
       ),
     ).toBeVisible();
     expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();

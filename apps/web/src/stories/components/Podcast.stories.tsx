@@ -1036,7 +1036,7 @@ export const ChannelDiscoverySubscriptionFailure: Story = {
       }),
     );
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      "We couldn't subscribe to this podcast. Try again.",
+      "Subscription not added.",
     );
   },
 };

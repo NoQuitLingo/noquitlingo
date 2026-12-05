@@ -296,7 +296,7 @@
     "refresh": "Vokabelhefte aktualisieren",
     "deleteMessage": "Dadurch werden das Vokabelheft und seine Hervorhebungen aus Ihrem Konto entfernt. Dies kann nicht rückgängig gemacht werden.",
     "unavailableTitle": "Vokabelhefte nicht verfügbar",
-    "refreshError": "Ihre Vokabelhefte konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
+    "refreshError": "Ihre Vokabelhefte konnten nicht aktualisiert werden.",
     "loadError": "Ihre Vokabelhefte konnten nicht geladen werden. Versuchen Sie, sie zu aktualisieren.",
     "importErrorTitle": "Vokabelheft nicht importiert",
     "importErrorMessage": "Dieses Vokabelheft konnte nicht importiert werden. Ihre vorhandenen Vokabelhefte wurden nicht geändert.",
@@ -411,7 +411,7 @@
       "transcriptOnDemandDescription": "Lassen Sie das Transkript bei der Wiederholung unklarer Markierungen standardmäßig ausgeblendet und zeigen Sie es nur bei Bedarf an."
     },
     "wordbooks": {
-      "importErrorMessage": "Dieses Vokabelheft konnte nicht importiert werden. Prüfen Sie die Datei und versuchen Sie es erneut.",
+      "importErrorMessage": "Dieses Vokabelheft konnte nicht importiert werden. Prüfen Sie die Datei.",
       "updateErrorMessage": "Ihre aktiven Vokabelhefte konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
       "deleteConfirmTitle": "Vokabelheft löschen?",
       "deleteConfirmMessage": "{{name}} wird dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
@@ -431,7 +431,7 @@
       "folderLocalOnly": "Ein Ordner mit verarbeiteten Wörterbüchern ist nur verfügbar, wenn LumoraLingo Desktop seinen lokalen Wörterbuchdienst verwendet.",
       "folderSaved": "Wörterbuchordner gespeichert. Neue Suchvorgänge verwenden verarbeitete Wörterbücher aus diesem Ordner.",
       "folderNotSaved": "Der Wörterbuchordner konnte nicht gespeichert werden.",
-      "folderSaveError": "Der Wörterbuchordner konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "folderSaveError": "Der Wörterbuchordner konnte nicht gespeichert werden.",
       "source": {
         "reorder": "Wörterbuchquelle {{name}} neu anordnen",
         "dragToReorder": "Zum Neuanordnen ziehen",

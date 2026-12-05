@@ -301,7 +301,7 @@
     "refresh": "Atualizar listas de palavras",
     "deleteMessage": "Isso remove a lista de palavras e seus destaques da sua conta. Esta ação não pode ser desfeita.",
     "unavailableTitle": "Listas de palavras indisponíveis",
-    "refreshError": "Não foi possível atualizar suas listas de palavras. Tente novamente.",
+    "refreshError": "Não foi possível atualizar suas listas de palavras.",
     "loadError": "Não foi possível carregar suas listas de palavras. Tente atualizá-las.",
     "importErrorTitle": "Lista de palavras não importada",
     "importErrorMessage": "Não foi possível importar esta lista de palavras. As listas existentes não foram alteradas.",
@@ -421,7 +421,7 @@
       "transcriptOnDemandDescription": "Mantenha a transcrição oculta por padrão na revisão de marcas pouco claras e revele-a somente quando necessário."
     },
     "wordbooks": {
-      "importErrorMessage": "Não foi possível importar esta lista de palavras. Verifique o arquivo e tente novamente.",
+      "importErrorMessage": "Não foi possível importar esta lista de palavras. Verifique o arquivo.",
       "updateErrorMessage": "Não foi possível atualizar suas listas de palavras ativas. Tente novamente.",
       "deleteConfirmTitle": "Excluir lista de palavras?",
       "deleteConfirmMessage": "{{name}} será excluída permanentemente. Esta ação não pode ser desfeita.",
@@ -441,7 +441,7 @@
       "folderLocalOnly": "Uma pasta de dicionários processados só está disponível quando o LumoraLingo Desktop usa o serviço de dicionário local.",
       "folderSaved": "Pasta de dicionários salva. Novas consultas usarão os dicionários processados desta pasta.",
       "folderNotSaved": "Não foi possível salvar a pasta de dicionários.",
-      "folderSaveError": "Não foi possível salvar a pasta de dicionários. Tente novamente.",
+      "folderSaveError": "Não foi possível salvar a pasta de dicionários.",
       "source": {
         "reorder": "Reordenar fonte de dicionário {{name}}",
         "dragToReorder": "Arraste para reordenar",

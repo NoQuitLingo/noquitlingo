@@ -301,7 +301,7 @@
     "refresh": "Actualiser les carnets de mots",
     "deleteMessage": "Cette action supprime le carnet de mots et ses surlignages de votre compte. Elle est irréversible.",
     "unavailableTitle": "Carnets de mots indisponibles",
-    "refreshError": "Impossible d’actualiser vos carnets de mots. Réessayez.",
+    "refreshError": "Impossible d’actualiser vos carnets de mots.",
     "loadError": "Impossible de charger vos carnets de mots. Essayez de les actualiser.",
     "importErrorTitle": "Carnet de mots non importé",
     "importErrorMessage": "Impossible d’importer ce carnet de mots. Vos carnets existants n’ont pas été modifiés.",
@@ -421,7 +421,7 @@
       "transcriptOnDemandDescription": "Masquez la transcription par défaut pendant la révision des passages mal compris et ne l’affichez qu’en cas de besoin."
     },
     "wordbooks": {
-      "importErrorMessage": "Impossible d’importer ce carnet de mots. Vérifiez le fichier, puis réessayez.",
+      "importErrorMessage": "Impossible d’importer ce carnet de mots. Vérifiez le fichier.",
       "updateErrorMessage": "Impossible de mettre à jour vos carnets de mots actifs. Réessayez.",
       "deleteConfirmTitle": "Supprimer le carnet de mots ?",
       "deleteConfirmMessage": "{{name}} sera définitivement supprimé. Cette action est irréversible.",
@@ -441,7 +441,7 @@
       "folderLocalOnly": "Un dossier de dictionnaires traités n’est disponible que lorsque LumoraLingo pour ordinateur utilise son service de dictionnaire local.",
       "folderSaved": "Dossier de dictionnaires enregistré. Les prochaines recherches utiliseront les dictionnaires traités de ce dossier.",
       "folderNotSaved": "Impossible d’enregistrer le dossier de dictionnaires.",
-      "folderSaveError": "Impossible d’enregistrer le dossier de dictionnaires. Réessayez.",
+      "folderSaveError": "Impossible d’enregistrer le dossier de dictionnaires.",
       "source": {
         "reorder": "Réordonner la source de dictionnaire {{name}}",
         "dragToReorder": "Faire glisser pour réordonner",

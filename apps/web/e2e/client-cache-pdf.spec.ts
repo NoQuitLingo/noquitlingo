@@ -250,9 +250,7 @@ test("PDF restores local progress during held HTTP, reports only local save fail
     .click();
   await expectNoticeClearsThumbnailRail(
     page,
-    page
-      .getByRole("alert")
-      .filter({ hasText: "We couldn’t save your place on this device." }),
+    page.getByRole("alert").filter({ hasText: "Reading position not saved." }),
   );
   await expect(
     page.getByRole("button", { name: "Try again", exact: true }),

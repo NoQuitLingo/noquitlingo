@@ -464,8 +464,9 @@ const ScopedSentenceStudy = () => {
     const feedback = resolveWebActionFailure(
       error,
       {
-        titleDescriptor: describeMessage("errors:generic.title"),
-        messageDescriptor: describeMessage("errors:generic.message"),
+        messageDescriptor: describeMessage(
+          "learning:sentenceStudy.errors.progressNotSaved",
+        ),
       },
       { operation: "sentence_study.progress.save" },
     );

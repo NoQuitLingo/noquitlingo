@@ -222,7 +222,7 @@
     },
     "errors": {
       "title": "Datei nicht hinzugefügt",
-      "defaultMessage": "Diese Datei konnte nicht hinzugefügt werden. Deine Bibliothek wurde nicht geändert. Versuche es erneut.",
+      "defaultMessage": "Datei nicht hinzugefügt.",
       "invalidFile": "Diese Datei konnte nicht gelesen werden. Wähle eine andere unterstützte, DRM-freie Datei.",
       "unsupportedFormat": "Nicht unterstütztes Dateiformat",
       "protectedFile": "Diese Datei ist geschützt. Wähle eine DRM-freie Datei.",

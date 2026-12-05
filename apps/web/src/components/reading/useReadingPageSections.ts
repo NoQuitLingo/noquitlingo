@@ -354,11 +354,9 @@ export function useReadingPageSections({
   const retryNavigation = useCallback(async () => {
     const owner = ownerRef.current;
     if (!owner || owner.root !== root || !owner.isCurrent()) return;
-    // Only explicit retry, only failed root/edge reads; no polling or TOC guess.
-    for (const sourceId of [...owner.failedNavigation]) {
-      await loadNavigation(owner, sourceId);
-      if (!owner.isCurrent()) return;
-    }
+    // An edge failure is retried by repeating its handoff in loadAdjacent.
+    if (owner.failedNavigation.has(root.sourceId))
+      await loadNavigation(owner, root.sourceId);
   }, [loadNavigation, root]);
   return {
     sections,
@@ -366,7 +364,8 @@ export function useReadingPageSections({
     previous,
     next,
     loadAdjacent,
-    navigationFailed: Boolean(current?.owner.failedNavigation.size),
+    initialNavigationFailed:
+      current?.owner.failedNavigation.has(root.sourceId) ?? false,
     retryNavigation,
   };
 }

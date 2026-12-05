@@ -295,7 +295,7 @@
     "refresh": "단어장 새로 고침",
     "deleteMessage": "계정에서 단어장과 강조 표시를 삭제합니다. 이 작업은 취소할 수 없습니다.",
     "unavailableTitle": "단어장을 사용할 수 없음",
-    "refreshError": "단어장을 새로 고치지 못했습니다. 다시 시도하세요.",
+    "refreshError": "단어장을 새로 고치지 못했습니다.",
     "loadError": "단어장을 불러오지 못했습니다. 새로 고쳐 보세요.",
     "importErrorTitle": "단어장을 가져오지 못함",
     "importErrorMessage": "이 단어장을 가져오지 못했습니다. 기존 단어장은 변경되지 않았습니다.",
@@ -410,7 +410,7 @@
       "transcriptOnDemandDescription": "이해 안 됨 표시 복습에서 받아쓰기를 기본으로 숨기고 필요할 때만 표시합니다."
     },
     "wordbooks": {
-      "importErrorMessage": "이 단어장을 가져오지 못했습니다. 파일을 확인하고 다시 시도하세요.",
+      "importErrorMessage": "이 단어장을 가져오지 못했습니다. 파일을 확인하세요.",
       "updateErrorMessage": "활성 단어장을 업데이트하지 못했습니다. 다시 시도하세요.",
       "deleteConfirmTitle": "단어장을 삭제할까요?",
       "deleteConfirmMessage": "{{name}}이(가) 영구 삭제됩니다. 이 작업은 취소할 수 없습니다.",
@@ -430,7 +430,7 @@
       "folderLocalOnly": "처리된 사전 폴더는 LumoraLingo 데스크톱에서 로컬 사전 서비스를 사용할 때만 이용할 수 있습니다.",
       "folderSaved": "사전 폴더를 저장했습니다. 새 검색은 이 폴더의 처리된 사전을 사용합니다.",
       "folderNotSaved": "사전 폴더를 저장하지 못했습니다.",
-      "folderSaveError": "사전 폴더를 저장하지 못했습니다. 다시 시도하세요.",
+      "folderSaveError": "사전 폴더를 저장하지 못했습니다.",
       "source": {
         "reorder": "{{name}} 사전 소스 순서 변경",
         "dragToReorder": "끌어서 순서 변경",

@@ -738,12 +738,12 @@ describe("WordInspector behavior", () => {
     await user.click(play);
     await waitFor(() =>
       expect(toastMocks.addToast).toHaveBeenCalledExactlyOnceWith(
-        "We couldn't play this audio. Try again.",
+        "Pronunciation could not be played.",
         "error",
       ),
     );
     expect(
-      screen.queryByText("We couldn't play this audio. Try again."),
+      screen.queryByText("Pronunciation could not be played."),
     ).not.toBeInTheDocument();
     expect(play).toBeEnabled();
   });

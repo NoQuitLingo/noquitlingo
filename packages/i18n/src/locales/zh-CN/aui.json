@@ -172,7 +172,7 @@
       "dictionary": "词典",
       "gotIt": "掌握了",
       "audioUnavailableTitle": "音频不可用",
-      "audioFailed": "无法播放此音频，请重试。",
+      "audioFailed": "无法播放此音频。",
       "audioBlocked": "浏览器阻止了音频播放，请检查音频权限后重试。",
       "selectWord": "选择一个单词以查看上下文",
       "noneForWord": "没有“{{word}}”的可用上下文",

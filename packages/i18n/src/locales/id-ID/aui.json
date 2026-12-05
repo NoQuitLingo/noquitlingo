@@ -169,7 +169,7 @@
       "dictionary": "Kamus",
       "gotIt": "Mengerti",
       "audioUnavailableTitle": "Audio tidak tersedia",
-      "audioFailed": "Kami tidak dapat memutar audio ini. Coba lagi.",
+      "audioFailed": "Tidak dapat memutar audio ini.",
       "audioBlocked": "Browser Anda memblokir audio. Periksa izin audio lalu coba lagi.",
       "selectWord": "Pilih kata untuk melihat konteks",
       "noneForWord": "Tidak ada konteks untuk “{{word}}”",

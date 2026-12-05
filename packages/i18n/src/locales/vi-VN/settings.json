@@ -291,7 +291,7 @@
     "refresh": "Làm mới sổ từ",
     "deleteMessage": "Thao tác này sẽ xóa sổ từ và các phần tô sáng liên quan khỏi tài khoản của bạn. Không thể hoàn tác.",
     "unavailableTitle": "Sổ từ không khả dụng",
-    "refreshError": "Chúng tôi không thể làm mới sổ từ của bạn. Hãy thử lại.",
+    "refreshError": "Không thể làm mới sổ từ của bạn.",
     "loadError": "Chúng tôi không thể tải sổ từ của bạn. Hãy thử làm mới.",
     "importErrorTitle": "Chưa nhập sổ từ",
     "importErrorMessage": "Chúng tôi không thể nhập sổ từ này. Các sổ từ hiện có không bị thay đổi.",
@@ -401,7 +401,7 @@
       "transcriptOnDemandDescription": "Mặc định ẩn bản chép lời trong phần ôn tập dấu chưa rõ và chỉ hiện khi cần."
     },
     "wordbooks": {
-      "importErrorMessage": "Chúng tôi không thể nhập sổ từ này. Hãy kiểm tra tệp rồi thử lại.",
+      "importErrorMessage": "Không thể nhập sổ từ này. Hãy kiểm tra tệp.",
       "updateErrorMessage": "Chúng tôi không thể cập nhật các sổ từ đang bật. Hãy thử lại.",
       "deleteConfirmTitle": "Xóa sổ từ?",
       "deleteConfirmMessage": "{{name}} sẽ bị xóa vĩnh viễn. Không thể hoàn tác.",
@@ -421,7 +421,7 @@
       "folderLocalOnly": "Thư mục từ điển đã xử lý chỉ khả dụng khi LumoraLingo Desktop dùng dịch vụ từ điển cục bộ.",
       "folderSaved": "Đã lưu thư mục từ điển. Các lượt tra cứu mới sẽ dùng từ điển đã xử lý trong thư mục này.",
       "folderNotSaved": "Không thể lưu thư mục từ điển.",
-      "folderSaveError": "Chúng tôi không thể lưu thư mục từ điển. Hãy thử lại.",
+      "folderSaveError": "Không thể lưu thư mục từ điển.",
       "source": {
         "reorder": "Sắp xếp lại nguồn từ điển {{name}}",
         "dragToReorder": "Kéo để sắp xếp lại",

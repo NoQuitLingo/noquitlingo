@@ -210,7 +210,7 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
   await expect.poll(() => ocrScans).toBe(1);
   await expect(
     page.getByRole("status").filter({
-      hasText: "The service couldn't complete this action. Try again later.",
+      hasText: "The service couldn't complete this action.",
     }),
   ).toBeVisible();
   await expect(

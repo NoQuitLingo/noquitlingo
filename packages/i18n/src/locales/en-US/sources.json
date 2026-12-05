@@ -222,7 +222,7 @@
     },
     "errors": {
       "title": "File not added",
-      "defaultMessage": "We couldn't add this file. Your library was not changed. Try again.",
+      "defaultMessage": "File not added.",
       "invalidFile": "This file couldn't be read. Choose another supported, DRM-free file.",
       "unsupportedFormat": "Unsupported file format",
       "protectedFile": "This file is protected. Choose a DRM-free file.",

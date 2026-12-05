@@ -296,7 +296,7 @@
     "refresh": "Refresh wordbooks",
     "deleteMessage": "This removes the wordbook and its highlights from your account. This can't be undone.",
     "unavailableTitle": "Wordbooks unavailable",
-    "refreshError": "We couldn't refresh your wordbooks. Try again.",
+    "refreshError": "Wordbooks could not be refreshed.",
     "loadError": "We couldn't load your wordbooks. Try refreshing.",
     "importErrorTitle": "Wordbook not imported",
     "importErrorMessage": "We couldn't import this wordbook. Your existing wordbooks were not changed.",
@@ -411,7 +411,7 @@
       "transcriptOnDemandDescription": "Keep the transcript hidden by default in unclear-mark review and reveal it only when needed."
     },
     "wordbooks": {
-      "importErrorMessage": "We couldn't import this wordbook. Check the file and try again.",
+      "importErrorMessage": "Wordbook not imported. Check the file.",
       "updateErrorMessage": "We couldn't update your active wordbooks. Try again.",
       "deleteConfirmTitle": "Delete wordbook?",
       "deleteConfirmMessage": "{{name}} will be permanently deleted. This cannot be undone.",
@@ -431,7 +431,7 @@
       "folderLocalOnly": "A processed dictionary folder is available only when LumoraLingo Desktop uses its local dictionary service.",
       "folderSaved": "Dictionary folder saved. New lookups will use processed dictionaries from this folder.",
       "folderNotSaved": "Dictionary folder could not be saved.",
-      "folderSaveError": "We couldn't save the dictionary folder. Try again.",
+      "folderSaveError": "Dictionary folder could not be saved.",
       "source": {
         "reorder": "Reorder {{name}} dictionary source",
         "dragToReorder": "Drag to reorder",

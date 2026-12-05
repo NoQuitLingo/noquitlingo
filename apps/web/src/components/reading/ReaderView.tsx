@@ -468,7 +468,7 @@ const ReaderView = ({
     previous: previousCachedSection,
     next: nextCachedSection,
     loadAdjacent,
-    navigationFailed,
+    initialNavigationFailed,
     retryNavigation,
   } = useReadingPageSections({
     root: currentPageSection,
@@ -477,6 +477,40 @@ const ReaderView = ({
     physicalNavigation: isPhysicalImagePage,
     onExpiryChange: onPageSectionsExpiryChange,
   });
+  const {
+    showScopedToast: showNavigationNotice,
+    dismissScopedToast: clearNavigationNotice,
+  } = useScopedToast(JSON.stringify([article.id, documentRevision]));
+  const [navigationAttempt, setNavigationAttempt] = useState(0);
+  useEffect(() => {
+    if (!initialNavigationFailed) return;
+    let current = true;
+    showNavigationNotice(
+      t("reading:feedback.sectionUnavailable"),
+      "error",
+      undefined,
+      {
+        kind: "retry",
+        label: t("reading:actions.tryAgain"),
+        onClick: () => {
+          void retryNavigation().then(() => {
+            if (current) setNavigationAttempt((attempt) => attempt + 1);
+          });
+        },
+      },
+    );
+    return () => {
+      current = false;
+      clearNavigationNotice();
+    };
+  }, [
+    initialNavigationFailed,
+    navigationAttempt,
+    retryNavigation,
+    showNavigationNotice,
+    clearNavigationNotice,
+    t,
+  ]);
 
   useEffect(() => {
     if (hasInitialResumeTarget) {
@@ -1514,20 +1548,6 @@ const ReaderView = ({
           >
             {isPageReader ? (
               <>
-                {navigationFailed && (
-                  <div
-                    role="status"
-                    data-testid="page-navigation-error"
-                    className="mx-auto mb-4 flex max-w-3xl items-center justify-center gap-3 px-4 text-sm text-secondary"
-                  >
-                    <span>{t("reading:feedback.sectionUnavailable")}</span>
-                    <RetryIconButton
-                      label={t("reading:actions.tryAgain")}
-                      description={t("reading:feedback.sectionUnavailable")}
-                      onClick={() => void retryNavigation()}
-                    />
-                  </div>
-                )}
                 <PageReadingRenderer
                   articleId={article.id}
                   title={article.title}

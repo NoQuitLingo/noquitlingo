@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 
-// The fixed upload stack and the reader's corner button each own one slot.
+// The fixed upload stack and the active reader controls each own one slot.
 // Measure their height instead of assuming a line count or a font size.
 export function useBottomNoticeClearance(
   property: "--app-upload-notice-clearance" | "--app-reader-notice-clearance",

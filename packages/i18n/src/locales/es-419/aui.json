@@ -171,7 +171,7 @@
       "dictionary": "Diccionario",
       "gotIt": "Entendido",
       "audioUnavailableTitle": "Audio no disponible",
-      "audioFailed": "No pudimos reproducir este audio. Inténtalo de nuevo.",
+      "audioFailed": "No se pudo reproducir este audio.",
       "audioBlocked": "Tu navegador bloqueó el audio. Revisa los permisos de audio e inténtalo de nuevo.",
       "selectWord": "Selecciona una palabra para ver contextos",
       "noneForWord": "No hay contextos disponibles para “{{word}}”",

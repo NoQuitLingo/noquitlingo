@@ -1103,9 +1103,7 @@ describe("MobilePdfReaderView", () => {
     scroll.scrollTop = 80;
     fireEvent.click(screen.getByRole("button", { name: "Highlight" }));
     const notice = await screen.findByRole("alert");
-    expect(notice).toHaveTextContent(
-      "We couldn't save this highlight. Try again.",
-    );
+    expect(notice).toHaveTextContent("Highlight not saved.");
     expect(notice.closest('[data-toast-placement="top"]')).not.toBeNull();
     expect(scroll.scrollTop).toBe(80);
 
@@ -1440,9 +1438,7 @@ describe("MobilePdfReaderView", () => {
     );
 
     firstDelete.reject(new Error("delete failed"));
-    expect(
-      await screen.findByText("We couldn't remove this highlight. Try again."),
-    ).toBeVisible();
+    expect(await screen.findByText("Highlight not removed.")).toBeVisible();
     expect(screen.getByText("first highlight")).toBeVisible();
     expect(screen.queryByText("second highlight")).not.toBeInTheDocument();
   });

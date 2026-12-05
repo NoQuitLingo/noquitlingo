@@ -291,7 +291,7 @@
     "refresh": "重新整理詞書",
     "deleteMessage": "這會從你的帳號中刪除該詞書及其醒目提示，且無法撤銷。",
     "unavailableTitle": "詞書不可用",
-    "refreshError": "無法重新整理詞書，請重試。",
+    "refreshError": "無法重新整理詞書。",
     "loadError": "無法載入詞書，請嘗試重新整理。",
     "importErrorTitle": "未能匯入詞書",
     "importErrorMessage": "無法匯入此詞書，現有詞書未發生更改。",
@@ -401,7 +401,7 @@
       "transcriptOnDemandDescription": "聽不清標記複習預設隱藏文字，僅在需要時顯示。"
     },
     "wordbooks": {
-      "importErrorMessage": "無法匯入此詞書，請檢查檔案後重試。",
+      "importErrorMessage": "無法匯入此詞書，請檢查檔案。",
       "updateErrorMessage": "無法更新啟用的詞書，請重試。",
       "deleteConfirmTitle": "刪除詞書？",
       "deleteConfirmMessage": "將永久刪除“{{name}}”，且無法撤銷。",
@@ -421,7 +421,7 @@
       "folderLocalOnly": "僅當 LumoraLingo 桌面版使用本機字典服務時，才能設定已處理字典資料夾。",
       "folderSaved": "字典資料夾已儲存，新的查詢會使用此資料夾中的已處理字典。",
       "folderNotSaved": "未能儲存字典資料夾。",
-      "folderSaveError": "無法儲存字典資料夾，請重試。",
+      "folderSaveError": "未能儲存字典資料夾。",
       "source": {
         "reorder": "調整字典來源“{{name}}”的順序",
         "dragToReorder": "拖動以調整順序",

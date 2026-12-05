@@ -169,7 +169,7 @@
       "dictionary": "Từ điển",
       "gotIt": "Đã hiểu",
       "audioUnavailableTitle": "Âm thanh không khả dụng",
-      "audioFailed": "Chúng tôi không thể phát âm thanh này. Hãy thử lại.",
+      "audioFailed": "Không thể phát âm thanh này.",
       "audioBlocked": "Trình duyệt đã chặn âm thanh. Hãy kiểm tra quyền âm thanh rồi thử lại.",
       "selectWord": "Chọn một từ để xem ngữ cảnh",
       "noneForWord": "Không có ngữ cảnh cho “{{word}}”",

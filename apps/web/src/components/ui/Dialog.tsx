@@ -16,6 +16,7 @@ interface DialogProps {
   headerLeading?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  notice?: ReactNode;
   maxWidth?: string;
   closeDisabled?: boolean;
   presentation?: "dialog" | "responsive-sheet";
@@ -49,6 +50,7 @@ export const Dialog = ({
   headerLeading,
   children,
   footer,
+  notice,
   maxWidth = "max-w-md",
   closeDisabled = false,
   presentation = "dialog",
@@ -57,6 +59,12 @@ export const Dialog = ({
   const titleId = useId();
   const descriptionId = useId();
   const isResponsiveSheet = presentation === "responsive-sheet";
+  // Leave space for the floating notice even before it appears, so showing it
+  // doesn't resize the dialog or cover its footer in a short window.
+  const dialogHeight =
+    notice === undefined
+      ? "max-h-[90vh]"
+      : "max-h-[min(90dvh,max(18rem,calc(100dvh-12rem)))]";
   const handleClose = useCallback(() => {
     if (!closeDisabled) onClose();
   }, [closeDisabled, onClose]);
@@ -99,7 +107,7 @@ export const Dialog = ({
         className={`relative flex w-full ${maxWidth} flex-col shadow-2xl opacity-100 animate-in fade-in duration-200 ${
           isResponsiveSheet
             ? "max-h-[92dvh] overflow-hidden rounded-t-[28px] border border-border-subtle bg-surface-raised outline-none slide-in-from-bottom-4 sm:rounded-[28px] sm:zoom-in-95"
-            : "max-h-[90vh] scale-100 rounded-2xl border border-border bg-surface-card shadow-text-primary/20 zoom-in-95"
+            : `${dialogHeight} rounded-2xl border border-border bg-surface-card shadow-text-primary/20 zoom-in-95`
         }`}
       >
         <div
@@ -164,6 +172,11 @@ export const Dialog = ({
             }`}
           >
             {footer}
+          </div>
+        ) : null}
+        {notice ? (
+          <div className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] z-10 flex justify-center lg:inset-x-auto lg:bottom-6 lg:end-6">
+            {notice}
           </div>
         ) : null}
       </div>

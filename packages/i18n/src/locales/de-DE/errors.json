@@ -1,7 +1,7 @@
 {
   "generic": {
     "title": "Aktion nicht abgeschlossen",
-    "message": "Diese Aktion konnte nicht abgeschlossen werden. Versuche es erneut."
+    "message": "Die Aktion konnte nicht abgeschlossen werden."
   },
   "authentication": {
     "title": "Anmeldung erforderlich",
@@ -13,7 +13,7 @@
   },
   "connection": {
     "title": "Verbindungsproblem",
-    "message": "Prüfe deine Verbindung und versuche es erneut."
+    "message": "Prüfe deine Verbindung."
   },
   "fileTooLarge": {
     "title": "Datei zu groß",
@@ -21,11 +21,11 @@
   },
   "rateLimited": {
     "title": "Bitte warten",
-    "message": "Der Dienst ist ausgelastet. Warte kurz und versuche es erneut."
+    "message": "Der Dienst ist ausgelastet. Warte kurz."
   },
   "service": {
     "title": "Dienst nicht verfügbar",
-    "message": "Der Dienst konnte diese Aktion nicht abschließen. Versuche es später erneut."
+    "message": "Der Dienst konnte diese Aktion nicht abschließen."
   },
   "transcription": {
     "mobileUnavailableTitle": "Mobile Transkription nicht verfügbar",

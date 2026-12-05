@@ -146,7 +146,7 @@
     "examplesHint_other": "{{formattedCount}} examples"
   },
   "media": {
-    "imageFailed": "We couldn't generate this image. Your explanation is still available.",
+    "imageFailed": "Image not generated. Your explanation is still available.",
     "illustrationAlt": "Dictionary illustration",
     "visualizationTitle": "AI Visualization",
     "visualizationAlt": "AI visualization for {{term}}"

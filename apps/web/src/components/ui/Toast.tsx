@@ -20,6 +20,7 @@ export interface ToastAction {
   onClick: () => void;
   autoDismiss?: boolean;
   kind?: "retry";
+  disabled?: boolean;
 }
 
 interface ToastData {
@@ -158,6 +159,26 @@ export function useScopedToast(scopeKey: string) {
   return { showScopedToast, dismissScopedToast };
 }
 
+// A modal can own a notice without putting its retry outside the focus trap.
+export function ToastNotice({
+  message,
+  type,
+  action,
+  onDismiss,
+}: Pick<ToastData, "message" | "type" | "action"> & { onDismiss: () => void }) {
+  return (
+    <ToastItem
+      id={0}
+      message={message}
+      type={type}
+      duration={DEFAULT_DURATION[type]}
+      action={action}
+      placement="bottom"
+      onDismiss={onDismiss}
+    />
+  );
+}
+
 const ToastItem = ({
   id,
   message,
@@ -171,14 +192,16 @@ const ToastItem = ({
   const messageId = useId();
   const [isVisible, setIsVisible] = useState(false);
   const dismissedRef = useRef(false);
+  const dismissTimer = useRef<number | undefined>(undefined);
   const [paused, setPaused] = useState(false);
 
   const dismiss = useCallback(() => {
     if (dismissedRef.current) return;
     dismissedRef.current = true;
     setIsVisible(false);
-    window.setTimeout(() => onDismiss(id), 300);
+    dismissTimer.current = window.setTimeout(() => onDismiss(id), 300);
   }, [id, onDismiss]);
+  useEffect(() => () => window.clearTimeout(dismissTimer.current), []);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setIsVisible(true));
@@ -194,7 +217,7 @@ const ToastItem = ({
 
   const role = type === "error" || type === "warning" ? "alert" : "status";
   const activate = () => {
-    if (dismissedRef.current) return;
+    if (dismissedRef.current || action?.disabled) return;
     dismiss();
     action?.onClick();
   };
@@ -236,6 +259,7 @@ const ToastItem = ({
           <RetryIconButton
             label={action.label}
             describedBy={messageId}
+            disabled={action.disabled}
             onClick={activate}
           />
         </>
@@ -244,6 +268,7 @@ const ToastItem = ({
           type="button"
           aria-label={action?.label ?? t("common:a11y.dismissNotification")}
           aria-describedby={messageId}
+          disabled={action?.disabled}
           onClick={activate}
           className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-3xl px-[18px] py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-status-info-fg ${action ? "pe-1" : ""}`}
         >

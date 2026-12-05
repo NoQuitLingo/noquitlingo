@@ -2322,16 +2322,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         reportWebActionFailure(error, {
           operation: "podcast.queue.next",
         });
-        addToast(
-          t("podcast:player.nextUnavailableNotice"),
-          "warning",
-          undefined,
-          {
-            kind: "retry",
-            label: t("podcast:actions.tryAgain"),
-            onClick: () => void playNextInQueueRef.current?.(),
-          },
-        );
+        addToast(t("podcast:player.nextUnavailableNotice"), "warning");
       }
       return;
     }
@@ -2371,16 +2362,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       reportWebActionFailure(error, {
         operation: "podcast.queue.next",
       });
-      addToast(
-        t("podcast:player.nextUnavailableNotice"),
-        "warning",
-        undefined,
-        {
-          kind: "retry",
-          label: t("podcast:actions.tryAgain"),
-          onClick: () => void playNextInQueueRef.current?.(),
-        },
-      );
+      addToast(t("podcast:player.nextUnavailableNotice"), "warning");
       clearPlaybackQueue();
     }
   }, [addToast, clearPlaybackQueue, localOnlyMode, playEpisode, t]);

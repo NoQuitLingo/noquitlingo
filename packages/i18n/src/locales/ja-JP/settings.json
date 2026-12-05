@@ -295,7 +295,7 @@
     "refresh": "単語帳を更新",
     "deleteMessage": "この単語帳と、そのハイライトをアカウントから削除します。この操作は取り消せません。",
     "unavailableTitle": "単語帳を利用できません",
-    "refreshError": "単語帳を更新できませんでした。もう一度お試しください。",
+    "refreshError": "単語帳を更新できませんでした。",
     "loadError": "単語帳を読み込めませんでした。更新してみてください。",
     "importErrorTitle": "単語帳をインポートできませんでした",
     "importErrorMessage": "この単語帳をインポートできませんでした。既存の単語帳は変更されていません。",
@@ -410,7 +410,7 @@
       "transcriptOnDemandDescription": "不明マークの復習では文字起こしを既定で隠し、必要な場合だけ表示します。"
     },
     "wordbooks": {
-      "importErrorMessage": "この単語帳をインポートできませんでした。ファイルを確認して、もう一度お試しください。",
+      "importErrorMessage": "この単語帳をインポートできませんでした。ファイルを確認してください。",
       "updateErrorMessage": "有効な単語帳を更新できませんでした。もう一度お試しください。",
       "deleteConfirmTitle": "単語帳を削除しますか？",
       "deleteConfirmMessage": "{{name}}は完全に削除されます。この操作は取り消せません。",
@@ -430,7 +430,7 @@
       "folderLocalOnly": "処理済み辞書フォルダーは、LumoraLingoデスクトップがローカル辞書サービスを使用している場合のみ利用できます。",
       "folderSaved": "辞書フォルダーを保存しました。今後の検索では、このフォルダーの処理済み辞書を使用します。",
       "folderNotSaved": "辞書フォルダーを保存できませんでした。",
-      "folderSaveError": "辞書フォルダーを保存できませんでした。もう一度お試しください。",
+      "folderSaveError": "辞書フォルダーを保存できませんでした。",
       "source": {
         "reorder": "辞書ソース「{{name}}」を並べ替え",
         "dragToReorder": "ドラッグして並べ替え",

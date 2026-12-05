@@ -291,7 +291,7 @@
     "refresh": "Segarkan buku kata",
     "deleteMessage": "Ini menghapus buku kata dan sorotannya dari akun Anda. Tindakan ini tidak dapat dibatalkan.",
     "unavailableTitle": "Buku kata tidak tersedia",
-    "refreshError": "Kami tidak dapat menyegarkan buku kata Anda. Coba lagi.",
+    "refreshError": "Tidak dapat menyegarkan buku kata Anda.",
     "loadError": "Kami tidak dapat memuat buku kata Anda. Coba segarkan.",
     "importErrorTitle": "Buku kata tidak diimpor",
     "importErrorMessage": "Kami tidak dapat mengimpor buku kata ini. Buku kata yang ada tidak diubah.",
@@ -401,7 +401,7 @@
       "transcriptOnDemandDescription": "Sembunyikan transkrip secara bawaan dalam ulasan tanda belum jelas dan tampilkan hanya saat diperlukan."
     },
     "wordbooks": {
-      "importErrorMessage": "Kami tidak dapat mengimpor buku kata ini. Periksa berkas lalu coba lagi.",
+      "importErrorMessage": "Tidak dapat mengimpor buku kata ini. Periksa berkas.",
       "updateErrorMessage": "Kami tidak dapat memperbarui buku kata aktif Anda. Coba lagi.",
       "deleteConfirmTitle": "Hapus buku kata?",
       "deleteConfirmMessage": "{{name}} akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.",
@@ -421,7 +421,7 @@
       "folderLocalOnly": "Folder kamus yang telah diproses hanya tersedia saat LumoraLingo Desktop menggunakan layanan kamus lokalnya.",
       "folderSaved": "Folder kamus disimpan. Pencarian baru akan menggunakan kamus yang telah diproses dari folder ini.",
       "folderNotSaved": "Folder kamus tidak dapat disimpan.",
-      "folderSaveError": "Kami tidak dapat menyimpan folder kamus. Coba lagi.",
+      "folderSaveError": "Folder kamus tidak dapat disimpan.",
       "source": {
         "reorder": "Ubah urutan sumber kamus {{name}}",
         "dragToReorder": "Seret untuk mengubah urutan",

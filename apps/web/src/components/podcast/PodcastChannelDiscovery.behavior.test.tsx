@@ -401,9 +401,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
     render(<PodcastChannelDiscovery api={api} />);
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(
-      "The service is busy. Wait a moment, then try again.",
-    );
+    expect(alert).toHaveTextContent("The service is busy. Wait a moment.");
     expect(screen.queryByText("No channels found")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No channels found")).toBeInTheDocument();

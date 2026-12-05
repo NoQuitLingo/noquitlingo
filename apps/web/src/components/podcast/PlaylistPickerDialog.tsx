@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@lumoralingo/api";
 import {
   message as describeMessage,
@@ -7,7 +7,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, ListPlus, Plus } from "lucide-react";
 import { Dialog, DialogButton, Input, useToast } from "../ui";
-import { RetryIconButton } from "../ui/RetryIconButton";
+import { ToastNotice } from "../ui/Toast";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import {
   addEpisodeToPlaylist,
@@ -43,10 +43,19 @@ export default function PlaylistPickerDialog({
 }: PlaylistPickerDialogProps) {
   const { addToast, dismissToast } = useToast();
   const { formatMessage, formatter, t } = useI18n();
-  const playlistFailureId = useId();
   const [playlistLoadFailure, setPlaylistLoadFailure] =
     useState<MessageDescriptor | null>(null);
-  const [loadingPlaylists, setLoadingPlaylists] = useState(false);
+  const playlistNoticeRef = useRef<HTMLDivElement>(null);
+  const clearPlaylistLoadFailure = useCallback(() => {
+    const notice = playlistNoticeRef.current;
+    if (notice?.contains(document.activeElement)) {
+      // The focused action is about to unmount; keep focus in the open dialog.
+      notice.closest<HTMLElement>('[role="dialog"]')?.focus({
+        preventScroll: true,
+      });
+    }
+    setPlaylistLoadFailure(null);
+  }, []);
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -68,15 +77,13 @@ export default function PlaylistPickerDialog({
     if (!isOpen) {
       setNewPlaylistName("");
       setPlaylistLoadFailure(null);
-      setLoadingPlaylists(false);
       return;
     }
-    setLoadingPlaylists(true);
     void getPlaylists()
       .then((data) => {
         if (!isCurrent()) return;
         setPlaylists(data);
-        setPlaylistLoadFailure(null);
+        clearPlaylistLoadFailure();
       })
       .catch((error: unknown) => {
         if (!isCurrent()) return;
@@ -93,14 +100,11 @@ export default function PlaylistPickerDialog({
           { operation: "podcast.playlists.load_picker" },
         );
         setPlaylistLoadFailure(feedback.messageDescriptor);
-      })
-      .finally(() => {
-        if (isCurrent()) setLoadingPlaylists(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [isOpen, reloadVersion]);
+  }, [clearPlaylistLoadFailure, isOpen, reloadVersion]);
 
   const normalizedName = useMemo(
     () => newPlaylistName.trim(),
@@ -257,6 +261,26 @@ export default function PlaylistPickerDialog({
       onClose={handleClose}
       title={t("podcast:playlists.addTitle")}
       maxWidth="max-w-lg"
+      notice={
+        playlistLoadFailure && (
+          <div ref={playlistNoticeRef} className="contents">
+            <ToastNotice
+              message={formatMessage(playlistLoadFailure)}
+              type="error"
+              onDismiss={clearPlaylistLoadFailure}
+              action={{
+                kind: "retry",
+                label: t("common:actions.retry"),
+                disabled: saving,
+                onClick: () => {
+                  clearPlaylistLoadFailure();
+                  setReloadVersion((version) => version + 1);
+                },
+              }}
+            />
+          </div>
+        )
+      }
       footer={
         <>
           <DialogButton variant="ghost" onClick={handleClose} disabled={saving}>
@@ -297,27 +321,6 @@ export default function PlaylistPickerDialog({
             }}
           />
         </div>
-
-        {playlistLoadFailure ? (
-          <div className="flex items-center gap-2">
-            <p
-              id={playlistFailureId}
-              role="alert"
-              className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere] [text-wrap:pretty]"
-            >
-              {formatMessage(playlistLoadFailure)}
-            </p>
-            <RetryIconButton
-              label={t("common:actions.retry")}
-              describedBy={playlistFailureId}
-              disabled={loadingPlaylists || saving}
-              onClick={() => {
-                setLoadingPlaylists(true);
-                setReloadVersion((version) => version + 1);
-              }}
-            />
-          </div>
-        ) : null}
         {playlists.length > 0 ? (
           <div className="space-y-2">
             <p className="text-xs uppercase tracking-wider text-text-muted">

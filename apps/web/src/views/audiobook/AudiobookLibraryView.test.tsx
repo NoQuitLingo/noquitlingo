@@ -1020,7 +1020,7 @@ describe("AudiobookLibraryView card actions", () => {
 
     expect(
       await screen.findByText(
-        "We couldn't unsubscribe. This audiobook is still in your library. Try again.",
+        "Subscription not removed. The audiobook is still in your library.",
       ),
     ).not.toBeNull();
     expect(screen.getByRole("dialog", { name: "Unsubscribe" })).not.toBeNull();

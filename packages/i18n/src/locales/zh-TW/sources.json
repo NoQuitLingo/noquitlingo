@@ -217,7 +217,7 @@
     },
     "errors": {
       "title": "檔案未加入",
-      "defaultMessage": "無法加入此檔案。資料庫沒有變更，請再試一次。",
+      "defaultMessage": "檔案未新增。",
       "invalidFile": "無法讀取此檔案。請選擇其他受支援且不含 DRM 的檔案。",
       "unsupportedFormat": "不支援此檔案格式",
       "protectedFile": "此檔案受到保護。請選擇不含 DRM 的檔案。",

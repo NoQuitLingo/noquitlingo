@@ -103,7 +103,7 @@ describe("AudioPlayerUI controls", () => {
     );
 
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("We couldn't play this audio. Try again.");
+    expect(alert).toHaveTextContent("Audio could not be played.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();
   });

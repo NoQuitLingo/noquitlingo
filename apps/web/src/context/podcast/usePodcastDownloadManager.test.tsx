@@ -239,7 +239,7 @@ describe("usePodcastDownloadManager", () => {
         audio_url: "https://audio.example/episode.mp3",
       });
     });
-    const message = "Check your connection and try again.";
+    const message = "Check your connection.";
     expect(result.current.downloadState[42]).toEqual({
       status: "error",
       progress: 0,
