@@ -20,7 +20,7 @@ export function AppTitlebarBrand({
         src="/lumoralingo-icon-bubble.svg"
         alt=""
         aria-hidden="true"
-        className="h-9 w-9 rounded-xl shadow-soft transition-transform duration-200 hover:scale-105"
+        className="h-9 w-9 transition-transform duration-200 hover:scale-105"
       />
     </button>
   );

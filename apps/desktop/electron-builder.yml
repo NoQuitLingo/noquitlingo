@@ -35,6 +35,7 @@ win:
   target:
     - nsis
 mac:
+  icon: assets/icons/app-icon.png
   target:
     - dmg
 linux:

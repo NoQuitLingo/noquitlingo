@@ -78,6 +78,16 @@ const localizedPwaManifests = {
   },
 };
 
+const appIcons = [
+  { src: "/lumoralingo-icon-bubble.svg", sizes: "any", type: "image/svg+xml" },
+  {
+    src: "/lumoralingo-icon-maskable.png",
+    sizes: "512x512",
+    type: "image/png",
+    purpose: "maskable",
+  },
+];
+
 function buildLocalizedPwaManifest(locale) {
   return {
     name: "LumoraLingo",
@@ -88,19 +98,7 @@ function buildLocalizedPwaManifest(locale) {
     theme_color: pwaThemeColor,
     background_color: pwaBackgroundColor,
     display: "standalone",
-    icons: [
-      {
-        src: "/lumoralingo-icon-bubble.svg",
-        sizes: "any",
-        type: "image/svg+xml",
-      },
-      {
-        src: "/lumoralingo-icon-bubble.svg",
-        sizes: "any",
-        type: "image/svg+xml",
-        purpose: "any maskable",
-      },
-    ],
+    icons: appIcons,
   };
 }
 
@@ -196,7 +194,10 @@ if (!isStorybook) {
       // Browser runtime owns registration. Injecting it into the common HTML
       // makes native PDF startup download the entire offline app unnecessarily.
       injectRegister: false,
-      includeAssets: ["lumoralingo-icon-bubble.svg"],
+      includeAssets: [
+        "lumoralingo-icon-bubble.svg",
+        "lumoralingo-icon-maskable.png",
+      ],
       manifest: {
         name: "LumoraLingo",
         short_name: "LumoraLingo",
@@ -205,19 +206,7 @@ if (!isStorybook) {
         theme_color: pwaThemeColor,
         background_color: pwaBackgroundColor,
         display: "standalone",
-        icons: [
-          {
-            src: "/lumoralingo-icon-bubble.svg",
-            sizes: "any",
-            type: "image/svg+xml",
-          },
-          {
-            src: "/lumoralingo-icon-bubble.svg",
-            sizes: "any",
-            type: "image/svg+xml",
-            purpose: "any maskable",
-          },
-        ],
+        icons: appIcons,
       },
       workbox: {
         // Manual registration must retain the auto-update worker's lifecycle;

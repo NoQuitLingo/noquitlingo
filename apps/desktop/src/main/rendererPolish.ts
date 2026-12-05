@@ -74,7 +74,6 @@ const DESKTOP_SCROLLBAR_CSS = `
   #lumoralingo-desktop-shell-drag img {
     width: 36px;
     height: 36px;
-    border-radius: 12px;
     object-fit: contain;
   }
 
