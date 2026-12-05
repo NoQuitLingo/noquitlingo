@@ -233,10 +233,18 @@ const runtime: NanoRuntime = {
   },
 };
 let engineJob: Promise<NanoSpeechEngine> | null = null;
-const getEngine = () =>
-  (engineJob ??= import("@lumoralingo/shared/speech/nano").then(
-    ({ NanoSpeechEngine }) => new NanoSpeechEngine(runtime),
-  ));
+// A tap during reader warm-up joins this same initialization.
+const getPreparedEngine = () =>
+  (engineJob ??= import("@lumoralingo/shared/speech/nano")
+    .then(async ({ NanoSpeechEngine }) => {
+      const engine = new NanoSpeechEngine(runtime);
+      await engine.prepare();
+      return engine;
+    })
+    .catch((error) => {
+      engineJob = null;
+      throw error;
+    }));
 const scope = self as unknown as {
   addEventListener(
     type: "message",
@@ -245,7 +253,6 @@ const scope = self as unknown as {
   postMessage(message: NanoSpeechResponse, transfer?: Transferable[]): void;
 };
 const controllers = new Map<number, AbortController>();
-let enginePrepared = false;
 scope.addEventListener("message", ({ data }) => {
   if (data.type === "cancel") {
     controllers.get(data.id)?.abort();
@@ -268,13 +275,20 @@ scope.addEventListener("message", ({ data }) => {
       );
     return;
   }
+  if (data.type === "warmup") {
+    void getPreparedEngine().catch(() =>
+      scope.postMessage({
+        type: "warmup-error",
+        assetUnavailable: assetsUnavailable,
+      }),
+    );
+    return;
+  }
   const controller = new AbortController();
   controllers.set(data.id, controller);
   void (async () => {
     try {
-      const engine = await getEngine();
-      await engine.prepare();
-      enginePrepared = true;
+      const engine = await getPreparedEngine();
       const result = await engine.synthesize(
         data.text,
         data.voice,
@@ -290,7 +304,7 @@ scope.addEventListener("message", ({ data }) => {
         aborted:
           controller.signal.aborted ||
           (error instanceof Error && error.name === "AbortError"),
-        fatal: !enginePrepared,
+        fatal: engineJob === null, // bootstrap failed, not just this utterance
         assetUnavailable: assetsUnavailable,
       });
     } finally {

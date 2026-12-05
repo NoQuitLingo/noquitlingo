@@ -85,8 +85,10 @@ the WASM binary; native English data is bundled. Browser cache failures are
 labelled session-only rather than persisted downloads.
 
 File preparation is separate from inference. Playback reads prepared assets only
-and never silently downloads missing models. ORT/NLP initializes on an actual
-speech request; the BART sessions initialize only on the first dictionary miss.
+and never silently downloads missing models. An eligible, visible text reader
+can silently warm the Web worker or the native acoustic session after entry;
+elsewhere initialization waits for playback. Native English-table construction
+stays on demand. The BART sessions initialize only on the first dictionary miss.
 Automatic pronunciation skips incomplete preparation, and completing a download
 must not play an old selection. Closing/reopening rechecks actual files, not an
 account-synced or persisted readiness flag. OS-suspended/terminated continuation

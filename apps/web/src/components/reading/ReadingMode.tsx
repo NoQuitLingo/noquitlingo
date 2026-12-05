@@ -9,6 +9,11 @@ import React, {
 } from "react";
 import type { RefObject } from "react";
 import { useActiveLearning } from "../../telemetry/useActiveLearning";
+import { useReaderNanoWarmup } from "@lumoralingo/shared/speech/nano/use-preparation";
+import {
+  warmWebNanoSpeech,
+  webNanoPreparation,
+} from "../../services/NanoSpeechService";
 import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStorage";
 import {
@@ -58,6 +63,7 @@ import type {
 import {
   useReadingBookItem,
   useLocalSnapshotQuery,
+  getEpubClientReaderMode,
   isFinalBookChapter,
   type LookupOrigin,
   type ReviewActivityItem,
@@ -292,6 +298,8 @@ interface ReadingArticleData {
   source_type: SourceType;
   full_text?: string;
   metadata?: Record<string, unknown> & {
+    content_profile?: string;
+    progress_unit?: string;
     filename?: string;
     source_item_id?: string;
     resume_anchor?: unknown;
@@ -599,16 +607,16 @@ const ScopedReadingMode = ({
     useState(hasDismissedCustomWordbookBanner);
 
   const {
-    state: { settings },
+    state: { settings, preferencesHydrated },
     actions: { updateSetting },
   } = useGlobalState();
   const activeAccount = getActiveAccountProfile();
   const { addToast } = useToast();
-  const [wordWiseForeground, setWordWiseForeground] = useState(
+  const [readerForeground, setReaderForeground] = useState(
     () => !document.hidden,
   );
   useEffect(() => {
-    const update = () => setWordWiseForeground(!document.hidden);
+    const update = () => setReaderForeground(!document.hidden);
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
@@ -623,7 +631,7 @@ const ScopedReadingMode = ({
     autoEnabled: settings.readingWordWiseEnabled === true,
     includeUnhighlightedCollocations:
       settings.readingWordWiseIncludeUnhighlightedCollocations === true,
-    active: wordWiseForeground && !isContentReviewMode && !!selectedArticle,
+    active: readerForeground && !isContentReviewMode && !!selectedArticle,
     client: requestWebWordWise,
     onUsageDenied: (error, automatic) => {
       const reason = formatMessage(
@@ -3179,16 +3187,26 @@ const ScopedReadingMode = ({
   const isWaitingForInitialPosition =
     isDirectArticlePositionPending && selectedArticle !== null;
   // Background loading does not hide an already rendered, usable reader.
-  useActiveLearning(
-    Boolean(
-      selectedArticle &&
-      activityReadyArticle === selectedArticle.id &&
-      !cachedReadingPreview &&
-      !articleLoadFailure &&
-      !finaleActive &&
-      !isWaitingForInitialPosition,
-    ),
-    selectedArticle?.id,
+  const readerUsable =
+    selectedArticle !== null &&
+    activityReadyArticle === selectedArticle.id &&
+    !cachedReadingPreview &&
+    !articleLoadFailure &&
+    !finaleActive &&
+    !isWaitingForInitialPosition;
+  useActiveLearning(readerUsable, selectedArticle?.id);
+  useReaderNanoWarmup(
+    readerUsable &&
+      readerForeground &&
+      preferencesHydrated === true &&
+      settings.lookupPronunciationSource === "client" &&
+      settings.autoPronounce &&
+      automaticLookupAudioAllowed &&
+      (!isContentReviewMode || targetPositionReady) &&
+      selectedArticleSentenceCount > 0 &&
+      getEpubClientReaderMode(selectedArticle) === "prose",
+    webNanoPreparation,
+    warmWebNanoSpeech,
   );
 
   const tocProgressSourceItemId = useMemo(() => {

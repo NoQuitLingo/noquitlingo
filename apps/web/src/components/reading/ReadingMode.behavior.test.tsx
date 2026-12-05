@@ -14,6 +14,8 @@ import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { ToastProvider } from "../ui";
 import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import { NanoPreparationController } from "@lumoralingo/shared/speech/nano/preparation";
+import * as nanoSpeech from "../../services/NanoSpeechService";
 import {
   authService,
   vocabularyApi,
@@ -191,6 +193,7 @@ const reviewActivityMocks = vi.hoisted(() => ({
 const globalStateMocks = vi.hoisted(() => ({
   activeWordbookWords: [] as string[],
   autoPronounce: false,
+  pronunciationSource: "client" as "client" | "server",
 }));
 const lookupAudioMocks = vi.hoisted(() => ({
   play: vi.fn(async () => undefined),
@@ -498,7 +501,9 @@ vi.mock("../../api/client", () => apiClientMocks);
 vi.mock("../../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: {
+      preferencesHydrated: true,
       settings: {
+        lookupPronunciationSource: globalStateMocks.pronunciationSource,
         activeWordbookWords: globalStateMocks.activeWordbookWords,
         autoPronounce: globalStateMocks.autoPronounce,
         collocationDisplayLevel: "core",
@@ -585,6 +590,7 @@ describe("ReadingMode behavior", () => {
     authService.setSessionScope(scope);
     globalStateMocks.activeWordbookWords = [];
     globalStateMocks.autoPronounce = false;
+    globalStateMocks.pronunciationSource = "client";
     lookupAudioMocks.play.mockClear();
     lookupAudioMocks.stop.mockClear();
     readerViewMocks.deferInitialPositionReady = false;
@@ -723,6 +729,81 @@ describe("ReadingMode behavior", () => {
       expect(lookupAudioMocks.play).not.toHaveBeenCalled();
     },
   );
+
+  it("warms ready offline speech only after restoration and a foreground idle turn", async () => {
+    const files = new NanoPreparationController(1, async () => ({
+      persistent: true,
+    }));
+    vi.spyOn(nanoSpeech.webNanoPreparation, "getStatus").mockImplementation(
+      files.getStatus,
+    );
+    vi.spyOn(nanoSpeech.webNanoPreparation, "subscribe").mockImplementation(
+      files.subscribe,
+    );
+    const ensure = vi.spyOn(nanoSpeech.webNanoPreparation, "ensure");
+    const warm = vi
+      .spyOn(nanoSpeech, "warmWebNanoSpeech")
+      .mockImplementation(() => {});
+    const idle = new Map<number, () => void>();
+    let next = 0;
+    vi.stubGlobal("requestIdleCallback", (run: () => void) => {
+      idle.set(++next, run);
+      return next;
+    });
+    vi.stubGlobal("cancelIdleCallback", (id: number) => idle.delete(id));
+    const runIdle = () => {
+      const callbacks = [...idle.values()];
+      idle.clear();
+      act(() => callbacks.forEach((run) => run()));
+    };
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const setHidden = (value: boolean) =>
+      act(() => {
+        hidden.mockReturnValue(value);
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    globalStateMocks.autoPronounce = true;
+    sharedMocks.useWordExplainer.mockReturnValue({
+      ...sharedMocks.useWordExplainer.getMockImplementation()?.(),
+      automaticLookupAudioAllowed: true,
+    });
+    readerViewMocks.deferInitialPositionReady = true;
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue(
+      readingBundle(0, "Chapter One"),
+    );
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+    await screen.findByTestId("reader-view");
+    runIdle();
+    expect(ensure).not.toHaveBeenCalled(); // the reader does not acquire files
+    await act(async () => {
+      await files.ensure();
+    });
+    runIdle();
+    expect(warm).not.toHaveBeenCalled(); // files present, but still restoring
+
+    act(() => readerViewMocks.completeInitialPosition?.());
+    setHidden(true); // retire the pending idle callback
+    runIdle();
+    expect(warm).not.toHaveBeenCalled();
+    globalStateMocks.pronunciationSource = "server";
+    setHidden(false);
+    runIdle();
+    expect(warm).not.toHaveBeenCalled();
+    setHidden(true);
+    globalStateMocks.pronunciationSource = "client";
+    setHidden(false);
+    runIdle();
+    expect(warm).toHaveBeenCalledOnce();
+  });
 
   it("keeps reading units in chapter order instead of moving in-progress units first", () => {
     const sorted = sortReadingArticleListItems([

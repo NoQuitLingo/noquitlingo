@@ -1,3 +1,4 @@
+import { AppState } from "react-native";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { Asset } from "expo-asset";
 import { CryptoDigestAlgorithm, digest } from "expo-crypto";
@@ -31,6 +32,7 @@ let sharedModule: Promise<
 const shared = () =>
   (sharedModule ??= import("@lumoralingo/shared/speech/nano"));
 let engineJob: Promise<NanoSpeechEngine> | null = null;
+let readerWarmupAttempted = false;
 let temporaryId = 0;
 let modelDirectory: Directory | null = null;
 let preparedFrontendUri: string | null = null;
@@ -162,7 +164,7 @@ export const nativeNanoPreparation = new NanoPreparationController(
   },
 );
 
-/** Playback can read verified prepared assets, but must never start hidden downloads. */
+/** Reading and playback can use prepared assets, but must never start hidden downloads. */
 async function requirePreparedArtifact(id: NanoArtifactId): Promise<File> {
   if (nativeNanoPreparation.getStatus() !== "ready")
     throw new Error("Local pronunciation is not prepared");
@@ -242,6 +244,21 @@ const runtime: NanoRuntime = {
     return work;
   },
 };
+
+/** Native ORT opens the acoustic model on its worker. Full prepare() would also
+ * inflate and build English tables synchronously on the reader's JS thread. */
+export function warmNativeNanoSpeech(): void {
+  if (
+    AppState.currentState !== "active" ||
+    nativeNanoPreparation.getStatus() !== "ready" ||
+    readerWarmupAttempted
+  )
+    return;
+  // Scroll and chapter changes must not keep retrying a broken native runtime.
+  readerWarmupAttempted = true;
+  // Playback joins this promise; loadSession evicts it on failure.
+  void runtime.loadSession("acoustic").catch(() => undefined);
+}
 
 export function getNativeNanoEngine(): Promise<NanoSpeechEngine> {
   if (nativeNanoPreparation.getStatus() !== "ready")

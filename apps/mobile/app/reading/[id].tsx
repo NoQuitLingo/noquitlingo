@@ -77,6 +77,11 @@ import {
   readingApi,
 } from "@lumoralingo/api";
 import { useSettingsStore, useAuthStore } from "@lumoralingo/store";
+import { useReaderNanoWarmup } from "@lumoralingo/shared/speech/nano/use-preparation";
+import {
+  nativeNanoPreparation,
+  warmNativeNanoSpeech,
+} from "../../src/services/NanoSpeechService";
 import { extractCustomWordbookHighlights } from "../../src/utils/customWordbook";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
@@ -661,6 +666,9 @@ function ReadyReadingScreen({
   } = tracker;
 
   const autoPronounce = useSettingsStore((state) => state.autoPronounce);
+  const offlinePronunciation = useSettingsStore(
+    (state) => state.lookupPronunciationSource === "client",
+  );
   const wordWiseEnabled = useSettingsStore(
     (state) => state.readingWordWiseEnabled,
   );
@@ -815,12 +823,12 @@ function ReadyReadingScreen({
   const [restorePhase, setRestorePhaseState] =
     useState<ReaderRestorePhase>("idle");
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
-  const [wordWiseForeground, setWordWiseForeground] = useState(
-    AppState.currentState !== "background",
+  const [readerForeground, setReaderForeground] = useState(
+    AppState.currentState === "active",
   );
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) =>
-      setWordWiseForeground(state === "active"),
+      setReaderForeground(state === "active"),
     );
     return () => subscription.remove();
   }, []);
@@ -1801,13 +1809,15 @@ function ReadyReadingScreen({
   }, [errorDescriptor]);
 
   const readerBootstrapReady = isArticleFetchSettled;
-  const recordActiveLearning = useActiveLearning(
+  const readerPositionReady =
     readerBootstrapReady &&
-      !shouldSuppressAnchorReportForRestore(restorePhase) &&
-      (!isContentReviewMode || targetLocatorReady) &&
-      (isPageReader
-        ? activityReadyPageSource === articleSourceId
-        : visibleSentenceIndex !== null),
+    !shouldSuppressAnchorReportForRestore(restorePhase) &&
+    (!isContentReviewMode || targetLocatorReady) &&
+    (isPageReader
+      ? activityReadyPageSource === articleSourceId
+      : visibleSentenceIndex !== null);
+  const recordActiveLearning = useActiveLearning(
+    readerPositionReady,
     articleSourceId,
   );
   const lookupCountLabel = article?.reader_bootstrap?.lookup.capped
@@ -2233,6 +2243,23 @@ function ReadyReadingScreen({
   const [positionedResumeKey, setPositionedResumeKey] = useState("");
   const preparingResume =
     stageProseResume && positionedResumeKey !== restoreRequestKey;
+  const warmReaderSpeech = useCallback(() => {
+    // A native scroll/blur can arrive before the React effect cleans up.
+    if (!isReaderScrollingRef.current && chapterNavigation.isFocused())
+      warmNativeNanoSpeech();
+  }, [chapterNavigation]);
+  useReaderNanoWarmup(
+    readerPositionReady &&
+      !preparingResume &&
+      !isPageReader &&
+      isReaderFocused &&
+      readerForeground &&
+      !isReaderScrolling &&
+      offlinePronunciation &&
+      automaticPronunciationAllowed,
+    nativeNanoPreparation,
+    warmReaderSpeech,
+  );
   useLayoutEffect(() => {
     if (preparingResume || !onResumeReadyChange) return;
     onResumeReadyChange(true);
@@ -2249,7 +2276,7 @@ function ReadyReadingScreen({
     autoEnabled: wordWiseEnabled === true,
     includeUnhighlightedCollocations:
       wordWiseIncludeUnhighlightedCollocations === true,
-    active: isReaderFocused && wordWiseForeground && !isContentReviewMode,
+    active: isReaderFocused && readerForeground && !isContentReviewMode,
     paused:
       (!preparingResume && isReaderScrolling) ||
       (!stageProseResume && shouldSuppressAnchorReportForRestore(restorePhase)),

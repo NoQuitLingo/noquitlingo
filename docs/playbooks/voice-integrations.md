@@ -53,8 +53,15 @@ stays recoverable rather than restarting on every word lookup; foregrounding or
 reconnecting can retry once, and reopening checks actual files again. There is no guarantee of transfer continuation while the OS
 suspends or terminates the app. Client pronunciation observes readiness: automatic
 pronunciation skips incomplete setup, and explicit preparation/retry never queues
-an utterance to play later. Only initialize the speech engine when playback is
-requested; load the tiny G2P sessions only when a dictionary miss needs them.
+an utterance to play later. A visible prose reader with automatic Offline Nano
+pronunciation enabled can use an idle turn after its position is ready to warm
+the engine from already-verified assets. Web and Desktop prepare the full engine
+in a worker. Mobile starts only the native acoustic session, between scrolls;
+the synchronous English-table build stays on demand. Make at most one speculative
+attempt per app run. A word or collocation tapped during warm-up joins that work;
+a failed warm-up leaves playback free to retry. Never download models, synthesize
+dummy audio, claim the player, or gate dictionary opening on warm-up. Other
+screens stay playback-lazy; load the tiny G2P sessions only on a dictionary miss.
 Input text/audio never goes to a speech provider. There is no platform/device-
 speech fallback. Keep the heavy engine lazy; Settings uses only light catalog
 and preparation imports. Server mode uses

@@ -11,6 +11,7 @@ import type {
 
 let worker: Worker | null = null;
 let nextId = 0;
+let readerWarmupAttempted = false;
 const pending = new Map<
   number,
   {
@@ -71,6 +72,18 @@ function getWorker(): Worker {
         else entry?.reject(new Error("Local speech preparation failed"));
         return;
       }
+      if (data.type === "warmup-error") {
+        if (data.assetUnavailable) webNanoPreparation.invalidate();
+        // WASM can remember a failed bootstrap. Let playback retry with a
+        // fresh worker, but never discard an active request or session-only files.
+        if (
+          !pending.size &&
+          !preparationRequests.size &&
+          webNanoPreparation.getSnapshot().persistent
+        )
+          resetWorker();
+        return;
+      }
       if (data.type === "error") {
         if (data.assetUnavailable) webNanoPreparation.invalidate();
         // A cancelled/replaced utterance must not reset a newer request.
@@ -115,6 +128,21 @@ export const webNanoPreparation = new NanoPreparationController(
       }
     }),
 );
+/** Fire-and-forget: no word, audio context or playback owner is needed to warm the worker. */
+export function warmWebNanoSpeech(): void {
+  if (
+    document.hidden ||
+    webNanoPreparation.getStatus() !== "ready" ||
+    readerWarmupAttempted
+  )
+    return;
+  readerWarmupAttempted = true;
+  try {
+    getWorker().postMessage({ type: "warmup" } satisfies NanoSpeechRequest);
+  } catch {
+    // Don't retry speculative work on every chapter. Playback can still retry.
+  }
+}
 function synthesize(
   text: string,
   voice: NanoVoiceId,
