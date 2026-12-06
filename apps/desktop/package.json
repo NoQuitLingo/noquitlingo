@@ -44,6 +44,7 @@
     "test:e2e:library-live": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/library-live-backend.e2e.mjs",
     "record:journey": "node scripts/recordings/record-journey.mjs",
     "record:login-podcasts": "node scripts/recordings/record-journey.mjs login-to-podcasts",
+    "record:reading-guide": "node scripts/recordings/reading-guide/run.mjs",
     "record:review-table": "node scripts/recordings/review-table/build.mjs",
     "test:e2e:context-inspector": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/context-inspector.e2e.mjs",
     "test:e2e:reading-lookup": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/activity-journey-runner.mjs activity-journeys/reading-lookup-feedback.mjs",

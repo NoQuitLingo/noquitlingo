@@ -79,7 +79,7 @@ export function ReadingMoreMenu({
           if (!open) onShowMenu?.();
           setOpen(!open);
         }}
-        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusClass} ${guideTarget ? "ring-2 ring-category-reading-border ring-offset-2 ring-offset-surface-canvas" : ""}`}
+        className={`flex size-7 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusClass} ${guideTarget ? "ring-2 ring-category-reading-border ring-offset-2 ring-offset-surface-canvas" : ""}`}
       >
         <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
       </button>

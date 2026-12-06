@@ -3830,6 +3830,7 @@ const ScopedReadingMode = ({
         onMeaningExposure={chapter ? recordDictionaryExposure : undefined}
         meaningExposureKey={dictionaryExposureKey}
         onClose={closeInspector}
+        closeOnFocusOnly={desktopReader && !isContentReviewMode}
         autoPronounce={settings.autoPronounce && automaticLookupAudioAllowed}
         onPronunciationStarted={recordPronunciationStarted}
         onLookupInteraction={recordLookupInteraction}

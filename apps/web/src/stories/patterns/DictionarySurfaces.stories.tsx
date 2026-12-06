@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import DictionaryResults from "../../components/aui/DictionaryResults";
 import WordInspector, {
-  DictionaryReadFailure,
+  DictionaryReadFailureNotice,
 } from "../../components/reading/WordInspector";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
@@ -162,11 +162,7 @@ export const LookupUnavailable: Story = {
         title="Dictionary lookup unavailable"
         description="Recovery is shown only when no usable lookup is available. Background validation stays silent."
       >
-        <StoryGrid>
-          <div className="rounded-3xl border border-border-default bg-surface-card py-4">
-            <DictionaryReadFailure onRetry={noop} />
-          </div>
-        </StoryGrid>
+        <DictionaryReadFailureNotice onRetry={noop} />
       </StorySection>
     </div>
   ),

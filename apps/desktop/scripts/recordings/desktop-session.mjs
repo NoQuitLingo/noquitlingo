@@ -8,6 +8,7 @@ import {
   inspectElectronRuntime,
 } from "../electron-runtime-lib.mjs";
 
+export const recordingReadyPath = "/__recording_ready";
 const webRoot = fileURLToPath(new URL("../../../web/", import.meta.url));
 const desktopMain = fileURLToPath(
   new URL("../../out/main/index.js", import.meta.url),
@@ -37,7 +38,7 @@ async function initializeCloudProfile(page, appOrigin) {
 }
 
 export async function withDesktopSession(
-  { backendOrigin, scratch, environment },
+  { backendOrigin, scratch, environment, startBlank = false },
   usePage,
 ) {
   const runtime = inspectElectronRuntime();
@@ -71,6 +72,21 @@ export async function withDesktopSession(
       pathToFileURL(requireFromWeb.resolve("vite")).href
     );
     server = await createServer({
+      ...(startBlank && {
+        plugins: [
+          {
+            name: "desktop-recording-bootstrap",
+            configureServer(vite) {
+              vite.middlewares.use(recordingReadyPath, (_req, res) => {
+                res.setHeader("Content-Type", "text/html; charset=utf-8");
+                res.end(
+                  "<!doctype html><title>Desktop recording fixture</title>",
+                );
+              });
+            },
+          },
+        ],
+      }),
       root: webRoot,
       configFile: join(webRoot, "vite.config.js"),
       envDir: scratch,
@@ -84,7 +100,9 @@ export async function withDesktopSession(
 
     const env = {
       ...environment,
-      LUMORALINGO_DESKTOP_WEB_URL: appOrigin,
+      LUMORALINGO_DESKTOP_WEB_URL: startBlank
+        ? `${appOrigin}${recordingReadyPath}`
+        : appOrigin,
       LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
       LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
       LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
@@ -111,7 +129,7 @@ export async function withDesktopSession(
     const page = await app.firstWindow();
     page.setDefaultTimeout(30_000);
     await initializeCloudProfile(page, appOrigin);
-    return await usePage({ page, appOrigin, electronVersion });
+    return await usePage({ app, page, appOrigin, electronVersion });
   } finally {
     try {
       await app?.close();

@@ -1841,7 +1841,10 @@ async function installDeterministicBrowserState(page) {
   });
 }
 
-export async function installCurrentActivityJourneyFixtures(page) {
+export async function installCurrentActivityJourneyFixtures(
+  page,
+  { respond = resolveCurrentActivityFixtureResponse } = {},
+) {
   assert(page, "A Playwright page is required");
   await installDeterministicBrowserState(page);
 
@@ -1870,7 +1873,7 @@ export async function installCurrentActivityJourneyFixtures(page) {
       state.mutations.push(row);
     }
 
-    const descriptor = resolveCurrentActivityFixtureResponse({
+    const descriptor = await respond({
       method: request.method(),
       url,
       body,

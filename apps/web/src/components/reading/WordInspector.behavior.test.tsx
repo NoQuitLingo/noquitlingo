@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,10 @@ import { SentenceHelpPanel } from "./SentenceHelpPanel";
 import { ContextualLookupConversation } from "./ContextualLookupConversation";
 import WordInspector from "./WordInspector";
 
-const toastMocks = vi.hoisted(() => ({ addToast: vi.fn() }));
+const toastMocks = vi.hoisted(() => ({
+  addToast: vi.fn(),
+  dismissToast: vi.fn(),
+}));
 const highlightMocks = vi.hoisted(() => ({ useHighlightState: vi.fn() }));
 const pronunciationMocks = vi.hoisted(() => ({
   play: vi.fn().mockResolvedValue(undefined),
@@ -43,9 +47,10 @@ vi.mock("../../api/client", () => ({
   getWordUsages: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("../ui/Toast", () => ({
-  useToast: () => ({ addToast: toastMocks.addToast }),
-  useOptionalToast: () => ({ addToast: toastMocks.addToast }),
+vi.mock(import("../ui/Toast"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useToast: () => toastMocks,
+  useOptionalToast: () => toastMocks,
 }));
 
 const emptyHighlights = {
@@ -578,21 +583,39 @@ describe("WordInspector behavior", () => {
         "Couldn't refresh definitions. Showing saved definitions.",
       ),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Try again" }),
-    ).not.toBeInTheDocument();
-    rerender(
-      <WordInspector
-        {...baseProps}
-        onRetryDictionary={retry}
-        inspectorData={{
-          found: false,
-          sources: [],
-          dictionaryState: "unavailable",
-        }}
-      />,
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const failedLookup = {
+      ...baseProps,
+      onRetryDictionary: retry,
+      inspectorData: {
+        found: false,
+        sources: [],
+        dictionaryState: "unavailable" as const,
+      },
+    };
+    rerender(<WordInspector {...failedLookup} />);
+    const dialog = screen.getByRole("dialog", { name: "Lookup tenacious" });
+    const notice = within(dialog).getByRole("alert");
+    expect(notice).toHaveTextContent("Couldn't load definitions.");
+    const retryButton = within(notice).getByRole("button", {
+      name: "Try again",
+    });
+    expect(retryButton).not.toHaveTextContent(/\S/);
+    await userEvent.click(retryButton);
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(dialog).toHaveFocus();
+    expect(notice).not.toBeInTheDocument();
+
+    rerender(<WordInspector {...failedLookup} isInspecting />);
+    rerender(<WordInspector {...failedLookup} />);
+    const repeatedNotice = within(dialog).getByRole("alert");
+    await userEvent.click(
+      within(repeatedNotice).getByRole("button", {
+        name: "Dismiss notification",
+      }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(repeatedNotice).not.toBeInTheDocument());
+    expect(dialog).toHaveFocus();
     expect(retry).toHaveBeenCalledTimes(1);
   });
   beforeEach(() => {

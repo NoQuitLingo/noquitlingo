@@ -335,6 +335,13 @@ describe("linked dictionary in existing Web inspector", () => {
     fireEvent.click(screen.getByRole("button", { name: "one" }));
     expect(screen.getByText("Preparing lookup…")).toBeVisible();
     rerender(panel([{ ...pending, status: "error" }, ready]));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't load definitions.",
+    );
+    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute(
+      "href",
+      "/settings/device-dictionaries",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();
     expect(screen.queryByText("backup definition")).toBeNull();

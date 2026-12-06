@@ -64,7 +64,7 @@ import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
-import { useOptionalToast } from "../ui/Toast";
+import { ToastNotice, useOptionalToast } from "../ui/Toast";
 import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
 import {
   isNanoPreparing,
@@ -97,21 +97,45 @@ interface InspectorData extends Pick<SharedInspectorData, "lookupOwnership"> {
   refreshFailed?: boolean;
 }
 
-export function DictionaryReadFailure({ onRetry }: { onRetry: () => void }) {
+function sourceReadFailed(source?: DictionarySourcePayload) {
+  return source?.status === "unavailable" || source?.status === "error";
+}
+
+export function DictionaryReadFailureNotice({
+  onRetry,
+}: {
+  onRetry?: () => void;
+}) {
   const { t } = useI18n();
+  const [dismissed, setDismissed] = useState(false);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const dismiss = useCallback(() => {
+    const notice = noticeRef.current;
+    if (notice?.contains(document.activeElement)) {
+      notice
+        .closest<HTMLElement>('[role="dialog"]')
+        ?.focus({ preventScroll: true });
+    }
+    setDismissed(true);
+  }, []);
+  if (dismissed) return null;
   return (
-    <div
-      role="status"
-      className="mx-4 mb-3 flex items-center justify-between gap-3 rounded-lg border border-border-default p-3 text-sm text-text-secondary"
-    >
-      <span>{t("dictionary:cache.readFailed")}</span>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="shrink-0 rounded px-3 py-2 text-action-primary-bg hover:bg-surface-raisedHover"
-      >
-        {t("common:actions.retry")}
-      </button>
+    <div ref={noticeRef} className="contents">
+      <ToastNotice
+        message={t("dictionary:cache.readFailed")}
+        type="error"
+        onDismiss={dismiss}
+        action={
+          onRetry && {
+            kind: "retry",
+            label: t("common:actions.retry"),
+            onClick: () => {
+              dismiss();
+              onRetry();
+            },
+          }
+        }
+      />
     </div>
   );
 }
@@ -162,6 +186,7 @@ interface WordInspectorProps {
   isInspecting: boolean;
   onRetryDictionary?: () => void;
   onClose: () => void;
+  closeOnFocusOnly?: boolean;
   meaningExposureKey?: string;
   onMeaningExposure?: (
     word: string,
@@ -254,6 +279,8 @@ function WordInspectorFrame({
   reserveReviewSidebarSpace,
   htmlActive,
   closePromptId,
+  closeOnFocusOnly = false,
+  notice,
   children,
 }: {
   label: string;
@@ -264,12 +291,17 @@ function WordInspectorFrame({
   reserveReviewSidebarSpace?: boolean;
   htmlActive?: boolean;
   closePromptId?: string;
+  closeOnFocusOnly?: boolean;
+  notice?: ReactNode;
   children: ReactNode;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   // The sample inspector must leave the guide's toolbar reachable.
   const isPractice = Boolean(closePromptId);
-  const cardRef = useModalFocus<HTMLDivElement>({
+  // The live Desktop dialog can dismiss on Escape or outside clicks. Keep a
+  // text close action available to assistive tech and visible on focus.
+  const showCloseIcon = isPractice || !closeOnFocusOnly;
+  const dialogRef = useModalFocus<HTMLDivElement>({
     open: !isPractice,
     onClose,
     focusContainerOnOpen: true,
@@ -279,7 +311,7 @@ function WordInspectorFrame({
   }, [isPractice]);
   return (
     <div
-      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pe-8 ${
+      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end [--word-inspector-width:420px] md:justify-center md:items-end md:pe-8 ${
         reserveReviewSidebarSpace ? "lg:ps-[calc(18rem+2rem)]" : ""
       }`}
     >
@@ -291,47 +323,61 @@ function WordInspectorFrame({
         />
       )}
 
-      {/* Card - Glassmorphism & Cyber-Noir Style */}
       <div
-        ref={cardRef}
+        ref={dialogRef}
         data-word-inspector
         role="dialog"
         aria-modal={isPractice ? undefined : true}
         aria-label={label}
         tabIndex={-1}
-        style={
-          htmlActive
-            ? {
-                height:
-                  "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
-              }
-            : undefined
-        }
-        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:pb-0 md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
+        className="relative w-full focus:outline-none md:w-[var(--word-inspector-width)]"
         onPointerDown={onUserActivity}
         onClick={onUserActivity}
         onKeyDown={onUserActivity}
       >
-        {/* Glow Effects */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />
-        <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
+        <div
+          style={
+            htmlActive
+              ? {
+                  height:
+                    "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
+                }
+              : undefined
+          }
+          className="pointer-events-auto relative flex max-h-[85vh] flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 md:rounded-2xl md:border md:bg-surface-canvas md:pb-0 md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
+        >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />
+          <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
 
-        {/* Header */}
-        <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-raised/60 p-5">
-          {header}
-          <button
-            ref={closeRef}
-            type="button"
-            aria-label={closeLabel}
-            aria-describedby={closePromptId}
-            onClick={onClose}
-            className={`flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${closePromptId ? practiceTargetClass : ""}`}
-          >
-            <X aria-hidden="true" className="size-5" />
-          </button>
+          <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-raised/60 p-5">
+            {header}
+            <button
+              ref={closeRef}
+              type="button"
+              aria-label={closeLabel}
+              aria-describedby={closePromptId}
+              onClick={onClose}
+              className={
+                showCloseIcon
+                  ? `flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${closePromptId ? practiceTargetClass : ""}`
+                  : "sr-only focus:not-sr-only focus:shrink-0 focus:rounded-lg focus:px-2 focus:py-1.5 focus:text-sm focus:ring-2 focus:ring-focus-ring"
+              }
+            >
+              {showCloseIcon ? (
+                <X aria-hidden="true" className="size-5" />
+              ) : (
+                closeLabel
+              )}
+            </button>
+          </div>
+
+          {children}
         </div>
-
-        {children}
+        {notice ? (
+          <div className="fixed inset-x-4 top-[calc(max(env(safe-area-inset-top,0px),var(--lumoralingo-titlebar-height,0px))+1rem)] z-20 flex justify-center md:inset-x-auto md:top-auto md:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))] md:end-[calc(var(--word-inspector-width)+3rem)] md:max-w-[calc(100vw-var(--word-inspector-width)-4rem)]">
+            {notice}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -482,6 +528,7 @@ const LexicalWordInspector = ({
   isInspecting,
   onRetryDictionary,
   onClose,
+  closeOnFocusOnly,
   onMeaningExposure,
   meaningExposureKey,
   autoPronounce = false,
@@ -860,9 +907,8 @@ const LexicalWordInspector = ({
   const waitingForDictionary =
     isInspecting ||
     dictionaryTabs.some((tab) => tab.payload.status === "pending");
-  const recoveryTab = dictionaryTabs.find(
-    (tab) =>
-      tab.payload.status === "error" || tab.payload.status === "unavailable",
+  const recoveryTab = dictionaryTabs.find((tab) =>
+    sourceReadFailed(tab.payload),
   );
   const effectiveTab =
     explicitTab ??
@@ -877,6 +923,14 @@ const LexicalWordInspector = ({
   const activeDictionarySource = dictionaryTabs.find(
     (tab) => tab.key === effectiveTab,
   )?.payload;
+  const lookupReadFailed =
+    typedInspectorData?.dictionaryState === "unavailable" &&
+    !preferredDefinition;
+  const activeSourceReadFailed =
+    sourceReadFailed(activeDictionarySource) &&
+    !usableDefinitions.some((tab) => tab.key === effectiveTab);
+  const showDictionaryFailure =
+    !waitingForDictionary && (lookupReadFailed || activeSourceReadFailed);
   const htmlActive =
     activeDictionarySource?.body?.kind === "html" &&
     activeDictionarySource?.source?.origin === "device";
@@ -1030,6 +1084,18 @@ const LexicalWordInspector = ({
       reserveReviewSidebarSpace={reserveReviewSidebarSpace}
       htmlActive={htmlActive}
       closePromptId={practice?.promptId}
+      closeOnFocusOnly={closeOnFocusOnly}
+      notice={
+        showDictionaryFailure && (
+          <DictionaryReadFailureNotice
+            key={JSON.stringify([
+              tabOwner,
+              lookupReadFailed ? null : effectiveTab,
+            ])}
+            onRetry={onRetryDictionary}
+          />
+        )
+      }
       header={
         <>
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -1209,11 +1275,6 @@ const LexicalWordInspector = ({
               : "contents"
           }
         >
-          {!isInspecting &&
-          typedInspectorData?.dictionaryState === "unavailable" &&
-          onRetryDictionary ? (
-            <DictionaryReadFailure onRetry={onRetryDictionary} />
-          ) : null}
           {isInspecting &&
           !typedInspectorData?.found &&
           !typedInspectorData?.sources?.length ? (
@@ -1573,32 +1634,23 @@ const LexicalWordInspector = ({
                           onLookupTerm={onLookupTerm}
                         />
                       </ReviewHelpDisclosure>
-                    ) : (
+                    ) : sourceReadFailed(tab.payload) &&
+                      tab.payload.source?.origin !== "device" ? null : (
                       <div
                         key={tab.key}
-                        role="status"
                         className="p-4 text-sm text-text-secondary"
                       >
-                        <p>
-                          {t(
-                            tab.payload.status === "pending"
-                              ? "dictionary:status.preparing"
-                              : tab.payload.status === "not-found"
-                                ? "dictionary:notFound.title"
-                                : "dictionary:linked.sourceUnavailable",
-                          )}
-                        </p>
-                        {tab.payload.status !== "pending" &&
-                          tab.payload.status !== "not-found" &&
-                          onRetryDictionary && (
-                            <button
-                              type="button"
-                              className="p-2 text-action-primary-bg"
-                              onClick={onRetryDictionary}
-                            >
-                              {t("common:actions.retry")}
-                            </button>
-                          )}
+                        {!sourceReadFailed(tab.payload) && (
+                          <p role="status">
+                            {t(
+                              tab.payload.status === "pending"
+                                ? "dictionary:status.preparing"
+                                : tab.payload.status === "not-found"
+                                  ? "dictionary:notFound.title"
+                                  : "dictionary:linked.sourceUnavailable",
+                            )}
+                          </p>
+                        )}
                         {tab.payload.source?.origin === "device" &&
                           tab.payload.status !== "pending" && (
                             <a
@@ -1615,13 +1667,8 @@ const LexicalWordInspector = ({
                 )}
               </div>
             </div>
-          ) : typedInspectorData?.dictionaryState === "unavailable" ? (
-            onRetryDictionary ? null : (
-              <p className="p-4 text-sm text-text-secondary">
-                {t("dictionary:cache.readFailed")}
-              </p>
-            )
-          ) : dictionaryUnavailable ? (
+          ) : typedInspectorData?.dictionaryState ===
+            "unavailable" ? null : dictionaryUnavailable ? (
             <div className="flex flex-col items-center justify-center p-12 text-center text-text-muted">
               <div className="mb-4 rounded-full bg-surface-raised p-4">
                 <BookOpen className="h-8 w-8 opacity-50" />

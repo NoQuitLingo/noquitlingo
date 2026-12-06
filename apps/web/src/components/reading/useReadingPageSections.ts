@@ -238,10 +238,6 @@ export function useReadingPageSections({
         const section = owner.cached[sourceId] ?? {
           sourceId: result.data.id,
           title: result.data.title,
-          filename:
-            typeof result.data.metadata.filename === "string"
-              ? result.data.metadata.filename
-              : undefined,
           documentRevision: result.data.core_revision,
           imageDeliveryUrls: result.data.metadata.image_delivery_urls,
           blocks: removeLeadingDuplicateTitleHeading(

@@ -431,6 +431,9 @@ const ReaderView = ({
   );
   const hasToc = tocItems.length > 0;
   const desktopReading = desktopReader && !suppressReadingControls;
+  const learningToggleSizeClass = desktopReading
+    ? "inline-flex size-6 shrink-0 items-center justify-center"
+    : "p-1.5";
   const canOpenReadingGuide =
     desktopReading &&
     article.source_type === "epub" &&
@@ -540,14 +543,12 @@ const ReaderView = ({
     () => ({
       sourceId: article.id,
       title: article.title,
-      filename: article.metadata?.filename,
       documentRevision,
       imageDeliveryUrls,
       blocks: blocksForDisplay,
     }),
     [
       article.id,
-      article.metadata?.filename,
       article.title,
       blocksForDisplay,
       documentRevision,
@@ -1437,13 +1438,13 @@ const ReaderView = ({
           >
             <button
               onClick={onBackToLibrary}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
+              className={`inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary ${desktopReading ? "h-7" : "py-1.5"}`}
             >
               <BackArrowIcon className="h-3.5 w-3.5" />
               <span>{t("reading:actions.back")}</span>
             </button>
 
-            {suppressReadingControls ? (
+            {suppressReadingControls && (
               <div className="mx-2 min-w-0 flex-1 text-center">
                 <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
                   {reviewTitle ?? t("reading:articleReview")}
@@ -1451,12 +1452,6 @@ const ReaderView = ({
                 <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
                   {article.title}
                 </div>
-              </div>
-            ) : readerChromeState.showTextLearningControls ? (
-              <div className="mx-2 min-w-0 flex-1" />
-            ) : (
-              <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                {t("reading:imagePages")}
               </div>
             )}
 
@@ -1469,7 +1464,9 @@ const ReaderView = ({
               {!suppressReadingControls && (
                 <>
                   {readerChromeState.showTextLearningControls && (
-                    <div className="flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 p-1">
+                    <div
+                      className={`flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 ${desktopReading ? "h-7 px-1" : "p-1"}`}
+                    >
                       <button
                         onClick={
                           practice
@@ -1495,7 +1492,7 @@ const ReaderView = ({
                         data-reading-guide-target={
                           practiceTarget === "highlights" || undefined
                         }
-                        className={`rounded-lg p-1.5 transition-all duration-200 ${practiceControlClass} ${
+                        className={`rounded-lg ${learningToggleSizeClass} transition-all duration-200 ${practiceControlClass} ${
                           highlightsDisabled
                             ? "cursor-not-allowed text-text-muted/50"
                             : toolbarHighlights
@@ -1539,7 +1536,7 @@ const ReaderView = ({
                         data-reading-guide-target={
                           practiceTarget === "marker" || undefined
                         }
-                        className={`rounded-lg p-1.5 transition-all duration-200 ${practiceControlClass} ${
+                        className={`rounded-lg ${learningToggleSizeClass} transition-all duration-200 ${practiceControlClass} ${
                           toolbarMarker
                             ? "border border-category-reading-border/40 bg-category-reading-bg/20 text-category-reading-fg"
                             : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
@@ -1568,7 +1565,7 @@ const ReaderView = ({
                         data-reading-guide-target={
                           practiceTarget === "wordWise" || undefined
                         }
-                        className={`rounded-lg p-1.5 transition-colors ${practiceControlClass} ${toolbarWordWise ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"}`}
+                        className={`rounded-lg ${learningToggleSizeClass} transition-colors ${practiceControlClass} ${toolbarWordWise ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"}`}
                       >
                         <Languages className="h-3.5 w-3.5" />
                       </button>
@@ -1577,6 +1574,7 @@ const ReaderView = ({
                           label={t("common:actions.retry")}
                           description={t("reading:wordWise.hintUnavailable")}
                           onClick={onRetryWordWise}
+                          compact={desktopReading}
                         />
                       ) : null}
                     </div>
@@ -1595,7 +1593,7 @@ const ReaderView = ({
                       data-reading-guide-target={
                         practiceTarget === "contents" || undefined
                       }
-                      className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${practiceControlClass} ${
+                      className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 rounded-lg border transition-all ${desktopReading ? "h-7" : "py-1.5"} ${practiceControlClass} ${
                         toolbarTocOpen
                           ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
                           : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
@@ -1746,7 +1744,6 @@ const ReaderView = ({
                 <PageReadingRenderer
                   articleId={article.id}
                   title={article.title}
-                  filename={article.metadata?.filename}
                   documentRevision={documentRevision}
                   imageDeliveryUrls={imageDeliveryUrls}
                   blocks={blocksForDisplay}
