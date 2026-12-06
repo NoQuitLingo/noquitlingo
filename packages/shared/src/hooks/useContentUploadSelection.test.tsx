@@ -10,7 +10,7 @@ const source = (name: string): Source => ({ name, grant: {} });
 let epoch: number;
 beforeEach(() => {
   epoch = 0;
-  vi.spyOn(authService, "captureRuntimeGuard").mockImplementation(() => {
+  vi.spyOn(authService, "captureLocalAdmissionGuard").mockImplementation(() => {
     const captured = epoch;
     return () => captured === epoch;
   });

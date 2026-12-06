@@ -66,7 +66,6 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
-import { AiConsentScreen } from "../../ai-consent/AiConsentScreen";
 import { useAiConsent } from "../../ai-consent/useAiConsent";
 import { HomeEmptyShowcase } from "../components/HomeEmptyShowcase";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
@@ -595,7 +594,10 @@ const NavDashboard = memo(function NavDashboard({
     scope,
     isEmpty: isNoHistoryAndAllSourcesEmpty,
   });
-  const aiConsent = useAiConsent(Boolean(setupStep && setupStep !== "intro"));
+  const aiConsent = useAiConsent(
+    Boolean(setupStep && setupStep !== "intro"),
+    "onboarding",
+  );
   const offerConsent = !aiConsent.data || aiConsent.data.choices.length > 0;
   const markSetupBookReady = useCallback(
     () => saveSetup("podcasts-with-book"),
@@ -747,26 +749,21 @@ const NavDashboard = memo(function NavDashboard({
 
   if (setupStep === "intro") return <Redirect href={mobileRoutes.welcome()} />;
 
-  if (setupStep === "ai-consent") {
-    return <AiConsentScreen consent={aiConsent} finish={finishSetup} />;
-  }
-
   if (setupStep) {
     return (
-      <MobileTabScreen testID="mobile-home-screen">
-        <HomeSetupGuide
-          step={setupStep}
-          totalSteps={offerConsent ? 3 : 2}
-          active={isNavScreenFocused}
-          bookAdded={bookAdded}
-          hasBook={collectionCounts.reading > 0}
-          hasPodcast={collectionCounts.podcast > 0}
-          onStep={saveSetup}
-          onBookReady={markSetupBookReady}
-          onFinish={offerConsent ? () => saveSetup("ai-consent") : finishSetup}
-          onExit={isRevisiting ? exitSetupReplay : undefined}
-        />
-      </MobileTabScreen>
+      <HomeSetupGuide
+        step={setupStep}
+        totalSteps={offerConsent || setupStep === "ai-consent" ? 3 : 2}
+        consent={aiConsent}
+        active={isNavScreenFocused}
+        bookAdded={bookAdded}
+        hasBook={collectionCounts.reading > 0}
+        hasPodcast={collectionCounts.podcast > 0}
+        onStep={saveSetup}
+        onBookReady={markSetupBookReady}
+        onFinish={finishSetup}
+        onExit={isRevisiting ? exitSetupReplay : undefined}
+      />
     );
   }
 

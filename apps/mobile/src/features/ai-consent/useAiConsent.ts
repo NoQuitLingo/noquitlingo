@@ -1,19 +1,59 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { aiConsentApi, ApiError, authService } from "@lumoralingo/api";
 import { message } from "@lumoralingo/i18n";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 import type { ConsentOption } from "./AiConsentOptions";
 import { useAiPermissions } from "./useAiPermissions";
+import {
+  clearAiConsentIntent,
+  rememberAiConsentDisplay,
+  serializeAiConsentWrite,
+  stageAiConsentIntent,
+  useAiConsentIntents,
+  useSeenAiDisclosure,
+} from "./offlineAiConsent";
 
-export function useAiConsent(active = true) {
+export function useAiConsent(
+  active = true,
+  mode: "settings" | "onboarding" = "settings",
+) {
   const { scope, client, query, queryKey, isCurrent } =
     useAiPermissions(active);
   const [pending, setPending] = useState(false);
   const [madeChoice, setMadeChoice] = useState(false);
   const saving = useRef(false);
   const filter = { queryKey, exact: true } as const;
-  const data = query.isSuccess ? query.data : null;
+  const live = query.isSuccess ? query.data : null;
+  const onboarding = active && mode === "onboarding";
+  const seen = useSeenAiDisclosure(onboarding ? scope : null);
+  const intents = useAiConsentIntents(active ? scope : null);
+  const basis = live?.choices ?? (onboarding && seen.length > 0 ? seen : null);
+  const data =
+    basis && (onboarding || intents.length > 0)
+      ? {
+          choices: basis.map((choice) => {
+            const intent = intents.find(
+              (item) =>
+                item.feature === choice.feature &&
+                (!item.enabled ||
+                  item.disclosure_version === choice.disclosure_version),
+            );
+            return intent ? { ...choice, enabled: intent.enabled } : choice;
+          }),
+        }
+      : live;
+
+  useEffect(() => {
+    if (
+      onboarding &&
+      scope &&
+      live &&
+      isCurrent() &&
+      client.getQueryData(queryKey) === live
+    )
+      rememberAiConsentDisplay(scope, live);
+  }, [onboarding, scope, live, isCurrent, client, queryKey]);
 
   function reload() {
     refreshMobileQueryConnectivity();
@@ -33,21 +73,32 @@ export function useAiConsent(active = true) {
     )
       return;
 
+    if (onboarding) {
+      stageAiConsentIntent(scope, choice, enabled);
+      setMadeChoice(true);
+      return;
+    }
     const runtimeCurrent = authService.captureRuntimeGuard();
     saving.current = true;
     setPending(true);
     try {
-      const saved = await aiConsentApi.update(scope, {
-        feature: option.id,
-        enabled,
-        disclosure_version: option.version,
+      await serializeAiConsentWrite(scope, async () => {
+        if (!runtimeCurrent() || !isCurrent()) return;
+        // A later explicit Settings choice supersedes an earlier setup tap.
+        clearAiConsentIntent(scope, option.id);
+        const saved = await aiConsentApi.update(scope, {
+          feature: option.id,
+          enabled,
+          disclosure_version: option.version,
+        });
+        if (!runtimeCurrent() || !isCurrent()) return;
+        // A read started before PATCH could otherwise overwrite the saved choice.
+        await client.cancelQueries(filter);
+        if (!runtimeCurrent() || !isCurrent()) return;
+        client.setQueryData(queryKey, saved);
+        rememberAiConsentDisplay(scope, saved);
+        setMadeChoice(true);
       });
-      if (!runtimeCurrent() || !isCurrent()) return;
-      // A read started before PATCH could otherwise overwrite the saved choice.
-      await client.cancelQueries(filter);
-      if (!runtimeCurrent() || !isCurrent()) return;
-      client.setQueryData(queryKey, saved);
-      setMadeChoice(true);
     } catch (error) {
       if (!runtimeCurrent() || !isCurrent()) return;
       showNativeNotice({
@@ -68,5 +119,12 @@ export function useAiConsent(active = true) {
     }
   }
 
-  return { data, failed: query.isError, pending, madeChoice, reload, save };
+  return {
+    data,
+    failed: query.isError,
+    pending,
+    madeChoice: madeChoice || (onboarding && intents.length > 0),
+    reload,
+    save,
+  };
 }

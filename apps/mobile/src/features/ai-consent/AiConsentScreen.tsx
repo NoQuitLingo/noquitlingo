@@ -14,7 +14,12 @@ import { AiConsentOptions } from "./AiConsentOptions";
 import { useAiConsent } from "./useAiConsent";
 
 type Props = { consent: ReturnType<typeof useAiConsent> } & (
-  { finish: () => void } | { back: () => void }
+  | {
+      finish: () => void;
+      embedded?: boolean;
+      onPreviewChange?: (open: boolean) => void;
+    }
+  | { back: () => void }
 );
 
 export function AiConsentScreen({ consent, ...navigation }: Props) {
@@ -40,16 +45,23 @@ export function AiConsentScreen({ consent, ...navigation }: Props) {
       onChange={(option, enabled) => void save(option, enabled)}
       navigation={
         "finish" in navigation
-          ? { finish: navigation.finish, madeChoice }
+          ? {
+              ...navigation,
+              madeChoice,
+              // Don't offer a choice until this server's disclosure has been seen.
+              previewOnly: !data,
+            }
           : navigation
       }
       status={
         failed ? (
-          <ReadFailureRow
-            message={t("settings:aiConsent.loadFailed")}
-            onRetry={reload}
-            retryAccessibilityLabel={t("common:actions.retry")}
-          />
+          "back" in navigation && (
+            <ReadFailureRow
+              message={t("settings:aiConsent.loadFailed")}
+              onRetry={reload}
+              retryAccessibilityLabel={t("common:actions.retry")}
+            />
+          )
         ) : data ? (
           <Text style={style.status}>
             {t("settings:aiConsent.unavailable")}

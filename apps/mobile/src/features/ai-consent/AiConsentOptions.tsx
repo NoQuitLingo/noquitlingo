@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import {
   BackHandler,
@@ -31,11 +37,14 @@ import { ConsentPodcastClipDemo } from "./ConsentPodcastClipDemo";
 import { ConsentDictationDemo } from "./ConsentDictationDemo";
 import { ConsentLiveCaptionDemo } from "./ConsentLiveCaptionDemo";
 
-export type ConsentOption = {
+type ConsentFeature = {
   id: AiConsentFeature;
   title: string;
   summary: string;
   disclosure: string;
+};
+
+export type ConsentOption = ConsentFeature & {
   version: string;
   enabled: boolean;
 };
@@ -44,13 +53,21 @@ type Props = {
   options: ConsentOption[];
   onChange: (option: ConsentOption, enabled: boolean) => void;
   navigation:
-    { finish: () => void; madeChoice: boolean } | { back: () => void };
+    | {
+        finish: () => void;
+        madeChoice: boolean;
+        embedded?: boolean;
+        onPreviewChange?: (open: boolean) => void;
+        previewOnly?: boolean;
+      }
+    | { back: () => void };
   pending?: boolean;
   status?: ReactNode;
   sampleExplanationLocale?: ExplanationLocale | null;
 };
 
-type FeatureVersions = Partial<Record<AiConsentFeature, string>>;
+// A collapsed preview disclosure must not hide the live disclosure on recovery.
+type FeatureVersions = Partial<Record<AiConsentFeature, string | null>>;
 
 const onboardingOrder: Record<AiConsentFeature, number> = {
   phrase: 0,
@@ -59,6 +76,9 @@ const onboardingOrder: Record<AiConsentFeature, number> = {
   live_cc: 3,
   dictation: 4,
 };
+const onboardingFeatures = Object.keys(onboardingOrder) as AiConsentFeature[];
+const isOnboardingFeature = (id: AiConsentFeature) =>
+  Platform.OS !== "ios" || id !== "dictation";
 
 const enterExample = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
 const ignoreSwitchChange = () => {};
@@ -72,25 +92,31 @@ export function AiConsentOptions({
   sampleExplanationLocale = null,
 }: Props) {
   const { t, formatter } = useI18n();
-  const [example, setExample] = useState<ConsentOption | null>(null);
+  const [example, setExample] = useState<ConsentFeature | null>(null);
+  const onPreviewChange =
+    "finish" in navigation ? navigation.onPreviewChange : undefined;
+  const previewOpen = example !== null;
+  useLayoutEffect(() => {
+    onPreviewChange?.(previewOpen);
+  }, [onPreviewChange, previewOpen]);
   const [collapsedVersions, setCollapsedVersions] = useState<FeatureVersions>(
     {},
   );
   const insets = useSafeAreaInsets();
   const style = useThemedStyles(styles);
 
-  const revealDisclosure = useCallback(({ id, version }: ConsentOption) => {
+  const revealDisclosure = useCallback((id: AiConsentFeature) => {
     setCollapsedVersions((current) =>
-      current[id] === version ? { ...current, [id]: undefined } : current,
+      current[id] !== undefined ? { ...current, [id]: undefined } : current,
     );
   }, []);
 
   const closeExample = useCallback(() => {
-    if (example) revealDisclosure(example);
+    if (example) revealDisclosure(example.id);
     setExample(null);
   }, [example, revealDisclosure]);
 
-  function toggleDisclosure({ id, version }: ConsentOption) {
+  function toggleDisclosure(id: AiConsentFeature, version: string | null) {
     setCollapsedVersions((current) => ({
       ...current,
       [id]: current[id] === version ? undefined : version,
@@ -109,21 +135,36 @@ export function AiConsentOptions({
     return () => subscription.remove();
   }, [example, closeExample]);
 
-  const pageInsets = {
-    paddingTop: insets.top,
-    paddingLeft: insets.left,
-    paddingRight: insets.right,
-  };
+  const embedded = "finish" in navigation && navigation.embedded;
+  const pageInsets = embedded
+    ? undefined
+    : {
+        paddingTop: insets.top,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+      };
   const footerInset = { paddingBottom: Math.max(insets.bottom, 16) };
   const finish = "finish" in navigation ? navigation.finish : undefined;
-  const visibleOptions = finish
-    ? options
-        .filter(({ id }) => Platform.OS !== "ios" || id !== "dictation")
-        .sort((a, b) => onboardingOrder[a.id] - onboardingOrder[b.id])
-    : options;
+  const previewOnly =
+    "finish" in navigation ? navigation.previewOnly : undefined;
+  const visibleFeatures: (ConsentOption | ConsentFeature)[] = previewOnly
+    ? onboardingFeatures.filter(isOnboardingFeature).map((id) => ({
+        id,
+        title: t(`settings:aiConsent.${id}.title`),
+        summary: t(`settings:aiConsent.${id}.summary`),
+        disclosure: t(`settings:aiConsent.offlineSharing.${id}`),
+      }))
+    : finish
+      ? options
+          .filter(({ id }) => isOnboardingFeature(id))
+          .sort((a, b) => onboardingOrder[a.id] - onboardingOrder[b.id])
+      : options;
   const madeChoice =
     "madeChoice" in navigation &&
-    (navigation.madeChoice || visibleOptions.some((option) => option.enabled));
+    (navigation.madeChoice ||
+      visibleFeatures.some(
+        (feature) => "enabled" in feature && feature.enabled,
+      ));
 
   return (
     <View
@@ -145,7 +186,7 @@ export function AiConsentOptions({
               accessibilityLabel={t("common:actions.back")}
               onPress={navigation.back}
             />
-          ) : (
+          ) : !embedded ? (
             <View style={style.progress}>
               <Text style={style.eyebrow}>
                 {t("settings:aiConsent.step", {
@@ -159,7 +200,7 @@ export function AiConsentOptions({
                 <View style={[style.progressBar, style.progressCurrent]} />
               </View>
             </View>
-          )}
+          ) : null}
           <Text accessibilityRole="header" style={style.heading}>
             {t(
               finish
@@ -167,29 +208,37 @@ export function AiConsentOptions({
                 : "settings:aiConsent.title",
             )}
           </Text>
-          {visibleOptions.length > 0 ? (
+          {visibleFeatures.length > 0 ? (
             <>
               <Text style={style.intro}>{t("settings:aiConsent.intro")}</Text>
               <View style={style.featureList}>
-                {visibleOptions.map((option) => {
-                  const expanded =
-                    collapsedVersions[option.id] !== option.version;
+                {visibleFeatures.map((feature) => {
+                  const option = "version" in feature ? feature : undefined;
+                  const version = option?.version ?? null;
+                  const expanded = collapsedVersions[feature.id] !== version;
                   return (
                     <FeatureRow
-                      key={option.id}
-                      option={option}
+                      key={feature.id}
+                      feature={feature}
                       expanded={expanded}
-                      pending={pending}
-                      onPreview={() => setExample(option)}
-                      onToggleDisclosure={() => toggleDisclosure(option)}
-                      onTogglePermission={() => {
-                        if (pending) return;
-                        if (!option.enabled && !expanded) {
-                          revealDisclosure(option);
-                          return;
+                      onPreview={() => setExample(feature)}
+                      onToggleDisclosure={() =>
+                        toggleDisclosure(feature.id, version)
+                      }
+                      permission={
+                        option && {
+                          enabled: option.enabled,
+                          pending,
+                          onToggle: () => {
+                            if (pending) return;
+                            if (!option.enabled && !expanded) {
+                              revealDisclosure(option.id);
+                              return;
+                            }
+                            onChange(option, !option.enabled);
+                          },
                         }
-                        onChange(option, !option.enabled);
-                      }}
+                      }
                     />
                   );
                 })}
@@ -283,25 +332,28 @@ function ExampleHeader({
 }
 
 function FeatureRow({
-  option,
+  feature,
   expanded,
-  pending,
   onPreview,
   onToggleDisclosure,
-  onTogglePermission,
+  permission,
 }: {
-  option: ConsentOption;
+  feature: ConsentFeature;
   expanded: boolean;
-  pending: boolean;
   onPreview: () => void;
   onToggleDisclosure: () => void;
-  onTogglePermission: () => void;
+  permission?: {
+    enabled: boolean;
+    pending: boolean;
+    onToggle: () => void;
+  };
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
   const style = useThemedStyles(styles);
-  const { id, title, summary, disclosure, enabled } = option;
+  const { id, title, summary, disclosure } = feature;
   const sharingLabel = t("settings:aiConsent.sharing");
+  const switchDisabled = !permission || permission.pending;
   return (
     <View style={style.feature} testID={`ai-consent-${id}`}>
       <View style={style.featureLine}>
@@ -330,24 +382,26 @@ function FeatureRow({
             <ChevronDown size={16} color={colors.text.muted} />
           )}
         </StyledPressable>
-        {/* Keep the native indicator mounted and painted from the saved value.
-            The press target handles disclosure and save gating without dimming it. */}
+        {/* Keep the switch in place without presenting a saved value before it loads. */}
         <StyledPressable
           accessibilityLabel={
-            expanded && !enabled
+            expanded && permission?.enabled === false
               ? `${title}. ${sharingLabel} ${disclosure}`
               : title
           }
           accessibilityHint={
-            !expanded && !enabled
+            !expanded && permission?.enabled === false
               ? t("settings:aiConsent.disclosureFirst")
               : undefined
           }
           accessibilityRole="switch"
-          accessibilityState={{ checked: enabled, disabled: pending }}
-          disabled={pending}
+          accessibilityState={{
+            checked: permission?.enabled,
+            disabled: switchDisabled,
+          }}
+          disabled={switchDisabled}
           testID={`ai-consent-toggle-${id}`}
-          onPress={onTogglePermission}
+          onPress={permission?.onToggle}
           style={style.switchSlot}
         >
           <View
@@ -356,7 +410,8 @@ function FeatureRow({
             importantForAccessibility="no-hide-descendants"
           >
             <ExpoSettingsSwitch
-              value={enabled}
+              value={permission?.enabled ?? false}
+              disabled={!permission}
               onValueChange={ignoreSwitchChange}
             />
           </View>

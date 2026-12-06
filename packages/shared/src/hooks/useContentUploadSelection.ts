@@ -49,10 +49,12 @@ export function useContentUploadSelection<T extends { name: string }>({
     () => ({ scopeKey, comicsEnabled }),
     [scopeKey, comicsEnabled],
   );
+  // Destination selection is local to the admitted account, independent of
+  // credential installation or renewal. Upload requests fence themselves.
   const owner = useRef<Owner>({
     scope: scopeKey,
     token,
-    current: authService.captureRuntimeGuard(),
+    current: authService.captureLocalAdmissionGuard(),
   });
   const nextId = useRef(0);
   const draftRef = useRef<Draft | null>(null);
@@ -71,7 +73,7 @@ export function useContentUploadSelection<T extends { name: string }>({
     owner.current = {
       scope: scopeKey,
       token,
-      current: authService.captureRuntimeGuard(),
+      current: authService.captureLocalAdmissionGuard(),
     };
     clear();
     return () => {

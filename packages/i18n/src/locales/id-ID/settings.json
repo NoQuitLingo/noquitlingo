@@ -24,6 +24,13 @@
     "saveFailed": "Pilihanmu tidak bisa disimpan. Coba lagi.",
     "disclosureChanged": "Rincian data yang dibagikan telah berubah. Periksa sebelum mengaktifkan fitur ini.",
     "permissionRequired": "Untuk menggunakan fitur ini, aktifkan di Pengaturan → Izin AI.",
+    "offlineSharing": {
+      "phrase": "Jika fitur ini diaktifkan, kami mengirim teks yang Anda pilih, konteksnya, dan percakapan Anda untuk menjelaskan frasa dan menjawab pertanyaan. Pertanyaan tentang klip juga mengirim transkrip, rentang waktu, dan judul episode. Kami juga mengirim teks untuk menyederhanakan kalimat dan mendeteksi frasa secara otomatis.",
+      "library": "Jika fitur ini diaktifkan, kami mengirim instruksi, detail buku (seperti judul, penulis, dan ringkasan), serta koleksi yang ada untuk menyarankan pengelompokan. Kami tidak mengirim berkas buku.",
+      "clip": "Jika fitur ini diaktifkan, kami mengirim cuplikan singkat dari audio podcast yang baru saja Anda putar untuk membuat transkrip. Kami tidak menggunakan mikrofon Anda.",
+      "dictation": "Dikte menggunakan mikrofon Anda. Bergantung pada perangkat, audio dapat dikirim untuk mengubah ucapan menjadi teks.",
+      "live_cc": "Saat takarir langsung aktif, kami mengirim audio podcast yang sedang diputar untuk membuat takarir. Penyelarasan subtitel, jika tersedia, mengirim cuplikan yang baru diputar. Kami tidak menggunakan mikrofon Anda."
+    },
     "phrase": {
       "title": "Jelaskan frasa",
       "enableNotice": "Aktifkan penjelasan AI di Pengaturan.",

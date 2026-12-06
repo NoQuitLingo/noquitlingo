@@ -24,6 +24,13 @@
     "saveFailed": "Não foi possível salvar sua escolha. Tente novamente.",
     "disclosureChanged": "As informações sobre o compartilhamento mudaram. Revise antes de ativar.",
     "permissionRequired": "Para usar este recurso, ative-o em Ajustes → Permissões de IA.",
+    "offlineSharing": {
+      "phrase": "Se você ativar o recurso, enviamos o texto selecionado, seu contexto e sua conversa para explicar expressões e responder a perguntas. Perguntas sobre um clipe também compartilham a transcrição, o intervalo e o título do episódio. Também enviamos texto para simplificar frases e detectar expressões automaticamente.",
+      "library": "Se você ativar o recurso, enviamos suas instruções, dados dos livros (como títulos, autores e resumos) e as coleções existentes para sugerir grupos. Não enviamos os arquivos dos livros.",
+      "clip": "Se você ativar o recurso, enviamos um trecho curto do áudio do podcast que você acabou de ouvir para gerar a transcrição. Não usamos seu microfone.",
+      "dictation": "O ditado usa seu microfone. Dependendo do aparelho, o áudio pode ser enviado para transformar a fala em texto.",
+      "live_cc": "Com as legendas ao vivo ativadas, enviamos o áudio do podcast em reprodução para gerar legendas. O alinhamento de legendas, quando disponível, envia trechos recém-reproduzidos. Não usamos seu microfone."
+    },
     "phrase": {
       "title": "Explicar uma expressão",
       "enableNotice": "Ative explicações por IA nas configurações.",

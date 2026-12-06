@@ -24,6 +24,13 @@
     "saveFailed": "No pudimos guardar tu elección. Inténtalo de nuevo.",
     "disclosureChanged": "Cambió la información sobre lo que compartimos. Revísala antes de activar esta función.",
     "permissionRequired": "Para usar esta función, actívala en Ajustes → Permisos de IA.",
+    "offlineSharing": {
+      "phrase": "Si activas la función, enviamos el texto que seleccionas, su contexto y tu conversación para explicar frases y responder preguntas. Si preguntas sobre un clip, también enviamos la transcripción, el intervalo y el título del episodio. También enviamos texto para simplificar oraciones y detectar frases de forma automática.",
+      "library": "Si activas la función, enviamos tus instrucciones, datos de los libros (como títulos, autores y resúmenes) y tus colecciones actuales para sugerir grupos. No enviamos los archivos de tus libros.",
+      "clip": "Si activas la función, enviamos un fragmento breve del audio del pódcast que acabas de reproducir para generar una transcripción. No usamos tu micrófono.",
+      "dictation": "El dictado usa tu micrófono. Según tu dispositivo, el audio puede enviarse para convertir lo que dices en texto.",
+      "live_cc": "Al activar los subtítulos en vivo, enviamos el audio del pódcast que estás reproduciendo para generar subtítulos. Al alinear subtítulos, si la opción está disponible, se envían fragmentos recién reproducidos. No usamos tu micrófono."
+    },
     "phrase": {
       "title": "Explicar una frase",
       "enableNotice": "Activa la explicación con IA en Configuración.",

@@ -24,6 +24,13 @@
     "saveFailed": "Votre choix n’a pas pu être enregistré. Réessayez.",
     "disclosureChanged": "Les informations sur le partage ont changé. Consultez-les avant l’activation.",
     "permissionRequired": "Pour utiliser cette fonctionnalité, activez-la dans Paramètres → Autorisations IA.",
+    "offlineSharing": {
+      "phrase": "Si vous activez cette fonctionnalité, nous envoyons le texte sélectionné, son contexte et votre conversation pour expliquer les expressions et répondre à vos questions. Une question sur un extrait partage aussi sa transcription, sa plage temporelle et le titre de l’épisode. Nous envoyons aussi du texte pour simplifier des phrases et détecter automatiquement des expressions.",
+      "library": "Si vous activez cette fonctionnalité, nous envoyons vos consignes, les informations sur vos livres (titres, auteurs, résumés, etc.) et vos collections pour proposer des groupes. Nous n’envoyons pas les fichiers des livres.",
+      "clip": "Si vous activez cette fonctionnalité, nous envoyons un court extrait audio du podcast que vous venez d’écouter pour créer une transcription. Nous n’utilisons pas votre microphone.",
+      "dictation": "La dictée utilise votre microphone. Selon votre appareil, votre audio peut être envoyé pour convertir votre voix en texte.",
+      "live_cc": "Lorsque les sous-titres en direct sont activés, nous envoyons l’audio du podcast en cours de lecture pour créer les sous-titres. L’alignement des sous-titres, lorsqu’il est disponible, envoie des extraits récents. Nous n’utilisons pas votre microphone."
+    },
     "phrase": {
       "title": "Expliquer une expression",
       "enableNotice": "Activez les explications IA dans les paramètres.",

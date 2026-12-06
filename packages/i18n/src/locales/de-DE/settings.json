@@ -24,6 +24,13 @@
     "saveFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
     "disclosureChanged": "Die Angaben zur Datenweitergabe haben sich geändert. Prüfe sie vor dem Aktivieren.",
     "permissionRequired": "Aktiviere diese Funktion unter Einstellungen → KI-Berechtigungen.",
+    "offlineSharing": {
+      "phrase": "Wenn die Funktion aktiv ist, senden wir den ausgewählten Text, seinen Kontext und deinen Dialog, um Ausdrücke zu erklären und Fragen zu beantworten. Bei Fragen zu einem Clip senden wir auch das Transkript, den Zeitbereich und den Episodentitel. Wir senden auch Text, um Sätze zu vereinfachen und Wendungen automatisch zu erkennen.",
+      "library": "Wenn die Funktion aktiv ist, senden wir deine Anweisungen, Buchdaten (etwa Titel, Autor und Zusammenfassung) und vorhandene Sammlungen, um Gruppen vorzuschlagen. Buchdateien werden nicht gesendet.",
+      "clip": "Wenn die Funktion aktiv ist, senden wir einen kurzen Ausschnitt aus dem gerade abgespielten Podcast-Audio für ein Transkript. Dein Mikrofon verwenden wir dabei nicht.",
+      "dictation": "Beim Diktieren wird dein Mikrofon verwendet. Je nach Gerät kann die Aufnahme zur Umwandlung in Text gesendet werden.",
+      "live_cc": "Wenn Live-Untertitel aktiv sind, senden wir den abgespielten Podcast-Ton, um Untertitel zu erstellen. Beim Ausrichten der Untertitel sendet die App gerade abgespielte Ausschnitte, sofern die Funktion verfügbar ist. Wir verwenden dein Mikrofon nicht."
+    },
     "phrase": {
       "title": "Ausdruck erklären",
       "enableNotice": "KI-Erklärungen in den Einstellungen aktivieren.",

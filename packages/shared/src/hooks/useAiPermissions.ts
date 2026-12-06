@@ -28,6 +28,9 @@ function allowsUse(snapshot: AiConsentRead | undefined, use: AiPermissionUse) {
   );
 }
 
+export const aiPermissionsQueryKey = (scope: string | null, epoch: number) =>
+  ["ai-permissions", scope, epoch] as const;
+
 const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
 const isOnline = () => onlineManager.isOnline();
 
@@ -41,7 +44,7 @@ export function useAiPermissions(
   const { scope, epoch } = useCacheAdmission(cache);
   const client = useQueryClient(queryClient);
   const queryKey = useMemo(
-    () => ["ai-permissions", scope, epoch] as const,
+    () => aiPermissionsQueryKey(scope, epoch),
     [scope, epoch],
   );
   const read = useCallback(

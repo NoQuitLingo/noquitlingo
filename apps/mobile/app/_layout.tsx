@@ -77,6 +77,7 @@ import {
 import { useMobileAuthRedirect } from "../src/navigation/useMobileAuthRedirect";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
+import { bindAiConsentSync } from "../src/features/ai-consent/offlineAiConsent";
 import { startMobileUsageAnalytics } from "../src/telemetry/admission";
 import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHost";
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
@@ -223,6 +224,7 @@ function RootContent() {
     () => bindClientReadQueryCache(queryClient, getMobileClientCache()),
     [],
   );
+  useEffect(() => bindAiConsentSync(getMobileClientCache(), queryClient), []);
   useEffect(
     () => bindMobileClientReadDiagnostics(queryClient, getMobileClientCache()),
     [],

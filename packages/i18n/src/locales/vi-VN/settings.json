@@ -24,6 +24,13 @@
     "saveFailed": "Không thể lưu lựa chọn của bạn. Hãy thử lại.",
     "disclosureChanged": "Thông tin chia sẻ đã thay đổi. Hãy xem lại trước khi bật.",
     "permissionRequired": "Để sử dụng tính năng này, hãy bật trong Cài đặt → Quyền sử dụng AI.",
+    "offlineSharing": {
+      "phrase": "Nếu bật tính năng này, chúng tôi gửi văn bản bạn chọn, ngữ cảnh và cuộc trò chuyện của bạn để giải thích cụm từ và trả lời câu hỏi. Khi hỏi về một đoạn trích, bản chép lời, khoảng thời gian và tên tập cũng được gửi. Chúng tôi cũng gửi văn bản để đơn giản hóa câu và tự động phát hiện cụm từ.",
+      "library": "Nếu bật tính năng này, chúng tôi gửi yêu cầu, thông tin sách (như tựa sách, tác giả và tóm tắt) và bộ sưu tập hiện tại để gợi ý cách phân nhóm. Chúng tôi không gửi tệp sách.",
+      "clip": "Nếu bật tính năng này, chúng tôi gửi một đoạn âm thanh ngắn của podcast bạn vừa phát để tạo bản chép lời. Chúng tôi không dùng micrô của bạn.",
+      "dictation": "Tính năng nhập bằng giọng nói dùng micrô của bạn. Tùy thiết bị, âm thanh có thể được gửi để chuyển giọng nói thành văn bản.",
+      "live_cc": "Khi bật phụ đề trực tiếp, chúng tôi gửi âm thanh podcast đang phát để tạo phụ đề. Khi dùng tính năng căn chỉnh phụ đề, nếu có, các đoạn vừa phát được gửi đi. Chúng tôi không dùng micrô của bạn."
+    },
     "phrase": {
       "title": "Giải thích cụm từ",
       "enableNotice": "Bật giải thích bằng AI trong Cài đặt.",

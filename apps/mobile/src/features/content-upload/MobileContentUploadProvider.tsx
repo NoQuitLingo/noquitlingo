@@ -105,13 +105,15 @@ export function MobileContentUploadProvider({
   const comicsEnabled = useFeatureEnabled("comics");
   const { formatter } = useI18n();
   const owner = useMemo(() => {
-    const isRuntimeCurrent = authService.captureRuntimeGuard();
+    // Provider sign-in can install credentials after the shell has bound this
+    // scope. That retires in-flight requests, not the same-account upload UI.
+    const isAdmissionCurrent = authService.captureLocalAdmissionGuard();
     return {
       scopeKey,
       isCurrent: () =>
         Boolean(scopeKey) &&
         useAuthStore.getState().sessionScope === scopeKey &&
-        isRuntimeCurrent(),
+        isAdmissionCurrent(),
     };
   }, [scopeKey]);
   const currentOwnerRef = useRef<typeof owner | null>(null);
@@ -223,18 +225,21 @@ export function MobileContentUploadProvider({
   useEffect(() => {
     if (!isCurrent()) return;
     const controller = new AbortController();
+    const isRuntimeCurrent = authService.captureRuntimeGuard();
+    const canRestore = () =>
+      !controller.signal.aborted && isCurrent() && isRuntimeCurrent();
     void listActiveContentUploadSessions({
       active: true,
       limit: 20,
       signal: controller.signal,
     })
       .then((result) => {
-        if (controller.signal.aborted || !isCurrent()) return;
+        if (!canRestore()) return;
         if (result.items.length > 0) batchOwnerRef.current ??= owner;
         queue.reattach(result.items);
       })
       .catch((error) => {
-        if (controller.signal.aborted || !isCurrent()) return;
+        if (!canRestore()) return;
         reportMobileActionFailure(error, {
           operation: "content_upload.session.restore",
           severity: "warning",
@@ -363,9 +368,13 @@ export function MobileContentUploadProvider({
       // Each native picker owns its target and completion. An older picker can
       // neither publish nor clear a replacement, even after A -> B -> A.
       const picker = {};
+      const isRuntimeCurrent = authService.captureRuntimeGuard();
       pickerRef.current = picker;
       const ownsPicker = () =>
-        pickerRef.current === picker && isCurrent() && isCurrentPickerPolicy();
+        pickerRef.current === picker &&
+        isCurrent() &&
+        isCurrentPickerPolicy() &&
+        isRuntimeCurrent();
       try {
         const result = await DocumentPicker.getDocumentAsync({
           ...getMobileContentUploadPickerOptions(),

@@ -24,6 +24,13 @@
     "saveFailed": "Couldn’t save your choice. Try again.",
     "disclosureChanged": "Sharing details changed. Review them before turning this on.",
     "permissionRequired": "Enable in Settings → AI permissions.",
+    "offlineSharing": {
+      "phrase": "If enabled, we send your selected text, its context, and your conversation to explain phrases and answer questions. Clip questions also share the transcript, time range, and episode title. We also send text to simplify sentences and find phrases automatically.",
+      "library": "If enabled, we send your instructions, book details (like titles, authors, and summaries), and existing collections to suggest groups. We don’t send book files.",
+      "clip": "If enabled, we send a short excerpt of the podcast audio you just played to make a transcript. We don’t use your microphone.",
+      "dictation": "Dictation uses your microphone. Depending on your device, audio may be sent to turn speech into text.",
+      "live_cc": "If enabled, Live CC sends podcast playback audio for captions. Subtitle alignment, where available, sends recent excerpts. We don’t use your microphone."
+    },
     "phrase": {
       "title": "Explain a phrase",
       "enableNotice": "Please turn on AI explanations in Settings.",
