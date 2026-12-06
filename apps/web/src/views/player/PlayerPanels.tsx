@@ -24,7 +24,9 @@ import type {
 } from "./useStudyBasket";
 import type { QuickJumpBadge } from "./useQuickJump";
 import {
+  captureStudyBasketScroll,
   readStudyBasketPresentation,
+  restoreStudyBasketScroll,
   STUDY_BASKET_GROUPS,
   writeStudyBasketPresentation,
   type StudyBasketPresentation,
@@ -836,7 +838,9 @@ const StudyBasketContent = memo(function StudyBasketContent({
       >
         <button
           type="button"
-          onClick={() => setSectionExpanded("sentence", !savedSentencesExpanded)}
+          onClick={() =>
+            setSectionExpanded("sentence", !savedSentencesExpanded)
+          }
           aria-expanded={savedSentencesExpanded}
           className={getStudyBasketSectionHeadingClass(savedSentencesExpanded)}
         >
@@ -987,6 +991,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   const desktopDrawerScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileDrawerScrollRef = useRef<HTMLDivElement | null>(null);
   const desktopDrawerScrollStopTimerRef = useRef<number | null>(null);
+  const restoringDesktopScrollRef = useRef<HTMLDivElement | null>(null);
   const previousDesktopOpenRef = useRef(showStudySidebarDesktop);
   const previousMobileOpenRef = useRef(showStudySidebarMobile);
   const previousSelectedStudyBasketItemKeyRef = useRef(
@@ -1000,7 +1005,12 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     savedView?.groups ?? STUDY_BASKET_GROUPS,
   );
   const view = useRef<StudyBasketPresentation>(
-    savedView ?? { groups: STUDY_BASKET_GROUPS, selectedKey: null, scrollTop: 0 },
+    savedView ?? {
+      groups: STUDY_BASKET_GROUPS,
+      selectedKey: null,
+      scrollTop: 0,
+      scrollAnchor: null,
+    },
   );
   const lastSaved = useRef(savedView);
   const [admissionCurrent] = useState(() =>
@@ -1027,9 +1037,33 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     [saveView],
   );
   const rememberScroll = (root: HTMLDivElement | null) => {
-    if (presentationKey && root && root.scrollTop !== view.current.scrollTop)
-      view.current = { ...view.current, scrollTop: root.scrollTop };
+    if (
+      presentationKey &&
+      presentationReady &&
+      root &&
+      root !== restoringDesktopScrollRef.current &&
+      root.scrollTop !== view.current.scrollTop
+    ) {
+      view.current = {
+        ...view.current,
+        scrollTop: root.scrollTop,
+        scrollAnchor: null,
+      };
+    }
   };
+  const rememberDesktopScroll = useCallback(() => {
+    const root = desktopDrawerScrollRef.current;
+    if (
+      !presentationKey ||
+      !presentationReady ||
+      !root?.clientHeight ||
+      root === restoringDesktopScrollRef.current ||
+      pendingAutoFocusDrawerRef.current === "desktop"
+    ) {
+      return;
+    }
+    view.current = { ...view.current, ...captureStudyBasketScroll(root) };
+  }, [presentationKey, presentationReady]);
 
   const hasSelectedStudyBasketItem = useMemo(
     () =>
@@ -1064,7 +1098,11 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       selectedStudyBasketItemKey;
     previousSelectedStudyBasketItemKeyRef.current = selectedStudyBasketItemKey;
     if (selectedStudyBasketItemChanged && hasSelectedStudyBasketItem) {
-      view.current = { ...view.current, selectedKey: selectedStudyBasketItemKey };
+      restoringDesktopScrollRef.current = null;
+      view.current = {
+        ...view.current,
+        selectedKey: selectedStudyBasketItemKey,
+      };
       const group = STUDY_BASKET_SECTIONS.find(([section]) =>
         selectedStudyBasketItemKey?.startsWith(`${section}:`),
       );
@@ -1111,7 +1149,8 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       !preserveSelectedKeyboardTarget
     ) {
       if (!presentationReady) return;
-      const { scrollTop, selectedKey } = view.current;
+      const savedPosition = view.current;
+      const { selectedKey } = savedPosition;
       if (
         selectedKey &&
         hasStudyBasketItemKey(
@@ -1126,7 +1165,44 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
         previousSelectedStudyBasketItemKeyRef.current = selectedKey;
         resolvedSelectStudyBasketItem(selectedKey);
       }
-      if (scrollRoot) scrollRoot.scrollTop = scrollTop;
+      if (scrollRoot) {
+        if (pendingDrawer === "desktop") {
+          restoreStudyBasketScroll(scrollRoot, savedPosition);
+          if (savedPosition.scrollAnchor) {
+            // Chromium can keep the estimated heights until the drawer slides
+            // onscreen. Keep the anchor aligned through that transition.
+            restoringDesktopScrollRef.current = scrollRoot;
+            const alignAfterLayout = () => {
+              if (restoringDesktopScrollRef.current !== scrollRoot) return;
+              if (desktopDrawerScrollRef.current === scrollRoot) {
+                restoreStudyBasketScroll(scrollRoot, savedPosition);
+                if (
+                  scrollRoot.parentElement
+                    ?.getAnimations?.()
+                    .some(
+                      (animation) =>
+                        (animation.pending ||
+                          animation.playState === "running") &&
+                        Number.isFinite(
+                          animation.effect?.getComputedTiming().endTime,
+                        ),
+                    )
+                ) {
+                  window.requestAnimationFrame(alignAfterLayout);
+                  return;
+                }
+              }
+              restoringDesktopScrollRef.current = null;
+            };
+            scheduleStudyBasketActionAfterPaint(
+              alignAfterLayout,
+              window.requestAnimationFrame,
+            );
+          }
+        } else {
+          scrollRoot.scrollTop = savedPosition.scrollTop;
+        }
+      }
       pendingAutoFocusDrawerRef.current = null;
       return;
     }
@@ -1189,13 +1265,20 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 
   useEffect(() => {
     if (!presentationKey) return;
-    window.addEventListener("pagehide", saveView);
-    return () => {
-      window.removeEventListener("pagehide", saveView);
+    const saveOnPageHide = () => {
+      rememberDesktopScroll();
       saveView();
     };
-  }, [presentationKey, saveView]);
+    window.addEventListener("pagehide", saveOnPageHide);
+    return () => {
+      window.removeEventListener("pagehide", saveOnPageHide);
+      saveView();
+    };
+  }, [presentationKey, rememberDesktopScroll, saveView]);
 
+  const cancelDesktopScrollRestore = () => {
+    restoringDesktopScrollRef.current = null;
+  };
   const handleDesktopDrawerScroll = () => {
     const scrollRoot = desktopDrawerScrollRef.current;
     rememberScroll(scrollRoot);
@@ -1206,6 +1289,9 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     desktopDrawerScrollStopTimerRef.current = window.setTimeout(() => {
       desktopDrawerScrollStopTimerRef.current = null;
       setStudyBasketScrollMode(scrollRoot, false);
+      if (desktopDrawerScrollRef.current === scrollRoot) {
+        rememberDesktopScroll();
+      }
     }, 140);
   };
 
@@ -1247,7 +1333,10 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             <div className="flex shrink-0 items-center gap-1">
               {podcastClipTrigger}
               <button
-                onClick={() => setShowStudySidebarDesktop(false)}
+                onClick={() => {
+                  rememberDesktopScroll();
+                  setShowStudySidebarDesktop(false);
+                }}
                 className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raisedHover transition-colors"
                 title={t("player:basket.collapse")}
               >
@@ -1271,6 +1360,9 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             data-study-basket-scroll="desktop"
             className="min-h-0 space-y-4 overflow-y-scroll overscroll-y-contain px-3 pb-3 pt-0 custom-scrollbar"
             style={{ contain: "layout paint", scrollbarGutter: "stable" }}
+            onKeyDownCapture={cancelDesktopScrollRestore}
+            onPointerDownCapture={cancelDesktopScrollRestore}
+            onWheelCapture={cancelDesktopScrollRestore}
             onScroll={handleDesktopDrawerScroll}
           >
             <StudyBasketContent
