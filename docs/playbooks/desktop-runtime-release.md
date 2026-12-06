@@ -232,10 +232,18 @@ requests never carry renderer headers or application credentials.
 Every URL and redirect must be HTTP(S), without URL credentials, unsafe literal
 addresses, local hostnames or HTTPS downgrade. DIRECT routes screen hostname DNS
 answers through the same Electron session, admitting public addresses and the
-reserved `198.18.0.0/15` fake-IP pool automatically. Explicit proxy routes delegate
-DNS to the configured system proxy, including proxy-only hostnames. A TUN may
-report DIRECT; it must actually route the fake IPs. Users do not need to edit
-Desktop DNS trust to play or directly download publisher audio.
+fake-IP pools `198.18.0.0/15` (IPv4) and `2001:2::/64` (Clash Verge's IPv6 TUN
+default). No launch setting is needed for these defaults. Explicit proxy routes
+delegate DNS to the configured system proxy, including proxy-only hostnames.
+A TUN may report DIRECT; it must actually route the fake IPs.
+
+If a trusted local TUN uses a different fake IPv6 pool,
+`LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR` in the Desktop launch environment
+replaces the default with one network-aligned `/64` inside `2001:2::/48`. A
+present but invalid value disables the fake IPv6 exception. Every screened DNS
+lookup still fails if any answer is outside the allowed public and fake pools.
+The exceptions never admit fake IPs used directly in URLs, change the system
+route, or change the backend relay's DNS policy.
 
 This is DNS screening, not approved-IP connection pinning: Chromium can resolve
 again, and proxies hide their final destination. The system resolver, proxy and

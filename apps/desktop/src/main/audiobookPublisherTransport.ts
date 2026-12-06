@@ -2,6 +2,7 @@ import { net, session } from "electron";
 import { isIP } from "node:net";
 import type { Readable } from "node:stream";
 import {
+  createPublisherDnsCheck,
   isPublicOutboundAddress,
   normalizeDesktopNetworkSettings,
   type DesktopNetworkSettings,
@@ -114,6 +115,7 @@ async function screenRoute(
   url: URL,
   signal: AbortSignal,
   ses: Electron.Session,
+  allowsDnsAnswer: (address: string) => boolean,
 ): Promise<void> {
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   if (isIP(hostname)) return; // Literals have already passed the stricter URL guard.
@@ -134,11 +136,7 @@ async function screenRoute(
   );
   if (
     !endpoints.length ||
-    endpoints.some(
-      ({ address }) =>
-        !isPublicOutboundAddress(address) &&
-        !(isIP(address) === 4 && /^198\.(?:18|19)\./.test(address)),
-    )
+    endpoints.some(({ address }) => !allowsDnsAnswer(address))
   )
     throw new AudiobookPublisherError("unsafe_url");
 }
@@ -355,6 +353,11 @@ async function fetchPublicAudio(
     throw new AudiobookPublisherError("insecure_audio_source");
   signal.throwIfAborted();
   try {
+    // Launch configuration is local to main; neither the renderer nor a URL
+    // grants fake-IPv6 trust. Keep one policy across redirects of this transfer.
+    const allowsDnsAnswer = createPublisherDnsCheck(
+      process.env.LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR,
+    );
     audioSession ??= session.fromPartition(PUBLIC_AUDIO_SESSION_PARTITION, {
       cache: false,
     });
@@ -362,7 +365,7 @@ async function fetchPublicAudio(
       ? PODCAST_MAX_REDIRECTS
       : AUDIOBOOK_MAX_REDIRECTS;
     for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
-      await screenRoute(url, signal, audioSession);
+      await screenRoute(url, signal, audioSession, allowsDnsAnswer);
       signal.throwIfAborted();
       const result = await requestHop(url, signal, audioSession, range);
       if ("response" in result)

@@ -689,8 +689,8 @@ global network bypass or a Mobile setting. Desktop's existing machine-local
 `network.trustedDnsCidrs` setting is passed only to Desktop-owned backend
 processes under this environment key. It never changes a remote server's policy.
 Desktop publisher playback and direct downloads use isolated Electron system
-networking, with automatic reserved fake-IP support; they do not require this
-backend exception. See
+networking; they do not require this backend exception. For the default fake IPv4
+and IPv6 pools and the Desktop-only IPv6 override, see
 [Desktop Runtime](desktop-runtime-release.md#system-audio-networking-and-host-local-backend-trust).
 Mobile Podcast Proxy can stay on while `PROXY_URL` is unset. Every DNS answer and
 redirect must pass validation, and requests still connect to the approved IP
