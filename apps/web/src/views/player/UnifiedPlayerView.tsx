@@ -3453,14 +3453,6 @@ export default function UnifiedPlayerView() {
           currentTime={audioState.currentTime}
         />
 
-        {selectedWord && (
-          <button
-            onClick={closeInspector}
-            className="md:hidden absolute inset-0 z-20 bg-text-primary/20"
-            aria-label={t("player:actions.closeWordInspector")}
-          />
-        )}
-
         <QuickJumpOverlay
           quickJumpActive={quickJumpActive}
           quickJumpBadges={quickJumpBadges}

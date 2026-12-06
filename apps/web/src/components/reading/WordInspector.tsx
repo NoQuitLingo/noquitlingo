@@ -186,7 +186,6 @@ interface WordInspectorProps {
   isInspecting: boolean;
   onRetryDictionary?: () => void;
   onClose: () => void;
-  closeOnFocusOnly?: boolean;
   meaningExposureKey?: string;
   onMeaningExposure?: (
     word: string,
@@ -279,7 +278,6 @@ function WordInspectorFrame({
   reserveReviewSidebarSpace,
   htmlActive,
   closePromptId,
-  closeOnFocusOnly = false,
   notice,
   children,
 }: {
@@ -291,16 +289,16 @@ function WordInspectorFrame({
   reserveReviewSidebarSpace?: boolean;
   htmlActive?: boolean;
   closePromptId?: string;
-  closeOnFocusOnly?: boolean;
   notice?: ReactNode;
   children: ReactNode;
 }) {
+  const isDesktop = useOptionalDesktopRuntime()?.isDesktop === true;
   const closeRef = useRef<HTMLButtonElement>(null);
-  // The sample inspector must leave the guide's toolbar reachable.
+  // The nonmodal guide sample needs a pointer close action: it has no backdrop.
   const isPractice = Boolean(closePromptId);
-  // The live Desktop dialog can dismiss on Escape or outside clicks. Keep a
-  // text close action available to assistive tech and visible on focus.
-  const showCloseIcon = isPractice || !closeOnFocusOnly;
+  // Live Desktop dialogs dismiss on Escape or outside click, with a text close
+  // action that stays accessible and becomes visible on keyboard focus.
+  const showCloseIcon = isPractice || !isDesktop;
   const dialogRef = useModalFocus<HTMLDivElement>({
     open: !isPractice,
     onClose,
@@ -528,7 +526,6 @@ const LexicalWordInspector = ({
   isInspecting,
   onRetryDictionary,
   onClose,
-  closeOnFocusOnly,
   onMeaningExposure,
   meaningExposureKey,
   autoPronounce = false,
@@ -1084,7 +1081,6 @@ const LexicalWordInspector = ({
       reserveReviewSidebarSpace={reserveReviewSidebarSpace}
       htmlActive={htmlActive}
       closePromptId={practice?.promptId}
-      closeOnFocusOnly={closeOnFocusOnly}
       notice={
         showDictionaryFailure && (
           <DictionaryReadFailureNotice
