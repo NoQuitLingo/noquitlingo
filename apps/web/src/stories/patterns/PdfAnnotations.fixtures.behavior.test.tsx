@@ -23,7 +23,7 @@ describe("PDF annotation story lifecycle", () => {
 
     await user.click(screen.getByRole("button", { name: "Reset fixture" }));
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Check your access, then try again.",
+      "Your highlights are kept on this device. Check your access.",
     );
     await user.click(screen.getByRole("button", { name: "Try again" }));
 

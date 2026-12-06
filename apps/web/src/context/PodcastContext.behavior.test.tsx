@@ -444,10 +444,10 @@ describe("PodcastProvider playlist completion", () => {
     vi.mocked(podcastApi.getCurrentPodcastListNext).mockResolvedValue(
       null as never,
     );
-    audio = new MockAudio();
     vi.stubGlobal(
       "Audio",
       vi.fn(function () {
+        audio = new MockAudio();
         return audio;
       }),
     );
@@ -659,13 +659,6 @@ describe("PodcastProvider playlist completion", () => {
   });
 
   it("retires captured audio before switching to direct non-CORS playback", async () => {
-    vi.stubGlobal(
-      "Audio",
-      vi.fn(function () {
-        audio = new MockAudio();
-        return audio;
-      }),
-    );
     mocks.resolvePodcastAudioSource
       .mockResolvedValueOnce({
         audioUrl: "blob:downloaded-episode",
@@ -960,7 +953,7 @@ describe("PodcastProvider playlist completion", () => {
     );
 
     await act(async () => {
-      await audio.play();
+      latestPodcast?.togglePlayPause();
     });
     expect(latestPodcast?.liveCaptions.status).toBe("synced");
     expect(liveCaptionRecentItems().map((item) => item.type)).toEqual([
@@ -1332,7 +1325,8 @@ describe("PodcastProvider playlist completion", () => {
 
   it("pauses current playback before resolving direct playback audio", async () => {
     await startPlaylist();
-    audio.pause.mockClear();
+    const previousAudio = audio;
+    previousAudio.pause.mockClear();
 
     let resolveAudioSource: ((value: unknown) => void) | null = null;
     mocks.resolvePodcastAudioSource.mockReturnValueOnce(
@@ -1347,7 +1341,7 @@ describe("PodcastProvider playlist completion", () => {
       await flushPromises();
     });
 
-    expect(audio.pause).toHaveBeenCalledOnce();
+    expect(previousAudio.pause).toHaveBeenCalledOnce();
 
     await act(async () => {
       resolveAudioSource?.({
@@ -1751,6 +1745,7 @@ describe("PodcastProvider playlist completion", () => {
 
   it("automatically reloads once after a network media error", async () => {
     await startPlaylist();
+    const failedAudio = audio;
     expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(1);
     expect(mocks.trackerInstances).toHaveLength(1);
 
@@ -1769,7 +1764,9 @@ describe("PodcastProvider playlist completion", () => {
       firstEpisode.audio_url,
       { proxyPlaybackEnabled: false },
     );
-    expect(audio.load).toHaveBeenCalledTimes(2);
+    expect(audio).not.toBe(failedAudio);
+    expect(audio.src).toBe(firstEpisode.audio_url);
+    expect(audio.load).toHaveBeenCalledOnce();
     expect(latestPodcast?.playbackPhase).toBe("recovering");
 
     await finishMetadataLoad();
@@ -1780,6 +1777,7 @@ describe("PodcastProvider playlist completion", () => {
 
   it("does not let a duplicate old-source error cancel the replacement load", async () => {
     await startPlaylist();
+    const failedAudio = audio;
     let resolveRecoverySource: (source: {
       audioUrl: string;
       source: string;
@@ -1792,18 +1790,20 @@ describe("PodcastProvider playlist completion", () => {
     );
 
     await act(async () => {
-      audio.currentTime = 17;
-      audio.paused = true;
-      audio.error = { code: 2, message: "first old-source error" };
-      audio.dispatch("error");
+      failedAudio.currentTime = 17;
+      failedAudio.paused = true;
+      failedAudio.error = { code: 2, message: "first old-source error" };
+      failedAudio.dispatch("error");
       await flushPromises(10);
     });
+    expect(audio).not.toBe(failedAudio);
+    expect(audio.load).not.toHaveBeenCalled();
     expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(2);
 
     await act(async () => {
-      audio.dispatch("waiting");
-      audio.error = { code: 2, message: "duplicate old-source error" };
-      audio.dispatch("error");
+      failedAudio.dispatch("waiting");
+      failedAudio.error = { code: 2, message: "duplicate old-source error" };
+      failedAudio.dispatch("error");
       await flushPromises();
       resolveRecoverySource({
         audioUrl: firstEpisode.audio_url,
@@ -1814,7 +1814,8 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(latestPodcast?.playbackPhase).toBe("recovering");
     expect(latestPodcast?.playbackErrorEpisodeId).toBeNull();
-    expect(audio.load).toHaveBeenCalledTimes(2);
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
 
     await finishMetadataLoad();
     expect(audio.currentTime).toBe(17);
