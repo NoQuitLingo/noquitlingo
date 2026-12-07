@@ -163,7 +163,7 @@ it("tries the next chapter instead of retrying the finished chapter", () => {
   expect(retry).not.toHaveBeenCalled();
 });
 
-it("shows a single labeled transcript action for each chapter's state", () => {
+it("uses icon-only transcript actions with hover and accessible labels", () => {
   const chapters = (["ready", "generating", "failed", "missing"] as const).map(
     (status, index) => ({
       ...book.chapters[0]!,
@@ -185,18 +185,18 @@ it("shows a single labeled transcript action for each chapter's state", () => {
   const chaptersPanel = within(
     screen.getByRole("dialog", { name: "Chapters" }),
   );
-  expect(
-    chaptersPanel.getByRole("button", { name: "Study with transcript" }),
-  ).toHaveTextContent(/^Study with transcript$/);
-  expect(
-    chaptersPanel.getByRole("button", { name: "Transcribing…" }),
-  ).toBeDisabled();
-  expect(
-    chaptersPanel.getByRole("button", { name: "Retry transcript" }),
-  ).toBeEnabled();
-  expect(
-    chaptersPanel.getByRole("button", { name: "Generate transcript" }),
-  ).toBeEnabled();
+  for (const [name, disabled] of [
+    ["Study with transcript", false],
+    ["Transcribing…", true],
+    ["Retry transcript", false],
+    ["Generate transcript", false],
+  ] as const) {
+    const action = chaptersPanel.getByRole("button", { name });
+    expect(action).not.toHaveTextContent(/\S/);
+    expect(action.closest("[title]")).toHaveAttribute("title", name);
+    if (disabled) expect(action).toBeDisabled();
+    else expect(action).toBeEnabled();
+  }
   expect(
     chaptersPanel.queryByRole("button", { name: "More options for Chapter 1" }),
   ).not.toBeInTheDocument();

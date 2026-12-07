@@ -608,7 +608,7 @@ export default function AudiobookPlayerBar() {
                   return (
                     <div
                       key={item.track_id}
-                      className={`grid items-start gap-x-3 gap-y-2 border-b border-border-subtle px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] ${
+                      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border-subtle px-4 py-3 ${
                         item.track_id === chapter.track_id
                           ? "bg-surface-subtle"
                           : ""
@@ -620,7 +620,7 @@ export default function AudiobookPlayerBar() {
                         onClick={() => void playChapter(item)}
                         className="min-h-11 min-w-0 text-start disabled:opacity-45"
                       >
-                        <span className="block truncate text-sm font-semibold">
+                        <span className="line-clamp-2 text-sm font-semibold sm:line-clamp-1">
                           {formatter.formatNumber(item.display_order + 1)} ·{" "}
                           {item.title}
                         </span>
@@ -633,9 +633,9 @@ export default function AudiobookPlayerBar() {
                       <div
                         className={
                           hasTranscriptAction || canDownload
-                            ? `grid min-w-0 items-center justify-end gap-y-1 ${
+                            ? `grid items-center justify-end ${
                                 hasTranscriptColumn
-                                  ? "grid-cols-[auto_minmax(0,14rem)_auto]"
+                                  ? "grid-cols-[auto_2.75rem_auto]"
                                   : "grid-cols-1"
                               }`
                             : "hidden"
@@ -691,24 +691,27 @@ export default function AudiobookPlayerBar() {
                           )
                         ) : null}
                         {hasTranscriptAction ? (
-                          <button
-                            type="button"
-                            disabled={transcriptPending}
-                            onClick={() =>
-                              void (transcriptReady
-                                ? openTranscript(item)
-                                : requestTranscript(item))
-                            }
-                            className="col-start-2 row-start-1 flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-border-default px-3 py-2 text-start text-sm font-semibold leading-snug enabled:hover:bg-surface-raisedHover disabled:opacity-50"
+                          <span
+                            className="col-start-2 row-start-1"
+                            title={transcriptLabel}
                           >
-                            <TranscriptIcon
-                              className={`size-4 shrink-0 ${transcriptPending ? "motion-safe:animate-spin" : ""}`}
-                              aria-hidden="true"
-                            />
-                            <span className="[overflow-wrap:anywhere]">
-                              {transcriptLabel}
-                            </span>
-                          </button>
+                            <button
+                              type="button"
+                              aria-label={transcriptLabel}
+                              disabled={transcriptPending}
+                              onClick={() =>
+                                void (transcriptReady
+                                  ? openTranscript(item)
+                                  : requestTranscript(item))
+                              }
+                              className="flex size-11 items-center justify-center rounded-xl border border-border-default enabled:hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50"
+                            >
+                              <TranscriptIcon
+                                className={`size-5 ${transcriptPending ? "motion-safe:animate-spin" : ""}`}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </span>
                         ) : null}
                         {hasStudyOptionsColumn ? (
                           <div className="col-start-3 row-start-1 ms-2 w-11">
@@ -736,23 +739,23 @@ export default function AudiobookPlayerBar() {
                             ) : null}
                           </div>
                         ) : null}
-                        {showStudyOption ? (
-                          <button
-                            id={studyOptionsId}
-                            type="button"
-                            onClick={() => void openTranscript(item)}
-                            className="col-start-2 row-start-2 flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-transparent px-3 py-2 text-start text-sm leading-snug text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
-                          >
-                            <Headphones
-                              className="size-4 shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span className="[overflow-wrap:anywhere]">
-                              {t("content:audiobook.openStudyPlayer")}
-                            </span>
-                          </button>
-                        ) : null}
                       </div>
+                      {showStudyOption ? (
+                        <button
+                          id={studyOptionsId}
+                          type="button"
+                          onClick={() => void openTranscript(item)}
+                          className="col-span-full flex min-h-11 items-center justify-self-end gap-2 rounded-xl px-3 py-2 text-start text-sm leading-snug text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
+                        >
+                          <Headphones
+                            className="size-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="[overflow-wrap:anywhere]">
+                            {t("content:audiobook.openStudyPlayer")}
+                          </span>
+                        </button>
+                      ) : null}
                     </div>
                   );
                 })}
