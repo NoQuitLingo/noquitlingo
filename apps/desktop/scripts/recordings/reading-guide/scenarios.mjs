@@ -866,6 +866,48 @@ export const scenarios = [
         },
       ),
       step(
+        "grow-follow-up-draft",
+        "Let a longer follow-up use up to three lines",
+        "The field grew as the question wrapped, scrolled longer drafts inside the field, and returned to one line after clearing.",
+        async ({ ui: u }) => {
+          const input = u.liveInspector.getByRole("textbox", {
+            name: "Ask a follow-up question",
+          });
+          const measure = () =>
+            input.evaluate((el) => ({
+              height: el.clientHeight,
+              contentHeight: el.scrollHeight,
+              lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+            }));
+          const empty = await measure();
+          const question =
+            "Could you explain how this word is used and give a short example?";
+          await input.fill(question);
+          const wrapped = await measure();
+          same(
+            wrapped.height,
+            empty.height + empty.lineHeight,
+            "Two-line draft",
+          );
+          same(wrapped.contentHeight, wrapped.height, "Wrapped text fits");
+
+          await input.fill(`${question} `.repeat(4).trimEnd());
+          const long = await measure();
+          same(
+            long.height,
+            empty.height + 2 * empty.lineHeight,
+            "Three-line cap",
+          );
+          assert(
+            long.contentHeight > long.height,
+            "Longer text scrolls internally",
+          );
+          await beat();
+          await input.clear();
+          same((await measure()).height, empty.height, "Cleared draft height");
+        },
+      ),
+      step(
         "single-review-toggle",
         "Use the single visible vocabulary button",
         "The live header had no visible close icon. Add to Review changed the button in place to Mark Known without closing the lookup.",

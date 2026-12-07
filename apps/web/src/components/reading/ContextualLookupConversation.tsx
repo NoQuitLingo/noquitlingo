@@ -315,7 +315,7 @@ export function ContextualLookupComposer({
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={handleKeyDown}
           readOnly={dictation.isActive}
-          className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1 text-base leading-6 text-text-primary outline-none placeholder:text-text-muted"
+          className="max-h-[calc(3lh+0.5rem)] min-h-8 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1 text-base leading-6 text-text-primary outline-none [field-sizing:content] placeholder:text-text-muted placeholder-shown:h-8"
         />
         {enableDictation && dictation.available ? (
           <button
