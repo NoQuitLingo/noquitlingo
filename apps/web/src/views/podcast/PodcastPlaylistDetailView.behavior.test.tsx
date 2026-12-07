@@ -395,6 +395,7 @@ describe("PodcastPlaylistDetailView", () => {
     expect(
       screen.queryByRole("button", { name: "Rename" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText(/^[12]$/)).not.toBeInTheDocument();
     const firstRow = document.querySelector('[data-episode-id="42"]');
     expect(firstRow).toHaveClass(
       "rounded-lg",

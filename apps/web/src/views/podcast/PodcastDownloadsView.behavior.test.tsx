@@ -576,6 +576,7 @@ describe("PodcastDownloadsView", () => {
 
     expect(status).toHaveTextContent("1 episode");
     expect(status).toHaveTextContent("1 MB used");
+    expect(status).not.toHaveTextContent("10% storage");
     expect(status).not.toHaveTextContent("1 used");
     expect(status).not.toHaveTextContent("Offline downloads");
     expect(status.className).toContain("justify-center");

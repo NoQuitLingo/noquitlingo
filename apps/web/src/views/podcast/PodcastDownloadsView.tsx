@@ -679,11 +679,6 @@ export default function PodcastDownloadsView() {
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const storagePercent =
-    storageInfo && storageInfo.quota > 0
-      ? Math.min(Math.round((storageInfo.used / storageInfo.quota) * 100), 100)
-      : null;
-
   useEffect(() => {
     if (!desktopRuntime) {
       return;
@@ -1164,19 +1159,6 @@ export default function PodcastDownloadsView() {
                 <span>
                   {t("podcast:downloads.storageUsed", {
                     size: formatter.formatFileSize(storageInfo.used),
-                  })}
-                </span>
-              </>
-            )}
-            {storagePercent !== null && (
-              <>
-                <span className="h-1 w-1 rounded-full bg-text-muted/40" />
-                <span>
-                  {t("podcast:downloads.storagePercent", {
-                    percent: formatter.formatNumber(storagePercent / 100, {
-                      style: "percent",
-                      maximumFractionDigits: 0,
-                    }),
                   })}
                 </span>
               </>

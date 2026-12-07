@@ -104,7 +104,6 @@ function sortEpisodeBatchItems(
 }
 
 interface SortablePlaylistEpisodeRowProps {
-  index: number;
   isCurrent: boolean;
   isCurrentAndPlaying: boolean;
   isReordering: boolean;
@@ -118,7 +117,6 @@ interface SortablePlaylistEpisodeRowProps {
 }
 
 function SortablePlaylistEpisodeRow({
-  index,
   isCurrent,
   isCurrentAndPlaying,
   isReordering,
@@ -127,7 +125,7 @@ function SortablePlaylistEpisodeRow({
   onPlay,
   onRemove,
 }: SortablePlaylistEpisodeRowProps) {
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const hasReorderTarget = itemCount > 1;
   const canReorder = hasReorderTarget && !isReordering;
   const {
@@ -178,14 +176,6 @@ function SortablePlaylistEpisodeRow({
       >
         <GripVertical className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
       </button>
-
-      <span
-        className={`w-6 shrink-0 text-center text-xs ${
-          isCurrent ? "text-action-primary-bg" : "text-text-muted"
-        }`}
-      >
-        {formatter.formatNumber(index + 1)}
-      </span>
 
       <PodcastCoverPlayButton
         imageUrl={coverImageUrl}
@@ -638,12 +628,11 @@ export default function PodcastPlaylistDetailView() {
             strategy={verticalListSortingStrategy}
           >
             <div className="space-y-2">
-              {items.map((item, index) => {
+              {items.map((item) => {
                 const isCurrent = currentEpisode?.id === item.episode.id;
                 return (
                   <SortablePlaylistEpisodeRow
                     key={item.episode.id}
-                    index={index}
                     isCurrent={isCurrent}
                     isCurrentAndPlaying={isCurrent && isPlaying}
                     isReordering={isReordering}
