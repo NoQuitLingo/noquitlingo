@@ -418,7 +418,6 @@
     "useSyncedPosition": "Use synced position {{position}}",
     "retryChapterDownload": "Retry download for {{title}}",
     "retryTranscript": "Retry transcript",
-    "openStudyPlayer": "Open study player",
     "studyWithTranscript": "Study with transcript",
     "subscribed": "Subscribed",
     "transcriptFailedAudioAvailable": "Transcript failed; audio is available",

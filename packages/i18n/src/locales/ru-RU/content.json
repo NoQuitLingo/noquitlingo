@@ -424,7 +424,6 @@
     "useSyncedPosition": "Использовать синхронизированную позицию {{position}}",
     "retryChapterDownload": "Повторить скачивание «{{title}}»",
     "retryTranscript": "Повторить создание расшифровки",
-    "openStudyPlayer": "Открыть учебный плеер",
     "studyWithTranscript": "Заниматься с расшифровкой",
     "subscribed": "Есть подписка",
     "transcriptFailedAudioAvailable": "Не удалось создать расшифровку; аудио доступно",

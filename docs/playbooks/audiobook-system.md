@@ -620,7 +620,8 @@ Clients project accepted transcription and download work through the shared
 Audiobook Current Activity task store. Tasks are filtered by admitted
 account/platform, and private `ownerScope` is stripped before publication.
 Temporary polling/authority failure retains an accepted task; terminal or
-cancelled work removes it. Normal playback's app-lived observer refreshes the
+cancelled work removes it. Normal playback's app-lived observer checks live
+chapter status rather than the retained chapter list, then refreshes the
 initiating navigation scope only when a tracked chapter is confirmed ready.
 Web/Desktop also refresh the initiating connected account's durable Audiobook
 shelf after any older acquisition settles. Do not refresh separate device or
@@ -678,11 +679,14 @@ In the Web/Desktop Chapters panel, choosing the chapter title starts normal
 playback. The icon-only transcript action uses a localized hover label and
 accessible name for each state: generate, transcribing, retry, or study with
 the transcript. Keep the transcript action at the right edge in one aligned
-column. In connected modes, chapters without a ready transcript offer a direct
-**Open study player** icon to its left. Do not render a duplicate shortcut or
-leave an empty control slot in ready rows. Opening the workspace never starts
-generation; explicit transcript generation runs in the background without
-interrupting normal playback. The Local-Only Intensive route remains gated.
+column, without duplicate actions or empty control slots. A chapter offers
+**Study with transcript** only once its transcript is ready. Generate or retry
+in the background without pausing normal playback, closing Chapters, or
+opening study. Direct and restored Intensive links must wait for the selected chapter's timed
+transcript, not a book-level flag or job status. Revalidate a missing or failed
+RSS result so a cached miss cannot block a newly published transcript. If no
+transcript is available, offer a return to Audiobooks without mounting the
+player or pausing normal audio. The Local-Only Intensive route remains gated.
 In Intensive, audio can load and play independently of bookmark reconciliation.
 Apply the initial seek once the admitted bookmark is known; a durable pending
 cursor does not need a server receipt. An explicit play or seek takes precedence

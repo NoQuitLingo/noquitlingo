@@ -195,14 +195,22 @@ export function useUnifiedPlayerBundle({
   }, []);
   const audioError =
     (transientAudioFailure ? null : liveAudio.error) ?? core.audioError;
-  const failure = audioError ?? currentProgressError ?? core.error;
+  const hasUnusableAudiobookBundle =
+    sourceType === "audiobook" && bundle && !core.audiobookTranscriptReady;
+  // An audio-only snapshot is not a successful study load. Keep transcript
+  // read failures actionable without making audio or progress prerequisites.
+  const failure = hasUnusableAudiobookBundle
+    ? core.error
+    : (audioError ?? currentProgressError ?? core.error);
   const failureMessage = !bundle
     ? "player:errors.openContentMessage"
-    : audioError
-      ? "player:errors.audioUnavailableMessage"
-      : currentProgressError
-        ? "player:errors.progressLoadMessage"
-        : "player:errors.refreshContentMessage";
+    : hasUnusableAudiobookBundle
+      ? "player:errors.refreshContentMessage"
+      : audioError
+        ? "player:errors.audioUnavailableMessage"
+        : currentProgressError
+          ? "player:errors.progressLoadMessage"
+          : "player:errors.refreshContentMessage";
   const feedback = useMemo(
     () =>
       failure
@@ -232,8 +240,8 @@ export function useUnifiedPlayerBundle({
     bundle,
     loading: core.loading,
     retryable,
-    error: bundle ? null : feedback,
-    refreshError: bundle ? feedback : null,
+    error: !bundle || hasUnusableAudiobookBundle ? feedback : null,
+    refreshError: bundle && !hasUnusableAudiobookBundle ? feedback : null,
     restrictionError:
       bundle &&
       ((liveAudio.error && !transientAudioFailure && !liveAudio.result) ||
@@ -256,8 +264,7 @@ export function useUnifiedPlayerBundle({
     audioSourcePending: Boolean(
       bundle && sourceType === "podcast" && liveAudio.pending,
     ),
-    transcriptionStatus: core.transcriptionStatus,
-    transcribeAudiobook: core.transcribeAudiobook,
+    audiobookTranscriptReady: core.audiobookTranscriptReady,
     transcriptChoices: core.transcriptChoices,
     retry,
   };

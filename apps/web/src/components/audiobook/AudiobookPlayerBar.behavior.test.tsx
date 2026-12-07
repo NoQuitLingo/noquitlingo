@@ -201,50 +201,62 @@ it("uses icon-only transcript actions with hover and accessible labels", () => {
     chaptersPanel.queryByRole("button", { name: /^More options/ }),
   ).not.toBeInTheDocument();
   expect(
-    chaptersPanel.getAllByRole("button", { name: "Open study player" }),
-  ).toHaveLength(3);
+    chaptersPanel.queryByRole("button", { name: "Open study player" }),
+  ).not.toBeInTheDocument();
 });
 
-it("plays normally by title and generates only on request without switching players", async () => {
-  const playChapter = vi.fn();
-  const pauseForIntensive = vi.fn();
-  mocks.playback.mockReturnValue({
-    ...mocks.playback(),
-    playChapter,
-    pauseForIntensive,
-  });
-  render(<Surfaces />);
-  fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
-  const chaptersPanel = within(
-    screen.getByRole("dialog", { name: "Chapters" }),
-  );
-
-  await act(async () => {
-    fireEvent.click(
-      chaptersPanel.getByRole("button", { name: /^1 · Chapter/ }),
+it.each([
+  ["missing", "Generate transcript"],
+  ["failed", "Retry transcript"],
+] as const)(
+  "plays a %s chapter normally and transcribes only on request",
+  async (transcript_status, name) => {
+    const playChapter = vi.fn();
+    const pauseForIntensive = vi.fn();
+    const chapter = { ...book.chapters[0]!, transcript_status };
+    const selectedBook = { ...book, chapters: [chapter] };
+    mocks.playback.mockReturnValue({
+      ...mocks.playback(),
+      book: selectedBook,
+      chapter,
+      playChapter,
+      pauseForIntensive,
+    });
+    render(<Surfaces />);
+    fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
+    const chaptersPanel = within(
+      screen.getByRole("dialog", { name: "Chapters" }),
     );
-  });
-  expect(playChapter).toHaveBeenCalledExactlyOnceWith(book, book.chapters[0], {
-    contentOrigin: "remote",
-    startPositionSeconds: 0,
-  });
-  expect(mocks.transcribe).not.toHaveBeenCalled();
 
-  await act(async () => {
-    fireEvent.click(
-      chaptersPanel.getByRole("button", { name: "Generate transcript" }),
+    await act(async () => {
+      fireEvent.click(
+        chaptersPanel.getByRole("button", { name: /^1 · Chapter/ }),
+      );
+    });
+    expect(playChapter).toHaveBeenCalledExactlyOnceWith(selectedBook, chapter, {
+      contentOrigin: "remote",
+      startPositionSeconds: 0,
+    });
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+    expect(
+      chaptersPanel.queryByRole("button", { name: /study/i }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(chaptersPanel.getByRole("button", { name }));
+    });
+    expect(mocks.transcribe).toHaveBeenCalledExactlyOnceWith(
+      "book",
+      0,
+      false,
+      undefined,
+      "remote",
     );
-  });
-  expect(mocks.transcribe).toHaveBeenCalledExactlyOnceWith(
-    "book",
-    0,
-    false,
-    undefined,
-    "remote",
-  );
-  expect(pauseForIntensive).not.toHaveBeenCalled();
-  expect(screen.getByTestId("route")).toHaveTextContent(/^\/library$/);
-});
+    expect(pauseForIntensive).not.toHaveBeenCalled();
+    expect(screen.getByTestId("route")).toHaveTextContent(/^\/library$/);
+    expect(screen.getByRole("dialog", { name: "Chapters" })).toBeVisible();
+  },
+);
 
 it.each([false, true])(
   "opens Intensive after checkpoint only if Chapters is still open (closed: %s)",
@@ -279,30 +291,26 @@ it.each([false, true])(
   },
 );
 
-it("opens the selected chapter directly without queuing generation", async () => {
+it("opens the chosen ready chapter instead of the chapter playing normally", async () => {
   const pauseForIntensive = vi.fn().mockResolvedValue(true);
-  const readyChapter = {
-    ...book.chapters[0]!,
-    transcript_status: "ready" as const,
-  };
   const second = {
     ...book.chapters[0]!,
     track_id: "second",
     track_index: 1,
     display_order: 1,
     title: "Second",
+    transcript_status: "ready" as const,
   };
   mocks.playback.mockReturnValue({
     ...mocks.playback(),
-    book: { ...book, chapters: [readyChapter, second] },
-    chapter: readyChapter,
+    book: { ...book, chapters: [book.chapters[0]!, second] },
     pauseForIntensive,
   });
   render(<Surfaces />);
   fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
-  const shortcut = screen.getByRole("button", { name: "Open study player" });
-  expect(shortcut).toHaveAttribute("title", "Open study player");
-  fireEvent.click(shortcut);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Study with transcript" }),
+  );
   await waitFor(() =>
     expect(screen.getByTestId("route")).toHaveTextContent(
       "/player/audiobook/book?origin=remote&track=1",
@@ -314,10 +322,27 @@ it("opens the selected chapter directly without queuing generation", async () =>
 
 it("keeps generation separate without linking Local-Only to gated Intensive Listening", () => {
   mocks.localOnly = true;
+  mocks.playback.mockReturnValue({
+    ...mocks.playback(),
+    book: {
+      ...book,
+      chapters: [
+        book.chapters[0]!,
+        {
+          ...book.chapters[0]!,
+          track_id: "ready",
+          track_index: 1,
+          display_order: 1,
+          title: "Ready chapter",
+          transcript_status: "ready",
+        },
+      ],
+    },
+  });
   render(<Surfaces />);
   fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
   expect(
-    screen.queryByRole("button", { name: "Open study player" }),
+    screen.queryByRole("button", { name: /study/i }),
   ).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Generate transcript" }),

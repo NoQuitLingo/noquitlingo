@@ -28,6 +28,7 @@ import { setLexicalMastery } from "../../api/client";
 import {
   getAudiobookScopedContentId,
   normalizeAudiobookContentOrigin,
+  type AudiobookContentOrigin,
 } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
@@ -42,7 +43,6 @@ import {
   findActiveSegmentIndex,
   getPodcastClipPlanScopeKey,
   useAudioPlayer,
-  getActionFailureFeedback,
   useCollocationLoader,
   usePodcastClipPlan,
   usePodcastClipPractice,
@@ -328,10 +328,143 @@ export function resolveSentenceNavigationAnchorIndex(
   return 0;
 }
 
-export default function UnifiedPlayerView() {
-  const { formatMessage, formatter, t } = useI18n();
+function PlayerEntryState({
+  loading,
+  error,
+  onRetry,
+  audiobook = false,
+}: {
+  loading: boolean;
+  error: string | null;
+  onRetry?: () => void;
+  audiobook?: boolean;
+}) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  if (loading) {
+    return (
+      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
+        <div className="text-center space-y-4">
+          <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg mx-auto" />
+          <p className="text-text-muted text-sm">
+            {t("player:status.loadingContent")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
+      <div className="max-w-md space-y-4 px-6 text-center">
+        {error ? (
+          <AlertCircle className="mx-auto h-12 w-12 text-status-error-fg" />
+        ) : null}
+        <div>
+          <h1 className="text-lg font-semibold text-text-primary">
+            {error
+              ? t("player:status.contentUnavailable")
+              : t("content:audiobook.noSubtitles")}
+          </h1>
+          {error ? (
+            <p className="mt-2 text-sm text-text-secondary">{error}</p>
+          ) : null}
+        </div>
+        <div className="flex justify-center gap-3">
+          {onRetry ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              {t("player:actions.tryAgain")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() =>
+              audiobook
+                ? navigate("/audiobook", { replace: true })
+                : navigate(-1)
+            }
+            className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+          >
+            {audiobook
+              ? t("content:audiobook.backToAudiobooks")
+              : t("player:actions.goBack")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
+export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
+  const [searchParams] = useSearchParams();
+  const audiobookOrigin = normalizeAudiobookContentOrigin(
+    searchParams.get("origin"),
+  );
+  const track = Number(searchParams.get("track") || 0);
+  const audiobookTrackIndex =
+    sourceType === "audiobook" && Number.isFinite(track)
+      ? Math.max(0, Math.floor(track))
+      : 0;
+  const {
+    state: { settings },
+  } = useGlobalState();
+  const desktopRuntime = useOptionalDesktopRuntime();
+  const player = useUnifiedPlayerBundle({
+    sourceType,
+    contentId,
+    audiobookTrackIndex,
+    audiobookOrigin,
+    podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
+    desktopLocal: desktopRuntime?.desktopRuntimeMode === "local-only",
+    recoverPodcastAudioSeparately:
+      sourceType === "podcast" && desktopRuntime?.isDesktop === true,
+  });
+
+  // Landing on or restoring a study URL is not a playback handoff. Mount the
+  // Intensive session, which pauses normal audio, only for a ready chapter.
+  if (
+    sourceType === "audiobook" &&
+    (player.loading || player.error || !player.audiobookTranscriptReady)
+  ) {
+    return (
+      <PlayerEntryState
+        audiobook
+        loading={player.loading}
+        error={player.error}
+        onRetry={player.error && player.retryable ? player.retry : undefined}
+      />
+    );
+  }
+
+  return (
+    <UnifiedPlayerSession
+      sourceType={sourceType}
+      contentId={contentId}
+      audiobookTrackIndex={audiobookTrackIndex}
+      audiobookOrigin={audiobookOrigin}
+      player={player}
+    />
+  );
+}
+
+function UnifiedPlayerSession({
+  sourceType,
+  contentId,
+  audiobookTrackIndex,
+  audiobookOrigin,
+  player,
+}: {
+  sourceType?: string;
+  contentId?: string;
+  audiobookTrackIndex: number;
+  audiobookOrigin: AudiobookContentOrigin;
+  player: ReturnType<typeof useUnifiedPlayerBundle>;
+}) {
+  const { formatMessage, formatter, t } = useI18n();
   const navigate = useNavigate();
   const { state: navigationState } = useLocation();
   const podcastArtworkPreview = usePodcastArtworkPreview(
@@ -339,10 +472,6 @@ export default function UnifiedPlayerView() {
     navigationState?.podcastArtworkPreview,
   );
   const [searchParams] = useSearchParams();
-  const audiobookOrigin = useMemo(
-    () => normalizeAudiobookContentOrigin(searchParams.get("origin")),
-    [searchParams],
-  );
   const scopedContentId = useMemo(
     () =>
       sourceType === "audiobook" && contentId
@@ -425,11 +554,6 @@ export default function UnifiedPlayerView() {
     addToReview,
   } = useWordExplainer();
   const { addToast, dismissToast } = useToast();
-  const audiobookTrackIndex = useMemo(() => {
-    if (sourceType !== "audiobook") return 0;
-    const raw = Number(searchParams.get("track") || 0);
-    return Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
-  }, [sourceType, searchParams]);
   const {
     bundle,
     loading,
@@ -441,20 +565,10 @@ export default function UnifiedPlayerView() {
     audioSourcePending,
     podcastAudioSource,
     podcastDesktopDownload,
-    transcriptionStatus,
-    transcribeAudiobook,
     transcriptChoices,
     retry: retryBundleLoad,
-    retryable: bundleRetryable = true,
-  } = useUnifiedPlayerBundle({
-    sourceType,
-    contentId,
-    audiobookTrackIndex,
-    audiobookOrigin,
-    podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
-    desktopLocal: localOnlyMode,
-    recoverPodcastAudioSeparately,
-  });
+    retryable: bundleRetryable,
+  } = player;
   const chapterId = bundle?.metadata?.track_id;
   const mediaRevision = bundle?.metadata?.media_revision;
   const transcriptRevision = bundle?.metadata?.subtitle_revision;
@@ -631,32 +745,6 @@ export default function UnifiedPlayerView() {
   const [lastEnabledReplayCount, setLastEnabledReplayCount] = useState(
     unclearAutoReplayCount > 0 ? unclearAutoReplayCount : 2,
   );
-
-  const handleAudiobookTranscribe = useCallback(async () => {
-    if (!transcribeAudiobook) return;
-    const current = authService.captureRuntimeGuard();
-    try {
-      await transcribeAudiobook();
-      if (!current()) return;
-      addToast(t("content:audiobook.transcriptionBackground"), "success");
-    } catch (transcriptionError) {
-      if (!current()) return;
-
-      reportWebActionFailure(transcriptionError, {
-        operation: "unified_player.audiobook_transcription.start",
-      });
-      addToast(
-        formatMessage(
-          getActionFailureFeedback(transcriptionError, {
-            messageDescriptor: describeMessage(
-              "content:audiobook.transcriptionFailedMessage",
-            ),
-          }).messageDescriptor,
-        ),
-        "error",
-      );
-    }
-  }, [addToast, formatMessage, t, transcribeAudiobook]);
 
   const sortedUnclearMarks = useMemo(
     () => sortUnclearMarks(unclearMarks),
@@ -3125,50 +3213,13 @@ export default function UnifiedPlayerView() {
     seekPrevSentence,
   });
 
-  if (loading) {
+  if (loading || error) {
     return (
-      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
-        <div className="text-center space-y-4">
-          <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg mx-auto" />
-          <p className="text-text-muted text-sm">
-            {t("player:status.loadingContent")}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
-        <div className="max-w-md space-y-4 px-6 text-center">
-          <AlertCircle className="mx-auto h-12 w-12 text-status-error-fg" />
-          <div>
-            <h1 className="text-lg font-semibold text-text-primary">
-              {t("player:status.contentUnavailable")}
-            </h1>
-            <p className="mt-2 text-sm text-text-secondary">{error}</p>
-          </div>
-          <div className="flex justify-center gap-3">
-            {bundleRetryable ? (
-              <button
-                type="button"
-                onClick={retryBundleLoad}
-                className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
-              >
-                {t("player:actions.tryAgain")}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
-            >
-              {t("player:actions.goBack")}
-            </button>
-          </div>
-        </div>
-      </div>
+      <PlayerEntryState
+        loading={loading}
+        error={error}
+        onRetry={error && bundleRetryable ? retryBundleLoad : undefined}
+      />
     );
   }
 
@@ -3366,14 +3417,6 @@ export default function UnifiedPlayerView() {
               showHighlights
               getCollocations={getFilteredCollocations}
               onWordClick={handleWordClick}
-              onTranscribe={
-                sourceType === "audiobook" && transcribeAudiobook
-                  ? handleAudiobookTranscribe
-                  : undefined
-              }
-              isTranscribing={["queued", "running", "generating"].includes(
-                transcriptionStatus ?? "",
-              )}
               transcriptVisibility={
                 sourceType === "podcast" ? transcriptVisibility : "show"
               }

@@ -415,7 +415,6 @@
     "useSyncedPosition": "同期済みの位置を使用 {{position}}",
     "retryChapterDownload": "{{title}}のダウンロードを再試行",
     "retryTranscript": "文字起こしを再試行",
-    "openStudyPlayer": "学習プレーヤーを開く",
     "studyWithTranscript": "文字起こしで学習する",
     "subscribed": "登録済み",
     "transcriptFailedAudioAvailable": "文字起こしに失敗しましたが、音声は再生できます",

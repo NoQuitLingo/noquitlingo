@@ -679,7 +679,6 @@ export const MESSAGE_KEYS = [
   "content:audiobook.openFailedNotice",
   "content:audiobook.openOptionsA11y",
   "content:audiobook.openSources",
-  "content:audiobook.openStudyPlayer",
   "content:audiobook.pauseAudiobook",
   "content:audiobook.pauseFailed",
   "content:audiobook.play",

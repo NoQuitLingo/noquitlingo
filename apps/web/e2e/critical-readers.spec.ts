@@ -17,6 +17,29 @@ import {
 } from "./helpers/interactionLocalData";
 
 const audiobookId = "critical-audio";
+
+// The app-owned audio element still loads its source natively even with
+// deterministic transport events. Serve valid PCM so it never emits a decode
+// error while a test is waiting for the transcript.
+function buildAudiobookAudio() {
+  const sampleRate = 8_000;
+  const dataLength = 60 * sampleRate * 2;
+  const wav = Buffer.alloc(44 + dataLength);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(dataLength, 40);
+  return wav;
+}
+const audiobookAudio = buildAudiobookAudio();
 const comicItemId = "critical-comic";
 const comicSourceId = `comic:${comicItemId}:0`;
 const comicDocumentRevision = `sha256:${"e".repeat(64)}`;
@@ -171,7 +194,14 @@ function buildPdfBundle() {
   };
 }
 
-async function mockAudiobookApis(page: Page) {
+async function mockAudiobookApis(
+  page: Page,
+  holdMissingSecondChapter?: Promise<void>,
+) {
+  const book = buildAudiobookBook();
+  if (holdMissingSecondChapter) book.chapters[1]!.transcript_status = "missing";
+  const subtitleRevision = (track: number) =>
+    holdMissingSecondChapter && track === 1 ? "missing" : "d".repeat(64);
   const progressWrites: Array<Record<string, unknown>> = [];
 
   await installAuthenticatedSession(page);
@@ -215,7 +245,7 @@ async function mockAudiobookApis(page: Page) {
         expect(route.request().method()).toBe("GET");
         expect(url.searchParams.get("limit")).toBe("50");
         expect(url.searchParams.get("offset")).toBe("0");
-        const { chapters: _chapters, ...item } = buildAudiobookBook();
+        const { chapters: _chapters, ...item } = book;
         await fulfillJson(route, {
           items: [item],
           total: 1,
@@ -225,17 +255,25 @@ async function mockAudiobookApis(page: Page) {
         return true;
       }
       case `/api/content/audiobook/books/${audiobookId}`:
-        await fulfillJson(route, buildAudiobookBook());
+        await fulfillJson(route, book);
         return true;
       case `/api/content/player/audiobook/${audiobookId}`:
       case `/api/content/audiobook/${audiobookId}`: {
         const track = Number(url.searchParams.get("track") || "0");
-        await fulfillPlayerCore(route, buildAudiobookBundle(track));
+        const bundle = buildAudiobookBundle(track);
+        if (subtitleRevision(track) === "missing") {
+          await holdMissingSecondChapter;
+          bundle.blocks = [];
+          bundle.metadata.subtitle_revision = "missing";
+        }
+        await fulfillPlayerCore(route, bundle);
         return true;
       }
       case `/api/content/audiobook/${audiobookId}/transcription`:
         await fulfillJson(route, {
-          subtitle_revision: "d".repeat(64),
+          subtitle_revision: subtitleRevision(
+            Number(url.searchParams.get("track") || "0"),
+          ),
           job: null,
         });
         return true;
@@ -259,11 +297,7 @@ async function mockAudiobookApis(page: Page) {
         });
         return true;
       case `/api/content/audiobook/${audiobookId}/audio`:
-        await route.fulfill({
-          status: 204,
-          contentType: "audio/mpeg",
-          body: "",
-        });
+        await route.fulfill({ contentType: "audio/wav", body: audiobookAudio });
         return true;
       case "/api/sentence-study/detect-collocations-batch": {
         const body = await readJsonBody<{ sentences: string[] }>(route);
@@ -660,6 +694,67 @@ test("audiobook library opens a book and switches chapters", async ({
     /track=1/,
   );
   await expect(page.getByText("Chapter 2", { exact: true })).toBeVisible();
+});
+
+test("audiobook study links require the selected chapter's transcript before taking over playback", async ({
+  page,
+}) => {
+  const { promise, resolve: releaseCore } = Promise.withResolvers<void>();
+  await mockAudiobookApis(page, promise);
+  await page.goto("/audiobook");
+  await page
+    .getByRole("button", {
+      name: "Play Remote server audiobook Critical Audio Book",
+    })
+    .first()
+    .click();
+  const pause = page
+    .getByTestId("desktop-podcast-playback-controls")
+    .getByRole("button", { name: "Pause audiobook", exact: true });
+  await expect(pause).toBeVisible();
+
+  const audio = page.getByTestId("app-audiobook-audio");
+  await audio.evaluate((element) => {
+    element.addEventListener("pause", () =>
+      element.setAttribute("data-paused-during-study-check", "true"),
+    );
+  });
+  const openMissingTrack = () =>
+    page.evaluate((url) => {
+      // Simulate a restored SPA location without replacing the app-owned audio.
+      history.pushState(history.state, "", url);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, `/player/audiobook/${audiobookId}?origin=remote&track=1`);
+  const noTranscript = page.getByRole("heading", {
+    name: "No subtitle segments for this track.",
+  });
+  try {
+    await openMissingTrack();
+    await expect(page.getByText("Loading content…")).toBeVisible();
+    await expect(noTranscript).not.toBeVisible();
+  } finally {
+    releaseCore();
+  }
+  await expect(noTranscript).toBeVisible();
+  await expect(audio).not.toHaveAttribute(
+    "data-paused-during-study-check",
+    "true",
+  );
+  await page.getByRole("button", { name: "Back to audiobooks" }).click();
+  await expect(pause).toBeVisible();
+
+  await page.getByRole("button", { name: "Chapters", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Study with transcript", exact: true })
+    .click();
+  const readyText = page.getByText(
+    "First chapter audio context appears in the transcript.",
+    { exact: true },
+  );
+  await expect(readyText).toBeVisible();
+  await openMissingTrack();
+  await expect(noTranscript).toBeVisible();
+  await expect(readyText).not.toBeVisible();
 });
 
 test("pdf reader restores progress, manages highlights, and scans OCR", async ({

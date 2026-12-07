@@ -430,7 +430,6 @@
     "useSyncedPosition": "استخدام الموضع المتزامن {{position}}",
     "retryChapterDownload": "إعادة محاولة تنزيل {{title}}",
     "retryTranscript": "إعادة محاولة إنشاء النص",
-    "openStudyPlayer": "فتح مشغّل الدراسة",
     "studyWithTranscript": "التعلّم مع النص",
     "subscribed": "مشترك",
     "transcriptFailedAudioAvailable": "فشل إنشاء النص؛ الصوت متاح",

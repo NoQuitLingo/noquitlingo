@@ -206,7 +206,7 @@ describe("retained RSS Intensive playback", () => {
     mocks.getAudiobookOfflinePlaybackUrl.mockResolvedValue(download.storageRef);
   });
 
-  it("plays the admitted file without a transcript or a completed backend read", async () => {
+  it("resolves the admitted file but does not admit Intensive without a transcript", async () => {
     const details = deferred<unknown>();
     mocks.getRssBookDetails.mockReturnValue(details.promise);
     const { result } = renderHook(() => useUnifiedPlayerCore(rssOptions));
@@ -219,7 +219,8 @@ describe("retained RSS Intensive playback", () => {
       transcript_status: "missing",
       capabilities: { has_audio: true, has_segments: false },
     });
-    expect(result.current.transcribeAudiobook).toBeUndefined();
+    expect(result.current.audiobookTranscriptReady).toBe(false);
+    expect(result.current.loading).toBe(true);
 
     await act(async () =>
       details.resolve({
@@ -235,6 +236,8 @@ describe("retained RSS Intensive playback", () => {
     );
     expect(result.current.bundle?.audio_url).toBe(download.storageRef);
     expect(result.current.bundle?.metadata?.track_id).toBe("track-three");
+    expect(result.current.loading).toBe(false);
+    expect(result.current.audiobookTranscriptReady).toBe(false);
     expect(mocks.getRssTrackMediaAccess).not.toHaveBeenCalled();
     expect(mocks.getRssTrackTranscript).not.toHaveBeenCalled();
   });
@@ -268,12 +271,19 @@ describe("retained RSS Intensive playback", () => {
           },
         ],
       });
-      mocks.getRssTrackTranscript.mockReturnValue(transcript.promise);
+      mocks.getRssTrackTranscript
+        .mockResolvedValueOnce({ status: "missing", segments: [] })
+        .mockReturnValueOnce(transcript.promise);
       const { result } = renderHook(() => useUnifiedPlayerCore(rssOptions));
       await waitFor(() =>
-        expect(mocks.getRssTrackTranscript).toHaveBeenCalled(),
+        expect(mocks.getRssTrackTranscript).toHaveBeenLastCalledWith(
+          rssOptions.contentId,
+          download.resourceId,
+          expect.objectContaining({ refresh: true }),
+        ),
       );
       expect(result.current.bundle?.blocks).toEqual([]);
+      expect(result.current.loading).toBe(true);
 
       await act(async () =>
         transcript.resolve({
@@ -290,6 +300,7 @@ describe("retained RSS Intensive playback", () => {
       expect(result.current.bundle?.blocks.map((block) => block.text)).toEqual(
         matches ? ["The same chapter."] : [],
       );
+      expect(result.current.audiobookTranscriptReady).toBe(matches);
       expect(mocks.getRssTrackMediaAccess).not.toHaveBeenCalled();
     },
   );
@@ -748,6 +759,27 @@ describe("unified player cached core and live owners", () => {
     expect(mocks.getAudiobookProgress).toHaveBeenCalledTimes(1);
   });
 
+  it("does not admit a subtitled Desktop fallback chapter for another track", async () => {
+    mocks.getContentPlayerBundle.mockResolvedValue({
+      ...book,
+      id: "audiobook:Book:0",
+      metadata: { ...book.metadata, track_index: 0 },
+      blocks: podcast.blocks,
+    });
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "local",
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.bundle?.id).toBe("audiobook:Book:0"),
+    );
+    expect(result.current.audiobookTranscriptReady).toBe(false);
+  });
+
   it("hides choices for distinct Desktop device content even when it is managed with the same book ID", async () => {
     mocks.localBundle.mockResolvedValue({
       ...book,
@@ -843,6 +875,49 @@ describe("unified player cached core and live owners", () => {
     );
     expect(mocks.request).toHaveBeenCalledTimes(3);
   });
+  it("reports a refresh error instead of treating a retained empty transcript as confirmed missing", async () => {
+    mocks.request.mockResolvedValue(
+      Response.json({
+        ...book,
+        metadata: { ...book.metadata, subtitle_revision: "missing" },
+      }),
+    );
+    await mocks.cache.read(
+      playerCoreResource(mocks.request, {
+        sourceType: "audiobook",
+        contentId: "Book",
+        trackIndex: 3,
+        locale: "en-US",
+      }),
+    );
+    const pending = deferred<Response>();
+    mocks.request.mockImplementation((path: string) =>
+      path.includes("/transcription?")
+        ? Promise.resolve(
+            Response.json({ subtitle_revision: "a".repeat(64), job: null }),
+          )
+        : pending.promise,
+    );
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "remote",
+      }),
+    );
+    await waitFor(() => {
+      expect(result.current.bundle?.blocks).toEqual([]);
+      expect(result.current.loading).toBe(true);
+    });
+    await act(async () => pending.resolve(new Response(null, { status: 503 })));
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    expect(result.current.bundle?.blocks).toEqual([]);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.audiobookTranscriptReady).toBe(false);
+    expect(result.current.retryable).toBe(true);
+  });
+
   it("refreshes Local-Only subtitles through the local content owner after a completed task", async () => {
     const saved = {
       ...book,

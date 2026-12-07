@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@lumoralingo/api", async (original) => ({
   ...(await original<typeof import("@lumoralingo/api")>()),
-  audiobookApi: { getBookDetails: mocks.getBook },
+  audiobookApi: { fetchBookDetails: mocks.getBook },
   authService: {
     getSessionScope: () => mocks.scope,
     captureRuntimeGuard: () => {

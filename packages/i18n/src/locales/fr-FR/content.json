@@ -421,7 +421,6 @@
     "useSyncedPosition": "Utiliser la position synchronisée {{position}}",
     "retryChapterDownload": "Réessayer le téléchargement de {{title}}",
     "retryTranscript": "Réessayer la transcription",
-    "openStudyPlayer": "Ouvrir le lecteur d’étude",
     "studyWithTranscript": "Étudier avec la transcription",
     "subscribed": "Abonné",
     "transcriptFailedAudioAvailable": "Échec de la transcription ; l’audio reste disponible",

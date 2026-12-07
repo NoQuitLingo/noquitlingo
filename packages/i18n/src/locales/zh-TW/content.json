@@ -418,7 +418,6 @@
     "useSyncedPosition": "使用已同步位置 {{position}}",
     "retryChapterDownload": "重試下載 {{title}}",
     "retryTranscript": "重試產生文字稿",
-    "openStudyPlayer": "開啟精聽播放器",
     "studyWithTranscript": "跟著文字稿精聽",
     "subscribed": "已訂閱",
     "transcriptFailedAudioAvailable": "文字稿產生失敗；音訊仍可播放",

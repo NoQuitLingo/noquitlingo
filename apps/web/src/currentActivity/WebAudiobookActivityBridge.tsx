@@ -129,8 +129,10 @@ export function WebAudiobookActivityBridge() {
           while (cursor < bookIds.length && isCurrent()) {
             const bookId = bookIds[cursor++];
             try {
+              // A retained chapter list can predate the accepted command.
+              // Confirm task status from the live owner, not the local snapshot.
               const book = await runWithRequestDeadline(
-                (signal) => audiobookApi.getBookDetails(bookId, { signal }),
+                (signal) => audiobookApi.fetchBookDetails(bookId, { signal }),
                 15_000,
                 controller.signal,
               );

@@ -265,7 +265,13 @@ export default function AudiobookPlayerBar() {
 
   const openStudyPlayer = useCallback(
     async (next: AudiobookChapter) => {
-      if (!book || !canOpenIntensive || transcriptHandoff.current) return;
+      if (
+        !book ||
+        !canOpenIntensive ||
+        next.transcript_status !== "ready" ||
+        transcriptHandoff.current
+      )
+        return;
       const runtimeIsCurrent = authService.captureRuntimeGuard();
       const handoff = {};
       transcriptHandoff.current = handoff;
@@ -395,7 +401,6 @@ export default function AudiobookPlayerBar() {
     onSeek: playback.seek,
   };
   const chaptersLabel = t("content:audiobook.chapters");
-  const studyPlayerLabel = t("content:audiobook.openStudyPlayer");
   const speedLabel = t("content:audiobook.playbackSpeed");
   const chapterList = {
     label: chaptersLabel,
@@ -586,7 +591,6 @@ export default function AudiobookPlayerBar() {
                         : FileText;
                   const hasTranscriptAction =
                     canOpenIntensive || !transcriptReady;
-                  const hasStudyShortcut = canOpenIntensive && !transcriptReady;
                   return (
                     <div
                       key={item.track_id}
@@ -613,17 +617,6 @@ export default function AudiobookPlayerBar() {
                         ) : null}
                       </button>
                       <div className="flex shrink-0 items-center gap-2 empty:hidden">
-                        {hasStudyShortcut ? (
-                          <button
-                            type="button"
-                            aria-label={studyPlayerLabel}
-                            title={studyPlayerLabel}
-                            onClick={() => void openStudyPlayer(item)}
-                            className="flex size-11 items-center justify-center rounded-xl text-text-muted hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                          >
-                            <Headphones className="size-5" aria-hidden="true" />
-                          </button>
-                        ) : null}
                         {canDownload ? (
                           downloaded ? (
                             <button
