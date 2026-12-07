@@ -509,10 +509,30 @@ describe("NavDashboard behavior", () => {
     ).not.toHaveAccessibleDescription();
   });
 
-  it("refreshes only Books when an upload batch completes", async () => {
+  it("hides the empty Desktop Books shelf until a book is uploaded", async () => {
+    desktopRuntimeMocks.runtime = {
+      isDesktop: true,
+      desktopRuntimeMode: "cloud",
+    };
+    const initial = createDeferred<ReturnType<typeof emptySourceSummary>>();
+    const afterUpload = sourceSummaryWithReadingPreviews();
+    afterUpload.collections.podcast.count = 1;
     navMocks.getSourceSummary
-      .mockResolvedValueOnce(emptySourceSummary())
-      .mockResolvedValueOnce(sourceSummaryWithReadingPreviews());
+      .mockReturnValueOnce(initial.promise)
+      .mockResolvedValueOnce(afterUpload);
+    navMocks.getContinueItems.mockResolvedValue({
+      items: [
+        {
+          id: "continue-podcast",
+          source_type: "podcast",
+          content_id: "42",
+          mode: "podcast_normal",
+          title: "A Quiet Coast",
+          progress_percent: 32,
+          path: "/podcast/player/42",
+        },
+      ],
+    });
 
     render(
       <MemoryRouter>
@@ -520,10 +540,23 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Books");
-    await waitFor(() =>
-      expect(navMocks.getSourceSummary).toHaveBeenCalledTimes(1),
-    );
+    await screen.findByRole("button", { name: /A Quiet Coast/ });
+    expect(
+      screen.getByRole("status", { name: "Loading source collections" }),
+    ).toBeVisible();
+
+    const populatedWithPodcasts = emptySourceSummary();
+    populatedWithPodcasts.collections.podcast.count = 1;
+    await act(async () => initial.resolve(populatedWithPodcasts));
+    expect(
+      await screen.findByRole("button", { name: "Open Podcast Hub" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Open Books" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open Library" }),
+    ).not.toBeInTheDocument();
 
     act(() => {
       notifyContentUploadBatchCompleted(
@@ -531,7 +564,10 @@ describe("NavDashboard behavior", () => {
       );
     });
 
-    expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
+    expect(
+      await screen.findByRole("button", { name: "Book One" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open Books" })).toBeVisible();
     expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
     expect(navMocks.getSourceSummary).toHaveBeenNthCalledWith(2, {
       previewLimit: 12,

@@ -480,10 +480,13 @@ function HomeDashboard() {
   );
   const visibleCollections = useMemo(
     () =>
-      continueRecords.length > 0
-        ? collections
-        : collections.filter((collection) => collection.count > 0),
-    [collections, continueRecords.length],
+      collections.filter(
+        (collection) =>
+          collection.count > 0 ||
+          (continueRecords.length > 0 &&
+            (!desktop || collection.id !== "reading")),
+      ),
+    [collections, continueRecords.length, desktop],
   );
 
   const homePreviewSources = useStablePreviewSources({
