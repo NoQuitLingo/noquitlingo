@@ -20,38 +20,18 @@ import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictiona
 import { authFetch } from "../api/auth";
 import DictionaryResults from "../components/aui/DictionaryResults";
 import { DeviceDictionaryBody } from "../components/Dictionary/DeviceDictionaryBody";
+import { DictionarySourceTabs } from "../components/Dictionary/DictionarySourceTabs";
 import AppTopNav from "../components/layout/AppTopNav";
 import { BackIconButton } from "../components/ui/BackIconButton";
 import { useGlobalState } from "../context/GlobalContext";
 import { getWebClientCache } from "../lib/webClientCache";
 
-const HISTORY_LIMIT = 20;
-const secondaryButton =
-  "rounded-lg border border-border-default px-3 py-2 text-sm hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
-
-function readHistory(key: string | null): string[] {
-  if (!key) return [];
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-    return Array.isArray(value)
-      ? value
-          .filter(
-            (term): term is string =>
-              typeof term === "string" && prepareStandaloneLookup(term).ok,
-          )
-          .slice(0, HISTORY_LIMIT)
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 export default function StandaloneLookup() {
-  const { scope, epoch } = useCacheAdmission(getWebClientCache());
-  return <LookupPage key={epoch} scope={scope} />;
+  const { epoch } = useCacheAdmission(getWebClientCache());
+  return <LookupPage key={epoch} />;
 }
 
-function LookupPage({ scope }: { scope: string | null }) {
+function LookupPage() {
   const { t, formatter } = useI18n();
   const navigate = useNavigate();
   const { state }: { state: { fromHome?: boolean } | null } = useLocation();
@@ -62,13 +42,6 @@ function LookupPage({ scope }: { scope: string | null }) {
       navigate("/nav", { replace: true });
     }
   };
-  // Match the account storage cleanup convention. This stores only deliberate
-  // standalone search terms, never dictionary data or Reading selections.
-  const historyKey = scope
-    ? `lumoralingo:standalone-lookup:v1::${encodeURIComponent(scope)}`
-    : null;
-  const cache = getWebClientCache();
-  const [history, setHistory] = useState(() => readHistory(historyKey));
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState<{ text: string; id: number } | null>(
     null,
@@ -86,17 +59,6 @@ function LookupPage({ scope }: { scope: string | null }) {
     setValidation(null);
     setDraft(input.text);
     setSearch({ text: input.text, id: ++nextSearchId.current });
-    if (!historyKey || cache.getScope() !== scope) return;
-    const next = [
-      input.text,
-      ...history.filter((item) => item !== input.text),
-    ].slice(0, HISTORY_LIMIT);
-    setHistory(next);
-    try {
-      localStorage.setItem(historyKey, JSON.stringify(next));
-    } catch {
-      // Lookup still works when local storage is unavailable.
-    }
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -155,27 +117,6 @@ function LookupPage({ scope }: { scope: string | null }) {
             </p>
           ) : null}
         </form>
-        {history.length > 0 ? (
-          <details className="shrink-0 text-sm">
-            <summary className="w-fit cursor-pointer rounded px-1 text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
-              {t("dictionary:context.lookupHistory")}
-            </summary>
-            <ul className="mt-2 flex max-h-24 flex-wrap gap-2 overflow-auto p-1">
-              {history.map((term) => (
-                <li key={term} className="min-w-0 max-w-full">
-                  <button
-                    dir="auto"
-                    type="button"
-                    className={`${secondaryButton} max-w-full truncate`}
-                    onClick={() => lookUp(term)}
-                  >
-                    {term}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
         {search ? (
           <LookupResult
             key={search.id}
@@ -269,7 +210,7 @@ function LookupResult({
         {failed ? (
           <button
             type="button"
-            className={secondaryButton}
+            className="rounded-lg border border-border-default px-3 py-2 text-sm hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             onClick={() => owner.current?.retry()}
           >
             {t("common:actions.retry")}
@@ -286,41 +227,41 @@ function LookupResult({
     );
   }
 
+  const { source: sourceRef, body, revision } = source;
+  const htmlActive =
+    sourceRef?.origin === "device" && body?.kind === "html" && !!revision;
+  const showSourceTabs = matches.length > 1;
   return (
     <section
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border-default bg-surface-card"
+      className={`flex min-h-0 flex-col overflow-clip rounded-2xl border border-border-default bg-surface-canvas ${htmlActive ? "flex-1" : ""}`}
       aria-label={t("dictionary:result.title")}
     >
-      {matches.length > 1 ? (
-        <div className="flex shrink-0 flex-wrap gap-2 border-b border-border-default p-2">
-          {matches.map((match) => (
-            <button
-              key={match.sourceId}
-              type="button"
-              aria-pressed={source === match}
-              className={`${secondaryButton} aria-pressed:bg-surface-raised`}
-              onClick={() => setSourceId(match.sourceId)}
-            >
-              {match.displayName}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {source.source?.origin === "device" &&
-      source.body?.kind === "html" &&
-      source.revision ? (
+      {showSourceTabs && (
+        <DictionarySourceTabs
+          tabs={matches.map((match) => ({
+            key: match.sourceId,
+            label: match.displayName,
+          }))}
+          activeTab={source.sourceId}
+          onSelect={setSourceId}
+        />
+      )}
+      {htmlActive ? (
         <DeviceDictionaryBody
-          key={`${source.sourceId}:${source.revision}`}
-          installationId={source.source.installationId}
-          revision={source.revision}
-          body={source.body}
+          key={`${source.sourceId}:${revision}`}
+          installationId={sourceRef.installationId}
+          revision={revision}
+          body={body}
           query={word}
           onLookupTerm={onLookup}
           onClose={onClose}
           scrollOffsets={scrollOffsets}
         />
       ) : (
-        <div className="min-h-0 overflow-y-auto" key={source.sourceId}>
+        <div
+          className={`custom-scrollbar min-h-0 overflow-y-auto overscroll-y-contain p-4 [scrollbar-gutter:stable] ${showSourceTabs ? "mt-2" : ""}`}
+          key={source.sourceId}
+        >
           <DictionaryResults
             word={word}
             source={source.displayName}

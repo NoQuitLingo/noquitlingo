@@ -19,9 +19,7 @@ const settings = vi.hoisted(() => ({
   enabledDictionarySourceIds: [],
   explanationLocale: "en-US",
 }));
-const admission = vi.hoisted(() => ({
-  value: { scope: "test-account-a", epoch: 1 },
-}));
+const admission = vi.hoisted(() => ({ scope: "test-account-a", epoch: 1 }));
 vi.mock("../api/auth", () => ({ authFetch: vi.fn() }));
 vi.mock("../components/layout/AppTopNav", () => ({ default: () => null }));
 vi.mock("../context/GlobalContext", () => ({
@@ -29,8 +27,8 @@ vi.mock("../context/GlobalContext", () => ({
 }));
 vi.mock("../lib/webClientCache", () => ({
   getWebClientCache: () => ({
-    getScope: () => admission.value.scope,
-    getAdmission: () => admission.value,
+    getScope: () => admission.scope,
+    getAdmission: () => admission,
     subscribe: () => () => undefined,
   }),
 }));
@@ -103,7 +101,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("looks up an exact expression, reports empty/missing, and recalls only the active account's search history", async () => {
+it("looks up exact expressions without showing or updating search history", async () => {
+  const historyKey = `lumoralingo:standalone-lookup:v1::${admission.scope}`;
+  const oldHistory = JSON.stringify(["a previous expression"]);
+  localStorage.setItem(historyKey, oldHistory);
   window.lumoraDesktop = {
     localDictionaries: {
       available: true,
@@ -120,6 +121,7 @@ it("looks up an exact expression, reports empty/missing, and recalls only the ac
     submit();
   };
   const first = openLookup();
+  expect(screen.queryByText("Lookup History")).not.toBeInTheDocument();
   submit();
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Enter a word or expression to look up.",
@@ -137,16 +139,8 @@ it("looks up an exact expression, reports empty/missing, and recalls only the ac
   ).toBeVisible();
   first.unmount();
 
-  const reopened = openLookup();
-  expect(screen.getByRole("searchbox")).toHaveValue("");
-  fireEvent.click(screen.getByText("Lookup History"));
-  fireEvent.click(screen.getByRole("button", { name: /^apple barrel$/ }));
-  expect(
-    await screen.findByText("Apple Barrel", { exact: true, selector: "p" }),
-  ).toBeVisible();
-  reopened.unmount();
-
-  admission.value = { scope: "test-account-b", epoch: 2 };
   openLookup();
+  expect(screen.getByRole("searchbox")).toHaveValue("");
   expect(screen.queryByText("Lookup History")).not.toBeInTheDocument();
+  expect(localStorage.getItem(historyKey)).toBe(oldHistory);
 });
