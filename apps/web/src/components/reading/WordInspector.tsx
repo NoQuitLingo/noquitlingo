@@ -296,9 +296,9 @@ function WordInspectorFrame({
   const closeRef = useRef<HTMLButtonElement>(null);
   // The nonmodal guide sample needs a pointer close action: it has no backdrop.
   const isPractice = Boolean(closePromptId);
-  // Live Desktop dialogs dismiss on Escape or outside click, with a text close
-  // action that stays accessible and becomes visible on keyboard focus.
-  const showCloseIcon = isPractice || !isDesktop;
+  // Live Desktop dialogs dismiss on Escape or outside click. Their close icon
+  // stays hidden until the accessible button receives focus.
+  const showCloseIconAtRest = isPractice || !isDesktop;
   const dialogRef = useModalFocus<HTMLDivElement>({
     open: !isPractice,
     onClose,
@@ -356,16 +356,12 @@ function WordInspectorFrame({
               aria-describedby={closePromptId}
               onClick={onClose}
               className={
-                showCloseIcon
+                showCloseIconAtRest
                   ? `flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${closePromptId ? practiceTargetClass : ""}`
-                  : "sr-only focus:not-sr-only focus:shrink-0 focus:rounded-lg focus:px-2 focus:py-1.5 focus:text-sm focus:ring-2 focus:ring-focus-ring"
+                  : "sr-only focus:not-sr-only focus:grid focus:size-8 focus:shrink-0 focus:place-items-center focus:rounded-full focus:text-text-muted focus:ring-2 focus:ring-focus-ring"
               }
             >
-              {showCloseIcon ? (
-                <X aria-hidden="true" className="size-5" />
-              ) : (
-                closeLabel
-              )}
+              <X aria-hidden="true" className="size-5" />
             </button>
           </div>
 

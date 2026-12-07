@@ -889,7 +889,7 @@ export const scenarios = [
       step(
         "dismiss-live-lookup",
         "Dismiss with Escape or a click outside",
-        "Both Escape and clicking the book dismissed the live lookup. An accessible text close action also appeared on keyboard focus and worked with Enter.",
+        "Both Escape and clicking the book dismissed the live lookup. The close icon appeared on keyboard focus and worked with Enter.",
         async ({ ui: u }) => {
           const { liveInspector, liveLookupWord } = u;
           await u.key("Escape");
@@ -909,6 +909,15 @@ export const scenarios = [
           assert(
             (await box(close)).width > 1,
             "Close must be visible when focused",
+          );
+          assert.equal(
+            (await close.textContent()).trim(),
+            "",
+            "The focused close action must not render a text label",
+          );
+          assert(
+            await close.locator("svg").isVisible(),
+            "The focused close action must show an icon",
           );
           await beat();
           await u.key("Enter");
