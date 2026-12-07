@@ -677,12 +677,12 @@ without opening a book detail page. Legacy book links resolve to listening.
 In the Web/Desktop Chapters panel, choosing the chapter title starts normal
 playback. The icon-only transcript action uses a localized hover label and
 accessible name for each state: generate, transcribing, retry, or study with
-the transcript. Keep the icons in one aligned column; reserve the More options
-slot across the list only when at least one chapter uses it. For chapters without
-an available transcript, More options keeps **Open study player** available in
-connected modes. Opening the workspace never starts generation; explicit
-transcript generation runs in the background without interrupting normal
-playback. The Local-Only Intensive route remains gated.
+the transcript. Keep the transcript action at the right edge in one aligned
+column. In connected modes, chapters without a ready transcript offer a direct
+**Open study player** icon to its left. Do not render a duplicate shortcut or
+leave an empty control slot in ready rows. Opening the workspace never starts
+generation; explicit transcript generation runs in the background without
+interrupting normal playback. The Local-Only Intensive route remains gated.
 In Intensive, audio can load and play independently of bookmark reconciliation.
 Apply the initial seek once the admitted bookmark is known; a durable pending
 cursor does not need a server receipt. An explicit play or seek takes precedence

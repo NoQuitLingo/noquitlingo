@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,7 +14,6 @@ import {
   FileText,
   Headphones,
   Loader2,
-  MoreHorizontal,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -59,6 +57,8 @@ import { useToast } from "../ui/Toast";
 import { ConfirmDialog } from "../ui";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+const downloadControlClass =
+  "flex size-11 items-center justify-center rounded-xl border border-border-default";
 
 function formatClock(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -86,10 +86,6 @@ export default function AudiobookPlayerBar() {
 
   const { addToast } = useToast();
   const [chaptersOpen, setChaptersOpen] = useState(false);
-  const [studyOptionsTrack, setStudyOptionsTrack] = useState<string | null>(
-    null,
-  );
-  const studyOptionsPrefix = useId();
   const [removeDownloadsTarget, setRemoveDownloadsTarget] = useState<{
     id: string;
     title: string;
@@ -113,7 +109,6 @@ export default function AudiobookPlayerBar() {
   const transcriptHandoff = useRef<object | null>(null);
   const closeChapters = useCallback(() => {
     transcriptHandoff.current = null;
-    setStudyOptionsTrack(null);
     setChaptersOpen(false);
   }, []);
   useLayoutEffect(
@@ -268,7 +263,7 @@ export default function AudiobookPlayerBar() {
     t,
   ]);
 
-  const openTranscript = useCallback(
+  const openStudyPlayer = useCallback(
     async (next: AudiobookChapter) => {
       if (!book || !canOpenIntensive || transcriptHandoff.current) return;
       const runtimeIsCurrent = authService.captureRuntimeGuard();
@@ -400,14 +395,7 @@ export default function AudiobookPlayerBar() {
     onSeek: playback.seek,
   };
   const chaptersLabel = t("content:audiobook.chapters");
-  const hasUnreadyTranscripts =
-    chaptersOpen &&
-    book.chapters.some((item) => item.transcript_status !== "ready");
-  const hasTranscriptColumn = canOpenIntensive || hasUnreadyTranscripts;
-  const hasStudyOptionsColumn = canOpenIntensive && hasUnreadyTranscripts;
-  const downloadControlClass = `col-start-1 row-start-1 flex size-11 items-center justify-center rounded-xl border border-border-default ${
-    hasTranscriptColumn ? "me-2" : ""
-  }`;
+  const studyPlayerLabel = t("content:audiobook.openStudyPlayer");
   const speedLabel = t("content:audiobook.playbackSpeed");
   const chapterList = {
     label: chaptersLabel,
@@ -598,17 +586,11 @@ export default function AudiobookPlayerBar() {
                         : FileText;
                   const hasTranscriptAction =
                     canOpenIntensive || !transcriptReady;
-                  const hasStudyOption = canOpenIntensive && !transcriptReady;
-                  const showStudyOption =
-                    hasStudyOption && studyOptionsTrack === item.track_id;
-                  const studyOptionsId = `${studyOptionsPrefix}-${item.track_index}`;
-                  const optionsLabel = t("content:audiobook.openOptionsA11y", {
-                    title: item.title,
-                  });
+                  const hasStudyShortcut = canOpenIntensive && !transcriptReady;
                   return (
                     <div
                       key={item.track_id}
-                      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-border-subtle px-4 py-3 ${
+                      className={`flex items-center gap-3 border-b border-border-subtle px-4 py-3 ${
                         item.track_id === chapter.track_id
                           ? "bg-surface-subtle"
                           : ""
@@ -618,7 +600,7 @@ export default function AudiobookPlayerBar() {
                         type="button"
                         disabled={item.availability !== "available"}
                         onClick={() => void playChapter(item)}
-                        className="min-h-11 min-w-0 text-start disabled:opacity-45"
+                        className="min-h-11 min-w-0 flex-1 text-start disabled:opacity-45"
                       >
                         <span className="line-clamp-2 text-sm font-semibold sm:line-clamp-1">
                           {formatter.formatNumber(item.display_order + 1)} ·{" "}
@@ -630,17 +612,18 @@ export default function AudiobookPlayerBar() {
                           </span>
                         ) : null}
                       </button>
-                      <div
-                        className={
-                          hasTranscriptAction || canDownload
-                            ? `grid items-center justify-end ${
-                                hasTranscriptColumn
-                                  ? "grid-cols-[auto_2.75rem_auto]"
-                                  : "grid-cols-1"
-                              }`
-                            : "hidden"
-                        }
-                      >
+                      <div className="flex shrink-0 items-center gap-2 empty:hidden">
+                        {hasStudyShortcut ? (
+                          <button
+                            type="button"
+                            aria-label={studyPlayerLabel}
+                            title={studyPlayerLabel}
+                            onClick={() => void openStudyPlayer(item)}
+                            className="flex size-11 items-center justify-center rounded-xl text-text-muted hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                          >
+                            <Headphones className="size-5" aria-hidden="true" />
+                          </button>
+                        ) : null}
                         {canDownload ? (
                           downloaded ? (
                             <button
@@ -691,17 +674,14 @@ export default function AudiobookPlayerBar() {
                           )
                         ) : null}
                         {hasTranscriptAction ? (
-                          <span
-                            className="col-start-2 row-start-1"
-                            title={transcriptLabel}
-                          >
+                          <span title={transcriptLabel}>
                             <button
                               type="button"
                               aria-label={transcriptLabel}
                               disabled={transcriptPending}
                               onClick={() =>
                                 void (transcriptReady
-                                  ? openTranscript(item)
+                                  ? openStudyPlayer(item)
                                   : requestTranscript(item))
                               }
                               className="flex size-11 items-center justify-center rounded-xl border border-border-default enabled:hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50"
@@ -713,49 +693,7 @@ export default function AudiobookPlayerBar() {
                             </button>
                           </span>
                         ) : null}
-                        {hasStudyOptionsColumn ? (
-                          <div className="col-start-3 row-start-1 ms-2 w-11">
-                            {hasStudyOption ? (
-                              <button
-                                type="button"
-                                aria-label={optionsLabel}
-                                title={optionsLabel}
-                                aria-expanded={showStudyOption}
-                                aria-controls={
-                                  showStudyOption ? studyOptionsId : undefined
-                                }
-                                onClick={() =>
-                                  setStudyOptionsTrack(
-                                    showStudyOption ? null : item.track_id,
-                                  )
-                                }
-                                className="flex size-11 items-center justify-center rounded-xl text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
-                              >
-                                <MoreHorizontal
-                                  className="size-5"
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            ) : null}
-                          </div>
-                        ) : null}
                       </div>
-                      {showStudyOption ? (
-                        <button
-                          id={studyOptionsId}
-                          type="button"
-                          onClick={() => void openTranscript(item)}
-                          className="col-span-full flex min-h-11 items-center justify-self-end gap-2 rounded-xl px-3 py-2 text-start text-sm leading-snug text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
-                        >
-                          <Headphones
-                            className="size-4 shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span className="[overflow-wrap:anywhere]">
-                            {t("content:audiobook.openStudyPlayer")}
-                          </span>
-                        </button>
-                      ) : null}
                     </div>
                   );
                 })}
