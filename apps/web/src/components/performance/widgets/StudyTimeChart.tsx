@@ -406,9 +406,9 @@ const StudyTimeChart = ({
                     period: formatStudyPeriod(formatter, d),
                   })}
                 >
-                  {/* Stacked Bar */}
+                  {/* Match Mobile's bar width without shrinking the hit area. */}
                   <div
-                    className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
+                    className={`relative z-10 w-full max-w-[32px] self-center flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
                     style={{ height: `${barHeight}%` }}
                   >
                     {STUDY_TIME_SERIES.map((series) => (
