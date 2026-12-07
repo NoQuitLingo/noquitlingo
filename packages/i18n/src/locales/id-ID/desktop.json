@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Penyiapan desktop",
     "title": "Pilih tempat LumoraLingo menyimpan data belajar Anda",
-    "description": "Anda dapat menggunakan layanan ter-host, menghubungkan server sendiri, atau memulai dengan profil di komputer ini. Fitur AI, pembacaan gambar, transkripsi, dan suara tersedia setelah layanannya disiapkan di Pengaturan.",
+    "description": "Anda dapat menggunakan layanan ter-host atau menghubungkan server sendiri. Fitur AI, pembacaan gambar, transkripsi, dan suara tersedia setelah layanannya disiapkan di Pengaturan.",
     "recommended": "Disarankan",
     "cloud": {
       "title": "Gunakan LumoraLingo Cloud",

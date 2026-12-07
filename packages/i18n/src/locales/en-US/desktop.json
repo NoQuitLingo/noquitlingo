@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Desktop setup",
     "title": "Choose where LumoraLingo keeps your learning data",
-    "description": "You can use the hosted service, connect your own server, or start with a profile on this computer. AI, image reading, transcription, and voice features become available after you set up their services in Settings.",
+    "description": "You can use the hosted service or connect to your own server. AI, image reading, transcription, and voice features become available after you set up their services in Settings.",
     "recommended": "Recommended",
     "cloud": {
       "title": "Use LumoraLingo Cloud",

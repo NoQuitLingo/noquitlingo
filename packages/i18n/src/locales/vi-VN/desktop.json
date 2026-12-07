@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Thiết lập máy tính",
     "title": "Chọn nơi LumoraLingo lưu dữ liệu học tập của bạn",
-    "description": "Bạn có thể dùng dịch vụ được lưu trữ, kết nối máy chủ riêng hoặc bắt đầu với hồ sơ trên máy tính này. Các tính năng AI, đọc hình ảnh, phiên âm và giọng nói sẽ khả dụng sau khi bạn thiết lập dịch vụ tương ứng trong Cài đặt.",
+    "description": "Bạn có thể dùng dịch vụ được lưu trữ hoặc kết nối máy chủ riêng. Các tính năng AI, đọc hình ảnh, phiên âm và giọng nói sẽ khả dụng sau khi bạn thiết lập dịch vụ tương ứng trong Cài đặt.",
     "recommended": "Đề xuất",
     "cloud": {
       "title": "Dùng LumoraLingo Cloud",

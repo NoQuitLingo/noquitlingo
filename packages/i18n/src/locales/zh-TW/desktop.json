@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "桌面版設定",
     "title": "選擇 LumoraLingo 儲存學習資料的位置",
-    "description": "你可以使用托管服務、連線自己的伺服器，或先在這臺電腦上建立本機檔案。AI、影像閱讀、轉錄和語音功能會在“設定”中設定相應服務後可用。",
+    "description": "你可以使用托管服務，或連線自己的伺服器。AI、影像閱讀、轉錄和語音功能會在“設定”中設定相應服務後可用。",
     "recommended": "推薦",
     "cloud": {
       "title": "使用 LumoraLingo Cloud",

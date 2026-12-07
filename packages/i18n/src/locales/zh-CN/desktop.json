@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "桌面端设置",
     "title": "选择 LumoraLingo 保存学习数据的位置",
-    "description": "你可以使用托管服务、连接自己的服务器，或先在这台电脑上创建本地档案。AI、图像阅读、转写和语音功能会在“设置”中配置相应服务后可用。",
+    "description": "你可以使用托管服务，或连接自己的服务器。AI、图像阅读、转写和语音功能会在“设置”中配置相应服务后可用。",
     "recommended": "推荐",
     "cloud": {
       "title": "使用 LumoraLingo Cloud",

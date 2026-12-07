@@ -6,7 +6,7 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { validateBackendOriginInput } from "@lumoralingo/shared";
-import { Cloud, HardDrive, Server } from "lucide-react";
+import { Cloud, Server } from "lucide-react";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import {
   reportWebActionFailure,
@@ -16,20 +16,16 @@ import { useToast } from "../ui/Toast";
 
 export default function DesktopFirstRun() {
   const { formatMessage, t } = useI18n();
-  const {
-    chooseCloud,
-    chooseLocalOnly,
-    chooseSelfHosted,
-    cloudChoiceAvailable,
-  } = useDesktopRuntime();
+  const { chooseCloud, chooseSelfHosted, cloudChoiceAvailable } =
+    useDesktopRuntime();
   const { addToast, dismissToast } = useToast();
   const serverNotice = useRef<number | null>(null);
   const [selfHostedOrigin, setSelfHostedOrigin] = useState("");
   const [invalidServer, setInvalidServer] = useState(false);
   const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [submitting, setSubmitting] = useState<
-    "cloud" | "local-only" | "self-hosted" | null
-  >(null);
+  const [submitting, setSubmitting] = useState<"cloud" | "self-hosted" | null>(
+    null,
+  );
 
   const dismissServerNotice = () => {
     if (serverNotice.current === null) return;
@@ -59,32 +55,6 @@ export default function DesktopFirstRun() {
             ),
           },
           { operation: "desktop.first_run.cloud" },
-        ).messageDescriptor,
-      );
-    } finally {
-      setSubmitting(null);
-    }
-  };
-
-  const handleLocalOnly = async () => {
-    dismissServerNotice();
-    setError(null);
-    setSubmitting("local-only");
-    try {
-      await chooseLocalOnly();
-    } catch (error) {
-      setError(
-        resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "desktop:firstRun.errors.localTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "desktop:firstRun.errors.localMessage",
-            ),
-          },
-          { operation: "desktop.first_run.local_only" },
         ).messageDescriptor,
       );
     } finally {
@@ -146,7 +116,7 @@ export default function DesktopFirstRun() {
           </div>
         ) : null}
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           <button
             type="button"
             onClick={handleCloud}
@@ -170,27 +140,6 @@ export default function DesktopFirstRun() {
             </span>
             <span className="mt-auto text-xs text-text-muted">
               {t("desktop:firstRun.cloud.hint")}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLocalOnly}
-            aria-busy={submitting === "local-only" || undefined}
-            disabled={submitting !== null}
-            className="flex min-h-64 flex-col items-start gap-4 rounded-lg border border-border-subtle bg-surface-card p-5 text-start shadow-sm transition hover:border-action-primary-bg disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-md bg-surface-raised text-text-primary">
-              <HardDrive aria-hidden="true" size={22} />
-            </span>
-            <span className="block text-lg font-semibold">
-              {t("desktop:firstRun.local.title")}
-            </span>
-            <span className="text-sm leading-6 text-text-secondary">
-              {t("desktop:firstRun.local.description")}
-            </span>
-            <span className="mt-auto text-xs text-text-muted">
-              {t("desktop:firstRun.local.hint")}
             </span>
           </button>
 

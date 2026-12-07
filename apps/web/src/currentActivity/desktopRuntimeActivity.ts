@@ -33,11 +33,9 @@ export function resolveDesktopRuntimeActivity(
       runtimeMode: state.runtimeMode,
       availableChoices:
         phase === "choose_data_location"
-          ? [
-              ...(state.cloudChoiceAvailable ? ["cloud"] : []),
-              "local-only",
-              "self-hosted",
-            ]
+          ? state.cloudChoiceAvailable
+            ? ["cloud", "self-hosted"]
+            : ["self-hosted"]
           : undefined,
     },
   };

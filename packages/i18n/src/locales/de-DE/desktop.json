@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Desktop-Einrichtung",
     "title": "Wählen Sie aus, wo LumoraLingo Ihre Lerndaten speichert",
-    "description": "Sie können den gehosteten Dienst verwenden, Ihren eigenen Server verbinden oder mit einem Profil auf diesem Computer beginnen. KI, Bilderkennung, Transkription und Sprachfunktionen werden verfügbar, nachdem Sie die jeweiligen Dienste in den Einstellungen eingerichtet haben.",
+    "description": "Sie können den gehosteten Dienst verwenden oder Ihren eigenen Server verbinden. KI, Bilderkennung, Transkription und Sprachfunktionen werden verfügbar, nachdem Sie die jeweiligen Dienste in den Einstellungen eingerichtet haben.",
     "recommended": "Empfohlen",
     "cloud": {
       "title": "LumoraLingo Cloud verwenden",

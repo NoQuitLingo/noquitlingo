@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Configuration de l’application de bureau",
     "title": "Choisissez où LumoraLingo conserve vos données d’apprentissage",
-    "description": "Vous pouvez utiliser le service hébergé, connecter votre propre serveur ou commencer avec un profil sur cet ordinateur. Les fonctions d’IA, de lecture d’images, de transcription et de voix deviennent disponibles après la configuration de leurs services dans les Paramètres.",
+    "description": "Vous pouvez utiliser le service hébergé ou connecter votre propre serveur. Les fonctions d’IA, de lecture d’images, de transcription et de voix deviennent disponibles après la configuration de leurs services dans les Paramètres.",
     "recommended": "Recommandé",
     "cloud": {
       "title": "Utiliser LumoraLingo Cloud",
