@@ -39,6 +39,7 @@ interface DailyStudyItem {
 
 interface StudyTimeChartProps {
   dailyData: DailyStudyItem[];
+  emptyMessage?: string;
   visitKey?: string;
   active?: boolean;
 }
@@ -241,6 +242,7 @@ const StudyTimeTooltip = ({
 
 const StudyTimeChart = ({
   dailyData,
+  emptyMessage,
   visitKey,
   active = true,
 }: StudyTimeChartProps) => {
@@ -379,8 +381,8 @@ const StudyTimeChart = ({
             style={hasData ? { width: `${minChartWidth}px` } : undefined}
           >
             {!hasData ? (
-              <p className="absolute inset-0 flex items-center justify-center px-4 text-center font-mono text-sm italic text-text-muted">
-                {t("learning:performance.chart.noData")}
+              <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-text-secondary">
+                {emptyMessage ?? t("learning:performance.chart.noData")}
               </p>
             ) : null}
             {/* Bars */}
