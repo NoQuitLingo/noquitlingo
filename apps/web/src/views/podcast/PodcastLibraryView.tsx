@@ -727,7 +727,7 @@ export default function PodcastLibraryView() {
                   }
                   navigate("/podcast/search");
                 }}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-action-primary-bg to-action-secondary-bg text-text-inverse font-medium rounded-lg hover:shadow-lg hover:shadow-action-primary-bg/20 transition-all"
+                className="inline-flex items-center gap-2 rounded-lg bg-action-primary-bg px-6 py-3 font-medium text-action-primary-fg hover:bg-action-primary-bgHover active:bg-action-primary-bgPressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Plus className="w-5 h-5" />
                 {localOnlyMode
