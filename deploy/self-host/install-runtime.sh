@@ -53,6 +53,15 @@ for required in \
   }
 done
 
+release_source="$lumora_root/release-source"
+if [[ -f "$source_root/release-source" && ( -e "$release_source" || -L "$release_source" ) ]]; then
+  if [[ -L "$release_source" || ! -f "$release_source" ]] || \
+    ! cmp -s -- "$source_root/release-source" "$release_source"; then
+    echo "An online release source is already configured; refusing to replace it." >&2
+    exit 1
+  fi
+fi
+
 version=$(tr -d '[:space:]' < "$source_root/runtime-version")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
   echo "Invalid Lumora runtime version: $version" >&2
@@ -71,6 +80,11 @@ if [[ -L "$active_runtime" && -f "$active_runtime/runtime-version" ]]; then
   if version_is_less "$version" "$active_version"; then
     selected_version=$active_version
   fi
+fi
+
+if [[ -f "$source_root/release-source" && "$selected_version" != "$version" ]]; then
+  echo "Lumora runtime $selected_version is already installed; use its matching installer." >&2
+  exit 1
 fi
 
 mkdir -p -- "$runtimes_root"
@@ -167,6 +181,15 @@ for required in \
     exit 1
   }
 done
+
+if [[ -f "$source_root/release-source" && ! -e "$release_source" ]]; then
+  temporary_source=$(mktemp "$lumora_root/.release-source.XXXXXX")
+  trap 'rm -f -- "$temporary_source"' EXIT
+  cp -- "$source_root/release-source" "$temporary_source"
+  chmod 0644 "$temporary_source"
+  mv -T -- "$temporary_source" "$release_source"
+  trap - EXIT
+fi
 
 temporary_runtime="$lumora_root/.active-runtime.tmp.$$"
 rm -f -- "$temporary_runtime"

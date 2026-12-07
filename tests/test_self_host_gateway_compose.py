@@ -125,3 +125,33 @@ def test_gateway_dependency_follows_active_backend(runtime_host, slot, entrypoin
 
     visit("gateway")
     assert reachable == {"gateway", slot, "postgres", "dictionary-service"}
+
+
+@pytest.mark.parametrize("bind_address", ["", "127.0.0.1"])
+def test_http_binding_accepts_existing_and_generated_configuration(
+    runtime_host, bind_address
+):
+    root, release, library = runtime_host
+    user_env = root / "shared" / ".env"
+    with user_env.open("a", encoding="utf-8") as file:
+        file.write(f"HTTP_BIND_ADDRESS={bind_address}\n")
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source "$1"; compose_for "$2" config --format json',
+            "gateway-test",
+            str(library),
+            str(release),
+        ],
+        env=os.environ
+        | {"LUMORA_ROOT": str(root), "LUMORA_RUNTIME_ROOT": str(RUNTIME)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    ports = json.loads(result.stdout)["services"]["gateway"]["ports"]
+    [http] = [port for port in ports if port["target"] == 80]
+    assert str(http["published"]) == "80"
+    assert http.get("host_ip", "") == bind_address
