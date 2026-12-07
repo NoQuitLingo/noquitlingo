@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from types import SimpleNamespace
 
 import pytest
@@ -6,6 +6,7 @@ from sqlalchemy import column
 from sqlalchemy.dialects import postgresql, sqlite
 
 from app.database import performance, performance_aggregations
+from app.models.voice.voice_orm import VoiceSession
 
 
 class _ExecResult:
@@ -58,6 +59,32 @@ async def test_get_performance_data_success_and_none_row():
     out_none = await performance.get_performance_data(db=none_session)
     assert out_none["study_time"]["total_seconds"] == 0
     assert out_none["reading_stats"]["total_words"] == 0
+
+
+@pytest.mark.asyncio
+async def test_performance_still_counts_historical_voice_sessions(db_session):
+    started = datetime.now(dt_timezone.utc) - timedelta(days=2)
+    db_session.add(
+        VoiceSession(
+            user_id="legacy-voice-reader",
+            started_at=started,
+            ended_at=started + timedelta(seconds=125),
+            is_active=False,
+            total_active_seconds=125,
+        )
+    )
+    await db_session.flush()
+
+    totals = await performance.get_performance_data(
+        days=7, user_id="legacy-voice-reader", db=db_session
+    )
+    daily = await performance.get_daily_study_time(
+        days=7, user_id="legacy-voice-reader", db=db_session
+    )
+    assert totals["study_time"]["breakdown"]["voice"] == 125
+    assert [(row["date"], row["voice"]) for row in daily["daily"]] == [
+        (started.date().isoformat(), 125)
+    ]
 
 
 @pytest.mark.asyncio

@@ -152,11 +152,7 @@ function changeForMutation(event: Mutation): Change | null {
     return invalidate(["dictionary"]);
   if (/^\/api\/settings\/(?:wordbooks|preferences)(?:\/|$)/.test(path))
     return invalidate(["dictionary", "user-state-preview"]);
-  if (
-    (method === "POST" && path === "/api/analytics/events/batch") ||
-    (method === "PUT" && path === "/api/voice-session/heartbeat") ||
-    (method === "POST" && path === "/api/voice-session/end")
-  )
+  if (method === "POST" && path === "/api/analytics/events/batch")
     return refresh(["statistics"]);
   return null;
 }

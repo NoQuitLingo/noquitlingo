@@ -34,8 +34,6 @@
     "connectionInterrupted": "Connexion interrompue",
     "connectionError": "Le service vocal s’est déconnecté avant que la session soit prête. Vérifiez l’autorisation du microphone ou les réglages du service vocal.",
     "emptyTranscript": "Démarrez la session pour vous entraîner à parler.",
-    "nextContentError": "Impossible de charger un autre exemple d’entraînement. Réessayez.",
-    "continueError": "Impossible de poursuivre cette session d’entraînement. Réessayez.",
     "startReadingMode": "Démarrer le mode lecture",
     "listening": "Écoute…",
     "holdToSpeak": "Maintenir pour parler",
@@ -176,75 +174,6 @@
       "speechFailedTitle": "Voix non générée",
       "speechFailedMessage": "Le texte n’a pas été prononcé. Essayez de le diffuser à nouveau."
     }
-  },
-  "legacyPractice": {
-    "modeTitle": "Mode d’apprentissage vocal",
-    "startHint": "Appuyez sur Démarrer pour commencer l’écoute. Essayez de comprendre sans regarder le texte.",
-    "startSession": "Démarrer la session",
-    "tryAudioAgain": "Réessayer l’audio",
-    "dismiss": "Fermer",
-    "sentencePosition": "Phrase {{current}} / {{total}}",
-    "scenarioLoading": "Création d’un scénario…",
-    "revealText": "Toucher pour afficher le texte",
-    "previousStep": "Étape précédente",
-    "nextStep": "Étape suivante",
-    "playing": "Lecture…",
-    "loading": "Chargement…",
-    "play": "Lire",
-    "speedTitle": "Vitesse : {{speed}}×",
-    "speedA11y": "Vitesse de lecture : {{speed}}×",
-    "senseCount_one": "{{formattedCount}} sens",
-    "senseCount_many": "{{formattedCount}} sens",
-    "senseCount_other": "{{formattedCount}} sens",
-    "previousExample": "Exemple précédent",
-    "examplePosition": "Exemple {{current}} / {{total}}",
-    "nextExample": "Exemple suivant",
-    "huh": "Je ne comprends pas",
-    "next": "Suivant",
-    "skip": "Passer",
-    "gotIt": "Compris",
-    "scaffoldsActive": "Aides actives",
-    "audioFocus": "Priorité à l’audio",
-    "stepCount_one": "{{formattedCount}} étape",
-    "stepCount_many": "{{formattedCount}} étapes",
-    "stepCount_other": "{{formattedCount}} étapes",
-    "steps": {
-      "original": "Original",
-      "target": "Aide dans la langue cible",
-      "support": "Aide dans la langue d’assistance",
-      "verify": "Vérifier la compréhension"
-    },
-    "feedback": {
-      "offlineExample": "Aucun nouveau contenu d’entraînement n’est disponible ; un exemple hors ligne a été ouvert à la place.",
-      "startFailed": "Impossible de démarrer l’entraînement oral. Vérifiez votre connexion, puis réessayez.",
-      "responseNotUpdated": "Votre réponse n’a pas été mise à jour. L’étape d’entraînement actuelle est toujours affichée ; réessayez cette action.",
-      "nextItemFailed": "Impossible de charger l’élément d’entraînement suivant. L’élément actuel est toujours affiché ; utilisez Suivant pour réessayer.",
-      "definitionFailed": "Impossible de charger la définition. Fermez Définition, puis rouvrez-la pour réessayer."
-    },
-    "playback": {
-      "permission": "Impossible de lire l’audio. Vérifiez les autorisations audio de votre navigateur, puis réessayez.",
-      "unavailable": "L’audio n’est pas disponible actuellement. Vérifiez votre connexion, puis réessayez."
-    },
-    "source": {
-      "contentSource": "Source du contenu",
-      "dictionary": "Dictionnaire",
-      "epub": "EPUB",
-      "feedLink": "Lien du flux",
-      "economistEpub": "EPUB de The Economist",
-      "articleCountFull": "{{count}} articles · contenu intégral",
-      "economistFull": "The Economist (texte intégral)",
-      "nytFull": "NYT (texte intégral)",
-      "backupEconomist": "Sauvegarde : The Economist",
-      "legacyEconomist": "Ancien : The Economist",
-      "identifyVocabulary": "Identifier le vocabulaire à partir de",
-      "vocabularySource": "Source du vocabulaire",
-      "randomMix": "Mélange aléatoire"
-    },
-    "scaffold": {
-      "definition": "Définition",
-      "translation": "Traduction"
-    },
-    "backToDashboard": "Retour au tableau de bord"
   },
   "lab": {
     "title": "Laboratoire des services vocaux",

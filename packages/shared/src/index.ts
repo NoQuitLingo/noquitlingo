@@ -124,7 +124,6 @@ export * from "./hooks/useLocalLearningRecords";
 export * from "./hooks/usePodcastReview";
 export * from "./hooks/usePodcastClipPlan";
 export * from "./hooks/usePodcastClipPractice";
-export * from "./hooks/useVoicePracticeSession";
 export * from "./hooks/useSentenceStudy";
 export * from "./hooks/useSentenceStudyReadModel";
 export * from "./hooks/useSentenceStudyCompletion";

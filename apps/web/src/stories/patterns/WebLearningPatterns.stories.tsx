@@ -1,8 +1,6 @@
-import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import ArticleCard from "../../components/shared/ArticleCard";
-import { SourceSelectorPanel } from "../../components/voice/SourceSelectorPanel";
 import { Badge, Card, Tag } from "../../components/ui";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
@@ -39,35 +37,6 @@ const articles = [
   },
 ];
 
-function SourceSelectorFixture() {
-  const [mode, setMode] = useState<"dictionary" | "epub" | "rss">("epub");
-  const [selectedBook, setSelectedBook] = useState("coca20000");
-  const [rssUrl, setRssUrl] = useState("https://example.com/feed.xml");
-  const [bookRange, setBookRange] = useState<{
-    start: number | null;
-    end: number | null;
-  }>({ start: 1, end: 1000 });
-
-  return (
-    <SourceSelectorPanel
-      bookRange={bookRange}
-      books={[
-        { code: "coca20000", name: "COCA 20000" },
-        { code: "cet4", name: "CET-4" },
-        { code: "cet6", name: "CET-6" },
-      ]}
-      isEpubMode={mode === "epub"}
-      isRssMode={mode === "rss"}
-      rssUrl={rssUrl}
-      selectedBook={selectedBook}
-      onBookRangeChange={setBookRange}
-      onModeChange={setMode}
-      onRssUrlChange={setRssUrl}
-      onSelectedBookChange={setSelectedBook}
-    />
-  );
-}
-
 export const ArticleLibraryStates: Story = {
   render: () => (
     <StorySection
@@ -90,36 +59,29 @@ export const ArticleLibraryStates: Story = {
 
 export const StudyModePatterns: Story = {
   render: () => (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
-      <StorySection
-        title="Learning Summary"
-        description="Representative learning card built from shared UI primitives."
+    <StorySection
+      title="Learning Summary"
+      description="Representative learning card built from shared UI primitives."
+    >
+      <Card
+        variant="highlight"
+        title="Continue intensive reading"
+        subtitle="Chapter 4, sentence 27"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Tag color="green">i+1</Tag>
+            <Tag color="amber" variant="outline">
+              8 review items
+            </Tag>
+            <Badge variant="primary">18 min</Badge>
+          </div>
+        }
       >
-        <Card
-          variant="highlight"
-          title="Continue intensive reading"
-          subtitle="Chapter 4, sentence 27"
-          actions={
-            <div className="flex flex-wrap gap-2">
-              <Tag color="green">i+1</Tag>
-              <Tag color="amber" variant="outline">
-                8 review items
-              </Tag>
-              <Badge variant="primary">18 min</Badge>
-            </div>
-          }
-        >
-          <p>
-            Keep pattern stories lightweight: they provide realistic content and
-            compose real primitives without duplicating product styles.
-          </p>
-        </Card>
-      </StorySection>
-      <StorySection title="Voice Source Selector">
-        <div className="flex justify-center">
-          <SourceSelectorFixture />
-        </div>
-      </StorySection>
-    </div>
+        <p>
+          Keep pattern stories lightweight: they provide realistic content and
+          compose real primitives without duplicating product styles.
+        </p>
+      </Card>
+    </StorySection>
   ),
 };

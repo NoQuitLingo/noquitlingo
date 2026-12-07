@@ -34,8 +34,6 @@
     "connectionInterrupted": "Koneksi terputus",
     "connectionError": "Layanan suara terputus sebelum sesi siap. Periksa izin mikrofon atau pengaturan layanan suara.",
     "emptyTranscript": "Mulai sesi untuk berlatih berbicara.",
-    "nextContentError": "Kami tidak dapat memuat contoh latihan lainnya. Coba lagi.",
-    "continueError": "Kami tidak dapat melanjutkan sesi latihan ini. Coba lagi.",
     "startReadingMode": "Mulai mode membaca",
     "listening": "Mendengarkan…",
     "holdToSpeak": "Tahan untuk berbicara",
@@ -176,71 +174,6 @@
       "speechFailedTitle": "Ucapan tidak dibuat",
       "speechFailedMessage": "Teks tidak diucapkan. Coba streaming lagi."
     }
-  },
-  "legacyPractice": {
-    "modeTitle": "Mode Belajar Suara",
-    "startHint": "Tekan Mulai untuk mulai mendengarkan. Cobalah memahami tanpa melihat teks.",
-    "startSession": "Mulai sesi",
-    "tryAudioAgain": "Coba audio lagi",
-    "dismiss": "Tutup",
-    "sentencePosition": "Kalimat {{current}} / {{total}}",
-    "scenarioLoading": "Memikirkan sebuah skenario…",
-    "revealText": "Ketuk untuk menampilkan teks",
-    "previousStep": "Langkah sebelumnya",
-    "nextStep": "Langkah berikutnya",
-    "playing": "Memutar…",
-    "loading": "Memuat…",
-    "play": "Putar",
-    "speedTitle": "Kecepatan: {{speed}}×",
-    "speedA11y": "Kecepatan pemutaran: {{speed}}×",
-    "senseCount_other": "{{formattedCount}} makna",
-    "previousExample": "Contoh sebelumnya",
-    "examplePosition": "Contoh {{current}} / {{total}}",
-    "nextExample": "Contoh berikutnya",
-    "huh": "Saya tidak mengerti",
-    "next": "Berikutnya",
-    "skip": "Lewati",
-    "gotIt": "Mengerti",
-    "scaffoldsActive": "Bantuan bertahap aktif",
-    "audioFocus": "Fokus audio",
-    "stepCount_other": "{{formattedCount}} langkah",
-    "steps": {
-      "original": "Asli",
-      "target": "Bantuan bahasa target",
-      "support": "Bantuan bahasa pendukung",
-      "verify": "Periksa pemahaman"
-    },
-    "feedback": {
-      "offlineExample": "Konten latihan baru tidak tersedia, jadi contoh offline dibuka sebagai gantinya.",
-      "startFailed": "Latihan suara tidak dapat dimulai. Periksa koneksi Anda lalu coba lagi.",
-      "responseNotUpdated": "Jawaban Anda tidak diperbarui. Langkah latihan saat ini tetap ada; coba tindakannya lagi.",
-      "nextItemFailed": "Item latihan berikutnya tidak dapat dimuat. Item saat ini tetap ada; gunakan Berikutnya untuk mencoba lagi.",
-      "definitionFailed": "Definisi tidak dapat dimuat. Tutup Definisi lalu buka kembali untuk mencoba lagi."
-    },
-    "playback": {
-      "permission": "Audio tidak dapat diputar. Periksa izin audio browser lalu coba lagi.",
-      "unavailable": "Audio tidak tersedia saat ini. Periksa koneksi Anda lalu coba lagi."
-    },
-    "source": {
-      "contentSource": "Sumber Konten",
-      "dictionary": "Kamus",
-      "epub": "EPUB",
-      "feedLink": "Tautan feed",
-      "economistEpub": "EPUB Economist",
-      "articleCountFull": "{{count}} artikel · Konten lengkap",
-      "economistFull": "Economist (teks lengkap)",
-      "nytFull": "NYT (teks lengkap)",
-      "backupEconomist": "Cadangan: Economist",
-      "legacyEconomist": "Lama: Economist",
-      "identifyVocabulary": "Identifikasi kosakata dari",
-      "vocabularySource": "Sumber kosakata",
-      "randomMix": "Campuran acak"
-    },
-    "scaffold": {
-      "definition": "Definisi",
-      "translation": "Terjemahan"
-    },
-    "backToDashboard": "Kembali ke dasbor"
   },
   "lab": {
     "title": "Lab Layanan Suara",

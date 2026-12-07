@@ -34,8 +34,6 @@
     "connectionInterrupted": "कनेक्शन बाधित हुआ",
     "connectionError": "सत्र तैयार होने से पहले वॉइस सेवा डिस्कनेक्ट हो गई। माइक्रोफ़ोन की अनुमति या वॉइस सेवा सेटिंग जाँचें।",
     "emptyTranscript": "बोलने का अभ्यास करने के लिए सत्र शुरू करें।",
-    "nextContentError": "हम अभ्यास का दूसरा उदाहरण लोड नहीं कर पाए। फिर कोशिश करें।",
-    "continueError": "हम यह अभ्यास सत्र जारी नहीं रख पाए। फिर कोशिश करें।",
     "startReadingMode": "रीडिंग मोड शुरू करें",
     "listening": "सुना जा रहा है…",
     "holdToSpeak": "बोलने के लिए दबाए रखें",
@@ -176,73 +174,6 @@
       "speechFailedTitle": "वाणी नहीं बनी",
       "speechFailedMessage": "टेक्स्ट बोला नहीं गया। उसे फिर स्ट्रीम करके देखें।"
     }
-  },
-  "legacyPractice": {
-    "modeTitle": "वॉइस सीखने का मोड",
-    "startHint": "सुनना शुरू करने के लिए शुरू करें दबाएँ। टेक्स्ट देखे बिना समझने की कोशिश करें।",
-    "startSession": "सत्र शुरू करें",
-    "tryAudioAgain": "ऑडियो फिर आज़माएँ",
-    "dismiss": "हटाएँ",
-    "sentencePosition": "वाक्य {{current}} / {{total}}",
-    "scenarioLoading": "एक परिदृश्य सोचा जा रहा है…",
-    "revealText": "टेक्स्ट दिखाने के लिए टैप करें",
-    "previousStep": "पिछला चरण",
-    "nextStep": "अगला चरण",
-    "playing": "चल रहा है…",
-    "loading": "लोड हो रहा है…",
-    "play": "चलाएँ",
-    "speedTitle": "गति: {{speed}}×",
-    "speedA11y": "प्लेबैक गति: {{speed}}×",
-    "senseCount_one": "{{formattedCount}} अर्थ",
-    "senseCount_other": "{{formattedCount}} अर्थ",
-    "previousExample": "पिछला उदाहरण",
-    "examplePosition": "उदाहरण {{current}} / {{total}}",
-    "nextExample": "अगला उदाहरण",
-    "huh": "मैं नहीं समझा/समझी",
-    "next": "अगला",
-    "skip": "छोड़ें",
-    "gotIt": "समझ गया/गई",
-    "scaffoldsActive": "सहायक संकेत सक्रिय हैं",
-    "audioFocus": "ऑडियो पर ध्यान",
-    "stepCount_one": "{{formattedCount}} चरण",
-    "stepCount_other": "{{formattedCount}} चरण",
-    "steps": {
-      "original": "मूल",
-      "target": "लक्षित भाषा में सहायता",
-      "support": "सहायक भाषा में सहायता",
-      "verify": "समझ की जाँच"
-    },
-    "feedback": {
-      "offlineExample": "नया अभ्यास कंटेंट उपलब्ध नहीं है, इसलिए उसके बजाय ऑफ़लाइन उदाहरण खोला गया।",
-      "startFailed": "वॉइस अभ्यास शुरू नहीं हो सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
-      "responseNotUpdated": "आपका उत्तर अपडेट नहीं हुआ। आपका वर्तमान अभ्यास चरण अभी भी यहीं है; कार्रवाई फिर आज़माएँ।",
-      "nextItemFailed": "अगला अभ्यास आइटम लोड नहीं हो सका। आपका वर्तमान आइटम अभी भी यहीं है; फिर कोशिश करने के लिए अगला चुनें।",
-      "definitionFailed": "परिभाषा लोड नहीं हो सकी। परिभाषा बंद करें और फिर से खोलकर कोशिश करें।"
-    },
-    "playback": {
-      "permission": "ऑडियो नहीं चल सका। अपने ब्राउज़र की ऑडियो अनुमतियाँ जाँचें और फिर कोशिश करें।",
-      "unavailable": "अभी ऑडियो उपलब्ध नहीं है। अपना कनेक्शन जाँचें और फिर कोशिश करें।"
-    },
-    "source": {
-      "contentSource": "कंटेंट स्रोत",
-      "dictionary": "शब्दकोश",
-      "epub": "EPUB",
-      "feedLink": "फ़ीड लिंक",
-      "economistEpub": "Economist EPUB",
-      "articleCountFull": "{{count}} लेख · पूरा कंटेंट",
-      "economistFull": "Economist (पूरा टेक्स्ट)",
-      "nytFull": "NYT (पूरा टेक्स्ट)",
-      "backupEconomist": "बैकअप: Economist",
-      "legacyEconomist": "पुराना: Economist",
-      "identifyVocabulary": "यहाँ से शब्दावली पहचानें",
-      "vocabularySource": "शब्दावली स्रोत",
-      "randomMix": "यादृच्छिक मिश्रण"
-    },
-    "scaffold": {
-      "definition": "परिभाषा",
-      "translation": "अनुवाद"
-    },
-    "backToDashboard": "डैशबोर्ड पर वापस जाएँ"
   },
   "lab": {
     "title": "वॉइस सेवा लैब",

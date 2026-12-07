@@ -92,6 +92,9 @@ async def test_openapi_is_independent_of_frontend_dist(monkeypatch, tmp_path):
             assert response.status_code == 404
             assert response.headers["content-type"].startswith("application/json")
 
+        response = await client.get("/api/speech-synthesis")
+        assert response.status_code == 405
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
@@ -108,6 +111,42 @@ async def test_retired_vocabulary_dashboard_routes_are_not_served(path):
         response = await client.get(path)
 
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_frontend", [False, True])
+async def test_retired_legacy_voice_routes_are_not_served(
+    monkeypatch, tmp_path, with_frontend
+):
+    from app import app_factory
+
+    monkeypatch.setattr(
+        app_factory, "__file__", str(tmp_path / "app" / "app_factory.py")
+    )
+    if with_frontend:
+        frontend_dist = tmp_path / "apps" / "web" / "dist"
+        (frontend_dist / "assets").mkdir(parents=True)
+        (frontend_dist / "index.html").write_text("<html>SPA</html>", encoding="utf-8")
+
+    app = app_factory.create_app()
+    paths = app.openapi()["paths"]
+    retired_routes = [
+        ("POST", "/api/voice-practice/interact"),
+        ("GET", "/api/voice-practice/next-content"),
+        ("GET", "/api/voice-practice/word-examples"),
+        ("POST", "/api/voice-practice/context"),
+        ("POST", "/api/voice-session/start"),
+        ("PUT", "/api/voice-session/heartbeat"),
+        ("POST", "/api/voice-session/end"),
+    ]
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        for method, path in retired_routes:
+            assert path not in paths
+            response = await client.request(method, path)
+            assert response.status_code == 404, (method, path)
 
 
 def test_generated_content_progress_schemas_include_plain_text():

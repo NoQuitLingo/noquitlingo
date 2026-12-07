@@ -64,7 +64,7 @@ describe("Local-Only route capability registry", () => {
   });
 
   it("marks provider-backed routes as setup-required, not cloud login", () => {
-    const capability = getLocalOnlyRouteCapability("/voice");
+    const capability = getLocalOnlyRouteCapability("/debug/voice-lab");
 
     expect(capability.featureId).toBe("voice_practice");
     expect(capability.state).toBe("requires_provider_setup");
@@ -83,7 +83,7 @@ describe("Local-Only route capability registry", () => {
   });
 
   it("keeps configured provider status visible when a local route adapter is missing", () => {
-    const capability = getLocalOnlyRouteCapability("/voice", {
+    const capability = getLocalOnlyRouteCapability("/debug/voice-lab", {
       settings: {
         providerSettings: {
           voice: {

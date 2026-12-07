@@ -403,7 +403,7 @@ describe("committed statistics lifecycle", () => {
     expect(apiPost).toHaveBeenCalledTimes(2);
     expect(request).not.toHaveBeenCalled();
     await restart();
-    publishApiMutation(scopeA, "POST", "/api/voice-session/end");
+    publishApiMutation(scopeA, "POST", "/api/analytics/events/batch");
     await mount();
     expect(values()).toEqual([20, 1, 20, 20]);
     expect(request).not.toHaveBeenCalled();

@@ -34,8 +34,6 @@
     "connectionInterrupted": "接続が中断されました",
     "connectionError": "セッションの準備ができる前に音声サービスとの接続が切れました。マイクの権限または音声サービス設定を確認してください。",
     "emptyTranscript": "セッションを開始してスピーキングを練習しましょう。",
-    "nextContentError": "別の練習例を読み込めませんでした。もう一度お試しください。",
-    "continueError": "この練習セッションを続けられませんでした。もう一度お試しください。",
     "startReadingMode": "リーディングモードを開始",
     "listening": "聞き取り中…",
     "holdToSpeak": "長押しして話す",
@@ -176,73 +174,6 @@
       "speechFailedTitle": "音声を生成できませんでした",
       "speechFailedMessage": "テキストを読み上げられませんでした。もう一度ストリーミングしてください。"
     }
-  },
-  "legacyPractice": {
-    "modeTitle": "音声学習モード",
-    "startHint": "「開始」を押して聞き取りを始めます。テキストを見ずに理解してみましょう。",
-    "startSession": "セッションを開始",
-    "tryAudioAgain": "音声をもう一度試す",
-    "dismiss": "閉じる",
-    "sentencePosition": "文 {{current}} / {{total}}",
-    "scenarioLoading": "シナリオを考えています…",
-    "revealText": "タップしてテキストを表示",
-    "previousStep": "前のステップ",
-    "nextStep": "次のステップ",
-    "playing": "再生中…",
-    "loading": "読み込み中…",
-    "play": "再生",
-    "speedTitle": "速度：{{speed}}倍",
-    "speedA11y": "再生速度：{{speed}}倍",
-    "senseCount_one": "{{formattedCount}}語義",
-    "senseCount_other": "{{formattedCount}}語義",
-    "previousExample": "前の例",
-    "examplePosition": "例 {{current}} / {{total}}",
-    "nextExample": "次の例",
-    "huh": "分かりません",
-    "next": "次へ",
-    "skip": "スキップ",
-    "gotIt": "分かった",
-    "scaffoldsActive": "ヒントが有効",
-    "audioFocus": "音声に集中",
-    "stepCount_one": "{{formattedCount}}ステップ",
-    "stepCount_other": "{{formattedCount}}ステップ",
-    "steps": {
-      "original": "原文",
-      "target": "学習言語のヒント",
-      "support": "サポート言語のヒント",
-      "verify": "理解を確認"
-    },
-    "feedback": {
-      "offlineExample": "新しい練習コンテンツを利用できないため、代わりにオフラインの例を開きました。",
-      "startFailed": "音声練習を開始できませんでした。接続を確認して、もう一度お試しください。",
-      "responseNotUpdated": "回答を更新できませんでした。現在の練習ステップは残っています。もう一度操作してください。",
-      "nextItemFailed": "次の練習項目を読み込めませんでした。現在の項目は残っています。「次へ」で、もう一度お試しください。",
-      "definitionFailed": "定義を読み込めませんでした。「定義」を閉じて、もう一度開いてください。"
-    },
-    "playback": {
-      "permission": "音声を再生できませんでした。ブラウザーの音声権限を確認して、もう一度お試しください。",
-      "unavailable": "現在、音声を利用できません。接続を確認して、もう一度お試しください。"
-    },
-    "source": {
-      "contentSource": "コンテンツソース",
-      "dictionary": "辞書",
-      "epub": "EPUB",
-      "feedLink": "フィードリンク",
-      "economistEpub": "Economist EPUB",
-      "articleCountFull": "{{count}}記事・全文",
-      "economistFull": "Economist（全文）",
-      "nytFull": "NYT（全文）",
-      "backupEconomist": "バックアップ：Economist",
-      "legacyEconomist": "旧形式：Economist",
-      "identifyVocabulary": "語彙の抽出元",
-      "vocabularySource": "語彙ソース",
-      "randomMix": "ランダム"
-    },
-    "scaffold": {
-      "definition": "定義",
-      "translation": "翻訳"
-    },
-    "backToDashboard": "ダッシュボードに戻る"
   },
   "lab": {
     "title": "音声サービスラボ",

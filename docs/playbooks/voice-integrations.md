@@ -295,22 +295,22 @@ close its actual provider session, and remain usable—not crash or claim that
 capture started. Preserve that guard when refreshing the pinned native patch.
 
 `RealtimeVoiceAudioSession` is an explicit Voice Lab-only RNAA experiment. It
-must not leak into the product protocol or silently replace `/voice`. When
-upgrading RNAA or Expo Audio, confirm the patches enter the native build, then
+must not leak into the product protocol or silently replace Mobile's `/voice`.
+When upgrading RNAA or Expo Audio, confirm the patches enter the native build, then
 retest continuous capture, playback, natural interruption, stop/restart during
 output, speaker routing, and Bluetooth HFP on real devices. Device-specific
 evidence belongs in local acceptance records, not this playbook.
 
-`/voice` is learner-facing Voice Practice; `/voice-lab` is an internal diagnostic
-tool. Keep those entries distinct. Voice Lab may compare providers, but its
-cards must not bypass the product TTS/conversation protocols or claim native
-audio support when they provide only authenticated echo diagnostics.
+Mobile's `/voice` is realtime Voice Practice. Voice Lab is separate and
+diagnostic-only (`/voice-lab` on Mobile, `/debug/voice-lab` on Web/Desktop).
+Voice Lab may compare providers, but its cards must not bypass the product
+TTS/conversation protocols or claim native audio support when they provide only
+authenticated echo diagnostics.
 
-Voice learning time is owned by `VoiceSession`. When a heartbeat commits
-`total_active_seconds`, or an end request commits final duration, call the shared
-`invalidate_statistics` helper. Counts-only or empty heartbeats do not invalidate
-aggregates. Client mutations also retire account-scoped statistics snapshots;
-cached snapshots are never write authority.
+Performance still counts historical `VoiceSession.total_active_seconds` from
+the retired Web/Desktop practice screen. Preserve those rows and their account
+deletion coverage. The shared saved voice history storage still serves Mobile
+conversation transcripts; previously saved practice cards remain stored.
 
 ## Interactive Speech Synthesis
 

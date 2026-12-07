@@ -54,8 +54,6 @@ const ExtensionAuthorizationPage = lazy(
 import PerformanceReport from "./views/PerformanceReport";
 const VoiceLab = lazy(() => import("./views/VoiceLab"));
 const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
-// Deprecated legacy route retained temporarily for direct-link compatibility.
-const VoiceMode = lazy(() => import("./views/VoiceMode"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
 const BookLibraryView = lazy(() => import("./views/SourceLibraryView"));
@@ -280,14 +278,6 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <BooksLibraryRoute />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/voice"
-          element={
-            <ProtectedRoute>
-              <VoiceMode />
             </ProtectedRoute>
           }
         />

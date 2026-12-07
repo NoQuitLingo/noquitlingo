@@ -35,8 +35,6 @@ describe("explicit mutation to cache-domain map", () => {
     ["POST", "/api/dictionary/local-imports/jobs", "dictionary"],
     ["PATCH", "/api/settings/preferences", "dictionary"],
     ["POST", "/api/analytics/events/batch", "statistics"],
-    ["PUT", "/api/voice-session/heartbeat", "statistics"],
-    ["POST", "/api/voice-session/end", "statistics"],
   ])("maps %s %s to its read model", (method, path, domain) => {
     expect(
       cacheDomainsForMutation({
@@ -54,8 +52,6 @@ describe("explicit mutation to cache-domain map", () => {
     "/api/dictionary/lookup",
     "/api/sentence-study/detect-collocations",
     "/api/unknown",
-    "/api/voice-session/start",
-    "/api/voice-session/heartbeat",
   ])(
     "does not confuse a query or generation call with a read-model mutation: %s",
     (path) => {

@@ -23,7 +23,6 @@ export const activityJourneyDomains = [
   "review",
   "sentence_study",
   "visual",
-  "voice_practice",
 ];
 
 const scenarioStatuses = new Set(["implemented", "planned", "blocked"]);
@@ -765,31 +764,6 @@ const activityJourneyScenarios = [
       "pdf.highlight_removed.v1",
     ],
     tags: ["pdf", "text-layer", "lookup", "annotations"],
-  }),
-  fixtureScenario({
-    id: "voice-practice.response",
-    title: "Voice Practice accepted responses",
-    domain: "voice_practice",
-    module: "./activity-journeys/voice-practice-response.mjs",
-    routes: ["voice.practice"],
-    states: [
-      state("voice.ready", "voice.practice", "open-voice-practice"),
-      state("voice.session", "voice.practice", "start-voice-practice-session"),
-      state("voice.help", "voice.practice", "request-voice-practice-help"),
-    ],
-    controls: [
-      control(
-        "start-voice-practice-session",
-        "voice.practice",
-        "START SESSION",
-      ),
-      control("request-voice-practice-help", "voice.practice", "HUH?"),
-      control("continue-voice-practice", "voice.practice", "GOT IT"),
-    ],
-    primarySourceIds: ["web:voice-practice"],
-    capabilityIds: ["voice.activePractice", "voice.acceptedResponse"],
-    factTypes: ["voice.practice_response_recorded.v1"],
-    tags: ["voice", "accepted-response"],
   }),
 ];
 

@@ -228,7 +228,6 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
   {
     featureId: "voice_practice",
     match: (pathname) =>
-      pathname === "/voice" ||
       pathname === "/debug/voice-lab" ||
       pathname === "/debug/voxtral-realtime" ||
       pathname === "/debug/practice" ||

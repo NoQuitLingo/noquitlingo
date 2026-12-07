@@ -22,7 +22,6 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 - Context history comes from `VocabLearningLog` only; do not silently mix in inferred usage aggregation.
 - Include `source_title` / `source_label` so WordInspector can render source-aware context history.
 - Usage exploration stays centralized in `app/services/learning/vocabulary_service.py` through `GET /api/vocabulary/usages?...`.
-- Multi-example navigation for negotiation/word exploration is owned by `app/services/content/content_feeder.py`; callers should use `get_all_examples(word)` and preserve `WordExampleSet`-structured responses.
 
 ## Highlight Rendering Contract
 

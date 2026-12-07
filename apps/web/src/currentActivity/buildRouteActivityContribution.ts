@@ -13,7 +13,6 @@ function getRouteKind(pathname: string): string {
   if (pathname.startsWith("/review")) return "review";
   if (pathname.startsWith("/comic")) return "comic";
   if (pathname.startsWith("/pdf")) return "pdf";
-  if (pathname.startsWith("/voice")) return "voice";
   return "unknown";
 }
 
@@ -28,7 +27,6 @@ function getRouteName(pathname: string): string {
     review: "Review",
     comic: "Comics",
     pdf: "PDF",
-    voice: "Voice",
   };
   return names[kind] || "Route";
 }

@@ -34,8 +34,6 @@
     "connectionInterrupted": "Verbindung unterbrochen",
     "connectionError": "Der Sprachdienst wurde getrennt, bevor die Sitzung bereit war. Prüfen Sie die Mikrofonberechtigung oder die Einstellungen des Sprachdienstes.",
     "emptyTranscript": "Starten Sie die Sitzung, um das Sprechen zu üben.",
-    "nextContentError": "Ein weiteres Übungsbeispiel konnte nicht geladen werden. Versuchen Sie es erneut.",
-    "continueError": "Diese Übungssitzung konnte nicht fortgesetzt werden. Versuchen Sie es erneut.",
     "startReadingMode": "Lesemodus starten",
     "listening": "Hört zu…",
     "holdToSpeak": "Zum Sprechen gedrückt halten",
@@ -176,73 +174,6 @@
       "speechFailedTitle": "Sprache nicht erzeugt",
       "speechFailedMessage": "Der Text wurde nicht gesprochen. Versuchen Sie erneut, ihn zu streamen."
     }
-  },
-  "legacyPractice": {
-    "modeTitle": "Sprachlernmodus",
-    "startHint": "Drücken Sie Start, um mit dem Hören zu beginnen. Versuchen Sie, den Inhalt zu verstehen, ohne den Text anzusehen.",
-    "startSession": "Sitzung starten",
-    "tryAudioAgain": "Audio erneut versuchen",
-    "dismiss": "Schließen",
-    "sentencePosition": "Satz {{current}} / {{total}}",
-    "scenarioLoading": "Ein Szenario wird erstellt…",
-    "revealText": "Zum Anzeigen des Textes tippen",
-    "previousStep": "Vorheriger Schritt",
-    "nextStep": "Nächster Schritt",
-    "playing": "Wiedergabe…",
-    "loading": "Wird geladen…",
-    "play": "Abspielen",
-    "speedTitle": "Geschwindigkeit: {{speed}}×",
-    "speedA11y": "Wiedergabegeschwindigkeit: {{speed}}×",
-    "senseCount_one": "{{formattedCount}} Bedeutung",
-    "senseCount_other": "{{formattedCount}} Bedeutungen",
-    "previousExample": "Vorheriges Beispiel",
-    "examplePosition": "Beispiel {{current}} / {{total}}",
-    "nextExample": "Nächstes Beispiel",
-    "huh": "Ich verstehe das nicht",
-    "next": "Weiter",
-    "skip": "Überspringen",
-    "gotIt": "Verstanden",
-    "scaffoldsActive": "Lernhilfen aktiv",
-    "audioFocus": "Fokus auf Audio",
-    "stepCount_one": "{{formattedCount}} Schritt",
-    "stepCount_other": "{{formattedCount}} Schritte",
-    "steps": {
-      "original": "Original",
-      "target": "Hilfe in der Zielsprache",
-      "support": "Hilfe in der Unterstützungssprache",
-      "verify": "Verständnis prüfen"
-    },
-    "feedback": {
-      "offlineExample": "Neue Übungsinhalte sind nicht verfügbar. Stattdessen wurde ein Offline-Beispiel geöffnet.",
-      "startFailed": "Die Sprechübung konnte nicht gestartet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-      "responseNotUpdated": "Ihre Antwort wurde nicht aktualisiert. Der aktuelle Übungsschritt ist noch vorhanden. Versuchen Sie die Aktion erneut.",
-      "nextItemFailed": "Das nächste Übungselement konnte nicht geladen werden. Das aktuelle Element ist noch vorhanden. Verwenden Sie Weiter, um es erneut zu versuchen.",
-      "definitionFailed": "Die Definition konnte nicht geladen werden. Schließen Sie Definition und öffnen Sie sie erneut, um es noch einmal zu versuchen."
-    },
-    "playback": {
-      "permission": "Das Audio konnte nicht wiedergegeben werden. Prüfen Sie die Audioberechtigungen Ihres Browsers und versuchen Sie es erneut.",
-      "unavailable": "Audio ist derzeit nicht verfügbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
-    },
-    "source": {
-      "contentSource": "Inhaltsquelle",
-      "dictionary": "Wörterbuch",
-      "epub": "EPUB",
-      "feedLink": "Feed-Link",
-      "economistEpub": "The-Economist-EPUB",
-      "articleCountFull": "{{count}} Artikel · vollständiger Inhalt",
-      "economistFull": "The Economist (Volltext)",
-      "nytFull": "NYT (Volltext)",
-      "backupEconomist": "Sicherung: The Economist",
-      "legacyEconomist": "Veraltet: The Economist",
-      "identifyVocabulary": "Vokabeln bestimmen aus",
-      "vocabularySource": "Vokabelquelle",
-      "randomMix": "Zufällige Mischung"
-    },
-    "scaffold": {
-      "definition": "Definition",
-      "translation": "Übersetzung"
-    },
-    "backToDashboard": "Zurück zum Dashboard"
   },
   "lab": {
     "title": "Labor für Sprachdienste",

@@ -5219,66 +5219,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/voice-session/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Voice Session
-         * @description Start a new voice learning session.
-         */
-        post: operations["start_voice_session_api_voice_session_start_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-session/heartbeat": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Update Voice Session
-         * @description Update voice session with current metrics (called periodically).
-         */
-        put: operations["update_voice_session_api_voice_session_heartbeat_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-session/end": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * End Voice Session
-         * @description End a voice learning session.
-         */
-        post: operations["end_voice_session_api_voice_session_end_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/speech-synthesis/providers": {
         parameters: {
             query?: never;
@@ -5324,111 +5264,6 @@ export interface paths {
         get: operations["list_interactive_tts_profiles_api_voice_synthesis_interactive_profiles_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-practice/interact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Interact
-         * @deprecated
-         * @description Handle user interaction in the recursive voice practice loop.
-         *     User sends intention (CONTINUE / HUH), and Server returns the next step and audio.
-         */
-        post: operations["interact_api_voice_practice_interact_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-practice/next-content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Next Content
-         * @deprecated
-         * @description Get the next piece of content from the content feeder.
-         *
-         *     Args:
-         *         word: Optional specific word to look up.
-         *         book: Optional book code (e.g. 'cet4', 'coca') to select words from.
-         *         book_start: Optional min sequence number (inclusive)
-         *         book_end: Optional max sequence number (inclusive)
-         *         exclude: Optional word to exclude (for SKIP functionality)
-         *         rss_url: Optional RSS feed URL (for Reading Mode)
-         *         epub_file: Optional EPUB filename (for EPUB Mode)
-         *         article_idx: Optional article index for sequential reading
-         *         sentence_idx: Optional sentence index within article
-         *
-         *     Returns:
-         *         FeedContent with a real dictionary example.
-         */
-        get: operations["get_next_content_api_voice_practice_next_content_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-practice/word-examples": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Word Examples
-         * @deprecated
-         * @description Get ALL examples for a word, grouped by sense.
-         *
-         *     Args:
-         *         word: The word to look up.
-         *
-         *     Returns:
-         *         WordExampleSet with all senses and examples.
-         */
-        get: operations["get_word_examples_api_voice_practice_word_examples_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-practice/context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generate Context
-         * @deprecated
-         * @description Generate a micro-scenario for a given word/example.
-         */
-        post: operations["generate_context_api_voice_practice_context_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8073,23 +7908,6 @@ export interface components {
             updated_at: string;
         };
         /**
-         * ContextRequest
-         * @description Request to generate a micro-scenario context.
-         */
-        ContextRequest: {
-            /** Word */
-            word: string;
-            /** Definition */
-            definition: string;
-            /** Target Sentence */
-            target_sentence: string;
-            /**
-             * Learning Language
-             * @constant
-             */
-            learning_language: "en";
-        };
-        /**
          * ContextResource
          * @description 语境资源完整模型 (包含ID)
          */
@@ -8125,14 +7943,6 @@ export interface components {
             id: number;
             /** Created At */
             created_at?: string | null;
-        };
-        /**
-         * ContextResponse
-         * @description Response containing the generated micro-scenario.
-         */
-        ContextResponse: {
-            /** Scenario */
-            scenario: string;
         };
         /**
          * ContextType
@@ -8991,13 +8801,6 @@ export interface components {
             /** Challenge Page Url */
             challenge_page_url?: string | null;
         };
-        /** EndSessionRequest */
-        EndSessionRequest: {
-            /** Session Id */
-            session_id: number;
-            /** Total Active Seconds */
-            total_active_seconds: number;
-        };
         /** EnqueuePodcastContentReviewRequest */
         EnqueuePodcastContentReviewRequest: {
             /** Unclear Marks */
@@ -9167,78 +8970,6 @@ export interface components {
             episode_id: number;
             /** Is Favorite */
             is_favorite: boolean;
-        };
-        /**
-         * FeedContent
-         * @description A piece of content to feed to the Voice Interface.
-         */
-        FeedContent: {
-            /**
-             * Text
-             * @description The main text/sentence to present
-             */
-            text: string;
-            /**
-             * Translation
-             * @description Chinese translation if available
-             */
-            translation?: string | null;
-            /**
-             * Source Word
-             * @description The word this example came from
-             */
-            source_word: string;
-            /**
-             * Definition
-             * @description The definition of the word
-             */
-            definition?: string | null;
-            /**
-             * Source Type
-             * @description dictionary, rss, podcast, etc.
-             * @default dictionary
-             */
-            source_type: string;
-            /**
-             * Highlights
-             * @description List of words to highlight in the text
-             */
-            highlights?: string[];
-            /**
-             * Article Title
-             * @description Title of the source article (for RSS)
-             */
-            article_title?: string | null;
-            /**
-             * Article Link
-             * @description URL of the source article (for RSS)
-             */
-            article_link?: string | null;
-            /**
-             * Article Idx
-             * @description Current article index
-             */
-            article_idx?: number | null;
-            /**
-             * Sentence Idx
-             * @description Current sentence index within article
-             */
-            sentence_idx?: number | null;
-            /**
-             * Total Sentences
-             * @description Total sentences in current article
-             */
-            total_sentences?: number | null;
-            /**
-             * Has Next
-             * @description Whether there's more content to read
-             */
-            has_next?: boolean | null;
-            /**
-             * Raw Content
-             * @description Full raw article content (for debugging)
-             */
-            raw_content?: string | null;
         };
         /** FeedDetailResponse */
         FeedDetailResponse: {
@@ -13711,18 +13442,6 @@ export interface components {
             resumed: boolean;
             progress_state?: components["schemas"]["PodcastReviewProgressState"] | null;
         };
-        /** StartSessionRequest */
-        StartSessionRequest: {
-            /** Source Type */
-            source_type?: string | null;
-            /** Source Id */
-            source_id?: string | null;
-        };
-        /** StartSessionResponse */
-        StartSessionResponse: {
-            /** Session Id */
-            session_id: number;
-        };
         /** StartTranscriptionRequest */
         StartTranscriptionRequest: {
             /**
@@ -14441,23 +14160,6 @@ export interface components {
              */
             user_id: string;
         };
-        /** UpdateSessionRequest */
-        UpdateSessionRequest: {
-            /** Session Id */
-            session_id: number;
-            /** Total Active Seconds */
-            total_active_seconds?: number | null;
-            /** Word Lookup Count */
-            word_lookup_count?: number | null;
-            /** Words Looked Up */
-            words_looked_up?: string[] | null;
-            /** Got It Count */
-            got_it_count?: number | null;
-            /** Example Navigation Count */
-            example_navigation_count?: number | null;
-            /** Audio Play Count */
-            audio_play_count?: number | null;
-        };
         /** UsageOperationAttemptSchema */
         UsageOperationAttemptSchema: {
             /** Id */
@@ -14522,12 +14224,6 @@ export interface components {
              */
             active_days: number;
         };
-        /**
-         * UserIntention
-         * @description The user's non-verbal signal.
-         * @enum {string}
-         */
-        UserIntention: "continue" | "huh" | "abort";
         /**
          * UserLogin
          * @description User login request. Supports login via email.
@@ -14805,105 +14501,6 @@ export interface components {
              */
             last_looked_up_at: string;
         };
-        /**
-         * VoicePracticeContext
-         * @description The context of the current voice practice item.
-         */
-        VoicePracticeContext: {
-            /**
-             * Target Content
-             * @description The sentence or word being discussed
-             */
-            target_content: string;
-            /**
-             * Source Type
-             * @description dictionary, rss, podcast, story
-             */
-            source_type: string;
-            /**
-             * Metadata
-             * @description Extra metadata like original article ID, etc.
-             */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Focus Words
-             * @description Specific words identified as difficult
-             */
-            focus_words?: string[];
-            /**
-             * Definition
-             * @description The dictionary definition of the word/sense
-             */
-            definition?: string | null;
-            /**
-             * Part Of Speech
-             * @description The POS tag (e.g. verb, noun)
-             */
-            part_of_speech?: string | null;
-            /**
-             * Translation Hint
-             * @description The existing translation for reference
-             */
-            translation_hint?: string | null;
-        };
-        /**
-         * VoicePracticeRequest
-         * @description Request from the UI/Voice Layer.
-         */
-        VoicePracticeRequest: {
-            /** Session Id */
-            session_id: string;
-            user_intention: components["schemas"]["UserIntention"];
-            context?: components["schemas"]["VoicePracticeContext"] | null;
-            /** User Audio Transcript */
-            user_audio_transcript?: string | null;
-            /**
-             * Learning Language
-             * @constant
-             */
-            learning_language: "en";
-            /**
-             * Explanation Locale
-             * @enum {string}
-             */
-            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
-        };
-        /**
-         * VoicePracticeResponse
-         * @description Response to the UI/Voice Layer.
-         */
-        VoicePracticeResponse: {
-            /**
-             * Audio Text
-             * @description The text to be spoken by TTS
-             */
-            audio_text: string;
-            /**
-             * Display Text
-             * @description Text to be shown (if user requested scaffold)
-             */
-            display_text?: string | null;
-            next_step: components["schemas"]["VoicePracticeStep"];
-            /**
-             * Should Listen
-             * @description Whether to open mic after speaking
-             * @default true
-             */
-            should_listen: boolean;
-            /**
-             * Visual Aids
-             * @description Images or diagrams if available
-             */
-            visual_aids?: string[];
-        };
-        /**
-         * VoicePracticeStep
-         * @description The current step in the recursive voice practice loop.
-         * @enum {string}
-         */
-        VoicePracticeStep: "original" | "explain_target" | "explain_support" | "verify";
         /** WordBookResponse */
         WordBookResponse: {
             /** Id */
@@ -26107,111 +25704,6 @@ export interface operations {
             };
         };
     };
-    start_voice_session_api_voice_session_start_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartSessionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_voice_session_api_voice_session_heartbeat_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    end_voice_session_api_voice_session_end_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EndSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_speech_synthesis_providers_api_speech_synthesis_providers_get: {
         parameters: {
             query?: never;
@@ -26296,150 +25788,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InteractiveTTSProfileCatalogSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    interact_api_voice_practice_interact_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoicePracticeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VoicePracticeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_next_content_api_voice_practice_next_content_get: {
-        parameters: {
-            query?: {
-                word?: string | null;
-                book?: string | null;
-                book_start?: number | null;
-                book_end?: number | null;
-                exclude?: string | null;
-                rss_url?: string | null;
-                epub_file?: string | null;
-                article_idx?: number | null;
-                sentence_idx?: number | null;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedContent"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_word_examples_api_voice_practice_word_examples_get: {
-        parameters: {
-            query: {
-                word: string;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    generate_context_api_voice_practice_context_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ContextRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContextResponse"];
                 };
             };
             /** @description Validation Error */

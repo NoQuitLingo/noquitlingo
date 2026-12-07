@@ -883,15 +883,19 @@ test("does not expose the current activity probe unless enabled", async ({
     .toBe(false);
 });
 
-test("the retired dashboard URL falls through to Home", async ({ page }) => {
-  await mockAuthenticatedNavApis(page);
-  await page.goto("/weak-points");
+for (const retiredPath of ["/weak-points", "/voice"]) {
+  test(`retired route ${retiredPath} falls through to Home`, async ({
+    page,
+  }) => {
+    await mockAuthenticatedNavApis(page);
+    await page.goto(retiredPath);
 
-  await expect(page).toHaveURL(/\/nav$/);
-  await expect(
-    page.getByRole("heading", { name: "Continue learning", exact: true }),
-  ).toBeVisible();
-});
+    await expect(page).toHaveURL(/\/nav$/);
+    await expect(
+      page.getByRole("heading", { name: "Continue learning", exact: true }),
+    ).toBeVisible();
+  });
+}
 
 test("nav publishes a bounded current activity snapshot", async ({ page }) => {
   test.skip(
