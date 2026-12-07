@@ -3,6 +3,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -18,7 +19,13 @@ import {
   runWithRequestDeadline,
   usageFailureFromPayload,
 } from "@lumoralingo/api";
-import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  ScanText,
+  SlidersHorizontal,
+} from "lucide-react";
 import {
   message as describeMessage,
   type LocaleFormatter,
@@ -104,6 +111,13 @@ const SCROLL_IMAGE_RETAIN_BEFORE = 10;
 const SCROLL_IMAGE_RETAIN_AFTER = 22;
 const SCROLL_IMAGE_REFRESH_BEFORE = 3;
 const SCROLL_IMAGE_REFRESH_AFTER = 7;
+
+const settingsChoiceClass = (selected: boolean) =>
+  `min-w-0 break-words rounded px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring ${
+    selected
+      ? "bg-action-primary-bg text-text-inverse"
+      : "bg-surface-canvas text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
+  }`;
 
 export type FitMode = "page" | "width";
 
@@ -1578,6 +1592,7 @@ function ComicReaderContent({
       if (
         tagName === "input" ||
         tagName === "textarea" ||
+        (tagName === "button" && event.key === " ") ||
         target?.isContentEditable
       ) {
         return;
@@ -1872,6 +1887,12 @@ export function ComicReaderShell({
   onOcrTokenLookup,
 }: ComicReaderShellProps) {
   const { formatMessage, formatter, t } = useI18n();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsId = useId();
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
+  const settingsLabel = t("content:pdf.tools");
+  const readerTitle = title || t("content:comic.visualReading");
   const pageCount = pages.length;
   const currentPageData = pages[currentPage];
   const resolvePageImageUrl: ComicPageImageUrlResolver =
@@ -1918,21 +1939,35 @@ export function ComicReaderShell({
   const showOcrControl = Boolean(
     !loading && currentPageData && (onRequestOcrScan || ocrAvailableInMode),
   );
-  const ocrButtonLabel = ocrBusy
-    ? t(
-        ocrStatus === "checking"
-          ? "content:comic.ocrWorking"
-          : "content:comic.ocrScanningCurrent",
-      )
-    : ocrAvailableInMode
-      ? t(ocrOverlayVisible ? "content:comic.ocrOn" : "content:comic.ocrOff")
-      : t(
-          ocrStatus === "failed" ||
-            ocrStatus === "unavailable" ||
-            ocrStatus === "no_text"
-            ? "content:comic.ocrRetry"
-            : "content:comic.ocrScan",
-        );
+  const ocrButtonLabel = ocrAvailableInMode
+    ? t(ocrOverlayVisible ? "content:comic.ocrOn" : "content:comic.ocrOff")
+    : t(
+        ocrStatus === "failed" ||
+          ocrStatus === "unavailable" ||
+          ocrStatus === "no_text"
+          ? "content:comic.ocrRetry"
+          : "content:comic.ocrScan",
+      );
+
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    settingsTriggerRef.current?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const dismissOutside = (event: globalThis.PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !settingsRef.current?.contains(event.target)
+      ) {
+        setSettingsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", dismissOutside, true);
+    return () =>
+      document.removeEventListener("pointerdown", dismissOutside, true);
+  }, [settingsOpen]);
 
   useEffect(() => {
     setMeasuredPageShapes({});
@@ -2021,7 +2056,7 @@ export function ComicReaderShell({
 
   return (
     <div className={COMIC_READER_ROOT_CLASS}>
-      <header className="z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border-default bg-surface-canvas/90 px-3 backdrop-blur-xl sm:h-16 sm:px-5">
+      <header className="relative z-40 grid shrink-0 grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-border-default bg-surface-card px-2 py-2 shadow-soft sm:gap-3 sm:px-5 sm:py-3">
         <BackIconButton
           label={
             error
@@ -2029,12 +2064,16 @@ export function ComicReaderShell({
               : t("common:actions.back")
           }
           onClick={error ? onBackToLibrary : onBack}
+          className="border border-border-default bg-surface-canvas [&_svg]:size-4"
         />
 
-        <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-sm font-bold text-text-primary sm:text-base">
-            {title || t("content:comic.visualReading")}
-          </p>
+        <div className="min-w-0 text-center">
+          <h1
+            title={readerTitle}
+            className="truncate text-base font-bold text-text-primary sm:text-lg"
+          >
+            {readerTitle}
+          </h1>
           {loading ? (
             <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               {t("content:comic.readerLoading")}
@@ -2042,96 +2081,111 @@ export function ComicReaderShell({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              onChangeReaderMode(readerMode === "scroll" ? "paged" : "scroll")
-            }
-            className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raisedHover hover:text-text-primary sm:hidden"
+        {!error ? (
+          <div
+            ref={settingsRef}
+            className="relative"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) {
+                setSettingsOpen(false);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (settingsOpen && event.key === "Escape") {
+                event.stopPropagation();
+                closeSettings();
+              }
+            }}
           >
-            {t(
-              readerMode === "scroll"
-                ? "content:comic.scroll"
-                : "content:pdf.page",
-            )}
-          </button>
+            <button
+              ref={settingsTriggerRef}
+              type="button"
+              aria-label={settingsLabel}
+              aria-expanded={settingsOpen}
+              aria-controls={settingsOpen ? settingsId : undefined}
+              title={settingsLabel}
+              onClick={() => setSettingsOpen((open) => !open)}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+            </button>
+            {settingsOpen ? (
+              <div
+                id={settingsId}
+                role="group"
+                aria-label={settingsLabel}
+                className="absolute end-0 top-full mt-2 flex w-56 max-w-[calc(100vw-1rem)] flex-col gap-2 rounded-md border border-border-default bg-surface-card p-2 text-xs font-semibold shadow-card"
+              >
+                <div className="grid grid-cols-2 gap-1 rounded border border-border-default bg-surface-canvas p-1">
+                  <button
+                    type="button"
+                    aria-pressed={readerMode === "paged"}
+                    onClick={() => onChangeReaderMode("paged")}
+                    className={settingsChoiceClass(readerMode === "paged")}
+                  >
+                    {t("content:comic.paged")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={readerMode === "scroll"}
+                    onClick={() => onChangeReaderMode("scroll")}
+                    className={settingsChoiceClass(readerMode === "scroll")}
+                  >
+                    {t("content:comic.scroll")}
+                  </button>
+                </div>
 
-          <div className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-card p-1 sm:flex">
-            <button
-              type="button"
-              onClick={() => onChangeReaderMode("paged")}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                readerMode === "paged"
-                  ? "bg-action-primary-bg text-text-inverse"
-                  : "text-text-muted hover:text-text-primary"
-              }`}
-            >
-              {t("content:comic.paged")}
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeReaderMode("scroll")}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                readerMode === "scroll"
-                  ? "bg-action-primary-bg text-text-inverse"
-                  : "text-text-muted hover:text-text-primary"
-              }`}
-            >
-              {t("content:comic.scroll")}
-            </button>
+                {readerMode === "paged" ? (
+                  <div className="grid grid-cols-2 gap-1 rounded border border-border-default bg-surface-canvas p-1">
+                    <button
+                      type="button"
+                      aria-pressed={fitMode === "page"}
+                      onClick={() => onChangeFitMode("page")}
+                      className={settingsChoiceClass(fitMode === "page")}
+                    >
+                      {t("content:comic.fitPage")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={fitMode === "width"}
+                      onClick={() => onChangeFitMode("width")}
+                      className={settingsChoiceClass(fitMode === "width")}
+                    >
+                      {t("content:comic.fitWidth")}
+                    </button>
+                  </div>
+                ) : null}
+
+                {showOcrControl ? (
+                  <button
+                    type="button"
+                    disabled={ocrBusy}
+                    onClick={() => {
+                      setSelectedOcrRegion(null);
+                      closeSettings();
+                      if (ocrAvailableInMode) {
+                        setOcrOverlayVisible((visible) => !visible);
+                      } else {
+                        onRequestOcrScan?.();
+                      }
+                    }}
+                    className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded border border-border-default px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-wait disabled:opacity-70 ${
+                      ocrOverlayVisible
+                        ? "bg-action-primary-bg text-text-inverse"
+                        : "bg-surface-canvas text-text-secondary enabled:hover:bg-surface-raisedHover enabled:hover:text-text-primary"
+                    }`}
+                  >
+                    <ScanText
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0"
+                    />
+                    {ocrButtonLabel}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
-
-          {readerMode === "paged" ? (
-            <div className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-card p-1 lg:flex">
-              <button
-                type="button"
-                onClick={() => onChangeFitMode("page")}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  fitMode === "page"
-                    ? "bg-action-primary-bg text-text-inverse"
-                    : "text-text-muted hover:text-text-primary"
-                }`}
-              >
-                {t("content:comic.fitPage")}
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeFitMode("width")}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  fitMode === "width"
-                    ? "bg-action-primary-bg text-text-inverse"
-                    : "text-text-muted hover:text-text-primary"
-                }`}
-              >
-                {t("content:comic.fitWidth")}
-              </button>
-            </div>
-          ) : null}
-
-          {showOcrControl ? (
-            <button
-              type="button"
-              disabled={ocrBusy}
-              onClick={() => {
-                if (ocrBusy) return;
-                setSelectedOcrRegion(null);
-                if (ocrAvailableInMode) {
-                  setOcrOverlayVisible((visible) => !visible);
-                } else {
-                  onRequestOcrScan?.();
-                }
-              }}
-              className={`min-w-[6.75rem] whitespace-nowrap rounded-full border px-3 py-1.5 text-center text-[11px] font-bold uppercase tracking-wider shadow-sm transition ${
-                ocrOverlayVisible
-                  ? "border-action-primary-bg bg-action-primary-bg text-text-inverse"
-                  : "border-border-default bg-surface-card text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
-              } ${ocrBusy ? "cursor-wait opacity-70" : ""}`}
-            >
-              {ocrButtonLabel}
-            </button>
-          ) : null}
-        </div>
+        ) : null}
       </header>
 
       {readerNotice ? (

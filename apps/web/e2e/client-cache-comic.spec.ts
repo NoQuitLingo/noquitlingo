@@ -198,6 +198,11 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
   await expect(currentPage("Page 1/3")).toBeVisible();
   await expect.poll(() => reads.length).toBe(2);
   await expect.poll(() => ocrChecks).toBeGreaterThan(0);
+  const readerTools = page.getByRole("button", {
+    name: "Reader tools",
+    exact: true,
+  });
+  await readerTools.click();
   const scan = page.getByRole("button", { name: "OCR Scan", exact: true });
   await expect(scan).toBeEnabled();
   await expect(
@@ -213,6 +218,7 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
       hasText: "The service couldn't complete this action.",
     }),
   ).toBeVisible();
+  await readerTools.click();
   await expect(
     page.getByRole("button", { name: "OCR Retry", exact: true }),
   ).toBeEnabled();

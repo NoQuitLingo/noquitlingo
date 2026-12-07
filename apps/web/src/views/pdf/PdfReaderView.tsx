@@ -11,7 +11,6 @@ import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Highlighter,
@@ -1378,9 +1377,15 @@ export default function PdfReaderView() {
                                 }`}
                               >
                                 {pendingDeleteHighlightId === highlight.id ? (
-                                  <Check className="h-3.5 w-3.5" />
+                                  <Trash2
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                  />
                                 ) : (
-                                  <X className="h-3.5 w-3.5" />
+                                  <X
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                  />
                                 )}
                               </span>
                             </button>

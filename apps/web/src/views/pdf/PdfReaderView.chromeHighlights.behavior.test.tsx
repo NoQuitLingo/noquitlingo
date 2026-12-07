@@ -381,12 +381,28 @@ describe("PdfReaderView chrome and saved highlights", () => {
       { name: "Confirm delete highlight 7" },
     );
     expect(
-      panelConfirmDeleteButton.querySelector(".lucide-check"),
+      panelConfirmDeleteButton.querySelector(".lucide-trash-2"),
     ).not.toBeNull();
     expect(panelConfirmDeleteButton.querySelector("span")).toHaveClass(
       "bg-status-error-fg/10",
     );
-    await user.click(panelConfirmDeleteButton);
+    await user.click(
+      within(highlightsPanel).getByRole("button", { name: "Close highlights" }),
+    );
+    expect(
+      contentAnnotationMocks.deleteContentAnnotation,
+    ).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Highlights" }));
+    expect(
+      screen.queryByRole("button", { name: "Confirm delete highlight 7" }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Delete highlight 7" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirm delete highlight 7" }),
+    );
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
