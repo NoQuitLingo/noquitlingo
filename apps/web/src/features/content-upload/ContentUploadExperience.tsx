@@ -376,7 +376,6 @@ export function ContentUploadNoticeStack({
 export function ContentUploadProgressPanel({
   cancel,
   clearSettled,
-  openFilePicker,
   pause,
   reselect,
   resume,
@@ -385,7 +384,6 @@ export function ContentUploadProgressPanel({
 }: {
   cancel?: (id: string) => Promise<boolean>;
   clearSettled: () => void;
-  openFilePicker: () => void;
   pause?: (id: string) => boolean;
   reselect?: (id: string) => void;
   resume?: (id: string) => boolean;
@@ -523,23 +521,12 @@ export function ContentUploadProgressPanel({
           <X aria-hidden="true" className="h-4 w-4" />
         </button>
       ) : null}
-      {failed ? (
-        displayItem.retryable ? (
-          <RetryIconButton
-            label={t("common:actions.retry")}
-            description={displayItem.name}
-            onClick={() => retry(displayItem.id)}
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={openFilePicker}
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-card px-3 text-xs font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60"
-          >
-            <UploadCloud aria-hidden="true" className="h-3.5 w-3.5" />
-            {t("sources:uploads.actions.chooseAnother")}
-          </button>
-        )
+      {failed && displayItem.retryable ? (
+        <RetryIconButton
+          label={t("common:actions.retry")}
+          description={displayItem.name}
+          onClick={() => retry(displayItem.id)}
+        />
       ) : null}
       {!snapshot.isActive ? (
         <button
@@ -1243,7 +1230,6 @@ export function WebContentUploadProvider({
         <ContentUploadProgressPanel
           cancel={cancelTransfer}
           clearSettled={() => queue.clearSettled()}
-          openFilePicker={openFilePicker}
           pause={(id) => queue.pause(id)}
           reselect={reselect}
           resume={(id) => queue.resume(id)}

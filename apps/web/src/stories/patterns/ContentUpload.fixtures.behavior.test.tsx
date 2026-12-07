@@ -40,13 +40,15 @@ describe("Web upload story lifecycle", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
   });
 
-  it("recovers the displayed failures without changing the initial partial-success snapshot", () => {
+  it("retries recoverable failures and uses the toolbar to replace an unretryable file", () => {
     renderStory(PartialSuccess);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(screen.getByTestId("content-upload-progress")).toHaveTextContent(
-      "Removed By Administrator.azw",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Try another file" }));
+    const notice = screen.getByRole("alert");
+    expect(notice).toHaveTextContent("Removed By Administrator.azw");
+    expect(within(notice).getAllByRole("button")).toEqual([
+      within(notice).getByRole("button", { name: "Dismiss upload status" }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Add files" }));
     expect(screen.getByTestId("content-upload-progress")).toHaveTextContent(
       "Files added",
     );

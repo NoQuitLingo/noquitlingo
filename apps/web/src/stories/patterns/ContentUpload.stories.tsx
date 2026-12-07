@@ -349,7 +349,6 @@ function UploadProgressPreview({
         <ContentUploadProgressPanel
           cancel={async (id) => changePhase(id, "canceled")}
           clearSettled={() => setSnapshot(queueSnapshot([]))}
-          openFilePicker={chooseFiles}
           pause={(id) => changePhase(id, "paused")}
           reselect={(id) => changePhase(id, "uploading")}
           resume={(id) => changePhase(id, "uploading")}
