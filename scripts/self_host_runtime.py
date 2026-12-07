@@ -14,6 +14,7 @@ RUNTIME_VERSION_RE = re.compile(
     r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 )
 RUNTIME_VERSION_PATH = (RUNTIME_SOURCE / "runtime-version").as_posix()
+_PREPUBLIC_VERSION_COMMIT = b"79039ffbf32c4c80a13b3ed177094b2b18977640"
 INSTALLED_RUNTIME_FILES = (
     "runtime-version",
     "lumora",
@@ -86,6 +87,17 @@ def check_staged_runtime_version() -> None:
     if tuple(map(int, staged_version.split("."))) <= tuple(
         map(int, previous_version.split("."))
     ):
+        # The first public baseline resets only the version marker. Pin the
+        # preceding version change so later releases cannot repeat the reset.
+        if (
+            changed_paths == [RUNTIME_VERSION_PATH]
+            and (previous_version, staged_version) == ("2.5.13", "1.0.0")
+            and _git(
+                "log", "-1", "--format=%H", "HEAD", "--", RUNTIME_VERSION_PATH
+            ).strip()
+            == _PREPUBLIC_VERSION_COMMIT
+        ):
+            return
         changed = "\n".join(f"  - {path}" for path in changed_paths)
         raise ValueError(
             f"Staged Runtime version {staged_version} must be higher than {previous_version} in HEAD. "

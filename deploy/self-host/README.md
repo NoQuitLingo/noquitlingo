@@ -25,6 +25,10 @@ The installer stores the versioned Runtime under
 Runtime versions are immutable: the installer refuses changed files under an
 existing version and never replaces a newer active Runtime with an older one.
 
+The first public `1.0.0` Release and Runtime are for a clean host. Do not use
+this bundle as an in-place upgrade for a pre-release installation, or remove
+existing Runtime or data directories to force the install.
+
 ## First Install
 
 Prepare the operator-owned environment:

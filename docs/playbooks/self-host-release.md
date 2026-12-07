@@ -70,6 +70,12 @@ checks again before activation. Runtime versions are stable numeric
 `MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
 over a newer one.
 
+The first public Runtime baseline resets the unpublished version `2.5.13` to
+`1.0.0` for clean hosts. The staged check allows only that version-file change
+from the pre-public baseline. Existing preview hosts keep their installed
+Runtime; they are not in-place upgrade targets for the public baseline.
+Subsequent Runtime changes require an increase as usual.
+
 ## Deployment information privacy
 
 - Treat tracked code, tests, plans and reports as public: use example hosts and
