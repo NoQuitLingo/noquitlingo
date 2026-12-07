@@ -247,6 +247,9 @@
     "nextSection": "القسم التالي"
   },
   "toc": {
+    "markCompleteA11y": "وضع علامة اكتمال على «{{title}}»، تمت قراءة {{progress}}",
+    "markedComplete": "تم وضع علامة اكتمال على «{{title}}»",
+    "undo": "تراجع",
     "title": "فهرس المحتويات",
     "contents": "المحتويات",
     "entryCount_zero": "{{formattedCount}} مدخل قابل للتنقل",

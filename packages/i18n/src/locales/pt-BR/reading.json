@@ -232,6 +232,9 @@
     "nextSection": "Próxima seção"
   },
   "toc": {
+    "markCompleteA11y": "Marcar {{title}} como concluído, {{progress}} lido",
+    "markedComplete": "{{title}} foi marcado como concluído",
+    "undo": "Desfazer",
     "title": "Sumário",
     "contents": "Conteúdo",
     "entryCount_one": "{{formattedCount}} entrada navegável",

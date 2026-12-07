@@ -227,6 +227,9 @@
     "nextSection": "Nächster Abschnitt"
   },
   "toc": {
+    "markCompleteA11y": "{{title}} als abgeschlossen markieren, {{progress}} gelesen",
+    "markedComplete": "{{title}} wurde als abgeschlossen markiert",
+    "undo": "Rückgängig",
     "title": "Inhaltsverzeichnis",
     "contents": "Inhalt",
     "entryCount_one": "{{formattedCount}} aufrufbarer Eintrag",

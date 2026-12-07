@@ -222,6 +222,9 @@
     "nextSection": "Bagian berikutnya"
   },
   "toc": {
+    "markCompleteA11y": "Tandai {{title}} selesai, {{progress}} sudah dibaca",
+    "markedComplete": "{{title}} ditandai selesai",
+    "undo": "Urungkan",
     "title": "Daftar isi",
     "contents": "Isi",
     "entryCount_other": "{{formattedCount}} entri yang dapat dinavigasi",

@@ -1174,6 +1174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/progress/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Reading Chapter */
+        post: operations["complete_reading_chapter_api_content_progress_completion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/progress": {
         parameters: {
             query?: never;
@@ -12470,6 +12487,19 @@ export interface components {
             /** Db Connected */
             db_connected: boolean;
         };
+        /**
+         * ReadingChapterCompletionRequest
+         * @description Set an EPUB chapter's finished status without updating the reading position.
+         */
+        ReadingChapterCompletionRequest: {
+            /** Source Id */
+            source_id: string;
+            /** Document Revision */
+            document_revision: string;
+            anchor: components["schemas"]["ContentAnchor"];
+            /** Undo Completed At */
+            undo_completed_at?: string | null;
+        };
         /** ReadingCoreResponse */
         ReadingCoreResponse: {
             /** Requested Source Id */
@@ -16999,6 +17029,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReadingProgressReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_reading_chapter_api_content_progress_completion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingChapterCompletionRequest"];
             };
         };
         responses: {

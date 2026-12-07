@@ -34,7 +34,7 @@ export function isReadingBookmarkMutation(event: Mutation): boolean {
   return (
     !!event.contentProgress &&
     ["epub", "plain_text"].includes(event.contentProgress.sourceType) &&
-    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync))$/.test(
+    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:completion|replay|sync))$/.test(
       `${event.method} ${event.path}`,
     )
   );
@@ -72,7 +72,7 @@ const invalidate = (
 function changeForMutation(event: Mutation): Change | null {
   const { method, path } = event;
   if (
-    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync)|POST \/api\/content\/activity)$/.test(
+    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:completion|replay|sync)|POST \/api\/content\/activity)$/.test(
       `${method} ${path}`,
     )
   )

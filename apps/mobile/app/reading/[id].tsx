@@ -74,7 +74,9 @@ import {
   apiGet,
   apiPost,
   authService,
+  contentProgressApi,
   readingApi,
+  type ContentAnchor,
 } from "@lumoralingo/api";
 import { useSettingsStore, useAuthStore } from "@lumoralingo/store";
 import { useReaderNanoWarmup } from "@lumoralingo/shared/speech/nano/use-preparation";
@@ -87,7 +89,10 @@ import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
 import ImageLightbox from "../../src/components/ImageLightbox";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import {
+  dismissNativeNotice,
+  showNativeNotice,
+} from "../../src/components/ui/nativeNotice";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import {
   getMobileActionFailureFeedback,
@@ -264,6 +269,7 @@ type ReadingUnitProgressItem = {
   sentence_count?: number | null;
   progress_total?: number | null;
   content_progress?: {
+    anchor?: ContentAnchor | null;
     current_index?: number | null;
     total?: number | null;
   } | null;
@@ -765,6 +771,9 @@ function ReadyReadingScreen({
   const [tocProgressBySourceId, setTocProgressBySourceId] = useState<
     Record<string, ReadingTocProgress>
   >({});
+  const [pendingTocCompletionId, setPendingTocCompletionId] = useState<
+    string | null
+  >(null);
   const [tocUnits, setTocUnits] = useState<ReadingTocUnitItem[]>([]);
   const [tocLoadedSourceItemId, setTocLoadedSourceItemId] = useState("");
   const [tocHasMore, setTocHasMore] = useState(false);
@@ -902,6 +911,8 @@ function ReadyReadingScreen({
   const tocNextOffsetRef = useRef(0);
   const tocRequestRef = useRef<Promise<void> | null>(null);
   const tocLoadGenerationRef = useRef(0);
+  const tocCompletionRef = useRef<symbol | null>(null);
+  const tocUndoNoticeRef = useRef<number | null>(null);
   const diagnosedArticleSourceRef = useRef("");
   const layoutDiagnosticEventCountRef = useRef(0);
   const markerTapModeRef = useRef({
@@ -1100,6 +1111,7 @@ function ReadyReadingScreen({
             units?: ReadingUnitProgressItem[];
             offset?: number;
             has_more?: boolean;
+            document_revision?: string | null;
           };
           if (!current()) return;
 
@@ -1123,7 +1135,27 @@ function ReadyReadingScreen({
             );
             return Array.from(merged.values());
           });
-          const pageProgress = buildReadingTocProgressBySourceId(page);
+          const pageProgress: Record<string, ReadingTocProgress> =
+            buildReadingTocProgressBySourceId(page);
+          const revision = response.document_revision;
+          for (const unit of page) {
+            const sourceId = unit.source_id?.trim();
+            const saved = unit.content_progress;
+            const entry = sourceId && pageProgress[sourceId];
+            if (!sourceId || !entry || !saved?.total || !saved.anchor) continue;
+            entry.progressPercent =
+              ((saved.anchor.index + 1) / saved.total) * 100;
+            if (revision) {
+              entry.completionTarget = {
+                request: {
+                  source_id: sourceId,
+                  document_revision: revision,
+                  anchor: saved.anchor,
+                },
+                total: saved.total,
+              };
+            }
+          }
           setTocProgressBySourceId((previous) =>
             append ? { ...previous, ...pageProgress } : pageProgress,
           );
@@ -1170,6 +1202,15 @@ function ReadyReadingScreen({
     setTocLoadedSourceItemId("");
     setTocHasMore(false);
     setIsTocUnitsLoading(false);
+    setPendingTocCompletionId(null);
+    return () => {
+      tocLoadGenerationRef.current += 1;
+      tocCompletionRef.current = null;
+      if (tocUndoNoticeRef.current !== null) {
+        dismissNativeNotice(tocUndoNoticeRef.current);
+        tocUndoNoticeRef.current = null;
+      }
+    };
   }, [tocSourceItemId]);
 
   useEffect(() => {
@@ -3565,6 +3606,108 @@ function ReadyReadingScreen({
     ],
   );
 
+  const changeTocCompletion = useCallback(
+    async (
+      target: NonNullable<ReadingTocProgress["completionTarget"]>,
+      title: string,
+      undoCompletedAt?: string,
+    ): Promise<void> => {
+      if (tocCompletionRef.current) return;
+      const { request, total } = target;
+      const sourceId = request.source_id;
+      const generation = tocLoadGenerationRef.current;
+      const currentRuntime = authService.captureRuntimeGuard();
+      const current = () =>
+        currentRuntime() && generation === tocLoadGenerationRef.current;
+      const operation = Symbol();
+      tocCompletionRef.current = operation;
+      setPendingTocCompletionId(sourceId);
+      if (tocUndoNoticeRef.current !== null) {
+        dismissNativeNotice(tocUndoNoticeRef.current);
+        tocUndoNoticeRef.current = null;
+      }
+      try {
+        const confirmed = await contentProgressApi.completeReadingChapter({
+          ...request,
+          undo_completed_at: undoCompletedAt,
+        });
+        if (!current()) return;
+        if (
+          confirmed.source_id !== sourceId ||
+          confirmed.document_revision !== request.document_revision ||
+          !confirmed.anchor ||
+          confirmed.is_completed !== !undoCompletedAt
+        ) {
+          throw new Error("Chapter completion was not confirmed");
+        }
+        const anchor = confirmed.anchor;
+        const progressPercent = Math.min(
+          100,
+          ((anchor.index + 1) / total) * 100,
+        );
+        const completionTarget = { request: { ...request, anchor }, total };
+        setTocProgressBySourceId((previous) => ({
+          ...previous,
+          [sourceId]: {
+            status:
+              confirmed.is_completed || progressPercent >= 100
+                ? "completed"
+                : "in_progress",
+            progressPercent,
+            completionTarget,
+          },
+        }));
+        if (confirmed.completed_at) {
+          const completedAt = confirmed.completed_at;
+          tocUndoNoticeRef.current = showNativeNotice({
+            message: t("reading:toc.markedComplete", { title }),
+            tone: "success",
+            placement: "bottom",
+            durationMs: 9000,
+            action: {
+              label: t("reading:toc.undo"),
+              showLabel: true,
+              onPress: () => {
+                if (current())
+                  void changeTocCompletion(
+                    completionTarget,
+                    title,
+                    completedAt,
+                  );
+              },
+            },
+          });
+        }
+      } catch (error) {
+        if (!current()) return;
+        reportMobileActionFailure(error, {
+          operation: "reading.toc_completion",
+        });
+        showNativeNotice({
+          message: undoCompletedAt
+            ? t("errors:generic.message")
+            : t("reading:library.errors.markReadTitle"),
+          tone: "warning",
+          placement: "bottom",
+        });
+      } finally {
+        if (tocCompletionRef.current === operation) {
+          tocCompletionRef.current = null;
+          setPendingTocCompletionId(null);
+        }
+      }
+    },
+    [t],
+  );
+
+  const handleMarkTocComplete = useCallback(
+    (sourceId: string, title: string) => {
+      const target = tocProgressBySourceId[sourceId]?.completionTarget;
+      if (target) void changeTocCompletion(target, title);
+    },
+    [changeTocCompletion, tocProgressBySourceId],
+  );
+
   const handleTocSelect = useCallback(
     (sourceId: string, actionType: "current" | "navigate") => {
       if (actionType === "current" || sourceId === articleSourceId) {
@@ -4219,6 +4362,8 @@ function ReadyReadingScreen({
           toc={tocItems}
           currentSourceId={articleSourceId}
           tocProgressBySourceId={tocProgressBySourceId}
+          pendingCompletionSourceId={pendingTocCompletionId}
+          onMarkComplete={handleMarkTocComplete}
           isLoadingMore={isTocUnitsLoading}
           hasMore={tocHasMore}
           onLoadMore={() => {

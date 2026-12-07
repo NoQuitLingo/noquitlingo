@@ -227,6 +227,9 @@
     "nextSection": "다음 섹션"
   },
   "toc": {
+    "markCompleteA11y": "{{title}} 읽기 완료로 표시, 읽은 분량 {{progress}}",
+    "markedComplete": "{{title}}을 읽기 완료로 표시했어요",
+    "undo": "실행 취소",
     "title": "목차",
     "contents": "내용",
     "entryCount_one": "이동 가능한 항목 {{formattedCount}}개",

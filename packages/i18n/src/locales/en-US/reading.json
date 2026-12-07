@@ -227,6 +227,9 @@
     "nextSection": "Next section"
   },
   "toc": {
+    "markCompleteA11y": "Mark {{title}} as finished, {{progress}} read",
+    "markedComplete": "{{title}} marked as finished",
+    "undo": "Undo",
     "title": "Table of contents",
     "contents": "Contents",
     "entryCount_one": "{{formattedCount}} navigable entry",

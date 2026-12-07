@@ -16,7 +16,11 @@ export interface NativeNoticeOptions {
   /** Give this notice more horizontal room without shrinking its text. */
   layout?: "wide";
   /** Actionable feedback defaults to indefinite; a positive durationMs opts into a timeout. */
-  action?: { label: NativeNoticeText; onPress: () => void };
+  action?: {
+    label: NativeNoticeText;
+    onPress: () => void;
+    showLabel?: boolean;
+  };
   /** Optional for local hints that should count only once their card is laid out. */
   onPresented?: () => void;
 }

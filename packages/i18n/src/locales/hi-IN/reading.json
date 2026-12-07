@@ -227,6 +227,9 @@
     "nextSection": "अगला भाग"
   },
   "toc": {
+    "markCompleteA11y": "{{title}} को पूरा चिह्नित करें, {{progress}} पढ़ा गया",
+    "markedComplete": "{{title}} को पूरा चिह्नित किया गया",
+    "undo": "पहले जैसा करें",
     "title": "विषय-सूची",
     "contents": "विषय",
     "entryCount_one": "{{formattedCount}} नेविगेशन योग्य प्रविष्टि",

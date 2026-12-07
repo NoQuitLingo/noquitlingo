@@ -222,6 +222,9 @@
     "nextSection": "次のセクション"
   },
   "toc": {
+    "markCompleteA11y": "{{title}} を読了にする。読書の進捗は {{progress}}",
+    "markedComplete": "{{title}} を読了にしました",
+    "undo": "元に戻す",
     "title": "目次",
     "contents": "目次",
     "entryCount_other": "移動可能な項目 {{formattedCount}} 件",

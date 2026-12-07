@@ -232,6 +232,9 @@
     "nextSection": "Section suivante"
   },
   "toc": {
+    "markCompleteA11y": "Marquer {{title}} comme terminé, {{progress}} lu",
+    "markedComplete": "{{title}} a été marqué comme terminé",
+    "undo": "Annuler",
     "title": "Table des matières",
     "contents": "Sommaire",
     "entryCount_one": "{{formattedCount}} entrée accessible",

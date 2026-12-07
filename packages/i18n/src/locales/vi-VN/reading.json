@@ -222,6 +222,9 @@
     "nextSection": "Phần tiếp theo"
   },
   "toc": {
+    "markCompleteA11y": "Đánh dấu {{title}} là đã đọc xong, đã đọc {{progress}}",
+    "markedComplete": "Đã đánh dấu {{title}} là đã đọc xong",
+    "undo": "Hoàn tác",
     "title": "Mục lục",
     "contents": "Nội dung",
     "entryCount_other": "{{formattedCount}} mục có thể điều hướng",

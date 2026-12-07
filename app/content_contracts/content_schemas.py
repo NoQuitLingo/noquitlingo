@@ -1,5 +1,5 @@
 from enum import Enum
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from datetime import date, datetime
 from typing import Literal, Optional, List, Dict, Any
 
@@ -81,6 +81,18 @@ class ReadingProgressReplayRequest(BaseModel):
     progress_version: str = Field(pattern=r"^[a-f0-9]{64}$")
     document_revision: str | None = Field(default=None, max_length=256)
     is_completed: bool | None = None
+
+
+class ReadingChapterCompletionRequest(BaseModel):
+    """Set an EPUB chapter's finished status without updating the reading position."""
+
+    model_config = ConfigDict(extra="forbid")
+    source_id: str = Field(min_length=1, max_length=2048)
+    document_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    # Locates the rendered chapter in this revision; never written as a cursor.
+    anchor: ContentAnchor
+    # Only the completion written by that action can be undone.
+    undo_completed_at: AwareDatetime | None = None
 
 
 class ContentActivityRequest(BaseModel):

@@ -5,6 +5,7 @@ export interface ContentProgressConfirmation {
     readonly index: number;
   };
   readonly updatedAt: string;
+  readonly isCompleted?: true;
 }
 
 /** Read-model notifications, not analytics. Never include a body, query or token. */
@@ -57,6 +58,7 @@ function confirmedProgress(
       index: Number(anchor.index),
     }),
     updatedAt: row.updated_at,
+    ...(row.is_completed === true ? { isCompleted: true as const } : {}),
   });
 }
 
@@ -91,7 +93,7 @@ export function publishApiMutation(
     : undefined;
   const progress =
     contentProgress &&
-    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync))$/.test(
+    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:completion|replay|sync))$/.test(
       `${method.toUpperCase()} ${path}`,
     )
       ? Object.freeze({

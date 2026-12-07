@@ -73,6 +73,9 @@ export function NativeNoticeCard({
   );
 
   if (notice.action) {
+    const actionLabel = isMessageDescriptor(notice.action.label)
+      ? formatMessage(notice.action.label)
+      : notice.action.label;
     return (
       <View
         accessibilityLiveRegion="polite"
@@ -87,11 +90,7 @@ export function NativeNoticeCard({
       >
         <StyledPressable
           accessibilityRole="button"
-          accessibilityLabel={
-            isMessageDescriptor(notice.action.label)
-              ? formatMessage(notice.action.label)
-              : notice.action.label
-          }
+          accessibilityLabel={actionLabel}
           hitSlop={12}
           onPress={onPress ?? notice.action.onPress}
           style={({ pressed }) => [
@@ -100,6 +99,13 @@ export function NativeNoticeCard({
           ]}
         >
           {content}
+          {notice.action.showLabel ? (
+            <Text
+              style={[themedStyles.inverseMessage, themedStyles.actionLabel]}
+            >
+              {actionLabel}
+            </Text>
+          ) : null}
         </StyledPressable>
         {notice.showCloseButton !== false ? (
           <StyledPressable
@@ -341,6 +347,10 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     flexDirection: "row",
     minHeight: 48,
     paddingVertical: 12,
+  },
+  actionLabel: {
+    marginStart: 12,
+    fontWeight: "700",
   },
   pressed: {
     opacity: 0.7,

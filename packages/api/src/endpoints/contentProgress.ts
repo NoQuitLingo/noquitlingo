@@ -8,6 +8,8 @@ export type ReadingProgressResolution =
   components["schemas"]["ReadingProgressResolutionResponse"];
 export type ReadingProgressReplayRequest =
   components["schemas"]["ReadingProgressReplayRequest"];
+export type ReadingChapterCompletionRequest =
+  components["schemas"]["ReadingChapterCompletionRequest"];
 export type ReadingProgressResolutionRequest = {
   source_type: "epub" | "plain_text";
   source_id: string;
@@ -94,6 +96,18 @@ export const contentProgressApi = {
       ...options,
       cache: "no-store",
       contentProgressMutation: progressMutationIdentity(request),
+    });
+  },
+
+  completeReadingChapter(
+    request: ReadingChapterCompletionRequest,
+  ): Promise<ContentProgressResponse> {
+    return apiPost("/api/content/progress/completion", request, {
+      cache: "no-store",
+      contentProgressMutation: progressMutationIdentity({
+        ...request,
+        source_type: "epub",
+      }),
     });
   },
 

@@ -222,6 +222,9 @@
     "nextSection": "下一節"
   },
   "toc": {
+    "markCompleteA11y": "將 {{title}} 標記為已完成，已讀 {{progress}}",
+    "markedComplete": "已將 {{title}} 標記為完成",
+    "undo": "撤銷",
     "title": "目錄",
     "contents": "目錄",
     "entryCount_other": "{{formattedCount}} 個可跳轉條目",

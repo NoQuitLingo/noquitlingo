@@ -55,6 +55,12 @@ def build_content_progress_payload(progress_row, progress_total: int) -> dict:
     }
 
 
+def reading_unit_progress_status(progress_row, current: int, total: int) -> str:
+    if getattr(progress_row, "is_completed", False) or (total > 0 and current >= total):
+        return "completed"
+    return "in_progress" if current > 0 else "not_started"
+
+
 def _prepare_epub_articles(filename: str | None):
     from app.services.content_providers.epub_provider import EpubProvider
 
@@ -165,12 +171,9 @@ async def list_epub_articles_with_status(
             )
             progress_current = int(content_progress["current_index"])
 
-            if progress_total > 0 and progress_current >= progress_total:
-                status = "completed"
-            elif progress_current > 0:
-                status = "in_progress"
-            else:
-                status = "not_started"
+            status = reading_unit_progress_status(
+                progress_row, progress_current, progress_total
+            )
 
             article["last_studied_at"] = (
                 study["last_studied_at"].isoformat()
@@ -347,12 +350,9 @@ async def get_article_status(
             )
             studied_count = study["studied_count"]
 
-            if progress_total > 0 and progress_current >= progress_total:
-                status = "completed"
-            elif progress_current > 0:
-                status = "in_progress"
-            else:
-                status = "not_started"
+            status = reading_unit_progress_status(
+                progress_row, progress_current, progress_total
+            )
 
             articles.append(
                 {

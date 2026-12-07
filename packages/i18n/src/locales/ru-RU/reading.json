@@ -237,6 +237,9 @@
     "nextSection": "Следующий раздел"
   },
   "toc": {
+    "markCompleteA11y": "Отметить «{{title}}» как прочитанное, прочитано {{progress}}",
+    "markedComplete": "«{{title}}» отмечено как прочитанное",
+    "undo": "Отменить",
     "title": "Оглавление",
     "contents": "Содержание",
     "entryCount_one": "{{formattedCount}} доступный пункт",

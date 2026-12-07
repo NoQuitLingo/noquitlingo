@@ -222,6 +222,9 @@
     "nextSection": "ส่วนถัดไป"
   },
   "toc": {
+    "markCompleteA11y": "ทำเครื่องหมายว่าอ่าน {{title}} จบแล้ว อ่านไปแล้ว {{progress}}",
+    "markedComplete": "ทำเครื่องหมายว่าอ่าน {{title}} จบแล้ว",
+    "undo": "เลิกทำ",
     "title": "สารบัญ",
     "contents": "เนื้อหา",
     "entryCount_other": "{{formattedCount}} รายการที่นำทางได้",
