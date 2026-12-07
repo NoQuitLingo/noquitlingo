@@ -151,6 +151,29 @@ describe("online shelf search lifecycle", () => {
     expect(model.data.items.map((item) => item.title)).toEqual(["Second"]);
   });
 
+  it("keeps a resolved no-match state visible while rereading the same query", async () => {
+    search.mockResolvedValueOnce({
+      sources: response("First").sources.map((source) => ({
+        ...source,
+        item_count: 0,
+        items: [],
+      })),
+    });
+    await mount();
+    expect(model.data.items).toEqual([]);
+    expect(model.data.isInitialLoading).toBe(false);
+
+    search.mockResolvedValueOnce(response("New book"));
+    revision++;
+    await act(async () => {
+      renderer!.update(<View />);
+    });
+    expect(model.data.isInitialLoading).toBe(false);
+    expect(model.data.items).toEqual([]);
+    await tick();
+    expect(model.data.items.map((item) => item.title)).toEqual(["New book"]);
+  });
+
   it("retains valid search rows on page failure and only retries explicitly", async () => {
     search.mockResolvedValueOnce(response("First", true));
     await mount();
@@ -173,6 +196,29 @@ describe("online shelf search lifecycle", () => {
       "First",
       "Second",
     ]);
+    expect(model.data.error).toBeNull();
+  });
+
+  it("keeps populated results on a reread failure and retries the window, not the next page", async () => {
+    search.mockResolvedValueOnce(response("First", true));
+    await mount();
+
+    search.mockRejectedValueOnce(new Error("unavailable"));
+    revision++;
+    await act(async () => {
+      renderer!.update(<View />);
+    });
+    await tick();
+    expect(model.data.items[0].title).toBe("First");
+    expect(model.data.error).toBeTruthy();
+
+    search.mockResolvedValueOnce(response("Second"));
+    await act(async () => {
+      await model.actions.retry();
+    });
+    await tick();
+    expect(search.mock.calls[2][0].itemsOffset).toBe(0);
+    expect(model.data.items.map((item) => item.title)).toEqual(["Second"]);
     expect(model.data.error).toBeNull();
   });
 
