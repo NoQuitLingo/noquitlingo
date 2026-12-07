@@ -10,7 +10,7 @@ describe("ReadingLoadState", () => {
     [false, "Back"],
     [true, "Back to library"],
   ] as const)(
-    "names the back destination in the status header (library: %s)",
+    "offers a back action and an icon-only retry (library: %s)",
     async (backToLibrary, label) => {
       const user = userEvent.setup();
       const onBack = vi.fn();
@@ -36,18 +36,18 @@ describe("ReadingLoadState", () => {
           name: "Book unavailable",
         }),
       ).toBeVisible();
-      const errorMessage = screen.getByText(
-        "We couldn't load this book. Try again.",
-      );
-      expect(errorMessage).toBeVisible();
-      expect(errorMessage.parentElement).toBe(header);
+      expect(screen.getByText("We couldn't load this book.")).toBeVisible();
       expect(screen.queryByText("Reading")).not.toBeInTheDocument();
       expect(screen.queryByText("Learning migration")).not.toBeInTheDocument();
       expect(screen.queryByText(label)).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+      const retryButton = screen.getByRole("button", {
+        name: "Try loading book again",
+      });
+      expect(retryButton).toBeVisible();
+      expect(retryButton).toHaveTextContent(/^$/);
 
       await user.click(backButton);
-      await user.click(screen.getByRole("button", { name: "Try again" }));
+      await user.click(retryButton);
 
       expect(onBack).toHaveBeenCalledTimes(1);
       expect(onRetry).toHaveBeenCalledTimes(1);

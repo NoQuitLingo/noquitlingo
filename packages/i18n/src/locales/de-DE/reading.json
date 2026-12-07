@@ -339,7 +339,7 @@
     "preparing": "Dieses Buch wird noch vorbereitet. Versuchen Sie es in Kürze erneut.",
     "notInLibrary": "Dieses Buch ist in der aktuellen Bibliothek nicht verfügbar.",
     "unavailableTitle": "Buch nicht verfügbar",
-    "loadFailed": "Dieses Buch konnte nicht geladen werden. Versuchen Sie es erneut.",
+    "loadFailed": "Dieses Buch konnte nicht geladen werden.",
     "refreshFailed": "Deine Leseinformationen konnten nicht aktualisiert werden. Du kannst weiterlesen. Versuche es erneut."
   },
   "math": {

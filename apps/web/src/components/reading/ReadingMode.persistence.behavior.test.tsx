@@ -531,11 +531,13 @@ describe("real cache and progress lifecycle", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Navigate chapter one" }),
     );
-    await screen.findByRole("button", { name: /try again/i });
+    const retry = await screen.findByRole("button", {
+      name: "Try loading book again",
+    });
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(webUsageActivity.stoppingPoint().learning).toBe(false);
     failedRead.mockRestore();
-    await userEvent.click(screen.getByRole("button", { name: /try again/i }));
+    await userEvent.click(retry);
     await ready();
     await waitFor(() =>
       expect(webUsageActivity.stoppingPoint().learning).toBe(true),
@@ -550,14 +552,16 @@ describe("real cache and progress lifecycle", () => {
         throw new Error("required bookmark storage unavailable");
       });
     open();
-    await screen.findByRole("button", { name: /try again/i });
+    const retry = await screen.findByRole("button", {
+      name: "Try loading book again",
+    });
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(
       screen.queryByTestId("reading-cached-preview"),
     ).not.toBeInTheDocument();
     expect(cacheFixture.trackers).toHaveLength(0);
     failedRead.mockRestore();
-    await userEvent.click(screen.getByRole("button", { name: /try again/i }));
+    await userEvent.click(retry);
     await ready();
     expect(cacheFixture.trackers).toHaveLength(1);
   });

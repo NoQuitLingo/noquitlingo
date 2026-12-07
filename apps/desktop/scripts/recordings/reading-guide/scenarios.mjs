@@ -1141,20 +1141,39 @@ export const scenarios = [
       step(
         "unavailable",
         "Handle the controlled chapter failure",
-        "The failure showed the real Try again state and no practice panel.",
+        "The load failure showed one retry icon beside the message and no practice panel.",
         async ({ ui: u, controls }) => {
           controls.readGate.resolve();
-          await show(u.button("Try again"));
+          const error = u.page.getByRole("alert").filter({
+            has: u.heading("Book unavailable"),
+          });
+          const message = error.getByText("We couldn't load this book.", {
+            exact: true,
+          });
+          const retryIcon = u.button("Try loading book again", error);
+          await show(retryIcon);
+          const text = await box(message);
+          const icon = await box(retryIcon);
+          assert(
+            icon.x >= text.x + text.width,
+            "Retry sits next to the message",
+          );
+          same(
+            icon.y + icon.height / 2,
+            text.y + text.height / 2,
+            "Retry alignment with the message",
+          );
           await hide(u.guide);
         },
       ),
       step(
         "retry",
         "Retry the chapter and wait for the guide",
-        "After the fixture recovered, Try again loaded the chapter. The guide then appeared automatically and targeted Highlights.",
+        "Enter on the retry icon loaded the recovered chapter. The guide then appeared automatically and targeted Highlights.",
         async ({ ui: u, controls }) => {
           controls.failLoad = false;
-          await u.button("Try again").click();
+          await u.tabTo(u.button("Try loading book again"));
+          await u.key("Enter");
           await u.content(retry);
           await u.prompt("Turn on wordbook highlights.");
           await u.focus(u.highlights);

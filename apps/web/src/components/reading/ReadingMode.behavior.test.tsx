@@ -2227,7 +2227,9 @@ describe("ReadingMode behavior", () => {
     expect(screen.queryByText(/loading article/i)).not.toBeInTheDocument();
     expect(readingApiMocks.getReadingBundle).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: /try again/i }));
+    await user.click(
+      screen.getByRole("button", { name: "Try loading book again" }),
+    );
     await waitFor(() => {
       expect(readingApiMocks.getReadingBundle).toHaveBeenCalledTimes(2);
     });

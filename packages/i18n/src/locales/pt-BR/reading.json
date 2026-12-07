@@ -348,7 +348,7 @@
     "preparing": "Este livro ainda está sendo preparado. Tente novamente em instantes.",
     "notInLibrary": "Este livro não está disponível na biblioteca atual.",
     "unavailableTitle": "Livro indisponível",
-    "loadFailed": "Não foi possível carregar este livro. Tente novamente.",
+    "loadFailed": "Não foi possível carregar este livro.",
     "refreshFailed": "Não foi possível atualizar seus dados de leitura. Você pode continuar lendo. Tente novamente."
   },
   "math": {

@@ -330,7 +330,7 @@
     "preparing": "Sách này vẫn đang được chuẩn bị. Vui lòng thử lại sau giây lát.",
     "notInLibrary": "Sách này không có trong thư viện hiện tại.",
     "unavailableTitle": "Sách không khả dụng",
-    "loadFailed": "Chúng tôi không thể tải sách này. Hãy thử lại.",
+    "loadFailed": "Chúng tôi không thể tải sách này.",
     "refreshFailed": "Không thể cập nhật thông tin đọc. Bạn vẫn có thể tiếp tục đọc. Vui lòng thử lại."
   },
   "math": {
