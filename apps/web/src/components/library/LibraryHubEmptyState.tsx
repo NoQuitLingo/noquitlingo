@@ -11,7 +11,7 @@ export function LibraryHubEmptyState({
   icon: LucideIcon;
   title: string;
   message: string;
-  addAction: { label: string; onClick: () => void };
+  addAction?: { label: string; onClick: () => void };
 }) {
   const titleId = useId();
   return (
@@ -29,14 +29,16 @@ export function LibraryHubEmptyState({
       <p className="mt-2 max-w-sm break-words text-sm leading-5 text-text-muted">
         {message}
       </p>
-      <button
-        type="button"
-        className={`mt-5 ${libraryHubLabeledActionClass}`}
-        onClick={addAction.onClick}
-      >
-        <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 break-words">{addAction.label}</span>
-      </button>
+      {addAction && (
+        <button
+          type="button"
+          className={`mt-5 ${libraryHubLabeledActionClass}`}
+          onClick={addAction.onClick}
+        >
+          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">{addAction.label}</span>
+        </button>
+      )}
     </section>
   );
 }

@@ -13,6 +13,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
 import {
+  CacheReadError,
   ClientReadCache,
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   openFilePicker: vi.fn(),
   uploads: true,
   loading: false,
+  catalogFailed: false,
   items: [] as {
     id: string;
     title: string;
@@ -48,11 +50,11 @@ vi.mock("@lumoralingo/shared", async (load) => ({
   useComicLibraryReadModel: () => ({
     data: {
       items: mocks.items,
-      hasContent: !mocks.loading,
+      hasContent: !mocks.loading && !mocks.catalogFailed,
       hasState: true,
       isLoading: mocks.loading,
       isRefreshing: false,
-      failure: null,
+      failure: mocks.catalogFailed ? new CacheReadError("unavailable") : null,
     },
     actions: { refresh: vi.fn() },
   }),
@@ -87,6 +89,7 @@ import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 beforeEach(() => {
   mocks.uploads = true;
   mocks.loading = false;
+  mocks.catalogFailed = false;
   mocks.openFilePicker.mockReset();
   mocks.items = [];
   mocks.connected = false;
@@ -205,16 +208,48 @@ it("uses Four Points in cover slots while the comic catalog is loading", () => {
       .getByRole("status", { name: /Loading/ })
       .querySelector(".cover-reveal-points"),
   ).not.toBeNull();
+  expect(screen.queryByRole("region", { name: "No comics yet" })).toBeNull();
 });
 
-it("opens the production picker with an explicit Comic destination", () => {
+it("offers only the Comic picker in the confirmed empty library", () => {
   view();
-  fireEvent.click(screen.getByRole("button", { name: "Add files" }));
-  expect(mocks.openFilePicker).toHaveBeenCalledExactlyOnceWith("comic");
+  const shelf = within(screen.getByRole("main"));
+  const empty = within(shelf.getByRole("region", { name: "No comics yet" }));
+  const addFiles = empty.getByRole("button", { name: "Add files" });
+  expect(shelf.getAllByRole("button")).toEqual([addFiles]);
+  expect(shelf.queryByRole("searchbox")).toBeNull();
+  expect(shelf.queryByText("0 items")).toBeNull();
   expect(
-    screen.getByText("Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB."),
-  ).not.toBeNull();
+    empty.getByText("Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB."),
+  ).toBeVisible();
+
+  fireEvent.click(addFiles);
+  expect(mocks.openFilePicker).toHaveBeenCalledExactlyOnceWith("comic");
 });
+
+it("keeps the catalog recovery state when Comics could not be loaded", () => {
+  mocks.catalogFailed = true;
+  view();
+
+  expect(screen.getByText("Comic catalog unavailable")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "No comics yet" })).toBeNull();
+});
+
+it("keeps the toolbar and clear action when a Comic search has no matches", () => {
+  mocks.items = [{ id: "comic-a", title: "Harbor Tales", page_count: 4 }];
+  view();
+  const shelf = within(screen.getByRole("main"));
+  fireEvent.change(shelf.getByRole("searchbox"), {
+    target: { value: "not in the shelf" },
+  });
+
+  expect(shelf.getByRole("button", { name: "Refresh library" })).toBeVisible();
+  expect(shelf.queryByRole("region", { name: "No comics yet" })).toBeNull();
+  fireEvent.click(shelf.getByRole("button", { name: "Show all items" }));
+  expect(shelf.getByText("Harbor Tales")).toBeVisible();
+});
+
 it("uses a compact cover-corner removal button and the exact comic ID without opening the reader", async () => {
   const itemId = " exact / comic? id ";
   mocks.items = [
@@ -343,6 +378,6 @@ it("still opens the reader from the comic card after cancelling cover removal", 
 it("does not advertise a picker when the upload owner is unavailable", () => {
   mocks.uploads = false;
   view();
-  expect(screen.queryByRole("button", { name: "Add files" })).toBeNull();
-  expect(mocks.openFilePicker).not.toHaveBeenCalled();
+  const empty = within(screen.getByRole("region", { name: "No comics yet" }));
+  expect(empty.queryByRole("button")).toBeNull();
 });

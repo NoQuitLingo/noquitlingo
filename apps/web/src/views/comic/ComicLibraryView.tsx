@@ -40,6 +40,7 @@ import { ComicBatchOcrDialog } from "./ComicBatchOcrDialog";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
+import { LibraryHubEmptyState } from "../../components/library/LibraryHubEmptyState";
 import {
   LibraryHubContent,
   LibraryHubSearchInput,
@@ -135,6 +136,9 @@ export default function ComicLibraryView() {
     },
   });
   const uploads = useOptionalWebContentUploads();
+  const openComicPicker = uploads
+    ? () => uploads.openFilePicker("comic")
+    : undefined;
   const library = useComicLibraryReadModel({
     cache: getWebClientCache(),
     request: authFetch,
@@ -397,6 +401,11 @@ export default function ComicLibraryView() {
     },
   });
 
+  const showEmptyComics =
+    library.data.hasContent &&
+    items.length === 0 &&
+    !activeCollectionKey &&
+    !librarySearchQuery.trim();
   const summaryLabel = t("content:comic.itemCount", {
     count: activeItemCount,
     formattedCount: formatter.formatNumber(activeItemCount),
@@ -409,73 +418,77 @@ export default function ComicLibraryView() {
           title={t("content:comic.title")}
           className="pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-12"
         >
-          <LibraryHubToolbar
-            summary={
-              library.data.isLoading && !library.data.hasContent ? (
-                <span
-                  aria-hidden="true"
-                  className="block h-4 w-52 rounded-full bg-surface-raised motion-safe:animate-pulse"
-                />
-              ) : (
-                <p className="text-sm font-semibold text-text-secondary">
-                  {summaryLabel}
-                </p>
-              )
-            }
-            search={
-              items.length > 0 || loading ? (
-                <LibraryHubSearchInput
-                  ariaLabel={t("sources:library.search.label", {
-                    noun: searchNoun,
-                  })}
-                  clearLabel={t("sources:library.actions.clearSearch")}
-                  clearTitle={t("sources:library.actions.clearSearchTitle")}
-                  onChange={setLibrarySearchQuery}
-                  placeholder={t("sources:library.search.placeholder", {
-                    noun: searchNoun,
-                  })}
-                  value={librarySearchQuery}
-                />
-              ) : undefined
-            }
-            actions={
-              <>
-                {uploads ? (
-                  <WebContentUploadPickerButton
-                    variant="primary"
-                    onClick={() => uploads.openFilePicker("comic")}
-                  />
-                ) : null}
-                <button
-                  type="button"
-                  aria-label={t("content:comic.refreshLibrary")}
-                  title={t("content:comic.refreshLibrary")}
-                  onClick={() => void loadComics("refresh")}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                </button>
-              </>
-            }
-          />
+          {!showEmptyComics ? (
+            <>
+              <LibraryHubToolbar
+                summary={
+                  library.data.isLoading && !library.data.hasContent ? (
+                    <span
+                      aria-hidden="true"
+                      className="block h-4 w-52 rounded-full bg-surface-raised motion-safe:animate-pulse"
+                    />
+                  ) : (
+                    <p className="text-sm font-semibold text-text-secondary">
+                      {summaryLabel}
+                    </p>
+                  )
+                }
+                search={
+                  items.length > 0 || loading ? (
+                    <LibraryHubSearchInput
+                      ariaLabel={t("sources:library.search.label", {
+                        noun: searchNoun,
+                      })}
+                      clearLabel={t("sources:library.actions.clearSearch")}
+                      clearTitle={t("sources:library.actions.clearSearchTitle")}
+                      onChange={setLibrarySearchQuery}
+                      placeholder={t("sources:library.search.placeholder", {
+                        noun: searchNoun,
+                      })}
+                      value={librarySearchQuery}
+                    />
+                  ) : undefined
+                }
+                actions={
+                  <>
+                    {openComicPicker ? (
+                      <WebContentUploadPickerButton
+                        variant="primary"
+                        onClick={openComicPicker}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      aria-label={t("content:comic.refreshLibrary")}
+                      title={t("content:comic.refreshLibrary")}
+                      onClick={() => void loadComics("refresh")}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </>
+                }
+              />
 
-          <LibraryCollectionFilter
-            action={
-              organizerSource ? (
-                <LibraryCollectionOrganizer
-                  source={organizerSource}
-                  onApplied={handleCollectionsApplied}
-                />
-              ) : undefined
-            }
-            activeCollectionKey={activeCollectionKey}
-            itemCount={library.data.hasContent ? items.length : null}
-            onSelect={setActiveCollection}
-            options={collectionOptions}
-          />
+              <LibraryCollectionFilter
+                action={
+                  organizerSource ? (
+                    <LibraryCollectionOrganizer
+                      source={organizerSource}
+                      onApplied={handleCollectionsApplied}
+                    />
+                  ) : undefined
+                }
+                activeCollectionKey={activeCollectionKey}
+                itemCount={library.data.hasContent ? items.length : null}
+                onSelect={setActiveCollection}
+                options={collectionOptions}
+              />
+            </>
+          ) : null}
 
           {library.data.isLoading && !library.data.hasContent ? (
             <div
@@ -510,18 +523,20 @@ export default function ComicLibraryView() {
                 {t("common:actions.retry")}
               </button>
             </div>
-          ) : items.length === 0 ? (
-            <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-action-primary-bg">
-                <Images className="h-6 w-6" />
-              </div>
-              <p className="text-base font-bold text-text-primary">
-                {t("content:comic.emptyWeb")}
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                {t("sources:uploads.destination.formats")}
-              </p>
-            </div>
+          ) : showEmptyComics ? (
+            <LibraryHubEmptyState
+              icon={Images}
+              title={t("content:comic.empty")}
+              message={t("sources:uploads.destination.formats")}
+              addAction={
+                openComicPicker
+                  ? {
+                      label: t("sources:uploads.actions.chooseFiles"),
+                      onClick: openComicPicker,
+                    }
+                  : undefined
+              }
+            />
           ) : visibleItems.length === 0 ? (
             <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-action-primary-bg">
