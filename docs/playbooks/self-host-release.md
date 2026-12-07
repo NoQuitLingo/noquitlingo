@@ -302,10 +302,16 @@ Keep root and nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out
 of Docker build contexts; operator S3/Cloudflare credentials are runtime inputs,
 never image inputs.
 
-The production image installs Debian `p7zip-full` alongside official `7zz` for
-Comic CBR/RAR support. Prefer official `7zz`: Debian `p7zip-full` alone can report
-Rar/Rar5 support while failing newer RAR5 compression methods. Preserve final-image capability probes for both `Rar` and `Rar5`, and
-verify representative archive extraction when changing this tooling.
+The App uses Debian Trixie's security packages for `ffmpeg` and `ffprobe`. Keep
+its build and runtime Python stages on the same pinned base. When qualifying a
+security rebuild, refresh the App stage's APT layer instead of reusing a cached
+package install.
+
+For Comic CBR/RAR support, the App installs a checksum-verified official `7zz`
+for each architecture. The image keeps `/usr/bin/7z`, `7za`, and `7zr` as aliases
+of that one binary, not a second distro implementation. Preserve the image's
+`Rar` and `Rar5` capability checks and verify representative compressed RAR5
+extraction when changing this tooling.
 
 The builder records the source commit and `release.source_dirty` in the
 manifest. The production helper builds from committed source and records
