@@ -163,7 +163,7 @@ it("tries the next chapter instead of retrying the finished chapter", () => {
   expect(retry).not.toHaveBeenCalled();
 });
 
-it("names the ready chapter action Transcript independently of the responsive text", () => {
+it("shows a single labeled transcript action for each chapter's state", () => {
   const chapters = (["ready", "generating", "failed", "missing"] as const).map(
     (status, index) => ({
       ...book.chapters[0]!,
@@ -182,17 +182,70 @@ it("names the ready chapter action Transcript independently of the responsive te
   render(<Surfaces />);
   fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
 
-  const actions = screen.getAllByRole("button", { name: "Transcript" });
-  expect(actions).toHaveLength(4);
-  expect(actions[0]).toHaveTextContent(/^Transcript$/);
-  expect(actions[0]).toHaveAttribute("aria-label", "Transcript");
-  expect(screen.getByRole("button", { name: "Transcribing…" })).toBeDisabled();
+  const chaptersPanel = within(
+    screen.getByRole("dialog", { name: "Chapters" }),
+  );
   expect(
-    screen.getByRole("button", { name: "Retry transcript" }),
+    chaptersPanel.getByRole("button", { name: "Study with transcript" }),
+  ).toHaveTextContent(/^Study with transcript$/);
+  expect(
+    chaptersPanel.getByRole("button", { name: "Transcribing…" }),
+  ).toBeDisabled();
+  expect(
+    chaptersPanel.getByRole("button", { name: "Retry transcript" }),
   ).toBeEnabled();
   expect(
-    screen.getByRole("button", { name: "Generate transcript" }),
+    chaptersPanel.getByRole("button", { name: "Generate transcript" }),
   ).toBeEnabled();
+  expect(
+    chaptersPanel.queryByRole("button", { name: "More options for Chapter 1" }),
+  ).not.toBeInTheDocument();
+  expect(
+    chaptersPanel.queryByRole("button", {
+      name: /^(Transcript|Open study player)$/,
+    }),
+  ).not.toBeInTheDocument();
+});
+
+it("plays normally by title and generates only on request without switching players", async () => {
+  const playChapter = vi.fn();
+  const pauseForIntensive = vi.fn();
+  mocks.playback.mockReturnValue({
+    ...mocks.playback(),
+    playChapter,
+    pauseForIntensive,
+  });
+  render(<Surfaces />);
+  fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
+  const chaptersPanel = within(
+    screen.getByRole("dialog", { name: "Chapters" }),
+  );
+
+  await act(async () => {
+    fireEvent.click(
+      chaptersPanel.getByRole("button", { name: /^1 · Chapter/ }),
+    );
+  });
+  expect(playChapter).toHaveBeenCalledExactlyOnceWith(book, book.chapters[0], {
+    contentOrigin: "remote",
+    startPositionSeconds: 0,
+  });
+  expect(mocks.transcribe).not.toHaveBeenCalled();
+
+  await act(async () => {
+    fireEvent.click(
+      chaptersPanel.getByRole("button", { name: "Generate transcript" }),
+    );
+  });
+  expect(mocks.transcribe).toHaveBeenCalledExactlyOnceWith(
+    "book",
+    0,
+    false,
+    undefined,
+    "remote",
+  );
+  expect(pauseForIntensive).not.toHaveBeenCalled();
+  expect(screen.getByTestId("route")).toHaveTextContent(/^\/library$/);
 });
 
 it.each([false, true])(
@@ -211,7 +264,9 @@ it.each([false, true])(
     });
     render(<Surfaces />);
     fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
-    fireEvent.click(screen.getByRole("button", { name: "Transcript" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Study with transcript" }),
+    );
     expect(screen.getByTestId("route")).toHaveTextContent(/^\/library$/);
     if (closed)
       fireEvent.click(
@@ -242,7 +297,12 @@ it("opens a chapter without a transcript without queuing generation", async () =
   });
   render(<Surfaces />);
   fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
-  fireEvent.click(screen.getAllByRole("button", { name: "Transcript" })[1]!);
+  const options = screen.getByRole("button", {
+    name: "More options for Second",
+  });
+  fireEvent.click(options);
+  expect(options).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Open study player" }));
   await waitFor(() =>
     expect(screen.getByTestId("route")).toHaveTextContent(
       "/player/audiobook/book?origin=remote&track=1",
@@ -257,7 +317,7 @@ it("keeps generation separate without linking Local-Only to gated Intensive List
   render(<Surfaces />);
   fireEvent.click(screen.getByRole("button", { name: "Chapters" }));
   expect(
-    screen.queryByRole("button", { name: "Transcript" }),
+    screen.queryByRole("button", { name: "More options for Chapter" }),
   ).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Generate transcript" }),

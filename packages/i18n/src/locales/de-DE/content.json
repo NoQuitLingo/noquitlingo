@@ -418,6 +418,8 @@
     "useSyncedPosition": "Synchronisierte Position verwenden {{position}}",
     "retryChapterDownload": "Download von {{title}} wiederholen",
     "retryTranscript": "Transkript erneut versuchen",
+    "openStudyPlayer": "Lernplayer öffnen",
+    "studyWithTranscript": "Mit Transkript lernen",
     "subscribed": "Abonniert",
     "transcriptFailedAudioAvailable": "Transkript fehlgeschlagen; Audio ist verfügbar",
     "transcriptMissing": "Transkript fehlt",

@@ -674,10 +674,13 @@ The persistent audiobook player bar is the normal listening surface and owns
 the Chapters panel. Home Continue and audiobook preview cards start listening
 without opening a book detail page. Legacy book links resolve to listening.
 
-Chapters opens connected Intensive Listening for the selected track even if its
-transcript is not ready. Opening the workspace is not a generation command;
-**Generate transcript** and **Retry transcript** remain explicit actions. The
-Local-Only Intensive route remains gated. In Intensive, audio can load and
+In the Web/Desktop Chapters panel, choosing the chapter title starts normal
+playback. The main transcript action shows its status: generate, transcribing,
+retry, or study with the transcript. When the transcript is not ready, the
+chapter's More options disclosure keeps **Open study player** available in
+connected modes. Opening the workspace never starts generation; explicit
+generation runs in the background without interrupting normal playback.
+The Local-Only Intensive route remains gated. In Intensive, audio can load and
 play independently of bookmark reconciliation. Apply the initial seek once the
 admitted bookmark is known; a durable pending cursor does not need a server
 receipt. An explicit play or seek takes precedence over a later initial cursor.

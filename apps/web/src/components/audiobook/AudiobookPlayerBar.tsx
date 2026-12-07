@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,6 +15,7 @@ import {
   FileText,
   Headphones,
   Loader2,
+  MoreHorizontal,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -84,6 +86,10 @@ export default function AudiobookPlayerBar() {
 
   const { addToast } = useToast();
   const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [studyOptionsTrack, setStudyOptionsTrack] = useState<string | null>(
+    null,
+  );
+  const studyOptionsPrefix = useId();
   const [removeDownloadsTarget, setRemoveDownloadsTarget] = useState<{
     id: string;
     title: string;
@@ -107,6 +113,7 @@ export default function AudiobookPlayerBar() {
   const transcriptHandoff = useRef<object | null>(null);
   const closeChapters = useCallback(() => {
     transcriptHandoff.current = null;
+    setStudyOptionsTrack(null);
     setChaptersOpen(false);
   }, []);
   useLayoutEffect(
@@ -558,19 +565,36 @@ export default function AudiobookPlayerBar() {
                   const pending =
                     task?.status === "preparing" ||
                     task?.status === "downloading";
+                  const transcriptReady = item.transcript_status === "ready";
+                  const transcriptFailed = item.transcript_status === "failed";
                   const transcriptPending = [
                     "preparing",
                     "queued",
                     "generating",
                   ].includes(item.transcript_status);
                   const transcriptLabel = t(
-                    "podcast:transcription.action.label",
+                    transcriptReady
+                      ? "content:audiobook.studyWithTranscript"
+                      : transcriptPending
+                        ? "content:audiobook.transcribing"
+                        : transcriptFailed
+                          ? "content:audiobook.retryTranscript"
+                          : "content:audiobook.generateTranscript",
                   );
-                  const generationLabel = transcriptPending
-                    ? t("content:audiobook.transcribing")
-                    : item.transcript_status === "failed"
-                      ? t("content:audiobook.retryTranscript")
-                      : t("content:audiobook.generateTranscript");
+                  const TranscriptIcon = transcriptReady
+                    ? Headphones
+                    : transcriptPending
+                      ? Loader2
+                      : transcriptFailed
+                        ? RefreshCw
+                        : FileText;
+                  const hasStudyOption = canOpenIntensive && !transcriptReady;
+                  const showStudyOption =
+                    hasStudyOption && studyOptionsTrack === item.track_id;
+                  const studyOptionsId = `${studyOptionsPrefix}-${item.track_index}`;
+                  const optionsLabel = t("content:audiobook.openOptionsA11y", {
+                    title: item.title,
+                  });
                   return (
                     <div
                       key={item.track_id}
@@ -596,7 +620,7 @@ export default function AudiobookPlayerBar() {
                           </span>
                         ) : null}
                       </button>
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
                         {canDownload ? (
                           downloaded ? (
                             <button
@@ -646,52 +670,65 @@ export default function AudiobookPlayerBar() {
                             </button>
                           )
                         ) : null}
-                        {canOpenIntensive ? (
-                          <button
-                            type="button"
-                            aria-label={transcriptLabel}
-                            onClick={() => void openTranscript(item)}
-                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold"
-                          >
-                            <Headphones
-                              className="h-4 w-4"
-                              aria-hidden="true"
-                            />
-                            <span className="hidden sm:inline">
-                              {transcriptLabel}
-                            </span>
-                          </button>
-                        ) : null}
-                        {item.transcript_status !== "ready" ? (
+                        {!transcriptReady || canOpenIntensive ? (
                           <button
                             type="button"
                             disabled={transcriptPending}
-                            aria-label={generationLabel}
-                            onClick={() => void requestTranscript(item)}
-                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-50"
+                            onClick={() =>
+                              void (transcriptReady
+                                ? openTranscript(item)
+                                : requestTranscript(item))
+                            }
+                            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border-default px-3 text-start text-sm font-semibold enabled:hover:bg-surface-raisedHover disabled:opacity-50"
                           >
-                            {transcriptPending ? (
-                              <Loader2
-                                className="h-4 w-4 animate-spin"
-                                aria-hidden="true"
-                              />
-                            ) : item.transcript_status === "failed" ? (
-                              <RefreshCw
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <FileText
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span className="hidden sm:inline">
-                              {generationLabel}
-                            </span>
+                            <TranscriptIcon
+                              className={`size-4 shrink-0 ${transcriptPending ? "motion-safe:animate-spin" : ""}`}
+                              aria-hidden="true"
+                            />
+                            {transcriptLabel}
+                          </button>
+                        ) : null}
+                        {hasStudyOption ? (
+                          <button
+                            type="button"
+                            aria-label={optionsLabel}
+                            title={optionsLabel}
+                            aria-expanded={showStudyOption}
+                            aria-controls={
+                              showStudyOption ? studyOptionsId : undefined
+                            }
+                            onClick={() =>
+                              setStudyOptionsTrack(
+                                showStudyOption ? null : item.track_id,
+                              )
+                            }
+                            className="inline-flex size-11 items-center justify-center rounded-xl text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
+                          >
+                            <MoreHorizontal
+                              className="size-5"
+                              aria-hidden="true"
+                            />
                           </button>
                         ) : null}
                       </div>
+                      {showStudyOption ? (
+                        <div
+                          id={studyOptionsId}
+                          className="flex justify-end sm:col-span-2"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => void openTranscript(item)}
+                            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-start text-sm text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
+                          >
+                            <Headphones
+                              className="size-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                            {t("content:audiobook.openStudyPlayer")}
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}

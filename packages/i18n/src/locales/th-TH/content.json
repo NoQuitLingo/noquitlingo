@@ -415,6 +415,8 @@
     "useSyncedPosition": "ใช้ตำแหน่งที่ซิงค์แล้ว {{position}}",
     "retryChapterDownload": "ลองดาวน์โหลด {{title}} อีกครั้ง",
     "retryTranscript": "ลองสร้างข้อความถอดเสียงอีกครั้ง",
+    "openStudyPlayer": "เปิดเครื่องเล่นสำหรับการเรียน",
+    "studyWithTranscript": "เรียนพร้อมข้อความถอดเสียง",
     "subscribed": "ติดตามแล้ว",
     "transcriptFailedAudioAvailable": "สร้างข้อความถอดเสียงไม่สำเร็จ แต่ยังฟังเสียงได้",
     "transcriptMissing": "ไม่มีข้อความถอดเสียง",

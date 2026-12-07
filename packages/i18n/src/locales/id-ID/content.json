@@ -415,6 +415,8 @@
     "useSyncedPosition": "Gunakan posisi tersinkron {{position}}",
     "retryChapterDownload": "Coba unduh {{title}} lagi",
     "retryTranscript": "Coba transkrip lagi",
+    "openStudyPlayer": "Buka pemutar belajar",
+    "studyWithTranscript": "Belajar dengan transkrip",
     "subscribed": "Berlangganan",
     "transcriptFailedAudioAvailable": "Transkrip gagal; audio tersedia",
     "transcriptMissing": "Transkrip tidak tersedia",
