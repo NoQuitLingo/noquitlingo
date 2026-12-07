@@ -11,7 +11,7 @@ const {
 require("./scripts/build-nano-english-worklet.cjs")();
 const config = getDefaultConfig(__dirname);
 // The portable English frontend is a bundled compressed data asset, not JS.
-config.resolver.assetExts = [...new Set([...config.resolver.assetExts, "gz"])];
+config.resolver.assetExts = [...new Set([...config.resolver.assetExts, "bin"])];
 config.cacheStores = config.cacheStores.map((store) =>
   limitMetroCacheStore(store),
 );

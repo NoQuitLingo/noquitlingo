@@ -48,9 +48,7 @@ def main() -> None:
     parser.add_argument(
         "--cmu", type=Path, required=True, help="Pinned Nano g2p/cmu_misaki_us.json"
     )
-    parser.add_argument(
-        "--output", type=Path, default=ASSETS / "english-frontend.json.gz"
-    )
+    parser.add_argument("--output", type=Path, default=ASSETS / "english-frontend.bin")
     args = parser.parse_args()
     data = {
         key: read_verified(args.titan_data / name, digest)

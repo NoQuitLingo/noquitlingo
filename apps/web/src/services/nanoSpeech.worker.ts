@@ -1,5 +1,5 @@
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
-import frontendUrl from "../../../../packages/shared/src/speech/nano/assets/english-frontend.json.gz?url";
+import frontendUrl from "../../../../packages/shared/src/speech/nano/assets/english-frontend.bin?url";
 import { verifyNanoArtifact } from "@lumoralingo/shared/speech/nano/integrity";
 import {
   createNanoProgressTracker,

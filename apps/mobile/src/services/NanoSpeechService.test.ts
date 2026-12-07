@@ -120,10 +120,10 @@ it("warms only ready, foreground speech and shares the native session with playb
 });
 
 it("opens English only on demand, checks the bytes it hands off, and can retry after corruption", async () => {
-  // Metro returns a numeric ID for require("...gz"); Node has no such asset loader.
+  // Metro returns a numeric ID for the binary asset; Node has no such loader.
   const require = createRequire(import.meta.url);
   const path =
-    require.resolve("../../../../packages/shared/src/speech/nano/assets/english-frontend.json.gz");
+    require.resolve("../../../../packages/shared/src/speech/nano/assets/english-frontend.bin");
   const bundledAsset = new Module(path);
   bundledAsset.exports = 1;
   bundledAsset.loaded = true;

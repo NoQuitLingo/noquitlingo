@@ -135,7 +135,7 @@ export const nativeNanoPreparation = new NanoPreparationController(
   async (report) => {
     // Bundled English data is not another user-managed model download.
     const asset = Asset.fromModule(
-      require("../../../../packages/shared/src/speech/nano/assets/english-frontend.json.gz"),
+      require("../../../../packages/shared/src/speech/nano/assets/english-frontend.bin"),
     );
     if (asset.localUri && !new File(asset.localUri).exists) {
       asset.downloaded = false;

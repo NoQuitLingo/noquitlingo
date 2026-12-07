@@ -11,10 +11,12 @@ authenticated speech service is used.
 
 ## Bundled frontend
 
-`english-frontend.json.gz` contains the complete Misaki gold/silver lexicons,
-spaCy tokenizer rules, CMU-to-Misaki dictionary, and the full `NOTICE.txt` text.
-The notices therefore travel with the data on native, web, and desktop builds.
-Do not filter CMU by lexicon keys: nullable lexicon entries can require fallback.
+`english-frontend.bin` contains gzipped JSON: the complete Misaki gold/silver
+lexicons, spaCy tokenizer rules, CMU-to-Misaki dictionary, and the full
+`NOTICE.txt` text. Keep the binary extension so Vite serves the pinned bytes
+without treating them as an HTTP gzip encoding. The notices travel with the
+data on native, web, and desktop builds. Do not filter CMU by lexicon keys:
+nullable lexicon entries can require fallback.
 
 Source inputs:
 

@@ -84,7 +84,7 @@ it("retries a failed warm-up on the first actual pronunciation", async () => {
 it("builds the contextual English lexicon in the browser worker from verified cached data", async () => {
   const bytes = readFileSync(
     new URL(
-      "../../../../packages/shared/src/speech/nano/assets/english-frontend.json.gz",
+      "../../../../packages/shared/src/speech/nano/assets/english-frontend.bin",
       import.meta.url,
     ),
   );

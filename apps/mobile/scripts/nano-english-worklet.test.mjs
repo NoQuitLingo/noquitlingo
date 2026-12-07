@@ -8,7 +8,7 @@ import buildWorklet from "./build-nano-english-worklet.cjs";
 it("runs without RN/DOM globals and asks the owning runtime for unseen words only", async () => {
   const bytes = readFileSync(
     new URL(
-      "../../../packages/shared/src/speech/nano/assets/english-frontend.json.gz",
+      "../../../packages/shared/src/speech/nano/assets/english-frontend.bin",
       import.meta.url,
     ),
   );
