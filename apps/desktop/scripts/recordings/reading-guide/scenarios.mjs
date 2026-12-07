@@ -868,7 +868,7 @@ export const scenarios = [
       step(
         "grow-follow-up-draft",
         "Let a longer follow-up use up to three lines",
-        "The field grew as the question wrapped, scrolled longer drafts inside the field, and returned to one line after clearing.",
+        "The field grew as the question wrapped, scrolled longer drafts inside the field, and returned to one line after clearing. Revealing Send did not shift the panel content sideways.",
         async ({ ui: u }) => {
           const input = u.liveInspector.getByRole("textbox", {
             name: "Ask a follow-up question",
@@ -902,6 +902,15 @@ export const scenarios = [
             long.contentHeight > long.height,
             "Longer text scrolls internally",
           );
+          const { x: draftX } = await box(input);
+          // Revealing a control near the edge must not scroll the card itself.
+          await u
+            .button("Send follow-up question", u.liveInspector)
+            .evaluate((el) =>
+              el.scrollIntoView({ block: "nearest", inline: "center" }),
+            );
+          same((await box(input)).x, draftX, "Follow-up horizontal position");
+
           await beat();
           await input.clear();
           same((await measure()).height, empty.height, "Cleared draft height");

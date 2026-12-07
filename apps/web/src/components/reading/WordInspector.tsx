@@ -333,6 +333,7 @@ function WordInspectorFrame({
         onClick={onUserActivity}
         onKeyDown={onUserActivity}
       >
+        {/* Clip decoration without letting focus or reveal scroll the frame. */}
         <div
           style={
             htmlActive
@@ -342,7 +343,7 @@ function WordInspectorFrame({
                 }
               : undefined
           }
-          className="pointer-events-auto relative flex max-h-[85vh] flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 md:rounded-2xl md:border md:bg-surface-canvas md:pb-0 md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
+          className="pointer-events-auto relative flex max-h-[85vh] flex-col overflow-clip border-t border-border-default bg-surface-canvas/90 pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 md:rounded-2xl md:border md:bg-surface-canvas md:pb-0 md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
         >
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />
           <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
