@@ -16,19 +16,6 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 - Source provenance must be preserved for each unfamiliar item.
 - `Mark Known` / `mastered` removes the lexical target from global highlights and effective Review targets; sentence-level enrollment history may remain queue-eligible.
 
-## Canonical Aggregation API
-
-- Endpoint: `GET /api/vocabulary/unfamiliar-items`
-- This is also the Weak Points dashboard source surface (`/weak-points`).
-- Aggregates evidence from:
-  - `SentenceLearningRecord.word_clicks` / `phrase_clicks`
-  - `VocabLearningLog`
-  - effective `SentenceReviewItem.highlighted_items`
-- Filters the result through account-level `UserMasteredLexicalItem` overrides.
-- Response carries provenance-ready metadata:
-  - `source_types`
-  - `sample_contexts[]` with `source_type` and `source_id`
-
 ## Vocabulary Context And Examples
 
 - Explicit lookup history endpoint: `GET /api/vocabulary/contexts?word=...`.
@@ -40,6 +27,7 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 ## Highlight Rendering Contract
 
 - `GET /api/learning/highlight-state` uses schema version 2 and a deterministic `v2:sha256:<digest>` revision.
+- The unfamiliar snapshot combines Sentence Study clicks, vocabulary lookup logs, effective sentence-review targets, and reading-review targets. It excludes mastered items. Source provenance stays on the underlying records.
 - Reading (`/reading`) merges unfamiliar items into `studyWordSet` / `studyPhraseSet`.
 - Sentence Study (`/study`) bootstraps global unfamiliar items into session difficult-word highlight set.
 - Unified player (`/player/:sourceType/:contentId`) uses global unfamiliar items for subtitle highlights.
@@ -92,4 +80,4 @@ supported builds. Lowercasing alone is not lexical canonicalization.
 - Run the real cross-client path at least once: mark known in Web/Mobile, refresh the browser extension highlight state, and confirm the item remains in `mastered` but not in effective/unfamiliar highlights.
 - Before a mastery/highlight data migration, compare existing-user mastered/unfamiliar counts and representative identities before and after upgrading a recent production backup; a fresh database or mock backend cannot prove retention.
 - Add-to-review flows preserve enrollment history but do not expose mastered-only lookup items in the effective queue.
-- `GET /api/vocabulary/unfamiliar-items` output excludes mastered items and still includes source metadata.
+- `GET /api/learning/highlight-state` lists mastered items under `mastered`, not under `unfamiliar`.

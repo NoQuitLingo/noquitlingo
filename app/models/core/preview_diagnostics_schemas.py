@@ -59,7 +59,6 @@ _ALLOWED_PATHS = {
     "/api/vocabulary/log",
     "/api/vocabulary/logs",
     "/api/vocabulary/logs/{id}",
-    "/api/vocabulary/unfamiliar-items",
     "/api/voice/captions/capability",
 }
 

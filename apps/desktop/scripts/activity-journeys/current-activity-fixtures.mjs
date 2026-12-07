@@ -394,8 +394,6 @@ function commonResponse(method, url, body) {
         unfamiliar: { words: [], phrases: [] },
         mastered: { words: [], phrases: [] },
       });
-    case "/api/vocabulary/unfamiliar-items":
-      return json({ items: [], total: 0, limit: 500, offset: 0 });
     case "/api/vocabulary/contexts":
       return json({ contexts: [] });
     case "/api/vocabulary/usages":

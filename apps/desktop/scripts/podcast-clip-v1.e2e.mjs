@@ -270,10 +270,6 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       });
       return;
     }
-    if (url.pathname === "/api/vocabulary/unfamiliar-items") {
-      await json(route, { items: [], total: 0, limit: 500, offset: 0 });
-      return;
-    }
     if (url.pathname === "/api/vocabulary/contexts") {
       await json(route, { contexts: [] });
       return;

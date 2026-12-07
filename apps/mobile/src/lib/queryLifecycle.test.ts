@@ -160,7 +160,6 @@ describe("mobile query lifecycle", () => {
       "podcast-trending",
       "podcast-favorites",
       "podcast-resume",
-      "weak-points",
     ].map(
       (key) => new QueryObserver(client, { queryKey: [key], queryFn: fetch }),
     );
@@ -173,7 +172,7 @@ describe("mobile query lifecycle", () => {
         observers.every((observer) => observer.getCurrentResult().isPaused),
       ).toBe(true);
       emitApp("active");
-      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
       expect(
         observers.every((observer) => observer.getCurrentResult().isSuccess),
       ).toBe(true);

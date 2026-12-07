@@ -339,11 +339,6 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/vocabulary/unfamiliar-items") {
-    sendJson(res, { items: [], total: 0, limit: 500, offset: 0 });
-    return true;
-  }
-
   if (url.pathname === "/api/vocabulary/usages") {
     sendJson(res, []);
     return true;

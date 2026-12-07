@@ -20,7 +20,6 @@ const STATIC_PREVIEW_DIAGNOSTIC_API_PATHS = new Set([
   "/api/speech-synthesis",
   "/api/vocabulary/log",
   "/api/vocabulary/logs",
-  "/api/vocabulary/unfamiliar-items",
   "/api/voice/captions/capability",
 ]);
 

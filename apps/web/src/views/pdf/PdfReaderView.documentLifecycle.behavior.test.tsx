@@ -35,10 +35,6 @@ const highlightStateMocks = vi.hoisted(() => ({
   masteredPhraseSet: new Set<string>(),
 }));
 
-const apiClientMocks = vi.hoisted(() => ({
-  invalidateUnfamiliarItemsCache: vi.fn(),
-}));
-
 const authApiMocks = vi.hoisted(() => ({
   apiPut: vi.fn(),
 }));
@@ -79,8 +75,6 @@ vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../utils/mediaUrl")>()),
   ...mediaUrlMocks,
 }));
-
-vi.mock("../../api/client", () => apiClientMocks);
 
 vi.mock("../../api/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/auth")>()),
@@ -184,7 +178,6 @@ describe("PdfReaderView document lifecycle and progress", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
-    apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     authApiMocks.apiPut.mockReset();
     authApiMocks.apiPut.mockResolvedValue({});
     pdfDocumentLoaderMocks.loadPdfDocument.mockReset();

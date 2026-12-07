@@ -14,7 +14,6 @@ describe("Local-Only route capability registry", () => {
     ["/sentence-study", "sentence_study"],
     ["/review", "content_review"],
     ["/review/chapter", "content_review"],
-    ["/weak-points", "vocabulary"],
     ["/performance", "analytics"],
     ["/podcast", "podcast_library"],
     ["/podcast/feed/123", "podcast_feed_detail"],

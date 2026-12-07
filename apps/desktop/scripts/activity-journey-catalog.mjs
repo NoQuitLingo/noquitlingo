@@ -109,7 +109,6 @@ const activityJourneyScenarios = [
       "navigation.home",
       "insights.performance",
       "settings.manage",
-      "insights.weak_points",
       "review.hub",
     ],
     states: [
@@ -125,7 +124,6 @@ const activityJourneyScenarios = [
         "open-performance-insights",
       ),
       state("settings.manage", "settings.manage", "open-settings-surface"),
-      state("insights.weak-points", "insights.weak_points", "open-weak-points"),
       state("home.authenticated", "navigation.home", "open-authenticated-home"),
       state("review.hub.podcast", "review.hub", "select-podcast-review"),
       state("review.hub.reading", "review.hub", "select-reading-review"),
@@ -143,7 +141,6 @@ const activityJourneyScenarios = [
       "web:product-journey",
       "web:performance-insights",
       "web:settings",
-      "web:weak-points",
       "web:nav-dashboard",
       "web:review-hub",
     ],

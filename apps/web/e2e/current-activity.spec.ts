@@ -99,7 +99,6 @@ const currentActivityApiMethods = {
     "/api/learning/highlight-state",
     `/api/learning/local/prepare/study/${encodeURIComponent(readingSourceId)}`,
     "/api/vocabulary/logs",
-    "/api/vocabulary/unfamiliar-items",
     "/api/vocabulary/contexts",
     "/api/vocabulary/usages",
     "/api/dictionary/sources",
@@ -411,11 +410,6 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
-  if (url.pathname === "/api/vocabulary/unfamiliar-items") {
-    await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
-    return true;
-  }
-
   if (
     ["/api/vocabulary/contexts", "/api/vocabulary/usages"].includes(
       url.pathname,
@@ -559,14 +553,6 @@ async function mockAuthenticatedReadingApis(
         return;
       case "/api/vocabulary/logs":
         await fulfillJson(route, []);
-        return;
-      case "/api/vocabulary/unfamiliar-items":
-        await fulfillJson(route, {
-          items: [],
-          total: 0,
-          limit: 500,
-          offset: 0,
-        });
         return;
       case "/api/sentence-study/detect-collocations-batch": {
         let body: { sentences?: string[] } = {};
@@ -895,6 +881,16 @@ test("does not expose the current activity probe unless enabled", async ({
   await expect
     .poll(() => page.evaluate(() => "__LL_CURRENT_ACTIVITY__" in window))
     .toBe(false);
+});
+
+test("the retired dashboard URL falls through to Home", async ({ page }) => {
+  await mockAuthenticatedNavApis(page);
+  await page.goto("/weak-points");
+
+  await expect(page).toHaveURL(/\/nav$/);
+  await expect(
+    page.getByRole("heading", { name: "Continue learning", exact: true }),
+  ).toBeVisible();
 });
 
 test("nav publishes a bounded current activity snapshot", async ({ page }) => {

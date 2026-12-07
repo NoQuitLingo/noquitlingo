@@ -93,6 +93,23 @@ async def test_openapi_is_independent_of_frontend_dist(monkeypatch, tmp_path):
             assert response.headers["content-type"].startswith("application/json")
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path",
+    ["/api/vocabulary/unfamiliar-items", "/api/vocabulary/difficult-words"],
+)
+async def test_retired_vocabulary_dashboard_routes_are_not_served(path):
+    from app.main import app
+
+    assert path not in app.openapi()["paths"]
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(path)
+
+    assert response.status_code == 404
+
+
 def test_generated_content_progress_schemas_include_plain_text():
     for schema_path in SCHEMA_PATHS:
         schema = schema_path.read_text(encoding="utf-8")

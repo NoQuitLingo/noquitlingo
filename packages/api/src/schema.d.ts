@@ -4968,45 +4968,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/vocabulary/difficult-words": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Difficult Words
-         * @description Compatibility wrapper for legacy clients that expect `{ words: string[] }`.
-         *
-         *     Canonical unfamiliar-item aggregation lives in `fetch_unfamiliar_items`.
-         */
-        get: operations["get_difficult_words_api_vocabulary_difficult_words_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/vocabulary/unfamiliar-items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Unfamiliar Items */
-        get: operations["get_unfamiliar_items_api_vocabulary_unfamiliar_items_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/study-basket/{source_type}/{content_id}": {
         parameters: {
             query?: never;
@@ -8963,11 +8924,6 @@ export interface components {
             text: string;
             /** Language */
             language: string;
-        };
-        /** DifficultWordsResponse */
-        DifficultWordsResponse: {
-            /** Words */
-            words: string[];
         };
         /** EmailVerificationConfirm */
         EmailVerificationConfirm: {
@@ -14462,58 +14418,6 @@ export interface components {
              * @default 0
              */
             max_simplify_stage: number;
-        };
-        /** UnfamiliarItem */
-        UnfamiliarItem: {
-            /** Text */
-            text: string;
-            /**
-             * Item Type
-             * @enum {string}
-             */
-            item_type: "word" | "phrase";
-            /** Encounter Count */
-            encounter_count: number;
-            /** Last Seen At */
-            last_seen_at?: string | null;
-            /** Source Types */
-            source_types: string[];
-            /** In Review Queue */
-            in_review_queue: boolean;
-            /** Next Due At */
-            next_due_at?: string | null;
-            /**
-             * Review Count
-             * @default 0
-             */
-            review_count: number;
-            /** Sample Contexts */
-            sample_contexts: components["schemas"]["UnfamiliarItemContext"][];
-        };
-        /** UnfamiliarItemContext */
-        UnfamiliarItemContext: {
-            /** Source Type */
-            source_type: string;
-            /** Source Id */
-            source_id?: string | null;
-            /** Context Sentence */
-            context_sentence: string;
-            /**
-             * Seen At
-             * Format: date-time
-             */
-            seen_at: string;
-        };
-        /** UnfamiliarItemsResponse */
-        UnfamiliarItemsResponse: {
-            /** Items */
-            items: components["schemas"]["UnfamiliarItem"][];
-            /** Total */
-            total: number;
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
         };
         /** UpdateContentReviewProgressRequest */
         UpdateContentReviewProgressRequest: {
@@ -25674,74 +25578,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VocabularyContext"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_difficult_words_api_vocabulary_difficult_words_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DifficultWordsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_unfamiliar_items_api_vocabulary_unfamiliar_items_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-                item_type?: "all" | "word" | "phrase";
-                sort?: "recent" | "count";
-                q?: string | null;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnfamiliarItemsResponse"];
                 };
             };
             /** @description Validation Error */

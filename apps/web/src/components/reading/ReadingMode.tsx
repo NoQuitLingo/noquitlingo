@@ -82,7 +82,6 @@ import {
   apiPut,
   deleteVocabularyLookup,
   getVocabularyLookupLogs,
-  invalidateUnfamiliarItemsCache,
   setLexicalMastery,
   type VocabularyLookupLogItem,
 } from "../../api/client";
@@ -837,10 +836,6 @@ const ScopedReadingMode = ({
     onLookupLogged: (payload) => {
       if (isContentReviewMode) {
         return;
-      }
-
-      if (typeof payload.id === "number") {
-        invalidateUnfamiliarItemsCache();
       }
 
       const normalizedText = normalizeLookupText(

@@ -58,10 +58,6 @@ const buildVocabularyContextQuery = (
   return params.toString();
 };
 
-export interface DifficultWordsResponse {
-  words: string[];
-}
-
 export interface VocabularyListResponse {
   words: string[];
 }
@@ -134,13 +130,6 @@ export const vocabularyApi = {
     return apiGet(
       `/api/vocabulary/usages?${buildVocabularyContextQuery(word, options)}`,
     );
-  },
-
-  /**
-   * Get difficult words list
-   */
-  async getDifficultWords(): Promise<DifficultWordsResponse> {
-    return apiGet("/api/vocabulary/difficult-words");
   },
 
   /**

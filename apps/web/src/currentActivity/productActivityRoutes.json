@@ -174,16 +174,6 @@
       "detailSourceId": "web:settings"
     },
     {
-      "id": "insights.weak_points",
-      "path": "/weak-points",
-      "domain": "insights",
-      "activity": "inspecting",
-      "journey": "inspect_weak_points",
-      "title": "Weak points",
-      "priority": 25,
-      "detailSourceId": "web:weak-points"
-    },
-    {
       "id": "podcast.library",
       "path": "/podcast",
       "domain": "podcast",

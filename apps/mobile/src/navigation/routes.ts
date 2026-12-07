@@ -53,7 +53,6 @@ export const mobileRoutes = Object.freeze({
   sentenceStudy: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/sentence-study", query),
   dictionary: () => "/dictionary",
-  weakPoints: () => "/weak-points",
   studyDetail: (sourceId: string) => `/study/${toPathSegment(sourceId)}`,
   voice: () => "/voice",
   voiceLab: () => "/voice-lab",

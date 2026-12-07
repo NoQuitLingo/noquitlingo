@@ -176,11 +176,6 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     capability: localAvailable(),
   },
   {
-    featureId: "vocabulary",
-    match: isExact("/weak-points"),
-    capability: localAvailable(),
-  },
-  {
     featureId: "podcast_library",
     match: isExact("/podcast"),
     capability: localAvailable({

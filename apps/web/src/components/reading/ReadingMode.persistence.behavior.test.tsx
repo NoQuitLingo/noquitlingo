@@ -65,7 +65,6 @@ vi.mock("../../api/auth", async (original) => ({
 vi.mock("../../api/client", () => ({
   apiPost: apiAuthMocks.apiPost,
   apiPut: apiAuthMocks.apiPut,
-  getUnfamiliarItems: vi.fn(async () => ({ items: [] })),
   getVocabularyLookupLogs: vi.fn(async () => []),
 }));
 vi.mock("../../utils/readingContentAdapter", () => ({

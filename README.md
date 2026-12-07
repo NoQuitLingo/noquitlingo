@@ -13,7 +13,7 @@ LumoraLingo is a context-first English learning platform with a local-first appr
 | Podcast Learning             | Feed subscriptions, offline and progress tracking, AI transcription, intensive listening player                             |
 | Audiobooks                   | Local audiobook library, subtitle-synced playback, shared resume cursor                                                     |
 | Voice Practice               | Realtime voice flows, Voice Lab, coach and agent-style interactions                                                         |
-| Review and Analytics         | SM-2 sentence review, content review queues, weak-points dashboard, study-time and performance stats                        |
+| Review and Analytics         | SM-2 sentence review, content review queues, study-time and performance stats                                               |
 | Cross-Platform Clients       | React web app, Expo mobile app, Electron desktop shell                                                                      |
 | Additional Content Providers | Comic provider, local content subscriptions, shared content catalog and bundle APIs                                         |
 

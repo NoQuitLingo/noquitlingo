@@ -126,35 +126,6 @@ export default createFixtureActivityScenario({
     });
 
     await journey.step({
-      id: "open-weak-points",
-      label: "Open Weak Points",
-      intent: "Verify the bounded Weak Points route owns its activity.",
-      expect: {
-        capture: "required",
-        primary: {
-          sourceId: "web:weak-points",
-          domain: "insights",
-          activity: "inspecting",
-        },
-        coverageGapActive: false,
-      },
-      async action({ page }) {
-        await navigateFixture(page, "/weak-points");
-      },
-      async waitUntil({ page, waitForPrimary }) {
-        await page.waitForURL((url) => url.pathname === "/weak-points");
-        const expected = {
-          sourceId: "web:weak-points",
-          domain: "insights",
-          activity: "inspecting",
-        };
-        await waitForPrimary(expected);
-        await page.waitForTimeout(500);
-        await waitForPrimary(expected);
-      },
-    });
-
-    await journey.step({
       id: "open-authenticated-home",
       label: "Open authenticated Home",
       intent:

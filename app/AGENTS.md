@@ -551,5 +551,4 @@ app/
   - Favorites: `app/services/content/podcast_favorite_service.py`
   - `podcast_service.py` delegates to these subservices as a facade.
 - **Vocabulary usages aggregation pipeline**: `app/services/learning/vocabulary_usage_pipeline.py` owns row collection, deduplication, sorting, and schema mapping; `vocabulary_service.fetch_word_usages` retains its public signature.
-- **Unfamiliar items aggregation pipeline**: `app/services/learning/unfamiliar_items_pipeline.py` owns accumulation, finalization, and sorting; `unfamiliar_items_service` only orchestrates caching, versioning, and calls.
 - **Unified cache-invalidation entry point**: `app/services/core/cache_invalidation.py` provides `invalidate_vocab_review_content`, `invalidate_vocab_and_review`, and `invalidate_vocab_and_content`; Learning write paths should reuse this entry point rather than scattering multiple `bump_version` calls across routers/services.

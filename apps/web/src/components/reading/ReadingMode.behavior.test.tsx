@@ -235,9 +235,7 @@ const apiClientMocks = vi.hoisted(() => ({
   apiPost: apiPostMock,
   apiPut: apiPutMock,
   deleteVocabularyLookup: vi.fn(),
-  getUnfamiliarItems: vi.fn(),
   getVocabularyLookupLogs: vi.fn(),
-  invalidateUnfamiliarItemsCache: vi.fn(),
   setLexicalMastery: vi.fn(),
 }));
 
@@ -633,9 +631,7 @@ describe("ReadingMode behavior", () => {
     apiAuthMocks.apiPost.mockReset();
     apiAuthMocks.apiPut.mockReset();
     apiClientMocks.deleteVocabularyLookup.mockReset();
-    apiClientMocks.getUnfamiliarItems.mockReset();
     apiClientMocks.getVocabularyLookupLogs.mockReset();
-    apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     apiClientMocks.setLexicalMastery.mockReset();
     apiClientMocks.setLexicalMastery.mockResolvedValue({
       canonical_text: "opaque",
@@ -663,7 +659,6 @@ describe("ReadingMode behavior", () => {
     apiAuthMocks.apiGet.mockResolvedValue({});
     apiAuthMocks.apiPost.mockResolvedValue({});
     apiAuthMocks.apiPut.mockResolvedValue({});
-    apiClientMocks.getUnfamiliarItems.mockResolvedValue({ items: [] });
     apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([]);
     sharedMocks.useWordExplainer.mockReturnValue({
       getReadingMasteryTarget: () => undefined,
@@ -1159,54 +1154,6 @@ describe("ReadingMode behavior", () => {
     );
   });
 
-  it("invalidates unfamiliar items when shared lookup logging succeeds in normal reading mode", async () => {
-    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
-
-    render(
-      <ToastProvider>
-        <MemoryRouter initialEntries={["/reading?book_id=book-one"]}>
-          <ReadingMode />
-        </MemoryRouter>
-      </ToastProvider>,
-    );
-
-    await waitFor(() => {
-      expect(sharedMocks.useWordExplainer).toHaveBeenCalledWith(
-        expect.objectContaining({ logLookups: true }),
-      );
-    });
-
-    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls
-      .at(-1)
-      ?.at(0) as
-      | {
-          onLookupLogged?: (payload: {
-            id?: number;
-            lookupWord: string;
-            selectedText: string;
-            contextSentence: string;
-            sourceType: string;
-            sourceId?: string | null;
-          }) => void;
-        }
-      | undefined;
-
-    act(() => {
-      latestExplainerOptions?.onLookupLogged?.({
-        id: 123,
-        lookupWord: "x",
-        selectedText: "x",
-        contextSentence: "",
-        sourceType: "epub",
-        sourceId: null,
-      });
-    });
-
-    expect(apiClientMocks.invalidateUnfamiliarItemsCache).toHaveBeenCalledTimes(
-      1,
-    );
-  });
-
   it("writes explicit mastery after marking a word as known", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
@@ -1495,7 +1442,6 @@ describe("ReadingMode behavior", () => {
     expect(await screen.findByTestId("study-words")).toHaveTextContent(
       "government",
     );
-    expect(apiClientMocks.getUnfamiliarItems).not.toHaveBeenCalled();
   });
 
   it("keeps the old article mounted until the next tracker is installed", async () => {

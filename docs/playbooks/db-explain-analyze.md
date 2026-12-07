@@ -20,7 +20,7 @@ Use this playbook when an API endpoint is slow and you need to determine whether
 - `EXPLAIN (ANALYZE, BUFFERS)` templates for one or many queries
 - How to verify new indexes on tiny local tables
 - Payload-size checks for large JSON/text columns
-- Pitfalls encountered while profiling `unfamiliar-items` and `content/player/podcast`
+- Pitfalls encountered while profiling `content/player/podcast`
 
 ## Core Rules
 
@@ -278,51 +278,6 @@ WHERE id = <episode_id>
 If this is still cheap, the likely remaining bottlenecks are Python object construction, Pydantic serialization, or network transfer.
 
 ## Endpoint-Specific Templates
-
-### `GET /api/vocabulary/unfamiliar-items`
-
-This endpoint is not a single SQL query. It aggregates three user-scoped evidence sources, filters them through explicit mastery, then merges, sorts, and slices in Python.
-
-Profile these source queries individually:
-
-```sql
-EXPLAIN (ANALYZE, BUFFERS)
-SELECT word_clicks, phrase_clicks, source_type, source_id, sentence_text, updated_at
-FROM sentence_learning_records
-WHERE user_id = '<user_id>'
-ORDER BY updated_at DESC
-LIMIT 3000;
-
-EXPLAIN (ANALYZE, BUFFERS)
-SELECT word, source_type, source_id, context_sentence, created_at
-FROM vocab_learning_logs
-WHERE user_id = '<user_id>'
-ORDER BY created_at DESC
-LIMIT 3000;
-
-EXPLAIN (ANALYZE, BUFFERS)
-SELECT highlighted_items, source_id, sentence_text, enrolled_at
-FROM sentence_review_items
-WHERE user_id = '<user_id>'
-ORDER BY enrolled_at DESC
-LIMIT 3000;
-
-EXPLAIN (ANALYZE, BUFFERS)
-SELECT item_type, canonical_text, updated_at
-FROM user_mastered_lexical_items
-WHERE user_id = '<user_id>';
-```
-
-Related index expectations:
-
-- `sentence_learning_records`: `idx_slr_user_updated`
-- `vocab_learning_logs`: `idx_vocab_log_user_created_id` (`user_id`, `created_at`, `id`), which also supports deterministic keyset pagination
-- `sentence_review_items`: `idx_sentence_review_user_enrolled`
-- `user_mastered_lexical_items`: `idx_mastered_lexical_items_user`
-
-Interpretation note:
-
-- Even if all four SQL plans are fast, the endpoint can still be slow because the expensive part may be Python aggregation, mastery projection, dedupe, sorting, or response serialization.
 
 ### `GET /api/content/player/podcast/{episode_id}`
 

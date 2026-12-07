@@ -86,7 +86,6 @@ const OpenSourceLicensesPage = lazy(
 const DeviceDictionarySettingsPage = lazy(
   () => import("./views/settings/DeviceDictionarySettingsPage"),
 );
-const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
@@ -447,14 +446,6 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <SettingsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/weak-points"
-          element={
-            <ProtectedRoute>
-              <WeakPointsView />
             </ProtectedRoute>
           }
         />

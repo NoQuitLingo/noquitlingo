@@ -101,7 +101,7 @@ function ThemeGallery() {
             <Tag color="green">Vocabulary</Tag>
             <Tag color="cyan">Listening</Tag>
             <Tag color="amber">Review</Tag>
-            <Tag color="pink">Weak point</Tag>
+            <Tag color="pink">Speaking</Tag>
           </div>
         </Card>
 
