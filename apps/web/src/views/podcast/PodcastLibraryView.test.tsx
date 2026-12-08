@@ -12,7 +12,6 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import PodcastLibraryView from "./PodcastLibraryView";
 import {
   ClientReadCache,
@@ -475,7 +474,7 @@ describe("PodcastLibraryView cover actions", () => {
     expect(mocks.resolveEpisode.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
-  it("uses the shared translucent cover overlay style for podcast options", async () => {
+  it("reveals podcast cover actions separately from the feed link", async () => {
     render(
       <MemoryRouter>
         <PodcastLibraryView />
@@ -490,24 +489,18 @@ describe("PodcastLibraryView cover actions", () => {
     ).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
 
-    for (const className of coverOverlayActionMenuButtonClass.split(" ")) {
-      expect(optionsButton.className).toContain(className);
-    }
-
+    const action = { name: "Unsubscribe from Library Podcast" };
+    expect(screen.queryByRole("button", action)).toBeNull();
     fireEvent.click(optionsButton);
 
-    expect(screen.getByRole("menu").className).toContain("bg-transparent");
-    const closeButton = screen.getByLabelText(
-      "Close podcast options for Library Podcast",
-    );
-    const unsubscribeButton = screen.getByLabelText(
-      "Unsubscribe from Library Podcast",
-    );
+    expect(optionsButton.getAttribute("aria-expanded")).toBe("true");
+    const unsubscribeButton = screen.getByRole("button", action);
+    const feedLink = screen.getByRole("link", { name: /Library Podcast/ });
+    expect(feedLink.contains(unsubscribeButton)).toBe(false);
 
-    for (const className of coverOverlayActionMenuButtonClass.split(" ")) {
-      expect(closeButton.className).toContain(className);
-      expect(unsubscribeButton.className).toContain(className);
-    }
+    fireEvent.keyDown(unsubscribeButton, { key: "Escape" });
+    expect(optionsButton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", action)).toBeNull();
   });
 
   it("hides a removed channel's saved Continue episode before history refresh", async () => {

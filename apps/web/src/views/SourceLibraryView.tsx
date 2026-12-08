@@ -54,6 +54,7 @@ import {
 } from "../lib/webClientCache";
 
 import { LibraryCollectionFilter } from "../components/library/LibraryCollectionFilter";
+import { LibraryCoverMenu } from "../components/library/LibraryCoverMenu";
 import { LibraryEntryRemovalDialog } from "../components/library/LibraryEntryRemovalDialog";
 import { LibraryHubEmptyState } from "../components/library/LibraryHubEmptyState";
 import {
@@ -588,6 +589,15 @@ function buildLocalShelfModes(
     });
 }
 
+function isRemovableLibraryBook(item: SourceShelfItem) {
+  return (
+    item.item_type === "book" &&
+    typeof item.item_id === "string" &&
+    item.item_id.trim().length > 0 &&
+    item.source_format?.trim().toLowerCase() !== "plain_text"
+  );
+}
+
 export function LocalShelfDetail({
   activeSourceId,
   activeSourceType,
@@ -617,10 +627,7 @@ export function LocalShelfDetail({
   const canRemove =
     onRemove &&
     activeSourceId === BOOKS_LIBRARY_SOURCE_ID &&
-    item.item_type === "book" &&
-    typeof item.item_id === "string" &&
-    item.item_id.trim().length > 0 &&
-    item.source_format?.trim().toLowerCase() !== "plain_text";
+    isRemovableLibraryBook(item);
 
   return (
     <main className="navigation-content-entrance relative z-10 mx-auto w-full max-w-5xl px-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-5 sm:pb-20 sm:pt-8 lg:px-10">
@@ -729,11 +736,13 @@ export function LocalShelfGrid({
   activeSourceType,
   items,
   onSelectItem,
+  onRemove,
   onCoverRevisionChanged,
 }: {
   activeSourceType: LocalSourceLibrarySource["source_type"] | undefined;
   items: SourceShelfItem[];
   onSelectItem: (item: SourceShelfItem) => void;
+  onRemove?: (item: SourceShelfItem) => void;
   onCoverRevisionChanged?: (itemDbId: number) => void;
 }) {
   const { formatter, t } = useI18n();
@@ -750,83 +759,113 @@ export function LocalShelfGrid({
               ? Images
               : BookOpen;
 
+        const canRemove = onRemove && isRemovableLibraryBook(item);
         return (
-          <button
+          <article
             key={item.item_db_id}
-            type="button"
-            data-shelf-item-id={item.item_db_id}
-            aria-label={t(
-              activeSourceType === "visual-reading"
-                ? "sources:library.a11y.openItem"
-                : "sources:library.a11y.openItemDetails",
-              { title: item.title },
-            )}
-            onClick={() => onSelectItem(item)}
-            className="group flex h-full flex-col text-start transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+            className="group relative min-w-0 transition-transform motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none"
           >
-            <div
-              className={`source-shelf-cover cover-reveal-boundary relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
-                coverImageUrl
-                  ? ""
-                  : `bg-gradient-to-br ${getShelfBookAccent(item.title)}`
-              }`}
-            >
-              {coverImageUrl ? (
-                <CachedImage
-                  src={coverImageUrl}
-                  alt={item.title}
-                  loading={index === 0 ? "eager" : "lazy"}
-                  decoding="async"
-                  fetchPriority={index === 0 ? "high" : "auto"}
-                  data-shelf-cover="true"
-                  onRevisionChanged={() =>
-                    onCoverRevisionChanged?.(item.item_db_id)
-                  }
-                  className="source-shelf-cover-image h-full w-full object-cover"
-                />
-              ) : (
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
-                  <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
-                    <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
-                    <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
-                      {item.title}
-                    </p>
-                  </div>
-                </div>
+            <button
+              type="button"
+              data-shelf-item-id={item.item_db_id}
+              aria-label={t(
+                activeSourceType === "visual-reading"
+                  ? "sources:library.a11y.openItem"
+                  : "sources:library.a11y.openItemDetails",
+                { title: item.title },
               )}
-              {coverImageUrl ? <CoverRevealPlaceholder variant="book" /> : null}
-              <div className="source-shelf-cover-decoration absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
-              <span className="source-shelf-cover-decoration absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
-                {getShelfBookMonogram(item.title)}
-              </span>
-              {indexState ? (
-                <span
-                  aria-label={t("sources:library.index.statusA11y", {
-                    status: indexState.label,
-                  })}
-                  className={`absolute end-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
-                    indexState.tone,
-                  )}`}
-                >
-                  <span>{indexState.label}</span>
-                  {indexState.progressLabel ? (
-                    <span className="text-[10px] font-semibold text-text-inverse/80">
-                      {indexState.progressLabel}
-                    </span>
-                  ) : null}
+              onClick={() => onSelectItem(item)}
+              className="flex h-full w-full flex-col text-start focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+            >
+              <div
+                className={`source-shelf-cover cover-reveal-boundary relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
+                  coverImageUrl
+                    ? ""
+                    : `bg-gradient-to-br ${getShelfBookAccent(item.title)}`
+                }`}
+              >
+                {coverImageUrl ? (
+                  <CachedImage
+                    src={coverImageUrl}
+                    alt={item.title}
+                    loading={index === 0 ? "eager" : "lazy"}
+                    decoding="async"
+                    fetchPriority={index === 0 ? "high" : "auto"}
+                    data-shelf-cover="true"
+                    onRevisionChanged={() =>
+                      onCoverRevisionChanged?.(item.item_db_id)
+                    }
+                    className="source-shelf-cover-image h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
+                    <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
+                      <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
+                      <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
+                        {item.title}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {coverImageUrl ? (
+                  <CoverRevealPlaceholder variant="book" />
+                ) : null}
+                <div className="source-shelf-cover-decoration absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
+                <span className="source-shelf-cover-decoration absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
+                  {getShelfBookMonogram(item.title)}
                 </span>
-              ) : null}
-            </div>
+                {indexState ? (
+                  <span
+                    aria-label={t("sources:library.index.statusA11y", {
+                      status: indexState.label,
+                    })}
+                    className={`absolute top-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${
+                      canRemove
+                        ? "start-2 max-w-[calc(100%-4rem)]"
+                        : "end-2 max-w-[calc(100%-1rem)]"
+                    } ${indexBadgeClass(indexState.tone)}`}
+                  >
+                    <span className={canRemove ? "truncate" : undefined}>
+                      {indexState.label}
+                    </span>
+                    {indexState.progressLabel ? (
+                      <span className="text-[10px] font-semibold text-text-inverse/80">
+                        {indexState.progressLabel}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+              </div>
 
-            <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
-              <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
-                {item.title}
-              </h3>
-              <p className="text-xs text-text-muted">
-                {formatShelfItemTime(item, localization)}
-              </p>
-            </div>
-          </button>
+              <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
+                <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-text-muted">
+                  {formatShelfItemTime(item, localization)}
+                </p>
+              </div>
+            </button>
+            {canRemove && onRemove ? (
+              <LibraryCoverMenu
+                label={t("sources:library.bookOverlay.options", {
+                  title: item.title,
+                })}
+                actions={[
+                  {
+                    id: "remove",
+                    label: t("content:libraryRemoval.a11y", {
+                      title: item.title,
+                    }),
+                    tooltip: t("content:libraryRemoval.action"),
+                    icon: <Trash2 className="size-4" aria-hidden="true" />,
+                    destructive: true,
+                    onSelect: () => onRemove(item),
+                  },
+                ]}
+              />
+            ) : null}
+          </article>
         );
       })}
     </div>
@@ -1753,6 +1792,19 @@ export default function SourceLibraryView() {
                         items={filteredItems}
                         onCoverRevisionChanged={shelf.actions.recoverCover}
                         onSelectItem={handleSelectItem}
+                        onRemove={
+                          activeSource.source_id === BOOKS_LIBRARY_SOURCE_ID
+                            ? (item) => {
+                                if (removal.data.isRemoving) return;
+                                removalDetailRef.current = null;
+                                removal.actions.request({
+                                  kind: "reading",
+                                  itemId: item.item_id,
+                                  title: item.title,
+                                });
+                              }
+                            : undefined
+                        }
                       />
                     ) : null}
                     {loadingInitialShelfSearch ? (

@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { Check, ListMusic, Loader2, Pencil, Play, X } from "lucide-react";
+import {
+  Check,
+  ListMusic,
+  Loader2,
+  Pencil,
+  Play,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
+import { LibraryCoverMenu } from "../library/LibraryCoverMenu";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 
@@ -33,6 +42,7 @@ export default function PodcastPlaylistRailRow({
   const { t } = useI18n();
   const rowRef = useRef<HTMLDivElement>(null);
   const suppressRowOpenRef = useRef(false);
+  const [coverMenuOpen, setCoverMenuOpen] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [isSavingName, setIsSavingName] = useState(false);
@@ -58,8 +68,9 @@ export default function PodcastPlaylistRailRow({
     const onPointerDown = (event: PointerEvent) => {
       if (isOwnDeleteControl(event.target, rowRef.current)) return;
       if (
-        event.target instanceof Node &&
-        rowRef.current?.contains(event.target)
+        event.target instanceof Element &&
+        rowRef.current?.contains(event.target) &&
+        !event.target.closest("[data-playlist-cover-menu]")
       ) {
         suppressRowOpenRef.current = true;
       }
@@ -92,6 +103,16 @@ export default function PodcastPlaylistRailRow({
         : "podcast:actions.deletePlaylist",
     { name: playlist.name, title: playlist.name },
   );
+  const renameLabel = t("podcast:playlists.detail.rename", {
+    name: playlist.name,
+  });
+  const renameTooltip = t("podcast:playlists.detail.renameShort");
+
+  function startRename() {
+    setIsConfirmingDelete(false);
+    setRenameValue(playlist.name);
+    setIsEditingName(true);
+  }
 
   function cancelRename() {
     if (isSavingName) return;
@@ -291,6 +312,53 @@ export default function PodcastPlaylistRailRow({
             <Play className="ms-0.5 h-4 w-4 fill-current" />
           )}
         </button>
+        {!isEditingName ? (
+          <div
+            data-playlist-cover-menu
+            className="hidden lg:block"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <LibraryCoverMenu
+              label={t("sources:library.bookOverlay.options", {
+                title: playlist.name,
+              })}
+              control={{
+                expanded: coverMenuOpen,
+                setExpanded: (open) => {
+                  setCoverMenuOpen(open);
+                  if (!open) setIsConfirmingDelete(false);
+                },
+              }}
+              actions={[
+                {
+                  id: "rename",
+                  label: renameLabel,
+                  tooltip: renameTooltip,
+                  icon: <Pencil className="size-4" aria-hidden="true" />,
+                  onSelect: startRename,
+                },
+                {
+                  id: "delete-playlist",
+                  label: deleteLabel,
+                  busy: isDeleting,
+                  destructive: true,
+                  keepOpen: true,
+                  icon: isDeleting ? (
+                    <Loader2
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : isConfirmingDelete ? (
+                    <Check className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  ),
+                  onSelect: handleDeleteClick,
+                },
+              ]}
+            />
+          </div>
+        ) : null}
       </div>
 
       <div className="flex min-w-0 flex-1 items-center gap-1.5 lg:mx-auto lg:w-[282px] lg:flex-none lg:items-center lg:justify-center lg:gap-0">
@@ -349,10 +417,6 @@ export default function PodcastPlaylistRailRow({
           </form>
         ) : (
           <>
-            <span
-              aria-hidden="true"
-              className="hidden lg:block lg:h-8 lg:w-14 lg:shrink-0"
-            />
             <button
               type="button"
               aria-label={t("podcast:playlists.open", {
@@ -370,39 +434,12 @@ export default function PodcastPlaylistRailRow({
             </button>
             <button
               type="button"
-              aria-label={t("podcast:playlists.detail.rename", {
-                name: playlist.name,
-              })}
-              title={t("podcast:playlists.detail.renameShort")}
-              onClick={() => {
-                setIsConfirmingDelete(false);
-                setRenameValue(playlist.name);
-                setIsEditingName(true);
-              }}
-              className="pointer-events-none flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted opacity-0 transition-colors hover:text-action-primary-bg focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 lg:static lg:w-7"
+              aria-label={renameLabel}
+              title={renameTooltip}
+              onClick={startRename}
+              className="pointer-events-none flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted opacity-0 transition-colors hover:text-action-primary-bg focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 lg:hidden"
             >
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              data-playlist-delete-control="true"
-              aria-label={deleteLabel}
-              title={deleteLabel}
-              disabled={isDeleting}
-              onClick={handleDeleteClick}
-              className={`pointer-events-none hidden h-8 w-7 shrink-0 items-center justify-center rounded-md bg-transparent transition-colors focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 disabled:cursor-wait lg:flex lg:opacity-0 lg:group-hover/row:pointer-events-auto lg:group-hover/row:opacity-100 lg:group-focus-within/row:pointer-events-auto lg:group-focus-within/row:opacity-100 ${
-                isConfirmingDelete || isDeleting
-                  ? "text-status-error-fg lg:opacity-100"
-                  : "text-text-muted hover:text-status-error-fg"
-              }`}
-            >
-              {isDeleting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : isConfirmingDelete ? (
-                <Check className="h-4 w-4" />
-              ) : (
-                <X className="h-4 w-4" />
-              )}
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </>
         )}
@@ -451,7 +488,9 @@ function isOwnDeleteControl(
   return (
     target instanceof Element &&
     row?.contains(target) === true &&
-    target.closest("[data-playlist-delete-control]") !== null
+    target.closest(
+      '[data-playlist-delete-control], [data-cover-menu-action="delete-playlist"]',
+    ) !== null
   );
 }
 

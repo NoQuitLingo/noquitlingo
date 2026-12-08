@@ -16,7 +16,6 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Book,
   Headphones,
-  Heart,
   Loader2,
   Pause,
   Play,
@@ -606,48 +605,26 @@ function AudiobookLibraryContent({
                         )}
                       </span>
 
-                      {canUnsubscribe || removableItemId ? (
-                        <AudiobookShelfMenu
-                          title={book.title}
-                          favorite={favorite}
-                          canUnsubscribe={canUnsubscribe}
-                          onToggleFavorite={() =>
-                            toggleFavorite(book.catalog_key)
-                          }
-                          onRemove={() => {
-                            if (canUnsubscribe) setUnsubscribeTarget(book);
-                            else if (removableItemId)
-                              removal.actions.request({
-                                kind: "audiobook",
-                                itemId: removableItemId,
-                                title: book.title,
-                              });
-                          }}
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          aria-label={t(
-                            favorite
-                              ? "content:audiobook.removeFavoriteA11y"
-                              : "content:audiobook.addFavoriteA11y",
-                            { title: book.title },
-                          )}
-                          aria-pressed={favorite}
-                          onClick={() => toggleFavorite(book.catalog_key)}
-                          className={`absolute end-2 top-2 z-20 inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default/70 bg-surface-card/90 shadow-soft backdrop-blur-sm transition-colors ${
-                            favorite
-                              ? "text-status-error-fg"
-                              : "text-text-muted hover:text-text-primary"
-                          }`}
-                        >
-                          <Heart
-                            className="h-4 w-4"
-                            fill={favorite ? "currentColor" : "none"}
-                            aria-hidden="true"
-                          />
-                        </button>
-                      )}
+                      <AudiobookShelfMenu
+                        title={book.title}
+                        favorite={favorite}
+                        canUnsubscribe={canUnsubscribe}
+                        onToggleFavorite={() =>
+                          toggleFavorite(book.catalog_key)
+                        }
+                        onRemove={
+                          canUnsubscribe
+                            ? () => setUnsubscribeTarget(book)
+                            : removableItemId
+                              ? () =>
+                                  removal.actions.request({
+                                    kind: "audiobook",
+                                    itemId: removableItemId,
+                                    title: book.title,
+                                  })
+                              : undefined
+                        }
+                      />
                     </div>
 
                     <button

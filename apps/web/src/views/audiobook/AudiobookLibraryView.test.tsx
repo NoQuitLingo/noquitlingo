@@ -597,10 +597,8 @@ describe("AudiobookLibraryView card actions", () => {
     expect(before).toBeGreaterThan(0);
 
     fireEvent.click(north);
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "Close options for North" }),
-    );
-    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(north);
+    expect(north.getAttribute("aria-expanded")).toBe("false");
     expect(southCoverRenders()).toBe(before);
   });
 
@@ -619,7 +617,7 @@ describe("AudiobookLibraryView card actions", () => {
         name: "More options for Alice's Adventures",
       }),
     );
-    const favoriteButton = screen.getByRole("menuitem", {
+    const favoriteButton = screen.getByRole("button", {
       name: "Add Alice's Adventures to favorites",
     });
 
@@ -645,13 +643,13 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     );
     expect(
-      screen.getByRole("menuitem", {
+      screen.getByRole("button", {
         name: "Remove Alice's Adventures from favorites",
       }),
     ).not.toBeNull();
     fireEvent.click(
-      screen.getByRole("menuitem", {
-        name: "Close options for Alice's Adventures",
+      screen.getByRole("button", {
+        name: "More options for Alice's Adventures",
       }),
     );
 
@@ -780,7 +778,7 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     );
     fireEvent.click(
-      screen.getByRole("menuitem", {
+      screen.getByRole("button", {
         name: "Unsubscribe from Alice's Adventures",
       }),
     );
@@ -837,7 +835,7 @@ describe("AudiobookLibraryView card actions", () => {
           name: "More options for Account Book",
         }),
       );
-      const remove = screen.getByRole("menuitem", {
+      const remove = screen.getByRole("button", {
         name: "Remove Account Book from your library",
       });
       expect(container.querySelector("button button")).toBeNull();
@@ -853,7 +851,7 @@ describe("AudiobookLibraryView card actions", () => {
         screen.getByRole("button", { name: "More options for Account Book" }),
       );
       fireEvent.click(
-        screen.getByRole("menuitem", {
+        screen.getByRole("button", {
           name: "Remove Account Book from your library",
         }),
       );
@@ -911,7 +909,7 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     );
     fireEvent.click(
-      screen.getByRole("menuitem", {
+      screen.getByRole("button", {
         name: "Remove Managed Book from your library",
       }),
     );
@@ -980,12 +978,19 @@ describe("AudiobookLibraryView card actions", () => {
     expect(
       await screen.findByRole("heading", { name: "Retained Book" }),
     ).not.toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /More options for/ }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /from your library/ }),
-    ).toBeNull();
+    for (const title of ["Device Book", "Retained Book"]) {
+      const options = screen.getByRole("button", {
+        name: `More options for ${title}`,
+      });
+      fireEvent.click(options);
+      expect(
+        screen.getByRole("button", { name: `Add ${title} to favorites` }),
+      ).not.toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /from your library/ }),
+      ).toBeNull();
+      fireEvent.click(options);
+    }
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -1007,7 +1012,7 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     );
     fireEvent.click(
-      screen.getByRole("menuitem", {
+      screen.getByRole("button", {
         name: "Unsubscribe from Alice's Adventures",
       }),
     );
@@ -1107,8 +1112,13 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     ).toHaveLength(2);
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "More options for Device edition" }),
+    );
     expect(
-      screen.queryByRole("button", { name: "More options for Device edition" }),
+      screen.queryByRole("button", {
+        name: "Remove Device edition from your library",
+      }),
     ).toBeNull();
     expect(
       screen.getByRole("button", { name: "More options for Cloud edition" }),

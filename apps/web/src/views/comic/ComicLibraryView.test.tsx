@@ -84,7 +84,6 @@ vi.mock("../../currentActivity/useDetailedActivitySource", () => ({
 vi.mock("../../utils/analyticsTracker", () => ({ trackEvent: vi.fn() }));
 import ComicLibraryView from "./ComicLibraryView";
 import { ToastProvider } from "../../components/ui/Toast";
-import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 
 beforeEach(() => {
   mocks.uploads = true;
@@ -159,10 +158,13 @@ it("starts a connected whole-comic job and shows its progress after reopening", 
   });
 
   view();
-  const open = await screen.findByRole("button", {
-    name: "Start OCR for Four Pages",
+  const options = await screen.findByRole("button", {
+    name: "More options for Four Pages",
   });
-  fireEvent.click(open);
+  fireEvent.click(options);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Start OCR for Four Pages" }),
+  );
   const scan = await screen.findByRole("button", { name: "OCR Scan" });
   await waitFor(() => expect(scan).toBeEnabled());
   vi.useFakeTimers();
@@ -180,7 +182,12 @@ it("starts a connected whole-comic job and shows its progress after reopening", 
   expect(screen.queryByRole("dialog")).toBeNull();
 
   job = { ...queued, status: "processing", progress_percent: 25 };
-  await act(async () => fireEvent.click(open));
+  fireEvent.click(options);
+  await act(async () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Start OCR for Four Pages" }),
+    ),
+  );
   expect(dialog().getByRole("status")).toHaveTextContent("OCR 25%");
   expect(dialog().getByRole("button", { name: "OCR Scan" })).toBeDisabled();
 
@@ -250,7 +257,7 @@ it("keeps the toolbar and clear action when a Comic search has no matches", () =
   expect(shelf.getByText("Harbor Tales")).toBeVisible();
 });
 
-it("uses a compact cover-corner removal button and the exact comic ID without opening the reader", async () => {
+it("removes the exact comic ID from its cover options without opening the reader", async () => {
   const itemId = " exact / comic? id ";
   mocks.items = [
     {
@@ -267,24 +274,14 @@ it("uses a compact cover-corner removal button and the exact comic ID without op
     );
   const { container } = view();
   expect(container.querySelector("button button")).toBeNull();
-  const remove = screen.getByRole("button", {
-    name: "Remove Readable Comic from your library",
-  });
-  expect(remove.parentElement?.tagName).toBe("ARTICLE");
-  expect(remove.textContent).toBe("");
-  expect(remove.title).toBe(
-    getWebI18nRuntime().t("content:libraryRemoval.action"),
+  fireEvent.click(
+    screen.getByRole("button", { name: "More options for Readable Comic" }),
   );
-  for (const className of [
-    "absolute",
-    "end-2",
-    "top-2",
-    "group-hover:-translate-y-1",
-    ...coverOverlayActionMenuButtonClass.split(" "),
-  ]) {
-    expect(remove.classList.contains(className)).toBe(true);
-  }
-  fireEvent.click(remove);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Remove Readable Comic from your library",
+    }),
+  );
   expect(screen.getByLabelText("current location").textContent).toBe("/comic");
   const dialog = screen.getByRole("dialog", {
     name: getWebI18nRuntime().t("content:libraryRemoval.title"),
@@ -324,20 +321,22 @@ it("keeps removal available on unreadable comics, hides ID fallbacks, and safely
     );
   view();
   expect(
-    screen.queryByRole("button", {
-      name: "Remove Missing ID from your library",
-    }),
+    screen.queryByRole("button", { name: "More options for Missing ID" }),
   ).toBeNull();
-  const remove = screen.getByRole("button", {
-    name: "Remove Unreadable Comic from your library",
-  });
-  expect(remove.textContent).toBe("");
-  expect(remove.classList.contains("top-2")).toBe(true);
-  expect(remove.classList.contains("end-2")).toBe(true);
-  fireEvent.click(remove);
+  const openRemoveDialog = () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "More options for Unreadable Comic" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Remove Unreadable Comic from your library",
+      }),
+    );
+  };
+  openRemoveDialog();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(request).not.toHaveBeenCalled();
-  fireEvent.click(remove);
+  openRemoveDialog();
   const t = getWebI18nRuntime().t.bind(getWebI18nRuntime());
   fireEvent.click(
     screen.getByRole("button", { name: t("content:libraryRemoval.confirm") }),
@@ -362,10 +361,14 @@ it("still opens the reader from the comic card after cancelling cover removal", 
   const itemId = "comic / readable";
   mocks.items = [{ id: itemId, title: "Readable Comic", page_count: 4 }];
   view();
-  const remove = screen.getByRole("button", {
-    name: "Remove Readable Comic from your library",
-  });
-  fireEvent.click(remove);
+  fireEvent.click(
+    screen.getByRole("button", { name: "More options for Readable Comic" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Remove Readable Comic from your library",
+    }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   const open = screen.getByText("Readable Comic").closest("button");
   expect(open).not.toBeNull();

@@ -40,6 +40,10 @@ import { ComicBatchOcrDialog } from "./ComicBatchOcrDialog";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
+import {
+  LibraryCoverMenu,
+  type LibraryCoverMenuAction,
+} from "../../components/library/LibraryCoverMenu";
 import { LibraryHubEmptyState } from "../../components/library/LibraryHubEmptyState";
 import {
   LibraryHubContent,
@@ -48,7 +52,6 @@ import {
   LibraryHubToolbar,
 } from "../../components/library/LibraryHubShell";
 import { libraryPortraitGridClass } from "../../components/library/libraryHubStyles";
-import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import {
@@ -82,6 +85,8 @@ const getComicItemId = (item: LibraryComic, index: number) =>
   String(item.id || `comic-${index}`).trim();
 
 const COMIC_COLLECTION_SOURCE_ID = "builtin:visual-reading:local";
+const COMIC_COVER_HOVER_LIFT_CLASS =
+  "duration-300 motion-safe:group-hover:-translate-y-1 motion-reduce:transition-none";
 
 const PROBLEM_MESSAGE_KEYS: Record<VisualReadingProblemReason, MessageKey> = {
   missing_file: "content:comic.problems.missingFile",
@@ -578,10 +583,35 @@ export default function ComicLibraryView() {
                   : null;
                 const coverUrl = resolveCoverImageUrl(item.thumbnail_url);
                 const canOpen = state !== "unreadable";
+                const itemId =
+                  typeof item.id === "string" && item.id.trim()
+                    ? item.id
+                    : undefined;
+                const coverActions: LibraryCoverMenuAction[] = [];
+                if (itemId) {
+                  if (canOcrComic && scope && canOpen) {
+                    coverActions.push({
+                      id: "ocr",
+                      label: t("content:comic.startOcr", { title }),
+                      tooltip: t("content:comic.ocrWholeComic"),
+                      icon: <ScanText className="size-4" aria-hidden="true" />,
+                      onSelect: () => setOcrItem({ id, title, scope, epoch }),
+                    });
+                  }
+                  coverActions.push({
+                    id: "remove",
+                    label: t("content:libraryRemoval.a11y", { title }),
+                    tooltip: t("content:libraryRemoval.action"),
+                    icon: <Trash2 className="size-4" aria-hidden="true" />,
+                    destructive: true,
+                    onSelect: () =>
+                      removal.actions.request({ kind: "comic", itemId, title }),
+                  });
+                }
                 const content = (
                   <>
                     <div
-                      className={`cover-reveal-boundary relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
+                      className={`cover-reveal-boundary relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all group-hover:shadow-card ${COMIC_COVER_HOVER_LIFT_CLASS}`}
                     >
                       {coverUrl ? (
                         <CoverArtwork
@@ -649,33 +679,14 @@ export default function ComicLibraryView() {
                         {content}
                       </div>
                     )}
-                    {canOcrComic && scope && canOpen && item.id?.trim() ? (
-                      <button
-                        type="button"
-                        aria-label={t("content:comic.startOcr", { title })}
-                        title={t("content:comic.ocrWholeComic")}
-                        onClick={() => setOcrItem({ id, title, scope, epoch })}
-                        className={`absolute end-2 top-12 z-20 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${coverOverlayActionMenuButtonClass}`}
-                      >
-                        <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    ) : null}
-                    {typeof item.id === "string" && item.id.trim() ? (
-                      <button
-                        type="button"
-                        aria-label={t("content:libraryRemoval.a11y", { title })}
-                        title={t("content:libraryRemoval.action")}
-                        onClick={() =>
-                          removal.actions.request({
-                            kind: "comic",
-                            itemId: item.id,
-                            title,
-                          })
-                        }
-                        className={`absolute end-2 top-2 z-20 transition-transform duration-300 group-hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${coverOverlayActionMenuButtonClass} hover:text-status-error-fg`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                    {coverActions.length ? (
+                      <LibraryCoverMenu
+                        label={t("sources:library.bookOverlay.options", {
+                          title,
+                        })}
+                        actions={coverActions}
+                        className={`transition-transform ${COMIC_COVER_HOVER_LIFT_CLASS}`}
+                      />
                     ) : null}
                   </article>
                 );

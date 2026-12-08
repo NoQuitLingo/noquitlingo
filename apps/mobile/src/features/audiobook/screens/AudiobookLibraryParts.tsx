@@ -388,7 +388,8 @@ const AudiobookLibraryCardBody = memo(function AudiobookLibraryCardBody({
   const canUnsubscribe =
     item.source_kind === "rss" &&
     item.subscribed !== false &&
-    typeof item.feed_id === "number";
+    typeof item.feed_id === "number" &&
+    Boolean(onRequestUnsubscribe);
   const canRemove =
     (item.source_kind === "operator" || item.source_kind === "managed") &&
     typeof item.id === "string" &&

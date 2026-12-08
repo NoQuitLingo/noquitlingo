@@ -36,6 +36,7 @@ jest.mock("expo-router", () => ({
 
 jest.mock("lucide-react-native", () => ({
   ListMusic: () => null,
+  MoreHorizontal: () => null,
   Play: () => null,
   Trash2: () => null,
 }));
@@ -118,7 +119,9 @@ describe("PodcastPlaylistList", () => {
     );
     expect(onPlayFromTop).toHaveBeenCalledWith(playlist);
 
-    await user.longPress(screen.getByLabelText("Focus"));
+    await user.press(
+      screen.getByRole("button", { name: "More options for Focus" }),
+    );
     expect(
       screen.getByRole("button", { name: "Delete playlist Focus" }),
     ).toBeEnabled();

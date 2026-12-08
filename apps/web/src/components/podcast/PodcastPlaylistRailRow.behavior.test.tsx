@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import type { ComponentProps } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -84,29 +84,28 @@ describe("PodcastPlaylistRailRow", () => {
     expect(props.onOpenPlaylist).toHaveBeenCalledTimes(3);
   });
 
-  it("requires an inline icon confirmation before deleting", async () => {
+  it("requires inline confirmation inside the cover menu before deleting", async () => {
     const user = userEvent.setup();
     const { props } = renderRow();
-
-    const [desktopDelete, mobileDelete] = screen.getAllByRole("button", {
-      name: "Delete playlist Daily Shadowing",
+    const options = screen.getByRole("button", {
+      name: "More options for Daily Shadowing",
     });
-    expect(desktopDelete).toHaveClass("lg:flex", "bg-transparent");
-    expect(desktopDelete.querySelector("svg.lucide-x")).toBeInTheDocument();
-    expect(mobileDelete).toHaveClass("lg:hidden");
+    await user.click(options);
+    const coverMenu = within(options.parentElement!);
 
-    await user.click(desktopDelete);
+    await user.click(
+      coverMenu.getByRole("button", {
+        name: "Delete playlist Daily Shadowing",
+      }),
+    );
     expect(props.onDeletePlaylist).not.toHaveBeenCalled();
 
-    const [desktopConfirm] = screen.getAllByRole("button", {
-      name: "Confirm delete playlist Daily Shadowing",
-    });
-    expect(desktopConfirm).toHaveClass(
-      "bg-transparent",
-      "text-status-error-fg",
+    await user.click(
+      coverMenu.getByRole("button", {
+        name: "Confirm delete playlist Daily Shadowing",
+      }),
     );
 
-    await user.click(desktopConfirm);
     expect(props.onDeletePlaylist).toHaveBeenCalledWith(playlist);
     expect(props.onOpenPlaylist).not.toHaveBeenCalled();
   });
@@ -114,42 +113,33 @@ describe("PodcastPlaylistRailRow", () => {
   it("cancels a pending deletion when clicking elsewhere instead of confirming", async () => {
     const user = userEvent.setup();
     const { props } = renderRow();
-    const [desktopDelete] = screen.getAllByRole("button", {
-      name: "Delete playlist Daily Shadowing",
+    const options = screen.getByRole("button", {
+      name: "More options for Daily Shadowing",
     });
+    const coverMenu = within(options.parentElement!);
 
-    await user.click(desktopDelete);
-    await user.click(screen.getByText("2"));
-    expect(props.onDeletePlaylist).not.toHaveBeenCalled();
-    expect(props.onOpenPlaylist).not.toHaveBeenCalled();
-    expect(desktopDelete).toHaveAttribute(
-      "aria-label",
-      "Delete playlist Daily Shadowing",
-    );
-
-    await user.click(desktopDelete);
-    await user.click(
+    const selectDelete = async () => {
+      await user.click(options);
+      await user.click(
+        coverMenu.getByRole("button", {
+          name: "Delete playlist Daily Shadowing",
+        }),
+      );
+    };
+    for (const target of [
+      screen.getByText("2"),
       screen.getByRole("button", { name: "Open playlist Daily Shadowing" }),
-    );
-    expect(props.onOpenPlaylist).not.toHaveBeenCalled();
-    expect(desktopDelete).toHaveAttribute(
-      "aria-label",
-      "Delete playlist Daily Shadowing",
-    );
+      document.body,
+    ]) {
+      await selectDelete();
+      await user.click(target);
+      expect(options).toHaveAttribute("aria-expanded", "false");
+    }
 
-    await user.click(desktopDelete);
-    await user.click(document.body);
-    expect(desktopDelete).toHaveAttribute(
-      "aria-label",
-      "Delete playlist Daily Shadowing",
-    );
-
-    await user.click(desktopDelete);
+    await selectDelete();
     await user.keyboard("{Escape}");
-    expect(desktopDelete).toHaveAttribute(
-      "aria-label",
-      "Delete playlist Daily Shadowing",
-    );
+    expect(options).toHaveAttribute("aria-expanded", "false");
+    expect(props.onOpenPlaylist).not.toHaveBeenCalled();
     expect(props.onDeletePlaylist).not.toHaveBeenCalled();
   });
 
@@ -157,32 +147,15 @@ describe("PodcastPlaylistRailRow", () => {
     const user = userEvent.setup();
     const { props } = renderRow();
 
-    const renameButton = screen.getByRole("button", {
-      name: "Rename playlist Daily Shadowing",
+    const options = screen.getByRole("button", {
+      name: "More options for Daily Shadowing",
     });
-    expect(renameButton).toHaveClass(
-      "opacity-0",
-      "group-hover/row:opacity-100",
-      "hover:text-action-primary-bg",
-      "lg:static",
+    await user.click(options);
+    await user.click(
+      within(options.parentElement!).getByRole("button", {
+        name: "Rename playlist Daily Shadowing",
+      }),
     );
-    expect(renameButton).not.toHaveClass("hover:bg-surface-raisedHover");
-    const titleButton = screen.getByRole("button", {
-      name: "Open playlist Daily Shadowing",
-    });
-    expect(titleButton.nextElementSibling).toBe(renameButton);
-    expect(renameButton.nextElementSibling).toBe(
-      screen.getAllByRole("button", {
-        name: "Delete playlist Daily Shadowing",
-      })[0],
-    );
-    expect(titleButton.previousElementSibling).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
-    expect(titleButton.previousElementSibling).toHaveClass("lg:w-14");
-
-    await user.click(renameButton);
     const nameInput = screen.getByRole("textbox", {
       name: "Playlist name for Daily Shadowing",
     });

@@ -729,12 +729,23 @@ test("real Comic destination choice, shelf refresh, image reader and private wit
           kind: "comic",
           itemId: comic.upload.item_id,
           title: comic.upload.title,
-          open: () =>
-            page
-              .getByLabel(`Remove ${comic.upload.title} from your library`, {
+          open: async () => {
+            const card = page
+              .getByRole("article")
+              .filter({ has: comicCard(page, comic.upload.title) });
+            await card
+              .getByRole("button", {
+                name: `More options for ${comic.upload.title}`,
                 exact: true,
               })
-              .click(),
+              .click();
+            await card
+              .getByRole("button", {
+                name: `Remove ${comic.upload.title} from your library`,
+                exact: true,
+              })
+              .click();
+          },
         });
         await expect(comicCard(page, comic.upload.title)).toHaveCount(0);
         await expect

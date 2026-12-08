@@ -7,10 +7,11 @@ import {
   View,
   type AccessibilityActionEvent,
 } from "react-native";
-import { Play, Trash2 } from "lucide-react-native";
+import { Play } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { LibraryCoverMenu } from "../../components/library/LibraryCoverMenu";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { rgbaToken } from "../../styles/tokens";
@@ -169,27 +170,21 @@ export const PodcastPlaylistCard = memo(function PodcastPlaylistCard({
           </View>
         </StyledPressable>
 
-        {onDeletePlaylist && (isDeleteVisible || isDeleting) ? (
-          <StyledPressable
-            accessibilityLabel={deleteLabel}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: isDeleting, busy: isDeleting }}
-            disabled={isDeleting}
-            onPress={() => void handleDeletePress()}
-            style={({ pressed }) => [
-              themedStyles.coverAction,
-              themedStyles.deleteButton,
-              pressed ? themedStyles.pressed : null,
-            ]}
-          >
-            <View pointerEvents="none" style={themedStyles.deleteGlyph}>
-              {isDeleting ? (
-                <ActivityIndicator color={colors.status.error} size="small" />
-              ) : (
-                <Trash2 size={16} color={colors.status.error} />
-              )}
-            </View>
-          </StyledPressable>
+        {onDeletePlaylist ? (
+          <LibraryCoverMenu
+            expanded={isDeleteVisible || isDeleting}
+            optionsLabel={t("sources:library.bookOverlay.options", {
+              title: playlist.name,
+            })}
+            removeLabel={deleteLabel}
+            removeBusy={isDeleting}
+            onToggle={() => {
+              if (isDeleting) return;
+              if (isDeleteVisible) onDismissDelete();
+              else onShowDelete(playlist);
+            }}
+            onRemove={() => void handleDeletePress()}
+          />
         ) : null}
       </View>
 
@@ -263,21 +258,8 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     width: 32,
   },
-  deleteGlyph: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
-    borderColor: rgbaToken(colors.status.errorRgb, 0.35),
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 32,
-    justifyContent: "center",
-    width: 32,
-  },
   playButton: {
     bottom: 0,
-  },
-  deleteButton: {
-    top: 0,
   },
   nameButton: {
     alignItems: "center",

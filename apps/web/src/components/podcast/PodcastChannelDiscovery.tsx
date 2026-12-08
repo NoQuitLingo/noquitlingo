@@ -21,7 +21,7 @@ import { classifyPodcastSearchInput } from "@lumoralingo/shared";
 import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
-import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
+import { libraryCoverQuickActionClass } from "../library/libraryHubStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
@@ -720,7 +720,7 @@ export default function PodcastChannelDiscovery({
                     className={
                       compact
                         ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border text-text-primary enabled:hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:text-text-muted"
-                        : `absolute end-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`
+                        : libraryCoverQuickActionClass
                     }
                   >
                     {isSubscribing ? (
@@ -729,7 +729,10 @@ export default function PodcastChannelDiscovery({
                         className="h-4 w-4 animate-spin"
                       />
                     ) : isSubscribed ? (
-                      <Check aria-hidden="true" className="h-4 w-4" />
+                      <Check
+                        aria-hidden="true"
+                        className={`h-4 w-4${compact ? "" : " text-status-success-fg"}`}
+                      />
                     ) : (
                       <Plus aria-hidden="true" className="h-4 w-4" />
                     )}
