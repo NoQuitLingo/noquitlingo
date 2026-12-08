@@ -4,11 +4,13 @@ import {
   useDeferredValue,
   useLayoutEffect,
   useMemo,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
 import type { useReviewIndexRail } from "./ReviewSourceIndex";
+import type { ReviewRailPreviewState } from "./reviewRailPreview";
 import type { ReviewWorkspaceBook } from "@lumoralingo/api";
 import {
   reviewBookViewportRows,
@@ -31,7 +33,8 @@ export const ReviewRailViewport = memo(function ReviewRailViewport({
   selectedInitial,
   expanded,
   rail,
-  activeInitial,
+  preview,
+  active,
   onPrepared,
   canvas,
   renderRow,
@@ -44,7 +47,8 @@ export const ReviewRailViewport = memo(function ReviewRailViewport({
   selectedInitial?: string;
   expanded: string[];
   rail: ReturnType<typeof useReviewIndexRail>;
-  activeInitial?: string;
+  preview: ReviewRailPreviewState;
+  active: boolean;
   onPrepared: (order: string) => void;
   canvas: string;
   renderRow: (
@@ -55,6 +59,9 @@ export const ReviewRailViewport = memo(function ReviewRailViewport({
 }) {
   // Let the interactive list paint first. Never reuse the lagging projection
   // when a refresh, scope, or query replaces the admitted books.
+  const activeInitial = useSyncExternalStore(preview.subscribe, () =>
+    active ? preview.get() : null,
+  );
   const deferredBooks = useDeferredValue(books, NO_BOOKS);
   const panes = useMemo(() => {
     if (books !== deferredBooks) return [];
@@ -93,9 +100,8 @@ export const ReviewRailViewport = memo(function ReviewRailViewport({
     selectedInitial,
     expanded,
   ]);
-  // Page zero is transparent. A native scroll offset, unlike a collection
-  // of animated opacities, cannot be briefly overwritten by a Fabric commit
-  // for an earlier letter while the real list catches up.
+  // Page zero is transparent. Keep the offset under native scroll ownership:
+  // a Fabric commit for the old letter must not flash it again after lift.
   const order = panes.map((pane) => pane.initial).join("");
   useLayoutEffect(() => {
     rail.geometry.set({ order, height });
@@ -115,7 +121,14 @@ export const ReviewRailViewport = memo(function ReviewRailViewport({
       pointerEvents="none"
       accessibilityElementsHidden={!activeInitial}
       importantForAccessibility={activeInitial ? "auto" : "no-hide-descendants"}
-      style={{ position: "absolute", left: 40, right: 16, top: 0, bottom: 0 }}
+      style={{
+        position: "absolute",
+        left: 40,
+        right: 16,
+        top: 0,
+        bottom: 0,
+        overflow: "hidden",
+      }}
     >
       <Animated.ScrollView
         ref={rail.strip}

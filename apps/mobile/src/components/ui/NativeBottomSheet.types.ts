@@ -8,6 +8,8 @@ export interface NativeBottomSheetProps {
   snapPoints?: Array<string | number>;
   initialIndex?: number;
   dismissible?: boolean;
+  /** Android: reserve vertical content drags for the child; keep handle, back and scrim dismissal. */
+  androidDragFromHandleOnly?: boolean;
   maxDynamicHeightRatio?: number;
   showDragIndicator?: boolean;
   backgroundColor?: ColorValue;

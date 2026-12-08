@@ -65,6 +65,12 @@ vi.mock("react-native-reanimated", async (importOriginal) => ({
   measure: () => null,
   scrollTo: () => undefined,
 }));
+// Pixel output is checked on device; the semantic rail also works without a drawing surface.
+vi.mock("@shopify/react-native-skia", () => ({
+  Skia: { Surface: { Make: () => null } },
+  FilterMode: { Linear: 1 },
+  MipmapMode: { None: 0 },
+}));
 vi.mock("../../../components/CachedCoverImage", () => ({
   CachedCoverImage: () => null,
 }));
@@ -696,6 +702,10 @@ describe("native Review workspace", () => {
     expect(searchField.props.autoFocus).toBe(false);
     fireEvent.press(screen.getByRole("button", { name: "Choose a source" }));
     await screen.findByText("Book two");
+    // The full B bucket is already on screen. Filtering must not blank it for
+    // another read, or a fast picker release can miss its source.
+    fireEvent.press(screen.getByLabelText("B"));
+    expect(screen.getByText("Book two")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Close"));
     await waitFor(() => expect(screen.queryByText("Book two")).toBeNull());
     const calls = mocks.request.mock.calls.filter(([path]) =>
