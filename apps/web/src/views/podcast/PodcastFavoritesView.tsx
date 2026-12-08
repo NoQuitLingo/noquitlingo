@@ -42,6 +42,7 @@ import {
   PODCAST_EPISODE_COVER_SIZE_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
   getPodcastEpisodeRowClass,
+  getPodcastEpisodeTitleColorClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
@@ -1177,6 +1178,9 @@ export default function PodcastFavoritesView() {
                 imageUrl={coverImageUrl}
                 isCurrent={isCurrent}
                 isPlaying={isCurrentAndPlaying}
+                aria-description={
+                  isFinished ? t("podcast:status.completed") : undefined
+                }
                 onClick={() =>
                   playEpisode(episode, item.feed, null, null, {
                     mode: "single",
@@ -1194,13 +1198,7 @@ export default function PodcastFavoritesView() {
 
               <div className="min-w-0 flex-1 py-0.5">
                 <p
-                  className={`line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${
-                    isCurrent
-                      ? "text-action-primary-bg"
-                      : isFinished
-                        ? "text-text-muted"
-                        : "text-text-primary"
-                  } ${isFinished ? "line-through decoration-status-success-fg/40" : ""}`}
+                  className={`line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${getPodcastEpisodeTitleColorClass({ isFinished, isCurrent })}`}
                 >
                   {episode.title}
                 </p>

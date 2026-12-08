@@ -2,7 +2,10 @@ import { Platform, StyleSheet, type ViewStyle } from "react-native";
 
 import { rgbaToken } from "../../styles/tokens";
 import { statusToViewStyle } from "../../styles/status";
-import { createThemedValues } from "../../theme/mobileTheme";
+import {
+  createThemedStyles,
+  createThemedValues,
+} from "../../theme/mobileTheme";
 import { useThemedValue } from "../../theme/mobileThemeContext";
 
 // Keep mobile podcast detail aligned with the active semantic theme.
@@ -93,4 +96,19 @@ export const podcastStylesByTheme = createThemedValues(
 
 export function usePodcastStyles() {
   return useThemedValue(podcastStylesByTheme);
+}
+
+const episodeTitleColors = createThemedStyles(({ colors }) => ({
+  primary: { color: colors.text.primary },
+  current: { color: colors.action.primaryBg },
+  finished: { color: colors.text.muted },
+}));
+
+export function usePodcastEpisodeTitleStyle(
+  isFinished: boolean,
+  isCurrent: boolean,
+) {
+  const styles = useThemedValue(episodeTitleColors);
+  if (isFinished) return styles.finished;
+  return isCurrent ? styles.current : styles.primary;
 }

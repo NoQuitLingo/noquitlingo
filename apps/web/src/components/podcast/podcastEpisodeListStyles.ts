@@ -19,3 +19,19 @@ export function getPodcastEpisodeRowClass(isCurrent: boolean) {
       : "bg-surface-canvas/40 hover:bg-surface-raisedHover/60"
   }`;
 }
+
+export function getPodcastEpisodeTitleColorClass({
+  isFinished,
+  isCurrent,
+  highlightOnHover = false,
+}: {
+  isFinished: boolean;
+  isCurrent: boolean;
+  highlightOnHover?: boolean;
+}) {
+  if (isFinished) return "text-text-muted";
+  if (isCurrent) return "text-action-primary-bg";
+  return highlightOnHover
+    ? "text-text-primary group-hover:text-action-primary-bg/80"
+    : "text-text-primary";
+}

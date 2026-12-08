@@ -43,7 +43,8 @@ import {
 } from "../../features/podcast/podcastHomeHelpers";
 import * as Linking from "expo-linking";
 import { resolveAssetUrl } from "../../utils/navHelpers";
-import { usePodcastStyles } from "./podcastStyles";
+import { usePodcastEpisodeTitleStyle, usePodcastStyles } from "./podcastStyles";
+import { usePodcastEpisodeFinished } from "../../features/podcast/usePodcastEpisodeFinished";
 import { rgbaToken } from "../../styles/tokens";
 import {
   getPodcastTranscriptAction,
@@ -167,6 +168,7 @@ const styles = createThemedStyles(({ colors }) => ({
     width: 22,
   },
   episodePlayGlyph: {
+    color: colors.text.inverse,
     fontSize: 11,
     fontWeight: "700",
     includeFontPadding: false,
@@ -184,16 +186,9 @@ const styles = createThemedStyles(({ colors }) => ({
     minWidth: 0,
   },
   episodeTitle: {
-    color: colors.text.primary,
     fontSize: 13,
     fontWeight: "500",
     lineHeight: 16,
-  },
-  episodeTitleCurrent: {
-    color: colors.action.primaryBg,
-  },
-  episodeTitleFinished: {
-    color: colors.text.muted,
   },
   episodeMetadata: {
     color: colors.text.muted,
@@ -262,7 +257,6 @@ function EpisodeCoverPlayButton({
   imageUrl,
   isPlaying,
   isBuffering,
-  isFinished,
   isDownloading,
   onPress,
   testID,
@@ -270,7 +264,6 @@ function EpisodeCoverPlayButton({
   imageUrl?: string;
   isPlaying: boolean;
   isBuffering: boolean;
-  isFinished: boolean;
   isDownloading: boolean;
   onPress: () => void;
   testID: string;
@@ -300,16 +293,8 @@ function EpisodeCoverPlayButton({
         {isDownloading || isBuffering ? (
           <ActivityIndicator size="small" color={colors.text.inverse} />
         ) : (
-          <Text
-            accessible={false}
-            style={[
-              themedStyles.episodePlayGlyph,
-              {
-                color: isFinished ? colors.status.success : colors.text.inverse,
-              },
-            ]}
-          >
-            {isPlaying ? "Ⅱ" : isFinished ? "✓" : "▶"}
+          <Text accessible={false} style={themedStyles.episodePlayGlyph}>
+            {isPlaying ? "Ⅱ" : "▶"}
           </Text>
         )}
       </View>
@@ -400,6 +385,14 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   } = usePodcastStyles();
   const episodePressRipple = useThemedValue(episodePressRippleByTheme);
   const themedStyles = useThemedStyles(styles);
+  const isEpisodeFinished = usePodcastEpisodeFinished(
+    item.id,
+    item.is_finished,
+  );
+  const titleStyle = usePodcastEpisodeTitleStyle(
+    isEpisodeFinished,
+    isCurrentEpisode,
+  );
   const playableEpisode = useMemo(
     () => withFeedImageFallback(item, feedImageUrl, feedImageSourceUrl),
     [feedImageSourceUrl, feedImageUrl, item],
@@ -613,7 +606,6 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
         imageUrl={playableEpisode.image_url || feedImageUrl}
         isPlaying={isCurrentEpisode && isCurrentEpisodePlaying}
         isBuffering={isCurrentEpisode && isCurrentEpisodeBuffering}
-        isFinished={isFinished}
         isDownloading={isDownloading}
         onPress={() => onPlayEpisode(playableEpisode)}
         testID={rowTestID}
@@ -625,19 +617,18 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
             title: item.title,
           })}
           accessibilityRole="button"
+          accessibilityValue={
+            isEpisodeFinished
+              ? { text: t("podcast:status.completed") }
+              : undefined
+          }
           android_ripple={episodePressRipple}
           onPress={() => onPlayEpisode(playableEpisode)}
           style={themedStyles.episodeCopyAction}
         >
           <Text
             numberOfLines={2}
-            style={[
-              themedStyles.episodeTitle,
-              isCurrentEpisode ? themedStyles.episodeTitleCurrent : null,
-              !isCurrentEpisode && isFinished
-                ? themedStyles.episodeTitleFinished
-                : null,
-            ]}
+            style={[themedStyles.episodeTitle, titleStyle]}
           >
             {item.title}
           </Text>

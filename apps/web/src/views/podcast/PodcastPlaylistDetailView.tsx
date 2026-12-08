@@ -36,6 +36,7 @@ import {
   PODCAST_EPISODE_COVER_SIZE_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
   getPodcastEpisodeRowClass,
+  getPodcastEpisodeTitleColorClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import { useToast } from "../../components/ui";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -65,6 +66,7 @@ interface EpisodeBatchItem {
     } | null;
     published_at?: string | null;
     position_seconds?: number;
+    is_finished?: boolean;
   };
   feed: {
     id: number;
@@ -105,6 +107,7 @@ function sortEpisodeBatchItems(
 interface SortablePlaylistEpisodeRowProps {
   isCurrent: boolean;
   isCurrentAndPlaying: boolean;
+  isFinished: boolean;
   isReordering: boolean;
   item: EpisodeBatchItem;
   itemCount: number;
@@ -118,6 +121,7 @@ interface SortablePlaylistEpisodeRowProps {
 function SortablePlaylistEpisodeRow({
   isCurrent,
   isCurrentAndPlaying,
+  isFinished,
   isReordering,
   item,
   itemCount,
@@ -178,6 +182,9 @@ function SortablePlaylistEpisodeRow({
         imageUrl={coverImageUrl}
         isCurrent={isCurrent}
         isPlaying={isCurrentAndPlaying}
+        aria-description={
+          isFinished ? t("podcast:status.completed") : undefined
+        }
         onClick={() => void onPlay(item, 0)}
         sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
         iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
@@ -186,9 +193,7 @@ function SortablePlaylistEpisodeRow({
 
       <div className="flex-1 min-w-0">
         <p
-          className={`line-clamp-2 text-sm font-medium leading-snug sm:text-base ${
-            isCurrent ? "text-action-primary-bg" : "text-text-primary"
-          }`}
+          className={`line-clamp-2 text-sm font-medium leading-snug sm:text-base ${getPodcastEpisodeTitleColorClass({ isFinished, isCurrent })}`}
         >
           {item.episode.title}
         </p>
@@ -216,7 +221,8 @@ export default function PodcastPlaylistDetailView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
   const { t } = useI18n();
-  const { playEpisode, currentEpisode, isPlaying } = usePodcast();
+  const { playEpisode, currentEpisode, isPlaying, finishedEpisodes } =
+    usePodcast();
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -626,12 +632,17 @@ export default function PodcastPlaylistDetailView() {
           >
             <div>
               {items.map((item) => {
-                const isCurrent = currentEpisode?.id === item.episode.id;
+                const { episode } = item;
+                const isCurrent = currentEpisode?.id === episode.id;
+                const isFinished = Boolean(
+                  episode.is_finished || finishedEpisodes?.has(episode.id),
+                );
                 return (
                   <SortablePlaylistEpisodeRow
-                    key={item.episode.id}
+                    key={episode.id}
                     isCurrent={isCurrent}
                     isCurrentAndPlaying={isCurrent && isPlaying}
+                    isFinished={isFinished}
                     isReordering={isReordering}
                     item={item}
                     itemCount={items.length}

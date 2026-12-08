@@ -11,6 +11,7 @@ import {
   PODCAST_EPISODE_COVER_SIZE_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
   getPodcastEpisodeRowClass,
+  getPodcastEpisodeTitleColorClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import type { SwipeAction } from "../../components/podcast/episodeSwipeShared";
 import {
@@ -118,6 +119,9 @@ export default function PodcastEpisodeListItem({
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisode && isPlaying}
             isLoading={isResolving || (isCurrentEpisode && isLoading)}
+            aria-description={
+              isFinished ? t("podcast:status.completed") : undefined
+            }
             onClick={onPlay}
             sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
             iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
@@ -126,13 +130,13 @@ export default function PodcastEpisodeListItem({
 
           <div className="flex-1 min-w-0 py-1">
             <h3
-              className={`mb-1.5 line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${
-                isCurrentEpisode
-                  ? "text-action-primary-bg"
-                  : isFinished
-                    ? "text-text-muted"
-                    : "text-text-primary group-hover:text-action-primary-bg/80"
-              } ${isFinished ? "line-through decoration-status-success-fg/40" : ""}`}
+              className={`mb-1.5 line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${getPodcastEpisodeTitleColorClass(
+                {
+                  isFinished,
+                  isCurrent: isCurrentEpisode,
+                  highlightOnHover: true,
+                },
+              )}`}
               title={episode.title}
             >
               {episode.title}

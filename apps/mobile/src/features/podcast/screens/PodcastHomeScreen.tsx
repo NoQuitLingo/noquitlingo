@@ -1524,6 +1524,7 @@ function PodcastHomeContent() {
           )}
           favoriteBusy={Boolean(removingFavorite[episodeId])}
           feedTitle={showFeedTitle ? item.feed.title : undefined}
+          isFinished={item.episode.is_finished}
           isOffline={isOffline}
           downloadStatus={
             activeDownload?.status ??

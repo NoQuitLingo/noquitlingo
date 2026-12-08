@@ -36,6 +36,7 @@ import {
   PODCAST_EPISODE_COVER_SIZE_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
   getPodcastEpisodeRowClass,
+  getPodcastEpisodeTitleColorClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
@@ -1406,13 +1407,13 @@ export default function PodcastDownloadsView() {
                     {/* Episode info */}
                     <div className="flex-1 min-w-0 py-1">
                       <h3
-                        className={`text-sm sm:text-base font-medium line-clamp-2 mb-1.5 transition-colors leading-snug ${
-                          isFinished
-                            ? "text-text-muted line-through decoration-status-success-fg/40"
-                            : isCurrentEpisode
-                              ? "text-action-primary-bg"
-                              : "text-text-primary group-hover:text-action-primary-bg/80"
-                        }`}
+                        className={`text-sm sm:text-base font-medium line-clamp-2 mb-1.5 transition-colors leading-snug ${getPodcastEpisodeTitleColorClass(
+                          {
+                            isFinished,
+                            isCurrent: isCurrentEpisode,
+                            highlightOnHover: true,
+                          },
+                        )}`}
                       >
                         {ep.title}
                       </h3>
