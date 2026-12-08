@@ -585,7 +585,6 @@ function EpisodeListFixtures() {
         swipedEpisodeId={swipedEpisodeId}
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint
-        showTranscriptActionHint
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -628,7 +627,6 @@ function EpisodeListFixtures() {
         swipedEpisodeId={swipedEpisodeId}
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint={false}
-        showTranscriptActionHint={false}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -662,7 +660,6 @@ function EpisodeListFixtures() {
         swipedEpisodeId={swipedEpisodeId}
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint={false}
-        showTranscriptActionHint={false}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}

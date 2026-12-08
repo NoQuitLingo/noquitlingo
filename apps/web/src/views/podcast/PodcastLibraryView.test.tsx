@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -136,6 +137,30 @@ describe("PodcastLibraryView cover actions", () => {
     mocks.addToast.mockReset();
     mocks.resolveEpisode.mockReset();
     window.localStorage.clear();
+  });
+
+  it("gives an empty subscription library discovery and OPML import without empty-count controls", async () => {
+    mocks.getSubscriptions.mockResolvedValue([]);
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+
+    const empty = await screen.findByRole("region", {
+      name: "No subscriptions yet",
+    });
+    expect(
+      within(empty).getByRole("button", { name: "Find podcasts" }),
+    ).toBeTruthy();
+    expect(
+      within(empty)
+        .getByLabelText("Choose a podcast subscription file")
+        .getAttribute("accept"),
+    ).toBe(".opml,.xml");
+    expect(
+      screen.queryByRole("button", { name: "Export podcast subscriptions" }),
+    ).toBeNull();
   });
 
   const recentItem = {

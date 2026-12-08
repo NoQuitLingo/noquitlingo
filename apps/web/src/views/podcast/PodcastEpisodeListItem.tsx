@@ -57,7 +57,6 @@ interface PodcastEpisodeListItemProps {
   swipedEpisodeId: number | string | null;
   onSwipedEpisodeChange: (id: number | string | null) => void;
   showSwipeHint: boolean;
-  showTranscriptActionHint: boolean;
   onPlay: () => void;
   onToggleFavorite: () => void;
   onOpenPlaylist: () => void;
@@ -87,7 +86,6 @@ export default function PodcastEpisodeListItem({
   swipedEpisodeId,
   onSwipedEpisodeChange,
   showSwipeHint,
-  showTranscriptActionHint,
   onPlay,
   onToggleFavorite,
   onOpenPlaylist,
@@ -173,11 +171,6 @@ export default function PodcastEpisodeListItem({
                       episode.chapters.length,
                     ),
                   })}
-                </span>
-              )}
-              {showTranscriptActionHint && (
-                <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
-                  {t("podcast:feed.transcript.readyLongPressHint")}
                 </span>
               )}
               {(() => {

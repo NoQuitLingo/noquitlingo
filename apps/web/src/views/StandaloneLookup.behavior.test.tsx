@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -143,4 +144,43 @@ it("looks up exact expressions without showing or updating search history", asyn
   expect(screen.getByRole("searchbox")).toHaveValue("");
   expect(screen.queryByText("Lookup History")).not.toBeInTheDocument();
   expect(localStorage.getItem(historyKey)).toBe(oldHistory);
+});
+
+it("keeps a failed lookup quiet and retries the same expression through Search", async () => {
+  const lookup = vi.fn(async (input: LocalDictionaryRequest) => {
+    if (input.operation === "lookup" && !recovered)
+      throw new Error("unavailable");
+    return request(input);
+  });
+  let recovered = false;
+  window.lumoraDesktop = {
+    localDictionaries: {
+      available: true,
+      request: lookup,
+      subscribe: () => () => undefined,
+    },
+  } as NonNullable<Window["lumoraDesktop"]>;
+  openLookup();
+  const search = screen.getByRole("button", { name: "Search" });
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "apple barrel" },
+  });
+  fireEvent.click(search);
+  await waitFor(() => {
+    expect(lookup).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: "lookup" }),
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+  expect(screen.queryByText("Couldn't load definitions.")).toBeNull();
+  expect(screen.queryByText("No match for this expression.")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+
+  recovered = true;
+  fireEvent.click(search);
+  expect(
+    within(await screen.findByRole("region", { name: "Dictionary" })).getByText(
+      "Apple Barrel",
+    ),
+  ).toBeVisible();
 });

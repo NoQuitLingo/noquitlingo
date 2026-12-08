@@ -403,7 +403,13 @@ describe("PodcastChannelDiscovery network behavior", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The service is busy. Wait a moment.");
     expect(screen.queryByText("No channels found")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry.textContent).toBe("");
+    expect(retry).toHaveAccessibleDescription(
+      "The service is busy. Wait a moment.",
+    );
+    fireEvent.click(retry);
+    expect(screen.getByPlaceholderText(SEARCH_PLACEHOLDER)).toHaveFocus();
     expect(await screen.findByText("No channels found")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

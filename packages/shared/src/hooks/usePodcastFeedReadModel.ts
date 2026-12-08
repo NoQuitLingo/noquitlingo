@@ -32,6 +32,7 @@ export function usePodcastFeedReadModel({
   pageSize = 50,
   enabled = true,
   pollEpisodeImport = true,
+  scopeKey,
   queryClient,
 }: {
   cache: ClientReadCache;
@@ -138,13 +139,46 @@ export function usePodcastFeedReadModel({
     continuityKey: identity,
   });
   const value = denied ? undefined : local.data;
+  // Search/filter changes replace the episode window, not the feed header.
+  // Keep only metadata admitted for this feed and account, never prior rows.
+  const headerIdentity = JSON.stringify([admission, scopeKey, feedId]);
+  const previousHeader = useRef<{
+    runtime: typeof runtime;
+    request: NavigationRequest;
+    identity: string;
+    feed: NonNullable<LocalPodcastFeed["feed"]>;
+    isSubscribed?: boolean;
+  } | null>(null);
+  const canShowHeader =
+    enabled && valid && !denied && local.availability !== "restricted";
+  const retainedHeader =
+    canShowHeader &&
+    previousHeader.current?.runtime === runtime &&
+    previousHeader.current.request === request &&
+    previousHeader.current.identity === headerIdentity
+      ? previousHeader.current
+      : null;
+  const feed = canShowHeader
+    ? (value?.feed ??
+      (local.isLoading || local.persistence === "failed"
+        ? retainedHeader?.feed
+        : undefined))
+    : undefined;
+  const isSubscribed = feed
+    ? (value?.isSubscribed ?? retainedHeader?.isSubscribed)
+    : undefined;
+  useLayoutEffect(() => {
+    previousHeader.current = feed
+      ? { runtime, request, identity: headerIdentity, feed, isSubscribed }
+      : null;
+  }, [feed, headerIdentity, isSubscribed, request, runtime]);
   const refresh = useCallback(() => local.refresh(), [local.refresh]);
   const focused = useSyncExternalStore(
     focusManager.subscribe,
     () => focusManager.isFocused(),
     () => false,
   );
-  const importPending = value?.feed?.episode_import_status === "pending";
+  const importPending = feed?.episode_import_status === "pending";
   useEffect(() => {
     if (!enabled || !valid || !focused || !pollEpisodeImport || !importPending)
       return;
@@ -233,9 +267,9 @@ export function usePodcastFeedReadModel({
       : null);
   return {
     data: {
-      feed: value?.feed,
+      feed,
       episodes: value?.episodes ?? [],
-      isSubscribed: value?.isSubscribed,
+      isSubscribed,
       totalEpisodes: value?.totalEpisodes ?? 0,
       isLoading: enabled && valid && !denied && local.isLoading,
       isLoadingMore: loadingMore || local.isPlaceholderData,

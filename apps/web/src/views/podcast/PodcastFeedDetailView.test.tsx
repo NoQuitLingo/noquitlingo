@@ -349,6 +349,12 @@ describe("PodcastFeedDetailView", () => {
   it("retains the feed header without declaring an unacquired episode filter empty", async () => {
     renderDetail();
     expect(await screen.findByText("Episode 101")).toBeTruthy();
+    const feedHeading = screen.getByRole("heading", {
+      name: "6 Minute English",
+    });
+    const episodeSearch = screen.getByRole("searchbox");
+    const finished = screen.getByRole("button", { name: "Finished" });
+    const refresh = screen.getByRole("button", { name: "Refresh podcast" });
     const pending = createDeferred<typeof finishedFeedDetailResponse>();
     mocks.getFeedDetail.mockImplementation(
       (_id, _limit, _offset, _query, filter) =>
@@ -356,7 +362,19 @@ describe("PodcastFeedDetailView", () => {
           ? pending.promise
           : Promise.resolve(feedDetailResponse),
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "Finished" })[0]!);
+    finished.focus();
+    fireEvent.click(finished);
+    expect(screen.getByRole("heading", { name: "6 Minute English" })).toBe(
+      feedHeading,
+    );
+    expect(screen.getByRole("searchbox")).toBe(episodeSearch);
+    expect(document.activeElement).toBe(finished);
+    expect(finished.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Refresh podcast" })).toBe(
+      refresh,
+    );
+    expect(screen.queryByText("Episode 101")).toBeNull();
+    expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
     await waitFor(() =>
       expect(mocks.getFeedDetail).toHaveBeenCalledWith(
         2,
@@ -366,10 +384,10 @@ describe("PodcastFeedDetailView", () => {
         "finished",
       ),
     );
-    expect(
-      screen.getByRole("heading", { name: "6 Minute English" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(await screen.findByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "6 Minute English" })).toBe(
+      feedHeading,
+    );
     expect(screen.queryByText(/No .*episodes/i)).toBeNull();
     await act(async () =>
       pending.resolve({
@@ -721,7 +739,8 @@ describe("PodcastFeedDetailView", () => {
       fireEvent.click(
         screen.getAllByRole("button", { name: "Unfinished" })[0]!,
       );
-      await waitFor(() => expect(screen.queryByText("Episode 101")).toBeNull());
+      await screen.findByRole("heading", { name: "Podcast unavailable" });
+      expect(screen.queryByText("Episode 101")).toBeNull();
       if (readmit) {
         cacheFixture.request.mockImplementation(async () =>
           businessJson(feedDetailResponse),

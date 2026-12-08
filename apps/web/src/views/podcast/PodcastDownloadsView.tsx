@@ -42,10 +42,6 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
-import {
-  dismissTranscriptLongPressHint,
-  shouldShowTranscriptLongPressHint,
-} from "../../components/podcast/transcriptActionHint";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import {
   usePodcast,
@@ -212,9 +208,6 @@ export default function PodcastDownloadsView() {
     number | string | null
   >(null);
   const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
-  const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
-    shouldShowTranscriptLongPressHint,
-  );
   const syncedDesktopTaskSignaturesRef = useRef<Map<string, string>>(new Map());
   const desktopTaskSyncReadyRef = useRef(false);
   const desktopRuntime = isDesktopRuntime();
@@ -267,17 +260,6 @@ export default function PodcastDownloadsView() {
   const downloadsError = offlineEpisodesError
     ? t("podcast:downloads.unavailableMessage")
     : loadError;
-  const transcriptHintEpisodeId = useMemo(
-    () =>
-      episodes.find(
-        (item) =>
-          resolveEpisodeTranscriptStatus(
-            item.episode.id,
-            item.episode.transcript_status,
-          ) === "completed",
-      )?.episode.id ?? null,
-    [episodes, resolveEpisodeTranscriptStatus],
-  );
   const playlistDialogItem = useMemo(
     () =>
       playlistDialogEpisode
@@ -285,10 +267,6 @@ export default function PodcastDownloadsView() {
         : null,
     [episodes, playlistDialogEpisode],
   );
-  const dismissTranscriptActionHint = useCallback(() => {
-    dismissTranscriptLongPressHint();
-    setShowTranscriptActionHint(false);
-  }, []);
   const openTranscriptConfirmAction = useCallback(
     (request: TranscriptConfirmRequest) => {
       setConfirmAction({
@@ -830,7 +808,6 @@ export default function PodcastDownloadsView() {
       );
 
       if (status === "completed" && !forceRestart) {
-        dismissTranscriptActionHint();
         // Navigate to unified player
         navigate(`/player/podcast/${episode.id}`);
         return;
@@ -982,7 +959,6 @@ export default function PodcastDownloadsView() {
       navigate,
       addToast,
       clearRetranscribingEpisode,
-      dismissTranscriptActionHint,
       capturePageGuard,
       episodes,
       localOnlyMode,
@@ -1453,13 +1429,6 @@ export default function PodcastDownloadsView() {
                                 <CheckCircle2 className="w-3 h-3" />
                               )}
                               {formatMessage(transcriptBadgeMeta.label)}
-                            </span>
-                          )}
-                        {showTranscriptActionHint &&
-                          transcriptHintEpisodeId === ep.id &&
-                          mobileTranscriptStatus === "completed" && (
-                            <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
-                              {t("podcast:feed.transcript.readyLongPressHint")}
                             </span>
                           )}
 

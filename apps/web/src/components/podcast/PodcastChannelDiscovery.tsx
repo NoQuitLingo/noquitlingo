@@ -24,6 +24,7 @@ import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { libraryCoverQuickActionClass } from "../library/libraryHubStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
+import { RetryIconButton } from "../ui/RetryIconButton";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
@@ -126,6 +127,8 @@ export default function PodcastChannelDiscovery({
     [],
   );
   const [query, setQuery] = useState(initialQuery);
+  const searchField = useRef<HTMLInputElement>(null);
+  const discoveryFailureId = useId();
   const lastQueryProp = useRef(initialQuery);
   const [discovery, setDiscovery] = useState<DiscoveryRead>();
   const [resolvingFeed, setResolvingFeed] = useState(false);
@@ -512,6 +515,7 @@ export default function PodcastChannelDiscovery({
           ) : null}
           <Search className="absolute start-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-action-primary-bg transition-colors" />
           <input
+            ref={searchField}
             type="text"
             value={query}
             onChange={(e) => {
@@ -555,20 +559,19 @@ export default function PodcastChannelDiscovery({
       </form>
 
       {!networkUnavailable && categoryFailure ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-text-secondary">
+        <div
+          className="flex flex-wrap items-center gap-2 text-sm text-text-secondary"
+          aria-busy={categoryAttempt !== categoryFailure.attempt || undefined}
+        >
           <p id={categoryFailureId} role="status">
             {categoryFailure.message}
           </p>
-          <button
-            type="button"
-            aria-describedby={categoryFailureId}
-            className="rounded-lg border border-border px-3 py-1.5 font-semibold hover:bg-surface-raisedHover disabled:opacity-50"
+          <RetryIconButton
+            label={t("common:actions.retry")}
+            describedBy={categoryFailureId}
             onClick={() => setCategoryAttempt(categoryAttempt + 1)}
             disabled={categoryAttempt !== categoryFailure.attempt}
-            aria-busy={categoryAttempt !== categoryFailure.attempt || undefined}
-          >
-            {t("common:actions.retry")}
-          </button>
+          />
         </div>
       ) : null}
 
@@ -609,15 +612,18 @@ export default function PodcastChannelDiscovery({
             role="alert"
             className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-dashed border-action-destructive-bg/50 p-4"
           >
-            <p className="text-sm text-text-secondary">{displayError}</p>
+            <p id={discoveryFailureId} className="text-sm text-text-secondary">
+              {displayError}
+            </p>
             {displayedRequest ? (
-              <button
-                type="button"
-                className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold hover:bg-surface-raisedHover"
-                onClick={() => void loadDiscovery(displayedRequest)}
-              >
-                {t("common:actions.retry")}
-              </button>
+              <RetryIconButton
+                label={t("common:actions.retry")}
+                describedBy={discoveryFailureId}
+                onClick={() => {
+                  searchField.current?.focus();
+                  void loadDiscovery(displayedRequest);
+                }}
+              />
             ) : null}
           </div>
         ) : null}

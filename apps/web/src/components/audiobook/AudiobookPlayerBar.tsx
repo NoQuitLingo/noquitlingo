@@ -57,8 +57,8 @@ import { useToast } from "../ui/Toast";
 import { ConfirmDialog } from "../ui";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
-const downloadControlClass =
-  "flex size-11 items-center justify-center rounded-xl border border-border-default";
+const chapterActionClass =
+  "flex size-11 items-center justify-center rounded-full text-text-secondary transition-colors enabled:hover:bg-surface-raisedHover enabled:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-45";
 
 function formatClock(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -91,7 +91,6 @@ export default function AudiobookPlayerBar() {
     title: string;
   } | null>(null);
   const [removingDownloads, setRemovingDownloads] = useState(false);
-  const [downloadingAll, setDownloadingAll] = useState(false);
   const [speedExpanded, setSpeedExpanded] = useState(false);
   const [downloads, setDownloads] = useState<AudioDownloadRecord[]>([]);
   const [tasks, setTasks] = useState<Record<string, AudioDownloadTaskState>>(
@@ -212,31 +211,6 @@ export default function AudiobookPlayerBar() {
     },
     [book, canDownload, refreshDownloads],
   );
-
-  const downloadAll = useCallback(async () => {
-    if (!book || downloadingAll) return;
-    setDownloadingAll(true);
-    try {
-      const pending = [...book.chapters]
-        .sort((left, right) => left.display_order - right.display_order)
-        .filter(
-          (item) =>
-            item.availability === "available" &&
-            !downloadedByTrack.has(item.track_id),
-        );
-      let cursor = 0;
-      await Promise.all(
-        Array.from({ length: Math.min(2, pending.length) }, async () => {
-          while (cursor < pending.length) {
-            const item = pending[cursor++];
-            await downloadChapter(item);
-          }
-        }),
-      );
-    } finally {
-      setDownloadingAll(false);
-    }
-  }, [book, downloadedByTrack, downloadChapter, downloadingAll]);
 
   const removeAllDownloads = useCallback(async () => {
     if (!removeDownloadsTarget || removingDownloads) return;
@@ -529,32 +503,17 @@ export default function AudiobookPlayerBar() {
                 <X className="h-5 w-5" />
               </button>
             </header>
-            {canDownload ? (
-              <div className="flex shrink-0 flex-wrap gap-2 border-b border-border-subtle px-4 py-2">
+            {canDownload && downloads.length > 0 ? (
+              <div className="flex shrink-0 border-b border-border-subtle px-4 py-2">
                 <button
                   type="button"
-                  disabled={
-                    downloadingAll || downloads.length >= book.chapters.length
+                  onClick={() =>
+                    setRemoveDownloadsTarget({ id: book.id, title: book.title })
                   }
-                  onClick={() => void downloadAll()}
-                  className="min-h-11 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-40"
+                  className="min-h-11 rounded-xl border border-border-default px-3 text-sm font-semibold"
                 >
-                  {t("content:audiobook.downloadBook")}
+                  {t("content:audiobook.removeDownloads")}
                 </button>
-                {downloads.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setRemoveDownloadsTarget({
-                        id: book.id,
-                        title: book.title,
-                      })
-                    }
-                    className="min-h-11 rounded-xl border border-border-default px-3 text-sm font-semibold"
-                  >
-                    {t("content:audiobook.removeDownloads")}
-                  </button>
-                ) : null}
               </div>
             ) : null}
             <div className="min-h-0 flex-1 overflow-y-auto pb-24">
@@ -631,9 +590,12 @@ export default function AudiobookPlayerBar() {
                                   item.track_id,
                                 ).then(refreshDownloads)
                               }
-                              className={downloadControlClass}
+                              className={chapterActionClass}
                             >
-                              <Check className="h-5 w-5 text-status-success-fg" />
+                              <Check
+                                className="h-5 w-5 text-status-success-fg"
+                                aria-hidden="true"
+                              />
                             </button>
                           ) : (
                             <button
@@ -654,14 +616,23 @@ export default function AudiobookPlayerBar() {
                                     })
                               }
                               onClick={() => void downloadChapter(item)}
-                              className={`${downloadControlClass} disabled:opacity-40`}
+                              className={chapterActionClass}
                             >
                               {pending ? (
-                                <Loader2 className="h-5 w-5 animate-spin" />
+                                <Loader2
+                                  className="h-5 w-5 motion-safe:animate-spin"
+                                  aria-hidden="true"
+                                />
                               ) : task?.status === "failed" ? (
-                                <RefreshCw className="h-5 w-5" />
+                                <RefreshCw
+                                  className="h-5 w-5"
+                                  aria-hidden="true"
+                                />
                               ) : (
-                                <Download className="h-5 w-5" />
+                                <Download
+                                  className="h-5 w-5"
+                                  aria-hidden="true"
+                                />
                               )}
                             </button>
                           )
@@ -677,7 +648,7 @@ export default function AudiobookPlayerBar() {
                                   ? openStudyPlayer(item)
                                   : requestTranscript(item))
                               }
-                              className="flex size-11 items-center justify-center rounded-xl border border-border-default enabled:hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50"
+                              className={chapterActionClass}
                             >
                               <TranscriptIcon
                                 className={`size-5 ${transcriptPending ? "motion-safe:animate-spin" : ""}`}

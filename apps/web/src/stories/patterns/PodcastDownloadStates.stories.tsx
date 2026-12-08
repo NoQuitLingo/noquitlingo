@@ -39,7 +39,6 @@ function DownloadedEpisode() {
       swipedEpisodeId={null}
       onSwipedEpisodeChange={noop}
       showSwipeHint={false}
-      showTranscriptActionHint={false}
       onPlay={noop}
       onToggleFavorite={noop}
       onOpenPlaylist={noop}

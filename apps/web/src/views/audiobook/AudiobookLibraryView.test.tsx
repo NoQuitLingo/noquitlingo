@@ -292,6 +292,36 @@ describe("AudiobookLibraryView card actions", () => {
     );
   });
 
+  it("defers the cold skeleton and keeps library controls out of an empty load", async () => {
+    let finish!: () => void;
+    mocks.listAudiobooks.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve([]);
+        }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/audiobook"]}>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
+    expect(
+      screen.queryByRole("searchbox", { name: "Search audiobooks" }),
+    ).toBeNull();
+    expect(await screen.findByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(
+      screen.queryByRole("searchbox", { name: "Search audiobooks" }),
+    ).toBeNull();
+
+    await act(async () => finish());
+    expect(
+      await screen.findByRole("heading", { name: "No audiobooks yet" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
+  });
+
   it("filters local audiobooks by collection while keeping RSS books in All and search", async () => {
     mocks.collectionSource = {
       source_db_id: 101,
@@ -441,9 +471,9 @@ describe("AudiobookLibraryView card actions", () => {
       },
     );
     expect(
-      screen
-        .getByRole("status", { name: /Loading/ })
-        .querySelector(".cover-reveal-points"),
+      (await screen.findByRole("status", { name: /Loading/ })).querySelector(
+        ".cover-reveal-points",
+      ),
     ).not.toBeNull();
     expect(screen.queryByText("No matching audiobooks")).toBeNull();
     expect(

@@ -22,6 +22,7 @@ import {
   Images,
   Loader2,
   RefreshCw,
+  SearchX,
   Trash2,
   X,
 } from "lucide-react";
@@ -65,6 +66,7 @@ import {
 import { libraryPortraitGridClass } from "../components/library/libraryHubStyles";
 import "../components/ui/navigationEntrance.css";
 import { BackIconButton } from "../components/ui";
+import { ForwardChevronIcon } from "../components/ui/DirectionalIcons";
 import { CoverRevealPlaceholder } from "../components/ui/CoverRevealPlaceholder";
 import { SentenceStudyIcon } from "../components/ui/SentenceStudyIcon";
 import { useToast } from "../components/ui/Toast";
@@ -107,22 +109,6 @@ const formatItemCount = (
 const getSearchParamValue = (params: URLSearchParams, key: string) => {
   const value = params.get(key)?.trim();
   return value || null;
-};
-
-const formatSourceTypeShortLabel = (
-  sourceType: LocalSourceLibrarySource["source_type"],
-  t: I18nRuntime["t"],
-) => {
-  if (sourceType === "reading") {
-    return t("sources:library.sourceTypes.reading");
-  }
-  if (sourceType === "podcast") {
-    return t("sources:library.sourceTypes.podcast");
-  }
-  if (sourceType === "visual-reading") {
-    return t("sources:library.sourceTypes.visualReading");
-  }
-  return t("sources:library.sourceTypes.audiobook");
 };
 
 const formatShelfSearchNoun = (
@@ -638,8 +624,8 @@ export function LocalShelfDetail({
           onClick={onBack}
         />
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
-        <div className="mx-auto w-full max-w-[128px] lg:mx-0 lg:max-w-none">
+      <div className="grid gap-6 sm:grid-cols-[minmax(8rem,10rem)_minmax(0,1fr)] sm:gap-8">
+        <div className="mx-auto w-full max-w-32 sm:mx-0 sm:max-w-none">
           <CoverCard
             item={sourceCard}
             imagePriority={sourceCard.coverImage ? "high" : undefined}
@@ -649,15 +635,10 @@ export function LocalShelfDetail({
           />
         </div>
         <div className="min-w-0">
-          <header className="mb-6 sm:mb-8">
-            <div className="min-w-0">
-              <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                {formatSourceTypeShortLabel(activeSourceType ?? "reading", t)}
-              </p>
-              <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-5xl">
-                {item.title}
-              </h1>
-            </div>
+          <header className="mb-6">
+            <h1 className="break-words font-serif text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
+              {item.title}
+            </h1>
             {sourceCard.summary ? (
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-secondary sm:text-base">
                 {sourceCard.summary}
@@ -674,14 +655,12 @@ export function LocalShelfDetail({
             </div>
           ) : null}
 
-          <div className="mb-3 flex items-center justify-between sm:mb-4">
-            <h2 className="text-lg font-bold text-text-primary">
-              {t("sources:library.modes.sectionTitle")}
-            </h2>
-          </div>
+          <h2 className="mb-2 text-sm font-semibold text-text-secondary">
+            {t("sources:library.modes.sectionTitle")}
+          </h2>
 
           {sourceModes.length > 0 ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="divide-y divide-border-default rounded-2xl border border-border-default bg-surface-card">
               {sourceModes.map((mode) => {
                 const ModeIcon = mode.icon;
                 const blocked = isReadingModeBlockedByIndex(item, mode.id);
@@ -693,17 +672,24 @@ export function LocalShelfDetail({
                     onClick={() => {
                       if (!blocked) void onOpen(item, mode.path);
                     }}
-                    className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-start shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 disabled:hover:border-border disabled:hover:shadow-soft"
+                    className="relative flex w-full items-center gap-3 px-4 py-3 text-start transition-colors first:rounded-t-2xl last:rounded-b-2xl enabled:hover:bg-surface-raisedHover focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-55"
                   >
-                    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-canvas text-text-primary transition group-hover:bg-action-primary-bg group-hover:text-text-inverse">
-                      <ModeIcon className="h-5 w-5" />
-                    </div>
-                    <p className="mb-1 font-bold text-text-primary">
-                      {mode.title}
-                    </p>
-                    <p className="text-sm text-text-muted">
-                      {mode.description}
-                    </p>
+                    <ModeIcon
+                      className="size-5 shrink-0 text-text-secondary"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-text-primary">
+                        {mode.title}
+                      </span>
+                      <span className="block text-sm text-text-muted">
+                        {mode.description}
+                      </span>
+                    </span>
+                    <ForwardChevronIcon
+                      className="size-4 shrink-0 text-text-muted"
+                      aria-hidden="true"
+                    />
                   </button>
                 );
               })}
@@ -720,7 +706,7 @@ export function LocalShelfDetail({
               aria-label={t("content:libraryRemoval.a11y", {
                 title: item.title,
               })}
-              className="mt-6 inline-flex min-h-10 items-center gap-2 rounded-full border border-status-error-fg/25 px-4 text-sm font-semibold text-status-error-fg hover:bg-status-error-fg/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {t("content:libraryRemoval.action")}
@@ -1850,30 +1836,42 @@ export default function SourceLibraryView() {
                       </div>
                     ) : null}
                     {showEmptyShelf ? (
-                      <div
-                        className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-soft"
-                        role="status"
-                      >
+                      <div className="mx-auto flex max-w-md flex-col items-center px-4 py-8 text-center sm:py-12">
                         {hasShelfSearchQuery ? (
                           <>
-                            <p className="font-semibold text-text-primary">
-                              {t("sources:library.search.noneTitle", {
-                                noun: shelfSearchNoun,
-                              })}
-                            </p>
-                            <p className="mt-1">
-                              {t("sources:library.search.noneMessage")}
-                            </p>
+                            <SearchX
+                              className="mb-3 size-8 text-text-muted"
+                              aria-hidden="true"
+                            />
+                            <div role="status">
+                              <p className="font-semibold text-text-primary">
+                                {t("sources:library.search.noneTitle", {
+                                  noun: shelfSearchNoun,
+                                })}
+                              </p>
+                              <p className="mt-1 text-sm text-text-muted">
+                                {t("sources:library.search.noneMessage")}
+                              </p>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => setShelfSearchQuery("")}
-                              className="mt-4 inline-flex rounded-full border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-semibold text-text-primary transition-colors hover:border-action-primary-bg/35 hover:bg-surface-cardHover"
+                              onClick={() => {
+                                setShelfSearchQuery("");
+                                shelfScrollRef.current
+                                  ?.querySelector<HTMLInputElement>(
+                                    'input[type="search"]',
+                                  )
+                                  ?.focus();
+                              }}
+                              className="mt-3 min-h-10 rounded-full px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                             >
                               {t("sources:library.actions.showAll")}
                             </button>
                           </>
                         ) : (
-                          t("sources:library.empty.shelf")
+                          <p role="status" className="text-sm text-text-muted">
+                            {t("sources:library.empty.shelf")}
+                          </p>
                         )}
                       </div>
                     ) : null}

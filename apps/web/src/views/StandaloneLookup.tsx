@@ -13,7 +13,6 @@ import {
   prepareStandaloneLookup,
   STANDALONE_LOOKUP_MAX_CHARACTERS,
   useCacheAdmission,
-  type DictionaryLookupOwner,
   type DictionaryLookupState,
 } from "@lumoralingo/shared";
 import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
@@ -130,6 +129,15 @@ function LookupPage() {
   );
 }
 
+function lookupReadFailed(data: DictionaryLookupState["data"]) {
+  return (
+    data?.refreshFailed ||
+    data?.sources.some(
+      (item) => item.status === "error" || item.status === "unavailable",
+    )
+  );
+}
+
 function LookupResult({
   word,
   onLookup,
@@ -150,7 +158,6 @@ function LookupResult({
       : undefined;
   const { explanationLocale } = settings;
   const port = window.lumoraDesktop?.localDictionaries;
-  const owner = useRef<DictionaryLookupOwner | null>(null);
   const [scrollOffsets] = useState(() => new Map<string, number>());
   const [{ data, pending }, setResult] = useState<DictionaryLookupState>({
     data: null,
@@ -171,11 +178,7 @@ function LookupResult({
       onChange: setResult,
       onScopeRetired: () => setResult({ data: null, pending: false }),
     });
-    owner.current = request;
-    return () => {
-      request.dispose();
-      owner.current = null;
-    };
+    return () => request.dispose();
   }, [explanationLocale, port, sourceIds, word]);
 
   const matches = data?.sources.filter((source) => source.found) ?? [];
@@ -188,34 +191,20 @@ function LookupResult({
           {t("dictionary:status.lookingUp")}
         </p>
       );
-    if (!data) return null;
-    const failed =
-      data.refreshFailed ||
-      data.sources.some(
-        (item) => item.status === "error" || item.status === "unavailable",
-      );
+    // The existing Search action already repeats a failed lookup.
+    if (!data || lookupReadFailed(data)) return null;
     const unavailable =
       data.dictionaryState && data.dictionaryState !== "ready";
     return (
       <div className="space-y-2 text-sm text-text-secondary">
         <p role="status">
           {t(
-            failed
-              ? "dictionary:cache.readFailed"
-              : unavailable
-                ? "dictionary:unavailable.title"
-                : "dictionary:lookup.noMatch",
+            unavailable
+              ? "dictionary:unavailable.title"
+              : "dictionary:lookup.noMatch",
           )}
         </p>
-        {failed ? (
-          <button
-            type="button"
-            className="rounded-lg border border-border-default px-3 py-2 text-sm hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-            onClick={() => owner.current?.retry()}
-          >
-            {t("common:actions.retry")}
-          </button>
-        ) : unavailable ? (
+        {unavailable ? (
           <Link
             className="underline"
             to={port?.available ? "/settings/device-dictionaries" : "/settings"}

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Plus, type LucideIcon } from "lucide-react";
 import { libraryHubLabeledActionClass } from "./libraryHubStyles";
 
@@ -7,11 +7,13 @@ export function LibraryHubEmptyState({
   title,
   message,
   addAction,
+  secondaryAction,
 }: {
   icon: LucideIcon;
   title: string;
-  message: string;
+  message?: string;
   addAction?: { label: string; onClick: () => void };
+  secondaryAction?: ReactNode;
 }) {
   const titleId = useId();
   return (
@@ -26,9 +28,11 @@ export function LibraryHubEmptyState({
       >
         {title}
       </h2>
-      <p className="mt-2 max-w-sm break-words text-sm leading-5 text-text-muted">
-        {message}
-      </p>
+      {message ? (
+        <p className="mt-2 max-w-sm break-words text-sm leading-5 text-text-muted">
+          {message}
+        </p>
+      ) : null}
       {addAction && (
         <button
           type="button"
@@ -39,6 +43,7 @@ export function LibraryHubEmptyState({
           <span className="min-w-0 break-words">{addAction.label}</span>
         </button>
       )}
+      {secondaryAction}
     </section>
   );
 }

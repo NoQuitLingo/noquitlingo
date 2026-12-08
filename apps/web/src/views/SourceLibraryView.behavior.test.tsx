@@ -713,7 +713,7 @@ describe("SourceLibraryView", () => {
     const header = screen
       .getByRole("heading", { name: "A Book" })
       .closest("header")!;
-    expect(within(header).getAllByRole("paragraph")).toHaveLength(1);
+    expect(within(header).queryByRole("paragraph")).not.toBeInTheDocument();
     expect(screen.queryByText("Select to start")).toBeNull();
     expect(screen.getByRole("button", { name: /Reading/i })).toBeVisible();
   });
@@ -807,6 +807,30 @@ describe("SourceLibraryView", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     },
   );
+
+  it("announces no matches and returns focus to the search when showing all books", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/library"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    const search = await screen.findByRole("searchbox", {
+      name: "Search books",
+    });
+    await user.type(search, "not a title on this shelf");
+    const showAll = await screen.findByRole("button", {
+      name: "Show all items",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("No matching books");
+    await user.click(showAll);
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(
+      await screen.findByRole("button", { name: "Open Local Book details" }),
+    ).toBeVisible();
+  });
 
   it("shows only Books and requests the fixed local reading shelf", async () => {
     const user = userEvent.setup();

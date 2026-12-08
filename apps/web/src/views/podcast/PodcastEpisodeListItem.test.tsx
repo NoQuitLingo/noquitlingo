@@ -54,7 +54,6 @@ const baseProps = {
   swipedEpisodeId: null,
   onSwipedEpisodeChange: vi.fn(),
   showSwipeHint: false,
-  showTranscriptActionHint: false,
   onPlay: vi.fn(),
   onToggleFavorite: vi.fn(),
   onOpenPlaylist: vi.fn(),

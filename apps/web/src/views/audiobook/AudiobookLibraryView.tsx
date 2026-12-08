@@ -48,6 +48,7 @@ import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlacehold
 import { useToast } from "../../components/ui/Toast";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { useOptionalWebContentUploads } from "../../features/content-upload/ContentUploadExperience";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
@@ -188,6 +189,8 @@ function AudiobookLibraryContent({
     !data.isComplete &&
     !error &&
     (isLoading || data.isRefreshing);
+  const waitingForCatalog = isLoading || pendingResults;
+  const showLoading = useDelayedLoading(waitingForCatalog);
   const resultsUnavailable =
     visibleAudiobooks.length === 0 && !data.isComplete && !pendingResults;
   const showEmptyAudiobooks =
@@ -197,6 +200,8 @@ function AudiobookLibraryContent({
     !activeCollectionKey &&
     !librarySearchQuery.trim() &&
     audiobooks.length === 0;
+  const showShelfToolbar =
+    !showEmptyAudiobooks && (!isLoading || audiobooks.length > 0);
   const searchNoun = t("sources:library.searchNouns.audiobook");
   const activeItemCount = activeCollection?.count ?? audiobooks.length;
   const organizerSource =
@@ -369,7 +374,7 @@ function AudiobookLibraryContent({
           title={t("content:audiobook.title")}
           className="pb-32"
         >
-          {!showEmptyAudiobooks ? (
+          {showShelfToolbar ? (
             <>
               <LibraryHubToolbar
                 summary={
@@ -451,7 +456,7 @@ function AudiobookLibraryContent({
             </>
           ) : null}
 
-          {isLoading || pendingResults ? (
+          {showLoading ? (
             <div
               role="status"
               aria-label={t("common:status.loading")}
@@ -467,7 +472,8 @@ function AudiobookLibraryContent({
                 </div>
               ))}
             </div>
-          ) : (error && !data.hasContent) || resultsUnavailable ? (
+          ) : waitingForCatalog ? null : (error && !data.hasContent) ||
+            resultsUnavailable ? (
             <div className="max-w-md rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
               <h2 className="text-base font-semibold text-text-primary sm:text-lg">
                 {t("content:audiobook.unavailable")}
