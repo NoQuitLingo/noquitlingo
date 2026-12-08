@@ -1,3 +1,9 @@
+import {
+  MEDIA_LIST_ROW_DIVIDER_CLASS,
+  MEDIA_LIST_ROW_SPACING_CLASS,
+  MEDIA_LIST_ROW_SURFACE_CLASS,
+} from "../ui/mediaListRowStyles";
+
 export const PODCAST_EPISODE_ACTION_BUTTON_CLASS =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-transparent transition-colors";
 
@@ -9,14 +15,11 @@ export const PODCAST_EPISODE_COVER_ICON_CLASS = "size-2.5 sm:size-3";
 
 export const PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS = "h-5 w-5";
 
-export const PODCAST_EPISODE_ROW_CONTENT_CLASS =
-  "flex items-start gap-2.5 px-1.5 py-2 sm:items-center sm:gap-3.5";
+export const PODCAST_EPISODE_ROW_CONTENT_CLASS = `flex items-start sm:items-center ${MEDIA_LIST_ROW_SPACING_CLASS}`;
 
 export function getPodcastEpisodeRowClass(isCurrent: boolean) {
-  return `border-b border-border-subtle transition-colors ${
-    isCurrent
-      ? "bg-action-primary-bg/10"
-      : "bg-surface-canvas/40 hover:bg-surface-raisedHover/60"
+  return `${MEDIA_LIST_ROW_DIVIDER_CLASS} transition-colors ${
+    isCurrent ? "bg-action-primary-bg/10" : MEDIA_LIST_ROW_SURFACE_CLASS
   }`;
 }
 

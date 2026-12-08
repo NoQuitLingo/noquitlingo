@@ -942,9 +942,7 @@ function ScopedReviewHub({
                 )}
               </div>
             ) : null}
-            <div
-              className={`grid items-start gap-3 ${grouped || value.view === "book" ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"}`}
-            >
+            <div>
               {grouped
                 ? visibleBooks.map((book) => {
                     const bookOpen = expanded.includes(book.id);

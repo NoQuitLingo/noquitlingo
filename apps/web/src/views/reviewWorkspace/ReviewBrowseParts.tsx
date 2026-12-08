@@ -31,6 +31,11 @@ import type {
   ReviewWorkspaceUnit,
   ReviewWorkspaceEntry,
 } from "@lumoralingo/api";
+import {
+  MEDIA_LIST_ROW_DIVIDER_CLASS,
+  MEDIA_LIST_ROW_SPACING_CLASS,
+  MEDIA_LIST_ROW_SURFACE_CLASS,
+} from "../../components/ui/mediaListRowStyles";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { CoverArtwork } from "../navDashboard/coverCard";
 
@@ -341,6 +346,9 @@ export function ReviewSourceCard({
     </>
   );
 }
+
+const reviewRowClass = `${MEDIA_LIST_ROW_DIVIDER_CLASS} transition-colors ${MEDIA_LIST_ROW_SURFACE_CLASS}`;
+
 export function ReviewBookGroup({
   book,
   category,
@@ -358,12 +366,17 @@ export function ReviewBookGroup({
 }) {
   const { t } = useI18n();
   const content = useId();
+  const isReading = category === "reading";
+  // Give the cover more room without increasing the Reading row height.
+  const rowSpacing = isReading
+    ? `gap-3 px-5 ${book.cover_url ? "py-2" : "py-5"}`
+    : MEDIA_LIST_ROW_SPACING_CLASS;
   const title =
     book.material_status === "unresolved"
       ? t("learning:reviewWorkspace.unresolvedTitle")
       : book.title;
   return (
-    <section className="rounded-xl border border-border-default bg-surface-card p-3">
+    <section>
       <h2 data-review-unit={book.id}>
         <button
           type="button"
@@ -372,13 +385,13 @@ export function ReviewBookGroup({
           aria-controls={content}
           disabled={disabled}
           onClick={onExpand}
-          className="flex w-full items-center gap-3 rounded-lg p-2 text-start font-semibold hover:bg-surface-raised"
+          className={`${reviewRowClass} flex w-full items-center text-start font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${rowSpacing}`}
         >
           {book.cover_url ? (
             <CoverArtwork
               src={book.cover_url}
               alt=""
-              className={`h-12 shrink-0 rounded object-cover ${category === "podcast" ? "w-12" : "w-8"}`}
+              className={`w-12 shrink-0 rounded object-cover ${isReading ? "h-[72px]" : "h-12"}`}
             />
           ) : null}
           <span className="min-w-0 flex-1 truncate">{title}</span>
@@ -395,11 +408,7 @@ export function ReviewBookGroup({
           )}
         </button>
       </h2>
-      <div
-        id={content}
-        hidden={!expanded}
-        className={expanded ? "mt-2 grid gap-2" : undefined}
-      >
+      <div id={content} hidden={!expanded} className="ms-5">
         {expanded ? children : null}
       </div>
     </section>
@@ -427,6 +436,7 @@ export function ReviewUnitCard({
   onSource?: () => void;
 }) {
   const { t } = useI18n();
+  const isPodcast = scope.category === "podcast";
   const unresolved = unit.material_status === "unresolved";
   // The paginated directory may not have loaded the neutral Source yet.
   const unresolvedSource =
@@ -446,14 +456,16 @@ export function ReviewUnitCard({
   return (
     <section
       data-review-unit={unit.id}
-      className="overflow-hidden rounded-xl border border-border-default bg-surface-card"
+      className={expanded ? MEDIA_LIST_ROW_DIVIDER_CLASS : reviewRowClass}
     >
-      <div className="flex items-start gap-3 p-4">
+      <div
+        className={`flex items-start ${isPodcast ? `${MEDIA_LIST_ROW_SPACING_CLASS} sm:items-center` : "gap-3 p-4"}`}
+      >
         {onSource && unit.cover_url ? (
           <CoverArtwork
             src={unit.cover_url}
             alt=""
-            className={`shrink-0 rounded object-cover ${scope.category === "podcast" ? "h-12 w-12" : "h-14 w-10"}`}
+            className={`shrink-0 rounded object-cover ${isPodcast ? "h-12 w-12" : "h-14 w-10"}`}
           />
         ) : null}
         <div className="min-w-0 flex-1">
@@ -507,7 +519,7 @@ export function ReviewUnitCard({
         <button
           onClick={unresolved ? onExpand : () => onOpen()}
           disabled={disabled}
-          className="block w-full px-4 pb-4 text-start"
+          className={`block w-full text-start ${isPodcast ? "px-1.5 pb-2" : "px-4 pb-4"}`}
         >
           <p
             dir="auto"
