@@ -234,18 +234,24 @@ describe("Review workspace browsing", () => {
       "/review?query=curious",
     );
   });
-  it("restores the filtered source sidebar and its position after a chapter visit", async () => {
+  it("restores the source letter and sidebar position after a chapter visit", async () => {
     mocks.request.mockImplementation(async (path: string) => {
       const url = new URL(path, "https://review.test");
       const result = payload(path);
-      if (
-        url.pathname.endsWith("/sources") &&
-        url.searchParams.get("source_query") === "two"
-      ) {
+      if (url.pathname.endsWith("/sources")) {
+        const second = {
+          ...source("book:2", "Second book"),
+          index_initial: "S",
+        };
+        const items =
+          url.searchParams.get("initial") === "S"
+            ? [second]
+            : [source("book:1", "Book one"), second];
         return businessJson({
           ...result,
-          items: [result.items[1]],
-          total_count: 1,
+          items,
+          total_count: items.length,
+          initials: { B: 1, S: 1 },
         });
       }
       return businessJson(result);
@@ -271,13 +277,13 @@ describe("Review workspace browsing", () => {
     const sidebar = () =>
       within(screen.getByRole("complementary", { name: "Choose a source" }));
     await sidebar().findByRole("button", { name: "Book one" });
-    await user.type(sidebar().getByRole("textbox"), "two");
+    await user.click(sidebar().getByRole("button", { name: "S" }));
     await waitFor(() =>
       expect(
         sidebar().queryByRole("button", { name: "Book one" }),
       ).not.toBeInTheDocument(),
     );
-    const book = await sidebar().findByRole("button", { name: "Book two" });
+    const book = await sidebar().findByRole("button", { name: "Second book" });
     book.closest<HTMLElement>(".overflow-y-auto")!.scrollTop = 57;
     await openBook();
     await user.click(
@@ -285,8 +291,13 @@ describe("Review workspace browsing", () => {
     );
     await user.click(screen.getByRole("button", { name: "Back from chapter" }));
 
-    expect(sidebar().getByRole("textbox")).toHaveValue("two");
-    const restored = await sidebar().findByRole("button", { name: "Book two" });
+    expect(sidebar().getByRole("button", { name: "S" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const restored = await sidebar().findByRole("button", {
+      name: "Second book",
+    });
     expect(
       sidebar().queryByRole("button", { name: "Book one" }),
     ).not.toBeInTheDocument();

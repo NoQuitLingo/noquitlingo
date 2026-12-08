@@ -38,6 +38,7 @@ import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { createThemedStyles } from "../../theme/mobileTheme";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getFloatingTabBarInset } from "../../navigation/tabBarStyle";
@@ -56,27 +57,35 @@ function slotAt(y: number, height: number) {
 const INITIAL_CHOOSER_ROWS = 8;
 const RAIL_TOUCH_WIDTH = 48;
 
-// Both native typefaces are laid out once. Changing font weight on a held
-// detent requires a Fabric text commit; opacity can change in the input frame.
 const glyphStyle = {
   minWidth: 18,
   textAlign: "center",
   fontSize: 10,
-  fontWeight: "500",
 } as const;
 
+const glyphStylesByTheme = createThemedStyles(({ colors }) => ({
+  available: { color: colors.text.secondary, fontWeight: "600" },
+  unavailable: {
+    color: colors.text.disabled,
+    fontWeight: "500",
+    opacity: 0.85,
+  },
+  selected: { color: colors.text.primary, fontWeight: "800" },
+}));
+type GlyphStyles = (typeof glyphStylesByTheme)[keyof typeof glyphStylesByTheme];
+
+// Both native typefaces are laid out once. Changing font weight on a held
+// detent requires a Fabric text commit; opacity can change in the input frame.
 const RailLetter = memo(function RailLetter({
   letter,
   highlighted,
-  ink,
-  accent,
+  glyphs,
   paintedLetter,
   committedLetter,
 }: {
   letter: string;
   highlighted: boolean;
-  ink: string;
-  accent: string;
+  glyphs: GlyphStyles;
   paintedLetter: SharedValue<string | null>;
   committedLetter: SharedValue<string | null>;
 }) {
@@ -93,7 +102,7 @@ const RailLetter = memo(function RailLetter({
         <Text
           accessible={false}
           accessibilityState={state}
-          style={[glyphStyle, { color: ink }]}
+          style={[glyphStyle, glyphs.available]}
         >
           {letter}
         </Text>
@@ -114,9 +123,7 @@ const RailLetter = memo(function RailLetter({
           strong,
         ]}
       >
-        <Text style={[glyphStyle, { color: accent, fontWeight: "800" }]}>
-          {letter}
-        </Text>
+        <Text style={[glyphStyle, glyphs.selected]}>{letter}</Text>
       </Animated.View>
     </View>
   );
@@ -206,7 +213,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   onChooseInitial: (initial: string) => void;
 }) {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
+  const { colors, themeId } = useMobileTheme();
+  const glyphs = glyphStylesByTheme[themeId];
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // A search narrows the inline rail, not the separate source chooser.
@@ -725,17 +733,13 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
                   highlighted={highlighted}
                   paintedLetter={rail.letter}
                   committedLetter={committedLetter}
-                  ink={colors.text.secondary}
-                  accent={colors.action.primaryBg}
+                  glyphs={glyphs}
                 />
               ) : (
                 <Text
                   key={letter}
                   accessibilityState={{ disabled: true, selected: false }}
-                  style={[
-                    glyphStyle,
-                    { color: colors.text.muted, opacity: 0.75 },
-                  ]}
+                  style={[glyphStyle, glyphs.unavailable]}
                 >
                   {letter}
                 </Text>
@@ -822,12 +826,14 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
                     }}
                   >
                     <Text
-                      style={{
-                        fontSize: 11,
-                        fontWeight: chooserInitial === letter ? "800" : "500",
-                        color: colors.text.secondary,
-                        opacity: initials[letter] ? 1 : 0.3,
-                      }}
+                      style={[
+                        { fontSize: 11 },
+                        !initials[letter]
+                          ? glyphs.unavailable
+                          : chooserInitial === letter
+                            ? glyphs.selected
+                            : glyphs.available,
+                      ]}
                     >
                       {letter}
                     </Text>

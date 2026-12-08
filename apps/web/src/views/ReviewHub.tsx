@@ -79,6 +79,7 @@ import {
   BrowseMore,
   browseButton,
 } from "./reviewWorkspace/ReviewBrowseParts";
+import { ReviewSourceRail } from "./reviewWorkspace/ReviewSourceRail";
 import type { ReviewWorkspaceInputData } from "./reviewWorkspace/workspaceData";
 
 const noticedPodcastClipSyncs = new WeakSet<object>();
@@ -167,7 +168,7 @@ function PodcastUploadStatus() {
 interface BrowseCheckpoint {
   scroll: number;
   sidebar: number;
-  sourceQuery?: string;
+  sourceInitial?: string;
   expanded: string[];
   anchor?: { id: string; offset: number };
   sourceAnchor?: { id: string; offset: number };
@@ -185,10 +186,11 @@ function readBrowseCheckpoint(key: string): BrowseCheckpoint | null {
 function reviewReturnHref(value: ReviewBrowseLocation) {
   return `${reviewBrowseHref(value)}&restore=1`;
 }
-function checkpointSourceQuery(checkpoint: BrowseCheckpoint | null) {
-  return typeof checkpoint?.sourceQuery === "string"
-    ? checkpoint.sourceQuery.slice(0, 200)
-    : "";
+function checkpointSourceInitial(checkpoint: BrowseCheckpoint | null) {
+  const initial = checkpoint?.sourceInitial;
+  return typeof initial === "string" && /^[A-Z#]$/.test(initial)
+    ? initial
+    : undefined;
 }
 function checkpointExpanded(checkpoint: BrowseCheckpoint | null): string[] {
   return Array.isArray(checkpoint?.expanded)
@@ -284,28 +286,46 @@ function ScopedReviewHub({
   const checkpointKey = `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(value)}`;
   const returning = new URLSearchParams(location.search).get("restore") === "1";
   // Only a Review return should reopen a saved filter on the first read.
-  const [sourceQuery, setSourceQuery] = useState(() =>
-    checkpointSourceQuery(
+  const [sourceIndex, setSourceIndex] = useState<{
+    category: ReviewBrowseLocation["category"];
+    initial?: string;
+  }>(() => ({
+    category: value.category,
+    initial: checkpointSourceInitial(
       returning ? readBrowseCheckpoint(checkpointKey) : null,
     ),
-  );
-  const [sourceSearch, setSourceSearch] = useState(sourceQuery);
-  useEffect(() => {
-    const timer = setTimeout(() => setSourceSearch(sourceQuery), 180);
-    return () => clearTimeout(timer);
-  }, [sourceQuery]);
+  }));
+  const sourceInitial =
+    sourceIndex.category === value.category ? sourceIndex.initial : undefined;
   const directory = useReviewBrowseReadModel({
     cache,
     view: "sources",
     scope: { category: value.category },
   });
-  const sources = useReviewBrowseReadModel({
+  // A complete directory can answer a letter locally. Partial windows need
+  // their own scoped read so a letter can reach sources beyond the first page.
+  const needsIndexedSources =
+    sourceInitial !== undefined && directory.data.coverage !== "complete";
+  const indexedSources = useReviewBrowseReadModel({
     cache,
     view: "sources",
-    scope: { category: value.category, source_query: sourceSearch },
+    scope: { category: value.category, initial: sourceInitial },
+    enabled: needsIndexedSources,
   });
-  const sourceSearchAdmitted =
-    sourceQuery === sourceSearch && sources.data.value !== undefined;
+  const sources = needsIndexedSources ? indexedSources : directory;
+  const sourceItems =
+    sourceInitial && !needsIndexedSources
+      ? sources.data.items.filter(
+          (source) => source.index_initial === sourceInitial,
+        )
+      : sources.data.items;
+  const sourcesAdmitted = sources.data.value !== undefined;
+  const initialCounts = Object.entries(directory.data.initials);
+  const availableSourceInitials = initialCounts.length
+    ? initialCounts.filter(([, count]) => count > 0).map(([letter]) => letter)
+    : directory.data.hasMore
+      ? undefined // Unknown initials on an older, paginated server.
+      : directory.data.items.map((source) => source.index_initial);
   const grouped = value.category === "reading" || runtime?.isDesktop === true;
   const units = useReviewBrowseReadModel({
     cache,
@@ -428,6 +448,11 @@ function ScopedReviewHub({
     densityTarget.current = null;
     densityCheckpoint.current = null;
   };
+  const chooseSourceInitial = (initial?: string) => {
+    releaseRestoration();
+    if (sidebar.current) sidebar.current.scrollTop = 0;
+    setSourceIndex({ category: value.category, initial });
+  };
   const scrollIntent = {
     onWheel: releaseRestoration,
     onTouchMove: releaseRestoration,
@@ -461,10 +486,11 @@ function ScopedReviewHub({
     focus.current = saved?.focus;
     if (!saved) return;
     setExpanded(checkpointExpanded(saved));
-    const filter = checkpointSourceQuery(saved);
-    setSourceQuery(filter);
-    setSourceSearch(filter);
-  }, [checkpointKey, location.key, returning]);
+    setSourceIndex({
+      category: value.category,
+      initial: checkpointSourceInitial(saved),
+    });
+  }, [checkpointKey, location.key, returning, value.category]);
   const save = useCallback(() => {
     if (!unitsAdmitted || restoring.current) return;
     try {
@@ -472,11 +498,11 @@ function ScopedReviewHub({
         checkpointKey,
         JSON.stringify({
           scroll: main.current?.scrollTop ?? 0,
-          sidebar: sourceSearchAdmitted ? (sidebar.current?.scrollTop ?? 0) : 0,
-          sourceQuery,
+          sidebar: sourcesAdmitted ? (sidebar.current?.scrollTop ?? 0) : 0,
+          sourceInitial,
           expanded: expanded.slice(0, 100),
           anchor: visibleAnchor(main.current, "data-review-unit"),
-          sourceAnchor: sourceSearchAdmitted
+          sourceAnchor: sourcesAdmitted
             ? visibleAnchor(sidebar.current, "data-review-source")
             : undefined,
           focus: focus.current,
@@ -485,13 +511,7 @@ function ScopedReviewHub({
     } catch {
       /* Storage can be disabled. */
     }
-  }, [
-    checkpointKey,
-    expanded,
-    sourceQuery,
-    sourceSearchAdmitted,
-    unitsAdmitted,
-  ]);
+  }, [checkpointKey, expanded, sourceInitial, sourcesAdmitted, unitsAdmitted]);
   useEffect(() => {
     const target = restoring.current;
     if (!unitsAdmitted || !target || !main.current) return;
@@ -499,14 +519,13 @@ function ScopedReviewHub({
     // Do not consume the checkpoint until the chapters can mount.
     if (
       checkpointExpanded(target).some((id) => !expanded.includes(id)) ||
-      sourceQuery !== sourceSearch ||
-      sourceSearch !== checkpointSourceQuery(target)
+      sourceInitial !== checkpointSourceInitial(target)
     )
       return;
     const restoreSidebar = sidebar.current;
     if (
       restoreSidebar &&
-      !sourceSearchAdmitted &&
+      !sourcesAdmitted &&
       (sources.data.isLoading || sources.data.isRefreshing)
     )
       return;
@@ -564,9 +583,8 @@ function ScopedReviewHub({
     browse,
     expanded,
     unitsAdmitted,
-    sourceQuery,
-    sourceSearch,
-    sourceSearchAdmitted,
+    sourceInitial,
+    sourcesAdmitted,
   ]);
   useEffect(() => {
     if (!restoring.current) save();
@@ -716,15 +734,16 @@ function ScopedReviewHub({
                 role="tab"
                 aria-selected={value.category === category}
                 key={category}
-                onClick={() =>
+                onClick={() => {
+                  if (sourceInitial) chooseSourceInitial();
                   change({
                     ...value,
                     category,
                     source: undefined,
                     query: "",
                     view: "chapters",
-                  })
-                }
+                  });
+                }}
                 className={`flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold ${value.category === category ? "border-action-primary-bg text-text-primary" : "border-transparent text-text-muted"}`}
               >
                 {category === "reading" ? (
@@ -764,7 +783,7 @@ function ScopedReviewHub({
                 />
               ) : null}
               <aside
-                className={`${chooser ? "fixed bottom-0 left-0 top-20 z-50 flex bg-surface-canvas p-3 shadow-xl" : "hidden"} w-[264px] shrink-0 flex-col md:static md:z-auto md:flex md:bg-transparent md:p-0 md:shadow-none`}
+                className={`${chooser ? "fixed bottom-0 start-0 top-20 z-50 flex bg-surface-canvas p-3 shadow-xl" : "hidden"} w-[324px] max-w-full shrink-0 flex-col md:static md:z-auto md:flex md:w-[300px] md:bg-transparent md:p-0 md:shadow-none`}
                 aria-label={t("learning:reviewWorkspace.chooseSource")}
               >
                 {chooser ? (
@@ -776,74 +795,77 @@ function ScopedReviewHub({
                     <X className="h-5 w-5" />
                   </button>
                 ) : null}
-                <input
-                  value={sourceQuery}
-                  onChange={(event) => {
-                    releaseRestoration();
-                    setSourceQuery(event.target.value);
-                  }}
-                  maxLength={200}
-                  aria-label={t("learning:reviewWorkspace.chooseSource")}
-                  placeholder={t("learning:reviewWorkspace.search")}
-                  className="mb-3 h-8 w-full shrink-0 rounded-lg border border-border-default bg-surface-card px-3 text-xs"
-                />
-                <div
-                  ref={sidebar}
-                  onScroll={save}
-                  {...scrollIntent}
-                  className="min-h-0 flex-1 overflow-y-auto px-[10px] py-1 [overflow-anchor:none]"
-                >
-                  <div className="grid grid-cols-[116px_116px] gap-[6px]">
-                    <ReviewSourceCard
-                      source={null}
-                      covers={
-                        localPodcastBrowse
-                          ? []
-                          : directory.data.items
-                              .flatMap((source) =>
-                                source.cover_url ? [source.cover_url] : [],
-                              )
-                              .slice(0, 4)
-                      }
-                      category={value.category}
-                      selected={!value.source}
-                      onSelect={() => choose()}
-                    />
-                    {sources.data.items.map((source) => (
-                      <ReviewSourceCard
-                        key={source.id}
-                        source={
-                          localPodcastBrowse
-                            ? { ...source, cover_url: null }
-                            : source
-                        }
-                        category={value.category}
-                        selected={value.source === source.id}
-                        onSelect={() => choose(source.id)}
-                      />
-                    ))}
-                  </div>
-                  <BrowseMore
-                    root={sidebar}
-                    hasMore={
-                      sources.data.hasMore && !sources.data.paginationError
-                    }
-                    loading={
-                      sources.data.isLoading ||
-                      sources.data.isRefreshing ||
-                      sources.data.isLoadingMore
-                    }
-                    onMore={sources.actions.loadMore}
+                <div className="flex min-h-0 flex-1">
+                  <ReviewSourceRail
+                    key={value.category}
+                    selected={sourceInitial}
+                    available={availableSourceInitials}
+                    onSelect={chooseSourceInitial}
                   />
-                  {sources.data.paginationError ||
-                  (sources.data.error && !sources.data.items.length) ? (
-                    <button
-                      className={browseButton}
-                      onClick={() => void sources.actions.refresh()}
-                    >
-                      {t("common:actions.retry")}
-                    </button>
-                  ) : null}
+                  <div
+                    ref={sidebar}
+                    onScroll={save}
+                    {...scrollIntent}
+                    aria-busy={
+                      !sourcesAdmitted &&
+                      (sources.data.isLoading || sources.data.isRefreshing)
+                    }
+                    className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-[6px] py-1 [overflow-anchor:none] [scrollbar-gutter:stable]"
+                  >
+                    <div className="grid grid-cols-[repeat(auto-fit,116px)] gap-[6px]">
+                      {!sourceInitial ? (
+                        <ReviewSourceCard
+                          source={null}
+                          covers={
+                            localPodcastBrowse
+                              ? []
+                              : directory.data.items
+                                  .flatMap((source) =>
+                                    source.cover_url ? [source.cover_url] : [],
+                                  )
+                                  .slice(0, 4)
+                          }
+                          category={value.category}
+                          selected={!value.source}
+                          onSelect={() => choose()}
+                        />
+                      ) : null}
+                      {sourceItems.map((source) => (
+                        <ReviewSourceCard
+                          key={source.id}
+                          source={
+                            localPodcastBrowse
+                              ? { ...source, cover_url: null }
+                              : source
+                          }
+                          category={value.category}
+                          selected={value.source === source.id}
+                          onSelect={() => choose(source.id)}
+                        />
+                      ))}
+                    </div>
+                    <BrowseMore
+                      root={sidebar}
+                      hasMore={
+                        sources.data.hasMore && !sources.data.paginationError
+                      }
+                      loading={
+                        sources.data.isLoading ||
+                        sources.data.isRefreshing ||
+                        sources.data.isLoadingMore
+                      }
+                      onMore={sources.actions.loadMore}
+                    />
+                    {sources.data.paginationError ||
+                    (sources.data.error && !sources.data.items.length) ? (
+                      <button
+                        className={browseButton}
+                        onClick={() => void sources.actions.refresh()}
+                      >
+                        {t("common:actions.retry")}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </aside>
             </>
@@ -902,8 +924,7 @@ function ScopedReviewHub({
                     className={browseButton}
                     type="button"
                     onClick={() => {
-                      setSourceQuery("");
-                      setSourceSearch("");
+                      if (sourceInitial) chooseSourceInitial();
                       change({
                         ...value,
                         initial: undefined,
