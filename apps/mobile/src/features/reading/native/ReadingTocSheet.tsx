@@ -1,7 +1,7 @@
 import type { ReadingChapterCompletionRequest } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import {
@@ -18,6 +18,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import { LegendList } from "./LegendListAdapter";
 
 export type ReadingTocItemAction =
   | { type: "current"; sourceId: string }
@@ -53,16 +54,6 @@ interface ReadingTocSheetProps {
 const AUTO_SCROLL_TOP_OFFSET = 96;
 const COMPLETION_RING_LENGTH = 2 * Math.PI * 10;
 
-function scheduleFrame(callback: FrameRequestCallback): () => void {
-  if (typeof requestAnimationFrame === "function") {
-    const frame = requestAnimationFrame(callback);
-    return () => cancelAnimationFrame(frame);
-  }
-
-  const timeout = setTimeout(() => callback(Date.now()), 0);
-  return () => clearTimeout(timeout);
-}
-
 function getTocProgressLabel(
   progress: ReadingTocProgress | null | undefined,
   doneLabel: string,
@@ -89,8 +80,11 @@ export function resolveReadingTocItemAction(
     : { type: "navigate", sourceId: item.source_id };
 }
 
-export function ReadingTocSheet({
-  visible,
+export function ReadingTocSheet(props: ReadingTocSheetProps) {
+  return props.visible ? <OpenReadingTocSheet {...props} /> : null;
+}
+
+function OpenReadingTocSheet({
   toc,
   currentSourceId,
   tocProgressBySourceId = {},
@@ -116,18 +110,13 @@ export function ReadingTocSheet({
     () => flatItems.findIndex(({ item }) => item.id === activeItem?.id),
     [activeItem?.id, flatItems],
   );
-  const listRef = useRef<FlatList<(typeof flatItems)[number]>>(null);
 
-  useEffect(() => {
-    if (!visible || activeFlatIndex <= 0) return;
-    return scheduleFrame(() => {
-      listRef.current?.scrollToIndex({
-        index: activeFlatIndex,
-        viewOffset: AUTO_SCROLL_TOP_OFFSET,
-        animated: false,
-      });
-    });
-  }, [activeFlatIndex, flatItems.length, visible]);
+  // TOC enrichment may move or reveal the chapter after opening. Once the
+  // reader drags, keep this list mounted rather than jumping back to it.
+  const [browsingFromIndex, setBrowsingFromIndex] = useState<number | null>(
+    null,
+  );
+  const openingIndex = browsingFromIndex ?? Math.max(0, activeFlatIndex);
 
   const renderTocItem = useCallback(
     ({ item: { item, depth } }: { item: (typeof flatItems)[number] }) => {
@@ -293,10 +282,6 @@ export function ReadingTocSheet({
     ],
   );
 
-  if (!visible) {
-    return null;
-  }
-
   return (
     <NativeBottomSheet
       testID="toc-modal"
@@ -321,28 +306,29 @@ export function ReadingTocSheet({
           </View>
         </View>
 
-        <FlatList
-          ref={listRef}
+        <LegendList
+          key={openingIndex}
+          testID="toc-list"
           data={flatItems}
+          initialScrollIndex={
+            openingIndex > 0
+              ? { index: openingIndex, viewOffset: AUTO_SCROLL_TOP_OFFSET }
+              : undefined
+          }
+          onScrollBeginDrag={() => setBrowsingFromIndex(openingIndex)}
+          recycleItems
+          estimatedItemSize={56}
           keyExtractor={({ item }, index) =>
             `${item.id}:${item.source_id || index}`
           }
           renderItem={renderTocItem}
+          extraData={renderTocItem}
           style={themedStyles.list}
           contentContainerStyle={{
             paddingBottom: Math.max(insets.bottom + 18, 32),
           }}
-          initialNumToRender={20}
-          maxToRenderPerBatch={20}
-          windowSize={7}
           onEndReachedThreshold={0.4}
           onEndReached={hasMore && !isLoadingMore ? onLoadMore : undefined}
-          onScrollToIndexFailed={({ index, averageItemLength }) => {
-            listRef.current?.scrollToOffset({
-              offset: Math.max(0, index * averageItemLength),
-              animated: false,
-            });
-          }}
           ListEmptyComponent={
             <View testID="toc-empty-state" style={themedStyles.emptyState}>
               <Text style={themedStyles.emptyText}>
