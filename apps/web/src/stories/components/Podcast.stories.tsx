@@ -7,6 +7,10 @@ import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
+import {
+  PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
+} from "../../components/podcast/podcastEpisodeListStyles";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
 import {
   CurrentPodcastListPanel,
@@ -485,24 +489,18 @@ function SwipeCardFixture() {
           title: "Playlist",
         },
       ]}
-      className="max-w-md"
+      className={`max-w-md ${getPodcastEpisodeRowClass(true)}`}
     >
-      <div className="rounded-2xl border border-border bg-surface-card p-4 shadow-card">
-        <div className="flex items-center gap-4">
-          <PodcastCoverPlayButton
-            isCurrent
-            isPlaying={false}
-            sizeClassName="h-16 w-16"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-text-primary">
-              Why spoken English feels fast
-            </p>
-            <p className="mt-1 text-sm text-text-secondary">
-              Swipe rail is controlled open in this story to review mobile
-              action density.
-            </p>
-          </div>
+      <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
+        <PodcastCoverPlayButton isCurrent isPlaying={false} />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-text-primary">
+            Why spoken English feels fast
+          </p>
+          <p className="mt-1 text-sm text-text-secondary">
+            Swipe rail is controlled open in this story to review mobile action
+            density.
+          </p>
         </div>
       </div>
     </EpisodeSwipeCard>
@@ -562,7 +560,7 @@ function EpisodeListFixtures() {
   ];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-3">
+    <div className="mx-auto max-w-4xl">
       <PodcastEpisodeListItem
         episode={{
           id: 101,

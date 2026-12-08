@@ -386,7 +386,7 @@ describe("PodcastPlaylistDetailView", () => {
     ).toEqual([43, 42]);
   });
 
-  it("uses separated muted rows and standardized episode controls", async () => {
+  it("uses flat rows with dividers and standardized episode controls", async () => {
     renderDetail();
     await screen.findByText("Current episode");
     expect(
@@ -398,13 +398,13 @@ describe("PodcastPlaylistDetailView", () => {
     expect(screen.queryByText(/^[12]$/)).not.toBeInTheDocument();
     const firstRow = document.querySelector('[data-episode-id="42"]');
     expect(firstRow).toHaveClass(
-      "rounded-lg",
+      "border-b",
       "border-border-subtle",
       "bg-surface-canvas/40",
       "hover:bg-surface-raisedHover/60",
     );
     expect(firstRow).not.toHaveClass("bg-surface-card");
-    expect(firstRow?.parentElement).toHaveClass("space-y-2");
+    expect(firstRow?.parentElement).not.toHaveClass("space-y-2");
     expect(screen.getAllByTestId("playlist-cover")[0]).toHaveClass(
       "h-12",
       "w-12",

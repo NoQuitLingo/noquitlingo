@@ -116,7 +116,7 @@ export default function EpisodeSwipeCard({
 
   return (
     <div
-      className={`group relative rounded-xl transition-all duration-300 overflow-hidden touch-pan-y ${className}`}
+      className={`group relative overflow-hidden touch-pan-y ${className}`}
       onPointerDown={(e) => {
         if (e.pointerType === "mouse") {
           gestureStartXRef.current = null;

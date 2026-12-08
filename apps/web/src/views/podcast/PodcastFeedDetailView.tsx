@@ -1930,9 +1930,9 @@ export default function PodcastFeedDetailView() {
             })}
           </div>
 
-          <div className="space-y-2">
+          <div>
             {episodeImportIncomplete && (
-              <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-border/60 bg-surface-card/90 p-8 text-sm text-text-secondary">
+              <div className="mb-2 flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-border/60 bg-surface-card/90 p-8 text-sm text-text-secondary">
                 <p role="status">
                   {t(
                     episodeImportStatus === "pending"

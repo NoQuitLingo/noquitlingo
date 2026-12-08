@@ -96,10 +96,10 @@ describe("PodcastEpisodeListItem", () => {
       "sm:w-14",
     );
     expect(screen.getByTestId("episode-surface")).toHaveClass(
+      "border-b",
       "border-border-subtle",
       "bg-surface-canvas/40",
       "hover:bg-surface-raisedHover/60",
-      "sm:rounded-lg",
     );
     expect(screen.getByTitle("Add episode to playlist")).toHaveClass(
       "h-10",

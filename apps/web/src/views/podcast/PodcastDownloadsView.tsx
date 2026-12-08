@@ -34,10 +34,8 @@ import {
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
-  PODCAST_EPISODE_CURRENT_CARD_CLASS,
-  PODCAST_EPISODE_FINISHED_CARD_CLASS,
-  PODCAST_EPISODE_IDLE_CARD_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
@@ -1248,7 +1246,7 @@ export default function PodcastDownloadsView() {
               </p>
             )}
             {showSwipeHint && (
-              <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-card/90 border border-border rounded-xl px-3 py-2">
+              <div className="mb-2 sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-card/90 border border-border rounded-xl px-3 py-2">
                 <BackChevronIcon className="w-3.5 h-3.5" />
                 {t("podcast:downloads.swipeHint")}
               </div>
@@ -1387,13 +1385,7 @@ export default function PodcastDownloadsView() {
                   expandedId={swipedEpisodeId}
                   onExpandedChange={setSwipedEpisodeId}
                   showSwipeHint={showSwipeHint}
-                  className={`${
-                    isCurrentEpisode
-                      ? PODCAST_EPISODE_CURRENT_CARD_CLASS
-                      : isFinished
-                        ? PODCAST_EPISODE_FINISHED_CARD_CLASS
-                        : PODCAST_EPISODE_IDLE_CARD_CLASS
-                  } mb-2 border sm:rounded-lg`}
+                  className={getPodcastEpisodeRowClass(isCurrentEpisode)}
                 >
                   <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
                     <PodcastCoverPlayButton
@@ -1554,9 +1546,9 @@ export default function PodcastDownloadsView() {
                     </div>
                   </div>
 
-                  {/* Progress bar (thin line at the bottom of the card) */}
+                  {/* Progress bar (thin line at the bottom of the row) */}
                   {!isFinished && progressPercent > 0 && (
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-surface-raised rounded-b-2xl overflow-hidden">
+                    <div className="absolute inset-x-0 bottom-0 h-1 overflow-hidden bg-surface-raised">
                       <div
                         className="h-full bg-action-primary-bg shadow-[0_0_8px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-300"
                         style={{ width: `${progressPercent}%` }}

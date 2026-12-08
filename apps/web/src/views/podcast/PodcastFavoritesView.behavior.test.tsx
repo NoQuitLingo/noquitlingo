@@ -222,7 +222,7 @@ describe("PodcastFavoritesView", () => {
       "rounded-xl",
     );
     expect(screen.getByTestId("favorite-surface-42")).toHaveClass(
-      "sm:rounded-lg",
+      "border-b",
       "border-border-subtle",
       "bg-surface-canvas/40",
       "hover:bg-surface-raisedHover/60",

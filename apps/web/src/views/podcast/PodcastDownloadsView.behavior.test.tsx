@@ -510,10 +510,10 @@ describe("PodcastDownloadsView", () => {
 
     const episodeSurface = heading.closest(".group");
     expect(episodeSurface).toHaveClass(
-      "border-border/60",
+      "border-b",
+      "border-border-subtle",
       "bg-surface-canvas/40",
       "hover:bg-surface-raisedHover/60",
-      "sm:rounded-lg",
     );
     expect(episodeSurface).not.toHaveClass("bg-surface-raised/50");
     expect(screen.getByTitle("Play")).toHaveClass(

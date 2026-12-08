@@ -34,9 +34,8 @@ import {
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
-  PODCAST_EPISODE_CURRENT_CARD_CLASS,
-  PODCAST_EPISODE_IDLE_CARD_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import { useToast } from "../../components/ui";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -153,11 +152,9 @@ function SortablePlaylistEpisodeRow({
       style={style}
       data-episode-id={item.episode.id}
       aria-current={isCurrent ? "true" : undefined}
-      className={`${PODCAST_EPISODE_ROW_CONTENT_CLASS} rounded-lg border transition-colors ${
-        isCurrent
-          ? PODCAST_EPISODE_CURRENT_CARD_CLASS
-          : PODCAST_EPISODE_IDLE_CARD_CLASS
-      } ${isDragging ? "relative opacity-70 shadow-sm" : ""}`}
+      className={`${PODCAST_EPISODE_ROW_CONTENT_CLASS} ${getPodcastEpisodeRowClass(
+        isCurrent,
+      )} ${isDragging ? "relative opacity-70 shadow-sm" : ""}`}
     >
       <button
         type="button"
@@ -627,7 +624,7 @@ export default function PodcastPlaylistDetailView() {
             items={items.map((item) => item.episode.id)}
             strategy={verticalListSortingStrategy}
           >
-            <div className="space-y-2">
+            <div>
               {items.map((item) => {
                 const isCurrent = currentEpisode?.id === item.episode.id;
                 return (

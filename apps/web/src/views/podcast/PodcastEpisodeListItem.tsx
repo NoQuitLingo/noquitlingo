@@ -9,10 +9,8 @@ import {
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
-  PODCAST_EPISODE_CURRENT_CARD_CLASS,
-  PODCAST_EPISODE_FINISHED_CARD_CLASS,
-  PODCAST_EPISODE_IDLE_CARD_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import type { SwipeAction } from "../../components/podcast/episodeSwipeShared";
 import {
@@ -112,13 +110,7 @@ export default function PodcastEpisodeListItem({
         onExpandedChange={onSwipedEpisodeChange}
         showSwipeHint={showSwipeHint}
         swipeHintText={t("podcast:actions.swipeForActions")}
-        className={`${
-          isCurrentEpisode
-            ? PODCAST_EPISODE_CURRENT_CARD_CLASS
-            : isFinished
-              ? PODCAST_EPISODE_FINISHED_CARD_CLASS
-              : PODCAST_EPISODE_IDLE_CARD_CLASS
-        } border sm:rounded-lg`}
+        className={getPodcastEpisodeRowClass(isCurrentEpisode)}
       >
         <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
           <PodcastCoverPlayButton

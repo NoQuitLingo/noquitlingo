@@ -10,13 +10,12 @@ export const PODCAST_EPISODE_COVER_ICON_CLASS = "size-2.5 sm:size-3";
 export const PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS = "h-5 w-5";
 
 export const PODCAST_EPISODE_ROW_CONTENT_CLASS =
-  "flex items-start gap-2.5 p-3 sm:items-center sm:gap-3.5";
+  "flex items-start gap-2.5 px-1.5 py-2 sm:items-center sm:gap-3.5";
 
-export const PODCAST_EPISODE_CURRENT_CARD_CLASS =
-  "border-action-primary-bg/30 bg-action-primary-bg/10";
-
-export const PODCAST_EPISODE_FINISHED_CARD_CLASS =
-  "border-border/60 bg-surface-canvas/40 hover:border-border hover:bg-surface-raisedHover/60";
-
-export const PODCAST_EPISODE_IDLE_CARD_CLASS =
-  "border-border-subtle bg-surface-canvas/40 hover:border-border hover:bg-surface-raisedHover/60";
+export function getPodcastEpisodeRowClass(isCurrent: boolean) {
+  return `border-b border-border-subtle transition-colors ${
+    isCurrent
+      ? "bg-action-primary-bg/10"
+      : "bg-surface-canvas/40 hover:bg-surface-raisedHover/60"
+  }`;
+}

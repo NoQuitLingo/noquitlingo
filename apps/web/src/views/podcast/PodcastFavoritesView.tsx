@@ -40,10 +40,8 @@ import {
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
-  PODCAST_EPISODE_CURRENT_CARD_CLASS,
-  PODCAST_EPISODE_FINISHED_CARD_CLASS,
-  PODCAST_EPISODE_IDLE_CARD_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
@@ -187,14 +185,14 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
   renderSortMode,
   favoritesByTime,
   favoritesGroupedByChannel,
-  renderFavoriteEpisodeCard,
+  renderFavoriteEpisodeRow,
   collapsedFeedIds,
   onToggleFeedCollapsed,
 }: {
   renderSortMode: FavoriteSortMode;
   favoritesByTime: FavoriteItem[];
   favoritesGroupedByChannel: FavoriteChannelGroup[];
-  renderFavoriteEpisodeCard: (
+  renderFavoriteEpisodeRow: (
     item: FavoriteItem,
     showFeedTitle: boolean,
   ) => ReactNode;
@@ -229,7 +227,7 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
             ? `group:${row.feed.id}`
             : `episode:${row.item.episode.id}`
         }
-        defaultItemHeight={96}
+        defaultItemHeight={80}
         overscan={{ main: 560, reverse: 280 }}
         increaseViewportBy={{ top: 320, bottom: 560 }}
         itemContent={(_, row) => {
@@ -261,11 +259,7 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
             );
           }
 
-          return (
-            <div className="min-h-20 pb-2">
-              {renderFavoriteEpisodeCard(row.item, row.showFeedTitle)}
-            </div>
-          );
+          return renderFavoriteEpisodeRow(row.item, row.showFeedTitle);
         }}
       />
     </div>
@@ -1041,7 +1035,7 @@ export default function PodcastFavoritesView() {
     [showSwipeHint],
   );
 
-  const renderFavoriteEpisodeCard = useCallback(
+  const renderFavoriteEpisodeRow = useCallback(
     (item: FavoriteItem, showFeedTitle: boolean) => {
       const episode = item.episode;
       const isCurrent = currentEpisode?.id === episode.id;
@@ -1176,13 +1170,7 @@ export default function PodcastFavoritesView() {
             expandedId={swipedEpisodeId}
             onExpandedChange={handleExpandedChange}
             showSwipeHint={showSwipeHint}
-            className={`${
-              isCurrent
-                ? PODCAST_EPISODE_CURRENT_CARD_CLASS
-                : isFinished
-                  ? PODCAST_EPISODE_FINISHED_CARD_CLASS
-                  : PODCAST_EPISODE_IDLE_CARD_CLASS
-            } border sm:rounded-lg`}
+            className={getPodcastEpisodeRowClass(isCurrent)}
           >
             <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
               <PodcastCoverPlayButton
@@ -1435,7 +1423,7 @@ export default function PodcastFavoritesView() {
             renderSortMode={renderSortMode}
             favoritesByTime={favoritesByTime}
             favoritesGroupedByChannel={favoritesGroupedByChannel}
-            renderFavoriteEpisodeCard={renderFavoriteEpisodeCard}
+            renderFavoriteEpisodeRow={renderFavoriteEpisodeRow}
             collapsedFeedIds={collapsedFeedIds}
             onToggleFeedCollapsed={handleToggleFeedCollapsed}
           />
