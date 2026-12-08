@@ -1189,7 +1189,6 @@ export default function PodcastFavoritesView() {
                 imageUrl={coverImageUrl}
                 isCurrent={isCurrent}
                 isPlaying={isCurrentAndPlaying}
-                isFinished={isFinished}
                 onClick={() =>
                   playEpisode(episode, item.feed, null, null, {
                     mode: "single",
@@ -1211,9 +1210,9 @@ export default function PodcastFavoritesView() {
                     isCurrent
                       ? "text-action-primary-bg"
                       : isFinished
-                        ? "text-text-muted line-through decoration-status-success-fg/40"
+                        ? "text-text-muted"
                         : "text-text-primary"
-                  }`}
+                  } ${isFinished ? "line-through decoration-status-success-fg/40" : ""}`}
                 >
                   {episode.title}
                 </p>

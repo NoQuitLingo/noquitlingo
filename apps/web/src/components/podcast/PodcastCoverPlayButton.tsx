@@ -1,4 +1,4 @@
-import { Check, Loader2, Music, Pause, Play } from "lucide-react";
+import { Loader2, Music, Pause, Play } from "lucide-react";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 
 interface PodcastCoverPlayButtonProps {
@@ -6,7 +6,6 @@ interface PodcastCoverPlayButtonProps {
   isCurrent: boolean;
   isPlaying: boolean;
   isLoading?: boolean;
-  isFinished?: boolean;
   isDownloading?: boolean;
   downloadProgress?: number;
   sizeClassName?: string;
@@ -21,11 +20,10 @@ export default function PodcastCoverPlayButton({
   isCurrent,
   isPlaying,
   isLoading = false,
-  isFinished = false,
   isDownloading = false,
   downloadProgress = 0,
   sizeClassName = "w-14 h-14 sm:w-16 sm:h-16",
-  iconClassName = "w-4 h-4 sm:w-5 sm:h-5",
+  iconClassName = "size-3",
   fallbackIconClassName = "w-6 h-6",
   "aria-describedby": describedBy,
   onClick,
@@ -50,67 +48,50 @@ export default function PodcastCoverPlayButton({
           referrerPolicy="no-referrer"
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-surface-raised text-text-muted">
+        <span className="flex h-full w-full items-center justify-center bg-surface-raised pb-4 pe-4 text-text-muted">
           <Music className={fallbackIconClassName} />
-        </div>
+        </span>
       )}
 
-      <div
-        className={`absolute inset-0 flex items-center justify-center transition-colors ${
-          isCurrent
-            ? "bg-surface-mediaCanvas/60"
-            : "bg-surface-mediaCanvas/65 group-hover:bg-surface-mediaCanvas/60"
-        }`}
-      >
+      <span className="absolute bottom-1 end-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[rgb(var(--color-overlay-scrim-rgb)_/_0.58)] text-[var(--color-overlay-white)]">
         {isDownloading ? (
-          <div className="relative w-6 h-6 sm:w-8 sm:h-8">
-            <svg className="w-6 h-6 sm:w-8 sm:h-8 -rotate-90">
+          <span className="flex items-center gap-0.5 px-1 font-mono text-[8px] font-bold">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className="size-3 -rotate-90"
+            >
               <circle
-                cx="50%"
-                cy="50%"
-                r="45%"
-                strokeWidth="3"
+                cx="8"
+                cy="8"
+                r="6"
+                strokeWidth="2"
                 stroke="currentColor"
                 fill="none"
-                className="text-text-muted"
+                className="opacity-40"
               />
               <circle
-                cx="50%"
-                cy="50%"
-                r="45%"
-                strokeWidth="3"
+                cx="8"
+                cy="8"
+                r="6"
+                strokeWidth="2"
                 stroke="currentColor"
                 fill="none"
-                className="text-action-primary-bg"
+                pathLength={100}
                 strokeDasharray={`${downloadProgress} 100`}
                 strokeLinecap="round"
               />
             </svg>
-          </div>
+            {downloadProgress}%
+          </span>
         ) : isLoading ? (
-          <Loader2
-            className={`${iconClassName} text-[var(--color-overlay-white)] animate-spin`}
-          />
+          <Loader2 className={`${iconClassName} animate-spin`} />
         ) : isPlaying ? (
-          <Pause
-            className={`${iconClassName} text-[var(--color-overlay-white)] fill-current`}
-          />
-        ) : isFinished ? (
-          <Check
-            className={`${iconClassName} text-status-success-fg stroke-[3]`}
-          />
+          <Pause className={iconClassName} />
         ) : (
-          <Play
-            className={`${iconClassName} ml-0.5 text-[var(--color-overlay-white)] fill-current`}
-          />
+          <Play className={iconClassName} />
         )}
-      </div>
-
-      {isDownloading && (
-        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded bg-action-primary-bg/70 px-1 text-[8px] font-mono font-bold text-text-inverse">
-          {downloadProgress}%
-        </span>
-      )}
+      </span>
     </button>
   );
 }

@@ -5,7 +5,7 @@ export const PODCAST_EPISODE_ACTION_ICON_CLASS = "h-5 w-5";
 
 export const PODCAST_EPISODE_COVER_SIZE_CLASS = "h-12 w-12 sm:h-14 sm:w-14";
 
-export const PODCAST_EPISODE_COVER_ICON_CLASS = "h-4 w-4 sm:h-5 sm:w-5";
+export const PODCAST_EPISODE_COVER_ICON_CLASS = "size-2.5 sm:size-3";
 
 export const PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS = "h-5 w-5";
 

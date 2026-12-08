@@ -126,7 +126,6 @@ export default function PodcastEpisodeListItem({
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisode && isPlaying}
             isLoading={isResolving || (isCurrentEpisode && isLoading)}
-            isFinished={isFinished}
             onClick={onPlay}
             sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
             iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
@@ -139,9 +138,9 @@ export default function PodcastEpisodeListItem({
                 isCurrentEpisode
                   ? "text-action-primary-bg"
                   : isFinished
-                    ? "text-text-muted line-through decoration-status-success-fg/40"
+                    ? "text-text-muted"
                     : "text-text-primary group-hover:text-action-primary-bg/80"
-              }`}
+              } ${isFinished ? "line-through decoration-status-success-fg/40" : ""}`}
               title={episode.title}
             >
               {episode.title}

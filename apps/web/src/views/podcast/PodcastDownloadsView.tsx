@@ -1400,7 +1400,6 @@ export default function PodcastDownloadsView() {
                       imageUrl={coverImageUrl}
                       isCurrent={isCurrentEpisode}
                       isPlaying={isCurrentAndPlaying}
-                      isFinished={isFinished}
                       aria-describedby={
                         isFinished ? listeningStatusId : undefined
                       }
