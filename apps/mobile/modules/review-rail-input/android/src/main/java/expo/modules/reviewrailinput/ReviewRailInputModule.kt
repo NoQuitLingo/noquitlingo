@@ -2,7 +2,6 @@ package expo.modules.reviewrailinput
 
 import android.content.Context
 import android.os.Build
-import android.view.InputDevice
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -26,8 +25,8 @@ class ReviewRailInputModule : Module() {
   }
 }
 
-/** RNGH owns the stream at the root. Opt out of frame-batched MOVE delivery
- * only between down and up/cancel on the index; keep normal list scrolling buffered. */
+/** Keep the text fallback drawing during a hold. RNGH owns the touch stream
+ * and Android keeps its default frame-batched move delivery. */
 class ReviewRailInputView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private var tracking = false
 
@@ -47,9 +46,6 @@ class ReviewRailInputView(context: Context, appContext: AppContext) : ExpoView(c
   fun track(active: Boolean) {
     if (tracking == active) return
     tracking = active
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      requestUnbufferedDispatch(if (active) InputDevice.SOURCE_CLASS_POINTER else InputDevice.SOURCE_CLASS_NONE)
-    }
     if (active) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
         requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
