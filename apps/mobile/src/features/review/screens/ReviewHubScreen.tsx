@@ -571,7 +571,6 @@ function ScopedReviewHubScreen() {
     focused && activeTab === "podcast",
   );
   const selectedTab = useRef(location.category);
-  const visitedTabs = useRef(new Set([location.category]));
   const [density, setDensity] = useState(location.density);
   const [navigationRequest, setNavigationRequest] = useState<{
     tab: ReviewCategory;
@@ -610,7 +609,6 @@ function ScopedReviewHubScreen() {
     lastRoute.current = routeKey;
     dismissSearch();
     selectedTab.current = location.category;
-    visitedTabs.current.add(location.category);
     setActiveTab(location.category);
     setDensity(location.density);
     resetPage(location.category, { location, restore });
@@ -620,20 +618,12 @@ function ScopedReviewHubScreen() {
     (tab: string) => {
       const category = tab as ReviewCategory;
       dismissSearch();
+      // Switching tabs keeps each list intact. Only a reselect resets it.
       if (selectedTab.current === category) resetPage(category);
       selectedTab.current = category;
-      visitedTabs.current.add(category);
       setActiveTab(category);
     },
     [dismissSearch, resetPage],
-  );
-  const settleTab = useCallback(
-    (tab: string) => {
-      const other = tab === "reading" ? "podcast" : "reading";
-      // Keep the departing list intact until it has moved out of the viewport.
-      if (visitedTabs.current.delete(other)) resetPage(other);
-    },
-    [resetPage],
   );
   const tabs = useMemo(
     () => [
@@ -732,7 +722,6 @@ function ScopedReviewHubScreen() {
         activeTab={activeTab}
         navigationRequest={navigationRequest}
         onTabChange={changeTab}
-        onTabSettled={settleTab}
         onTouchesDown={onTouchesDown}
         renderPage={renderPage}
         renderLayout={renderLayout}

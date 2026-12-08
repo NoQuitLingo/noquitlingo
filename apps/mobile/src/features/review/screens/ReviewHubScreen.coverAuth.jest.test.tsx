@@ -34,6 +34,7 @@ import {
   type ReviewWorkspaceUnit,
 } from "@lumoralingo/api";
 import ReviewHubScreen from "./ReviewHubScreen";
+import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import { createConsumerLocalDataFixture } from "../../../test/consumerLocalDataFixture";
 import {
   reviewBookFixture,
@@ -45,6 +46,7 @@ const mockHub = {
   request: jest.fn(),
   push: jest.fn(),
   focused: true,
+  params: { tab: "reading" } as Record<string, string>,
   host: "https://account-a.example",
 };
 let mockCache: ClientReadCache;
@@ -66,10 +68,19 @@ jest.mock("expo-router", () => {
       useEffect(() => {
         if (mockHub.focused) return callback();
       }, [callback, mockHub.focused]),
-    useLocalSearchParams: () => ({ tab: "reading" }),
+    useLocalSearchParams: () => mockHub.params,
     useRouter: () => ({ push: mockHub.push }),
   };
 });
+// Exercise native gestures and the semantic rail without the GPU surface.
+jest.mock("@shopify/react-native-skia", () => ({
+  Skia: { Surface: { Make: () => null } },
+  FilterMode: { Linear: 1 },
+  MipmapMode: { None: 0 },
+}));
+jest.mock("../../../components/ui/NativeBottomSheet", () => ({
+  NativeBottomSheet: ({ children }: React.PropsWithChildren) => children,
+}));
 jest.mock("../../../utils/analyticsTracker", () => ({
   trackScreenView: jest.fn(),
 }));
@@ -123,6 +134,7 @@ beforeEach(async () => {
   const now = Date.now;
   jest.spyOn(Date, "now").mockImplementation(() => now() + clockAdvance);
   mockHub.focused = true;
+  mockHub.params = { tab: "reading" };
   mockHub.push.mockClear();
   mockHub.host = "https://account-a.example";
   mockHub.request
@@ -218,27 +230,46 @@ it("keeps the empty Reading message visible on swipe-back during refresh", async
   expect(screen.queryByText(message)).toBeNull();
 });
 
-it("settles swipes on the matching Review category and resets a departed list", async () => {
+it("keeps each Review tab's filter across swipes and resets on reselect", async () => {
+  mockHub.params = { tab: "reading", initial: "B" };
   render(tree());
   fireEvent(screen.getByTestId("review-tab-viewport"), "layout", {
     nativeEvent: { layout: { width: 360 } },
   });
-  fireEvent.press(await screen.findByRole("button", { name: "Book one" }));
-  await screen.findByText("Chapter one");
+  const tab = (name: string) => screen.getByRole("tab", { name });
+  const letter = () => screen.getByLabelText("B");
+  const chooser = () => screen.getByRole("button", { name: "Choose a source" });
+  await screen.findByRole("button", { name: "Book one" });
+  expect(letter()).toBeSelected();
   swipe(-36);
-  expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
-  expect(screen.getByText("Chapter one")).toBeTruthy();
+  expect(tab("Reading")).toBeSelected();
   swipe(-180, State.CANCELLED);
-  expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
+  expect(tab("Reading")).toBeSelected();
+  expect(letter()).toBeSelected();
 
   swipe(-180);
-  expect(screen.getByRole("tab", { name: "Podcasts" })).toBeSelected();
-  await screen.findByRole("button", { name: "Book podcast" });
-  expect(screen.queryByText("Chapter one")).toBeNull();
+  expect(tab("Podcasts")).toBeSelected();
+  await waitFor(() => expect(chooser()).toBeEnabled());
+  fireEvent.press(chooser());
+  const sourcePicker = within(screen.UNSAFE_getByType(NativeBottomSheet));
+  fireEvent.press(
+    await sourcePicker.findByRole("button", { name: "Book podcast" }),
+  );
+  await screen.findByText("Episode one");
+  expect(chooser()).toBeSelected();
 
   swipe(180);
-  expect(screen.getByRole("tab", { name: "Reading" })).toBeSelected();
-  await screen.findByRole("button", { name: "Book one", expanded: false });
+  expect(tab("Reading")).toBeSelected();
+  expect(letter()).toBeSelected();
+  await screen.findByRole("button", { name: "Book one" });
+
+  swipe(-180);
+  expect(tab("Podcasts")).toBeSelected();
+  expect(chooser()).toBeSelected();
+  await screen.findByText("Episode one");
+
+  fireEvent.press(tab("Podcasts"));
+  expect(chooser()).not.toBeSelected();
 });
 
 it("starts the eligible podcast selection from a collapsed catalogue with saved, not due, counts", async () => {

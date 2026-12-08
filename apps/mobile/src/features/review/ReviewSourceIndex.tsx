@@ -296,7 +296,9 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   );
   const dimensions = useWindowDimensions();
   const { width, height } = dimensions;
-  const inlineAtlas = useRailGlyphAtlas(glyphs, 10, dimensions, active);
+  // A swiping page can be visible before it has focus. Keep its drawing mounted
+  // so switching tabs never swaps the painted rail between Text and Canvas.
+  const inlineAtlas = useRailGlyphAtlas(glyphs, 10, dimensions, true);
   const pickerAtlas = useRailGlyphAtlas(glyphs, 11, dimensions, chooser);
   const insets = useSafeAreaInsets();
   // A search narrows the inline rail, not the separate source chooser.
