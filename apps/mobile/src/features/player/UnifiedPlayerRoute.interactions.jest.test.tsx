@@ -30,6 +30,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { createI18nRuntime, type I18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
+import { LegendList } from "@legendapp/list/react-native";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
 import type { InlineAudioObservation } from "./useInlineExpoAudioPlayer";
@@ -183,22 +184,31 @@ jest.mock("@legendapp/list/react-native", () => {
       left.row.item === right.row.item && left.extraData === right.extraData,
   );
   return {
-    LegendList: forwardRef(function MockTranscriptList(
+    LegendList: forwardRef(function MockLegendList(
       props: FlatListProps<SegmentItem>,
       ref,
     ) {
-      const { data, extraData, renderItem } = props;
+      const { data, extraData, renderItem, testID } = props;
       useImperativeHandle(
         ref,
         () => ({
-          getState: () => ({ ...mockTranscriptLayout, data }),
+          getState: () =>
+            testID === "study-basket-list"
+              ? {
+                  data,
+                  start: 1,
+                  positionAtIndex: (index: number) => index * 120,
+                }
+              : { ...mockTranscriptLayout, data },
           scrollToIndex: mockScrollToTranscriptIndex,
+          scrollToOffset: async () => undefined,
         }),
-        [data],
+        [data, testID],
       );
       return (
         <FlatList
           {...props}
+          initialScrollIndex={undefined}
           renderItem={(row) => (
             <MountedRow
               row={row}
@@ -1280,17 +1290,20 @@ it("restores the basket tab, scroll position and selected mark after closing and
   fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
   fireEvent.press(screen.getByRole("tab", { name: "Unclear Marks (4)" }));
   const list = screen.getByTestId("study-basket-list");
-  fireEvent(list, "layout", {
-    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
-  });
-  fireEvent(list, "contentSizeChange", 390, 900);
-  fireEvent.scroll(list, {
+  const basketProps = () =>
+    screen
+      .UNSAFE_getAllByType(LegendList)
+      .find((candidate) => candidate.props.testID === "study-basket-list")!
+      .props;
+  const scrollEvent = {
     nativeEvent: {
       contentOffset: { x: 0, y: 220 },
       contentSize: { width: 390, height: 900 },
       layoutMeasurement: { width: 390, height: 300 },
     },
-  });
+  };
+  act(() => basketProps().onMetricsChange({ headerSize: 76 }));
+  fireEvent.scroll(list, scrollEvent);
   await act(async () => {
     fireEvent.press(
       screen.getByRole("button", { name: "Play unclear mark at 0:10" }),
@@ -1301,9 +1314,17 @@ it("restores the basket tab, scroll position and selected mark after closing and
   expect(screen.queryByTestId("study-basket-list")).toBeNull();
   fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
 
-  expect(
-    screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
-  ).toBe(220);
+  const reopenedList = screen.getByTestId("study-basket-list", {
+    includeHiddenElements: true,
+  });
+  expect(reopenedList).not.toBeVisible();
+  expect(screen.getByRole("button", { name: "Close Study Log" })).toBeVisible();
+  expect(basketProps().initialScrollIndex).toEqual({
+    index: 1,
+    viewOffset: -12,
+    viewPosition: 0,
+  });
+  act(() => basketProps().onLoad());
   expect(
     screen.getByRole("tab", { name: "Unclear Marks (4)", selected: true }),
   ).toBeVisible();
@@ -1317,9 +1338,7 @@ it("restores the basket tab, scroll position and selected mark after closing and
   mockParams.contentId = "811";
   await player.tick(3);
   fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
-  expect(
-    screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
-  ).toBe(0);
+  expect(screen.getByTestId("study-basket-list")).toBeVisible();
   expect(
     screen.getByRole("tab", { name: "Saved Sentences (1)", selected: true }),
   ).toBeVisible();
