@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertLoginCredentialsHidden } from "../actions/login.mjs";
+import { openDesktopSection } from "../actions/navigation.mjs";
 import login from "./login.mjs";
 
 export default {
@@ -9,28 +10,16 @@ export default {
   requiresCredentials: login.requiresCredentials,
   prepare: login.prepare,
   async run(context, submit) {
-    const { page, appOrigin, credentials, checkpoint } = context;
+    const { page, credentials, checkpoint } = context;
     await login.run(context, submit);
 
-    const nav = page.locator("[data-lumoralingo-app-top-nav]");
-    const name = /^(Podcasts?|播客)$/i;
-    const podcasts = nav
-      .getByRole("link", { name })
-      .or(nav.getByRole("button", { name }))
-      .filter({ visible: true })
-      .first();
-    await podcasts.waitFor({ state: "visible" });
-    await delay(2050);
-    await podcasts.click();
-
-    await page.waitForURL(
-      (url) => url.origin === appOrigin && url.pathname === "/podcast",
-    );
     const library = page.getByTestId("podcast-layout-main");
-    await library
-      .locator(".navigation-content-entrance")
-      .first()
-      .waitFor({ state: "visible" });
+    await delay(2050);
+    await openDesktopSection(page, {
+      name: /^(Podcasts?|播客)$/i,
+      pathname: "/podcast",
+      ready: library.locator(".navigation-content-entrance").first(),
+    });
     assert.equal(
       await library.getByRole("alert").filter({ visible: true }).count(),
       0,
