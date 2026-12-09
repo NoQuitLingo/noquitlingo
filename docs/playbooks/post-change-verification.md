@@ -103,6 +103,10 @@ source filenames or substituting Chrome for a native runtime. Use
 [Visual Automation Verification](visual-automation-verification.md) for
 multi-state or cross-platform visual acceptance.
 
+Batch routine actions when possible and use the results the tool already returns.
+Check again only when the outcome is unclear and affects the next step. After a
+submission times out, read back its result before deciding whether to retry.
+
 For performance changes, compare the same user journey, readiness signal, and
 cache profile before and after. Keep remote measurements diagnostic unless a
 controlled regression budget exists; see
