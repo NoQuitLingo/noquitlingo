@@ -49,6 +49,7 @@ export function ReviewSourceRail({
   const held = useRef<Held | null>(null);
   const suppressPointerClick = useRef(false);
   const wheelDelta = useRef(0);
+  const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const choices = available
     ? letters.filter(
@@ -58,6 +59,7 @@ export function ReviewSourceRail({
   const tabStop = [focused, selected, choices[0]].find(
     (letter) => letter && choices.includes(letter),
   );
+  const emphasized = letters.indexOf(hovered ?? "");
 
   const handleWheel = useEffectEvent((event: WheelEvent) => {
     if (
@@ -91,6 +93,7 @@ export function ReviewSourceRail({
         (letter) => direction * (letters.indexOf(letter) - from) >= 0,
       ) ?? (current ? undefined : ordered.at(-1));
     if (!next) return;
+    setHovered(next);
     onSelect(next);
   });
   useEffect(() => {
@@ -126,22 +129,30 @@ export function ReviewSourceRail({
   };
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const drag = held.current;
-    if (!drag || drag.id !== event.pointerId) return;
-    drag.moved ||= crossedDragSlop(drag, event);
-    if (drag.moved) scrubTo(drag, letterAt(event.currentTarget, event));
+    if (drag ? drag.id !== event.pointerId : event.pointerType === "touch")
+      return;
+    const letter = letterAt(event.currentTarget, event);
+    if (drag) {
+      drag.moved ||= crossedDragSlop(drag, event);
+      if (drag.moved) scrubTo(drag, letter);
+    }
+    setHovered(letter);
   };
   const finish = (event: PointerEvent<HTMLDivElement>) => {
     const drag = held.current;
     if (!drag || drag.id !== event.pointerId) return;
     held.current = null;
+    const slot = letterAt(event.currentTarget, event);
+    setHovered(event.pointerType === "touch" ? undefined : slot);
     if (!drag.moved && !crossedDragSlop(drag, event)) return;
     suppressPointerClick.current = true;
-    scrubTo(drag, letterAt(event.currentTarget, event));
+    scrubTo(drag, slot);
   };
   const cancel = (event: PointerEvent<HTMLDivElement>) => {
     if (held.current?.id !== event.pointerId) return;
     held.current = null;
     suppressPointerClick.current = true;
+    setHovered(undefined);
   };
   const moveFocus = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -160,6 +171,7 @@ export function ReviewSourceRail({
               : undefined;
     if (!next) return;
     event.preventDefault();
+    setHovered(undefined);
     event.currentTarget.parentElement
       ?.querySelector<HTMLButtonElement>(`[data-source-letter="${next}"]`)
       ?.focus();
@@ -172,17 +184,25 @@ export function ReviewSourceRail({
       aria-label={t("learning:reviewWorkspace.chooseSource")}
       aria-orientation="vertical"
       className="flex max-h-[34rem] w-9 shrink-0 touch-none select-none flex-col [container-type:size]"
+      onPointerEnter={move}
       onPointerMove={move}
       onPointerLeave={() => {
         wheelDelta.current = 0;
+        setHovered(undefined);
       }}
       onPointerDown={start}
       onPointerUp={finish}
       onPointerCancel={cancel}
       onLostPointerCapture={cancel}
     >
-      {letters.map((letter) => {
+      {letters.map((letter, index) => {
         const enabled = choices.includes(letter);
+        const relative = index - emphasized;
+        const distance = emphasized === -1 ? Infinity : Math.abs(relative);
+        const scale = distance === 0 ? 1.5 : distance === 1 ? 1.18 : 1;
+        // Move the glyphs, not the hit targets, so the bulge can't move the hovered slot.
+        const shift =
+          Math.sign(relative) * ([0, 0.6, 0.95, 0.4][distance] ?? 0);
         return (
           <button
             key={letter}
@@ -205,7 +225,12 @@ export function ReviewSourceRail({
             }}
             className={`flex min-h-0 flex-1 items-center justify-center rounded-sm text-[length:min(11px,2.5cqh)] font-semibold leading-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-border-focus ${selected === letter ? "text-text-primary" : enabled ? "text-text-secondary" : "cursor-default text-text-muted opacity-40"}`}
           >
-            {letter}
+            <span
+              className="pointer-events-none motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out"
+              style={{ transform: `translateY(${shift}cqh) scale(${scale})` }}
+            >
+              {letter}
+            </span>
           </button>
         );
       })}
