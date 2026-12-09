@@ -367,13 +367,13 @@ class Settings(BaseSettings):
     SENSEVOICE_PRELOAD: bool = False
 
     # Local Transcription Engine Selection
-    # Supported: sensevoice, faster_whisper, qwen3_asr, cohere_transcribe.
-    # The aligned engines require CUDA and choose BF16/FP16 automatically.
+    # Supported: sensevoice, faster_whisper, qwen3_asr, cohere_transcribe,
+    # cohere_transcribe_2_nano. Aligned engines require CUDA and choose BF16/FP16.
     TRANSCRIPTION_LOCAL_ENGINE: str = "sensevoice"
-    # Number of Cohere processor-expanded audio-window rows generated together.
-    # This does not change job concurrency or the 240-second engine chunk size.
+    # cohere_transcribe only: processor-expanded audio-window rows generated
+    # together. This does not change job concurrency or the engine chunk size.
     TRANSCRIPTION_COHERE_BATCH_SIZE: int = Field(default=1, ge=1, le=8)
-    # Opt-in GPU residency for both aligned-ASR models between episodes.
+    # Opt-in GPU residency for aligned-ASR models between episodes.
     TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED: bool = False
     TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS: int = Field(default=600, ge=1)
     # Worker-only access token for the gated official Cohere model repository.

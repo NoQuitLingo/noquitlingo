@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import app.services.transcription as transcription_module
+from app.config import Settings
 from app.services.transcription.base import TranscriptionError
 from app.services.transcription.remote import (
     RemoteTranscriptionEngine,
@@ -101,7 +102,9 @@ def test_remote_transcription_headers_include_authorization_bearer():
     assert build_remote_transcription_headers("") == {}
 
 
-@pytest.mark.parametrize("engine_id", ["qwen3_asr", "cohere_transcribe"])
+@pytest.mark.parametrize(
+    "engine_id", ["qwen3_asr", "cohere_transcribe", "cohere_transcribe_2_nano"]
+)
 def test_get_default_engine_constructs_aligned_local_engines(monkeypatch, engine_id):
     monkeypatch.setattr(transcription_module, "_default_engine", None)
     monkeypatch.setattr(
@@ -129,7 +132,19 @@ def test_get_default_engine_rejects_unknown_local_engine(monkeypatch):
         transcription_module.get_default_engine()
 
 
+def test_default_local_engine_is_still_sensevoice(monkeypatch):
+    monkeypatch.delenv("TRANSCRIPTION_LOCAL_ENGINE", raising=False)
+    monkeypatch.setattr(transcription_module, "settings", Settings(_env_file=None))
+    monkeypatch.setattr(transcription_module, "_default_engine", None)
+    assert transcription_module.get_default_engine().name == "sensevoice-small"
+
+
 def test_get_default_engine_uses_env_key_for_remote_url(monkeypatch):
+    monkeypatch.setattr(
+        transcription_module.settings,
+        "TRANSCRIPTION_LOCAL_ENGINE",
+        "cohere_transcribe_2_nano",
+    )
     monkeypatch.setattr(
         transcription_module.settings,
         "TRANSCRIPTION_REMOTE_API_KEY",

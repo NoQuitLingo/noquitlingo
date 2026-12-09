@@ -70,6 +70,14 @@ def test_availability_requires_dependencies_cuda_ffmpeg_and_cohere_token(
 
     assert aligned.AlignedAsrEngine("qwen3_asr").is_available() is True
     assert aligned.AlignedAsrEngine("cohere_transcribe").is_available() is False
+    nano = aligned.AlignedAsrEngine("cohere_transcribe_2_nano")
+    assert nano.is_available() is True
+    monkeypatch.setattr(
+        aligned,
+        "_module_exists",
+        lambda name: name != "transformers.models.cohere_asr_v2",
+    )
+    assert nano.is_available() is False
 
     monkeypatch.setattr(
         aligned.settings,
@@ -80,6 +88,64 @@ def test_availability_requires_dependencies_cuda_ffmpeg_and_cohere_token(
 
     monkeypatch.setattr(aligned, "_resolve_ffmpeg_executable", lambda: None)
     assert aligned.AlignedAsrEngine("qwen3_asr").is_available() is False
+
+
+@pytest.mark.parametrize("complete_timing", [True, False])
+def test_nano_projects_native_words_without_loading_qwen(
+    monkeypatch, tmp_path: Path, complete_timing: bool
+):
+    class Recognizer:
+        def transcribe(self, path: Path):
+            if path.name == "first.wav":
+                return "“Hello!”", [aligned._AlignedWord("Hello", 0.25, 0.75)]
+            return "It’s ready?", (
+                [
+                    aligned._AlignedWord("Its", 0.5, 0.75),
+                    aligned._AlignedWord("ready", 0.75, 1.0),
+                ]
+                if complete_timing
+                else []
+            )
+
+        def close(self):
+            pass
+
+    _install_fake_torch(monkeypatch, bf16=False)
+    monkeypatch.setattr(aligned, "_module_exists", lambda _name: True)
+    monkeypatch.setattr(aligned, "_resolve_ffmpeg_executable", lambda: "ffmpeg")
+    monkeypatch.setattr(
+        aligned,
+        "_prepare_audio_chunks",
+        lambda _path, directory, _ffmpeg: [
+            aligned._PreparedChunk(directory / "first.wav", 0.0, 240.0),
+            aligned._PreparedChunk(directory / "tail.wav", 240.0, 2.0),
+        ],
+    )
+    monkeypatch.setattr(
+        aligned, "_create_recognizer", lambda _spec, _dtype: Recognizer()
+    )
+    monkeypatch.setattr(
+        aligned,
+        "_create_aligner",
+        lambda _dtype: pytest.fail("Nano must not load Qwen"),
+    )
+    source = tmp_path / "episode.wav"
+    source.touch()
+    engine = aligned.AlignedAsrEngine("cohere_transcribe_2_nano")
+    audio = AudioInput.from_file(source)
+    if not complete_timing:
+        with pytest.raises(TranscriptionError) as error:
+            engine.transcribe(audio)
+        assert error.value.code == "transcription_failed"
+        return
+
+    result = engine.transcribe(audio)
+    assert result.full_text == "“Hello!” It’s ready?"
+    assert result.duration == 242.0
+    assert [(s.text, s.start_time, s.end_time) for s in result.segments] == [
+        ("“Hello!”", 0.25, 0.75),
+        ("It’s ready?", 240.5, 241.0),
+    ]
 
 
 def test_pcm_stream_is_split_into_exact_non_overlapping_chunks(tmp_path: Path):
@@ -311,6 +377,141 @@ def test_cohere_processor_expanded_rows_use_configured_micro_batches(
     calls.clear()
     assert recognizer.transcribe(Path("audio.wav")) == "First. Second. Third."
     assert calls == warm_calls
+
+
+def test_nano_rejects_decoder_tokenizer_fallback_before_loading_weights(monkeypatch):
+    _install_fake_torch(monkeypatch)
+    monkeypatch.setitem(
+        sys.modules,
+        "huggingface_hub",
+        SimpleNamespace(snapshot_download=lambda *a, **kw: "snapshot"),
+    )
+    processor = SimpleNamespace(
+        word_start_token="▁",
+        alignment_tokenizer=SimpleNamespace(convert_tokens_to_ids=lambda _word: 5),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "transformers",
+        SimpleNamespace(
+            AutoProcessor=SimpleNamespace(from_pretrained=lambda *a, **kw: processor),
+            AutoConfig=SimpleNamespace(
+                from_pretrained=lambda *a, **kw: SimpleNamespace(
+                    alignment_head_config=SimpleNamespace(vocab_size=10)
+                )
+            ),
+            AutoModelForSpeechSeq2Seq=SimpleNamespace(
+                from_pretrained=lambda *a, **kw: pytest.fail("Tried to load weights")
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="alignment tokenizer"):
+        aligned._CohereNanoRecognizer(
+            aligned._RECOGNIZER_SPECS["cohere_transcribe_2_nano"], object()
+        )
+
+
+def test_nano_cold_fp16_keeps_all_decoder_and_alignment_rows(monkeypatch):
+    class Batch(dict):
+        def to(self, *_args, **_kwargs):
+            return self
+
+    chunk_index = [(0, 0), (0, 1), (0, 2)]
+    inputs = Batch(
+        input_features=[1, 2, 3],
+        attention_mask=[10, 20, 30],
+        audio_chunk_index=chunk_index,
+    )
+    calls = []
+    blank_decode = False
+
+    def generate(*, input_features, attention_mask, **_opts):
+        calls.append(input_features)
+        assert attention_mask == [10 * row for row in input_features]
+        width = max(input_features)
+        return SimpleNamespace(
+            sequences=[[row] * row + [0] * (width - row) for row in input_features],
+            alignment_logits=SimpleNamespace(
+                word_timestamp_logits=input_features,
+                word_boundary_logits=[-row for row in input_features],
+            ),
+        )
+
+    def decode(sequences, *, skip_special_tokens, audio_chunk_index=None):
+        assert skip_special_tokens and sequences == [[1, 0, 0], [2, 2, 0], [3, 3, 3]]
+        if audio_chunk_index is not None:
+            assert audio_chunk_index is chunk_index
+            return [" " if blank_decode else "First second third."]
+        return ["First", "second", "third."]
+
+    def align_words(row_text, logits, mask, *, language, audio_chunk_index):
+        assert row_text == ["First", "second", "third."]
+        assert logits.word_timestamp_logits == [1, 2, 3]
+        assert logits.word_boundary_logits == [-1, -2, -3]
+        assert (
+            mask == [10, 20, 30]
+            and audio_chunk_index is chunk_index
+            and language == "en"
+        )
+        return [
+            {
+                "chunks": [
+                    {"text": word, "timestamp": (i, i + 1)}
+                    for i, word in enumerate(row_text)
+                ]
+            }
+        ]
+
+    def pad_sequence(sequences, *, batch_first, padding_value):
+        assert batch_first and padding_value == 0
+        width = max(map(len, sequences))
+        return [row + [padding_value] * (width - len(row)) for row in sequences]
+
+    monkeypatch.setitem(
+        sys.modules, "torch.nn.utils.rnn", SimpleNamespace(pad_sequence=pad_sequence)
+    )
+    monkeypatch.setattr(
+        aligned,
+        "_load_chunk_audio",
+        lambda path: SimpleNamespace(any=lambda: path.stem != "silent"),
+    )
+    recognizer = aligned._CohereNanoRecognizer.__new__(aligned._CohereNanoRecognizer)
+    recognizer._torch = SimpleNamespace(
+        float16="float16", cat=lambda rows: sum(rows, []), inference_mode=nullcontext
+    )
+    recognizer._model = SimpleNamespace(
+        device="cuda",
+        dtype="float16",
+        config=SimpleNamespace(pad_token_id=0),
+        generate=generate,
+    )
+    recognizer._processor = SimpleNamespace(
+        apply_transcription_request=lambda _audio, **_kwargs: inputs,
+        decode=decode,
+        align_word_timestamps=align_words,
+    )
+    recognizer._generation_warmed = False
+    assert recognizer.transcribe(Path("silent.wav")) == ("", [])
+    assert calls == []
+
+    expected = (
+        "First second third.",
+        [
+            aligned._AlignedWord("First", 0, 1),
+            aligned._AlignedWord("second", 1, 2),
+            aligned._AlignedWord("third.", 2, 3),
+        ],
+    )
+    audio_path = Path("speech.wav")
+    assert recognizer.transcribe(audio_path) == expected
+    assert calls == [[1], [2, 3]]
+    calls.clear()
+    assert recognizer.transcribe(audio_path) == expected
+    assert calls == [[1, 2, 3]]
+
+    blank_decode = True
+    with pytest.raises(aligned._InvalidAlignedOutput, match="blank text"):
+        recognizer.transcribe(audio_path)
 
 
 @pytest.mark.parametrize("overhang", [0.08, 0.64, 1.0])

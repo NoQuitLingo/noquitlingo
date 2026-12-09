@@ -1,9 +1,8 @@
-"""CUDA-only ASR followed by Qwen forced alignment.
+"""CUDA-only ASR with native timestamps or a separate Qwen forced aligner.
 
-The module intentionally hides model APIs, precision selection, audio chunking,
-GPU residency, alignment, and validation behind ``BaseTranscriptionEngine``.
-Default low-memory mode loads the recognizer and aligner sequentially. Opt-in
-warm mode retains both models until the worker becomes idle.
+The module hides model APIs, precision selection, audio chunking, GPU residency,
+alignment, and validation behind ``BaseTranscriptionEngine``. Models are released
+after use by default. Opt-in warm mode retains them until the worker becomes idle.
 """
 
 from __future__ import annotations
@@ -63,6 +62,14 @@ _REQUIRED_MODULES = (
     "sentencepiece",
 )
 _COHERE_REQUIRED_MODULES = ("librosa", "google.protobuf")
+_NANO_REQUIRED_MODULES = (
+    "torch",
+    "accelerate",
+    "soundfile",
+    "torchaudio",
+    "soxr",
+    "transformers.models.cohere_asr_v2",
+)
 
 
 @dataclass(frozen=True)
@@ -87,6 +94,12 @@ _RECOGNIZER_SPECS: Final[dict[str, _RecognizerSpec]] = {
         revision="b1eacc2686a3d08ceaae5f24a88b1d519620bc09",
         kind="cohere",
         requires_token=True,
+    ),
+    "cohere_transcribe_2_nano": _RecognizerSpec(
+        engine_id="cohere_transcribe_2_nano",
+        repository="CohereLabs/cohere-transcribe-2.0-nano",
+        revision="5c711e69110b7a9759876fe2e1ad4d831ab7bdc8",
+        kind="nano",
     ),
 }
 _ALIGNER_REPOSITORY: Final = "Qwen/Qwen3-ForcedAligner-0.6B-hf"
@@ -118,7 +131,7 @@ class _InvalidAlignedOutput(Exception):
 def _module_exists(module_name: str) -> bool:
     try:
         return importlib.util.find_spec(module_name) is not None
-    except (ImportError, ValueError):
+    except (ImportError, OSError, RuntimeError, ValueError):
         return False
 
 
@@ -408,6 +421,126 @@ class _CohereRecognizer:
         del self._processor
 
 
+class _CohereNanoRecognizer:
+    def __init__(self, spec: _RecognizerSpec, dtype: Any) -> None:
+        import torch
+        from huggingface_hub import snapshot_download
+        from transformers import AutoConfig, AutoModelForSpeechSeq2Seq, AutoProcessor
+
+        self._torch = torch
+        # In Transformers 5.27, loading by repo ID can resolve the nested
+        # alignment tokenizer against the wrong config. Load from the same
+        # on-disk snapshot for both tokenizers and the model.
+        snapshot = snapshot_download(
+            spec.repository,
+            revision=spec.revision,
+            token=False,
+            allow_patterns=["*.json", "*.jinja", "*.safetensors"],
+        )
+        config = AutoConfig.from_pretrained(snapshot, local_files_only=True)
+        self._processor = AutoProcessor.from_pretrained(snapshot, local_files_only=True)
+        blank = self._processor.alignment_tokenizer.convert_tokens_to_ids(
+            self._processor.word_start_token
+        )
+        # Reject fallback to the decoder tokenizer with an incomplete cache.
+        if blank != config.alignment_head_config.vocab_size - 1:
+            raise ValueError("Nano's alignment tokenizer is missing or incompatible.")
+        self._model = AutoModelForSpeechSeq2Seq.from_pretrained(
+            snapshot,
+            local_files_only=True,
+            config=config,
+            device_map="cuda",
+            dtype=dtype,
+            use_kernels=False,
+        ).eval()
+        self._generation_warmed = False
+
+    def transcribe(self, path: Path) -> tuple[str, list[_AlignedWord]]:
+        audio = _load_chunk_audio(path)
+        if not audio.any():
+            return "", []
+        inputs = self._processor.apply_transcription_request(
+            audio, language="en", transcript_mode="verbatim"
+        ).to(self._model.device, dtype=self._model.dtype)
+        chunk_index = inputs["audio_chunk_index"]
+        rows: tuple[slice, ...] = (slice(None),)
+        if (
+            self._model.dtype == self._torch.float16
+            and not self._generation_warmed
+            and len(chunk_index) > 1
+        ):
+            # The first batched FP16 call can return blank on known speech. Use
+            # the first real row as a warm-up and keep its output in row order.
+            rows = (slice(0, 1), slice(1, None))
+        with self._torch.inference_mode():
+            groups = [
+                self._model.generate(
+                    **{
+                        key: value[part]
+                        for key, value in inputs.items()
+                        if key != "audio_chunk_index"
+                    },
+                    return_alignment_logits=True,
+                    do_sample=False,
+                    num_beams=1,
+                )
+                for part in rows
+            ]
+            self._generation_warmed = True
+            sequences = groups[0].sequences
+            logits = groups[0].alignment_logits
+            if len(groups) > 1:
+                from torch.nn.utils.rnn import pad_sequence
+
+                sequences = pad_sequence(
+                    [row for group in groups for row in group.sequences],
+                    batch_first=True,
+                    padding_value=self._model.config.pad_token_id,
+                )
+                logits = type(logits)(
+                    word_timestamp_logits=self._torch.cat(
+                        [
+                            group.alignment_logits.word_timestamp_logits
+                            for group in groups
+                        ]
+                    ),
+                    word_boundary_logits=self._torch.cat(
+                        [
+                            group.alignment_logits.word_boundary_logits
+                            for group in groups
+                        ]
+                    ),
+                )
+            transcript = _first_decoded_text(
+                self._processor.decode(
+                    sequences, skip_special_tokens=True, audio_chunk_index=chunk_index
+                )
+            )
+            if not transcript:
+                raise _InvalidAlignedOutput(
+                    "Nano returned blank text for a nonzero audio chunk."
+                )
+            row_text = self._processor.decode(sequences, skip_special_tokens=True)
+            (aligned,) = self._processor.align_word_timestamps(
+                row_text,
+                logits,
+                inputs["attention_mask"],
+                language="en",
+                audio_chunk_index=chunk_index,
+            )
+        if aligned.get("unaligned_words") or aligned.get("alignment_error"):
+            raise _InvalidAlignedOutput("Nano did not align all recognized words.")
+        words = []
+        for word in aligned["chunks"]:
+            start, end = word["timestamp"]
+            words.append({"text": word["text"], "start": start, "end": end})
+        return transcript, _normalize_aligned_words(words)
+
+    def close(self) -> None:
+        del self._model
+        del self._processor
+
+
 class _QwenForcedAligner:
     def __init__(self, dtype: Any) -> None:
         import torch
@@ -458,6 +591,8 @@ def _create_recognizer(spec: _RecognizerSpec, dtype: Any) -> Any:
         return _QwenRecognizer(spec, dtype)
     if spec.kind == "cohere":
         return _CohereRecognizer(spec, dtype)
+    if spec.kind == "nano":
+        return _CohereNanoRecognizer(spec, dtype)
     raise ValueError(f"Unsupported aligned recognizer kind: {spec.kind}")
 
 
@@ -467,7 +602,7 @@ def _create_aligner(dtype: Any) -> Any:
 
 def _normalize_aligned_words(raw_items: Any) -> list[_AlignedWord]:
     if not isinstance(raw_items, Sequence) or isinstance(raw_items, (str, bytes)):
-        raise _InvalidAlignedOutput("The forced aligner returned invalid timestamps.")
+        raise _InvalidAlignedOutput("The aligner returned invalid timestamps.")
 
     words: list[_AlignedWord] = []
     for raw_item in raw_items:
@@ -490,10 +625,10 @@ def _normalize_aligned_words(raw_items: Any) -> list[_AlignedWord]:
             normalized_end = float(end)
         except (TypeError, ValueError) as exc:
             raise _InvalidAlignedOutput(
-                "The forced aligner returned invalid timestamps."
+                "The aligner returned invalid timestamps."
             ) from exc
         if not normalized_text:
-            raise _InvalidAlignedOutput("The forced aligner returned an empty word.")
+            raise _InvalidAlignedOutput("The aligner returned an empty word.")
         words.append(
             _AlignedWord(
                 text=normalized_text,
@@ -638,6 +773,15 @@ def _words_to_segments(words: list[_AlignedWord]) -> list[TranscriptionSegment]:
     return segments
 
 
+def _project_chunk_segments(
+    chunk: _PreparedChunk, transcript: str, local_words: list[_AlignedWord]
+) -> list[TranscriptionSegment]:
+    if not local_words:
+        raise _InvalidAlignedOutput("Recognized text did not produce aligned words.")
+    offset_words = _offset_and_validate_words(local_words, chunk)
+    return _words_to_segments(_decorate_words_from_transcript(offset_words, transcript))
+
+
 def _validate_result(result: TranscriptionResult) -> None:
     if not result.full_text.strip() or not result.segments or result.duration <= 0:
         raise _InvalidAlignedOutput("Transcription output was empty.")
@@ -710,13 +854,17 @@ def _is_out_of_memory(exc: Exception) -> bool:
 
 
 class AlignedAsrEngine(BaseTranscriptionEngine):
-    """Recognition and Qwen forced alignment with optional bounded GPU residency."""
+    """Timed transcription with optional bounded GPU residency."""
 
     def __init__(self, engine_id: str) -> None:
         normalized = engine_id.strip().lower()
         if normalized not in _RECOGNIZER_SPECS:
             raise ValueError(f"Unsupported aligned ASR engine: {engine_id}")
         self._spec = _RECOGNIZER_SPECS[normalized]
+        self._native_alignment = self._spec.kind == "nano"
+        self._forced_aligner_revision = (
+            None if self._native_alignment else _ALIGNER_REVISION
+        )
         self._keep_models_loaded = settings.TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED
         self._idle_timeout = settings.TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS
         self._recognizer: Any = None
@@ -773,13 +921,17 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
 
     @property
     def reuse_fingerprint(self) -> str:
+        alignment = (
+            ("native-word-alignment-verbatim-greedy-v1",)
+            if self._native_alignment
+            else (_ALIGNER_REPOSITORY, _ALIGNER_REVISION)
+        )
         return transcription_reuse_fingerprint(
             "aligned-english-timed-text-v1",
             self._spec.engine_id,
             self._spec.repository,
             self._spec.revision,
-            _ALIGNER_REPOSITORY,
-            _ALIGNER_REVISION,
+            *alignment,
             _CHUNK_SECONDS,
             _MAX_SEGMENT_SECONDS,
         )
@@ -791,6 +943,8 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
         required_modules = _REQUIRED_MODULES
         if self._spec.kind == "cohere":
             required_modules += _COHERE_REQUIRED_MODULES
+        elif self._native_alignment:
+            required_modules = _NANO_REQUIRED_MODULES
         if not all(_module_exists(module_name) for module_name in required_modules):
             return False
         if _resolve_ffmpeg_executable() is None:
@@ -834,7 +988,7 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
                 "engine": self.name,
                 "stage": stage,
                 "recognizer_revision": self._spec.revision,
-                "aligner_revision": _ALIGNER_REVISION,
+                "aligner_revision": self._forced_aligner_revision,
                 "exception_class": type(exc).__name__,
             },
         )
@@ -861,10 +1015,13 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
             return torch.bfloat16, "bfloat16"
         return torch.float16, "float16"
 
-    def _recognize_chunks(self, chunks: list[_PreparedChunk], dtype: Any) -> list[str]:
+    def _recognize_chunks(
+        self, chunks: list[_PreparedChunk], dtype: Any
+    ) -> tuple[list[str], list[TranscriptionSegment]]:
         recognizer: Any = None
         failure: Exception | None = None
         transcripts: list[str] = []
+        segments: list[TranscriptionSegment] = []
         stage = "recognizer_load"
         try:
             recognizer = self._recognizer
@@ -881,7 +1038,15 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
                 )
             stage = "recognition"
             for chunk in chunks:
-                transcript = str(recognizer.transcribe(chunk.path) or "").strip()
+                if self._native_alignment:
+                    transcript, words = recognizer.transcribe(chunk.path)
+                    if transcript:
+                        segments.extend(
+                            _project_chunk_segments(chunk, transcript, words)
+                        )
+                    chunk.path.unlink(missing_ok=True)
+                else:
+                    transcript = str(recognizer.transcribe(chunk.path) or "").strip()
                 if transcript and not any(char.isalnum() for char in transcript):
                     raise _InvalidAlignedOutput("Recognition contained no words.")
                 transcripts.append(transcript)
@@ -900,7 +1065,7 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
             )
         if not teardown_succeeded:
             raise self._runtime_unavailable()
-        return transcripts
+        return transcripts, segments
 
     def _align_chunks(
         self,
@@ -928,17 +1093,8 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
             stage = "alignment"
             for chunk, transcript in zip(chunks, transcripts, strict=True):
                 if transcript:
-                    local_words = aligner.align(chunk.path, transcript)
-                    if not local_words:
-                        raise _InvalidAlignedOutput(
-                            "Recognized text did not produce aligned words."
-                        )
-                    offset_words = _offset_and_validate_words(local_words, chunk)
-                    decorated_words = _decorate_words_from_transcript(
-                        offset_words,
-                        transcript,
-                    )
-                    segments.extend(_words_to_segments(decorated_words))
+                    words = aligner.align(chunk.path, transcript)
+                    segments.extend(_project_chunk_segments(chunk, transcript, words))
                 chunk.path.unlink(missing_ok=True)
         except Exception as exc:
             failure = exc
@@ -1002,17 +1158,18 @@ class AlignedAsrEngine(BaseTranscriptionEngine):
                         "chunks=%d duration_seconds=%.3f",
                         self.name,
                         self._spec.revision,
-                        _ALIGNER_REVISION,
+                        self._forced_aligner_revision,
                         dtype_name,
                         self._keep_models_loaded,
                         len(chunks),
                         duration,
                     )
 
-                    transcripts = self._recognize_chunks(chunks, dtype)
+                    transcripts, segments = self._recognize_chunks(chunks, dtype)
                     if not any(transcript.strip() for transcript in transcripts):
                         raise self._transcription_failed()
-                    segments = self._align_chunks(chunks, transcripts, dtype)
+                    if not self._native_alignment:
+                        segments = self._align_chunks(chunks, transcripts, dtype)
                     result = TranscriptionResult(
                         segments=segments,
                         full_text=" ".join(

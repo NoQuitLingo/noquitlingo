@@ -70,6 +70,10 @@ dictionary-build = [
 # Prefer the engine-specific extra when only one local engine is needed.
 local-asr-faster-whisper = [
     "faster-whisper>=1.2.1",
+    # Preserve the locked legacy Hub/tokenizer stack when resolving Nano's extra.
+    "huggingface-hub<2",
+    "tokenizers<0.23.3",
+    "hf-xet<1.8; platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'",
 ]
 local-asr-sensevoice = [
     "funasr>=1.3.14",
@@ -89,6 +93,12 @@ local-asr-aligned = [
     "sentencepiece>=0.2,<1",
     "torch>=2.10",
     "transformers>=5.13,<6",
+]
+# Native Nano alignment needs a newer Transformers/Hugging Face Hub runtime.
+local-asr-cohere-nano = [
+    "torch>=2.11",
+    "torchaudio==2.11.0",
+    "transformers[torch,audio]==5.27.0",
 ]
 content-ocr-local-cpu = [
     "paddleocr[doc-parser]>=3.6.0",
@@ -136,11 +146,26 @@ conflicts = [
         { extra = "local-asr-aligned" },
         { extra = "local-asr-sensevoice" },
     ],
+    [
+        { extra = "local-asr-aligned" },
+        { extra = "local-asr-cohere-nano" },
+    ],
+    [
+        { extra = "local-asr-sensevoice" },
+        { extra = "local-asr-cohere-nano" },
+    ],
+    [
+        { extra = "local-asr-faster-whisper" },
+        { extra = "local-asr-cohere-nano" },
+    ],
 ]
 
 [tool.uv.sources]
 lumoralingo-dictionary = { path = "packages/python/lumoralingo_dictionary", editable = true }
 torch = [
+    { index = "pytorch-cu130", marker = "sys_platform == 'win32'" },
+]
+torchaudio = [
     { index = "pytorch-cu130", marker = "sys_platform == 'win32'" },
 ]
 
