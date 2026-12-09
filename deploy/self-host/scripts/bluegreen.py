@@ -99,10 +99,10 @@ class BlueGreen:
             "LUMORA_PGBACKREST_ROOT": str(self.shared / "pgbackrest"),
         }
 
-    def run(self, arguments, *, timeout=120):
+    def run(self, arguments, *, timeout=120, env=None):
         result = subprocess.run(
             arguments,
-            env=self.environment,
+            env=self.environment if env is None else self.environment | env,
             text=True,
             capture_output=True,
             timeout=timeout,
@@ -116,6 +116,33 @@ class BlueGreen:
 
     def compose(self, release, *arguments, timeout=120):
         command = ["docker", "compose", "--project-directory", str(self.runtime)]
+        user_env = read_env(self.shared / ".env")
+        guided = user_env.get("LUMORA_GUIDED_MODE") in {
+            "automatic",
+            "certificate",
+            "proxy",
+        }
+        env = None
+        if guided:
+            # The same saved bindings take precedence over shell values in lumora.
+            try:
+                command += ["--project-name", user_env["COMPOSE_PROJECT_NAME"]]
+                env = {
+                    key: user_env[key]
+                    for key in (
+                        "LUMORA_GUIDED_PUBLISH",
+                        "LUMORA_GUIDED_AUTHORITY",
+                        "HTTPS_PORT",
+                        "HTTPS_SERVER_NAME",
+                        "TLS_CERTS_PATH",
+                        "TLS_CERTIFICATE_FILE",
+                        "TLS_PRIVATE_KEY_FILE",
+                    )
+                }
+            except KeyError as exc:
+                raise DeploymentError(
+                    f"Missing guided configuration: {exc.args[0]}."
+                ) from None
         for path in [
             self.shared / ".env",
             Path(release) / "release-bootstrap.env",
@@ -125,8 +152,10 @@ class BlueGreen:
             if path.is_file():
                 command += ["--env-file", str(path)]
         files = [self.runtime / "compose.yml", self.runtime / "compose.rolling.yml"]
-        if read_env(self.shared / ".env").get("USE_HTTPS", "false").lower() == "true":
+        if user_env.get("USE_HTTPS", "false").lower() == "true":
             files += [self.runtime / "compose.https.yml"]
+        if guided:
+            files += [self.runtime / "compose.guided.yml"]
         if read_env(self.shared / "runtime.env").get("PGBACKREST_ENABLED") == "true":
             files += [self.runtime / "compose.pgbackrest.yml"]
         active = self.routing / "active"
@@ -139,7 +168,7 @@ class BlueGreen:
             files += [self.shared / "compose.override.yml"]
         for path in files:
             command += ["-f", str(path)]
-        return self.run(command + list(arguments), timeout=timeout)
+        return self.run(command + list(arguments), timeout=timeout, env=env)
 
     def observed_revision(self, release):
         return self.compose(

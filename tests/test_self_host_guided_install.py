@@ -1,0 +1,303 @@
+"""Guided installer contracts on Linux, without starting services or contacting a CA."""
+
+from datetime import datetime, timedelta, timezone
+from ipaddress import IPv4Address
+import os
+from pathlib import Path
+import subprocess
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+import pytest
+
+
+RUNTIME = Path("deploy/self-host").resolve()
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="The Runtime targets Linux.")
+
+
+@pytest.fixture
+def guided_shell(tmp_path):
+    library = tmp_path / "lumora-library"
+    cli = (RUNTIME / "lumora").read_text(encoding="utf-8")
+    library.write_text(cli.rsplit('\nmain "$@"', 1)[0] + "\n", encoding="utf-8")
+    host = tmp_path / "host"
+    cron = tmp_path / "cron"
+    host.mkdir()
+
+    def run(script, *, input_text="", **extra):
+        return subprocess.run(
+            [
+                "bash",
+                "-c",
+                'source "$1"; source "$RUNTIME_ROOT/scripts/guided-install.sh"\n'
+                + script,
+                "guided-test",
+                str(library),
+            ],
+            cwd=tmp_path,
+            env=os.environ
+            | {
+                "LUMORA_ROOT": str(host),
+                "LUMORA_RUNTIME_ROOT": str(RUNTIME),
+                "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+                "LUMORA_CRON_ROOT": str(cron),
+            }
+            | extra,
+            input=input_text,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+
+    return run, host, cron
+
+
+def test_conflict_check_includes_tcp_publications_without_a_docker_proxy(guided_shell):
+    run, _, _ = guided_shell
+    result = run("""
+        ss() { if [[ "$2" == 'sport = :80' ]]; then echo 'a listening socket'; fi; }
+        docker() {
+          [[ "$*" == "ps --format {{.Ports}}" ]] || fail 'unexpected Docker call'
+          echo '0.0.0.0:20002-20004->9700-9702/tcp, [::]:20008->9000/tcp, 20009/tcp, 0.0.0.0:20010->80/udp'
+        }
+        for occupied in 80 20002 20003 20004 20008; do
+          ! setup_port_free "$occupied" || fail "missed conflict: $occupied"
+        done
+        setup_port_free 20009
+        setup_port_free 20010
+    """)
+    assert result.returncode == 0, result.stderr
+
+
+def test_automatic_setup_does_not_run_certbot_on_a_busy_port_without_a_route(
+    guided_shell,
+):
+    run, host, _ = guided_shell
+    result = run(
+        """
+        ss() { echo 'port 80 owned by another service'; }
+        pgrep() { return 0; }
+        certbot() { fail 'must not run Certbot'; }
+        timeout() { fail 'must not run Certbot'; }
+        choose_guided_https
+    """,
+        input_text="1\nlearn.example.test\n1\nn\nq\n",
+    )
+    assert result.returncode == 1
+    assert "Lumora will not stop or edit that service" in result.stderr
+    assert "Setup canceled before App installation" in result.stderr
+    assert not (host / "shared").exists()
+    assert not (host / "current").exists()
+    assert not (host / "connection").exists()
+
+
+def test_certbot_defaults_reject_operator_service_hooks(guided_shell, tmp_path):
+    run, _, _ = guided_shell
+    (tmp_path / "cli.ini").write_text(
+        "# Comment\nmax-log-backups = 10\n", encoding="utf-8"
+    )
+    result = run("""
+        safe_certbot_defaults cli.ini
+        printf '%s\\n' 'pre-hook = systemctl stop nginx' >> cli.ini
+        ! safe_certbot_defaults cli.ini || fail 'accepted an operator hook'
+    """)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.fixture
+def certs(tmp_path):
+    ca_key = ec.generate_private_key(ec.SECP256R1())
+    ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Guided Test CA")])
+    now = datetime.now(timezone.utc)
+
+    def builder(subject, key, *, is_ca):
+        return (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(ca_name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=1))
+            .add_extension(x509.BasicConstraints(is_ca, None), critical=True)
+        )
+
+    ca = builder(ca_name, ca_key, is_ca=True).sign(ca_key, hashes.SHA256())
+    trust = tmp_path / "ca.pem"
+    trust.write_bytes(ca.public_bytes(serialization.Encoding.PEM))
+    for name in ("original", "rotated"):
+        key = ec.generate_private_key(ec.SECP256R1())
+        subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+        cert = (
+            builder(subject, key, is_ca=False)
+            .add_extension(
+                x509.SubjectAlternativeName(
+                    [
+                        x509.IPAddress(IPv4Address("45.32.123.45")),
+                        x509.DNSName("learn.example.test"),
+                    ]
+                ),
+                critical=False,
+            )
+            .add_extension(
+                x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False
+            )
+            .sign(ca_key, hashes.SHA256())
+        )
+        (tmp_path / f"{name}.pem").write_bytes(
+            cert.public_bytes(serialization.Encoding.PEM)
+        )
+        (tmp_path / f"{name}.key").write_bytes(
+            key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+        )
+    return trust
+
+
+def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
+    guided_shell, certs
+):
+    run, host, cron = guided_shell
+    result = run(
+        """
+        safe_certbot_defaults() { return 0; }  # Never read the test runner's Certbot config.
+        docker() { [[ "$1" == ps ]] || fail 'unexpected Docker call'; }
+        ss() { :; }
+        pgrep() { return 0; }
+        certbot() {
+          [[ "$1" == --version ]] || fail 'unexpected Certbot call'
+          echo 'Dependency warning' >&2
+          echo 'certbot 5.4.0'
+        }
+        curl() { echo '45.32.123.45'; }
+        timeout() {
+          printf '%s\\n' "$*" >> certbot.log
+          if [[ " $* " == *' certonly '* ]]; then
+            local live="$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora"
+            mkdir -p "$live"
+            cp original.pem "$live/fullchain.pem"
+            cp original.key "$live/privkey.pem"
+          fi
+        }
+        choose_guided_https
+        mkdir -p "$SHARED_ROOT" "$RELEASES_ROOT/v1.0.0"
+        ln -s "$RELEASES_ROOT/v1.0.0" "$CURRENT_LINK"
+        generate_install_env "$USER_ENV"
+        prepare_guided_env "$USER_ENV"
+        save_guided_pending
+        install_guided_renewal_job
+        cmd_reload_tls() { echo 'Gateway only' >> reload.log; }
+        cmd_renew_tls
+        test ! -e reload.log
+        cp rotated.pem "$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora/fullchain.pem"
+        cp rotated.key "$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora/privkey.pem"
+        cmd_renew_tls
+        cmd_renew_tls
+    """,
+        input_text="2\n\n1\noperator@example.test\ny\n",
+        SSL_CERT_FILE=str(certs),
+    )
+    assert result.returncode == 0, result.stderr
+    commands = (certs.parent / "certbot.log").read_text().splitlines()
+    assert "--ip-address 45.32.123.45 --required-profile shortlived" in commands[0]
+    assert " renew --cert-name lumora --dry-run " in commands[1]
+    assert all("--standalone --preferred-challenges http" in line for line in commands)
+    assert (certs.parent / "reload.log").read_text() == "Gateway only\n"
+    (job,) = cron.iterdir()
+    line = job.read_text().splitlines()[-1]
+    assert line.startswith("23 */6 * * * root ") and line.endswith(
+        "/bin/lumora renew-tls"
+    )
+    assert (host / "connection/tls/current/privkey.pem").stat().st_mode & 0o777 == 0o600
+
+
+def test_supplied_certificate_checks_literal_ip_and_key(guided_shell, certs):
+    run, _, _ = guided_shell
+    result = run(
+        """
+        guided_certificate_matches 45.32.123.45 original.pem original.key
+        guided_certificate_matches learn.example.test original.pem original.key
+        ! guided_certificate_matches 45.32.123.46 original.pem original.key || fail 'accepted another IP'
+        ! guided_certificate_matches 45.32.123.45 original.pem rotated.key || fail 'accepted another key'
+    """,
+        SSL_CERT_FILE=str(certs),
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("probe", "diagnostic"),
+    [
+        ("dns", "Could not resolve"),
+        ("refused", "Could not connect"),
+        ("trust", "Trusted HTTPS failed"),
+        ("route", "returned HTTP 308"),
+        ("other-instance", "did not return this Lumora instance"),
+        ("valid", None),
+    ],
+)
+def test_bare_install_only_retries_a_verified_local_install(
+    guided_shell, probe, diagnostic
+):
+    run, host, _ = guided_shell
+    result = run(
+        """
+        release="$RELEASES_ROOT/v1.0.0"
+        mkdir -p "$release" "$SHARED_ROOT"
+        touch "$release/release-manifest.json" "$release/release-bootstrap.env"
+        ln -s "$release" "$CURRENT_LINK"
+        printf '%s\\n' LUMORA_GUIDED_MODE=proxy LUMORA_GUIDED_AUTHORITY=learn.example.test \\
+          LUMORA_GUIDED_PUBLISH=127.0.0.1:27111:80 > "$USER_ENV"
+        GUIDED_MODE=proxy save_guided_pending
+        prepare_common_tools() { :; }
+        docker() { fail 'resume must not call Docker directly'; }
+        compose_for() {
+          [[ "$*" == "$release exec -T app curl --disable -fsS --max-time 5 --include http://127.0.0.1:8000/readyz" ]] || \\
+            fail 'resume must not mutate the stack'
+          printf 'HTTP/1.1 200 OK\\r\\nX-Lumora-Instance: ours\\r\\n\\r\\n{"status":"ready","db_connected":true}'
+        }
+        curl() {
+          [[ "${!#}" == https://learn.example.test/health ]] || fail 'unexpected origin'
+          case "$PROBE" in
+            dns) return 6 ;;
+            refused) return 7 ;;
+            trust) return 60 ;;
+            route) printf 'HTTP/1.1 308 Permanent Redirect\\r\\n\\r\\n\\n308'; return ;;
+            other-instance) instance=theirs ;;
+            valid) instance=ours ;;
+          esac
+          printf 'HTTP/1.1 200 OK\\r\\nx-lumora-instance: %s\\r\\n\\r\\n{"status":"ready","db_connected":true}\\n200' "$instance"
+        }
+        main install
+    """,
+        PROBE=probe,
+    )
+    marker = host / "connection/pending.sha256"
+    if diagnostic:
+        assert result.returncode == 4, result.stderr
+        assert diagnostic in result.stderr
+        assert "Connection setup is pending" in result.stderr
+        assert "Server address:" not in result.stdout
+        assert marker.is_file()
+    else:
+        assert result.returncode == 0, result.stderr
+        assert "Server address: https://learn.example.test" in result.stdout
+        assert "verified from this host" in result.stdout
+        assert not marker.exists()
+
+
+def test_selected_release_without_local_health_is_not_pending(guided_shell):
+    run, host, _ = guided_shell
+    selected = host / "releases/v1.0.0"
+    selected.mkdir(parents=True)
+    (host / "current").symlink_to(selected)
+    result = run("main install")
+    assert result.returncode == 1
+    assert "already installed; use update" in result.stderr
+    assert "pending" not in result.stderr
+    assert not (host / "shared").exists()

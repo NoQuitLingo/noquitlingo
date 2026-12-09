@@ -106,7 +106,12 @@ def test_public_installer_pins_a_repeatable_runtime_archive(tmp_path, release_ke
         trust = bundle.extractfile("release-source").read()
         assert trust.splitlines()[0] == ORIGIN.encode("ascii")
         assert b"BEGIN PUBLIC KEY" in trust
-        assert "install-runtime.sh" in bundle.getnames()
+        assert {
+            "install-runtime.sh",
+            "compose.guided.yml",
+            "scripts/guided-install.sh",
+            "scripts/guided-gateway.sh",
+        } <= set(bundle.getnames())
         assert b"PRIVATE KEY" not in trust
     build_runtime(RUNTIME, output, ORIGIN, release_keys[1])
     assert archive.read_bytes() == original

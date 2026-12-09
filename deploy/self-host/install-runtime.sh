@@ -29,24 +29,14 @@ flock -w 600 9 || {
   exit 1
 }
 
-for required in \
-  runtime-version \
-  lumora \
-  compose.rolling.yml \
-  compose.gateway-blue.yml \
-  compose.gateway-green.yml \
-  scripts/bluegreen.py \
-  compose.yml \
-  compose.https.yml \
-  compose.config.yml \
-  compose.override.yml.example \
-  .env.example \
-  scripts/backup.sh \
-  scripts/database.py \
-  scripts/recovery.py \
-  compose.pgbackrest.yml \
-  scripts/pgbackrest.sh \
-  scripts/pgbackrest.py; do
+runtime_files=(
+  runtime-version lumora .env.example compose.override.yml.example
+  compose.yml compose.rolling.yml compose.gateway-blue.yml compose.gateway-green.yml
+  compose.https.yml compose.guided.yml compose.config.yml compose.pgbackrest.yml
+  scripts/bluegreen.py scripts/backup.sh scripts/database.py scripts/recovery.py
+  scripts/pgbackrest.sh scripts/pgbackrest.py scripts/guided-install.sh scripts/guided-gateway.sh
+)
+for required in "${runtime_files[@]}"; do
   [[ -f "$source_root/$required" ]] || {
     echo "Missing Lumora runtime file: $source_root/$required" >&2
     exit 1
@@ -99,26 +89,9 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
     # canonical so CRLF/LF does not create a false content drift.
     sed 's/\r$//' "$source" > "$target"
   }
-  for required in \
-    runtime-version \
-    lumora \
-    compose.rolling.yml \
-    compose.gateway-blue.yml \
-    compose.gateway-green.yml \
-    compose.yml \
-    compose.https.yml \
-    compose.config.yml \
-    compose.pgbackrest.yml \
-    compose.override.yml.example \
-    .env.example; do
+  for required in "${runtime_files[@]}"; do
     copy_runtime_file "$source_root/$required" "$staging/$required"
   done
-  copy_runtime_file "$source_root/scripts/bluegreen.py" "$staging/scripts/bluegreen.py"
-  copy_runtime_file "$source_root/scripts/backup.sh" "$staging/scripts/backup.sh"
-  copy_runtime_file "$source_root/scripts/database.py" "$staging/scripts/database.py"
-  copy_runtime_file "$source_root/scripts/recovery.py" "$staging/scripts/recovery.py"
-  copy_runtime_file "$source_root/scripts/pgbackrest.py" "$staging/scripts/pgbackrest.py"
-  copy_runtime_file "$source_root/scripts/pgbackrest.sh" "$staging/scripts/pgbackrest.sh"
   chmod 0755 "$staging" "$staging/scripts"
   chmod 0555 "$staging/lumora" "$staging/scripts/backup.sh" "$staging/scripts/pgbackrest.sh"
   mv -- "$staging" "$target"
@@ -136,24 +109,7 @@ runtime_files_match() {
 }
 
 if [[ "$selected_version" == "$version" ]]; then
-  for required in \
-    runtime-version \
-    lumora \
-    compose.rolling.yml \
-    compose.gateway-blue.yml \
-    compose.gateway-green.yml \
-    scripts/bluegreen.py \
-    compose.yml \
-    compose.https.yml \
-    compose.config.yml \
-    compose.override.yml.example \
-    .env.example \
-    scripts/backup.sh \
-    scripts/database.py \
-    scripts/recovery.py \
-    compose.pgbackrest.yml \
-    scripts/pgbackrest.sh \
-    scripts/pgbackrest.py; do
+  for required in "${runtime_files[@]}"; do
     runtime_files_match "$source_root/$required" "$target/$required" || {
       echo "Lumora runtime $version already exists with different content in $required; bump runtime-version." >&2
       exit 1
@@ -161,21 +117,7 @@ if [[ "$selected_version" == "$version" ]]; then
   done
 fi
 
-for required in \
-  lumora \
-  compose.rolling.yml \
-  compose.gateway-blue.yml \
-  compose.gateway-green.yml \
-  scripts/bluegreen.py \
-  compose.yml \
-  compose.https.yml \
-  compose.config.yml \
-  scripts/backup.sh \
-  scripts/database.py \
-  scripts/recovery.py \
-  compose.pgbackrest.yml \
-  scripts/pgbackrest.sh \
-  scripts/pgbackrest.py; do
+for required in "${runtime_files[@]}"; do
   [[ -f "$target/$required" ]] || {
     echo "Installed Lumora runtime is incomplete: $target" >&2
     exit 1

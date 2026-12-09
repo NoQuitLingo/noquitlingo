@@ -13,6 +13,7 @@ SHARED_ROOT="$LUMORA_ROOT/shared"
 USER_ENV="$SHARED_ROOT/.env"
 RUNTIME_ENV="$SHARED_ROOT/runtime.env"
 RELEASE_SOURCE="$LUMORA_ROOT/release-source"
+GUIDED_INSTALL_STATE="$LUMORA_ROOT/connection/pending.sha256"
 SERVICE_ENV_ROOT="$SHARED_ROOT/service-envs"
 RECOVERY_INCOMPLETE="$SHARED_ROOT/recovery-incomplete"
 LOCAL_RECOVERY="$SHARED_ROOT/local-recovery"
@@ -113,10 +114,13 @@ Commands:
   status [--json]
   cleanup
   reload-tls
+  renew-tls [<fullchain.pem> <privkey.pem>]
   compose <docker-compose-arguments...>
 
 Without a local Release, install and update use the configured stable channel.
-Local installs require --env-file. --image-archive requires a local Release.
+On an interactive first install, bare install guides HTTPS setup. Rerun it to
+finish a saved connection check without reinstalling. Local installs require
+--env-file. --image-archive requires a local Release.
 
 --keep-maintenance holds ingress but still starts services, checks internal health
 and performs normal Release/image cleanup. --defer-start requires --keep-maintenance;
@@ -512,6 +516,21 @@ compose_for() {
     false) ;;
     *) fail "USE_HTTPS must be true or false." ;;
   esac
+  local -a guided_env=() project=()
+  case "$(env_value "$USER_ENV" LUMORA_GUIDED_MODE || true)" in
+    automatic|certificate|proxy)
+      files+=(-f "$RUNTIME_ROOT/compose.guided.yml")
+      # Compose otherwise prefers the calling shell over the saved environment.
+      local key value
+      value=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME) || fail 'Missing guided project name.'
+      project=(--project-name "$value")
+      for key in LUMORA_GUIDED_PUBLISH LUMORA_GUIDED_AUTHORITY HTTPS_PORT HTTPS_SERVER_NAME \
+          TLS_CERTS_PATH TLS_CERTIFICATE_FILE TLS_PRIVATE_KEY_FILE; do
+        value=$(env_value "$USER_ENV" "$key") || fail "Missing guided configuration: $key."
+        guided_env+=("$key=$value")
+      done
+      ;;
+  esac
   if [[ "$(env_value "$RUNTIME_ENV" PGBACKREST_ENABLED || true)" == true ]]; then
     [[ -f "$RUNTIME_ROOT/compose.pgbackrest.yml" ]] || fail "Physical backup runtime overlay is missing."
     files+=(-f "$RUNTIME_ROOT/compose.pgbackrest.yml")
@@ -547,6 +566,7 @@ compose_for() {
   local -a compose_command=(
     docker compose
     --project-directory "$RUNTIME_ROOT"
+    "${project[@]}"
     --env-file "$USER_ENV"
     --env-file "$release/release-bootstrap.env"
     --env-file "$RUNTIME_ENV"
@@ -561,6 +581,7 @@ compose_for() {
     "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
     "LUMORA_ROUTING_ROOT=$ROUTING_ROOT" \
     "LUMORA_PGBACKREST_ROOT=$SHARED_ROOT/pgbackrest" \
+    "${guided_env[@]}" \
     "${slot_env[@]}" \
     "${compose_command[@]}"
 }
@@ -1139,7 +1160,7 @@ generate_install_env() {
 }
 
 cmd_install() {
-  local manifest='' env_file='' image_archive='' generated_env=false
+  local manifest='' env_file='' image_archive='' generated_env=false guided=false argc=$#
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --env-file)
@@ -1162,8 +1183,15 @@ cmd_install() {
   done
   [[ -z "$manifest" || -n "$env_file" ]] || fail "--env-file is required when installing a local Release."
   [[ -n "$manifest" || -z "$image_archive" ]] || fail "--image-archive requires a local Release."
-  [[ ! -e "$CURRENT_LINK" ]] || fail "LumoraLingo is already installed; use update."
-  [[ ! -e "$USER_ENV" && ! -e "$RUNTIME_ENV" ]] || fail \
+  if [[ -e "$GUIDED_INSTALL_STATE" || -L "$GUIDED_INSTALL_STATE" ]]; then
+    (( argc == 0 )) || fail 'Use bare sudo lumora install to check a pending guided setup.'
+    # shellcheck source=deploy/self-host/scripts/guided-install.sh
+    source "$RUNTIME_ROOT/scripts/guided-install.sh"
+    resume_guided_connection
+    return
+  fi
+  [[ ! -e "$CURRENT_LINK" && ! -L "$CURRENT_LINK" ]] || fail "LumoraLingo is already installed; use update."
+  [[ ! -e "$USER_ENV" && ! -L "$USER_ENV" && ! -e "$RUNTIME_ENV" && ! -L "$RUNTIME_ENV" ]] || fail \
     "Existing Self-host configuration was found under $SHARED_ROOT; refusing to overwrite it."
   if [[ -n "$env_file" ]]; then
     env_file=$(absolute_path "$env_file")
@@ -1175,14 +1203,24 @@ cmd_install() {
   stage_release_descriptor "$manifest" "$LUMORA_ROOT"
   if [[ -z "$env_file" ]]; then
     env_file="$STAGE_PARENT/lumora.env"
-    generate_install_env "$env_file"
     generated_env=true
+    if (( argc == 0 )) && [[ -t 0 && -t 1 ]]; then
+      [[ ! -e "$SHARED_ROOT" && ! -L "$SHARED_ROOT" ]] || \
+        fail "Existing Self-host files were found under $SHARED_ROOT; refusing a guided first install."
+      # shellcheck source=deploy/self-host/scripts/guided-install.sh
+      source "$RUNTIME_ROOT/scripts/guided-install.sh"
+      choose_guided_connection
+      guided=true
+    fi
   fi
   [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
   ensure_release_images "$STAGED_RELEASE"
   ensure_postgres_image "$STAGED_RELEASE"
+  if [[ "$generated_env" == true ]]; then generate_install_env "$env_file"; fi
+  if [[ "$guided" == true ]]; then prepare_guided_env "$env_file"; fi
   metadata_validate_user_env "$STAGED_RELEASE" "$env_file"
   install_staged_release
+  if [[ "$guided" == true ]]; then check_guided_port; fi
 
   mkdir -p -- "$SHARED_ROOT"
   umask 077
@@ -1201,10 +1239,14 @@ cmd_install() {
   initialize_postgres_extensions "$INSTALLED_RELEASE"
   run_migrations "$INSTALLED_RELEASE" upgrade \
     "$(bootstrap_value "$INSTALLED_RELEASE" ALEMBIC_REVISION)"
+  if [[ "$guided" == true ]]; then check_guided_port; fi
   start_application_services "$INSTALLED_RELEASE"
   complete_health "$INSTALLED_RELEASE"
+  if [[ "$guided" == true ]]; then save_guided_pending; fi
   echo "Installed LumoraLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
-  if [[ "$generated_env" == true ]]; then
+  if [[ "$guided" == true ]]; then
+    finish_guided_connection "$INSTALLED_RELEASE"
+  elif [[ "$generated_env" == true ]]; then
     echo "Open http://127.0.0.1 on this host. To connect from another device, configure HTTPS or use an SSH tunnel."
   fi
 }
@@ -2042,7 +2084,7 @@ main() {
         install|update|resume|rollback|backup|restore) require_backup_enable_complete ;;
       esac
       ;;
-    reload-tls)
+    reload-tls|renew-tls)
       acquire_lifecycle_lock 600
       ;;
     *) usage >&2; fail "Unknown command: $subcommand" ;;
@@ -2077,6 +2119,11 @@ main() {
     status) cmd_status "$@" ;;
     cleanup) cmd_cleanup "$@" ;;
     reload-tls) cmd_reload_tls "$@" ;;
+    renew-tls)
+      # shellcheck source=deploy/self-host/scripts/guided-install.sh
+      source "$RUNTIME_ROOT/scripts/guided-install.sh"
+      cmd_renew_tls "$@"
+      ;;
     compose) cmd_compose "$@" ;;
   esac
 }
