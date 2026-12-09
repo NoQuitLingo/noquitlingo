@@ -34,6 +34,9 @@ function input(localOnly = false) {
   };
 }
 
+const serverCapability = () =>
+  Response.json({ mobile_input: "mobile_upload", desktop_executor: "server" });
+
 function job(status: string) {
   return Response.json({ id: "job", episode_id: 42, status });
 }
@@ -54,7 +57,7 @@ describe("Desktop podcast transcription", () => {
   it("tracks the publisher job through completion and deduplicates an in-flight episode", async () => {
     const request = vi
       .spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(Response.json({ publisher_url: true }))
+      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(Response.json({ status: "queued", job_id: "job" }))
       .mockResolvedValueOnce(job("processing"))
       .mockResolvedValueOnce(job("completed"));
@@ -88,14 +91,17 @@ describe("Desktop podcast transcription", () => {
     expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
   });
 
-  it.each(["local-only", "legacy", "unsupported"])(
-    "uses device transcription in %s mode",
+  it.each(["local-only", "connected"])(
+    "uses device transcription in %s mode regardless of Mobile input",
     async (mode) => {
       const request = vi.spyOn(authService, "authFetch");
-      if (mode === "legacy")
-        request.mockResolvedValueOnce(new Response(null, { status: 404 }));
-      if (mode === "unsupported")
-        request.mockResolvedValueOnce(Response.json({ publisher_url: false }));
+      if (mode === "connected")
+        request.mockResolvedValueOnce(
+          Response.json({
+            mobile_input: "publisher_url",
+            desktop_executor: "desktop_local",
+          }),
+        );
       request.mockResolvedValueOnce(
         Response.json({ status: "queued", job_id: "local-job" }),
       );
@@ -134,10 +140,24 @@ describe("Desktop podcast transcription", () => {
     expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
   });
 
+  it("does not silently run a local job when the Desktop executor is unavailable", async () => {
+    const request = vi.spyOn(authService, "authFetch").mockResolvedValueOnce(
+      Response.json({
+        mobile_input: "publisher_url",
+        desktop_executor: "unavailable",
+      }),
+    );
+    await expect(runDesktopPodcastTranscription(input())).rejects.toMatchObject(
+      { status: 503 },
+    );
+    expect(request).toHaveBeenCalledOnce();
+    expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
+  });
+
   it("surfaces server admission failure without falling back to device work", async () => {
     const request = vi
       .spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(Response.json({ publisher_url: true }))
+      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(
         Response.json({ status: "pending", job_id: "job" }),
       )
@@ -160,7 +180,7 @@ describe("Desktop podcast transcription", () => {
 
   it("refreshes the catalogue when a publisher job completes after leaving the surface", async () => {
     vi.spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(Response.json({ publisher_url: true }))
+      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(
         Response.json({ status: "pending", job_id: "job" }),
       )
@@ -184,7 +204,7 @@ describe("Desktop podcast transcription", () => {
   it("follows the episode status when the server gives no job ID", async () => {
     const request = vi
       .spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(Response.json({ publisher_url: true }))
+      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(Response.json({ status: "processing" }))
       .mockResolvedValueOnce(
         Response.json([
@@ -203,7 +223,7 @@ describe("Desktop podcast transcription", () => {
   it("retires queued progress after an A to B to A account switch", async () => {
     const request = vi
       .spyOn(authService, "authFetch")
-      .mockResolvedValueOnce(Response.json({ publisher_url: true }))
+      .mockResolvedValueOnce(serverCapability())
       .mockResolvedValueOnce(
         Response.json({ status: "queued", job_id: "job" }),
       );

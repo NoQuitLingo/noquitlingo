@@ -23,9 +23,7 @@ from app.services.content.podcast import podcast_transcription_service
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
-from app.services.usage.publisher_transcription import (
-    uses_hosted_publisher_transcription,
-)
+from app.services.usage.publisher_transcription import supports_publisher_transcription
 from app.services.usage.service import usage_error
 
 router = APIRouter()
@@ -99,9 +97,35 @@ def _job_response(job) -> PodcastTranscriptionJobResponse:
     return PodcastTranscriptionJobResponse.model_validate(job)
 
 
-def _publisher_transcription_mode() -> bool:
-    return uses_hosted_publisher_transcription(
-        settings.TRANSCRIPTION_REMOTE_PROVIDER, settings.TRANSCRIPTION_REMOTE_MODEL
+def _transcription_capability() -> PodcastTranscriptionCapability:
+    provider = (settings.TRANSCRIPTION_REMOTE_PROVIDER or "").strip().lower()
+    has_provider_key = bool(_setting_or_none(settings.TRANSCRIPTION_REMOTE_API_KEY))
+    publisher_available = has_provider_key and supports_publisher_transcription(
+        provider, settings.TRANSCRIPTION_REMOTE_MODEL
+    )
+    upload_available = (
+        not _transcription_provider_is_disabled()
+        and (provider != "aliyun_official" or has_provider_key)
+        and (
+            not _uses_remote_transcription_executor()
+            or bool(_setting_or_none(settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL))
+        )
+    )
+    mobile_input = settings.PODCAST_MOBILE_TRANSCRIPTION_INPUT
+    desktop_executor = settings.PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR
+    return PodcastTranscriptionCapability(
+        mobile_input=(
+            "publisher_url"
+            if mobile_input == "publisher_url" and publisher_available
+            else "mobile_upload"
+            if mobile_input == "mobile_upload" and upload_available
+            else "unavailable"
+        ),
+        desktop_executor=(
+            "unavailable"
+            if desktop_executor == "server" and not publisher_available
+            else desktop_executor
+        ),
     )
 
 
@@ -109,9 +133,8 @@ def _publisher_transcription_mode() -> bool:
 async def get_podcast_transcription_capability(
     _user_id: str = Depends(get_current_user_id),
 ):
-    # Input mode, not permission or offer readiness. A disabled paid gate must
-    # not cause a Mobile client to download and upload instead.
-    return PodcastTranscriptionCapability(publisher_url=_publisher_transcription_mode())
+    # Choose transport independently of the paid-provider or account gates.
+    return _transcription_capability()
 
 
 @router.post(
@@ -124,7 +147,8 @@ async def start_transcription_job(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    _ensure_transcription_provider_configured()
+    if req.executor != "desktop_local":
+        _ensure_transcription_provider_configured()
     try:
         await podcast_transcription_service.ensure_episode_transcription_access(
             db=db,
@@ -145,9 +169,16 @@ async def start_transcription_job(
                 message="Transcription registered.",
                 job_id=job.id,
             )
-        publisher_mode = _publisher_transcription_mode()
-        if req.executor == "publisher_url" and not publisher_mode:
-            raise usage_error("temporarily_unavailable", feature="audio_transcription")
+        publisher_mode = req.executor == "publisher_url"
+        if publisher_mode:
+            capability = _transcription_capability()
+            if (
+                capability.mobile_input != "publisher_url"
+                and capability.desktop_executor != "server"
+            ):
+                raise usage_error(
+                    "temporarily_unavailable", feature="audio_transcription"
+                )
         status = await podcast_transcription_service.queue_episode_transcription(
             db=db,
             episode_id=episode_id,
@@ -159,6 +190,7 @@ async def start_transcription_job(
             user_id=user_id,
             trigger="publisher_url" if publisher_mode else "web",
             provider=_transcription_provider_name(),
+            publisher_audio=publisher_mode,
         )
         if publisher_mode:
             # The background job may deny admission before this response is
@@ -231,6 +263,10 @@ async def start_mobile_transcription_job(
     db: AsyncSession = Depends(get_db),
 ):
     _ensure_transcription_provider_configured()
+    if settings.PODCAST_MOBILE_TRANSCRIPTION_INPUT != "mobile_upload":
+        raise HTTPException(
+            status_code=503, detail="Podcast transcription audio uploads are disabled"
+        )
     artifact = None
     artifact_owned_by_worker = False
     try:

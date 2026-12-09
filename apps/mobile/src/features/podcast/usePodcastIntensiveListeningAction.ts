@@ -520,8 +520,17 @@ export function usePodcastIntensiveListeningAction({
 
         starting = true;
         onStartingChange?.(true);
-        const publisherUrl = await podcastApi.usesPublisherTranscription();
+        const { mobile_input: input } =
+          await podcastApi.getTranscriptionCapability();
         if (!isSurfaceCurrent()) return;
+        if (input === "unavailable") {
+          showNativeNotice({
+            message: describeMessage("errors:transcription.unavailableTitle"),
+            tone: "warning",
+          });
+          return;
+        }
+        const publisherUrl = input === "publisher_url";
         const response = publisherUrl
           ? await podcastApi.startTranscriptionJob(actionEpisodeId, {
               force: action.force,

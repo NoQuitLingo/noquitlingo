@@ -795,10 +795,19 @@ async def queue_episode_transcription(
     user_id: Optional[str] = None,
     trigger: Optional[str] = None,
     provider: Optional[str] = None,
+    publisher_audio: bool = False,
     create_task_fn: Optional[Callable[[Any], Any]] = None,
     run_job_fn: Optional[Callable[..., Any]] = None,
     job_limiter: Optional[BoundedJobLimiter] = None,
 ) -> str:
+    if publisher_audio and (
+        not user_id
+        or audio_url_override is not None
+        or local_file_path is not None
+        or cleanup_file_path is not None
+    ):
+        raise ValueError("Publisher jobs require an owner and the stored enclosure")
+
     job_id: str | None = None
     existing_job: PodcastTranscriptionJob | None = None
     if user_id:
@@ -818,17 +827,6 @@ async def queue_episode_transcription(
     if not episode:
         raise EpisodeNotFoundError("Episode not found")
 
-    from app.services.usage.publisher_transcription import (
-        uses_hosted_publisher_transcription,
-    )
-
-    publisher_audio = bool(
-        user_id
-        and audio_url_override is None
-        and local_file_path is None
-        and cleanup_file_path is None
-        and uses_hosted_publisher_transcription(remote_provider, remote_model)
-    )
     original_status = episode.transcript_status
     if publisher_audio and original_status == "completed" and not force:
         return original_status
@@ -1067,7 +1065,7 @@ async def run_transcription_job(
         from app.services.usage.runtime import get_usage_runtime
 
         owner = None
-        if get_usage_runtime().hosted and job_id:
+        if job_id and (publisher_audio or get_usage_runtime().hosted):
             async with session_factory() as db:
                 owner = await db.scalar(
                     select(PodcastTranscriptionJob.user_id).where(

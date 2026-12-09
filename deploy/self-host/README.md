@@ -603,12 +603,13 @@ and [`docs/playbooks/podcast-system-runtime.md`](../../docs/playbooks/podcast-sy
 
 ## Remote Transcription
 
-When `TRANSCRIPTION_REMOTE_URL` or a non-local
-`TRANSCRIPTION_REMOTE_PROVIDER` is configured, set
-`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` explicitly. It must be a base URL that
-the remote ASR executor can use to fetch staged mobile-upload audio from this
-installation. Leaving it empty rejects remote mobile transcription instead of
-publishing an unreachable loopback URL. See
+Mobile defaults to `PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url`. With
+Aliyun `fun-asr` configured, the provider fetches the stored public HTTPS
+enclosure without a staging URL. Set `disabled` to turn off new Mobile jobs,
+or `mobile_upload` to upload the exact downloaded audio. For `mobile_upload`
+with a remote worker or provider, set `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`
+to a base URL that executor can reach.
+See
 [`docs/playbooks/podcast-transcription-deployment-modes.md`](../../docs/playbooks/podcast-transcription-deployment-modes.md).
 
 ## Filesystem Backups

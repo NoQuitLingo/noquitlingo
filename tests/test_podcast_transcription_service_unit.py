@@ -342,6 +342,95 @@ async def test_queue_replaces_stale_job_instead_of_returning_it(db_session):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("public_https", [True, False])
+async def test_operator_publisher_job_uses_only_validated_enclosure(
+    db_engine, monkeypatch, tmp_path, public_https
+):
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.config import settings
+    from app.services.transcription.schemas import (
+        TranscriptionResult,
+        TranscriptionSegment,
+    )
+    from app.services.usage import publisher_transcription
+
+    sessions = async_sessionmaker(db_engine, expire_on_commit=False)
+    source_url = f"{'https' if public_https else 'http'}://1.1.1.1/episode.mp3"
+    owner = f"operator-publisher-{public_https}"
+    coroutines = []
+    submitted = []
+
+    def transcribe(_engine, audio):
+        submitted.append(audio.source_url)
+        return TranscriptionResult(
+            [TranscriptionSegment(start_time=0, end_time=1, text="Hello.")],
+            "Hello.",
+            60,
+        )
+
+    monkeypatch.setattr(settings, "USAGE_ENFORCEMENT", "self_hosted")
+    monkeypatch.setattr(settings, "USAGE_PAID_PROVIDER_CALLS_ENABLED", False)
+    monkeypatch.setattr(settings, "TRANSCRIPTION_REMOTE_API_KEY", "synthetic")
+    monkeypatch.setattr(settings, "TRANSCRIPTION_STAGING_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        publisher_transcription.AliyunBailianTranscriptionEngine,
+        "transcribe",
+        transcribe,
+    )
+
+    async def unexpected_audio_read(*_args, **_kwargs):
+        pytest.fail("operator-funded publisher jobs do not read or stage audio")
+
+    monkeypatch.setattr(
+        publisher_transcription, "publisher_audio_milliseconds", unexpected_audio_read
+    )
+    monkeypatch.setattr(
+        transcription_service, "send_upstream_request_with_retry", unexpected_audio_read
+    )
+
+    async def run_job(**kwargs):
+        await transcription_service.run_transcription_job(
+            session_factory=sessions, **kwargs
+        )
+
+    async with sessions() as db:
+        episode = await _create_subscribed_episode(db, user_id=owner)
+        episode_id = episode.id
+        episode.audio_url = source_url
+        await transcription_service.queue_episode_transcription(
+            db=db,
+            episode_id=episode_id,
+            user_id=owner,
+            trigger="publisher_url",
+            publisher_audio=True,
+            remote_provider="aliyun_official",
+            run_job_fn=run_job,
+            create_task_fn=coroutines.append,
+        )
+
+    await coroutines[0]
+    async with sessions() as db:
+        (job,) = await transcription_service.list_latest_transcription_jobs(
+            db=db, user_id=owner, episode_ids=[episode_id]
+        )
+        episode = await get_episode_content(db, episode_id)
+        assert not list(tmp_path.iterdir())
+        if public_https:
+            assert submitted == [source_url]
+            assert job.status == "completed"
+            assert episode.transcript_text == "Hello."
+            assert episode.transcript_segments == [
+                {"start_time": 0, "end_time": 1, "text": "Hello."}
+            ]
+        else:
+            assert submitted == []
+            assert job.status == "failed"
+            assert job.error_code == "podcast.transcription.not.started"
+            assert episode.transcript_revision == "missing"
+
+
+@pytest.mark.asyncio
 async def test_hosted_publisher_denial_keeps_previous_publication(
     db_engine, monkeypatch
 ):
@@ -396,6 +485,7 @@ async def test_hosted_publisher_denial_keeps_previous_publication(
                 force=True,
                 user_id=owner,
                 remote_provider="aliyun_official",
+                publisher_audio=True,
                 run_job_fn=run_job,
                 create_task_fn=coroutines.append,
             )

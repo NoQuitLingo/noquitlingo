@@ -163,9 +163,14 @@ export async function runDesktopPodcastTranscription(
   const isCurrent = authService.captureRuntimeGuard();
   active.set(episodeId, isCurrent);
   try {
-    const publisher =
-      !localOnly && (await podcastApi.usesPublisherTranscription());
+    const executor = localOnly
+      ? "desktop_local"
+      : (await podcastApi.getTranscriptionCapability()).desktop_executor;
     if (!isCurrent() || !isSurfaceCurrent()) return false;
+    if (executor === "unavailable") {
+      throw new ApiError(503, "Podcast transcription is unavailable.");
+    }
+    const publisher = executor === "server";
     if (!publisher) await assertPodcastLocalTranscriptionCanPersist();
     if (!isCurrent() || !isSurfaceCurrent()) return false;
     const response = await startPodcastTranscriptionJob(episodeId, {

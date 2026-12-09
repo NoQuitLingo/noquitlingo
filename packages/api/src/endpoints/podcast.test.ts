@@ -42,6 +42,7 @@ vi.mock("../auth", () => ({
   authFetch: authFetchMock,
 }));
 
+import { ApiError } from "../auth";
 import {
   bindPodcastRecordIngestion,
   buildPodcastEpisodeArtworkPath,
@@ -549,6 +550,34 @@ describe("podcastApi", () => {
         listening_mode: "normal",
         timezone: "America/Los_Angeles",
       },
+    );
+  });
+
+  it("reads separate Mobile input and Desktop executor choices", async () => {
+    apiGetMock.mockResolvedValueOnce({
+      mobile_input: "publisher_url",
+      desktop_executor: "desktop_local",
+    });
+
+    await expect(podcastApi.getTranscriptionCapability()).resolves.toEqual({
+      mobile_input: "publisher_url",
+      desktop_executor: "desktop_local",
+    });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/podcast/transcription/capability",
+    );
+  });
+
+  it("rejects missing or invalid capabilities rather than assuming upload", async () => {
+    apiGetMock
+      .mockRejectedValueOnce(new ApiError(404, "Not found"))
+      .mockResolvedValueOnce({ publisher_url: false });
+
+    await expect(podcastApi.getTranscriptionCapability()).rejects.toMatchObject(
+      { status: 404 },
+    );
+    await expect(podcastApi.getTranscriptionCapability()).rejects.toThrow(
+      "Invalid podcast transcription capability",
     );
   });
 

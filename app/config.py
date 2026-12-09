@@ -429,6 +429,13 @@ class Settings(BaseSettings):
     TRANSCRIPTION_REMOTE_API_KEY: str = ""
     TRANSCRIPTION_REMOTE_MODEL: str = ""
     TRANSCRIPTION_ALIYUN_BASE_URL: str = ""
+    # Podcast input and Desktop execution are deployment choices, not usage gates.
+    PODCAST_MOBILE_TRANSCRIPTION_INPUT: Literal[
+        "disabled", "publisher_url", "mobile_upload"
+    ] = "publisher_url"
+    PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR: Literal[
+        "desktop_local", "server"
+    ] = "desktop_local"
     TRANSCRIPTION_STAGING_DIR: str = ""
     TRANSCRIPTION_STAGING_PUBLIC_BASE_URL: str = ""
     TRANSCRIPTION_STAGING_TTL_SECONDS: int = 6 * 60 * 60

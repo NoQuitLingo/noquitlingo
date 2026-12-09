@@ -11795,8 +11795,16 @@ export interface components {
         };
         /** PodcastTranscriptionCapability */
         PodcastTranscriptionCapability: {
-            /** Publisher Url */
-            publisher_url: boolean;
+            /**
+             * Mobile Input
+             * @enum {string}
+             */
+            mobile_input: "publisher_url" | "mobile_upload" | "unavailable";
+            /**
+             * Desktop Executor
+             * @enum {string}
+             */
+            desktop_executor: "desktop_local" | "server" | "unavailable";
         };
         /** PodcastTranscriptionJobBatchRequest */
         PodcastTranscriptionJobBatchRequest: {

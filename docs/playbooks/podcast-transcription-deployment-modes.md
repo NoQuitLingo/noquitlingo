@@ -19,14 +19,23 @@ byte-verified worker inputs. Hosted Fun-ASR publisher URLs use the separate
 contract below. The main backend does not need a local inference extra for
 either path.
 
-Mobile never contacts a worker directly or holds provider keys. Installations
-using the upload flow still send files to the main backend:
+Mobile never contacts a worker directly or holds provider keys. The authenticated
+`GET /api/podcast/transcription/capability` advertises the independently configured
+`mobile_input` and `desktop_executor`; it does not approve provider spending.
 
-```text
-POST /api/podcast/episode/{episode_id}/mobile-transcription-job
-```
+- `PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url` (default) sends a JSON job
+  request, not audio. It is unavailable unless Aliyun `fun-asr` and a provider
+  key are configured; Mobile never falls back to uploading.
+- `mobile_upload` explicitly allows the downloaded file to be sent via
+  `POST /api/podcast/episode/{episode_id}/mobile-transcription-job`.
+- `disabled` leaves existing transcripts readable but does not offer new
+  Mobile jobs.
+- `PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local` (default)
+  keeps Connected Desktop on its own machine. `server` explicitly selects the
+  publisher job. Neither setting affects Desktop Local-Only.
 
-The main backend then either runs ASR locally or delegates to a worker/provider.
+`USAGE_ENFORCEMENT` controls how the chosen job is admitted and metered, not
+which input Mobile sends or whether Desktop uses its own ASR.
 
 ## Key Environment Variables
 
@@ -48,9 +57,10 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`            | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.                      |
 | `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES`            | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                                       |
 
-Critical rule: when ASR runs in a remote worker/provider, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by that executor, not necessarily by the mobile app.
-
-Default rule: when no remote transcription worker/provider is configured, the local executor consumes the staged mobile upload by its owned local file path; it must not fetch the loopback artifact URL through the upstream-audio downloader. When `TRANSCRIPTION_REMOTE_URL` or a non-local provider such as `aliyun_official` is configured, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly.
+For `mobile_upload` with a remote worker/provider,
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly and be reachable
+by that executor, not necessarily by Mobile. A local executor consumes the owned
+staged file directly; it does not fetch a loopback artifact URL.
 
 ## Aligned GPU Worker Profile
 
@@ -203,6 +213,7 @@ TRANSCRIPTION_REMOTE_URL=
 TRANSCRIPTION_REMOTE_PROVIDER=
 TRANSCRIPTION_REMOTE_API_KEY=
 
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
 # Optional in this mode; the local executor consumes the staged file directly.
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
@@ -235,6 +246,7 @@ TRANSCRIPTION_REMOTE_URL=https://<local-worker-tunnel-domain>/api/transcribe
 TRANSCRIPTION_REMOTE_API_KEY=<worker-api-key>
 TRANSCRIPTION_REMOTE_PROVIDER=
 
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<production-artifact-domain>
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
@@ -280,6 +292,7 @@ TRANSCRIPTION_REMOTE_URL=https://<worker-domain-or-lan-ip>/api/transcribe
 TRANSCRIPTION_REMOTE_API_KEY=<shared-worker-api-key>
 TRANSCRIPTION_REMOTE_PROVIDER=
 
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<main-backend-domain-or-lan-ip>
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
@@ -308,8 +321,9 @@ Choose URLs by reachability:
 Use this when the main backend delegates directly to a supported provider adapter such as Aliyun/DashScope.
 
 ```text
-Mobile/Web -> main backend -> official provider
-official provider -> staged artifact URL on main backend
+Mobile -> main backend (episode ID; no file)
+main backend -> official provider (stored publisher URL)
+official provider -> publisher's public audio
 ```
 
 Main backend `.env`:
@@ -322,8 +336,8 @@ TRANSCRIPTION_REMOTE_MODEL=fun-asr
 # Example: use the Singapore workspace's native API base. Omit for legacy Beijing.
 TRANSCRIPTION_ALIYUN_BASE_URL=https://<workspace-id>.ap-southeast-1.maas.aliyuncs.com/api/v1
 
-TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<main-backend-public-domain>
-TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url
+PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local
 ```
 
 The base URL controls both submission and task polling. Do not use an OpenAI-compatible
@@ -339,30 +353,29 @@ Recovery skips attempts whose saved endpoint or account reference no longer
 matches the current configuration. Use a new account reference when changing
 provider accounts; do not edit historical attempts.
 
-The provider must be able to fetch staged artifact URLs. Use a public HTTPS domain unless the provider explicitly supports HTTP or private networking.
+If provider submission fails with `InvalidApiKey`, check that the key belongs
+to the configured workspace and region. The capability selects transport; job
+admission still determines whether an attempt can start.
 
-If provider submission fails with `InvalidApiKey`, check that the key belongs to the configured workspace and region. The main backend may still successfully accept the mobile upload and set the episode to `processing`, but the provider job will fail.
+### Fun-ASR for public publisher episodes
 
-### Hosted Fun-ASR for public publisher episodes
+With `publisher_url`, Mobile posts an authenticated job for the episode ID.
+The server checks episode access and resolves the stored enclosure. With
+`USAGE_ENFORCEMENT=self_hosted` the operator's configured Aliyun account funds
+the job. With `on` the hosted publisher quota and billing contract applies.
+Publisher jobs never accept a supplied URL or switch to a file upload.
 
-When usage enforcement is on and the configured provider is `aliyun_official`
-with model `fun-asr`, `GET /api/podcast/transcription/capability` tells updated
-Mobile and Connected Desktop clients to start a publisher job. The capability
-selects the transport. Job admission checks offer readiness. Deploy the App
-before distributing the client change. Older Mobile clients and self-hosted
-Mobile upload flows continue to use the upload API. Connected Desktop uses the
-server job when it advertises `publisher_url`. Local-Only profiles and servers
-without the capability continue to use Desktop-local execution.
-
-The job reads its stored HTTPS enclosure from RSS. A publisher-provided duration
-is preferred; playback-reported timing is not used. Older rows have no RSS-only
-duration until a feed refresh yields one. When RSS lacks a duration, the App can
+The job validates the stored enclosure as public HTTPS. Operator-funded jobs
+submit that URL without reading any audio. For hosted usage admission, a
+publisher-provided duration is preferred; playback-reported timing is not
+used. Older rows have no RSS-only duration until a feed refresh yields one.
+When RSS lacks a duration, the App can
 estimate MP3 length with at most four bounded Range reads (128 KiB total) in a
 15-second probe. It never reads an ignored Range body, downloads the full
 episode, or stages a copy. If duration remains unknown, the job stops before
 submission; the episode ID and reason go to operations logs, not the notice.
 
-Only the approved `publisher_url_transcription` /
+When usage enforcement is `on`, only the approved `publisher_url_transcription` /
 `fun_asr_publisher_duration_v1` profile can fund this path. The estimate
 checks episode and per-user audio allowance; it is **not** a hard maximum for
 publisher bytes. Fun-ASR fetches the original URL independently. The request
@@ -379,8 +392,13 @@ expires after 24 hours.
 
 This implementation does not approve an offer. Confirm the actual account and
 bound, tariff/FX, rounding/minimum, budget and per-user limits, privacy and
-consent before enabling paid calls. The staging URL is not needed for publisher
-jobs, but remains necessary for any separately supported upload path.
+consent before enabling hosted paid calls.
+
+The staging URL is not needed for publisher jobs. To transcribe the exact
+downloaded variant instead (for example, when publisher ads vary), deliberately
+set `PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload` and a
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` reachable by Aliyun. An unavailable
+publisher job never triggers that transfer on its own.
 
 ## Configuration Decision Table
 
@@ -389,7 +407,7 @@ jobs, but remains necessary for any separately supported upload path.
 | User all-local, one backend does everything          | empty                               | empty                                      | Not required; local executor receives the staged file path |
 | Production main backend calls developer local worker | worker tunnel `/api/transcribe`     | empty                                      | production URL/IP reachable from worker                    |
 | Main backend and GPU worker are separate machines    | worker LAN/public `/api/transcribe` | empty                                      | main backend LAN/public URL reachable from worker          |
-| Official provider                                    | empty                               | provider id, for example `aliyun_official` | public URL reachable by provider                           |
+| Official provider                                    | empty                               | provider id, for example `aliyun_official` | Not required with publisher URL; public for upload         |
 
 ## Verification Commands
 

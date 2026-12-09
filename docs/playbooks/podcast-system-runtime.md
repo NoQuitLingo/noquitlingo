@@ -510,13 +510,13 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 
 ### Transcription APIs
 
-- Trigger: `POST /api/podcast/episode/{id}/transcribe`.
-- Supported request modes:
-  - self-hosted remote: `remote_url` + `api_key`
-  - Aliyun official: `remote_provider=aliyun_official` + `api_key` + optional `remote_model`
-  - local faster-whisper override: `remote_provider=faster_whisper`
-  - desktop-local media reuse: optional `local_file_path`
-- Probe API: `POST /api/podcast/transcription/probe`.
+- Capability: `GET /api/podcast/transcription/capability` advertises Mobile input
+  and Connected Desktop execution separately from usage policy. For a new
+  publisher job, `POST /api/podcast/episode/{id}/transcription-job` accepts the
+  episode ID in the route and `executor=publisher_url` in JSON, with no audio.
+  Desktop-local registration uses the same route with `executor=desktop_local`.
+- Exact downloaded audio: `POST /api/podcast/episode/{id}/mobile-transcription-job`
+  accepts a multipart file only under the explicit `mobile_upload` policy.
 - Remote worker job pattern: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}`.
 - App task batch reads return each accessible episode's owning user's active task, or latest terminal attempt when no task is active. `/transcription-jobs/current` and queue admission remain active-only. A stale task is returned as `interrupted`, not silently dropped from the batch; clients map interrupted/cancelled tasks to a retryable failure. Other users' jobs and unsubscribed episodes are not substitutes for the requesting user's task.
 - The same batch response includes `transcripts` with lightweight published `revision`/`available` pairs. This content read follows `/content/player/podcast`'s authenticated shared-episode access, independently of per-user task/subscription access; an unsubscribed saved episode can still validate its public content without exposing another user's job.
@@ -538,7 +538,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - Subtitle sync supports per-content offset via `subtitle-offset:{sourceType}:{contentId}` and shortcuts (`[`, `]`, `\`).
 - Native mobile intensive flow should use `/player/podcast/{episodeId}` (`apps/mobile/app/player/[sourceType]/[contentId].tsx`) as the canonical Intensive Listening route.
 - The old native `/podcast/intensive` page is not a product surface; visible mobile entries should go through transcript status and open `/player/podcast/{episodeId}` only when transcript status is `completed`.
-- Mobile entries from feed detail, normal player, downloads, favorites, and continue surfaces should share one transcript-action path: generate/download/upload when missing, wait while pending/processing, retry on failed, and open Intensive Listening when completed.
+- Mobile entries from feed detail, normal player, downloads, favorites, and continue surfaces share one transcript-action path: follow pending jobs, open completed transcripts, and consult the capability for new jobs or retries. Only explicit `mobile_upload` downloads and sends audio. Missing/invalid capability, unavailable publisher input, or publisher job failure never falls back to upload.
 - For exact-audio transcription, stream the downloaded file as a native URI multipart part through `nativeMultipartFetch` and the shared authenticated API client. Expo's default fetch can materialize the entire multipart body in memory before sending; do not use it for full-episode audio uploads.
 
 ## Played-audio Transcript Alignment
