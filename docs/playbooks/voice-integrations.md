@@ -267,12 +267,19 @@ Protocol V1:
 
 ```env
 GEMINI_API_KEY=<secret>
-GEMINI_VOICE_MODEL_NAME=gemini-3.1-flash-live-preview
+GEMINI_VOICE_MODEL_NAME=gemini-4-live
 GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME=gemini-3.7-flash
 GEMINI_CONVERSATION_VOICE_NAME=Puck
 ```
 
-The Gemini adapter uses `google-genai` 2.x Live API with automatic VAD,
+The default model is [`gemini-4-live`](https://aistudio.google.com/docs/models/gemini-4-live)
+on the Live `v1beta` API with the locked `google-genai` 2.20.0 SDK (checked
+2026-12-09). Omitting `thinking_config` keeps fast mode and the `turnComplete`
+lifecycle; see [Google's Live migration guide](https://aistudio.google.com/docs/live-api/thinking#upgrading-from-31).
+Explicit backend `GEMINI_VOICE_MODEL_NAME` pins still take precedence. Paid hosted
+use requires an active tariff for the exact configured model.
+
+The Gemini adapter still uses automatic VAD,
 `START_OF_ACTIVITY_INTERRUPTS`, and sliding-window compression. SDK version,
 model, and VAD setup remain adapter-private and must not change the LumoraLingo
 wire protocol. Interactions API is for discrete requests, not the persistent

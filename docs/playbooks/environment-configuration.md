@@ -410,12 +410,13 @@ token-bootstrap route.
 
 ```env
 GEMINI_API_KEY='<secret>'
-GEMINI_VOICE_MODEL_NAME=gemini-3.1-flash-live-preview
+GEMINI_VOICE_MODEL_NAME=gemini-4-live
 GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME=gemini-3.7-flash
 GEMINI_CONVERSATION_VOICE_NAME=Puck
 ```
 
-`GEMINI_VOICE_MODEL_NAME` is the low-latency Gemini Live model.
+The low-latency Live model defaults to `gemini-4-live` when
+`GEMINI_VOICE_MODEL_NAME` is unset. Explicit backend model pins remain in effect.
 `GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME` is separate because the diagnostic
 Voice Lab STT request is a discrete audio-understanding call, not a Live
 session. The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames

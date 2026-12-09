@@ -1,8 +1,13 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from google.genai import types
 
+from app.config import Settings
+from app.services.voice.realtime_conversation.configured import (
+    ConfiguredConversationProfileResolver,
+)
 from app.services.voice.realtime_conversation.gemini import (
     GeminiConversationAdapter,
     _normalize_server_message,
@@ -96,6 +101,27 @@ async def test_gemini_maps_audio_end_interrupt_and_idempotent_close():
         {"audio_stream_end": True},
     ]
     assert manager.exited == 1
+
+
+@pytest.mark.asyncio
+async def test_default_gemini_model_connects_in_fast_mode(monkeypatch):
+    monkeypatch.delenv("GEMINI_VOICE_MODEL_NAME", raising=False)
+    config = Settings(_env_file=None, GEMINI_API_KEY="test-key")
+    profile = ConfiguredConversationProfileResolver(config).resolve(
+        "user-1", None, None
+    )
+    connect = Mock(return_value=FakeConnectionManager(FakeGeminiSession()))
+    client = SimpleNamespace(aio=SimpleNamespace(live=SimpleNamespace(connect=connect)))
+
+    session = await GeminiConversationAdapter(client=client).open(
+        profile.settings, metadata()
+    )
+    await session.close()
+
+    assert connect.call_count == 1
+    assert connect.call_args.kwargs["model"] == "gemini-4-live"
+    parsed = types.LiveConnectConfig.model_validate(connect.call_args.kwargs["config"])
+    assert "thinking_config" not in parsed.model_fields_set
 
 
 def test_gemini_live_config_matches_latest_sdk_and_automatic_vad_contract():
