@@ -69,6 +69,11 @@ vi.mock("./AudiobookDownloadService", () => ({
 
 vi.mock("@lumoralingo/api", () => ({
   audiobookApi: { getTrackMediaAccess: mocks.getTrackMediaAccess },
+  localStorageAdapter: {
+    getItem: vi.fn(() => null),
+    setItem: vi.fn(),
+    removeItem: vi.fn(),
+  },
   authService: {
     captureRuntimeGuard: () => () => mocks.runtimeCurrent,
     captureLocalAdmissionGuard: () => () => mocks.runtimeCurrent,

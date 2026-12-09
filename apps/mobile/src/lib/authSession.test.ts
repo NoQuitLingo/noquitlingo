@@ -161,8 +161,8 @@ describe("mobile session display admission", () => {
       displayUntil: null,
     });
 
-    const login = vi
-      .spyOn(authService, "login")
+    const reauthenticate = vi
+      .spyOn(authService, "reauthenticate")
       .mockRejectedValueOnce(new Error("Invalid credentials"));
     await expect(
       state().reauthenticate("incorrect", "backend/account-a"),
@@ -187,7 +187,7 @@ describe("mobile session display admission", () => {
     await settle();
 
     let finishLogin!: (value: unknown) => void;
-    login.mockImplementationOnce(
+    reauthenticate.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finishLogin = resolve;
@@ -217,7 +217,10 @@ describe("mobile session display admission", () => {
     await expect(
       state().reauthenticate("unused", "backend/account-b"),
     ).rejects.toMatchObject({ name: "AuthRuntimeChangedError" });
-    expect(login).toHaveBeenCalledTimes(2);
+    expect(reauthenticate.mock.calls).toEqual([
+      [user.email, "incorrect"],
+      [user.email, "correct"],
+    ]);
   });
 
   it("rejects a late retained identity after an account switch and return", async () => {

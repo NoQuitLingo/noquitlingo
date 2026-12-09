@@ -28,28 +28,28 @@ const tour = "navigation:dashboard.tour";
 
 const welcomeSlides = [
   {
-    title: `${tour}.library`,
+    titleKey: `${tour}.library`,
     shots: [
       [`${tour}.books`, books],
       [`${tour}.podcasts`, podcasts],
     ],
   },
   {
-    title: `${tour}.reading`,
+    titleKey: `${tour}.reading`,
     shots: [
       [`${tour}.reader`, reader],
       [`${tour}.lookup`, lookup],
     ],
   },
   {
-    title: `${tour}.listening`,
+    titleKey: `${tour}.listening`,
     shots: [
       [`${tour}.listen`, podcastListen],
       [`${tour}.intensive`, listening],
     ],
   },
   {
-    title: `${tour}.progress`,
+    titleKey: `${tour}.progress`,
     shots: [
       [`${tour}.studyTime`, stats],
       [`${tour}.ranking`, podcastRanking],
@@ -218,7 +218,7 @@ export default function DesktopOnboarding({
                 tabIndex={-1}
                 className={`${headingClass} text-4xl sm:text-5xl`}
               >
-                {t(slide.title)}
+                {t(slide.titleKey)}
               </h1>
             </div>
             <WelcomeArtwork shots={slide.shots} />
@@ -229,11 +229,11 @@ export default function DesktopOnboarding({
               role="group"
               aria-label={t("navigation:dashboard.setup.show")}
             >
-              {welcomeSlides.map(({ title }, index) => (
+              {welcomeSlides.map(({ titleKey }, index) => (
                 <button
-                  key={title}
+                  key={titleKey}
                   type="button"
-                  aria-label={t(title)}
+                  aria-label={t(titleKey)}
                   aria-current={index === slideIndex ? "step" : undefined}
                   onClick={() => setSlideIndex(index)}
                   className="flex h-9 w-9 items-center justify-center rounded-full bg-transparent hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"

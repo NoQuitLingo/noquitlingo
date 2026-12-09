@@ -984,7 +984,7 @@ function NativePdfReaderLifetime({
           >
             {showPalette ? (
               selectionColors.map((color) => (
-                <Pressable
+                <StyledPressable
                   key={color}
                   accessibilityRole="button"
                   accessibilityLabel={t("content:pdf.highlightColor", {
@@ -1015,12 +1015,12 @@ function NativePdfReaderLifetime({
                       },
                     ]}
                   />
-                </Pressable>
+                </StyledPressable>
               ))
             ) : (
               <>
                 {selection.canLookup ? (
-                  <Pressable
+                  <StyledPressable
                     accessibilityRole="button"
                     accessibilityLabel={t("content:pdf.lookupSelection")}
                     onPress={() =>
@@ -1036,10 +1036,10 @@ function NativePdfReaderLifetime({
                     ]}
                   >
                     <BookOpen color={colors.text.primary} size={20} />
-                  </Pressable>
+                  </StyledPressable>
                 ) : null}
                 {selection.canHighlight ? (
-                  <Pressable
+                  <StyledPressable
                     accessibilityRole="button"
                     accessibilityLabel={t("content:pdf.highlight")}
                     onPress={() => setPaletteSelectionId(selection.id)}
@@ -1049,11 +1049,11 @@ function NativePdfReaderLifetime({
                     ]}
                   >
                     <Highlighter color={colors.text.primary} size={20} />
-                  </Pressable>
+                  </StyledPressable>
                 ) : null}
               </>
             )}
-            <Pressable
+            <StyledPressable
               accessibilityRole="button"
               accessibilityLabel={t("common:actions.clear")}
               onPress={() =>
@@ -1069,7 +1069,7 @@ function NativePdfReaderLifetime({
               ]}
             >
               <X color={colors.text.secondary} size={20} />
-            </Pressable>
+            </StyledPressable>
           </View>
         ) : null}
       </View>

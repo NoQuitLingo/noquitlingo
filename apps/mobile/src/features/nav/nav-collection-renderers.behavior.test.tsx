@@ -303,12 +303,26 @@ describe("mobile Home Library routing", () => {
   ] as const)(
     "opens the %s hub with one haptic per header tap or committed rail pull",
     async (id, path) => {
+      const expectHubEntry = () => {
+        const href = mocks.push.mock.lastCall?.[0];
+        if (id === "podcast") {
+          expect(href).toBe(path);
+          return null;
+        }
+        const url = new URL(href, "https://app.test");
+        const entry = url.searchParams.get("libraryEntry");
+        expect(entry).toMatch(/^\d+$/);
+        url.searchParams.delete("libraryEntry");
+        expect(url.pathname + url.search).toBe(path);
+        return entry;
+      };
       await renderHome();
       expect(mocks.playMobileHaptic).not.toHaveBeenCalled();
       fireEvent.press(
         screen.getByTestId(`mobile-home-collection-header-${id}`),
       );
-      expect(mocks.push).toHaveBeenLastCalledWith(path);
+      expect(mocks.push).toHaveBeenCalledTimes(1);
+      const headerEntry = expectHubEntry();
       expect(mocks.playMobileHaptic).toHaveBeenCalledExactlyOnceWith(
         "selection",
       );
@@ -321,7 +335,9 @@ describe("mobile Home Library routing", () => {
       mocks.push.mockClear();
       mocks.playMobileHaptic.mockClear();
       act(() => railProps!.onEnterCollection(id));
-      expect(mocks.push).toHaveBeenCalledExactlyOnceWith(path);
+      expect(mocks.push).toHaveBeenCalledTimes(1);
+      const railEntry = expectHubEntry();
+      if (headerEntry !== null) expect(railEntry).not.toBe(headerEntry);
       expect(mocks.playMobileHaptic).toHaveBeenCalledExactlyOnceWith(
         "selection",
       );

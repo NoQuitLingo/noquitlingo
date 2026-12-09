@@ -2,39 +2,15 @@ import { useEffect, useState, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Flag, X } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useOptionalToast } from "../ui/Toast";
+import {
+  PODCAST_CLIP_WAVEFORM_PEAKS as PEAKS,
+  sampleLocalPodcastClipWaveform,
+} from "../../lib/podcastClipWaveform";
 
-const PEAKS = 64;
-const MAX_CLIP_BYTES = 16 * 1024 * 1024;
 const MIN_LOOP_SECONDS = 0.25;
 const SKIP_SECONDS = 0.5;
 const transportButton =
   "inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-border px-2 text-xs font-medium hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:opacity-40";
-
-async function sampleClip(uri: string, signal: AbortSignal) {
-  // Only sample the same verified, already-local audio that the player leased.
-  if (!uri.startsWith("blob:") && !uri.startsWith("lumoralingo-media:")) return;
-  const response = await fetch(uri, { signal });
-  const size = Number(response.headers.get("content-length"));
-  if (!response.ok || size <= 0 || size > MAX_CLIP_BYTES) {
-    await response.body?.cancel();
-    return;
-  }
-  const bytes = await response.arrayBuffer();
-  if (signal.aborted || bytes.byteLength !== size) return;
-  const audio = await new OfflineAudioContext(1, 1, 8_000).decodeAudioData(
-    bytes,
-  );
-  if (signal.aborted || audio.duration > 31) return;
-  const samples = audio.getChannelData(0);
-  return Array.from({ length: PEAKS }, (_, index) => {
-    const start = Math.floor((index * samples.length) / PEAKS);
-    const end = Math.floor(((index + 1) * samples.length) / PEAKS);
-    let peak = 0;
-    for (let sample = start; sample < end; sample++)
-      peak = Math.max(peak, Math.abs(samples[sample]));
-    return Math.max(2, Math.min(31, Math.round(peak * 31)));
-  });
-}
 
 /** Transport is scoped to one admitted Clip lease, never to the episode file. */
 export function ClipReviewSeekControls({
@@ -68,7 +44,7 @@ export function ClipReviewSeekControls({
 
   useEffect(() => {
     const controller = new AbortController();
-    void sampleClip(uri, controller.signal)
+    void sampleLocalPodcastClipWaveform(uri, controller.signal)
       .then((result) => {
         if (result && !controller.signal.aborted) setPeaks(result);
       })
@@ -172,9 +148,13 @@ export function ClipReviewSeekControls({
 
   const fraction = (value: number) => (duration > 0 ? value / duration : 0);
   const progress = fraction(position);
-  const previous = t("podcast:player.skipBack", { time: seconds(SKIP_SECONDS) });
+  const previous = t("podcast:player.skipBack", {
+    time: seconds(SKIP_SECONDS),
+  });
   const next = t("podcast:player.skipForward", { time: seconds(SKIP_SECONDS) });
-  const markLabel = t(a === undefined ? "player:loop.setA" : "player:loop.setB");
+  const markLabel = t(
+    a === undefined ? "player:loop.setA" : "player:loop.setB",
+  );
   const clearLabel = t("podcast:review.mobile.closeLoop");
   return (
     <div className="mx-auto mt-2 max-w-sm" dir="ltr">

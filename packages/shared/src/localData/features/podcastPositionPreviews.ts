@@ -7,12 +7,15 @@ import { podcastRecentResource } from "../../clientCache/resources/podcastRecent
 import type { LocalDataRuntime } from "../runtime";
 import { snapshotLocalResource } from "../snapshot";
 
+// Resolving snapshot identities must not require the auth transport at import.
+const previewRequest: NavigationRequest = (path, init) => authFetch(path, init);
+
 // These snapshots have locale-neutral identities. Desktop uses the variant
 // that can include device-local items; browsers and native Mobile do not.
 const continuePreview = (includeDeviceLocal: boolean) =>
   snapshotLocalResource(
     "navigation",
-    navigationContinueResource(authFetch, {
+    navigationContinueResource(previewRequest, {
       locale: "en-US",
       includeDeviceLocal,
     }),
@@ -25,7 +28,7 @@ export function podcastRecentlyPlayedLocalResource(request: NavigationRequest) {
     podcastRecentResource(request, "en-US"),
   );
 }
-const recent = podcastRecentlyPlayedLocalResource(authFetch);
+const recent = podcastRecentlyPlayedLocalResource(previewRequest);
 
 export function expirePodcastPositionPreviews(
   runtime: LocalDataRuntime,

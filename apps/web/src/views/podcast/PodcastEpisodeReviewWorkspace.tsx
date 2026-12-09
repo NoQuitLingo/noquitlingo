@@ -14,7 +14,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { PodcastClipReviewCard } from "../../components/podcast/PodcastReviewClipSurfaces";
 import { ClipReviewSeekControls } from "../../components/podcast/ClipReviewSeekControls";
-import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { BrowseMore, browseButton } from "../reviewWorkspace/ReviewBrowseParts";
 import { usePodcast } from "../../context/PodcastContext";
 
@@ -31,7 +31,7 @@ export function PodcastEpisodeReviewWorkspace({
   returnTo: string;
   scope?: ReviewWorkspaceScope;
 }) {
-  const desktop = useOptionalDesktopRuntime()?.isDesktop === true;
+  const desktop = isDesktopRuntime();
   const model = usePodcastEpisodeReview({
     cache: getWebClientCache(),
     episodeId,

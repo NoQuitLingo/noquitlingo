@@ -168,6 +168,7 @@ function CoverMenuButton({
   const unavailable = disabled || busy;
   return (
     <StyledPressable
+      accessible
       accessibilityLabel={label}
       accessibilityRole="button"
       accessibilityState={{ expanded, busy, disabled: unavailable }}

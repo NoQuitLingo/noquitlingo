@@ -45,10 +45,10 @@ describe("LibraryCollectionOrganizer Storybook stories", () => {
   it.each([
     [ComicsPrompt, "visual-reading", "Comics", "prompt"],
     [ComicsPreview, "visual-reading", "Comics", "initial-preview"],
-    [ComicsNewItems, "visual-reading", "Comics", "pending-preview"],
+    [ComicsNewItems, "visual-reading", "Update collections", "pending-preview"],
     [AudioPrompt, "audiobook", "Audio", "prompt"],
     [AudioPreview, "audiobook", "Audio", "initial-preview"],
-    [AudioNewItems, "audiobook", "Audio", "pending-preview"],
+    [AudioNewItems, "audiobook", "Update collections", "pending-preview"],
   ] as const)(
     "renders the matching source presentation %#",
     (story, sourceType, label, phase) => {
