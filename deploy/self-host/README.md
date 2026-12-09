@@ -52,13 +52,16 @@ Choose one HTTPS setup:
   renewal, use your existing certificate or proxy instead.
 - **Certificate files:** Provide a trusted full chain and its unencrypted
   private key. The certificate must cover the chosen domain or IPv4 address and
-  be trusted by your client devices. Lumora stores a private copy. Both direct
-  HTTPS options publish just one randomly selected TCP port to Gateway; allow or
-  forward that port yourself if needed. The port is kept in `shared/.env`.
+  be trusted by your client devices. Lumora stores a private copy.
 - **Existing HTTPS reverse proxy (domain only):** Requires Docker Engine 28 or
   newer. Route the hostname to the `http://127.0.0.1:<port>` destination Lumora
   prints. Forward all paths and WebSocket upgrades. Your host proxy owns TLS;
   Lumora does not edit or reload its configuration.
+
+For either direct HTTPS option, enter a free TCP port or press Enter to choose a
+random free port in `20000–29999`. Automatic HTTPS reserves TCP 80 for certificate
+validation, so choose a different HTTPS port. Lumora publishes only the chosen
+port and saves it in `shared/.env`. Allow or forward it yourself if needed.
 
 Guided setup also needs `curl`, OpenSSL, and `ss`. It never changes firewall or
 router settings or offers public HTTP instead of HTTPS. After Lumora checks TLS
@@ -109,7 +112,7 @@ image IDs and platform.
 
 ```text
 /opt/lumoralingo/
-  active-runtime -> runtimes/1.0.2
+  active-runtime -> runtimes/<runtime-version>
   runtimes/
   connection/                    # guided TLS and pending connection state
   acme-challenge/                 # guided HTTP-01 webroot, if used

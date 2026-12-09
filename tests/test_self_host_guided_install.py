@@ -184,7 +184,7 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
             cp original.key "$live/privkey.pem"
           fi
         }
-        choose_guided_https
+        choose_guided_connection
         mkdir -p "$SHARED_ROOT" "$RELEASES_ROOT/v1.0.0"
         ln -s "$RELEASES_ROOT/v1.0.0" "$CURRENT_LINK"
         generate_install_env "$USER_ENV"
@@ -199,10 +199,19 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
         cmd_renew_tls
         cmd_renew_tls
     """,
-        input_text="2\n\n1\noperator@example.test\ny\n",
+        input_text="2\n\n1\noperator@example.test\ny\n80\n24567\n",
+        DOCKER_HOST="unix:///var/run/docker.sock",
+        DOCKER_CONTEXT="",
         SSL_CERT_FILE=str(certs),
     )
     assert result.returncode == 0, result.stderr
+    assert "TCP 80 must remain available for automatic certificate validation" in (
+        result.stderr
+    )
+    settings = (host / "shared/.env").read_text().splitlines()
+    assert "HTTPS_PORT=24567" in settings
+    assert "LUMORA_GUIDED_PUBLISH=24567:443" in settings
+    assert "LUMORA_GUIDED_AUTHORITY=45.32.123.45:24567" in settings
     commands = (certs.parent / "certbot.log").read_text().splitlines()
     assert "--ip-address 45.32.123.45 --required-profile shortlived" in commands[0]
     assert " renew --cert-name lumora --dry-run " in commands[1]
@@ -214,6 +223,46 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
         "/bin/lumora renew-tls"
     )
     assert (host / "connection/tls/current/privkey.pem").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("port_input", ["\n", "0\n65536\ninvalid\n24567\n443\n"])
+def test_direct_https_port_selection(guided_shell, certs, port_input):
+    run, host, _ = guided_shell
+    result = run(
+        """
+        ss() { :; }
+        docker() {
+          [[ "$*" == "ps --format {{.Ports}}" ]] || fail 'unexpected Docker call'
+          echo '0.0.0.0:24567->443/tcp'
+        }
+        choose_guided_connection
+        mkdir -p "$SHARED_ROOT"
+        generate_install_env "$USER_ENV"
+        prepare_guided_env "$USER_ENV"
+    """,
+        input_text=f"1\nlearn.example.test\n2\noriginal.pem\noriginal.key\n{port_input}",
+        DOCKER_HOST="unix:///var/run/docker.sock",
+        DOCKER_CONTEXT="",
+        SSL_CERT_FILE=str(certs),
+    )
+    assert result.returncode == 0, result.stderr
+    settings = dict(
+        line.split("=", 1)
+        for line in (host / "shared/.env").read_text().splitlines()
+        if line and not line.startswith("#") and "=" in line
+    )
+    port = int(settings["HTTPS_PORT"])
+    if port_input == "\n":
+        assert 20000 <= port <= 29999 and port != 24567
+        authority = f"learn.example.test:{port}"
+    else:
+        assert "Enter a TCP port from 1 to 65535." in result.stderr
+        assert "TCP 24567 is already in use." in result.stderr
+        assert port == 443
+        authority = "learn.example.test"
+    assert settings["LUMORA_GUIDED_PUBLISH"] == f"{port}:443"
+    assert settings["LUMORA_GUIDED_AUTHORITY"] == authority
+    assert settings["CORS_ALLOWED_ORIGINS"] == f"'[\"https://{authority}\"]'"
 
 
 def test_supplied_certificate_checks_literal_ip_and_key(guided_shell, certs):

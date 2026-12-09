@@ -5,6 +5,7 @@ GUIDED_ROOT="$LUMORA_ROOT/connection"
 GUIDED_CERTS="$GUIDED_ROOT/tls"
 GUIDED_WEBROOT="$LUMORA_ROOT/acme-challenge"
 GUIDED_ACME_METHOD=''
+GUIDED_PORT=''
 
 setup_read() {
   printf '%s' "$1" >&2
@@ -95,6 +96,26 @@ pick_guided_port() {
     setup_port_free "$GUIDED_PORT" && return
   done
   fail 'Could not find a free TCP port. No existing listener was changed.'
+}
+
+prompt_guided_https_port() {
+  while :; do
+    setup_read 'HTTPS port (press Enter for a random free port): '
+    if [[ -z "$SETUP_ANSWER" ]]; then
+      GUIDED_PORT=''
+      return
+    fi
+    if [[ ! "$SETUP_ANSWER" =~ ^[1-9][0-9]{0,4}$ ]] || (( SETUP_ANSWER > 65535 )); then
+      warn 'Enter a TCP port from 1 to 65535.'
+    elif [[ "$GUIDED_MODE" == automatic && "$SETUP_ANSWER" == 80 ]]; then
+      warn 'TCP 80 must remain available for automatic certificate validation. Choose a different HTTPS port.'
+    elif ! setup_port_free "$SETUP_ANSWER"; then
+      warn "TCP $SETUP_ANSWER is already in use. Choose a different HTTPS port."
+    else
+      GUIDED_PORT=$SETUP_ANSWER
+      return
+    fi
+  done
 }
 
 guided_certificate_matches() {
@@ -269,18 +290,18 @@ choose_guided_connection() {
   [[ "$docker_endpoint" == unix:///* ]] || fail 'Guided setup needs Docker Engine on this host.'
   [[ "$GUIDED_CERTS" != *[\'\$,$'\r\n']* ]] || fail 'Choose a Runtime root without quotes, $, commas, or newlines.'
   choose_guided_https
+  if [[ "$GUIDED_MODE" != proxy ]]; then prompt_guided_https_port; fi
 }
 
 prepare_guided_env() {
-  local env_file=$1 line tls=false publish authority project tls_path
-  pick_guided_port
+  local env_file=$1 line tls=false publish authority=$GUIDED_HOST project tls_path
+  if [[ -z "$GUIDED_PORT" ]]; then pick_guided_port; fi
   if [[ "$GUIDED_MODE" == proxy ]]; then
     publish="127.0.0.1:$GUIDED_PORT:80"
-    authority=$GUIDED_HOST
   else
     tls=true
     publish="$GUIDED_PORT:443"
-    authority="$GUIDED_HOST:$GUIDED_PORT"
+    if [[ "$GUIDED_PORT" != 443 ]]; then authority+=":$GUIDED_PORT"; fi
     printf '\nLumora will listen on TCP %s. Existing services on other ports will not be changed.\n' "$GUIDED_PORT" >&2
     echo 'If needed, allow or forward this TCP port in your network settings.' >&2
   fi
