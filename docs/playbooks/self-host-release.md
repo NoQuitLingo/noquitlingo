@@ -437,6 +437,22 @@ health verification. That automation is not part of the distributed Self-host
 Runtime contract. Ordinary deployment must not implicitly commit or push source
 changes, and source verification belongs before deployment.
 
+### GitHub-hosted installer
+
+Publish the generated download files as ordinary Git files at the root of the `self-host-downloads` branch in `lumoralingo/lumoralingo`. No installer route is needed on the website or backend. The source file `deploy/self-host/install-public.sh` is a template, not the file users run.
+
+From the release source checkout, point `DIST` at a staging directory containing the previous distribution (empty for the first release). Keep the signing key outside it. Run `runtime` for a new Runtime, `release` for a new App Release, or both for the first publication:
+
+```bash
+base=https://raw.githubusercontent.com/lumoralingo/lumoralingo/refs/heads/self-host-downloads
+python scripts/build_self_host_downloads.py runtime --output "$DIST" --base-url "$base" --public-key "$RELEASE_PUBLIC_KEY"
+python scripts/build_self_host_downloads.py release --output "$DIST" --private-key "$RELEASE_PRIVATE_KEY" "$AMD64_RELEASE_DIR" "$ARM64_RELEASE_DIR"
+```
+
+The README always links to `install.sh` on `self-host-downloads`. For a Runtime release, publish the regenerated installer and its new versioned archive in one commit. Keep previous archives: an older installer still expects its original SHA-256. For an App-only release, publish the new versioned descriptors and signed `stable` index together; neither the installer nor the README changes.
+
+Restrict writes to the distribution branch and disallow force pushes: it supplies code users run as root. For a reproducible bootstrap, use a reviewed distribution commit SHA in place of `refs/heads/self-host-downloads` in the raw URL. This pins the installer, not future App updates; `sudo lumora update` still verifies the signed `stable` index.
+
 ### Private S3 relay
 
 The helper uses SCP by default. Add `--s3` to route the image archive through the

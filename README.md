@@ -1,98 +1,89 @@
 # LumoraLingo
 
-> Status: Active development. Features, APIs, storage contracts, and documentation may change frequently.
+LumoraLingo helps you learn English with your own books, podcasts, and audiobooks. Look up words as you read, study sentences in context, and review what you've learned.
 
-LumoraLingo is a context-first English learning platform with a local-first approach to dictionaries, content, and study resources.
+> LumoraLingo is in active development. Features, APIs, and storage formats may change.
 
-## Current Scope
+## Installation
 
-| Area                         | What is in the repository today                                                                                             |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Hybrid Dictionary            | Collins COBUILD and LDOCE structured lookups, local dictionary assets, shared parser package, standalone dictionary service |
-| Reading and Sentence Study   | EPUB reading, sentence splitting, word and collocation highlighting, progress tracking, unfamiliar-item flows               |
-| Podcast Learning             | Feed subscriptions, offline and progress tracking, AI transcription, intensive listening player                             |
-| Audiobooks                   | Local audiobook library, subtitle-synced playback, shared resume cursor                                                     |
-| Voice Practice               | Realtime voice flows, Voice Lab, coach and agent-style interactions                                                         |
-| Review and Analytics         | SM-2 sentence review, content review queues, study-time and performance stats                                               |
-| Cross-Platform Clients       | React web app, Expo mobile app, Electron desktop shell                                                                      |
-| Additional Content Providers | Comic provider, local content subscriptions, shared content catalog and bundle APIs                                         |
+Run LumoraLingo on your own Linux server using prebuilt Docker images. You don't need to clone this repository or build anything. Already have a server address? [Connect to your server](#connect-to-your-server) instead.
 
-## Architecture Snapshot
+### Run your own server
 
-- `app/`: FastAPI backend, business services, database models, API routers, SSE and WebSocket flows
-- `apps/web/`: React 19 + Vite single-page application
-- `apps/mobile/`: Expo + React Native mobile client
-- `apps/desktop/`: Electron desktop shell with sidecar-oriented runtime support
-- `apps/services/dictionary-service/`: standalone dictionary microservice
-- `packages/api/`, `packages/shared/`, `packages/store/`, `packages/ui-tokens/`: shared TypeScript packages
-- `packages/python/lumoralingo_dictionary/`: shared Python dictionary package used by both backend and dictionary service
+Start with a fresh Linux server with Docker Engine, Docker Compose 2.30 or newer, and a domain name or public IPv4 address your devices can reach.
 
-## Repository Layout
+**1. Download the installer.** From a writable directory on the server, download the [installer from GitHub](https://github.com/lumoralingo/lumoralingo/blob/self-host-downloads/install.sh):
 
-```text
-.
-├── app/                                   # FastAPI backend
-├── apps/
-│   ├── backend/                           # Backend workspace scripts
-│   ├── desktop/                           # Electron desktop shell
-│   ├── mobile/                            # Expo React Native app
-│   ├── services/
-│   │   └── dictionary-service/            # Standalone dictionary microservice
-│   └── web/                               # React Vite web app
-├── packages/
-│   ├── api/                               # Shared API client and types
-│   ├── shared/                            # Shared hooks and utilities
-│   ├── store/                             # Shared Zustand stores
-│   ├── ui-tokens/                         # Shared design tokens
-│   └── python/
-│       └── lumoralingo_dictionary/        # Shared dictionary package
-├── resources/                             # Dictionaries, EPUBs, audiobooks, podcast assets, test fixtures
-├── docs/                                  # Architecture notes, playbooks, onboarding docs
-├── deploy/                                # Docker and deployment assets
-├── scripts/                               # Local tooling and verification scripts
-├── tests/                                 # Backend, integration, and verification tests
-└── alembic/                               # Database migrations
+```bash
+curl --fail --output lumora-install.sh \
+  https://raw.githubusercontent.com/lumoralingo/lumoralingo/refs/heads/self-host-downloads/install.sh
 ```
 
-## Prerequisites
+**2. Install the `lumora` command.** Once the download succeeds, you can inspect `lumora-install.sh` before running it from the same directory:
 
-- Node.js 22.12+
-- pnpm 9+
-- Python 3.13+
-- `uv`
-- PostgreSQL
+```bash
+sudo bash lumora-install.sh
+```
 
-Optional but recommended:
+**3. Start LumoraLingo.** Run this on the same server and follow the HTTPS prompts:
 
-- Offline MDX/MDD artifact compilation via `uv sync --extra dictionary-build`
-- Local CPU Content OCR via `uv sync --extra content-ocr-local-cpu`
-- Local dictionary assets under `resources/dictionaries/`
-- Calibre `ebook-convert` on the backend runtime `PATH` when running outside the default Docker image and local `MOBI`, `AZW`, or `AZW3` books should open in Reading/Sentence Study
+```bash
+sudo lumora install
+```
 
-## Setup
+For an automatic Let's Encrypt certificate, check the [Certbot and port 80 requirements](deploy/self-host/README.md#first-install). When asked for an HTTPS port, enter a free port or press Enter to let `lumora` choose one. Make sure your firewall allows that port.
+
+When setup finishes, copy the full HTTPS address printed after `Server address:`, including any port.
+
+### Connect to your server
+
+Open the address in a browser on the phone or computer you want to use. On the LumoraLingo sign-in page, use an account on that server, or create one if registration is open.
+
+To try your first book in the browser, open **Library → Books**. On an empty shelf, choose **Add a book** and select an EPUB. When the book is ready, open it from the shelf to start reading.
+
+Prefer an installed app? Use the same address, without adding `/api`:
+
+- **Desktop:** Choose **Connect to my server** during setup and paste the address. If the app can't connect, you can use the same address in your browser.
+- **Android or iPhone:** Choose **Sign-in options → Self-hosted server**, paste the address, and tap **Save server** before signing in.
+
+### Update your server
+
+Run `sudo lumora update` on the server. It checks for a signed stable release and applies it if one is available.
+
+See the server guide for [backups and rollback](deploy/self-host/README.md#rollback-backup-and-restore) or [manual and offline installs](deploy/self-host/README.md#manual-offline-and-unattended-installs).
+
+## What you can do
+
+- **Read:** Look up a word in an EPUB or study a difficult sentence in context. Your library can also hold PDFs and comics.
+- **Listen:** Follow a podcast, replay a passage for listening practice, or resume an audiobook where you left off.
+- **Practice:** Have a voice conversation or revisit words and sentences in spaced review.
+
+## Develop from Source
+
+To run the web app and API locally, use the Node.js and pnpm versions specified in [`package.json`](package.json), Python 3.13 or newer, `uv`, and PostgreSQL. From the root of your checkout, install the dependencies:
 
 ```bash
 pnpm install
 uv sync
-# For an offline MDX/MDD artifact build only:
-# uv sync --extra dictionary-build
-
-# Copy .env.example to .env and update the values you need.
-
-uv run alembic upgrade head
 ```
 
-Electron 42+ installs its JavaScript package during `pnpm install` and downloads
-the pinned platform runtime on demand. Desktop launch commands run a preflight
-that invokes Electron's documented `install-electron` bin when the runtime is
-missing or incomplete; web, mobile, and backend-only installs do not download it.
+Create a PostgreSQL database. If `.env` doesn't exist yet, copy [`.env.example`](.env.example) to `.env`. Set `DATABASE_URL` to your database and `SECRET_KEY` to a random secret. Then apply the migrations and start the API and web app:
 
-At minimum, configure the database and auth settings in `.env`:
+```bash
+uv run alembic upgrade head
+pnpm turbo dev --filter=@lumoralingo/backend --filter=@lumoralingo/web
+```
 
-- `DATABASE_URL`
-- `SECRET_KEY`
+Open the local URL printed by Vite (normally `http://localhost:5173`). For other clients and the workspace layout, see [developer onboarding](docs/guides/developer-onboarding.md).
 
-Provider keys are feature-specific. Add the ones you need from `.env.example`, such as:
+### Optional tools
+
+- To build offline dictionary artifacts, install the build tools with `uv sync --extra dictionary-build`. Local dictionary assets live in `resources/dictionaries/`.
+- For [local CPU text recognition](#content-ocr), use `uv sync --extra content-ocr-local-cpu`.
+- To read local MOBI, AZW, or AZW3 books outside the standard Docker image, put Calibre's `ebook-convert` on the backend `PATH`.
+- The first desktop launch downloads the pinned Electron runtime. Web, mobile, and backend-only installs don't need it.
+
+Add provider keys only for the features you want to use. See `.env.example` for options such as:
 
 - `DEEPSEEK_API_KEY`
 - `GEMINI_API_KEY`
@@ -100,7 +91,7 @@ Provider keys are feature-specific. Add the ones you need from `.env.example`, s
 - `DASHSCOPE_API_KEY`
 - `ELEVENLABS_API_KEY`
 
-## Local Development
+### Local Development
 
 | Workflow                             | Command                                  |
 | ------------------------------------ | ---------------------------------------- |
@@ -118,7 +109,7 @@ Default local URLs:
 - API: `http://localhost:8000`
 - Dictionary service: `http://127.0.0.1:8011`
 
-### Local Git Hooks
+#### Local Git Hooks
 
 This repository includes optional local Git hooks under `scripts/git-hooks/`. To enable them for this clone only, run:
 
@@ -151,27 +142,6 @@ uv run uvicorn dictionary_service.main:app --app-dir apps/services/dictionary-se
 ```
 
 More details: `apps/services/dictionary-service/README.md`
-
-## Self-host Docker
-
-The current Self-host runtime targets one Linux Docker Compose host. App
-Releases use a small manifest plus versioned App/Gateway images; images can be
-loaded from one locally transferred archive or pulled from a registry.
-Install the host Runtime, configure the environment, and apply a Release:
-
-```bash
-sudo bash ./deploy/self-host/install-runtime.sh ./deploy/self-host
-cp ./deploy/self-host/.env.example lumora.env
-# Configure secrets and absolute protected-data paths in lumora.env.
-sudo lumora install <release-manifest.json> \
-  --image-archive <images.tar.gz> \
-  --env-file ./lumora.env
-sudo lumora status
-```
-
-Updates, verified backups, rollback, restore, and Compose access all go through
-the installed `lumora` CLI. See `deploy/self-host/README.md` for the operator
-guide and `docs/playbooks/offline-image-deploy.md` for release transfer details.
 
 ## Content OCR
 
@@ -266,10 +236,10 @@ The default Docker runtime image includes Calibre `ebook-convert` for out-of-the
 
 ## Documentation
 
-- `docs/README.md`
-- `docs/playbooks/`
-- `docs/guides/`
-- `docs/plans/`
+- [Documentation index](docs/README.md)
+- [Developer guides](docs/guides/) and [workspace layout](docs/guides/developer-onboarding.md#workspace-boundaries)
+- [Operations and maintenance playbooks](docs/playbooks/)
+- [Design plans](docs/plans/)
 
 ## License
 
