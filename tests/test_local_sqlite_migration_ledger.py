@@ -86,7 +86,14 @@ async def test_revision_39_preserves_global_review_and_receipt_then_allows_episo
 
 
 @pytest.mark.asyncio
-async def test_revision_41_does_not_backfill_client_playback_duration(tmp_path):
+async def test_revision_41_does_not_backfill_client_playback_duration(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        local_schema,
+        "LOCAL_SCHEMA_REVISIONS",
+        tuple(row for row in local_schema.LOCAL_SCHEMA_REVISIONS if row[0] <= 41),
+    )
     engine = _engine(tmp_path / "v40-podcast-duration.db")
     try:
         await local_schema.ensure_local_sqlite_schema(engine)
