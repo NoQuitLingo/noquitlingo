@@ -560,34 +560,6 @@ silently skipped or regenerated from Episode audio.
    PostgreSQL × local/deterministic-S3 tests cover this conversion, but do not
    substitute for production-backup, live-provider or native-client qualification.
 
-### Managed generated images
-
-`ai_tools/image_generation.py` now owns generated-image publication and cache reads
-through the App runtime. The existing global word/context cache is shared across
-active authenticated accounts; it is not a private library grant. Each cache row
-retains its exact typed object reference. Missing/legacy/incomplete links fail
-closed without inline-byte fallback or automatic regeneration. Disabling generation
-keeps existing managed images readable.
-
-Provider metadata and image bodies are bounded; fresh-worker validation preserves
-exact single-frame PNG/JPEG/WebP bytes before immutable publication and short SQL
-activation. Request flights, waiters, workspaces and teardown remain finite. The
-private GET/HEAD/304/Range route checks current auth and exact ready metadata on
-every request, then uses the shared server byte transport. Web presents revocable
-bounded Blob reads; Mobile uses admission-fenced bearer images without persistent
-caching. Neither receives storage/provider URLs or query credentials.
-
-`scripts/migrate_generated_images.py` supplies an explicit offline, fingerprint-
-approved conversion of non-empty historical BLOBs. Keyset metadata and 64 KiB SQL
-chunks stage one image at a time; final locked metadata/chunk checks prevent
-same-length replacement races. Activation preserves UUIDs, cache identity, historical
-metadata and exact byte content while swapping only the storage representation.
-Invalid or over-budget history remains intact for review. Partial completion needs
-a fresh inventory; terminal failures require an operator-chosen, newly reviewed
-attempt rather than journal reset. See [the image playbook](context-aware-image-generation.md)
-for bounds, recovery semantics and commands. Schema alone is not byte conversion;
-production-backup, live-provider and native/Desktop qualification remain required.
-
 ### Recorded managed build eligibility
 
 Successful EPUB/PDF/Comic/Audiobook activation records a small version-policy digest
@@ -641,7 +613,7 @@ Legacy folders require explicit import/migration and remain untouched.
 After database/schema readiness, `ContentRuntime.recover()` runs once before
 publisher admission: retire interrupted rebuild preparations/attempts and
 managed/RSS transcript jobs plus exact normalized-text staging parts, release
-interrupted avatar/review-audio/generated-image requests
+interrupted avatar and review-audio requests
 and abandoned upload component holds, keyset-page pending
 and failed managed-object journals, then resume durable upload jobs. Recovery
 never repeats PUT. A found exact receipt can complete an interrupted nonterminal

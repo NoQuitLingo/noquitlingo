@@ -32,13 +32,10 @@ MeterName = Literal[
     "billable_characters",
     "audio_seconds",
     "connection_seconds",
-    "generation_requests",
-    "images",
     "pages",
 ]
 Feature = Literal[
     "text_ai",
-    "image_generation",
     "paid_speech",
     "audio_transcription",
     "realtime_conversation",
@@ -71,7 +68,7 @@ class FileModel(BaseModel):
 
 class MeterPrice(FileModel):
     name: MeterName
-    unit: Literal["tokens", "characters", "seconds", "requests", "images", "pages"]
+    unit: Literal["tokens", "characters", "seconds", "pages"]
     rate: str | None
     per_units: int = Field(ge=1, le=MAX_I64)
     quantity_kind: Literal["integer", "decimal"] = "integer"
@@ -96,8 +93,6 @@ class MeterPrice(FileModel):
             if self.name == "billable_characters"
             else "seconds"
             if self.name.endswith("_seconds")
-            else "requests"
-            if self.name == "generation_requests"
             else self.name
         )
         if self.unit != expected:
@@ -313,7 +308,7 @@ class BudgetLimits(FileModel):
 
 class FeatureLimits(FileModel):
     profile_ids: tuple[Identifier, ...] = ()
-    unit: Literal["actions", "characters", "milliseconds", "images", "pages"]
+    unit: Literal["actions", "characters", "milliseconds", "pages"]
     daily: int | None = Field(default=None, ge=0, le=MAX_I64)
     monthly: int | None = Field(default=None, ge=0, le=MAX_I64)
     starts_per_minute: int | None = Field(default=None, ge=0, le=10000)

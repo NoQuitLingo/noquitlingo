@@ -18,7 +18,6 @@ app/
 |   |   |-- ai_tools/
 |   |   |   |-- __init__.py
 |   |   |   |-- context_router.py
-|   |   |   |-- images.py
 |   |   |   `-- inspect.py
 |   |   |-- aui/
 |   |   |   |-- __init__.py
@@ -148,8 +147,7 @@ app/
 |   |-- ai_tools/
 |   |   |-- __init__.py
 |   |   |-- agent_functions.py
-|   |   |-- context_service.py
-|   |   `-- image_generation.py
+|   |   `-- context_service.py
 |   |-- aui/
 |   |   |-- demos/
 |   |   |   |-- dashboard.py
@@ -308,7 +306,6 @@ app/
 - `app/api/routers/__init__.py`: Declares the Python package and exports module entry points.
 - `app/api/routers/ai_tools/__init__.py`: Declares the Python package and exports module entry points.
 - `app/api/routers/ai_tools/context_router.py`: Handles API routes for this domain.
-- `app/api/routers/ai_tools/images.py`: Handles API routes for this domain.
 - `app/api/routers/ai_tools/inspect.py`: Handles API routes for this domain.
 - `app/api/routers/aui/__init__.py`: Declares the Python package and exports module entry points.
 - `app/api/routers/aui/aui_debug.py`: Handles API routes for this domain.
@@ -420,7 +417,6 @@ app/
 - `app/services/ai_tools/__init__.py`: Declares the Python package and exports module entry points.
 - `app/services/ai_tools/agent_functions.py`: Provides tool functions callable by Agents.
 - `app/services/ai_tools/context_service.py`: Implements context-reasoning services.
-- `app/services/ai_tools/image_generation.py`: Implements AI image-generation services.
 - `app/services/aui/__init__.py`: Declares the Python package and exports module entry points.
 - `app/services/aui/aui_events.py`: Defines the AUI event protocol.
 - `app/services/aui/aui_input.py`: Implements AUI input parsing.

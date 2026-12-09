@@ -82,7 +82,6 @@
     "showMoreCount": "إظهار {{formattedCount}} أخرى",
     "showDetails": "إظهار مزيد من تفاصيل القاموس",
     "showDetailsFor": "إظهار مزيد من تفاصيل القاموس لـ {{term}}",
-    "generateVisualization": "إنشاء تمثيل مرئي",
     "markKnown": "وضع علامة «معروف»",
     "unmarkKnown": "إزالة علامة «معروف»",
     "addToReview": "إضافة إلى المراجعة"
@@ -170,10 +169,7 @@
     "examplesHint_other": "{{formattedCount}} مثال"
   },
   "media": {
-    "imageFailed": "تعذّر إنشاء هذه الصورة. لا يزال الشرح متاحًا.",
-    "illustrationAlt": "رسم توضيحي من القاموس",
-    "visualizationTitle": "تمثيل مرئي بالذكاء الاصطناعي",
-    "visualizationAlt": "تمثيل مرئي بالذكاء الاصطناعي لـ {{term}}"
+    "illustrationAlt": "رسم توضيحي من القاموس"
   },
   "sources": {
     "online": "قاموس عبر الإنترنت",
@@ -260,7 +256,6 @@
     "retrieving": "جارٍ استرداد البيانات…",
     "preparing": "جارٍ تجهيز البحث…",
     "searching": "جارٍ البحث…",
-    "generatingImage": "جارٍ إنشاء الصورة…",
     "connectionError": "خطأ في الاتصال"
   },
   "unavailable": {

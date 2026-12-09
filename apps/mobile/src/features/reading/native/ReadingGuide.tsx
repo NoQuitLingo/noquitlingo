@@ -437,11 +437,7 @@ function ReadingGuideDictionary({
       isInspecting={false}
       isExplaining={false}
       explainStyle="default"
-      generatedImage={null}
-      isGeneratingImage={false}
-      imagePrompt={null}
       onExplainStyle={ignore}
-      onGenerateImage={ignore}
       onMarkAsKnown={ignore}
       showVocabularyActions={false}
     />

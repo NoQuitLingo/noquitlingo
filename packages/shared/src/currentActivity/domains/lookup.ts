@@ -34,27 +34,6 @@ export const lookupActivityDefinition = defineActivityDomain({
       privacy: "identifier_only",
       test: "style selection records the applied style",
     },
-    visualizationRequested: {
-      type: "lookup.visualization_requested.v1",
-      projection: "recent_action",
-      analytics: "emit",
-      privacy: "identifier_only",
-      test: "request is named separately from terminal result",
-    },
-    visualizationCompleted: {
-      type: "lookup.visualization_completed.v1",
-      projection: "recent_action",
-      analytics: "emit",
-      privacy: "identifier_only",
-      test: "completion follows successful visualization response",
-    },
-    visualizationFailed: {
-      type: "lookup.visualization_failed.v1",
-      projection: "diagnostic",
-      analytics: "emit",
-      privacy: "content_free",
-      test: "failure contains only bounded error code",
-    },
     followUpSubmitted: {
       type: "contextual_lookup.follow_up_submitted.v1",
       projection: "recent_action",
@@ -119,19 +98,6 @@ export const lookupActivityDefinition = defineActivityDomain({
       ],
       coverage: "journey",
       test: "target and accepted section, term, or style survive projection",
-    },
-    visualization: {
-      projection: "ongoing_and_recent",
-      authority:
-        "lookup visualization request and active-session terminal result",
-      platforms: ["web", "mobile", "desktop"],
-      factKeys: [
-        "visualizationRequested",
-        "visualizationCompleted",
-        "visualizationFailed",
-      ],
-      coverage: "journey",
-      test: "success, failure, and stale terminal responses remain distinct",
     },
     followUp: {
       projection: "ongoing_and_recent",
@@ -209,24 +175,6 @@ function projection(observation: LookupObservation): {
         definition: lookupActivityDefinition.facts.explanationStyleSelected,
         domain: "lookup",
         detail: { style: observation.style },
-      };
-    case "visualization_requested":
-      return {
-        definition: lookupActivityDefinition.facts.visualizationRequested,
-        domain: "lookup",
-        detail: {},
-      };
-    case "visualization_completed":
-      return {
-        definition: lookupActivityDefinition.facts.visualizationCompleted,
-        domain: "lookup",
-        detail: {},
-      };
-    case "visualization_failed":
-      return {
-        definition: lookupActivityDefinition.facts.visualizationFailed,
-        domain: "lookup",
-        detail: { errorCode: observation.errorCode },
       };
     case "follow_up_submitted":
       return {

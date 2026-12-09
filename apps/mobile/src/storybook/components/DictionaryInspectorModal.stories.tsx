@@ -8,7 +8,6 @@ import {
   DictionaryReviewToggle,
   DictionaryTabBar,
 } from "../../components/DictionaryModal";
-import { DictionaryGeneratedImageView } from "../../components/DictionaryGeneratedImageView";
 import ImageLightbox from "../../components/ImageLightbox";
 import { SentenceInspectorModalContent } from "../../components/SentenceInspectorModal";
 import { SurfaceCard } from "../../components/ui";
@@ -158,7 +157,7 @@ function ImageLightboxFixture() {
     <ImageLightbox
       visible={visible}
       imageUrl={localImageDataUri}
-      altText="Full-screen generated visualization"
+      altText="Full-screen reading illustration"
       caption="Local deterministic fixture image with caption overlay."
       onClose={() => setVisible(false)}
     />
@@ -184,13 +183,9 @@ export const DictionaryWordInspectorStates = {
         <DictionaryExplanationSection
           contextExplanation="In this sentence, **infer** means working out an idea from clues instead of seeing it stated directly."
           isExplaining={false}
-          generatedImage={null}
-          isGeneratingImage={false}
-          imagePrompt="A learner connects small clues to understand a sentence."
           selectedWord="infer"
           explainStyle="simple"
           onExplainStyle={noop}
-          onGenerateImage={noop}
           onScrollToTop={noop}
         />
         <DictionaryTabBar
@@ -226,13 +221,9 @@ export const DictionaryLoadingEmptyAndErrorStates = {
         <DictionaryExplanationSection
           contextExplanation={null}
           isExplaining
-          generatedImage={null}
-          isGeneratingImage={false}
-          imagePrompt={null}
           selectedWord="context"
           explainStyle="simple"
           onExplainStyle={noop}
-          onGenerateImage={noop}
           onScrollToTop={noop}
         />
       </SurfaceCard>
@@ -288,39 +279,6 @@ export const DictionaryLookupUnavailable = {
 export const DictionaryLookupUnavailableDark = {
   ...DictionaryLookupUnavailable,
   parameters: { theme: "dark" },
-};
-
-export const DictionaryImageStates = {
-  render: () => (
-    <View className="gap-4">
-      <SurfaceCard variant="default" className="gap-3">
-        <Text className="text-text-primary text-base font-bold">
-          Generated image available
-        </Text>
-        <DictionaryGeneratedImageView
-          source={{ uri: localImageDataUri }}
-          accessibilityLabel="AI visualization for infer"
-        />
-      </SurfaceCard>
-      <SurfaceCard variant="subtle" className="gap-3">
-        <Text className="text-text-primary text-base font-bold">
-          Image generation loading
-        </Text>
-        <DictionaryExplanationSection
-          contextExplanation="The phrase is easier when you picture a learner connecting evidence."
-          isExplaining={false}
-          generatedImage={null}
-          isGeneratingImage
-          imagePrompt="A learner connects clues on a page."
-          selectedWord="connect clues"
-          explainStyle="simple"
-          onExplainStyle={noop}
-          onGenerateImage={noop}
-          onScrollToTop={noop}
-        />
-      </SurfaceCard>
-    </View>
-  ),
 };
 
 export const ImageLightboxWithCaption = {

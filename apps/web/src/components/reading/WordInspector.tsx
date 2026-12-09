@@ -18,7 +18,6 @@ import {
   X,
   Plus,
   FileText,
-  Image as ImageIcon,
   Loader2,
   AlertTriangle,
   Check,
@@ -60,7 +59,6 @@ import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { useModalFocus } from "../../hooks/useModalFocus";
-import { useProtectedGeneratedImageUrl } from "../../hooks/useProtectedGeneratedImageUrl";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
@@ -211,10 +209,6 @@ interface WordInspectorProps {
   isExplaining?: boolean;
   onExplainStyle?: (style: string) => void;
   currentStyle?: string;
-  generatedImage?: string | null;
-  isGeneratingImage?: boolean;
-  canGenerateImage?: boolean;
-  onGenerateImage?: () => void;
   onUserActivity?: () => void;
   lookupSourceMeta?: {
     sourceType?: string;
@@ -540,11 +534,6 @@ const LexicalWordInspector = ({
   isExplaining = false,
   onExplainStyle = () => {}, // Handle style change request
   currentStyle = "default", // default, simple, deep
-  // Image generation props
-  generatedImage = null,
-  isGeneratingImage = false,
-  canGenerateImage = false,
-  onGenerateImage = () => {},
   onUserActivity,
   lookupSourceMeta,
   reserveReviewSidebarSpace = false,
@@ -556,12 +545,9 @@ const LexicalWordInspector = ({
   const { t, formatter, formatMessage } = useI18n();
   const toast = useOptionalToast();
   const globalSettings = useOptionalGlobalState()?.state.settings;
-  const desktop = useOptionalDesktopRuntime();
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const localOnly =
     Boolean(practice) || typedInspectorData?.lookupPolicy === "local-only";
-  const localDesktopImages =
-    !practice && desktop?.desktopRuntimeMode === "local-only";
   const disclosureIdentity = JSON.stringify([
     meaningExposureKey,
     contextualLookupSessionKey,
@@ -601,14 +587,6 @@ const LexicalWordInspector = ({
   const [linkedExplanationOwner, setLinkedExplanationOwner] = useState<
     string | null
   >(null);
-  const protectedImage = useProtectedGeneratedImageUrl(
-    !localDesktopImages && !localOnly && selectedWord && !isGeneratingImage
-      ? generatedImage
-      : null,
-    localDesktopImages && selectedWord && currentSentenceContext
-      ? { word: selectedWord, sentence: currentSentenceContext }
-      : null,
-  );
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const conversationAnchorRef = useRef<HTMLDivElement>(null);
   const conversationHandleRef =
@@ -1056,20 +1034,6 @@ const LexicalWordInspector = ({
 
   if (!selectedWord) return null;
 
-  const showOnlineVisualization =
-    !localDesktopImages &&
-    (isGeneratingImage || generatedImage || canGenerateImage);
-  const visualization = protectedImage.url ? (
-    <div className="relative group overflow-hidden rounded border border-border">
-      <img
-        src={protectedImage.url}
-        onError={protectedImage.onError}
-        alt={t("dictionary:media.visualizationAlt", { term: selectedWord })}
-        className="w-full h-auto object-cover max-h-[200px]"
-      />
-    </div>
-  ) : null;
-
   return (
     <WordInspectorFrame
       label={t("dictionary:actions.lookupDialog", { term: selectedWord })}
@@ -1178,7 +1142,7 @@ const LexicalWordInspector = ({
           {!localOnly && showHelp && (contextExplanation || isExplaining) && (
             <ReviewHelpDisclosure
               identity={explanationIdentity}
-              available={Boolean(contextExplanation.trim() || generatedImage)}
+              available={Boolean(contextExplanation.trim())}
               onExpose={onMeaningExposure ? beforeMeaning : undefined}
             >
               <LookupExplanationCard
@@ -1193,54 +1157,9 @@ const LexicalWordInspector = ({
                   onExplainStyle(style);
                   scrollContentToTop();
                 }}
-              >
-                {/* Generated Image Section */}
-                {showOnlineVisualization && (
-                  <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
-                    <div className="flex items-center gap-2 mb-2">
-                      <ImageIcon className="w-3 h-3 text-status-warning-fg" />
-                      <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
-                        {t("dictionary:media.visualizationTitle")}
-                      </span>
-                    </div>
-
-                    {isGeneratingImage || protectedImage.isLoading ? (
-                      <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
-                        <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
-                        <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
-                          {t("dictionary:status.generatingImage")}
-                        </span>
-                      </div>
-                    ) : (
-                      (visualization ?? (
-                        <button
-                          onClick={
-                            generatedImage
-                              ? protectedImage.retry
-                              : onGenerateImage
-                          }
-                          className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
-                        >
-                          <ImageIcon className="w-3 h-3" />
-                          {t("dictionary:actions.generateVisualization")}
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </LookupExplanationCard>
+              />
             </ReviewHelpDisclosure>
           )}
-
-          {localDesktopImages && showHelp && visualization ? (
-            <ReviewHelpDisclosure
-              identity={disclosureIdentity}
-              available
-              onExpose={onMeaningExposure ? beforeMeaning : undefined}
-            >
-              {visualization}
-            </ReviewHelpDisclosure>
-          ) : null}
 
           {showHelp && conversation ? (
             <div

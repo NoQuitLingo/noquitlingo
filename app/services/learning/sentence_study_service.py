@@ -33,7 +33,7 @@ from app.models.orm import (
     SentenceCollocationCache,
 )
 
-from app.services.core.ai_consent import consent_required, has_bound_consent
+from app.services.core.ai_consent import consent_required
 from app.services.core.llm import llm_service
 from app.services.core.observability import (
     ApplicationError,
@@ -54,7 +54,6 @@ from app.services.learning.sentence_study_prompts import (
     STAGED_EXPLANATION_STYLE,
     COLLOCATION_PROMPT,
     COLLOCATION_RETRY_PROMPT,
-    IMAGE_DETECTION_PROMPT,
 )
 from app.services.learning import sentence_study_diagnosis as diagnosis_ops
 from app.services.learning.collocation_tokens import (
@@ -261,21 +260,6 @@ COLLOCATION_WEAK_HEAD_WORDS = {
     "yours",
 }
 
-IMAGE_SUITABILITY_JSON_TOOL: Dict[str, Any] = {
-    "name": "return_image_suitability",
-    "description": "Return whether a word is suitable for educational image generation.",
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "reasoning": {"type": "string"},
-            "suitable": {"type": "boolean"},
-            "image_prompt": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-        },
-        "required": ["reasoning", "suitable", "image_prompt"],
-        "additionalProperties": False,
-    },
-}
-
 # =============================================================================
 # In-Memory Caches
 # =============================================================================
@@ -425,9 +409,6 @@ class SentenceStudyService:
                 )
         digest.update(b"}")
         return digest.hexdigest()
-
-    def get_image_suitability_cache_key(self, word: str, sentence: str) -> str:
-        return hashlib.md5(f"{word}|{sentence}|image_check".encode()).hexdigest()
 
     def _normalize_word_token(self, token: str) -> str:
         token = str(token or "").replace("’", "'").strip().lower()
@@ -1561,8 +1542,6 @@ class SentenceStudyService:
         """Stream one cached or generated explanation with one terminal done event."""
         from contextlib import suppress
 
-        from app.config import settings
-
         identity = identity or self.build_explanation_cache_identity(
             text=text,
             sentence=sentence,
@@ -1575,217 +1554,132 @@ class SentenceStudyService:
         )
         cache_key = identity.cache_key
 
-        detect_task: asyncio.Task[dict] | None = None
-        usage_rejected = False
-        from app.services.usage.runtime import get_usage_runtime
+        cached = cached_explanation
+        if cached is None:
+            cached = self.get_explanation_from_memory(cache_key)
 
-        runtime = get_usage_runtime()
-        if (
-            settings.ENABLE_IMAGE_GENERATION
-            and not has_bound_consent()
-            and (not runtime.hosted or settings.USAGE_IMAGE_GENERATION_ENABLED)
-        ):
-            image_context = " ".join(
-                part for part in (prev_sentence, sentence, next_sentence) if part
+        if cached is not None:
+            chunk_size = 100
+            for index in range(0, len(cached), chunk_size):
+                yield json.dumps(
+                    {
+                        "type": "chunk",
+                        "content": cached[index : index + chunk_size],
+                    }
+                )
+        else:
+            context = self._build_sentence_context(
+                sentence=sentence,
+                prev_sentence=prev_sentence,
+                next_sentence=next_sentence,
+                lookup_origin=lookup_origin,
             )
-            detect_task = asyncio.create_task(
-                self.detect_image_suitability(text, sentence, image_context)
+            prompt, max_gen_tokens = self._build_explain_prompt(
+                text=text,
+                context=context,
+                style=identity.style,
+                learning_language=identity.learning_language,
+                explanation_locale=identity.explanation_locale,
             )
 
-        try:
-            cached = cached_explanation
-            if cached is None:
-                cached = self.get_explanation_from_memory(cache_key)
-
-            if cached is not None:
-                chunk_size = 100
-                for index in range(0, len(cached), chunk_size):
-                    yield json.dumps(
-                        {
-                            "type": "chunk",
-                            "content": cached[index : index + chunk_size],
-                        }
+            max_attempts = 2
+            for attempt in range(1, max_attempts + 1):
+                full_text = ""
+                yielded_content = False
+                stream = None
+                try:
+                    stream = await self.llm.create_primary_chat_completion(
+                        model=self.llm.model_name,
+                        messages=[{"role": "user", "content": prompt}],
+                        max_tokens=max_gen_tokens,
+                        temperature=0.3,
+                        stream=True,
                     )
-            else:
-                context = self._build_sentence_context(
-                    sentence=sentence,
-                    prev_sentence=prev_sentence,
-                    next_sentence=next_sentence,
-                    lookup_origin=lookup_origin,
-                )
-                prompt, max_gen_tokens = self._build_explain_prompt(
-                    text=text,
-                    context=context,
-                    style=identity.style,
-                    learning_language=identity.learning_language,
-                    explanation_locale=identity.explanation_locale,
-                )
 
-                max_attempts = 2
-                for attempt in range(1, max_attempts + 1):
-                    full_text = ""
-                    yielded_content = False
-                    stream = None
-                    try:
-                        stream = await self.llm.create_primary_chat_completion(
-                            model=self.llm.model_name,
-                            messages=[{"role": "user", "content": prompt}],
-                            max_tokens=max_gen_tokens,
-                            temperature=0.3,
-                            stream=True,
-                        )
+                    async for chunk in stream:
+                        if chunk.choices and chunk.choices[0].delta.content:
+                            content = chunk.choices[0].delta.content
+                            full_text += content
+                            yielded_content = True
+                            yield json.dumps({"type": "chunk", "content": content})
 
-                        async for chunk in stream:
-                            if chunk.choices and chunk.choices[0].delta.content:
-                                content = chunk.choices[0].delta.content
-                                full_text += content
-                                yielded_content = True
-                                yield json.dumps({"type": "chunk", "content": content})
-
-                        if not full_text.strip():
-                            if attempt < max_attempts and not yielded_content:
-                                logger.warning(
-                                    "[stream_word_explanation] Empty explanation stream; retrying attempt=%s/%s",
-                                    attempt + 1,
-                                    max_attempts,
-                                )
-                                continue
-                            logger.warning(
-                                "[stream_word_explanation] Empty explanation stream"
-                            )
-                            yield json.dumps(
-                                {
-                                    "type": "error",
-                                    "code": "word.explanation.empty",
-                                    "message": "The explanation returned no content. Please try again.",
-                                    "params": {},
-                                    "retryable": True,
-                                    "request_id": get_request_id(),
-                                }
-                            )
-                        else:
-                            _explain_cache[cache_key] = full_text
-                            if persist_complete is not None:
-                                try:
-                                    durable_text = await persist_complete(
-                                        identity, full_text
-                                    )
-                                    _explain_cache[cache_key] = durable_text
-                                except asyncio.CancelledError:
-                                    raise
-                                except Exception as exc:
-                                    logger.warning(
-                                        "[stream_word_explanation] Cache persistence failed error_type=%s",
-                                        type(exc).__name__,
-                                    )
-                            logger.info(
-                                "[stream_word_explanation] Cached new explanation, length=%s",
-                                len(full_text),
-                            )
-                        break
-                    except asyncio.CancelledError:
-                        raise
-                    except ApplicationError as exc:
-                        usage_rejected = True
-                        yield json.dumps(usage_error_event(exc))
-                        break
-                    except Exception as exc:
+                    if not full_text.strip():
                         if attempt < max_attempts and not yielded_content:
                             logger.warning(
-                                "[stream_word_explanation] Stream error; retrying attempt=%s/%s error_type=%s",
+                                "[stream_word_explanation] Empty explanation stream; retrying attempt=%s/%s",
                                 attempt + 1,
                                 max_attempts,
-                                type(exc).__name__,
                             )
                             continue
-                        logger.error(
-                            "Stream word explanation error error_type=%s",
-                            type(exc).__name__,
+                        logger.warning(
+                            "[stream_word_explanation] Empty explanation stream"
                         )
                         yield json.dumps(
                             {
                                 "type": "error",
-                                "code": "word.explanation.generation_failed",
-                                "message": "The explanation could not be generated. Please try again.",
+                                "code": "word.explanation.empty",
+                                "message": "The explanation returned no content. Please try again.",
                                 "params": {},
                                 "retryable": True,
                                 "request_id": get_request_id(),
                             }
                         )
-                        break
-                    finally:
-                        close_stream = getattr(stream, "aclose", None)
-                        if callable(close_stream):
-                            with suppress(asyncio.CancelledError, Exception):
-                                await close_stream()
-
-            if detect_task is not None:
-                try:
-                    result = await detect_task
-                    if result and result.get("suitable"):
-                        yield json.dumps(
-                            {
-                                "type": "image_check",
-                                "suitable": True,
-                                "image_prompt": result.get("image_prompt"),
-                            }
+                    else:
+                        _explain_cache[cache_key] = full_text
+                        if persist_complete is not None:
+                            try:
+                                durable_text = await persist_complete(
+                                    identity, full_text
+                                )
+                                _explain_cache[cache_key] = durable_text
+                            except asyncio.CancelledError:
+                                raise
+                            except Exception as exc:
+                                logger.warning(
+                                    "[stream_word_explanation] Cache persistence failed error_type=%s",
+                                    type(exc).__name__,
+                                )
+                        logger.info(
+                            "[stream_word_explanation] Cached new explanation, length=%s",
+                            len(full_text),
                         )
+                    break
                 except asyncio.CancelledError:
                     raise
                 except ApplicationError as exc:
-                    if not usage_rejected:
-                        yield json.dumps(usage_error_event(exc))
+                    yield json.dumps(usage_error_event(exc))
+                    break
                 except Exception as exc:
-                    logger.error("Image check task error: %s", exc)
+                    if attempt < max_attempts and not yielded_content:
+                        logger.warning(
+                            "[stream_word_explanation] Stream error; retrying attempt=%s/%s error_type=%s",
+                            attempt + 1,
+                            max_attempts,
+                            type(exc).__name__,
+                        )
+                        continue
+                    logger.error(
+                        "Stream word explanation error error_type=%s",
+                        type(exc).__name__,
+                    )
+                    yield json.dumps(
+                        {
+                            "type": "error",
+                            "code": "word.explanation.generation_failed",
+                            "message": "The explanation could not be generated. Please try again.",
+                            "params": {},
+                            "retryable": True,
+                            "request_id": get_request_id(),
+                        }
+                    )
+                    break
+                finally:
+                    close_stream = getattr(stream, "aclose", None)
+                    if callable(close_stream):
+                        with suppress(asyncio.CancelledError, Exception):
+                            await close_stream()
 
-            yield json.dumps({"type": "done"})
-        finally:
-            if detect_task is not None:
-                if not detect_task.done():
-                    detect_task.cancel()
-                with suppress(asyncio.CancelledError, Exception):
-                    await detect_task
-
-    async def detect_image_suitability(
-        self, word: str, sentence: str, context: str = ""
-    ) -> dict:
-        """Check if a word is suitable for image generation."""
-        try:
-            prompt = IMAGE_DETECTION_PROMPT.format(
-                word=word, sentence=sentence, context=context
-            )
-
-            content = await self.llm.create_primary_json_completion(
-                model=self.llm.model_name,
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=200,  # Increased for longer prompts
-                temperature=0.1,
-                json_tool=IMAGE_SUITABILITY_JSON_TOOL,
-                empty_content_retries=1,
-            )
-            if not content:
-                return {"suitable": False, "image_prompt": None}
-
-            try:
-                result = json.loads(content)
-                logger.info(
-                    "[Image Detection] completed suitable=%s has_prompt=%s",
-                    bool(result.get("suitable")),
-                    bool(result.get("image_prompt")),
-                )
-                return result
-            except json.JSONDecodeError:
-                logger.warning(
-                    "[Image Detection] Failed to parse JSON response_length=%s",
-                    len(content),
-                )
-                return {"suitable": False, "image_prompt": None}
-
-        except ApplicationError:
-            raise
-        except Exception as e:
-            logger.error(f"Image detection error: {e}")
-            return {"suitable": False, "image_prompt": None}
+        yield json.dumps({"type": "done"})
 
     # -------------------------------------------------------------------------
     # SRS Interval Calculation

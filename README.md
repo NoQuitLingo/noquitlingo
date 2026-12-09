@@ -99,7 +99,6 @@ Provider keys are feature-specific. Add the ones you need from `.env.example`, s
 - `DEEPGRAM_API_KEY`
 - `DASHSCOPE_API_KEY`
 - `ELEVENLABS_API_KEY`
-- `ZHIPU_API_KEY`
 
 ## Local Development
 

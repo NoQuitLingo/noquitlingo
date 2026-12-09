@@ -10,7 +10,6 @@ from app.api.routers.core import ai_consent as ai_consent_router
 from app.api.routers.core import auth as auth_router
 from app.api.routers.learning import sentence_study as sentence_router
 from app.api.security import auth_deps
-from app.config import settings
 from app.core.db import get_async_session_factory, get_db
 from app.models.auth.auth_schemas import TokenData
 from app.models.core.preferences_orm import UserPreference
@@ -55,7 +54,6 @@ async def test_blocked_authenticated_explanation_does_not_starve_profile_request
     provider_started = asyncio.Event()
     release_provider = asyncio.Event()
     sentence_service_module._explain_cache.clear()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
     disclosure = ai_consent.Disclosure("lifecycle-fixture", ("Fixture provider",), ())
     monkeypatch.setattr(
         ai_consent, "current_disclosures", lambda: {"phrase": disclosure}

@@ -822,10 +822,6 @@ const ScopedReadingMode = ({
     openLookup: hookOpenLookup,
     closeInspector,
     changeExplainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
-    generateImage,
     recordLookupInteraction,
     prefetchContextExplanation,
   } = useWordExplainer({
@@ -3844,10 +3840,6 @@ const ScopedReadingMode = ({
         isExplaining={isExplaining}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        canGenerateImage={!!imagePrompt}
-        onGenerateImage={generateImage}
         lookupSourceMeta={{
           sourceType: selectedArticle?.source_type || "epub",
           sourceId: selectedArticle?.id || null,

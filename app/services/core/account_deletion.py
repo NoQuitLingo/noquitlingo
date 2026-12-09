@@ -20,7 +20,6 @@ from app.db.social_login_v1 import ACCOUNT_TABLES
 from app.db.upsert import with_for_update_if_supported
 from app.models.ai_tools.cache_orm import (
     ContextExplanationCache,
-    GeneratedImage,
     SentenceCollocationCache,
 )
 from app.models.auth.account_deletion_orm import AccountDeletion
@@ -373,25 +372,7 @@ class AccountDeletions:
                 # later book but needs bytes already locked by this transaction.
                 for item_id in item_ids:
                     await lock_imported_item(db, item_id)
-                image_ids = list(
-                    await db.scalars(
-                        with_for_update_if_supported(
-                            sa.select(GeneratedImage.id).order_by(GeneratedImage.id),
-                            db,
-                        )
-                    )
-                )
-                image_refs = list(
-                    await db.scalars(
-                        sa.select(ManagedObjectReference).where(
-                            ManagedObjectReference.owner_kind == "generated_image",
-                            ManagedObjectReference.owner_id.in_(
-                                [str(image_id) for image_id in image_ids]
-                            ),
-                        )
-                    )
-                )
-                object_ids = {ref.object_id for ref in refs + image_refs}
+                object_ids = {ref.object_id for ref in refs}
                 object_ids.update(
                     await db.scalars(
                         sa.select(ContentPublicationResource.object_id)
@@ -515,21 +496,8 @@ class AccountDeletions:
                     )
                 # Legacy caches have no author attribution. They are rebuildable,
                 # not learning records: conservatively clear text-derived copies.
-                for ref in image_refs:
-                    await ManagedFiles.detach(
-                        db,
-                        ref.object_id,
-                        owner_kind=ref.owner_kind,
-                        owner_id=ref.owner_id,
-                        role=ref.role,
-                    )
                 for model in (ContextExplanationCache, SentenceCollocationCache):
                     await db.execute(sa.delete(model))
-                # Delete exactly the cache snapshot whose references were released.
-                # A different account may have published a new image meanwhile.
-                await db.execute(
-                    sa.delete(GeneratedImage).where(GeneratedImage.id.in_(image_ids))
-                )
                 user.email = f"deleted-{uuid4().hex}@deleted.invalid"
                 user.hashed_password = "!deleted"
                 user.username = user.avatar_key = user.avatar_object_id = None

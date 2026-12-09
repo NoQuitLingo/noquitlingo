@@ -69,15 +69,6 @@ export const streamWebExplanation: WordExplanationStreamer = (
             handlers.onChunk(value.content);
             return true;
           }
-          if (value.type === "image_check") {
-            if (
-              value.suitable === true &&
-              typeof value.image_prompt === "string"
-            ) {
-              handlers.onImagePrompt(value.image_prompt);
-            }
-            return true;
-          }
           if (value.type === "error") {
             if (!reportedError) {
               reportedError = true;

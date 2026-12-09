@@ -54,7 +54,6 @@ async def test_runtime_owns_one_module_and_storage_pool_without_provider_calls(
             assert runtime.content_index is not other.content_index
             assert runtime.podcast_review_assets.files is runtime.files
             assert runtime.avatars.files is runtime.files
-            assert runtime.generated_images.files is runtime.files
             assert runtime.rss_audiobook_transcription.files is runtime.files
             assert (
                 runtime.rss_audiobook_transcription.jobs.limiter
@@ -64,7 +63,6 @@ async def test_runtime_owns_one_module_and_storage_pool_without_provider_calls(
                 runtime.rss_audiobook_transcription
                 is not other.rss_audiobook_transcription
             )
-            assert runtime.generated_images is not other.generated_images
             assert other.podcast_review_assets is not runtime.podcast_review_assets
             assert other.files.materializations.root != cache_root
             assert runtime.ocr._files is runtime.files
@@ -154,7 +152,6 @@ async def test_shutdown_drains_uploads_before_storage_despite_repeated_cancellat
         "rss_audiobook_transcription",
         "avatars",
         "podcast_review_assets",
-        "generated_images",
     ],
 )
 async def test_shutdown_drains_asset_jobs_before_managed_storage_closes(domain):

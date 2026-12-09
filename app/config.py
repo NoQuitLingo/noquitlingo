@@ -52,7 +52,6 @@ class Settings(BaseSettings):
     USAGE_MONETIZATION_ENABLED: bool = False
     USAGE_PAID_PROVIDER_CALLS_ENABLED: bool = False
     USAGE_TEXT_AI_ENABLED: bool = False
-    USAGE_IMAGE_GENERATION_ENABLED: bool = False
     USAGE_AUDIO_TRANSCRIPTION_ENABLED: bool = False
     USAGE_REALTIME_CONVERSATION_ENABLED: bool = False
     USAGE_OCR_ENABLED: bool = False
@@ -594,10 +593,6 @@ class Settings(BaseSettings):
     DEEPGRAM_FLUX_TTS_EXPRESSIVITY: int = 0
 
     DASHSCOPE_API_KEY: str = ""
-    ZHIPU_API_KEY: str = ""
-    ENABLE_IMAGE_GENERATION: bool = (
-        False  # Feature flag: set to True to enable AI image generation
-    )
     AUI_ENABLED: bool = False
     # For Google Cloud Speech/TTS (Unified with Gemini usually, but separate if using standard Google Cloud APIs)
     GOOGLE_APPLICATION_CREDENTIALS: str = ""

@@ -17,9 +17,6 @@ export interface LookupObservationAnalyticsEvent {
     | "lookup_section_viewed"
     | "lookup_related_term_selected"
     | "lookup_explanation_style_selected"
-    | "lookup_visualization_requested"
-    | "lookup_visualization_completed"
-    | "lookup_visualization_failed"
     | "vocabulary_mastery_changed"
     | "vocabulary_review_enrolled";
   module: "lookup" | "vocabulary";
@@ -31,7 +28,6 @@ export interface LookupObservationAnalyticsEvent {
   client_event_id: string;
   dedupe_key: string;
   occurred_at: string;
-  error_code?: string;
   attributes: Record<string, unknown>;
 }
 
@@ -62,7 +58,6 @@ export function buildLookupObservationAnalyticsEvent(
   let eventName: LookupObservationAnalyticsEvent["event_name"];
   let module: LookupObservationAnalyticsEvent["module"] = "lookup";
   let action: string;
-  let errorCode: string | undefined;
 
   switch (observation.type) {
     case "pronunciation_requested":
@@ -89,19 +84,6 @@ export function buildLookupObservationAnalyticsEvent(
       attributes.style = EXPLANATION_STYLES.has(observation.style)
         ? observation.style
         : "custom";
-      break;
-    case "visualization_requested":
-      eventName = "lookup_visualization_requested";
-      action = "request_visualization";
-      break;
-    case "visualization_completed":
-      eventName = "lookup_visualization_completed";
-      action = "complete_visualization";
-      break;
-    case "visualization_failed":
-      eventName = "lookup_visualization_failed";
-      action = "fail_visualization";
-      errorCode = observation.errorCode;
       break;
     case "vocabulary_mastery_changed":
       eventName = "vocabulary_mastery_changed";
@@ -131,7 +113,6 @@ export function buildLookupObservationAnalyticsEvent(
     client_event_id: dedupeKey,
     dedupe_key: dedupeKey,
     occurred_at: observation.observedAt,
-    error_code: errorCode,
     attributes,
   };
 }

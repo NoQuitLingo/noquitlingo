@@ -101,7 +101,6 @@ not in this bootstrap file. Check scope/status before using historical examples.
 | Content review queues                     | `docs/playbooks/content-review-queues.md`                    |
 | Content source subscriptions              | `docs/playbooks/content-source-subscriptions-v1.md`          |
 | Content upload                            | `docs/playbooks/content-upload.md`                           |
-| Context-aware image generation            | `docs/playbooks/context-aware-image-generation.md`           |
 | Contextual dictionary lookup              | `docs/playbooks/contextual-lookup.md`                        |
 | DB performance analysis                   | `docs/playbooks/db-explain-analyze.md`                       |
 | Database management                       | `docs/playbooks/database-management.md`                      |

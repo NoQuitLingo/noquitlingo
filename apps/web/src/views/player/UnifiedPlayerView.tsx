@@ -547,9 +547,6 @@ function UnifiedPlayerSession({
     closeInspector,
     changeExplainStyle,
     setExtraContext,
-    generatedImage,
-    isGeneratingImage,
-    generateImage,
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer();
@@ -3533,9 +3530,6 @@ function UnifiedPlayerSession({
             onExplainStyle={changeExplainStyle}
             onClose={closeInspector}
             onUserActivity={markPodcastInteraction}
-            generatedImage={generatedImage}
-            isGeneratingImage={isGeneratingImage}
-            onGenerateImage={generateImage}
             contextualLookupSessionKey={contextualLookupSession?.key}
             conversation={contextualLookupSession ? conversation : undefined}
           />

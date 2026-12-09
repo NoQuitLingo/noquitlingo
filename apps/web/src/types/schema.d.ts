@@ -5439,43 +5439,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/generated-images/{word}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Generated Image
-         * @description Shared cached visual aid, with fresh authentication even for HEAD/304.
-         */
-        get: operations["get_generated_image_api_generated_images__word__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/generated-images/generate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Generate Image */
-        post: operations["generate_image_api_generated_images_generate_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9067,20 +9030,6 @@ export interface components {
              * @constant
              */
             received: true;
-        };
-        /** GenerateImageRequest */
-        GenerateImageRequest: {
-            /** Word */
-            word: string;
-            /** Sentence */
-            sentence: string;
-            /** Image Prompt */
-            image_prompt: string;
-        };
-        /** GenerateImageResponse */
-        GenerateImageResponse: {
-            /** Image Url */
-            image_url: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -14229,7 +14178,7 @@ export interface components {
              * Feature
              * @enum {string}
              */
-            feature: "text_ai" | "image_generation" | "paid_speech" | "audio_transcription" | "realtime_conversation" | "ocr" | "realtime_captions" | "interactive_speech";
+            feature: "text_ai" | "paid_speech" | "audio_transcription" | "realtime_conversation" | "ocr" | "realtime_captions" | "interactive_speech";
             /**
              * State
              * @enum {string}
@@ -26108,76 +26057,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_generated_image_api_generated_images__word__get: {
-        parameters: {
-            query: {
-                context_hash: string;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                word: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    generate_image_api_generated_images_generate_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GenerateImageRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GenerateImageResponse"];
                 };
             };
             /** @description Validation Error */

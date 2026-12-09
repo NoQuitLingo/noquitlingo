@@ -7,11 +7,9 @@ import {
   type SetStateAction,
 } from "react";
 import {
-  apiPost,
   apiGet,
   vocabularyApi,
   authService,
-  canonicalGeneratedImagePath,
   runWithRequestDeadline,
   isUsageErrorCode,
 } from "@lumoralingo/api";
@@ -149,9 +147,6 @@ export type LookupObservationDetail =
   | { type: "section_viewed"; section: LookupInspectorSection }
   | { type: "related_term_selected"; selectedTerm: string; relation?: string }
   | { type: "explanation_style_selected"; style: string }
-  | { type: "visualization_requested" }
-  | { type: "visualization_completed" }
-  | { type: "visualization_failed"; errorCode: "request_failed" }
   | {
       type: "follow_up_submitted";
       turnIndex: number;
@@ -183,10 +178,7 @@ export interface UseWordExplainerOptions {
   explanationLocale?: ExplanationLocale;
   onLookupLogged?: (payload: LookupLoggedPayload) => void;
   onLookupObservation?: (observation: LookupObservation) => void;
-  onActionFailure?: (
-    error: unknown,
-    operation: "explanation" | "image",
-  ) => void;
+  onActionFailure?: (error: unknown) => void;
   createLookupSessionId?: () => string;
   /** AI is independent of dictionary reads, including remote dictionaries. */
   aiPermission?: { allowed: boolean; canUse: () => boolean };
@@ -226,7 +218,6 @@ export interface WordExplanationStreamHandlers {
   /** The generation owner assigns this once; never infer it from chunks/style. */
   responseId?: string;
   onChunk: (text: string) => void;
-  onImagePrompt: (prompt: string) => void;
   onDone: () => void;
   onError: (error: unknown) => void;
   isCurrent: () => boolean;
@@ -502,37 +493,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   >(null);
   const [isExplaining, setIsExplaining] = useState(false);
   const [explainStyle, setExplainStyle] = useState<ExplanationStyle>("default");
-  const [generatedImage, setGeneratedImage] = useState<{
-    path: string;
-    isCurrent: () => boolean;
-  } | null>(null);
-  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
-  const [imagePrompt, setImagePrompt] = useState<string | null>(null);
-  const imageInspectorRef = useRef<{
-    context: LookupObservationContext;
-    isCurrent: () => boolean;
-  } | null>(null);
-  const imageAttemptRef = useRef<AbortController | null>(null);
-  const retireGeneratedImage = useCallback(() => {
-    imageInspectorRef.current = null;
-    const attempt = imageAttemptRef.current;
-    imageAttemptRef.current = null;
-    attempt?.abort();
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = authService.subscribeAccessToken(() => {
-      if (imageInspectorRef.current && !imageInspectorRef.current.isCurrent()) {
-        retireGeneratedImage();
-        setGeneratedImage(null);
-        setIsGeneratingImage(false);
-      }
-    });
-    return () => {
-      unsubscribe();
-      retireGeneratedImage();
-    };
-  }, [dictionaryReadPort, retireGeneratedImage]);
 
   // Request ID ref for cancelling stale streaming requests
   const explainRequestIdRef = useRef(0);
@@ -772,11 +732,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       activeExplanationKeyRef.current = requestKey;
       setContextExplanation("");
       setExplanationResponseId(responseId);
-      imageAttemptRef.current?.abort();
-      imageAttemptRef.current = null;
-      setIsGeneratingImage(false);
-      setGeneratedImage(null);
-      setImagePrompt(null);
       setIsExplaining(true);
 
       const cleanup = () => {
@@ -801,7 +756,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       let failureShown = false;
       const showExplanationFailure = (error?: unknown) => {
         if (isCurrent()) {
-          if (!failureShown) onActionFailure.current?.(error, "explanation");
+          if (!failureShown) onActionFailure.current?.(error);
           failureShown = true;
           setIsExplaining(false);
         }
@@ -832,9 +787,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
                 completedText += text;
                 setContextExplanation(completedText);
               }
-            },
-            onImagePrompt: (prompt) => {
-              if (isCurrent()) setImagePrompt(prompt);
             },
             onDone: () => {
               if (isCurrent()) {
@@ -957,7 +909,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         });
       }
 
-      retireGeneratedImage();
       cancelActiveExplanation();
       resetConversation();
       let frozenSession: ContextualLookupSession | null = null;
@@ -993,19 +944,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           undefined,
       };
       lookupObservationContextRef.current = observationContext;
-      const runtimeCurrent = authService.captureRuntimeGuard();
-      const scope = dictionaryReadPort.getScope?.();
-      const imageInspector = {
-        context: observationContext,
-        isCurrent: (): boolean =>
-          imageInspectorRef.current === imageInspector &&
-          runtimeCurrent() &&
-          (!dictionaryReadPort.getScope ||
-            (Boolean(scope) && dictionaryReadPort.getScope() === scope)),
-      };
-      // The reader's synchronous scope subscription below retires this identity
-      // even on A -> B -> A. Scope equality alone is not admission.
-      imageInspectorRef.current = imageInspector;
       if (lookupObservationSequencesRef.current.size >= 32) {
         const oldestSessionId = lookupObservationSequencesRef.current
           .keys()
@@ -1035,9 +973,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setContextExplanation("");
       setExplanationResponseId(null);
       setIsExplaining(false);
-      setGeneratedImage(null);
-      setIsGeneratingImage(false);
-      setImagePrompt(null);
       setExplainStyle("default");
       setLookupSource({
         sourceType: sourceMeta?.sourceType || "sentence_study",
@@ -1088,7 +1023,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       learningLanguage,
       options.contentRevision,
       resetConversation,
-      retireGeneratedImage,
       scheduleDictionaryLookup,
       startContextExplanation,
       aiEnabled,
@@ -1133,7 +1067,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   // Close inspector
   const closeInspector = useCallback(() => {
     prefetchOwnerRef.current = { denied: false };
-    retireGeneratedImage();
     cancelActiveExplanation();
     resetConversation();
     clearPendingDictionaryLookup();
@@ -1148,9 +1081,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setContextExplanation("");
     setExplanationResponseId(null);
     setIsExplaining(false);
-    setGeneratedImage(null);
-    setIsGeneratingImage(false);
-    setImagePrompt(null);
     setIsPhrase(false);
     setLookupSource({
       sourceType: "sentence_study",
@@ -1163,7 +1093,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     cancelActiveExplanation,
     clearPendingDictionaryLookup,
     resetConversation,
-    retireGeneratedImage,
   ]);
 
   useEffect(() => {
@@ -1200,76 +1129,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     },
     [canUseAi, emitLookupObservation, explainStyle],
   );
-
-  const generateImage = useCallback(async () => {
-    const inspector = imageInspectorRef.current;
-    const observationContext = lookupObservationContext;
-    if (
-      !imagePrompt ||
-      !selectedWord ||
-      !observationContext ||
-      !inspector?.isCurrent() ||
-      inspector.context !== observationContext ||
-      imageAttemptRef.current
-    )
-      return;
-
-    // Claim before callbacks or awaits, including two presses in the same render.
-    const attempt = new AbortController();
-    imageAttemptRef.current = attempt;
-    const isCurrent = () =>
-      imageAttemptRef.current === attempt &&
-      !attempt.signal.aborted &&
-      inspector.isCurrent() &&
-      lookupObservationContextRef.current === observationContext;
-    setIsGeneratingImage(true);
-    emitLookupObservationForContext(observationContext, {
-      type: "visualization_requested",
-    });
-    try {
-      const genData = await runWithRequestDeadline<{ image_url?: unknown }>(
-        (signal) =>
-          apiPost(
-            "/api/generated-images/generate",
-            {
-              word: selectedWord,
-              sentence: currentSentenceContext,
-              image_prompt: imagePrompt,
-            },
-            { signal },
-          ),
-        90_000,
-        attempt.signal,
-      );
-      if (!isCurrent()) return;
-      const path = canonicalGeneratedImagePath(genData?.image_url);
-      if (!path) throw new Error("Invalid generated image path");
-      setGeneratedImage({ path, isCurrent: inspector.isCurrent });
-      emitLookupObservationForContext(observationContext, {
-        type: "visualization_completed",
-      });
-    } catch (error) {
-      if (!isCurrent()) return;
-      emitLookupObservationForContext(observationContext, {
-        type: "visualization_failed",
-        errorCode: "request_failed",
-      });
-      reportSharedActionFailure(error, {
-        operation: "dictionary.visualization.generate",
-      });
-      onActionFailure.current?.(error, "image");
-    } finally {
-      if (isCurrent()) setIsGeneratingImage(false);
-      if (imageAttemptRef.current === attempt) imageAttemptRef.current = null;
-      attempt.abort();
-    }
-  }, [
-    currentSentenceContext,
-    emitLookupObservationForContext,
-    imagePrompt,
-    lookupObservationContext,
-    selectedWord,
-  ]);
 
   const recordLookupInteraction = useCallback(
     (
@@ -1373,11 +1232,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explanationResponseId: aiEnabled ? explanationResponseId : null,
     isExplaining: aiEnabled && isExplaining,
     explainStyle,
-    generatedImage: generatedImage?.isCurrent() ? generatedImage.path : null,
-    isGeneratingImage: Boolean(
-      isGeneratingImage && imageInspectorRef.current?.isCurrent(),
-    ),
-    imagePrompt,
     contextualLookupSession,
     conversation,
     lookupObservationContext,
@@ -1388,7 +1242,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     changeExplainStyle,
     setCurrentSentenceContext,
     setExtraContext: updateExtraContext,
-    generateImage,
     recordLookupInteraction,
     prefetchContextExplanation,
   };

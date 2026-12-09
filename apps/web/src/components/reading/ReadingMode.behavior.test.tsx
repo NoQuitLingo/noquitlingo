@@ -676,10 +676,6 @@ describe("ReadingMode behavior", () => {
       conversation: undefined,
       closeInspector: vi.fn(),
       changeExplainStyle: vi.fn(),
-      generatedImage: null,
-      isGeneratingImage: false,
-      imagePrompt: null,
-      generateImage: vi.fn(),
       recordLookupInteraction: vi.fn(),
       prefetchContextExplanation: vi.fn(),
     });

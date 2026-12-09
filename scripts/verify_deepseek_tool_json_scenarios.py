@@ -33,8 +33,6 @@ from app.services.learning.practice_ai_service import (
     PRACTICE_SYSTEM_PROMPT,
     PRACTICE_TURN_JSON_TOOL,
 )
-from app.services.learning.sentence_study_prompts import IMAGE_DETECTION_PROMPT
-from app.services.learning.sentence_study_service import IMAGE_SUITABILITY_JSON_TOOL
 
 
 TARGET_MODEL = "deepseek-v4-flash"
@@ -148,13 +146,6 @@ def _library_collection_validator(
         return {"collections": [_spec_to_json(spec) for spec in specs]}
 
     return validate
-
-
-def _image_detection_validator(value: Any) -> dict[str, Any]:
-    parsed = _validate_keys(value, {"reasoning", "suitable", "image_prompt"})
-    if not isinstance(parsed["suitable"], bool):
-        raise ValueError("suitable must be boolean")
-    return parsed
 
 
 async def _json_mode_call(scenario: Scenario) -> dict[str, Any]:
@@ -376,12 +367,6 @@ def _build_scenarios() -> list[Scenario]:
         },
     ]
 
-    image_prompt = IMAGE_DETECTION_PROMPT.format(
-        word="eruption",
-        sentence="The volcanic eruption covered the village in ash.",
-        context="The mountain had been quiet for decades. The volcanic eruption covered the village in ash.",
-    )
-
     return [
         Scenario(
             name="practice.recommend_task",
@@ -436,15 +421,6 @@ def _build_scenarios() -> list[Scenario]:
             json_tool=LIBRARY_COLLECTIONS_JSON_TOOL,
             validate_json_mode=_library_collection_validator(folder_keys),
             validate_tool_args=_library_collection_validator(folder_keys),
-        ),
-        Scenario(
-            name="sentence_study.detect_image_suitability",
-            messages=[{"role": "user", "content": image_prompt}],
-            max_tokens=200,
-            temperature=0.1,
-            json_tool=IMAGE_SUITABILITY_JSON_TOOL,
-            validate_json_mode=_image_detection_validator,
-            validate_tool_args=_image_detection_validator,
         ),
     ]
 

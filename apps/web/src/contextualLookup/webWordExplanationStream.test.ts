@@ -70,7 +70,6 @@ describe("streamWebExplanation", () => {
       {
         isCurrent: () => true,
         onChunk: vi.fn(),
-        onImagePrompt: vi.fn(),
         onDone: vi.fn(),
         onError: vi.fn(),
       },
@@ -81,7 +80,7 @@ describe("streamWebExplanation", () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  it("streams chunk/image events and completes only on done", async () => {
+  it("streams text chunks and completes only on done", async () => {
     const encoder = new TextEncoder();
     apiMocks.authFetch.mockResolvedValue(
       new Response(
@@ -90,11 +89,7 @@ describe("streamWebExplanation", () => {
             controller.enqueue(
               encoder.encode('data: {"type":"chunk","content":"hello"}\n\n'),
             );
-            controller.enqueue(
-              encoder.encode(
-                'data: {"type":"image_check","suitable":true,"image_prompt":"an image"}\n\n',
-              ),
-            );
+            controller.enqueue(encoder.encode());
             controller.enqueue(encoder.encode('data: {"type":"done"}\n\n'));
             controller.close();
           },
@@ -105,7 +100,6 @@ describe("streamWebExplanation", () => {
     const handlers = {
       isCurrent: () => true,
       onChunk: vi.fn(),
-      onImagePrompt: vi.fn(),
       onDone: vi.fn(),
       onError: vi.fn(),
     };
@@ -123,7 +117,6 @@ describe("streamWebExplanation", () => {
 
     await vi.waitFor(() => expect(handlers.onDone).toHaveBeenCalledTimes(1));
     expect(handlers.onChunk).toHaveBeenCalledWith("hello");
-    expect(handlers.onImagePrompt).toHaveBeenCalledWith("an image");
     expect(handlers.onError).not.toHaveBeenCalled();
   });
 });

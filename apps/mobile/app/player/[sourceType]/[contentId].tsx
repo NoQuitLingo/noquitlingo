@@ -615,16 +615,12 @@ export default function UnifiedPlayerRoute() {
     explanationStore,
     currentSentenceContext,
     explainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
     contextualLookupSession,
     aiConversation,
     openLookup,
     setExtraContext,
     closeInspector,
     changeExplainStyle,
-    generateImage,
     recordLookupInteraction,
   } = useWordExplainer();
 
@@ -3829,11 +3825,7 @@ export default function UnifiedPlayerRoute() {
         isExplaining={isExplaining}
         selectedWord={selectedWord}
         explainStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        imagePrompt={imagePrompt}
         onExplainStyle={changeExplainStyle}
-        onGenerateImage={generateImage}
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddWordToReview}
         onLookupInteraction={recordLookupInteraction}

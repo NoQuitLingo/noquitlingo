@@ -143,8 +143,8 @@ schema; do not drop unrelated databases or schemas. Remove the dedicated
 container after the acceptance session only if the session created it.
 
 The test covers verified-account eligibility; absence of the snapshot endpoint;
-text HTTP/SSE and cache replay; image generation and retrieval; HTTP speech and
-idempotency; OCR and cache reuse; transcription from actual decoded WAV frames;
+text HTTP/SSE and cache replay; HTTP speech and idempotency; OCR and cache
+reuse; transcription from actual decoded WAV frames;
 the Clip HTTPS route's fail-closed behavior; caption, conversation and
 interactive-speech sockets;
 concurrent operation admission; pending remote liability; recovery in a fresh

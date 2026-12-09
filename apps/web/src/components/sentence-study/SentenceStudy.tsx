@@ -285,10 +285,6 @@ const ScopedSentenceStudy = () => {
     contextExplanation,
     isExplaining,
     explainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
-    generateImage,
     contextualLookupSession,
     conversation,
     openLookup: baseOpenLookup,
@@ -2367,10 +2363,6 @@ const ScopedSentenceStudy = () => {
           isExplaining={isExplaining}
           onExplainStyle={changeExplainStyle}
           currentStyle={explainStyle}
-          generatedImage={generatedImage}
-          isGeneratingImage={isGeneratingImage}
-          canGenerateImage={!!imagePrompt}
-          onGenerateImage={generateImage}
           contextualLookupSessionKey={contextualLookupSession?.key}
           conversation={contextualLookupSession ? conversation : undefined}
         />

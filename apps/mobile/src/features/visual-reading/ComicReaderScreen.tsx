@@ -759,15 +759,11 @@ function VisualPageReaderScreen({
     explanationStore,
     currentSentenceContext,
     explainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
     contextualLookupSession,
     aiConversation,
     openLookup,
     closeInspector,
     changeExplainStyle,
-    generateImage,
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer();
@@ -2571,11 +2567,7 @@ function VisualPageReaderScreen({
         isExplaining={isExplaining}
         selectedWord={selectedWord}
         explainStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        imagePrompt={imagePrompt}
         onExplainStyle={changeExplainStyle}
-        onGenerateImage={generateImage}
         onMarkAsKnown={markDictionaryTermKnown}
         onAddToReview={addLookupTermToReview}
         onLookupInteraction={recordLookupInteraction}

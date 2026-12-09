@@ -461,10 +461,6 @@ export default function PdfReaderView() {
     openLookup,
     closeInspector,
     changeExplainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
-    generateImage,
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer({ logLookups: true });
@@ -1905,10 +1901,6 @@ export default function PdfReaderView() {
         isExplaining={isExplaining}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        canGenerateImage={!!imagePrompt}
-        onGenerateImage={generateImage}
         onMarkAsKnown={markWordAsKnown}
         onAddToReview={addLookupTermToReview}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}

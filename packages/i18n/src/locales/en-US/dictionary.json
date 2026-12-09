@@ -82,7 +82,6 @@
     "showMoreCount": "Show {{formattedCount}} more",
     "showDetails": "Show more dictionary details",
     "showDetailsFor": "Show more dictionary details for {{term}}",
-    "generateVisualization": "Generate Visualization",
     "markKnown": "Mark Known",
     "unmarkKnown": "Unmark Known",
     "addToReview": "Add to Review"
@@ -146,10 +145,7 @@
     "examplesHint_other": "{{formattedCount}} examples"
   },
   "media": {
-    "imageFailed": "Image not generated. Your explanation is still available.",
-    "illustrationAlt": "Dictionary illustration",
-    "visualizationTitle": "AI Visualization",
-    "visualizationAlt": "AI visualization for {{term}}"
+    "illustrationAlt": "Dictionary illustration"
   },
   "sources": {
     "online": "Online dictionary",
@@ -220,7 +216,6 @@
     "retrieving": "Retrieving data…",
     "preparing": "Preparing lookup…",
     "searching": "Searching…",
-    "generatingImage": "Generating image…",
     "connectionError": "Connection error"
   },
   "unavailable": {

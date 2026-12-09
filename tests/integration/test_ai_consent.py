@@ -116,7 +116,6 @@ async def change(client, headers, feature, enabled, version=None):
 def providers(monkeypatch):
     for key, value in {
         "ALLOW_REGISTRATION": True,
-        "ENABLE_IMAGE_GENERATION": True,  # explanation consent still does not authorize this
         "USAGE_ENFORCEMENT": "self_hosted",
         "PODCAST_CLIP_ASR_ENDPOINT": (
             "https://consent-fixture.cn-beijing.maas.aliyuncs.com"

@@ -44,38 +44,6 @@
       ]
     },
     {
-      "id": "glm_image_cn_cny",
-      "revision": "reference-2026-10-30",
-      "feature": "image_generation",
-      "status": "reference",
-      "binding": {
-        "account_ref": "unbound",
-        "provider": "zhipu",
-        "endpoint": "https://open.bigmodel.cn/api/paas/v4/images/generations",
-        "protocol": "images_generations",
-        "region": "china",
-        "requested_model": "glm-image",
-        "returned_models": ["glm-image"],
-        "plan": "unverified",
-        "allowed_options": { "size": ["1024x1024"] }
-      },
-      "native_currency": "CNY",
-      "reviewed_on": "2026-10-30",
-      "sources": [
-        "https://docs.bigmodel.cn/cn/guide/models/image-generation/glm-image"
-      ],
-      "billing_entity": "request",
-      "usage_contract": "glm_image_request_v1",
-      "meters": [
-        {
-          "name": "generation_requests",
-          "unit": "requests",
-          "rate": "0.10",
-          "per_units": 1
-        }
-      ]
-    },
-    {
       "id": "gemini_31_live_usd",
       "revision": "reference-2026-10-30",
       "feature": "realtime_conversation",

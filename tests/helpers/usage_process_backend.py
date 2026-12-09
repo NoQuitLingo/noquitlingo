@@ -36,8 +36,6 @@ def install_loopback_transport(port):
 
     allowed = {
         "api.deepseek.com",
-        "open.bigmodel.cn",
-        "usage-images.invalid",
         "paddleocr.aistudio-app.com",
         "api.deepgram.com",
         "dashscope.aliyuncs.com",
@@ -136,8 +134,6 @@ def configure(args):
         # actual network traffic at its transport boundary.
         "DEEPSEEK_BASE_URL": "https://api.deepseek.com/v1",
         "DEEPSEEK_MODEL_NAME": "fake-text",
-        "ENABLE_IMAGE_GENERATION": True,
-        "ZHIPU_API_KEY": "synthetic",
         "GEMINI_API_KEY": "synthetic",
         "GEMINI_VOICE_MODEL_NAME": "fake-live",
         "DEEPGRAM_API_KEY": "synthetic",
@@ -282,17 +278,6 @@ def write_configuration(args, settings):
         "deepseek_chat_v1",
         ["uncached_input_tokens", "cached_input_tokens", "output_tokens"],
         "actions",
-    )
-    add(
-        "image_generation",
-        "zhipu",
-        "https://open.bigmodel.cn/api/paas/v4/images/generations",
-        "glm-image",
-        "images_generations",
-        "glm_image_request_v1",
-        ["images"],
-        "images",
-        options={"size": ["1024x1024"]},
     )
     add(
         "paid_speech",

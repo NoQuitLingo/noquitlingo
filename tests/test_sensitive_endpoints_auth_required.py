@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.routers.ai_tools import context_router, images
+from app.api.routers.ai_tools import context_router
 from app.api.routers.learning import dictionary, sentence_study
 from app.api.routers.voice_interfaces import speech_synthesis, voice_lab
 from app.core.db import get_db
@@ -21,7 +21,6 @@ def client() -> TestClient:
     app.include_router(speech_synthesis.router)
     app.include_router(sentence_study.router)
     app.include_router(dictionary.router)
-    app.include_router(images.router)
     app.include_router(context_router.router)
     app.dependency_overrides[get_db] = _fake_db
 
@@ -41,18 +40,6 @@ def test_sentence_simplify_requires_auth(client: TestClient):
             "sentence": "This is a test sentence.",
             "simplify_type": "both",
             "stage": 1,
-        },
-    )
-    assert response.status_code == 401
-
-
-def test_generated_image_generate_requires_auth(client: TestClient):
-    response = client.post(
-        "/api/generated-images/generate",
-        json={
-            "word": "volcano",
-            "sentence": "The volcano erupted suddenly.",
-            "image_prompt": "A dramatic volcano eruption at dusk.",
         },
     )
     assert response.status_code == 401

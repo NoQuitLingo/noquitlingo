@@ -49,11 +49,6 @@ def main() -> None:
 
         raise SystemExit(migrate_review_assets(sys.argv[2:], local_profile_only=True))
 
-    if sys.argv[1:2] == ["--migrate-local-generated-images"]:
-        from scripts.migrate_generated_images import main as migrate_generated_images
-
-        raise SystemExit(migrate_generated_images(sys.argv[2:], local_profile_only=True))
-
     if sys.argv[1:] == ["--sqlite-runtime-probe"]:
         import json
         from app.db.sqlite_runtime_probe import probe_sqlite_runtime
@@ -109,6 +104,7 @@ def main() -> None:
                     if error.winerror == _winapi.ERROR_BROKEN_PIPE:
                         return True
             return await super().on_tick(counter)
+
     config = uvicorn.Config(backend_app, timeout_graceful_shutdown=4, **options)
     server = OwnedServer(config)
     server.run()

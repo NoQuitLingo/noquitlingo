@@ -147,8 +147,6 @@ function applyLocalOnlyProviderDefaults(
     if (!realtimeCaptionUsesDashScope) {
       env.DASHSCOPE_API_KEY = "";
     }
-    env.ZHIPU_API_KEY = "";
-    env.ENABLE_IMAGE_GENERATION = "false";
   }
 
   const speechSynthesisProvider = normalizeProviderName(

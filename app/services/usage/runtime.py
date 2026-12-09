@@ -33,7 +33,6 @@ from app.services.usage.service import (
 logger = logging.getLogger(__name__)
 FEATURE_SETTINGS = {
     "text_ai": "USAGE_TEXT_AI_ENABLED",
-    "image_generation": "USAGE_IMAGE_GENERATION_ENABLED",
     "paid_speech": "USAGE_PAID_SPEECH_ENABLED",
     "audio_transcription": "USAGE_AUDIO_TRANSCRIPTION_ENABLED",
     "realtime_conversation": "USAGE_REALTIME_CONVERSATION_ENABLED",

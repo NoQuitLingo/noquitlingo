@@ -111,11 +111,6 @@ function sse(chunks = ["A short, deterministic explanation."], stage = 1) {
     ...chunks.map(
       (content) => `data: ${JSON.stringify({ type: "chunk", content })}\n\n`,
     ),
-    `data: ${JSON.stringify({
-      type: "image_check",
-      suitable: true,
-      image_prompt: "A bounded Current Activity fixture illustration.",
-    })}\n\n`,
     `data: ${JSON.stringify({ type: "done", stage })}\n\n`,
   ].join("");
   return { kind: "sse", status: 200, body };
@@ -746,11 +741,6 @@ function readingResponse(method, url, body, state) {
         ).toLowerCase(),
         item_type: "word",
         mastered: Boolean(requestBody(body).mastered),
-      });
-    case "/api/generated-images/generate":
-      return json({
-        image_url:
-          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       });
     case "/api/sentence-study/detect-collocations":
       return json({ collocations: [] });

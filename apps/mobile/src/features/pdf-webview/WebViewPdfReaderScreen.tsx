@@ -254,15 +254,11 @@ function NativePdfReaderLifetime({
     explanationStore,
     currentSentenceContext,
     explainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
     contextualLookupSession,
     aiConversation,
     openLookup,
     closeInspector,
     changeExplainStyle,
-    generateImage,
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer();
@@ -1226,11 +1222,7 @@ function NativePdfReaderLifetime({
         isExplaining={isExplaining}
         selectedWord={selectedWord}
         explainStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        imagePrompt={imagePrompt}
         onExplainStyle={changeExplainStyle}
-        onGenerateImage={generateImage}
         onMarkAsKnown={markDictionaryTermKnown}
         onAddToReview={addToReview}
         onLookupInteraction={recordLookupInteraction}

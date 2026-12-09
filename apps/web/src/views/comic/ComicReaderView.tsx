@@ -827,10 +827,6 @@ function ComicReaderContent({
     openLookup,
     closeInspector,
     changeExplainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
-    generateImage,
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer();
@@ -1839,10 +1835,6 @@ function ComicReaderContent({
         isExplaining={isExplaining}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        canGenerateImage={!!imagePrompt}
-        onGenerateImage={generateImage}
         lookupSourceMeta={{ sourceType: "comic", sourceId }}
         contextualLookupSessionKey={contextualLookupSession?.key}
         conversation={contextualLookupSession ? conversation : undefined}

@@ -53,10 +53,6 @@ def storage_failure_fields(error: BaseException) -> dict:
         state = getattr(current, "sqlstate", None)
         if isinstance(state, str) and re.fullmatch(r"[0-9A-Z]{5}", state):
             facts["sqlstate"] = state
-        diagnostic = getattr(current, "diag", None)
-        constraint = getattr(diagnostic, "constraint_name", None)
-        if constraint == "ux_generated_images_word_context":
-            facts["constraint"] = constraint
         chain.append(facts)
         for child in (
             getattr(current, "orig", None),

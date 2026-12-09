@@ -106,10 +106,6 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     conversation: undefined,
     closeInspector: sharedMocks.closeInspector,
     changeExplainStyle: vi.fn(),
-    generatedImage: null,
-    isGeneratingImage: false,
-    imagePrompt: null,
-    generateImage: vi.fn(),
   }),
 }));
 

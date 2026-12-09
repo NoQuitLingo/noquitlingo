@@ -34,7 +34,6 @@ from app.services.content.audiobook.transcript_recovery import recover_transcrip
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.account_deletion import AccountDeletions
 from app.services.core.managed_user_avatar import ManagedUserAvatars
-from app.services.ai_tools.image_generation import ImageGenerationService
 from app.services.learning.managed_podcast_review_assets import (
     ManagedPodcastReviewAssets,
 )
@@ -59,7 +58,6 @@ class ContentRuntime:
         rss_audiobook_transcription: RssAudiobookTranscription | None = None,
         avatars: ManagedUserAvatars | None = None,
         podcast_review_assets: ManagedPodcastReviewAssets | None = None,
-        generated_images: ImageGenerationService | None = None,
         delivery: ContentDelivery | None = None,
         rebuilds: ManagedRebuilds | None = None,
         content_index: ContentIndexService | None = None,
@@ -73,7 +71,6 @@ class ContentRuntime:
         self.rss_audiobook_transcription = rss_audiobook_transcription
         self.avatars = avatars
         self.podcast_review_assets = podcast_review_assets
-        self.generated_images = generated_images
         self.delivery = delivery
         self.rebuilds = rebuilds
         self.content_index = content_index
@@ -134,7 +131,6 @@ class ContentRuntime:
                 podcast_review_assets=ManagedPodcastReviewAssets(
                     files, session_factory
                 ),
-                generated_images=ImageGenerationService(files, session_factory, config),
                 delivery=ContentDelivery(files, session_factory, config),
                 rebuilds=rebuilds,
                 content_index=ContentIndexService(session_factory, rebuilds, config),
@@ -183,8 +179,6 @@ class ContentRuntime:
             await self.avatars.recover()
         if self.podcast_review_assets is not None:
             await self.podcast_review_assets.recover()
-        if self.generated_images is not None:
-            await self.generated_images.recover()
         prepared = await self.uploads.reconcile_preparations()
         after = None
         scanned = failed = 0
@@ -233,7 +227,6 @@ class ContentRuntime:
             self.rss_audiobook_transcription,
             self.avatars,
             self.podcast_review_assets,
-            self.generated_images,
             self.rebuilds,
             self.content_index,
             self.account_deletions,
@@ -337,11 +330,7 @@ class ContentRuntime:
                             if self.podcast_review_assets is not None:
                                 await self.podcast_review_assets.aclose()
                         finally:
-                            try:
-                                if self.generated_images is not None:
-                                    await self.generated_images.aclose()
-                            finally:
-                                await self.files.aclose()
+                            await self.files.aclose()
 
     async def aclose(self) -> None:
         if self._shutdown is None:

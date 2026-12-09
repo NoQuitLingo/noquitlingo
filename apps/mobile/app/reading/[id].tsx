@@ -4418,11 +4418,7 @@ function ReadyReadingScreen({
           isExplaining={explainer.isExplaining}
           selectedWord={explainer.selectedWord}
           explainStyle={explainer.explainStyle}
-          generatedImage={explainer.generatedImage}
-          isGeneratingImage={explainer.isGeneratingImage}
-          imagePrompt={explainer.imagePrompt}
           onExplainStyle={explainer.changeExplainStyle}
-          onGenerateImage={explainer.generateImage}
           onMarkAsKnown={handleMarkAsKnown}
           onAddToReview={handleAddToReview}
           showVocabularyActions={!isContentReviewMode}

@@ -655,10 +655,6 @@ function RecentClipSheet({
           isExplaining={dictionary.isExplaining}
           explainStyle={dictionary.explainStyle}
           onExplainStyle={dictionary.changeExplainStyle}
-          generatedImage={dictionary.generatedImage}
-          isGeneratingImage={dictionary.isGeneratingImage}
-          imagePrompt={dictionary.imagePrompt}
-          onGenerateImage={dictionary.generateImage}
           onMarkAsKnown={markKnown}
           onAddToReview={dictionary.addToReview}
           onLookupInteraction={dictionary.recordLookupInteraction}

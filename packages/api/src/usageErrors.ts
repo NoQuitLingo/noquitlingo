@@ -52,7 +52,6 @@ export function safeUsageParams(value: unknown): Record<string, unknown> {
     typeof source.feature === "string" &&
     [
       "text_ai",
-      "image_generation",
       "paid_speech",
       "audio_transcription",
       "realtime_conversation",

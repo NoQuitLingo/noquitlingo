@@ -1,7 +1,7 @@
 """Add the PostgreSQL local-source shelf page index.
 
 Revision ID: 7a8fbc15fcab
-Revises: f7c3a9d1e5b8
+Revises: e4b8c2d7f1a9
 Create Date: 2026-08-19 22:13:23.267345
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 revision: str = "7a8fbc15fcab"
-down_revision: Union[str, Sequence[str], None] = "f7c3a9d1e5b8"
+down_revision: Union[str, Sequence[str], None] = "e4b8c2d7f1a9"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

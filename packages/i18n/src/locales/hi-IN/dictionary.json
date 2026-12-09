@@ -82,7 +82,6 @@
     "showMoreCount": "{{formattedCount}} और दिखाएँ",
     "showDetails": "शब्दकोश की और जानकारी दिखाएँ",
     "showDetailsFor": "{{term}} के लिए शब्दकोश की और जानकारी दिखाएँ",
-    "generateVisualization": "दृश्य चित्र बनाएँ",
     "markKnown": "ज्ञात चिह्नित करें",
     "unmarkKnown": "ज्ञात का चिह्न हटाएँ",
     "addToReview": "समीक्षा में जोड़ें"
@@ -146,10 +145,7 @@
     "examplesHint_other": "{{formattedCount}} उदाहरण"
   },
   "media": {
-    "imageFailed": "यह चित्र नहीं बन सका। आपकी व्याख्या अब भी उपलब्ध है।",
-    "illustrationAlt": "शब्दकोश का चित्र",
-    "visualizationTitle": "AI दृश्य चित्र",
-    "visualizationAlt": "{{term}} के लिए AI दृश्य चित्र"
+    "illustrationAlt": "शब्दकोश का चित्र"
   },
   "sources": {
     "online": "ऑनलाइन शब्दकोश",
@@ -220,7 +216,6 @@
     "retrieving": "डेटा लिया जा रहा है…",
     "preparing": "खोज तैयार हो रही है…",
     "searching": "खोज हो रही है…",
-    "generatingImage": "चित्र बनाया जा रहा है…",
     "connectionError": "कनेक्शन त्रुटि"
   },
   "unavailable": {

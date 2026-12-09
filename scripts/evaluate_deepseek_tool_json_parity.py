@@ -16,19 +16,16 @@ sys.path.append(str(Path(__file__).parent.parent))
 from sqlalchemy import desc, select
 
 from app.core.db import AsyncSessionLocal
-from app.models.ai_tools.cache_orm import GeneratedImage
 from app.models.learning.learning_orm import PracticeStep
 from app.services.core.llm import llm_service
 from app.services.learning.practice_ai_service import (
     PRACTICE_FEEDBACK_JSON_TOOL,
     PRACTICE_SYSTEM_PROMPT,
 )
-from app.services.learning.sentence_study_prompts import IMAGE_DETECTION_PROMPT
 from scripts.verify_deepseek_tool_json_scenarios import (
     TARGET_MODEL,
     Scenario,
     _build_scenarios,
-    _image_detection_validator,
     _json_mode_call,
     _practice_feedback_validator,
     _summarize,
@@ -56,19 +53,6 @@ def _count_changed(before: int, after: int) -> str:
     if before == after:
         return "same"
     return "increased" if after > before else "decreased"
-
-
-def _compare_boolean_field(
-    field: str, old: dict[str, Any], new: dict[str, Any]
-) -> dict[str, Any] | None:
-    if field not in old or field not in new:
-        return None
-    return {
-        "field": field,
-        "old": old.get(field),
-        "new": new.get(field),
-        "changed": old.get(field) != new.get(field),
-    }
 
 
 def _compare_collocations(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
@@ -163,8 +147,6 @@ def _compare_outputs(
         diff = _compare_collocations(old, new)
     elif "library_collection" in name:
         diff = _compare_collections(old, new)
-    elif "image_suitability" in name:
-        diff = _compare_boolean_field("suitable", old, new) or {}
     elif "practice" in name:
         diff = _compare_practice(old, new)
     else:
@@ -182,12 +164,6 @@ def _compare_historical(case: EvalCase, new: dict[str, Any]) -> dict[str, Any]:
         return _compare_collocations(
             {"collocations": historical.get("collocations") or []}, new
         )
-    if "image_suitability" in name:
-        return {
-            "historical_suitable": historical.get("suitable"),
-            "new_suitable": new.get("suitable"),
-            "changed": historical.get("suitable") != new.get("suitable"),
-        }
     return {"available": True, "preview": _summarize(historical)}
 
 
@@ -241,8 +217,6 @@ async def _run_case(case: EvalCase) -> dict[str, Any]:
 def _risk_flags(case: EvalCase, comparison: dict[str, Any]) -> list[str]:
     flags: list[str] = []
     name = case.scenario.name
-    if "image_suitability" in name and comparison.get("changed"):
-        flags.append("suitable_changed")
     if "collocation" in name:
         old_count = int(comparison.get("old_count") or 0)
         new_count = int(comparison.get("new_count") or 0)
@@ -270,39 +244,6 @@ async def _load_local_cases(limit: int) -> tuple[list[EvalCase], list[str]]:
 
     try:
         async with AsyncSessionLocal() as db:
-            image_rows = (
-                await db.execute(
-                    select(GeneratedImage)
-                    .order_by(desc(GeneratedImage.created_at))
-                    .limit(limit)
-                )
-            ).scalars()
-            for row in image_rows:
-                prompt = IMAGE_DETECTION_PROMPT.format(
-                    word=row.word,
-                    sentence=row.sentence,
-                    context=row.sentence,
-                )
-                cases.append(
-                    EvalCase(
-                        scenario=Scenario(
-                            name="sentence_study.detect_image_suitability.local",
-                            messages=[{"role": "user", "content": prompt}],
-                            max_tokens=200,
-                            temperature=0.1,
-                            json_tool=__import__(
-                                "app.services.learning.sentence_study_service",
-                                fromlist=["IMAGE_SUITABILITY_JSON_TOOL"],
-                            ).IMAGE_SUITABILITY_JSON_TOOL,
-                            validate_json_mode=_image_detection_validator,
-                            validate_tool_args=_image_detection_validator,
-                        ),
-                        sample_id=f"generated_image:{row.id}",
-                        source="local_db",
-                        historical={"suitable": True, "image_prompt": row.image_prompt},
-                    )
-                )
-
             practice_rows = (
                 await db.execute(
                     select(PracticeStep)

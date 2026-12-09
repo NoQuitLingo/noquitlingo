@@ -109,10 +109,7 @@ existing operation status without repeating upstream work.
 Supported hosted text usage contracts are `deepseek_chat_v1`, `openai_chat_v1`,
 `dashscope_chat_v1`, and `minimax_chat_v1`, with disjoint cached/uncached input and
 completion output (including reasoning). A different usage shape needs adapter
-qualification. The Zhipu image contract is `glm_image_request_v1` on the fixed
-image endpoint/model, with an explicit `size` allowlist. One shared image flight
-has one authenticated funding owner; later authorized cache reads are free of
-new generation allowance. Unknown combinations stay unavailable.
+qualification. Unknown combinations stay unavailable.
 
 The media inventory is deliberately explicit:
 

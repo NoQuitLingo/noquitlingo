@@ -80,14 +80,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const toast = useOptionalToast();
   const { formatMessage } = useI18n();
   const onActionFailure = useCallback(
-    (error: unknown, operation: "explanation" | "image") => {
-      if (options.onActionFailure)
-        return options.onActionFailure(error, operation);
+    (error: unknown) => {
+      if (options.onActionFailure) return options.onActionFailure(error);
       const feedback = getActionFailureFeedback(error, {
         messageDescriptor: describeMessage(
-          operation === "image"
-            ? "dictionary:media.imageFailed"
-            : "learning:sentenceStudy.errors.explanationUnavailableMessage",
+          "learning:sentenceStudy.errors.explanationUnavailableMessage",
         ),
       });
       toast?.addToast(formatMessage(feedback.messageDescriptor), "warning");
@@ -206,11 +203,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           activeSection: explainer.activeInspectorSection,
           explanationStyle: explainer.explainStyle,
           explanationStatus: explainer.isExplaining ? "loading" : "ready",
-          visualizationStatus: explainer.isGeneratingImage
-            ? "loading"
-            : explainer.generatedImage
-              ? "ready"
-              : "idle",
           conversationStatus: explainer.conversation.data.status,
           turnCount,
         },
@@ -221,9 +213,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explainer.conversation.data.messages,
     explainer.conversation.data.status,
     explainer.explainStyle,
-    explainer.generatedImage,
     explainer.isExplaining,
-    explainer.isGeneratingImage,
     explainer.lookupObservationContext,
     explainer.lookupPolicy,
     explainer.selectedWord,

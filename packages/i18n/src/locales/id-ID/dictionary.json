@@ -82,7 +82,6 @@
     "showMoreCount": "Tampilkan {{formattedCount}} lagi",
     "showDetails": "Tampilkan detail kamus lainnya",
     "showDetailsFor": "Tampilkan detail kamus lainnya untuk {{term}}",
-    "generateVisualization": "Buat Visualisasi",
     "markKnown": "Tandai Sudah Tahu",
     "unmarkKnown": "Batalkan Tanda Sudah Tahu",
     "addToReview": "Tambahkan ke Ulasan"
@@ -140,10 +139,7 @@
     "examplesHint_other": "{{formattedCount}} contoh"
   },
   "media": {
-    "imageFailed": "Gambar ini tidak dapat dibuat. Penjelasan Anda tetap tersedia.",
-    "illustrationAlt": "Ilustrasi kamus",
-    "visualizationTitle": "Visualisasi AI",
-    "visualizationAlt": "Visualisasi AI untuk {{term}}"
+    "illustrationAlt": "Ilustrasi kamus"
   },
   "sources": {
     "online": "Kamus online",
@@ -210,7 +206,6 @@
     "retrieving": "Mengambil data…",
     "preparing": "Menyiapkan pencarian…",
     "searching": "Mencari…",
-    "generatingImage": "Membuat gambar…",
     "connectionError": "Kesalahan koneksi"
   },
   "unavailable": {

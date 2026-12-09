@@ -105,7 +105,7 @@ class ManagedObjectReference(Base):
     __tablename__ = "managed_object_references"
     __table_args__ = (
         CheckConstraint(
-            "owner_kind IN ('content_publication', 'user_avatar', 'podcast_review_audio', 'generated_image')",
+            "owner_kind IN ('content_publication', 'user_avatar', 'podcast_review_audio')",
             name="ck_managed_object_references_owner",
         ),
         Index("idx_managed_object_references_object", "object_id"),

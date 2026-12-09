@@ -200,40 +200,6 @@ export default createFixtureActivityScenario({
     });
 
     await journey.step({
-      id: "generate-lookup-visualization",
-      label: "Generate lookup visualization",
-      intent:
-        "Distinguish the explicit visualization request from the successful terminal response.",
-      control: { role: "button", name: "Generate Visualization" },
-      expect: {
-        capture: "required",
-        primary: readingPrimary,
-        factTypes: [
-          "lookup.visualization_requested.v1",
-          "lookup.visualization_completed.v1",
-        ],
-        recentItemTypes: [
-          "lookup.visualization_requested.v1",
-          "lookup.visualization_completed.v1",
-        ],
-        maxFactTypeCounts: {
-          "lookup.visualization_requested.v1": 1,
-          "lookup.visualization_completed.v1": 1,
-        },
-        coverageGapActive: false,
-      },
-      async action({ page }) {
-        await page
-          .getByRole("button", { name: "Generate Visualization", exact: true })
-          .click();
-      },
-      async waitUntil({ page, readActivity }) {
-        await waitForFact(readActivity, "lookup.visualization_completed.v1");
-        await page.getByAltText("AI visualization for nuanced").waitFor();
-      },
-    });
-
-    await journey.step({
       id: "submit-lookup-follow-up",
       label: "Submit a contextual follow-up",
       intent:

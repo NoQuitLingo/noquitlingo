@@ -104,8 +104,6 @@ describe("web useWordExplainer", () => {
       activeInspectorSection: "dictionary",
       explainStyle: "default",
       isExplaining: false,
-      isGeneratingImage: false,
-      generatedImage: null,
       recordLookupInteraction: vi.fn(),
       conversation: { data: { messages: [], status: "idle" } },
     });
@@ -278,8 +276,6 @@ describe("web useWordExplainer", () => {
       activeInspectorSection: "dictionary",
       explainStyle: "default",
       isExplaining: false,
-      isGeneratingImage: false,
-      generatedImage: null,
       recordLookupInteraction,
       conversation: { data: { messages: [], status: "idle" } },
     });

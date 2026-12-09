@@ -82,7 +82,6 @@
     "showMoreCount": "แสดงเพิ่มอีก {{formattedCount}} รายการ",
     "showDetails": "แสดงรายละเอียดพจนานุกรมเพิ่มเติม",
     "showDetailsFor": "แสดงรายละเอียดพจนานุกรมเพิ่มเติมของ {{term}}",
-    "generateVisualization": "สร้างภาพประกอบ",
     "markKnown": "ทำเครื่องหมายว่ารู้แล้ว",
     "unmarkKnown": "ยกเลิกเครื่องหมายว่ารู้แล้ว",
     "addToReview": "เพิ่มไปยังการทบทวน"
@@ -140,10 +139,7 @@
     "examplesHint_other": "{{formattedCount}} ตัวอย่าง"
   },
   "media": {
-    "imageFailed": "ไม่สามารถสร้างภาพนี้ได้ คำอธิบายของคุณยังคงอยู่",
-    "illustrationAlt": "ภาพประกอบพจนานุกรม",
-    "visualizationTitle": "ภาพประกอบจาก AI",
-    "visualizationAlt": "ภาพประกอบจาก AI สำหรับ {{term}}"
+    "illustrationAlt": "ภาพประกอบพจนานุกรม"
   },
   "sources": {
     "online": "พจนานุกรมออนไลน์",
@@ -210,7 +206,6 @@
     "retrieving": "กำลังดึงข้อมูล…",
     "preparing": "กำลังเตรียมการค้นหา…",
     "searching": "กำลังค้นหา…",
-    "generatingImage": "กำลังสร้างภาพ…",
     "connectionError": "ข้อผิดพลาดในการเชื่อมต่อ"
   },
   "unavailable": {

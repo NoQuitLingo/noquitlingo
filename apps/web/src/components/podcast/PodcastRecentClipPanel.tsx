@@ -291,9 +291,6 @@ export function PodcastRecentClipPanel({
         isExplaining={dictionary.isExplaining}
         currentStyle={dictionary.explainStyle}
         onExplainStyle={dictionary.changeExplainStyle}
-        generatedImage={dictionary.generatedImage}
-        isGeneratingImage={dictionary.isGeneratingImage}
-        onGenerateImage={dictionary.generateImage}
         onMarkAsKnown={markKnown}
         onAddToReview={dictionary.addToReview}
         onLookupInteraction={dictionary.recordLookupInteraction}

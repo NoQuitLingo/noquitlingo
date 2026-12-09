@@ -82,7 +82,6 @@
     "showMoreCount": "Показать ещё {{formattedCount}}",
     "showDetails": "Показать дополнительные сведения словаря",
     "showDetailsFor": "Показать дополнительные сведения словаря для {{term}}",
-    "generateVisualization": "Создать визуализацию",
     "markKnown": "Отметить как знакомое",
     "unmarkKnown": "Снять отметку «Знакомое»",
     "addToReview": "Добавить к повторению"
@@ -158,10 +157,7 @@
     "examplesHint_other": "{{formattedCount}} примера"
   },
   "media": {
-    "imageFailed": "Не удалось создать изображение. Объяснение по-прежнему доступно.",
-    "illustrationAlt": "Иллюстрация словаря",
-    "visualizationTitle": "Визуализация ИИ",
-    "visualizationAlt": "Визуализация ИИ для {{term}}"
+    "illustrationAlt": "Иллюстрация словаря"
   },
   "sources": {
     "online": "Онлайн-словарь",
@@ -240,7 +236,6 @@
     "retrieving": "Получение данных…",
     "preparing": "Подготовка поиска…",
     "searching": "Поиск…",
-    "generatingImage": "Создание изображения…",
     "connectionError": "Ошибка подключения"
   },
   "unavailable": {

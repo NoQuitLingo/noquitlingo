@@ -54,7 +54,7 @@ async def test_revision_39_preserves_global_review_and_receipt_then_allows_episo
         await local_schema.ensure_local_sqlite_schema(engine)
         await local_schema.ensure_local_sqlite_schema(engine)
         async with engine.begin() as conn:
-            assert (await _history(conn))[:38] == original
+            assert (await _history(conn))[: len(original)] == original
             assert (
                 await conn.execute(
                     text("SELECT id,scope_key,status FROM podcast_review_sessions")

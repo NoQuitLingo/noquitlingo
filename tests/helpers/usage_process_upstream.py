@@ -15,7 +15,6 @@ import wave
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from PIL import Image
 from starlette.websockets import WebSocketDisconnect
 
 
@@ -26,9 +25,6 @@ def make_upstream(port: int) -> FastAPI:
     text_release = asyncio.Event()
     text_release.set()
     jobs = {}
-    image = io.BytesIO()
-    Image.new("RGB", (64, 64), "white").save(image, format="PNG")
-    png = image.getvalue()
     audio = io.BytesIO()
     with wave.open(audio, "wb") as wav:
         wav.setnchannels(1)
@@ -136,18 +132,8 @@ def make_upstream(port: int) -> FastAPI:
                 ],
                 "usage": usage,
             }
-        if path.endswith("images/generations"):
-            counts["image_generation"] += 1
-            if modes.get("image_generation") == "fail":
-                return JSONResponse({"error": "synthetic"}, 503)
-            return {
-                "id": "fake-image",
-                "data": [{"url": "https://usage-images.invalid/image.png"}],
-            }
         if path.endswith("audio.wav"):
             return Response(wav_bytes, media_type="audio/wav")
-        if path.endswith("image.png"):
-            return Response(png, media_type="image/png")
         if path.endswith("readyz"):
             return {
                 "status": "ready",
