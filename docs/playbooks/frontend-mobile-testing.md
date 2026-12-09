@@ -345,7 +345,9 @@ workflow comment. Fixing the failure is preferred; quarantine is only for a
 verified environment limitation or explicit temporary product decision.
 
 `.github/workflows/frontend-mobile-tests.yml` runs explicit Web/Mobile commands,
-Shared/API/i18n/token contracts and typechecks. The
+Shared/API/i18n/token contracts, shared package typechecks, full i18n and token
+lint, and hook-planner and test-output tooling tests. These broad checks are
+separate from the [focused pre-commit hook](post-change-verification.md). The
 [backend workflow](backend-testing.md#default-gate-expectations) runs separately.
 Direct package commands do not traverse Turbo dependencies; these lanes are
 explicit, not implied by a green frontend job. Local `test:ci` schedules

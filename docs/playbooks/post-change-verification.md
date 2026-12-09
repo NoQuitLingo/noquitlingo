@@ -49,10 +49,20 @@ screenshots. The test commands and platform-specific procedures live in
   [Single-host Deployment verification](self-host-release.md#verification) for
   the changed release boundary.
 
-The pre-commit hook is a fast staged-change feedback layer: formatting, static
-checks and related tests, with conservative full-package fallbacks for
-shared/configuration/deletion changes. Assess its coverage against the changed
-behavior; add only the checks needed to close gaps or satisfy a required gate.
+Pre-commit runs focused checks only: formatting, applicable static checks,
+changed or related tests in their owning runner, and targeted security or
+browser contracts. It never automatically runs the combined frontend suite,
+a whole Web/Mobile test suite, all Playwright journeys, or the backend pytest
+suite. Shared/configuration/deletion and breaking catalog changes flag broader
+verification: run the appropriate gate on the final revision in CI or on the
+integration runner before handoff. A green hook is not that result.
+
+Plain edits or additions to existing locale catalogs get catalog parity and
+generator checks against the Git index. Removing a key, changing a structured
+message, or changing locale/namespace membership also triggers consumer
+typechecks. A mixed UI + catalog commit gets both sets of checks. The product
+copy guard reads changed UI source from the index; CI and guard-rule changes
+still scan the whole product. Other related tests read the working tree.
 
 ## Recover Interrupted Verification
 
