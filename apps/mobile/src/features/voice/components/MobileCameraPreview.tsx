@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { Camera, CameraView } from "expo-camera";
 import { File } from "expo-file-system";
-import { AlphaType, ColorType, FilterMode, MipmapMode, Skia } from "@shopify/react-native-skia";
+import { AlphaType, ColorType, FilterMode, ImageFormat, MipmapMode, Skia, type SkImage } from "@shopify/react-native-skia";
 import { cameraThumbnailSize, type CameraCapture } from "@lumoralingo/shared/assistant";
 
 function thumbnail(jpeg: string) {
@@ -27,19 +27,53 @@ function thumbnail(jpeg: string) {
   } finally { data.dispose(); }
 }
 
-async function captureJpeg(camera: CameraView, current: () => boolean, maxEdge: number) {
-  const options = { exif: false, shutterSound: false, quality: 0.6, base64: true };
-  if (Platform.OS === "android") {
-    // expo-camera 57.0.6 PictureRef.savePictureAsync uses quality.toInt() * 100
-    // (0 for 0.6). Processed capture rotates pixels, omits EXIF and uses (quality * 100).toInt().
-    return camera.takePictureAsync({...options, skipProcessing: false});
+function fitIosJpeg(image: SkImage, limits: CameraCapture["limits"]) {
+  // The preview preset is not a bound on AVCapturePhotoOutput's actual still.
+  const w = image.width(), h = image.height();
+  const longest = Math.max(w, h);
+  const edge = Math.min(limits.max_edge, longest);
+  const maxBase64 = 4 * Math.floor(limits.max_bytes / 3);
+  for (const target of [edge, Math.max(1, Math.floor(edge / 2))]) {
+    const width = Math.max(1, Math.round(w * target / longest));
+    const height = Math.max(1, Math.round(h * target / longest));
+    const surface = Skia.Surface.Make(width, height);
+    if (!surface) throw Error("camera_sample_failed");
+    try {
+      surface.getCanvas().drawImageRectOptions(image, Skia.XYWHRect(0, 0, w, h),
+        Skia.XYWHRect(0, 0, width, height), FilterMode.Linear, MipmapMode.None);
+      surface.flush();
+      const pixels = surface.makeImageSnapshot();
+      try {
+        const jpeg = pixels.encodeToBase64(ImageFormat.JPEG, 60);
+        if (!jpeg) throw Error("camera_encoding_failed");
+        if (jpeg.length <= maxBase64) return {width, height, jpeg};
+      } finally { pixels.dispose(); }
+    } finally { surface.dispose(); }
   }
-  const picture = await camera.takePictureAsync({pictureRef: true, exif: false, shutterSound: false});
+  throw Error("invalid_camera_size");
+}
+
+async function captureJpeg(camera: CameraView, current: () => boolean, limits: CameraCapture["limits"]) {
+  const ios = Platform.OS === "ios";
+  // Use the processed photo API: iOS PictureRef.savePictureAsync returns "url",
+  // not the advertised "uri". Android's ref path also truncates quality 0.6 to 0.
+  const photo = await camera.takePictureAsync({
+    exif: false, shutterSound: false, quality: 0.6, skipProcessing: false, base64: !ios,
+  });
+  const file = new File(photo.uri);
   try {
     if (!current()) return null;
-    if (Math.max(picture.width, picture.height) > maxEdge) throw Error("unsupported_camera_resolution");
-    return await picture.savePictureAsync({quality: options.quality, base64: true});
-  } finally { picture.release(); }
+    if (!ios) return {width: photo.width, height: photo.height, jpeg: photo.base64};
+    // Decode the local file natively; never bridge a full-size iOS still as base64.
+    const data = await Skia.Data.fromURI(file.uri);
+    try {
+      if (!current()) return null;
+      const image = Skia.Image.MakeImageFromEncoded(data);
+      if (!image) throw Error("camera_decode_failed");
+      try { return fitIosJpeg(image, limits); }
+      finally { image.dispose(); }
+    } finally { data.dispose(); }
+  } finally { file.delete(); }
 }
 
 /** Only loaded after Share camera in a development build with the native module. */
@@ -66,6 +100,7 @@ export function MobileCameraPreview({ capture }: { capture: CameraCapture }) {
     if (ready !== capture || capture.signal.aborted) return;
     // The shared scheduler calls this only for Share or current speech. Do not
     // take photos to discover whether something moved during silence.
+    let notReadyMisses = 0;
     return capture.attach(async current => {
       const foreground = () => current() && AppState.currentState === "active";
       if (!foreground()) return null;
@@ -73,12 +108,16 @@ export function MobileCameraPreview({ capture }: { capture: CameraCapture }) {
       if (!permission.granted) { capture.failed(true); return null; }
       if (!foreground() || !view.current) return null;
       const capturedAt = performance.now();
-      const image = await captureJpeg(view.current, foreground, capture.limits.max_edge);
-      if (!image) return null;
-      // Both Expo encoders write to app cache. Delete even if the turn ended mid-encode.
-      new File(image.uri).delete();
-      if (!foreground()) return null;
-      const {width, height, base64: jpeg} = image;
+      const image = await captureJpeg(view.current, foreground, capture.limits).catch(error => {
+        // A mounted iOS preview may precede a ready photo output. Let the existing
+        // scheduler take a fresh shot at its next eligible slot, not on a new timer.
+        if (Platform.OS === "ios" && (error?.code === "ERR_CAMERA_NOT_READY" ||
+          error?.code === "ERR_CAMERA_OUTPUT_NOT_READY") && ++notReadyMisses <= 2) return null;
+        throw error;
+      });
+      if (!image || !foreground()) return null;
+      notReadyMisses = 0;
+      const {width, height, jpeg} = image;
       if (Math.max(width, height) > capture.limits.max_edge) throw Error("unsupported_camera_resolution");
       if (!jpeg) throw Error("camera_encoding_failed");
       return { capturedAt, width, height, thumbnail: thumbnail(jpeg), jpeg: () => jpeg };

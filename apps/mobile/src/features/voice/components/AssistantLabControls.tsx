@@ -151,7 +151,10 @@ export function AssistantLabControls({controller, state, speakerActive, onToggle
         <HeaderBackButton accessibilityLabel="Go back" onPress={onBack} />
         {!!call.status && <Text accessibilityLiveRegion="polite" className="shrink pe-3 text-sm font-semibold text-text-secondary">{call.status}</Text>}
       </View>
-      <HistoryPane state={state} floating={camera} />
+      {/* iOS can retain the transcript's scroll offset after its rows disappear.
+          Give the empty lobby a fresh scroll view, but keep live or retained history in place. */}
+      <HistoryPane key={state.state === "idle" && !state.timeline.length ? "lobby" : "conversation"}
+        state={state} floating={camera} />
     </View>
     <View testID="assistant-lab-session-controls" className="shrink-0 items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2"
       style={{paddingBottom:Math.max(8, insets.bottom)}}>
