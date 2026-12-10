@@ -56,6 +56,7 @@ export const mobileRoutes = Object.freeze({
   studyDetail: (sourceId: string) => `/study/${toPathSegment(sourceId)}`,
   voice: () => "/voice",
   voiceLab: () => "/voice-lab",
+  assistantLab: () => "/assistant-lab" as const,
   performance: () => "/performance",
   performanceAnalyticsDebug: () => "/performance/analytics-debug",
   designSystem: () => "/debug/design-system",

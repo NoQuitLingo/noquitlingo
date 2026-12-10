@@ -1,0 +1,46 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
+import { requireOptionalNativeModule } from "expo";
+import { Redirect, useIsFocused, useRouter } from "expo-router";
+import { authService } from "@lumoralingo/api";
+import { useAuthStore } from "@lumoralingo/store";
+import { createAssistantLab, isLocalAssistantOrigin } from "@lumoralingo/shared/assistant";
+import { getApiBaseUrl } from "../../../lib/platform-init";
+import { tabNavigatorRoutes } from "../../../navigation/routes";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { AssistantLabControls } from "../components/AssistantLabControls";
+import { MobileLabAudio } from "../components/MobileLabAudio";
+
+export function AssistantLabScreen() {
+  const focused = useIsFocused();
+  const scope = useAuthStore(s => s.user && s.sessionScope);
+  const origin = getApiBaseUrl();
+  if (!__DEV__ || !scope || !isLocalAssistantOrigin(origin)) return <Redirect href="/" />;
+  return focused ? <Session key={`${scope}:${origin}`} origin={origin} /> : null;
+}
+
+function Session({origin}: {origin: string}) {
+  const router = useRouter();
+  const [controller] = useState(() => createAssistantLab({
+    platform:"mobile", origin, currentOrigin:getApiBaseUrl, getToken:() => authService.getAccessToken(),
+    cameraAvailable:!!requireOptionalNativeModule("ExpoCamera"), liveAudio:new MobileLabAudio(),
+    notice:message => showNativeNotice({message, tone:"warning", dedupeKey:"assistant-lab"}),
+  }));
+  const state = useSyncExternalStore(controller.subscribe, controller.get);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", s => {
+      if (s === "active") return;
+      const v = controller.get();
+      // Keep the conversation through an iOS permission sheet. Both inputs suppress
+      // frames while inactive; a real move to the background always retires the session.
+      if (s === "inactive" && (v.micStarting || (v.camera && !v.cameraSharing))) return;
+      controller.stop();
+    });
+    return () => { sub.remove(); controller.stop(); };
+  }, [controller]);
+  const Preview = state.camera ? (require("../components/MobileCameraPreview") as typeof import("../components/MobileCameraPreview")).MobileCameraPreview : null;
+  return <AssistantLabControls controller={controller} state={state}
+    onBack={() => router.canGoBack() ? router.back() : router.replace(tabNavigatorRoutes.stats)}>
+    {Preview && state.camera && <Preview capture={state.camera} />}
+  </AssistantLabControls>;
+}
