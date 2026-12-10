@@ -1,0 +1,145 @@
+name: Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the verified APK to GitHub Releases (off builds and verifies only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      tag: ${{ steps.verify.outputs.tag }}
+      apk_name: ${{ steps.verify.outputs.apk_name }}
+    steps:
+      - name: Require the default branch
+        if: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          echo '::error::Run Android release builds from the default branch.'
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build signed release APK with Expo
+        working-directory: apps/mobile
+        shell: bash
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [[ -z "$EXPO_TOKEN" ]]; then
+            echo '::error::Set the EXPO_TOKEN Actions secret before running this workflow.'
+            exit 1
+          fi
+          npx --yes eas-cli@28.2.0 build --platform android --profile github-release \
+            --non-interactive --freeze-credentials --wait --json > "$RUNNER_TEMP/eas-android-build.json"
+
+      - name: Download and verify APK
+        id: verify
+        shell: bash
+        env:
+          # Public fingerprint of the existing Expo Android release certificate.
+          EXPECTED_CERT_SHA256: 0f1665ded7516261792c94ac7814065c318bf423d2ae61072bff76e9e41c94f8
+          EXPECTED_PACKAGE: com.lumoralingo.practice
+        run: |
+          apk_url=$(jq -er --arg sha "$GITHUB_SHA" '
+            select(length == 1) | .[0]
+            | select(.status == "FINISHED" and .platform == "ANDROID" and .gitCommitHash == $sha)
+            | (.artifacts.applicationArchiveUrl // .artifacts.buildUrl) | select(startswith("https://"))
+          ' "$RUNNER_TEMP/eas-android-build.json")
+          tmp_apk="$RUNNER_TEMP/android-release.apk"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 3 --output "$tmp_apk" "$apk_url"
+
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          certificates=$("$build_tools/apksigner" verify --print-certs "$tmp_apk")
+          actual_cert=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print tolower($NF) }' <<< "$certificates")
+          if [[ "$actual_cert" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo '::error::APK was not signed with the expected Android release certificate.'
+            exit 1
+          fi
+
+          metadata=$("$build_tools/aapt" dump badging "$tmp_apk")
+          package_info=$(sed -n "s/^package: name='\([^']*\)' versionCode='\([0-9]*\)' versionName='\([^']*\)'.*/\1 \2 \3/p" <<< "$metadata")
+          read -r package version_code version <<< "$package_info"
+          if [[ "$package" != "$EXPECTED_PACKAGE" || ! "$version_code" =~ ^[1-9][0-9]*$ || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            grep -q '^application-debuggable' <<< "$metadata"; then
+            echo '::error::Expected a non-debuggable LumoraLingo APK with a valid version and version code.'
+            exit 1
+          fi
+
+          tag="android-v${version}"
+          apk_name="lumoralingo-android-v${version}-${version_code}.apk"
+          mkdir -p "$RUNNER_TEMP/android-release"
+          cd "$RUNNER_TEMP/android-release"
+          mv -- "$tmp_apk" "$apk_name"
+          sha256sum "$apk_name" > "$apk_name.sha256"
+          printf 'tag=%s\napk_name=%s\n' "$tag" "$apk_name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload verified APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumoralingo-android-release
+          path: ${{ runner.temp }}/android-release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-apk:
+    if: ${{ inputs.publish_release && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    needs: build-apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified APK and checksum
+        uses: actions/download-artifact@v4
+        with:
+          name: lumoralingo-android-release
+          path: android-release
+
+      - name: Publish Android release
+        working-directory: android-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build-apk.outputs.tag }}
+          APK_NAME: ${{ needs.build-apk.outputs.apk_name }}
+        run: |
+          checksum="$APK_NAME.sha256"
+          test -f "$APK_NAME"
+          sha256sum --strict --check "$checksum"
+
+          matching_refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')
+          if grep -Fxq -- "refs/tags/$RELEASE_TAG" <<< "$matching_refs"; then
+            echo '::error::Android release tag already exists. Bump the app version before publishing again.'
+            exit 1
+          fi
+
+          gh release create "$RELEASE_TAG" "$APK_NAME" "$checksum" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Android ${RELEASE_TAG#android-v}" --notes "Install the APK from the Assets section. Source commit: $GITHUB_SHA."

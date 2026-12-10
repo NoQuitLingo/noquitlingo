@@ -37,6 +37,18 @@
       "android": {
         "buildType": "app-bundle"
       }
+    },
+    "github-release": {
+      "extends": "production",
+      "environment": "production",
+      "credentialsSource": "remote",
+      "env": {
+        "EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS": "false",
+        "EXPO_PUBLIC_PREVIEW_DIAGNOSTICS": "false"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {
