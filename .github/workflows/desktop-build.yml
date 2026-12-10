@@ -2,13 +2,30 @@ name: Desktop Build
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_unsigned_windows_beta:
+        description: Publish an unsigned Windows-only prerelease on GitHub Releases
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   desktop-windows:
     runs-on: windows-latest
+    outputs:
+      beta_tag: ${{ steps.prepare-beta.outputs.tag }}
     steps:
+      - name: Require the default branch for beta publishing
+        if: ${{ inputs.publish_unsigned_windows_beta && github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+        shell: pwsh
+        run: throw 'Publish unsigned Windows betas from the default branch.'
+
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -46,9 +63,12 @@ jobs:
         run: pnpm --filter @lumoralingo/desktop test:e2e
 
       - name: Package Windows installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: pnpm --filter @lumoralingo/desktop dist:win
 
       - name: Upload Windows artifacts
+        if: ${{ !inputs.publish_unsigned_windows_beta }}
         uses: actions/upload-artifact@v4
         with:
           name: lumoralingo-desktop-win
@@ -58,8 +78,86 @@ jobs:
             apps/desktop/release/latest*.yml
           retention-days: 1
 
+      - name: Verify unsigned installer and write checksum
+        id: prepare-beta
+        if: ${{ inputs.publish_unsigned_windows_beta }}
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath release -Filter 'lumoralingo-desktop-*.exe' -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected one Windows installer, found $($installers.Count)."
+          }
+          $installer = $installers[0]
+          $signature = Get-AuthenticodeSignature -LiteralPath $installer.FullName
+          if ($signature.Status -ne 'NotSigned') {
+            throw "Expected an unsigned Windows installer, got $($signature.Status)."
+          }
+          $betaName = "$($installer.BaseName)-unsigned-beta.exe"
+          Rename-Item -LiteralPath $installer.FullName -NewName $betaName
+          $betaPath = Join-Path $installer.DirectoryName $betaName
+          $checksum = (Get-FileHash -LiteralPath $betaPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("${betaPath}.sha256", "$checksum  $betaName`n")
+
+          $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+          $tag = "desktop-beta-v${version}-${env:GITHUB_RUN_NUMBER}"
+          git check-ref-format "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) { throw "Invalid beta tag: $tag" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Stage unsigned beta assets
+        if: ${{ inputs.publish_unsigned_windows_beta }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumoralingo-desktop-win-unsigned-beta
+          path: |
+            apps/desktop/release/*-unsigned-beta.exe
+            apps/desktop/release/*-unsigned-beta.exe.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-windows-beta:
+    if: ${{ inputs.publish_unsigned_windows_beta }}
+    needs: desktop-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified unsigned beta assets
+        uses: actions/download-artifact@v4
+        with:
+          name: lumoralingo-desktop-win-unsigned-beta
+          path: windows-beta
+
+      - name: Publish unsigned Windows prerelease
+        working-directory: windows-beta
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BETA_TAG: ${{ needs.desktop-windows.outputs.beta_tag }}
+        run: |
+          shopt -s nullglob
+          installers=(lumoralingo-desktop-*-unsigned-beta.exe)
+          if [[ ${#installers[@]} -ne 1 ]]; then
+            echo '::error::Expected one unsigned beta installer.'
+            exit 1
+          fi
+          installer=${installers[0]}
+          checksum="$installer.sha256"
+          sha256sum --strict --check "$checksum"
+
+          matching_refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$BETA_TAG" --jq '.[].ref')
+          if grep -Fxq -- "refs/tags/$BETA_TAG" <<< "$matching_refs"; then
+            echo '::error::Beta tag already exists. Start a new workflow run to publish another beta.'
+            exit 1
+          fi
+          gh release create "$BETA_TAG" "$installer" "$checksum" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Windows beta (unsigned): $BETA_TAG" \
+            --notes "Unsigned Windows installer for testing. Windows may warn or block installation. Verify the included SHA-256 checksum. Source commit: $GITHUB_SHA."
+
   desktop-macos:
-    if: github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.publish_unsigned_windows_beta }}
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -109,7 +207,7 @@ jobs:
           retention-days: 1
 
   desktop-linux:
-    if: github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.publish_unsigned_windows_beta }}
     runs-on: ubuntu-22.04
     env:
       LUMORALINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
