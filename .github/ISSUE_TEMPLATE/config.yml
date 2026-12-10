@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Self-hosting guide
+    url: https://github.com/lumoralingo/lumoralingo/blob/main/deploy/self-host/README.md
+    about: Find help with installation, HTTPS setup, updates, and recovery.

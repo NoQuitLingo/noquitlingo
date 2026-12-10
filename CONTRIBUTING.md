@@ -5,12 +5,22 @@ improvements, and help adding or improving translations.
 
 ## Report a bug or propose a change
 
-Search existing GitHub issues first. For a bug, include the affected app
-(Web, Mobile, Desktop, or API), version, steps to reproduce, and what you
-expected versus what happened. Remove credentials and personal data from logs.
+Search [open and closed issues](https://github.com/lumoralingo/lumoralingo/issues?q=is%3Aissue)
+first, then [choose an issue form](https://github.com/lumoralingo/lumoralingo/issues/new/choose):
 
-For a larger feature or architectural change, open an issue to discuss the
-approach before starting implementation.
+- **Bug report:** Something doesn't work as expected, including errors in
+  documentation or translations. Include steps to reproduce and any version
+  details you know.
+- **Feature request:** An addition or improvement. Explain what you're trying
+  to do and what should be possible.
+- Use a blank issue only if neither form fits.
+
+Redact credentials and personal data from any screenshots or logs you share.
+For suspected security vulnerabilities, contact a maintainer privately instead
+of opening an issue.
+
+For a larger feature or architectural change, discuss the approach in the
+issue before starting implementation.
 
 ## Open a pull request
 
