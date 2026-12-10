@@ -5,6 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import openapiTS, { astToString, COMMENT_HEADER } from "openapi-typescript";
+import { generateAssistantContract } from "./generate-assistant-contract.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const destinations = [
@@ -124,6 +125,7 @@ async function main() {
     throw new Error(`Unknown argument(s): ${unknown.join(", ")}`);
   }
 
+  await generateAssistantContract(repoRoot, args.has("--check"));
   const generated = await generateSchemaDeclaration({
     useStdin: args.has("--stdin"),
   });
