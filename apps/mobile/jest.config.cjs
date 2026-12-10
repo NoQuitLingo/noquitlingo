@@ -54,6 +54,8 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/currentActivity/index.ts",
     "^@lumoralingo/shared/client-cache$":
       "<rootDir>/../../packages/shared/src/clientCache/index.ts",
+    "^@lumoralingo/shared/client-cache/react-query$":
+      "<rootDir>/../../packages/shared/src/hooks/clientReadQueryLifecycle.ts",
     "^@lumoralingo/shared/local-data$":
       "<rootDir>/../../packages/shared/src/localData/index.ts",
     "^@lumoralingo/shared/pdf-annotations$":

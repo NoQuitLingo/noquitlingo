@@ -82,7 +82,6 @@
     "showMoreCount": "Hiện thêm {{formattedCount}}",
     "showDetails": "Hiện thêm chi tiết từ điển",
     "showDetailsFor": "Hiện thêm chi tiết từ điển cho {{term}}",
-    "generateVisualization": "Tạo Hình minh họa",
     "markKnown": "Đánh dấu Đã biết",
     "unmarkKnown": "Bỏ đánh dấu Đã biết",
     "addToReview": "Thêm vào Ôn tập"
@@ -140,10 +139,7 @@
     "examplesHint_other": "{{formattedCount}} ví dụ"
   },
   "media": {
-    "imageFailed": "Không thể tạo hình ảnh này. Bạn vẫn có thể xem phần giải thích.",
-    "illustrationAlt": "Hình minh họa từ điển",
-    "visualizationTitle": "Hình minh họa AI",
-    "visualizationAlt": "Hình minh họa AI cho {{term}}"
+    "illustrationAlt": "Hình minh họa từ điển"
   },
   "sources": {
     "online": "Từ điển trực tuyến",
@@ -210,7 +206,6 @@
     "retrieving": "Đang lấy dữ liệu…",
     "preparing": "Đang chuẩn bị tra cứu…",
     "searching": "Đang tìm kiếm…",
-    "generatingImage": "Đang tạo hình ảnh…",
     "connectionError": "Lỗi kết nối"
   },
   "unavailable": {

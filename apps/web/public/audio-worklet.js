@@ -1,7 +1,8 @@
 class AudioRecorderProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.bufferSize = 4096;
+    const size = options?.processorOptions?.bufferSize;
+    this.bufferSize = Number.isInteger(size) && size >= 128 && size <= 4096 ? size : 4096;
     this.buffer = new Float32Array(this.bufferSize);
     this.index = 0;
     this.port.onmessage = (event) => {

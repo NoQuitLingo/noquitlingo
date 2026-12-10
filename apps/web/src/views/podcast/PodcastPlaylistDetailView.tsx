@@ -34,9 +34,9 @@ import {
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
-  PODCAST_EPISODE_CURRENT_CARD_CLASS,
-  PODCAST_EPISODE_IDLE_CARD_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
+  getPodcastEpisodeTitleColorClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import { useToast } from "../../components/ui";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -66,6 +66,7 @@ interface EpisodeBatchItem {
     } | null;
     published_at?: string | null;
     position_seconds?: number;
+    is_finished?: boolean;
   };
   feed: {
     id: number;
@@ -104,9 +105,9 @@ function sortEpisodeBatchItems(
 }
 
 interface SortablePlaylistEpisodeRowProps {
-  index: number;
   isCurrent: boolean;
   isCurrentAndPlaying: boolean;
+  isFinished: boolean;
   isReordering: boolean;
   item: EpisodeBatchItem;
   itemCount: number;
@@ -118,16 +119,16 @@ interface SortablePlaylistEpisodeRowProps {
 }
 
 function SortablePlaylistEpisodeRow({
-  index,
   isCurrent,
   isCurrentAndPlaying,
+  isFinished,
   isReordering,
   item,
   itemCount,
   onPlay,
   onRemove,
 }: SortablePlaylistEpisodeRowProps) {
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const hasReorderTarget = itemCount > 1;
   const canReorder = hasReorderTarget && !isReordering;
   const {
@@ -155,11 +156,9 @@ function SortablePlaylistEpisodeRow({
       style={style}
       data-episode-id={item.episode.id}
       aria-current={isCurrent ? "true" : undefined}
-      className={`${PODCAST_EPISODE_ROW_CONTENT_CLASS} rounded-lg border transition-colors ${
-        isCurrent
-          ? PODCAST_EPISODE_CURRENT_CARD_CLASS
-          : PODCAST_EPISODE_IDLE_CARD_CLASS
-      } ${isDragging ? "relative opacity-70 shadow-sm" : ""}`}
+      className={`${PODCAST_EPISODE_ROW_CONTENT_CLASS} ${getPodcastEpisodeRowClass(
+        isCurrent,
+      )} ${isDragging ? "relative opacity-70 shadow-sm" : ""}`}
     >
       <button
         type="button"
@@ -179,18 +178,13 @@ function SortablePlaylistEpisodeRow({
         <GripVertical className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
       </button>
 
-      <span
-        className={`w-6 shrink-0 text-center text-xs ${
-          isCurrent ? "text-action-primary-bg" : "text-text-muted"
-        }`}
-      >
-        {formatter.formatNumber(index + 1)}
-      </span>
-
       <PodcastCoverPlayButton
         imageUrl={coverImageUrl}
         isCurrent={isCurrent}
         isPlaying={isCurrentAndPlaying}
+        aria-description={
+          isFinished ? t("podcast:status.completed") : undefined
+        }
         onClick={() => void onPlay(item, 0)}
         sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
         iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
@@ -199,9 +193,7 @@ function SortablePlaylistEpisodeRow({
 
       <div className="flex-1 min-w-0">
         <p
-          className={`line-clamp-2 text-sm font-medium leading-snug sm:text-base ${
-            isCurrent ? "text-action-primary-bg" : "text-text-primary"
-          }`}
+          className={`line-clamp-2 text-sm font-medium leading-snug sm:text-base ${getPodcastEpisodeTitleColorClass({ isFinished, isCurrent })}`}
         >
           {item.episode.title}
         </p>
@@ -229,7 +221,8 @@ export default function PodcastPlaylistDetailView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
   const { t } = useI18n();
-  const { playEpisode, currentEpisode, isPlaying } = usePodcast();
+  const { playEpisode, currentEpisode, isPlaying, finishedEpisodes } =
+    usePodcast();
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -637,15 +630,19 @@ export default function PodcastPlaylistDetailView() {
             items={items.map((item) => item.episode.id)}
             strategy={verticalListSortingStrategy}
           >
-            <div className="space-y-2">
-              {items.map((item, index) => {
-                const isCurrent = currentEpisode?.id === item.episode.id;
+            <div>
+              {items.map((item) => {
+                const { episode } = item;
+                const isCurrent = currentEpisode?.id === episode.id;
+                const isFinished = Boolean(
+                  episode.is_finished || finishedEpisodes?.has(episode.id),
+                );
                 return (
                   <SortablePlaylistEpisodeRow
-                    key={item.episode.id}
-                    index={index}
+                    key={episode.id}
                     isCurrent={isCurrent}
                     isCurrentAndPlaying={isCurrent && isPlaying}
+                    isFinished={isFinished}
                     isReordering={isReordering}
                     item={item}
                     itemCount={items.length}

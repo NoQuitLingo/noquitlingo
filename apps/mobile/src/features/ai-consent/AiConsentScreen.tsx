@@ -1,7 +1,10 @@
 import { ActivityIndicator, Text } from "react-native";
 import { useRouter } from "expo-router";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import {
+  formatAiConsentDisclosure,
+  useCacheAdmission,
+} from "@lumoralingo/shared";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileRoutes } from "../../navigation/routes";
@@ -11,11 +14,17 @@ import { AiConsentOptions } from "./AiConsentOptions";
 import { useAiConsent } from "./useAiConsent";
 
 type Props = { consent: ReturnType<typeof useAiConsent> } & (
-  { finish: () => void } | { back: () => void }
+  | {
+      finish: () => void;
+      embedded?: boolean;
+      onPreviewChange?: (open: boolean) => void;
+    }
+  | { back: () => void }
 );
 
 export function AiConsentScreen({ consent, ...navigation }: Props) {
-  const { t, formatter } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const style = useThemedStyles(styles);
   const { data, failed, reload, save, pending, madeChoice } = consent;
   const options = (data?.choices ?? []).map((choice) => {
@@ -26,9 +35,7 @@ export function AiConsentScreen({ consent, ...navigation }: Props) {
       enabled: choice.enabled,
       title: t(`${prefix}.title`),
       summary: t(`${prefix}.summary`),
-      disclosure: t(`${prefix}.disclosure`, {
-        recipients: formatter.formatList(choice.recipients),
-      }),
+      disclosure: formatAiConsentDisclosure(choice, i18n),
     };
   });
   return (
@@ -38,16 +45,23 @@ export function AiConsentScreen({ consent, ...navigation }: Props) {
       onChange={(option, enabled) => void save(option, enabled)}
       navigation={
         "finish" in navigation
-          ? { finish: navigation.finish, madeChoice }
+          ? {
+              ...navigation,
+              madeChoice,
+              // Don't offer a choice until this server's disclosure has been seen.
+              previewOnly: !data,
+            }
           : navigation
       }
       status={
         failed ? (
-          <ReadFailureRow
-            message={t("settings:aiConsent.loadFailed")}
-            onRetry={reload}
-            retryAccessibilityLabel={t("common:actions.retry")}
-          />
+          "back" in navigation && (
+            <ReadFailureRow
+              message={t("settings:aiConsent.loadFailed")}
+              onRetry={reload}
+              retryAccessibilityLabel={t("common:actions.retry")}
+            />
+          )
         ) : data ? (
           <Text style={style.status}>
             {t("settings:aiConsent.unavailable")}

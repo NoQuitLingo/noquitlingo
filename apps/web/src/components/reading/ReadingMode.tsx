@@ -9,6 +9,11 @@ import React, {
 } from "react";
 import type { RefObject } from "react";
 import { useActiveLearning } from "../../telemetry/useActiveLearning";
+import { useReaderNanoWarmup } from "@lumoralingo/shared/speech/nano/use-preparation";
+import {
+  warmWebNanoSpeech,
+  webNanoPreparation,
+} from "../../services/NanoSpeechService";
 import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStorage";
 import {
@@ -21,11 +26,15 @@ import ReadingTracker from "../../utils/ReadingTracker";
 import { ReadingEntryState } from "./ReadingEntryState";
 import { authFetch } from "../../api/auth";
 import { authService, subscribeApiMutations } from "@lumoralingo/api";
-import { getWebClientCache } from "../../lib/webClientCache";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
 import { createWebChapterDelivery } from "../../lib/webChapterDelivery";
 import {
   CacheReadError,
   createReadingNavigationIntent,
+  epubStudyCatalogResource,
   type ReadingCore,
   type ReadingNavigationIntent,
 } from "@lumoralingo/shared/client-cache";
@@ -53,6 +62,8 @@ import type {
 } from "../content/types";
 import {
   useReadingBookItem,
+  useLocalSnapshotQuery,
+  getEpubClientReaderMode,
   isFinalBookChapter,
   type LookupOrigin,
   type ReviewActivityItem,
@@ -71,7 +82,6 @@ import {
   apiPut,
   deleteVocabularyLookup,
   getVocabularyLookupLogs,
-  invalidateUnfamiliarItemsCache,
   setLexicalMastery,
   type VocabularyLookupLogItem,
 } from "../../api/client";
@@ -122,6 +132,7 @@ import {
   createReadingProgressPreparer,
   readReadingProgressOutbox,
   type ReadingProgressBinding,
+  type CollocationBootstrapSnapshot,
   parseResumeAnchor,
 } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
@@ -131,6 +142,7 @@ import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
+import { readingCollocationSeeds } from "./readingCollocationSeeds";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { buildReadingActivityContribution } from "../../currentActivity/buildReadingActivityContribution";
@@ -141,6 +153,7 @@ import {
 } from "../../utils/actionFailureReporting";
 
 import { useToast } from "../ui";
+import { useScopedToast } from "../ui/Toast";
 import {
   parseReviewChapterLocation,
   canonicalizeLexicalText,
@@ -208,6 +221,7 @@ interface BookItem {
 
 interface ArticleListItem {
   source_id: string;
+  directoryRevision?: string | null;
   id?: string;
   index?: number;
   source_type?: SourceType | string;
@@ -235,6 +249,7 @@ interface ArticleListItem {
 
 interface ArticleListResponse {
   units?: ArticleListItem[];
+  document_revision?: string | null;
   toc?: EpubTocItem[];
   total_units?: number;
   offset?: number;
@@ -283,8 +298,11 @@ interface ReadingArticleData {
   source_type: SourceType;
   full_text?: string;
   metadata?: Record<string, unknown> & {
+    content_profile?: string;
+    progress_unit?: string;
     filename?: string;
     source_item_id?: string;
+    resume_anchor?: unknown;
     toc?: EpubTocItem[];
   };
   sentence_count?: number;
@@ -299,6 +317,8 @@ interface ReadingArticleData {
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
+  collocation_bootstrap?: CollocationBootstrapSnapshot;
+  collocationBootstrapPending?: boolean;
   reader_bootstrap?: {
     lookup: { count: number; capped: boolean };
     navigation: {
@@ -359,10 +379,14 @@ const ReadingMode = () => {
     () => cache.getAdmission(),
     () => cache.getAdmission(),
   );
+  const desktop = useOptionalDesktopRuntime();
+  const connected =
+    desktop?.isDesktop &&
+    (desktop.desktopRuntimeMode === "cloud" ||
+      desktop.desktopRuntimeMode === "self-hosted");
+  const Reader = connected ? ConnectedReadingMode : ScopedReadingMode;
   const reader = (
-    <ScopedReadingMode
-      key={`${admission.scope ?? "unbound"}:${admission.epoch}`}
-    />
+    <Reader key={`${admission.scope ?? "unbound"}:${admission.epoch}`} />
   );
   return route ? (
     <ReviewChapterWorkspace
@@ -376,7 +400,40 @@ const ReadingMode = () => {
   );
 };
 
-const ScopedReadingMode = () => {
+type ConnectedReadingCatalog = {
+  books?: BookItem[];
+  loading: boolean;
+  error: unknown;
+  request: () => void;
+};
+
+function ConnectedReadingMode() {
+  const [requested, setRequested] = useState(false);
+  const request = useCallback(() => setRequested(true), []);
+  const catalog = useLocalSnapshotQuery({
+    cache: getWebClientCache(),
+    queryClient: getWebClientReadQueryClient(),
+    feature: "library",
+    resource: epubStudyCatalogResource(authFetch),
+    enabled: requested,
+  });
+  return (
+    <ScopedReadingMode
+      connectedCatalog={{
+        books: catalog.data?.items,
+        loading: catalog.isLoading,
+        error: requested && !catalog.data ? catalog.error : null,
+        request,
+      }}
+    />
+  );
+}
+
+const ScopedReadingMode = ({
+  connectedCatalog,
+}: {
+  connectedCatalog?: ConnectedReadingCatalog;
+}) => {
   const chapter = useReviewChapterWorkspace();
   const { t, formatMessage, formatter, locale } = useI18n();
   const cache = getWebClientCache();
@@ -438,6 +495,7 @@ const ScopedReadingMode = () => {
   const navigate = useNavigate();
   const { openChapter, exitReading } = useReadingFlowNavigation();
   const desktopRuntime = useOptionalDesktopRuntime();
+  const desktopReader = desktopRuntime?.isDesktop === true;
   const readingTrackerApi = useMemo(
     () => createContentProgressApiClient(api, desktopRuntime?.settings ?? null),
     [desktopRuntime?.settings],
@@ -523,7 +581,8 @@ const ScopedReadingMode = () => {
     useState<ReadingLoadFailure | null>(null);
 
   // Books
-  const [books, setBooks] = useState<BookItem[]>([]);
+  const [directBooks, setBooks] = useState<BookItem[]>([]);
+  const books = connectedCatalog?.books ?? directBooks;
   const [selectedBookFilename, setSelectedBookFilename] = useState<
     string | undefined
   >(undefined);
@@ -548,43 +607,79 @@ const ScopedReadingMode = () => {
     useState(hasDismissedCustomWordbookBanner);
 
   const {
-    state: { settings },
+    state: { settings, preferencesHydrated },
     actions: { updateSetting },
   } = useGlobalState();
   const activeAccount = getActiveAccountProfile();
   const { addToast } = useToast();
-  const [wordWiseForeground, setWordWiseForeground] = useState(
+  const wordWiseScopeKey = JSON.stringify([
+    activeAccount?.backendBaseUrl,
+    activeAccount?.id,
+    selectedArticle?.id,
+  ]);
+  const noticeScopeKey = JSON.stringify([
+    wordWiseScopeKey,
+    bootstrapTarget.sourceId,
+    selectedArticle?.core_revision,
+    reviewTaskKey,
+  ]);
+  const {
+    showScopedToast: showWordWiseNotice,
+    dismissScopedToast: clearWordWiseNotice,
+  } = useScopedToast(noticeScopeKey);
+  const {
+    showScopedToast: showReadingWriteNotice,
+    dismissScopedToast: clearReadingWriteNotice,
+  } = useScopedToast(noticeScopeKey);
+  const wordWiseOwner = useMemo(() => Symbol(noticeScopeKey), [noticeScopeKey]);
+  const [wordWiseRetry, setWordWiseRetry] = useState<{
+    owner: symbol;
+    run: () => void;
+  } | null>(null);
+  const retryWordWise =
+    wordWiseRetry && wordWiseRetry.owner === wordWiseOwner
+      ? () => {
+          setWordWiseRetry(null);
+          clearWordWiseNotice();
+          wordWiseRetry.run();
+        }
+      : undefined;
+  const [readerForeground, setReaderForeground] = useState(
     () => !document.hidden,
   );
   useEffect(() => {
-    const update = () => setWordWiseForeground(!document.hidden);
+    const update = () => setReaderForeground(!document.hidden);
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
   const {
     data: { controller: wordWise },
   } = useReadingWordWise({
-    scopeKey: JSON.stringify([
-      activeAccount?.backendBaseUrl,
-      activeAccount?.id,
-      selectedArticle?.id,
-    ]),
+    scopeKey: wordWiseScopeKey,
     autoEnabled: settings.readingWordWiseEnabled === true,
     includeUnhighlightedCollocations:
       settings.readingWordWiseIncludeUnhighlightedCollocations === true,
-    active: wordWiseForeground && !isContentReviewMode && !!selectedArticle,
+    active: readerForeground && !isContentReviewMode && !!selectedArticle,
     client: requestWebWordWise,
     onUsageDenied: (error, automatic) => {
       const reason = formatMessage(
         getActionFailureFeedback(error).messageDescriptor,
       );
-      addToast(
+      showWordWiseNotice(
         automatic ? t("reading:wordWise.automaticPaused", { reason }) : reason,
         "warning",
         4500,
-        undefined,
-        "top",
       );
+    },
+    onFailure: (retry) => {
+      const stillAdmitted = authService.captureLocalAdmissionGuard();
+      setWordWiseRetry({
+        owner: wordWiseOwner,
+        run: () => {
+          if (stillAdmitted()) retry();
+        },
+      });
+      showWordWiseNotice(t("reading:wordWise.failed"), "warning", 5000);
     },
   });
   const highlightState = useHighlightState();
@@ -722,14 +817,11 @@ const ScopedReadingMode = () => {
     explainStyle,
     currentSentenceContext,
     contextualLookupSession,
+    getReadingMasteryTarget,
     conversation,
     openLookup: hookOpenLookup,
     closeInspector,
     changeExplainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
-    generateImage,
     recordLookupInteraction,
     prefetchContextExplanation,
   } = useWordExplainer({
@@ -740,10 +832,6 @@ const ScopedReadingMode = () => {
     onLookupLogged: (payload) => {
       if (isContentReviewMode) {
         return;
-      }
-
-      if (typeof payload.id === "number") {
-        invalidateUnfamiliarItemsCache();
       }
 
       const normalizedText = normalizeLookupText(
@@ -1070,10 +1158,27 @@ const ScopedReadingMode = () => {
   );
 
   const phrasePermission = useAiFeaturePermission("phrase");
+  const collocationBlocks = selectedArticle?.blocks;
+  const collocationBootstrap = selectedArticle?.collocation_bootstrap;
+  const initialCollocations = useMemo(
+    () =>
+      readingCollocationSeeds(collocationBlocks ?? [], collocationBootstrap),
+    [collocationBlocks, collocationBootstrap],
+  );
   const { getCollocations, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
       prefetchAhead: 5,
       generationPermission: phrasePermission,
+      // Core/position can paint immediately. Only hint demand waits for the
+      // optional cache read, so it doesn't request sentences about to be seeded.
+      enabled: !selectedArticle?.collocationBootstrapPending,
+      initialEntries: initialCollocations,
+      cacheScopeKey: JSON.stringify([
+        selectedArticle?.id,
+        selectedArticle?.core_revision,
+        isContentReviewMode,
+        initialCollocations.length > 0,
+      ]),
     });
 
   // Dialog & Toast
@@ -1093,15 +1198,59 @@ const ScopedReadingMode = () => {
     [getCollocations, settings.collocationDisplayLevel],
   );
 
-  // Fetch available books
+  const reportCatalogFailure = useCallback(
+    (error: unknown, optional: boolean) => {
+      // Known directories and open articles own their required-content errors.
+      if (optional || selectedArticleRef.current) {
+        reportWebActionFailure(error, {
+          operation: "reading.catalog.load",
+          severity: "warning",
+        });
+        return;
+      }
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          titleDescriptor: describeMessage(
+            "reading:feedback.libraryUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "reading:feedback.libraryUnavailableMessage",
+          ),
+        },
+        { operation: "reading.catalog.load" },
+      );
+      addToast(formatMessage(feedback.messageDescriptor), "error");
+    },
+    [addToast, formatMessage],
+  );
+  const requestConnectedCatalog = connectedCatalog?.request;
+  const firstConnectedBook = connectedCatalog?.books?.[0];
+  const firstConnectedBookId =
+    firstConnectedBook?.id ?? firstConnectedBook?.filename;
+  useEffect(() => {
+    if (firstConnectedBookId)
+      setSelectedBookFilename((current) => current ?? firstConnectedBookId);
+  }, [firstConnectedBookId]);
+  const connectedCatalogError = connectedCatalog?.error;
+  const knownBook = Boolean(bootstrapTarget.preferredBookId);
+  useEffect(() => {
+    if (connectedCatalogError)
+      reportCatalogFailure(connectedCatalogError, knownBook);
+  }, [connectedCatalogError, knownBook, reportCatalogFailure]);
+
   const fetchBooks = useCallback(
     async (preferredBookId?: string) => {
-      setIsLoading(true);
       // A known Library/deep-link target can read its retained directory now.
       // Catalog refresh is independent and must not gate that local owner.
       if (preferredBookId) {
         setSelectedBookFilename((current) => current ?? preferredBookId);
       }
+      if (requestConnectedCatalog) {
+        requestConnectedCatalog();
+        return;
+      }
+      setIsLoading(true);
       try {
         const data = await getReadingCatalog(runtimeSettings);
         const items = (data.items || []) as BookItem[];
@@ -1134,33 +1283,13 @@ const ScopedReadingMode = () => {
           setSelectedBookFilename((current) => current ?? nextBookId);
           return;
         }
-      } catch (e) {
-        // A known directory or open article owns its own required-content errors.
-        // This catalog only enriches the book selector; do not interrupt retained use.
-        if (preferredBookId || selectedArticleRef.current) {
-          reportWebActionFailure(e, {
-            operation: "reading.catalog.load",
-            severity: "warning",
-          });
-          return;
-        }
-        const feedback = resolveWebActionFailure(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "reading:feedback.libraryUnavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "reading:feedback.libraryUnavailableMessage",
-            ),
-          },
-          { operation: "reading.catalog.load" },
-        );
-        addToast(formatMessage(feedback.messageDescriptor), "error");
+      } catch (error) {
+        reportCatalogFailure(error, Boolean(preferredBookId));
+        if (selectedArticleRef.current) return;
       }
       if (!preferredBookId) setIsLoading(false);
     },
-    [addToast, formatMessage, runtimeSettings],
+    [reportCatalogFailure, requestConnectedCatalog, runtimeSettings],
   );
 
   // --- Actions ---
@@ -1193,7 +1322,12 @@ const ScopedReadingMode = () => {
           },
           runtimeSettings,
         )) as ArticleListResponse;
-        const articlesData = Array.isArray(data.units) ? data.units : [];
+        const articlesData = Array.isArray(data.units)
+          ? data.units.map((unit) => ({
+              ...unit,
+              directoryRevision: data.document_revision,
+            }))
+          : [];
         const tocData = Array.isArray(data.toc) ? data.toc : [];
         const responseOffset = Number.isFinite(Number(data.offset))
           ? Number(data.offset)
@@ -1267,27 +1401,30 @@ const ScopedReadingMode = () => {
 
       const anchorKind = article.progress_unit === "page" ? "page" : "sentence";
       const sourceType = article.source_type || "epub";
+      const isCurrent = authService.captureRuntimeGuard();
       setMarkingReadSourceIds((prev) => new Set(prev).add(sourceId));
       try {
-        await markReadingUnitCompleted({
+        const progress = await markReadingUnitCompleted({
           sourceId,
           sourceType,
           anchorKind,
           total,
+          directoryRevision: article.directoryRevision,
           settings: runtimeSettings,
         });
-        const updatedAt = new Date().toISOString();
+        if (!isCurrent()) return;
         setArticles((prev) =>
           prev.map((item) =>
-            item.source_id === sourceId
+            item.source_id === sourceId &&
+            item.directoryRevision === article.directoryRevision
               ? {
                   ...item,
                   status: "completed",
                   content_progress: {
-                    anchor: { kind: anchorKind, index: total - 1 },
+                    anchor: progress.anchor,
                     current_index: total,
                     total,
-                    updated_at: updatedAt,
+                    updated_at: progress.updated_at,
                   },
                 }
               : item,
@@ -1295,6 +1432,7 @@ const ScopedReadingMode = () => {
         );
         addToast(t("reading:feedback.markedRead"), "success");
       } catch (error) {
+        if (!isCurrent()) return;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -1614,8 +1752,19 @@ const ScopedReadingMode = () => {
         });
         data.unclearSentenceMap = unclearSentenceMap;
 
+        const includeCollocationBootstrap =
+          desktopReader &&
+          !options.background &&
+          !isContentReviewMode &&
+          Boolean(loaded.bookmark) &&
+          loaded.core.source_type === "epub";
+        if (includeCollocationBootstrap) {
+          data.collocationBootstrapPending = true;
+        }
         const refreshDecorations = () => {
           if (!loaded.bookmark) return;
+          const owner = activeReadingDocumentRef.current;
+          const anchor = parseResumeAnchor(data);
           void readReadingState(
             async (path, init) => {
               if (!readCurrent()) throw new CacheReadError("obsolete");
@@ -1623,7 +1772,14 @@ const ScopedReadingMode = () => {
               if (!readCurrent()) throw new CacheReadError("obsolete");
               return response;
             },
-            { sourceId },
+            {
+              sourceId,
+              includeCollocationBootstrap,
+              // The reader opens at the bookmark's frozen position, not a
+              // second, potentially newer server cursor.
+              collocationAnchorIndex:
+                anchor?.kind === "sentence" ? anchor.index : 0,
+            },
             controller.signal,
           )
             .then((live) => {
@@ -1675,6 +1831,7 @@ const ScopedReadingMode = () => {
                 return {
                   ...previous,
                   ...decorated,
+                  collocationBootstrapPending: false,
                   source_type: previous.source_type,
                   blocks: previous.blocks,
                   sentences: previous.sentences,
@@ -1708,6 +1865,23 @@ const ScopedReadingMode = () => {
               ) {
                 void cache.invalidateScope(scope, ["reading-core"], error.code);
               }
+            })
+            .finally(() => {
+              if (
+                !includeCollocationBootstrap ||
+                !owner?.binding.isCurrent() ||
+                owner !== activeReadingDocumentRef.current
+              )
+                return;
+              // Optional failures and a superseding state refresh must not
+              // leave demand disabled for the already-visible document.
+              setSelectedArticle((previous) =>
+                previous?.id === owner.id &&
+                previous.core_revision === owner.revision &&
+                previous.collocationBootstrapPending
+                  ? { ...previous, collocationBootstrapPending: false }
+                  : previous,
+              );
             });
         };
 
@@ -2015,6 +2189,7 @@ const ScopedReadingMode = () => {
     [
       cancelDeferredLookupLogHydration,
       collectArticleSentences,
+      desktopReader,
       fetchLookupLogsPageForSource,
       fetchRemainingLookupLogsForSource,
       findUniqueSentenceIndex,
@@ -2405,6 +2580,161 @@ const ScopedReadingMode = () => {
     ],
   );
 
+  const masteryInFlight = useRef(new Set<string>());
+  const masteryOwner = useRef(0);
+  useLayoutEffect(() => {
+    masteryOwner.current += 1;
+    return () => {
+      masteryOwner.current += 1;
+    };
+  }, [selectedArticle?.id, reviewContentRevision]);
+  const updateLookupMastery = useCallback(
+    async (
+      word: string,
+      mastered: boolean,
+      source: "lookup" | "quick-mark" | "marker" = "lookup",
+    ) => {
+      const runtimeCurrent = authService.captureLocalAdmissionGuard();
+      const owner = masteryOwner.current;
+      const epoch = articleLoadEpochRef.current;
+      const isCurrent = () =>
+        runtimeCurrent() &&
+        epoch === articleLoadEpochRef.current &&
+        owner === masteryOwner.current;
+      const lowerWord = normalizeLookupText(word);
+      const term = canonicalizeLexicalText(word);
+      if (!term || masteryInFlight.current.has(term)) return false;
+      masteryInFlight.current.add(term);
+      if (source === "quick-mark") {
+        clearReadingWriteNotice();
+        closeInspector();
+      }
+      try {
+        const readingTarget =
+          !mastered &&
+          source === "lookup" &&
+          !isContentReviewMode &&
+          selectedArticle
+            ? getReadingMasteryTarget(
+                selectedArticle.id,
+                reviewContentRevision,
+                reviewArticleSentences,
+                word,
+              )
+            : undefined;
+        await setLexicalMastery({
+          text: word,
+          mastered,
+          ...(readingTarget ? { reading_target: readingTarget } : {}),
+        });
+        if (!isCurrent()) return false;
+        if (mastered) wordWise.dismiss(word);
+
+        if (selectedArticle) {
+          setSelectedArticle((prev) => {
+            if (!prev) return prev;
+            const newHighlightSet = new Set(prev.highlightSet || []);
+            const newStudyWordSet = new Set(prev.studyWordSet || []);
+            const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
+            const newKnownWords = new Set(prev.knownWords || []);
+
+            if (!mastered) {
+              newKnownWords.delete(lowerWord);
+              newKnownWords.delete(term);
+              // The marker owns its highlight after rechecking the tapped sentence.
+              if (source !== "marker") {
+                if (lowerWord.includes(" ")) {
+                  newStudyPhraseSet.add(lowerWord);
+                } else {
+                  newStudyWordSet.add(lowerWord);
+                }
+              }
+            } else {
+              newHighlightSet.delete(lowerWord);
+              newStudyWordSet.delete(lowerWord);
+              newStudyPhraseSet.delete(lowerWord);
+              newKnownWords.add(lowerWord);
+            }
+
+            return {
+              ...prev,
+              highlightSet: newHighlightSet,
+              studyWordSet: newStudyWordSet,
+              studyPhraseSet: newStudyPhraseSet,
+              knownWords: newKnownWords,
+            };
+          });
+        }
+
+        if (mastered && !isContentReviewMode) {
+          setLookupItems((items) =>
+            items.filter(
+              (item) => normalizeLookupText(item.text) !== lowerWord,
+            ),
+          );
+        }
+
+        if (source !== "marker") {
+          recordLookupInteraction(
+            mastered
+              ? { type: "vocabulary_mastery_changed", mastered: true }
+              : { type: "vocabulary_review_enrolled" },
+          );
+        }
+        if (mastered) {
+          addToast(t("reading:feedback.markedKnown", { word }), "success");
+        }
+        return true;
+      } catch (e) {
+        if (!isCurrent()) return false;
+        if (!mastered) throw e;
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.wordStatusNotUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.wordStatusNotUpdatedMessage",
+            ),
+          },
+          { operation: "reading.vocabulary_mastery.update" },
+        );
+        const message = formatMessage(feedback.messageDescriptor);
+        if (source === "quick-mark") {
+          showReadingWriteNotice(message, "error", undefined, {
+            kind: "retry",
+            label: t("common:actions.retry"),
+            onClick: () => {
+              if (isCurrent())
+                void updateLookupMastery(word, true, "quick-mark");
+            },
+          });
+        } else {
+          addToast(message, "error");
+        }
+        return false;
+      } finally {
+        masteryInFlight.current.delete(term);
+      }
+    },
+    [
+      addToast,
+      clearReadingWriteNotice,
+      closeInspector,
+      formatMessage,
+      getReadingMasteryTarget,
+      isContentReviewMode,
+      recordLookupInteraction,
+      reviewArticleSentences,
+      reviewContentRevision,
+      selectedArticle,
+      showReadingWriteNotice,
+      t,
+      wordWise,
+    ],
+  );
+
   const lookupSelectionGeneration = useRef(0);
   const handleWordClick = useCallback(
     async (
@@ -2415,8 +2745,7 @@ const ScopedReadingMode = () => {
       quickHighlight = false,
       sentenceIndexHint?: number,
     ) => {
-      const generation = ++lookupSelectionGeneration.current;
-      const expectedTask = reviewTaskRef.current;
+      if (isUnmountedRef.current) return;
       if (chapter) {
         setSelectedHelpSentence(null);
         setHelpOpen(false);
@@ -2427,13 +2756,7 @@ const ScopedReadingMode = () => {
         !targetLocatorReady
       )
         return;
-      if (
-        isUnmountedRef.current ||
-        reviewTaskRef.current !== expectedTask ||
-        lookupSelectionGeneration.current !== generation
-      )
-        return;
-      const normalizedLookupText = word.toLowerCase().trim();
+      const normalizedLookupText = normalizeLookupText(word);
       const sourceId = (selectedArticle?.id || "").trim();
       const articleSentences = collectArticleSentences(selectedArticle);
       const sentenceIndex =
@@ -2443,6 +2766,80 @@ const ScopedReadingMode = () => {
         articleSentences[sentenceIndexHint] === sentence
           ? sentenceIndexHint
           : findUniqueSentenceIndex(selectedArticle, sentence);
+      const isMarker =
+        effectiveMarkerModeEnabled || (quickHighlight && !isContentReviewMode);
+      const term = isMarker ? canonicalizeLexicalText(word) : "";
+      if (
+        isMarker &&
+        (!term ||
+          !sourceId ||
+          sentenceIndex === null ||
+          masteryInFlight.current.has(term))
+      )
+        return;
+
+      clearReadingWriteNotice();
+      const generation = ++lookupSelectionGeneration.current;
+      const expectedTask = reviewTaskRef.current;
+      const expectedEpoch = articleLoadEpochRef.current;
+      const expectedOwner = masteryOwner.current;
+      const runtimeCurrent = authService.captureLocalAdmissionGuard();
+      const isCurrentReader = () =>
+        !isUnmountedRef.current &&
+        runtimeCurrent() &&
+        expectedOwner === masteryOwner.current &&
+        expectedEpoch === articleLoadEpochRef.current &&
+        expectedTask === reviewTaskRef.current;
+      const isCurrent = () =>
+        isCurrentReader() && generation === lookupSelectionGeneration.current;
+      if (
+        isMarker &&
+        (readerKnownWords.has(normalizedLookupText) ||
+          readerKnownWords.has(term))
+      ) {
+        try {
+          if (
+            !(await updateLookupMastery(word, false, "marker")) ||
+            !isCurrent()
+          )
+            return;
+        } catch (error) {
+          if (!isCurrent()) return;
+          const feedback = resolveWebActionFailure(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "reading:feedback.wordStatusNotUpdatedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "reading:feedback.wordStatusNotUpdatedMessage",
+              ),
+            },
+            { operation: "reading.marker.keep_learning" },
+          );
+          showReadingWriteNotice(
+            formatMessage(feedback.messageDescriptor),
+            "error",
+            undefined,
+            {
+              kind: "retry",
+              label: t("common:actions.retry"),
+              onClick: () => {
+                if (isCurrent())
+                  void handleWordClick(
+                    word,
+                    sentence,
+                    keyWord,
+                    lookupOrigin,
+                    quickHighlight,
+                    sentenceIndexHint,
+                  );
+              },
+            },
+          );
+          return;
+        }
+      }
 
       if (normalizedLookupText && sourceId) {
         const lookupContext: LookupSelectionActivityState = {
@@ -2468,14 +2865,8 @@ const ScopedReadingMode = () => {
         });
       }
 
-      if (
-        effectiveMarkerModeEnabled ||
-        (quickHighlight && !isContentReviewMode)
-      ) {
+      if (isMarker && sentenceIndex !== null) {
         const normalizedText = normalizedLookupText;
-        if (!normalizedText || !sourceId || sentenceIndex === null) {
-          return;
-        }
         const sourceType = selectedArticle?.source_type || "epub";
         wordWise.reveal(normalizedText, sentence);
 
@@ -2529,12 +2920,13 @@ const ScopedReadingMode = () => {
               logRes && "id" in logRes && typeof logRes.id === "number"
                 ? logRes.id
                 : undefined;
-            if (lookupId)
+            if (lookupId && isCurrentReader())
               setLookupItems((prev) =>
                 attachLookupId(prev, optimisticKey, lookupId),
               );
           })
           .catch((error) => {
+            if (!isCurrentReader()) return;
             reportWebActionFailure(error, {
               operation: "reading.lookup.save",
               severity: "warning",
@@ -2589,8 +2981,13 @@ const ScopedReadingMode = () => {
       findUniqueSentenceIndex,
       selectedArticle,
       settings.markerModePrefetchExplanation,
+      readerKnownWords,
+      updateLookupMastery,
       wordWise,
       addToast,
+      clearReadingWriteNotice,
+      showReadingWriteNotice,
+      formatMessage,
       prefetchContextExplanation,
       t,
     ],
@@ -2641,124 +3038,6 @@ const ScopedReadingMode = () => {
       currentSentenceContext,
       handleWordClick,
       isContentReviewMode,
-    ],
-  );
-
-  const masteryInFlight = useRef(new Set<string>());
-  const masteryOwner = useRef(0);
-  useLayoutEffect(() => {
-    masteryOwner.current += 1;
-    return () => {
-      masteryOwner.current += 1;
-    };
-  }, [selectedArticle?.id]);
-  const updateLookupMastery = useCallback(
-    async (
-      word: string,
-      mastered: boolean,
-      source: "lookup" | "quick-mark" = "lookup",
-    ) => {
-      const runtimeCurrent = authService.captureLocalAdmissionGuard();
-      const owner = masteryOwner.current;
-      const isCurrent = () =>
-        runtimeCurrent() && owner === masteryOwner.current;
-      const lowerWord = normalizeLookupText(word);
-      if (!lowerWord || masteryInFlight.current.has(lowerWord)) return false;
-      masteryInFlight.current.add(lowerWord);
-      if (source === "quick-mark") closeInspector();
-      try {
-        await setLexicalMastery({ text: word, mastered });
-        if (!isCurrent()) return false;
-
-        if (selectedArticle) {
-          setSelectedArticle((prev) => {
-            if (!prev) return prev;
-            const newHighlightSet = new Set(prev.highlightSet || []);
-            const newStudyWordSet = new Set(prev.studyWordSet || []);
-            const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
-            const newKnownWords = new Set(prev.knownWords || []);
-
-            if (!mastered) {
-              newKnownWords.delete(lowerWord);
-              if (lowerWord.includes(" ")) {
-                newStudyPhraseSet.add(lowerWord);
-              } else {
-                newStudyWordSet.add(lowerWord);
-              }
-            } else {
-              newHighlightSet.delete(lowerWord);
-              newStudyWordSet.delete(lowerWord);
-              newStudyPhraseSet.delete(lowerWord);
-              newKnownWords.add(lowerWord);
-            }
-
-            return {
-              ...prev,
-              highlightSet: newHighlightSet,
-              studyWordSet: newStudyWordSet,
-              studyPhraseSet: newStudyPhraseSet,
-              knownWords: newKnownWords,
-            };
-          });
-        }
-
-        if (mastered && !isContentReviewMode) {
-          setLookupItems((items) =>
-            items.filter(
-              (item) => normalizeLookupText(item.text) !== lowerWord,
-            ),
-          );
-        }
-
-        recordLookupInteraction(
-          mastered
-            ? { type: "vocabulary_mastery_changed", mastered: true }
-            : { type: "vocabulary_review_enrolled" },
-        );
-        if (mastered) {
-          addToast(t("reading:feedback.markedKnown", { word }), "success");
-        }
-        return true;
-      } catch (e) {
-        if (!isCurrent()) return false;
-        if (!mastered) throw e;
-        const feedback = resolveWebActionFailure(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "reading:feedback.wordStatusNotUpdatedTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "reading:feedback.wordStatusNotUpdatedMessage",
-            ),
-          },
-          { operation: "reading.vocabulary_mastery.update" },
-        );
-        const message = formatMessage(feedback.messageDescriptor);
-        if (source === "quick-mark") {
-          addToast(message, "error", 0, {
-            label: t("common:actions.retry"),
-            onClick: () => {
-              if (isCurrent())
-                void updateLookupMastery(word, true, "quick-mark");
-            },
-          });
-        } else {
-          addToast(message, "error");
-        }
-        return false;
-      } finally {
-        masteryInFlight.current.delete(lowerWord);
-      }
-    },
-    [
-      addToast,
-      closeInspector,
-      formatMessage,
-      isContentReviewMode,
-      recordLookupInteraction,
-      selectedArticle,
-      t,
     ],
   );
 
@@ -2934,16 +3213,26 @@ const ScopedReadingMode = () => {
   const isWaitingForInitialPosition =
     isDirectArticlePositionPending && selectedArticle !== null;
   // Background loading does not hide an already rendered, usable reader.
-  useActiveLearning(
-    Boolean(
-      selectedArticle &&
-      activityReadyArticle === selectedArticle.id &&
-      !cachedReadingPreview &&
-      !articleLoadFailure &&
-      !finaleActive &&
-      !isWaitingForInitialPosition,
-    ),
-    selectedArticle?.id,
+  const readerUsable =
+    selectedArticle !== null &&
+    activityReadyArticle === selectedArticle.id &&
+    !cachedReadingPreview &&
+    !articleLoadFailure &&
+    !finaleActive &&
+    !isWaitingForInitialPosition;
+  useActiveLearning(readerUsable, selectedArticle?.id);
+  useReaderNanoWarmup(
+    readerUsable &&
+      readerForeground &&
+      preferencesHydrated === true &&
+      settings.lookupPronunciationSource === "client" &&
+      settings.autoPronounce &&
+      automaticLookupAudioAllowed &&
+      (!isContentReviewMode || targetPositionReady) &&
+      selectedArticleSentenceCount > 0 &&
+      getEpubClientReaderMode(selectedArticle) === "prose",
+    webNanoPreparation,
+    warmWebNanoSpeech,
   );
 
   const tocProgressSourceItemId = useMemo(() => {
@@ -3324,6 +3613,7 @@ const ScopedReadingMode = () => {
   if (cachedReadingPreview) {
     return (
       <ReadingEntryState
+        backToLibrary
         error={articleLoadFailure?.message}
         onRetry={() => {
           return loadArticle(
@@ -3365,7 +3655,9 @@ const ScopedReadingMode = () => {
         articles={articles}
         toc={articleListToc}
         totalArticleCount={articleListPage.total}
-        isLoading={isLoading}
+        isLoading={
+          isLoading || (!selectedBookFilename && connectedCatalog?.loading)
+        }
         onArticleClick={(sourceId) => {
           // Preserve the library selection while making the chosen chapter
           // addressable on reload/share. Bootstrap only owns the first entry;
@@ -3423,6 +3715,7 @@ const ScopedReadingMode = () => {
             reviewPosition={reviewPosition}
             markerModeEnabled={effectiveMarkerModeEnabled}
             wordWiseEnabled={settings.readingWordWiseEnabled === true}
+            onRetryWordWise={retryWordWise}
             onToggleWordWise={() =>
               updateSetting(
                 "readingWordWiseEnabled",
@@ -3475,6 +3768,11 @@ const ScopedReadingMode = () => {
             onTocFragmentHandled={handleTocFragmentHandled}
             reviewWorkspaceHeader={null}
             suppressReadingControls={isContentReviewMode}
+            desktopReader={desktopReader}
+            readingGuideReady={
+              activityReadyArticle === selectedArticle.id &&
+              !isWaitingForInitialPosition
+            }
             reviewTitle={undefined}
             tocProgressBySourceId={tocProgressBySourceId}
             onTocOpen={handleReaderTocOpen}
@@ -3542,10 +3840,6 @@ const ScopedReadingMode = () => {
         isExplaining={isExplaining}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        canGenerateImage={!!imagePrompt}
-        onGenerateImage={generateImage}
         lookupSourceMeta={{
           sourceType: selectedArticle?.source_type || "epub",
           sourceId: selectedArticle?.id || null,

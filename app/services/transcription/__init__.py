@@ -91,26 +91,27 @@ def get_default_engine(
     # Otherwise return singleton local engine
     if _default_engine is None:
         local_engine = settings.TRANSCRIPTION_LOCAL_ENGINE.strip().lower()
-        supported_local_engines = {
-            "sensevoice",
-            "faster_whisper",
-            "qwen3_asr",
-            "cohere_transcribe",
-        }
+        aligned_engines = {"qwen3_asr", "cohere_transcribe", "cohere_transcribe_2_nano"}
+        supported_local_engines = aligned_engines | {"sensevoice", "faster_whisper"}
         if local_engine not in supported_local_engines:
+            supported = ", ".join(sorted(supported_local_engines))
             raise ValueError(
-                "Unsupported TRANSCRIPTION_LOCAL_ENGINE. Use 'sensevoice', "
-                "'faster_whisper', 'qwen3_asr', or 'cohere_transcribe'."
+                f"Unsupported TRANSCRIPTION_LOCAL_ENGINE. Use: {supported}."
             )
-        if local_engine in {"qwen3_asr", "cohere_transcribe"}:
+        if local_engine in aligned_engines:
             try:
                 from .aligned_asr_engine import AlignedAsrEngine
 
                 _default_engine = AlignedAsrEngine(local_engine)
             except ImportError as e:
+                extra = (
+                    "local-asr-cohere-nano"
+                    if local_engine == "cohere_transcribe_2_nano"
+                    else "local-asr-aligned"
+                )
                 raise ImportError(
                     "Aligned local transcription dependencies not found. "
-                    "Install with 'uv sync --extra local-asr-aligned'."
+                    f"Install with 'uv sync --extra {extra}'."
                 ) from e
         elif local_engine == "faster_whisper":
             try:

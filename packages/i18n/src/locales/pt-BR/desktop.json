@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Configuração do desktop",
     "title": "Escolha onde o LumoraLingo guarda seus dados de aprendizagem",
-    "description": "Você pode usar o serviço hospedado, conectar seu próprio servidor ou começar com um perfil neste computador. Os recursos de IA, leitura de imagens, transcrição e voz ficam disponíveis depois que você configura os serviços em Configurações.",
+    "description": "Você pode usar o serviço hospedado ou conectar seu próprio servidor. Os recursos de IA, leitura de imagens, transcrição e voz ficam disponíveis depois que você configura os serviços em Configurações.",
     "recommended": "Recomendado",
     "cloud": {
       "title": "Usar o LumoraLingo Cloud",
@@ -138,7 +138,7 @@
       "localMessage": "Não foi possível concluir a configuração exclusiva do dispositivo. Tente novamente.",
       "invalidServer": "Digite um endereço completo do servidor que comece com http:// ou https://.",
       "serverTitle": "Servidor não conectado",
-      "serverMessage": "Não foi possível conectar este servidor. Verifique o endereço e tente novamente."
+      "serverMessage": "Falha na conexão. Verifique o endereço."
     }
   },
   "offline": {

@@ -6,17 +6,28 @@ import type {
   RecentPodcastSegment,
 } from "../hooks/usePodcastRecentTranscription";
 import type { OpenLookupInput } from "../contextualLookup/contracts";
+import type { EffectiveHighlightSets } from "./highlightState";
+import { canonicalizeLexicalText } from "./lexicalIdentity";
 
-export function recentPodcastWords(transcript: string) {
+export function recentPodcastWords(
+  transcript: string,
+  highlights?: Pick<EffectiveHighlightSets, "studyWordSet" | "wordbookWordSet">,
+) {
   return Array.from(
     transcript.matchAll(
       /[\p{L}\p{M}]+(?:['’\-][\p{L}\p{M}]+)*|[^\p{L}\p{M}]+/gu,
     ),
-    (match) => ({
-      text: match[0],
-      offset: match.index,
-      isWord: /\p{L}/u.test(match[0]),
-    }),
+    (match) => {
+      const text = match[0];
+      const isWord = /\p{L}/u.test(text);
+      let highlight: "study" | "wordbook" | undefined;
+      if (isWord && highlights) {
+        const term = canonicalizeLexicalText(text);
+        if (highlights.studyWordSet.has(term)) highlight = "study";
+        else if (highlights.wordbookWordSet.has(term)) highlight = "wordbook";
+      }
+      return { text, offset: match.index, isWord, highlight };
+    },
   );
 }
 

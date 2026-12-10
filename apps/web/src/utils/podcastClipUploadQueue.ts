@@ -98,10 +98,11 @@ interface UploadAttemptResult {
   message: MessageDescriptor | null;
 }
 
-let flushInFlight: {
+let flushInFlight: Readonly<{
   scopePrefix: string;
   promise: Promise<FlushPodcastClipUploadsResult>;
-} | null = null;
+  uploading: boolean;
+}> | null = null;
 let materializeTail: Promise<void> = Promise.resolve();
 
 function currentOutboxPrefix(): string {
@@ -165,6 +166,13 @@ export function listPendingPodcastClipUploads(): Promise<
   PendingPodcastClipUpload[]
 > {
   return listPendingForScope(currentOutboxPrefix());
+}
+
+export function getActivePodcastClipUpload() {
+  if (!flushInFlight || !authService.getSessionScope()) return null;
+  return flushInFlight.scopePrefix === currentOutboxPrefix()
+    ? flushInFlight
+    : null;
 }
 
 export function subscribePendingPodcastClipUploads(
@@ -431,17 +439,30 @@ export function flushPendingPodcastClipUploads(options?: {
   if (flushInFlight?.scopePrefix === scopePrefix) {
     return flushInFlight.promise;
   }
+  const run = (): Promise<FlushPodcastClipUploadsResult> =>
+    flushPendingPodcastClipUploadsNow(scopePrefix, {
+      onProgress: (progress) => {
+        if (
+          progress.phase === "uploading" &&
+          flushInFlight?.promise === operation &&
+          !flushInFlight.uploading
+        ) {
+          flushInFlight = { ...flushInFlight, uploading: true };
+          notifyOutboxChanged();
+        }
+        options?.onProgress?.(progress);
+      },
+    });
   const previous = flushInFlight?.promise;
   const operation = previous
-    ? previous.then(
-        () => flushPendingPodcastClipUploadsNow(scopePrefix, options),
-        () => flushPendingPodcastClipUploadsNow(scopePrefix, options),
-      )
-    : flushPendingPodcastClipUploadsNow(scopePrefix, options);
-  const entry = { scopePrefix, promise: operation };
-  flushInFlight = entry;
+    ? previous.then(run, run)
+    : Promise.resolve().then(run);
+  flushInFlight = { scopePrefix, promise: operation, uploading: false };
+  notifyOutboxChanged();
   const clear = () => {
-    if (flushInFlight === entry) flushInFlight = null;
+    if (flushInFlight?.promise !== operation) return;
+    flushInFlight = null;
+    notifyOutboxChanged();
   };
   void operation.then(clear, clear);
   return operation;

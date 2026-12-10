@@ -13,6 +13,23 @@ import {
 import { useCacheAdmission } from "./useCacheAdmission";
 
 type PermissionCache = Parameters<typeof useCacheAdmission>[0];
+export type AiPermissionUse = AiConsentFeature | "podcast_alignment";
+
+function allowsUse(snapshot: AiConsentRead | undefined, use: AiPermissionUse) {
+  const feature = use === "podcast_alignment" ? "live_cc" : use;
+  return (
+    snapshot?.choices.some(
+      (choice) =>
+        choice.feature === feature &&
+        choice.enabled === true &&
+        (use !== "podcast_alignment" ||
+          Boolean(choice.alignment_recipients?.length)),
+    ) ?? false
+  );
+}
+
+export const aiPermissionsQueryKey = (scope: string | null, epoch: number) =>
+  ["ai-permissions", scope, epoch] as const;
 
 const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
 const isOnline = () => onlineManager.isOnline();
@@ -27,7 +44,7 @@ export function useAiPermissions(
   const { scope, epoch } = useCacheAdmission(cache);
   const client = useQueryClient(queryClient);
   const queryKey = useMemo(
-    () => ["ai-permissions", scope, epoch] as const,
+    () => aiPermissionsQueryKey(scope, epoch),
     [scope, epoch],
   );
   const read = useCallback(
@@ -54,15 +71,10 @@ export function useAiPermissions(
   }, [cache, scope, epoch]);
 
   const canUse = useCallback(
-    (feature: AiConsentFeature) => {
+    (feature: AiPermissionUse) => {
       if (!active || !isCurrent() || !onlineManager.isOnline()) return false;
       const state = client.getQueryState<AiConsentRead>(queryKey);
-      return (
-        state?.status === "success" &&
-        state.data?.choices.some(
-          (choice) => choice.feature === feature && choice.enabled === true,
-        ) === true
-      );
+      return state?.status === "success" && allowsUse(state.data, feature);
     },
     [active, client, isCurrent, queryKey],
   );
@@ -70,7 +82,7 @@ export function useAiPermissions(
   // Read the current grant before recording or uploading audio. The check
   // carries no audio, draft text or episode information.
   const confirm = useCallback(
-    async (feature: AiConsentFeature) => {
+    async (feature: AiPermissionUse) => {
       if (!canUse(feature)) return false;
       try {
         await client.fetchQuery({
@@ -99,7 +111,7 @@ export type AiFeaturePermission = {
 
 export function useAiFeaturePermission(
   cache: PermissionCache,
-  feature: AiConsentFeature,
+  feature: AiPermissionUse,
   active = true,
   queryClient?: QueryClient,
 ): AiFeaturePermission {
@@ -115,14 +127,8 @@ export function useAiFeaturePermission(
     [confirm, feature],
   );
   return {
-    allowed: Boolean(
-      online &&
-      active &&
-      query.isSuccess &&
-      query.data?.choices.some(
-        (choice) => choice.feature === feature && choice.enabled,
-      ),
-    ),
+    allowed:
+      online && active && query.isSuccess && allowsUse(query.data, feature),
     canUse: check,
     confirm: confirmPermission,
   };

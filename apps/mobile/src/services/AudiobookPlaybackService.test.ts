@@ -69,6 +69,11 @@ vi.mock("./AudiobookDownloadService", () => ({
 
 vi.mock("@lumoralingo/api", () => ({
   audiobookApi: { getTrackMediaAccess: mocks.getTrackMediaAccess },
+  localStorageAdapter: {
+    getItem: vi.fn(() => null),
+    setItem: vi.fn(),
+    removeItem: vi.fn(),
+  },
   authService: {
     captureRuntimeGuard: () => () => mocks.runtimeCurrent,
     captureLocalAdmissionGuard: () => () => mocks.runtimeCurrent,
@@ -213,6 +218,65 @@ describe("AudiobookPlaybackService", () => {
         items.map((item: any) => item.trackId),
       ),
     ).toEqual(longBook.chapters.slice(1).map((item) => item.track_id));
+  });
+
+  it("drains playing Media3 checkpoints without polling paused status", async () => {
+    vi.useFakeTimers();
+    try {
+      await audiobookPlaybackService.playQueue({
+        items: [queue[0]],
+        currentTrackId: queue[0].trackId,
+      });
+      mocks.reconcileNativeSnapshots.mockClear();
+      const deliverStatus = (playing: boolean) =>
+        mocks.media3Listeners?.onStatus({
+          mediaId: queue[0].trackId,
+          mediaItemIndex: 0,
+          duration: 100,
+          playing,
+          isBuffering: false,
+        });
+      deliverStatus(true);
+      await vi.advanceTimersByTimeAsync(29_000);
+      deliverStatus(true);
+      expect(mocks.reconcileNativeSnapshots).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      deliverStatus(false);
+      expect(mocks.reconcileNativeSnapshots).not.toHaveBeenCalled();
+      deliverStatus(true);
+      deliverStatus(true);
+      expect(mocks.reconcileNativeSnapshots).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(31_000);
+      deliverStatus(true);
+      expect(mocks.reconcileNativeSnapshots).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retries the current Media3 book when connectivity returns, not after teardown", async () => {
+    onlineManager.setOnline(false);
+    await audiobookPlaybackService.playQueue({
+      items: [queue[0]],
+      currentTrackId: queue[0].trackId,
+    });
+    mocks.reconcileNativeSnapshots.mockClear();
+    onlineManager.setOnline(true);
+    expect(mocks.reconcileNativeSnapshots).toHaveBeenCalledWith(
+      expect.any(Function),
+      {
+        ownerScope: "account=a|backend=server",
+        bookId: queue[0].bookId,
+        origin: "remote",
+      },
+    );
+    const [isCurrent] = mocks.reconcileNativeSnapshots.mock.calls[0];
+    await audiobookPlaybackService.stop();
+    expect(isCurrent()).toBe(false);
+    mocks.reconcileNativeSnapshots.mockClear();
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    expect(mocks.reconcileNativeSnapshots).not.toHaveBeenCalled();
   });
 
   it("stops at a missing offline chapter instead of skipping to the next downloaded file", async () => {

@@ -111,6 +111,8 @@ export interface ArticleDetail {
   studyPhraseSet?: Set<string>;
   highlights?: string[];
   study_highlights?: string[];
+  /** Live chapter lookup membership; absent on older servers and offline core. */
+  lookupTerms?: string[];
   unclearSentenceMap?: Record<number, any>;
   collocation_bootstrap?: CollocationBootstrapSnapshot;
   reader_bootstrap?: ReaderBootstrap;

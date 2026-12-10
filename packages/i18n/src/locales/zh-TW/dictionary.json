@@ -82,7 +82,6 @@
     "showMoreCount": "再顯示 {{formattedCount}} 項",
     "showDetails": "顯示更多字典詳情",
     "showDetailsFor": "顯示“{{term}}”的更多字典詳情",
-    "generateVisualization": "生成視覺輔助圖",
     "markKnown": "標記為已掌握",
     "unmarkKnown": "取消已掌握標記",
     "addToReview": "加入複習"
@@ -140,10 +139,7 @@
     "examplesHint_other": "{{formattedCount}} 個例句"
   },
   "media": {
-    "imageFailed": "未能產生圖片，已有解釋仍可查看。",
-    "illustrationAlt": "字典插圖",
-    "visualizationTitle": "AI 視覺輔助",
-    "visualizationAlt": "“{{term}}”的 AI 視覺輔助圖"
+    "illustrationAlt": "字典插圖"
   },
   "sources": {
     "online": "線上詞典",
@@ -210,7 +206,6 @@
     "retrieving": "正在獲取資料…",
     "preparing": "正在準備查詢…",
     "searching": "正在搜尋…",
-    "generatingImage": "正在生成圖片…",
     "connectionError": "連線出錯"
   },
   "unavailable": {

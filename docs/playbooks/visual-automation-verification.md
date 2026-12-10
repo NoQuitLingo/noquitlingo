@@ -71,6 +71,9 @@ For before/after comparisons, keep the same viewport/device, orientation, scale,
 wait, scroll position, and interaction. A contact sheet is an index for coverage,
 not a pixel-equivalence claim.
 
+For transient issues, locate the relevant phase using a signal independent of
+what you are checking, then inspect consecutive frames in the affected region.
+
 Before declaring the batch healthy, check browser console/runtime errors and
 relevant network failures. For native evidence, use the Argent debugger/log
 registry or ADB logcat as appropriate. Record only errors introduced by the
@@ -84,6 +87,9 @@ A successful screenshot command is not sufficient evidence. Verify that:
 - files are non-empty and PNGs have a valid signature and expected dimensions;
 - artifact names map unambiguously to target states;
 - the summary contains absolute paths, results, and known limitations.
+
+When delivering recordings, verify that the final video decodes completely and
+shows the relevant action and its result.
 
 Preserve full-resolution originals; derived contact sheets do not replace them.
 

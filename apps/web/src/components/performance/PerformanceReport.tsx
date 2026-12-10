@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "@lumoralingo/api";
 import { useToast } from "../ui/Toast";
 import {
@@ -108,6 +108,7 @@ const PerformanceReport = () => {
   const {
     stats: data,
     activeDays,
+    coverage: summaryCoverage,
     isLoading,
     error,
     refetch,
@@ -174,6 +175,59 @@ const PerformanceReport = () => {
 
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
+  const emptyPeriod = Boolean(
+    data &&
+    summaryCoverage === "complete" &&
+    !error &&
+    !activeDays &&
+    !study_time?.total_seconds &&
+    !study_time?.total_minutes &&
+    !reading_stats?.total_words &&
+    !reading_stats?.articles_count &&
+    !reading_stats?.sessions_count &&
+    studyTimeDetail &&
+    detailQuery.coverage === "complete" &&
+    !detailQuery.error &&
+    studyTimeDetail.podcast_channels.length === 0 &&
+    !studyTimeDetail.daily.some((day) => day.total > 0),
+  );
+  const showPodcastRanking =
+    !studyTimeDetail ||
+    detailQuery.coverage !== "complete" ||
+    studyTimeDetail.podcast_channels.length > 0;
+
+  const detailScope = JSON.stringify([scopeKey, calendar.dateKey]);
+  const currentDetail = useMemo(
+    () =>
+      studyTimeDetail
+        ? {
+            detailScope,
+            visitKey,
+            studyTimeDetail,
+            trendDaily: emptyPeriod ? [] : studyTimeDetail.daily,
+            emptyPeriod,
+          }
+        : null,
+    [detailScope, visitKey, studyTimeDetail, emptyPeriod],
+  );
+  const [lastDetail, setLastDetail] = useState(currentDetail);
+  // A range change may keep the previous view mounted, never its visible data
+  // or export capability. An admission/date change or error drops that view.
+  const mountedDetail =
+    currentDetail ??
+    (!detailQuery.error && lastDetail?.detailScope === detailScope
+      ? lastDetail
+      : null);
+  if (mountedDetail !== lastDetail) setLastDetail(mountedDetail);
+  const deferredRanking = useDeferredValue(mountedDetail);
+  const mountedRanking =
+    mountedDetail && deferredRanking?.detailScope === detailScope
+      ? deferredRanking
+      : null;
+  const rankingReady = Boolean(
+    currentDetail && mountedRanking?.visitKey === currentDetail.visitKey,
+  );
+  const detailUnavailable = detailQuery.error && !detailQuery.isLoading;
 
   useDetailedActivitySource({
     ownerId: "web:performance-insights",
@@ -410,55 +464,76 @@ const PerformanceReport = () => {
                 <Card
                   title={t("learning:performance.sections.trends")}
                   action={
-                    <button
-                      aria-label={t("learning:performance.actions.export")}
-                      title={t("learning:performance.actions.export")}
-                      disabled={!studyTimeDetail}
-                      onClick={() => {
-                        const csv = buildLearningTrendsCsv(
-                          studyTimeDetail?.daily || [],
-                          [
-                            t("learning:performance.csv.period"),
-                            t("learning:performance.csv.totalMinutes"),
-                            t("learning:performance.csv.readingMinutes"),
-                            t("learning:performance.csv.visualReadingMinutes"),
-                            t("learning:performance.csv.youtubeMinutes"),
-                            t("learning:performance.csv.sentenceMinutes"),
-                            t("learning:performance.csv.voiceMinutes"),
-                            t("learning:performance.csv.reviewMinutes"),
-                            t("learning:performance.csv.podcastNormalMinutes"),
-                            t(
-                              "learning:performance.csv.podcastIntensiveMinutes",
-                            ),
-                          ],
-                        );
-                        const blob = new Blob([csv], { type: "text/csv" });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `learning-trends-${granularity}-${new Date().toISOString().split("T")[0]}.csv`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      }}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted transition-all hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                    </button>
+                    emptyPeriod ? undefined : (
+                      <button
+                        aria-label={t("learning:performance.actions.export")}
+                        title={t("learning:performance.actions.export")}
+                        disabled={!studyTimeDetail}
+                        onClick={() => {
+                          const csv = buildLearningTrendsCsv(
+                            studyTimeDetail?.daily || [],
+                            [
+                              t("learning:performance.csv.period"),
+                              t("learning:performance.csv.totalMinutes"),
+                              t("learning:performance.csv.readingMinutes"),
+                              t(
+                                "learning:performance.csv.visualReadingMinutes",
+                              ),
+                              t("learning:performance.csv.youtubeMinutes"),
+                              t("learning:performance.csv.sentenceMinutes"),
+                              t("learning:performance.csv.voiceMinutes"),
+                              t("learning:performance.csv.reviewMinutes"),
+                              t(
+                                "learning:performance.csv.podcastNormalMinutes",
+                              ),
+                              t(
+                                "learning:performance.csv.podcastIntensiveMinutes",
+                              ),
+                            ],
+                          );
+                          const blob = new Blob([csv], { type: "text/csv" });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `learning-trends-${granularity}-${new Date().toISOString().split("T")[0]}.csv`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted transition-all hover:border-border-hover hover:bg-surface-cardHover hover:text-text-primary"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                    )
                   }
                 >
                   <div className="pt-2">
-                    {studyTimeDetail ? (
-                      <StudyTimeChart
-                        dailyData={studyTimeDetail.daily}
-                        visitKey={visitKey}
-                      />
-                    ) : detailQuery.error && !detailQuery.isLoading ? (
-                      unavailableSection
-                    ) : (
-                      <div aria-hidden="true">
-                        <LearningTrendsSkeleton />
+                    {mountedDetail ? (
+                      <div
+                        key={detailScope}
+                        hidden={!currentDetail}
+                        inert={!currentDetail}
+                      >
+                        <StudyTimeChart
+                          active={Boolean(currentDetail)}
+                          dailyData={mountedDetail.trendDaily}
+                          emptyMessage={
+                            mountedDetail.emptyPeriod
+                              ? t("learning:performance.empty.period")
+                              : undefined
+                          }
+                          visitKey={mountedDetail.visitKey}
+                        />
                       </div>
-                    )}
+                    ) : null}
+                    {!currentDetail ? (
+                      detailUnavailable ? (
+                        unavailableSection
+                      ) : (
+                        <div aria-hidden="true">
+                          <LearningTrendsSkeleton />
+                        </div>
+                      )
+                    ) : null}
                   </div>
                 </Card>
               </div>
@@ -487,25 +562,39 @@ const PerformanceReport = () => {
                 </Card>
               </div>
 
-              <div
-                data-stats-section="ranking"
-                className="mb-8 sm:mb-10 md:mb-12"
-              >
-                <Card title={t("learning:performance.sections.podcastRanking")}>
-                  {studyTimeDetail ? (
-                    <PodcastChannelRanking
-                      channels={studyTimeDetail.podcast_channels}
-                      visitKey={visitKey}
-                    />
-                  ) : detailQuery.error && !detailQuery.isLoading ? (
-                    unavailableSection
-                  ) : (
-                    <div aria-hidden="true">
-                      <PodcastRankingSkeleton />
-                    </div>
-                  )}
-                </Card>
-              </div>
+              {showPodcastRanking ? (
+                <div
+                  data-stats-section="ranking"
+                  className="mb-8 sm:mb-10 md:mb-12"
+                >
+                  <Card
+                    title={t("learning:performance.sections.podcastRanking")}
+                  >
+                    {mountedRanking ? (
+                      <div
+                        key={detailScope}
+                        hidden={!rankingReady}
+                        inert={!rankingReady}
+                      >
+                        <PodcastChannelRanking
+                          channels={
+                            mountedRanking.studyTimeDetail.podcast_channels
+                          }
+                          visitKey={mountedRanking.visitKey}
+                        />
+                      </div>
+                    ) : null}
+                    {!rankingReady &&
+                      (detailUnavailable ? (
+                        unavailableSection
+                      ) : (
+                        <div aria-hidden="true">
+                          <PodcastRankingSkeleton />
+                        </div>
+                      ))}
+                  </Card>
+                </div>
+              ) : null}
             </>
           )}
         </div>

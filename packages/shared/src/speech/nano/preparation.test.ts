@@ -92,7 +92,7 @@ describe("Nano download source fallback", () => {
   });
 
   it.each([
-    "/assets/english-frontend.json.gz",
+    "/assets/english-frontend.bin",
     "https://huggingface.co.example.invalid/model.onnx",
   ])(
     "does not send a non-Hugging Face asset to the mirror: %s",

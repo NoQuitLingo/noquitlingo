@@ -11,6 +11,10 @@ import type {
   PdfReadOnlyReason,
 } from "./pdfRuntimeCapabilities";
 import type { PdfTextSelection } from "./PdfJsPage";
+import {
+  PDF_HIGHLIGHT_COLORS,
+  type PdfHighlightColor,
+} from "./pdfHighlightColors";
 
 export type MobilePdfRect = {
   left: number;
@@ -73,6 +77,15 @@ export type PdfReaderToNativeMessage =
       rects: PdfTextSelection["rects"];
     }
   | {
+      type: "PDF_SELECTION_HEADER";
+      sourceId: string;
+      selection: {
+        id: number;
+        canLookup: boolean;
+        canHighlight: boolean;
+      } | null;
+    }
+  | {
       type: "WORD_TAPPED";
       sourceId: string;
       pageIndex: number;
@@ -99,6 +112,17 @@ export type NativeToPdfReaderMessage =
     }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
+  | {
+      type: "PDF_SELECTION_ACTION";
+      selectionId: number;
+      action: "lookup" | "clear";
+    }
+  | {
+      type: "PDF_SELECTION_ACTION";
+      selectionId: number;
+      action: "highlight";
+      color: PdfHighlightColor;
+    }
   | { type: "SET_THEME"; colorScheme: "light" | "dark" }
   | { type: "SET_LOCALE"; locale: SupportedUiLocale };
 
@@ -140,6 +164,24 @@ export const parseNativeToPdfReaderMessage = (
         : null;
     case "REFRESH_ANNOTATIONS":
       return { type: "REFRESH_ANNOTATIONS" };
+    case "PDF_SELECTION_ACTION": {
+      const { selectionId, action } = parsed;
+      if (
+        typeof selectionId !== "number" ||
+        !Number.isSafeInteger(selectionId) ||
+        selectionId < 1
+      )
+        return null;
+      if (action === "lookup" || action === "clear")
+        return { type: "PDF_SELECTION_ACTION", selectionId, action };
+      if (action !== "highlight") return null;
+      const color = PDF_HIGHLIGHT_COLORS.find(
+        ({ id }) => id === parsed.color,
+      )?.id;
+      return color
+        ? { type: "PDF_SELECTION_ACTION", selectionId, action, color }
+        : null;
+    }
     case "SET_THEME":
       return isColorScheme(parsed.colorScheme)
         ? { type: "SET_THEME", colorScheme: parsed.colorScheme }

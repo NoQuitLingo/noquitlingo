@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -10,12 +10,16 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAnimatedRef } from "react-native-reanimated";
 import { BookOpen, FileUp } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   BackArrowIcon,
   ForwardArrowIcon,
 } from "../../../components/ui/DirectionalIcons";
+import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
+import { AiConsentScreen } from "../../ai-consent/AiConsentScreen";
+import type { useAiConsent } from "../../ai-consent/useAiConsent";
 import { MobileContentUploadProgressCard } from "../../content-upload/MobileContentUploadProgressBubble";
 import { useMobileContentUploads } from "../../content-upload/MobileContentUploadProvider";
 import { createThemedStyles } from "../../../theme/mobileTheme";
@@ -23,16 +27,17 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
-import type { HomeSetupStep } from "../useHomeSetup";
+import { HomeSetupPager, type SetupPage } from "./HomeSetupPager";
 import { HomeSetupPodcasts } from "./HomeSetupPodcasts";
 
 const BOOK_READY_DELAY_MS = 900;
+const stepNumber = { book: 1, podcasts: 2, "ai-consent": 3 } as const;
 
 const styles = createThemedStyles(({ colors }) => ({
   screen: { flex: 1, backgroundColor: colors.surface.canvas },
-  viewport: { flex: 1 },
   column: { alignSelf: "center", width: "100%", maxWidth: 500 },
   step: { flex: 1 },
+  gutter: { paddingHorizontal: 18 },
   progress: {
     flex: 1,
     flexDirection: "row",
@@ -40,11 +45,13 @@ const styles = createThemedStyles(({ colors }) => ({
     gap: 8,
   },
   toolbar: {
-    minHeight: 38,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
+    marginTop: 8,
     marginBottom: 12,
   },
+  backSlot: { width: 44 },
   segment: {
     flex: 1,
     height: 4,
@@ -79,7 +86,6 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
   },
   introduction: { gap: 6 },
-  heading: { flexDirection: "row", alignItems: "center", gap: 4 },
   title: {
     flexShrink: 1,
     color: colors.text.primary,
@@ -92,7 +98,6 @@ const styles = createThemedStyles(({ colors }) => ({
     minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
-    marginStart: -8,
   },
   choose: {
     minHeight: 50,
@@ -130,13 +135,14 @@ const styles = createThemedStyles(({ colors }) => ({
 }));
 
 type Props = {
-  step: Extract<HomeSetupStep, "book" | "podcasts">;
+  step: SetupPage;
   totalSteps: 2 | 3;
+  consent: ReturnType<typeof useAiConsent>;
   active: boolean;
   bookAdded: boolean;
   hasBook: boolean;
   hasPodcast: boolean;
-  onStep: (step: HomeSetupStep) => void;
+  onStep: (step: SetupPage) => void;
   onBookReady: () => void;
   onFinish: () => void;
   onExit?: () => void;
@@ -145,6 +151,7 @@ type Props = {
 export function HomeSetupGuide({
   step,
   totalSteps,
+  consent,
   active,
   bookAdded,
   hasBook,
@@ -169,6 +176,16 @@ export function HomeSetupGuide({
     retry,
   } = useMobileContentUploads();
   const [picking, setPicking] = useState(false);
+  const [earlierStep, setEarlierStep] = useState<SetupPage | null>(null);
+  const [importPending, setImportPending] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const podcastControls = useAnimatedRef<View>();
+  const shownStep = earlierStep ?? step;
+  const canNavigate =
+    active &&
+    !picking &&
+    (shownStep !== "podcasts" || !importPending) &&
+    (shownStep !== "ai-consent" || (!consent.pending && !previewOpen));
   const [keyboardVisible, setKeyboardVisible] = useState(() =>
     Keyboard.isVisible(),
   );
@@ -184,21 +201,20 @@ export function HomeSetupGuide({
       hide.remove();
     };
   }, []);
-  const bookStep = step === "book";
   const uploadedBook = snapshot.items.some(
     (item) => item.contentKind === "reading" && item.phase === "ready",
   );
   const bookConfirmed = bookAdded || hasBook || uploadedBook;
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || step === "ai-consent") return;
     if (uploadedBook && !snapshot.isActive && snapshot.failedCount === 0) {
       // Keep the completion card mounted until the book step has been replaced.
       if (bookAdded) {
         clearSettled();
         return;
       }
-      if (!bookStep) {
+      if (step === "podcasts") {
         onBookReady();
         return;
       }
@@ -206,17 +222,17 @@ export function HomeSetupGuide({
       return () => clearTimeout(timer);
     }
     // Replay always opens the book step, even if the shelf updates on entry.
-    if (bookStep && hasBook && snapshot.totalCount === 0 && !onExit)
+    if (step === "book" && hasBook && snapshot.totalCount === 0 && !onExit)
       onBookReady();
   }, [
     active,
     bookAdded,
-    bookStep,
     clearSettled,
     hasBook,
     onBookReady,
     onExit,
     snapshot,
+    step,
     uploadedBook,
   ]);
 
@@ -229,15 +245,19 @@ export function HomeSetupGuide({
       setPicking(false);
     }
   };
-  const nextStep = () => {
-    if (bookConfirmed) onBookReady();
-    else onStep("podcasts");
-  };
-  const goBack = () => {
+  const goTo = (next: SetupPage) => {
+    if (!canNavigate || next === shownStep) return;
     Keyboard.dismiss();
-    onStep("book");
+    // Backward paging is a review, not a rewind of the saved setup checkpoint.
+    if (stepNumber[next] < stepNumber[step]) {
+      setEarlierStep(next);
+      return;
+    }
+    setEarlierStep(null);
+    if (next === step) return;
+    if (next === "podcasts" && bookConfirmed) onBookReady();
+    else onStep(next);
   };
-  const showBack = !bookStep && !bookConfirmed;
   const uploadFeedback = (
     <MobileContentUploadProgressCard
       inline
@@ -251,139 +271,173 @@ export function HomeSetupGuide({
       onRetry={retry}
     />
   );
-  const current = bookStep ? 1 : 2;
-
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={style.screen}
-      testID="mobile-home-setup"
-    >
-      <View
-        style={[
-          style.viewport,
-          {
-            paddingTop: 8,
-            paddingBottom: keyboardVisible ? 6 : insets.bottom + 8,
-            paddingHorizontal: 18,
-          },
-        ]}
-      >
-        <View style={[style.column, style.toolbar]}>
-          {bookStep && onExit ? (
+  const current = stepNumber[shownStep];
+  const back =
+    shownStep === "book"
+      ? onExit
+      : () => goTo(shownStep === "podcasts" ? "book" : "podcasts");
+  const progress = (
+    <View style={style.gutter}>
+      <View style={[style.column, style.toolbar]}>
+        <View style={style.backSlot}>
+          {back ? (
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={t("common:actions.back")}
-              onPress={onExit}
+              disabled={!canNavigate}
+              testID={
+                shownStep === "podcasts"
+                  ? "mobile-home-setup-back-to-book"
+                  : undefined
+              }
+              onPress={back}
               style={style.back}
             >
               <BackArrowIcon size={20} color={colors.text.primary} />
             </TouchableOpacity>
           ) : null}
-          <View
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityValue={{ min: 0, max: totalSteps, now: current }}
-            style={style.progress}
-          >
-            <View style={[style.segment, style.reachedSegment]} />
-            <View style={[style.segment, !bookStep && style.reachedSegment]} />
-            {totalSteps === 3 && <View style={style.segment} />}
-            <Text style={style.count}>
-              {`${formatter.formatNumber(current)} / ${formatter.formatNumber(totalSteps)}`}
-            </Text>
-          </View>
         </View>
-        <View style={[style.column, style.step]}>
-          {bookStep ? (
-            <ScrollView contentContainerStyle={style.bookContent}>
-              <View style={[style.card, style.bookCard]}>
-                <View style={style.bookIcon}>
-                  <BookOpen size={25} color={colors.text.primary} />
-                </View>
-                <View style={style.introduction}>
-                  <Text
-                    accessibilityRole="header"
-                    style={style.title}
-                    testID="mobile-home-setup-book-heading"
-                  >
-                    {t("navigation:dashboard.setup.addBook")}
-                  </Text>
-                  <Text style={style.guidance}>
-                    {t("sources:uploads.drop.supportedA11y")}
-                  </Text>
-                </View>
-                {snapshot.totalCount > 0 ? (
-                  uploadFeedback
-                ) : (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: picking }}
-                    disabled={picking}
-                    style={style.choose}
-                    testID="mobile-home-setup-choose-book"
-                    onPress={() => void pickBook()}
-                  >
-                    <FileUp size={18} color={colors.action.primaryFg} />
-                    <Text style={style.chooseLabel}>
-                      {t("navigation:dashboard.setup.chooseBookFile")}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={style.next}
-                testID="mobile-home-setup-find-podcasts"
-                onPress={nextStep}
-              >
-                <Text style={style.nextLabel}>
-                  {t(
-                    snapshot.totalCount > 0
-                      ? "navigation:dashboard.setup.findPodcasts"
-                      : "navigation:dashboard.setup.skipBook",
-                  )}
-                </Text>
-                <ForwardArrowIcon size={16} color={colors.text.secondary} />
-              </TouchableOpacity>
-            </ScrollView>
-          ) : (
-            <View style={[style.card, style.podcastCard]}>
-              <View style={style.heading}>
-                {showBack ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={t("common:actions.back")}
-                    testID="mobile-home-setup-back-to-book"
-                    onPress={goBack}
-                    style={style.back}
-                  >
-                    <BackArrowIcon size={20} color={colors.text.primary} />
-                  </TouchableOpacity>
-                ) : null}
-                <Text
-                  accessibilityRole="header"
-                  style={style.title}
-                  testID="mobile-home-setup-podcasts-heading"
-                >
-                  {t("navigation:dashboard.setup.findPodcasts")}
-                </Text>
-              </View>
-              <HomeSetupPodcasts
-                active={active}
-                keyboardVisible={keyboardVisible}
-                canFinish={bookConfirmed || hasPodcast}
-                uploadFeedback={
-                  snapshot.isActive || snapshot.failedCount > 0
-                    ? uploadFeedback
-                    : null
-                }
-                onFinish={onFinish}
-              />
-            </View>
-          )}
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: totalSteps, now: current }}
+          testID="mobile-home-setup-progress"
+          style={style.progress}
+        >
+          {Array.from({ length: totalSteps }, (_, index) => (
+            <View
+              key={index}
+              style={[style.segment, index < current && style.reachedSegment]}
+            />
+          ))}
+          <Text style={style.count}>
+            {`${formatter.formatNumber(current)} / ${formatter.formatNumber(totalSteps)}`}
+          </Text>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </View>
+  );
+
+  const learningContent = (body: ReactNode) => (
+    <View
+      style={[
+        style.gutter,
+        style.step,
+        { paddingBottom: keyboardVisible ? 6 : insets.bottom + 8 },
+      ]}
+    >
+      <View style={[style.column, style.step]}>{body}</View>
+    </View>
+  );
+  const book = learningContent(
+    <ScrollView
+      contentContainerStyle={style.bookContent}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={[style.card, style.bookCard]}>
+        <View style={style.bookIcon}>
+          <BookOpen size={25} color={colors.text.primary} />
+        </View>
+        <View style={style.introduction}>
+          <Text
+            accessibilityRole="header"
+            style={style.title}
+            testID="mobile-home-setup-book-heading"
+          >
+            {t("navigation:dashboard.setup.addBook")}
+          </Text>
+          <Text style={style.guidance}>
+            {t("sources:uploads.drop.supportedA11y")}
+          </Text>
+        </View>
+        {snapshot.totalCount > 0 ? (
+          uploadFeedback
+        ) : (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityState={{ disabled: picking }}
+            disabled={picking}
+            style={style.choose}
+            testID="mobile-home-setup-choose-book"
+            onPress={() => void pickBook()}
+          >
+            <FileUp size={18} color={colors.action.primaryFg} />
+            <Text style={style.chooseLabel}>
+              {t("navigation:dashboard.setup.chooseBookFile")}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      <TouchableOpacity
+        accessibilityRole="button"
+        style={style.next}
+        testID="mobile-home-setup-find-podcasts"
+        onPress={() => goTo("podcasts")}
+      >
+        <Text style={style.nextLabel}>
+          {t(
+            snapshot.totalCount > 0
+              ? "navigation:dashboard.setup.findPodcasts"
+              : "navigation:dashboard.setup.skipBook",
+          )}
+        </Text>
+        <ForwardArrowIcon size={16} color={colors.text.secondary} />
+      </TouchableOpacity>
+    </ScrollView>,
+  );
+  const podcasts = learningContent(
+    <View style={[style.card, style.podcastCard]}>
+      <Text
+        accessibilityRole="header"
+        style={style.title}
+        testID="mobile-home-setup-podcasts-heading"
+      >
+        {t("navigation:dashboard.setup.findPodcasts")}
+      </Text>
+      <HomeSetupPodcasts
+        active={active && shownStep === "podcasts"}
+        keyboardVisible={keyboardVisible}
+        canFinish={bookConfirmed || hasPodcast}
+        controlsRef={podcastControls}
+        onImportPendingChange={setImportPending}
+        uploadFeedback={
+          snapshot.isActive || snapshot.failedCount > 0 ? uploadFeedback : null
+        }
+        onFinish={totalSteps === 3 ? () => goTo("ai-consent") : onFinish}
+      />
+    </View>,
+  );
+
+  return (
+    <MobileTabScreen testID="mobile-home-screen">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        enabled={shownStep !== "ai-consent"}
+        style={style.screen}
+      >
+        <HomeSetupPager
+          step={shownStep}
+          totalSteps={totalSteps}
+          canSwipe={canNavigate}
+          swipeExclusion={
+            shownStep === "podcasts" ? podcastControls : undefined
+          }
+          onStep={goTo}
+          header={shownStep === "ai-consent" && previewOpen ? null : progress}
+          content={{
+            book,
+            podcasts,
+            "ai-consent": (
+              <AiConsentScreen
+                consent={consent}
+                finish={onFinish}
+                embedded
+                onPreviewChange={setPreviewOpen}
+              />
+            ),
+          }}
+        />
+      </KeyboardAvoidingView>
+    </MobileTabScreen>
   );
 }

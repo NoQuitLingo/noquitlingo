@@ -2,11 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.diagnostics import (
-    feeder_integration,
-    provider_arch,
-    dictionary_consistency,
-)
+from scripts.diagnostics import dictionary_consistency, provider_arch
 
 
 @pytest.mark.asyncio
@@ -21,15 +17,6 @@ async def test_provider_diagnostic_requires_meaningful_results(monkeypatch, empt
 
     monkeypatch.setattr(provider_arch.content_service, "get_content", reply)
     assert await provider_arch.main() == (1 if empty else 0)
-
-
-@pytest.mark.asyncio
-async def test_feeder_diagnostic_does_not_pass_empty_or_failed_requests(monkeypatch):
-    async def reply(**_kwargs):
-        return None
-
-    monkeypatch.setattr(feeder_integration.content_feeder, "get_next_content", reply)
-    assert await feeder_integration.main() == 1
 
 
 def test_dictionary_diagnostic_does_not_pass_without_inputs(monkeypatch, tmp_path):

@@ -1,6 +1,7 @@
 const AUTO_RESUME_END_TOLERANCE_SECONDS = 1;
 const DEFAULT_SILENT_STALL_TIMEOUT_MS = 4_000;
 const DEFAULT_BUFFERING_TIMEOUT_MS = 45_000;
+const DEFAULT_STARTUP_TIMEOUT_MS = 18_000;
 const PROGRESS_EPSILON_SECONDS = 0.05;
 
 export type PodcastPlaybackRecoveryPhase =
@@ -13,7 +14,7 @@ export type PodcastPlaybackRecoveryPhase =
   | "failed";
 
 export type PodcastPlaybackRecoveryReason =
-  "network-error" | "silent-stall" | "buffer-timeout";
+  "network-error" | "silent-stall" | "buffer-timeout" | "startup-timeout";
 
 type PodcastPlaybackFailureReason =
   PodcastPlaybackRecoveryReason | "media-error" | "insecure_audio_source";
@@ -56,6 +57,7 @@ interface PodcastPlaybackRecoveryControllerOptions {
   maxAutomaticAttempts?: number;
   silentStallTimeoutMs?: number;
   bufferingTimeoutMs?: number;
+  startupTimeoutMs?: number;
 }
 
 export interface PodcastPlaybackRecoveryController {
@@ -73,6 +75,7 @@ export function createPodcastPlaybackRecoveryController({
   maxAutomaticAttempts = 1,
   silentStallTimeoutMs = DEFAULT_SILENT_STALL_TIMEOUT_MS,
   bufferingTimeoutMs = DEFAULT_BUFFERING_TIMEOUT_MS,
+  startupTimeoutMs = DEFAULT_STARTUP_TIMEOUT_MS,
 }: PodcastPlaybackRecoveryControllerOptions): PodcastPlaybackRecoveryController {
   let snapshot: PodcastPlaybackRecoverySnapshot = {
     phase: "idle",
@@ -139,6 +142,7 @@ export function createPodcastPlaybackRecoveryController({
     });
     recoveryAttemptActive = true;
     recoverySourceAssigned = false;
+    armWatchdog("startup-timeout", startupTimeoutMs);
     onRecoveryRequested({
       automatic: true,
       positionSeconds: Math.max(0, positionSeconds),
@@ -147,16 +151,20 @@ export function createPodcastPlaybackRecoveryController({
   };
 
   const armWatchdog = (
-    reason: "silent-stall" | "buffer-timeout",
+    reason: "silent-stall" | "buffer-timeout" | "startup-timeout",
     timeoutMs: number,
   ) => {
     clearWatchdog();
-    if (documentHidden || timeoutMs <= 0) return;
+    if ((documentHidden && reason !== "startup-timeout") || timeoutMs <= 0)
+      return;
     watchdogTimer = setTimeout(() => {
       watchdogTimer = null;
       requestAutomaticRecovery(reason, lastProgressPositionSeconds);
     }, timeoutMs);
   };
+
+  const starting = () =>
+    snapshot.phase === "loading" || snapshot.phase === "recovering";
 
   const armWatchdogForCurrentPhase = () => {
     if (snapshot.phase === "playing") {
@@ -190,17 +198,19 @@ export function createPodcastPlaybackRecoveryController({
             automaticAttemptsUsed: 0,
             failureReason: null,
           });
+          armWatchdog("startup-timeout", startupTimeoutMs);
           break;
         case "play-requested":
-          clearWatchdog();
+          if (starting()) break;
           lastProgressPositionSeconds = normalizePosition(
             event.positionSeconds,
           );
           publish({
             ...snapshot,
-            phase: snapshot.phase === "recovering" ? "recovering" : "loading",
+            phase: "loading",
             failureReason: null,
           });
+          armWatchdog("startup-timeout", startupTimeoutMs);
           break;
         case "playing":
           recoveryAttemptActive = false;
@@ -234,12 +244,8 @@ export function createPodcastPlaybackRecoveryController({
           break;
         }
         case "recovery-source-assigned":
-          if (recoveryAttemptActive) {
-            recoverySourceAssigned = true;
-            lastProgressPositionSeconds = normalizePosition(
-              event.positionSeconds,
-            );
-          }
+          recoverySourceAssigned = recoveryAttemptActive;
+          lastProgressPositionSeconds = normalizePosition(event.positionSeconds);
           break;
         case "network-error":
           if (recoveryAttemptActive && !recoverySourceAssigned) {
@@ -278,10 +284,9 @@ export function createPodcastPlaybackRecoveryController({
           break;
         case "visibility-changed":
           documentHidden = event.hidden;
-          if (documentHidden) {
-            clearWatchdog();
-          } else {
-            armWatchdogForCurrentPhase();
+          if (!starting()) {
+            if (documentHidden) clearWatchdog();
+            else armWatchdogForCurrentPhase();
           }
           break;
       }

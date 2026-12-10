@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "Konten ini tidak dapat dibuka dalam Studi Kalimat.",
       "notSupportedMessage": "Konten ini tidak tersedia untuk Studi Kalimat. Buka dalam Membaca sebagai gantinya.",
       "articleUnavailableTitle": "Artikel tidak tersedia",
-      "articleUnavailableMessage": "Kami tidak dapat membuka artikel Studi Kalimat ini. Coba lagi.",
+      "articleUnavailableMessage": "Artikel tidak dapat dibuka.",
+      "progressNotSaved": "Progres belajar tidak tersimpan.",
       "audioUnavailableTitle": "Audio tidak tersedia",
       "audioUnavailableMessage": "Kami tidak dapat memutar pelafalan ini. Coba lagi.",
       "reviewItemNotSavedTitle": "Item ulasan tidak disimpan",
       "reviewItemNotSavedMessage": "Kami tidak dapat menyimpan item ulasan ini. Coba lagi.",
       "explanationUnavailableTitle": "Penjelasan tidak tersedia",
-      "explanationUnavailableMessage": "Kami tidak dapat membuat penjelasan ini. Coba lagi.",
+      "explanationUnavailableMessage": "Tidak dapat membuat penjelasan ini.",
       "statusNotSavedTitle": "Status tidak disimpan",
       "statusNotSavedMessage": "Kami tidak dapat menyimpan kata ini sebagai sudah diketahui. Coba lagi.",
       "missingArticleTitle": "ID artikel tidak ditemukan",
@@ -293,7 +294,9 @@
     "empty": {
       "title": "Belum ada aktivitas belajar",
       "description": "Waktu belajar dan kemajuanmu akan muncul di sini setelah sesi pertama.",
-      "period": "Tidak ada aktivitas pada periode ini."
+      "period": "Tidak ada aktivitas pada periode ini.",
+      "year": "Tidak ada aktivitas belajar dalam setahun terakhir",
+      "newSessions": "Waktu belajar dan kemajuan dari sesi baru akan muncul di sini."
     }
   },
   "practice": {
@@ -542,71 +545,6 @@
       "uploadPending": "Unggahan Clip tertunda",
       "uploading": "Mengunggah audio Clip…",
       "needSync_other": "{{formattedCount}} perlu disinkronkan"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "Titik lemah",
-    "eyebrow": "Pusat Data Pribadi",
-    "title": "Titik Lemah",
-    "search": "Cari titik lemah",
-    "searchMobile": "Cari titik lemah…",
-    "filterType": "Jenis",
-    "filterSort": "Urutkan",
-    "types": {
-      "all": "Semua Jenis",
-      "allShort": "Semua",
-      "word": "Kata",
-      "wordShort": "Kata",
-      "phrase": "Frasa",
-      "phraseShort": "Frasa"
-    },
-    "sort": {
-      "recent": "Paling Baru",
-      "recentShort": "Terbaru",
-      "count": "Paling Sering Dilihat"
-    },
-    "stats": {
-      "words": "Kata",
-      "phrases": "Frasa",
-      "inQueue": "Dalam Antrean"
-    },
-    "loading": "Memuat…",
-    "building": "Membangun peta titik lemah Anda…",
-    "loadedSummary": "{{loaded}} dimuat / total {{total}} item yang belum dikenal",
-    "collapseAll": "Ciutkan Semua",
-    "expandAll": "Perluas Semua",
-    "emptyFiltered": "Tidak ada item untuk filter saat ini.",
-    "empty": "Tidak ada titik lemah ditemukan",
-    "loadMore": "Muat Lebih Banyak",
-    "loadMoreProgress": "Muat Lebih Banyak ({{loaded}} / {{total}})",
-    "loadingMore": "Memuat lebih banyak…",
-    "showing_other": "Menampilkan {{formattedCount}} item",
-    "retry": "Coba lagi",
-    "tryAgain": "Coba lagi",
-    "errors": {
-      "title": "Titik lemah tidak tersedia",
-      "message": "Kami tidak dapat memuat titik lemah Anda. Coba lagi.",
-      "moreTitle": "Titik lemah lainnya tidak tersedia",
-      "moreMessage": "Kami tidak dapat memuat titik lemah lainnya. Coba lagi.",
-      "moreNotice": "Gagal memuat titik lemah lainnya",
-      "mobileMessage": "Gagal memuat titik lemah.",
-      "refreshNotice": "Gagal memuat ulang titik lemah"
-    },
-    "item": {
-      "inReviewQueue": "Dalam antrean ulasan",
-      "inQueue": "Dalam antrean",
-      "encounters": "{{formattedCount}}×",
-      "seen_other": "Dilihat {{formattedCount}} kali",
-      "last": "Terakhir: {{date}}",
-      "reviews": "Ulasan: {{count}}",
-      "reviewsMobile": "Ulasan {{count}}",
-      "next": "Berikutnya: {{date}}",
-      "nextMobile": "Berikutnya {{date}}",
-      "details": "Detail",
-      "noDate": "Tidak ada tanggal",
-      "noContexts": "Belum ada contoh konteks.",
-      "showLess": "Tampilkan lebih sedikit",
-      "showMore": "Tampilkan lebih banyak"
     }
   },
   "dictionary": {

@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "เปิดเนื้อหานี้ในการเรียนประโยคไม่ได้",
       "notSupportedMessage": "เนื้อหานี้ไม่พร้อมสำหรับการเรียนประโยค ให้เปิดในโหมดการอ่านแทน",
       "articleUnavailableTitle": "บทความไม่พร้อมใช้งาน",
-      "articleUnavailableMessage": "เปิดบทความเรียนประโยคนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "articleUnavailableMessage": "เปิดบทความไม่ได้",
+      "progressNotSaved": "ยังไม่ได้บันทึกความคืบหน้าการเรียน",
       "audioUnavailableTitle": "เสียงไม่พร้อมใช้งาน",
       "audioUnavailableMessage": "เล่นเสียงออกคำนี้ไม่ได้ โปรดลองอีกครั้ง",
       "reviewItemNotSavedTitle": "ไม่ได้บันทึกรายการทบทวน",
       "reviewItemNotSavedMessage": "บันทึกรายการทบทวนนี้ไม่ได้ โปรดลองอีกครั้ง",
       "explanationUnavailableTitle": "คำอธิบายไม่พร้อมใช้งาน",
-      "explanationUnavailableMessage": "สร้างคำอธิบายนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "explanationUnavailableMessage": "สร้างคำอธิบายนี้ไม่ได้",
       "statusNotSavedTitle": "ไม่ได้บันทึกสถานะ",
       "statusNotSavedMessage": "บันทึกคำนี้ว่ารู้แล้วไม่ได้ โปรดลองอีกครั้ง",
       "missingArticleTitle": "ไม่มี ID บทความ",
@@ -293,7 +294,9 @@
     "empty": {
       "title": "ยังไม่มีประวัติการเรียน",
       "description": "เวลาเรียนและความคืบหน้าจะแสดงที่นี่หลังการเรียนครั้งแรก",
-      "period": "ไม่มีกิจกรรมการเรียนในช่วงนี้"
+      "period": "ไม่มีกิจกรรมการเรียนในช่วงนี้",
+      "year": "ไม่มีกิจกรรมการเรียนในปีที่ผ่านมา",
+      "newSessions": "เวลาเรียนและความคืบหน้าจากการเรียนครั้งใหม่จะแสดงที่นี่"
     }
   },
   "practice": {
@@ -542,71 +545,6 @@
       "uploadPending": "รออัปโหลด Clip",
       "uploading": "กำลังอัปโหลดเสียง Clip…",
       "needSync_other": "ต้องซิงค์ {{formattedCount}} รายการ"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "จุดอ่อน",
-    "eyebrow": "ศูนย์ข้อมูลส่วนบุคคล",
-    "title": "จุดอ่อน",
-    "search": "ค้นหาจุดอ่อน",
-    "searchMobile": "ค้นหาจุดอ่อน…",
-    "filterType": "ประเภท",
-    "filterSort": "เรียงลำดับ",
-    "types": {
-      "all": "ทุกประเภท",
-      "allShort": "ทั้งหมด",
-      "word": "คำ",
-      "wordShort": "คำ",
-      "phrase": "วลี",
-      "phraseShort": "วลี"
-    },
-    "sort": {
-      "recent": "ล่าสุดก่อน",
-      "recentShort": "ล่าสุด",
-      "count": "พบบ่อยที่สุด"
-    },
-    "stats": {
-      "words": "คำ",
-      "phrases": "วลี",
-      "inQueue": "อยู่ในคิว"
-    },
-    "loading": "กำลังโหลด…",
-    "building": "กำลังสร้างแผนที่จุดอ่อนของคุณ…",
-    "loadedSummary": "โหลดแล้ว {{loaded}} / รายการที่ยังไม่คุ้นทั้งหมด {{total}}",
-    "collapseAll": "ยุบทั้งหมด",
-    "expandAll": "ขยายทั้งหมด",
-    "emptyFiltered": "ไม่พบรายการสำหรับตัวกรองปัจจุบัน",
-    "empty": "ไม่พบจุดอ่อน",
-    "loadMore": "โหลดเพิ่มเติม",
-    "loadMoreProgress": "โหลดเพิ่มเติม ({{loaded}} / {{total}})",
-    "loadingMore": "กำลังโหลดเพิ่มเติม…",
-    "showing_other": "กำลังแสดง {{formattedCount}} รายการ",
-    "retry": "ลองอีกครั้ง",
-    "tryAgain": "ลองอีกครั้ง",
-    "errors": {
-      "title": "จุดอ่อนไม่พร้อมใช้งาน",
-      "message": "โหลดจุดอ่อนของคุณไม่ได้ โปรดลองอีกครั้ง",
-      "moreTitle": "จุดอ่อนเพิ่มเติมไม่พร้อมใช้งาน",
-      "moreMessage": "โหลดจุดอ่อนเพิ่มเติมไม่ได้ โปรดลองอีกครั้ง",
-      "moreNotice": "โหลดจุดอ่อนเพิ่มเติมไม่ได้",
-      "mobileMessage": "โหลดจุดอ่อนไม่สำเร็จ",
-      "refreshNotice": "รีเฟรชจุดอ่อนไม่สำเร็จ"
-    },
-    "item": {
-      "inReviewQueue": "อยู่ในคิวทบทวน",
-      "inQueue": "อยู่ในคิว",
-      "encounters": "{{formattedCount}}×",
-      "seen_other": "พบ {{formattedCount}} ครั้ง",
-      "last": "ล่าสุด: {{date}}",
-      "reviews": "ทบทวน: {{count}}",
-      "reviewsMobile": "ทบทวน {{count}}",
-      "next": "ถัดไป: {{date}}",
-      "nextMobile": "ถัดไป {{date}}",
-      "details": "รายละเอียด",
-      "noDate": "ไม่มีวันที่",
-      "noContexts": "ยังไม่มีบริบทตัวอย่าง",
-      "showLess": "แสดงน้อยลง",
-      "showMore": "แสดงเพิ่มเติม"
     }
   },
   "dictionary": {

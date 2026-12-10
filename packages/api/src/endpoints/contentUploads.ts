@@ -149,6 +149,7 @@ export interface ContentUploadClassification {
 
 export interface ContentUploadBatchCompletedEvent {
   readonly scope: string;
+  readonly readyKinds?: readonly ContentUploadKind[];
 }
 
 const batchCompletedListeners = new Set<
@@ -269,9 +270,13 @@ function assertRuntimeCurrent(isCurrent: () => boolean): void {
 /** Notify narrow live shelf owners without invalidating unrelated desktop reads. */
 export function notifyContentUploadBatchCompleted(
   scope: string | null = authService.getSessionScope(),
+  readyKinds?: readonly ContentUploadKind[],
 ): void {
   if (!scope) return;
-  const event = Object.freeze({ scope });
+  const event = Object.freeze({
+    scope,
+    ...(readyKinds ? { readyKinds: Object.freeze([...readyKinds]) } : {}),
+  });
   for (const listener of batchCompletedListeners) {
     try {
       listener(event);

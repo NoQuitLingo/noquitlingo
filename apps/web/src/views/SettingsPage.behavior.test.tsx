@@ -60,6 +60,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UiLocalePreference } from "@lumoralingo/i18n";
 import type {
+  DeviceSource,
   LocalDictionaryRequest,
   LocalDictionaryResponse,
 } from "@lumoralingo/shared/local-dictionaries";
@@ -74,6 +75,7 @@ import AboutSettingsPage from "./settings/AboutSettingsPage";
 import OpenSourceLicensesPage from "./settings/OpenSourceLicensesPage";
 import WhatsNewSettingsPage from "./settings/WhatsNewSettingsPage";
 import { authFetch } from "../api/auth";
+import { ToastProvider } from "../components/ui/Toast";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
@@ -246,17 +248,22 @@ vi.mock("../api/dictionary", () => ({
 
 function renderSettingsPage() {
   return render(
-    <MemoryRouter initialEntries={["/settings"]}>
-      <Routes>
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/settings/about" element={<AboutSettingsPage />} />
-        <Route path="/settings/whats-new" element={<WhatsNewSettingsPage />} />
-        <Route
-          path="/settings/open-source-licenses"
-          element={<OpenSourceLicensesPage />}
-        />
-      </Routes>
-    </MemoryRouter>,
+    <ToastProvider>
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Routes>
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/about" element={<AboutSettingsPage />} />
+          <Route
+            path="/settings/whats-new"
+            element={<WhatsNewSettingsPage />}
+          />
+          <Route
+            path="/settings/open-source-licenses"
+            element={<OpenSourceLicensesPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
   );
 }
 
@@ -768,6 +775,57 @@ describe("SettingsPage Storybook opener", () => {
     await waitFor(() => expect(capability).toHaveBeenCalled());
   });
 
+  it("shows the exact account and irreversible loss before password confirmation", async () => {
+    const user = userEvent.setup();
+    const request = vi.spyOn(authService, "deleteAccount").mockResolvedValue({
+      user_id: "fixture-user",
+      request_id: "fixture-request",
+      status: "pending",
+    });
+    renderSettingsPage();
+
+    const open = await screen.findByRole("button", { name: "Delete account" });
+    await user.click(open);
+    const dialog = within(
+      screen.getByRole("dialog", { name: "Delete this account?" }),
+    );
+    expect(
+      dialog.getByText(
+        /Account: ada@example\.com\s+Server: http:\/\/127\.0\.0\.1:8000/,
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByText(/learning data, unsynced changes/)).toBeVisible();
+    const retention = dialog.getByText(/Shared content may remain/);
+    expect(retention).not.toBeVisible();
+    expect(
+      dialog.getByRole("button", { name: "Delete account" }),
+    ).toBeDisabled();
+
+    await user.click(dialog.getByText("View deletion details"));
+    expect(retention).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Delete this account?" }),
+    ).not.toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+
+    await user.click(open);
+    const reopened = within(
+      screen.getByRole("dialog", { name: "Delete this account?" }),
+    );
+    expect(reopened.getByText(/Shared content may remain/)).not.toBeVisible();
+    await user.type(
+      reopened.getByLabelText("Current password"),
+      "fixture-password",
+    );
+    await user.click(reopened.getByRole("button", { name: "Delete account" }));
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      "fixture-password",
+      authService.getSessionScope(),
+      expect.any(Function),
+    );
+  });
+
   it("keeps the category index on mobile without a desktop sidebar", () => {
     setSettingsViewport(true);
     renderSettingsPage();
@@ -844,7 +902,7 @@ describe("SettingsPage Storybook opener", () => {
     },
   );
 
-  it("copies the bundled Web version and keeps unfinished pages noninteractive", async () => {
+  it("copies the Web version without changing the button or advertising unfinished pages", async () => {
     setSettingsViewport(true);
     const user = userEvent.setup();
     mockFeedbackCapability(false);
@@ -853,14 +911,20 @@ describe("SettingsPage Storybook opener", () => {
     await user.click(screen.getByRole("link", { name: "About" }));
     const about = within(screen.getByRole("main"));
     expect(about.getByText(`Version ${webVersion}`)).toBeInTheDocument();
-    await user.click(about.getByRole("button", { name: "Copy version" }));
-    expect(await about.findByText("Copied")).toBeInTheDocument();
+    const copyVersion = about.getByRole("button", { name: "Copy version" });
+    await user.click(copyVersion);
+    const notifications = within(
+      screen.getByRole("region", { name: "Notifications" }),
+    );
+    expect(await notifications.findByRole("status")).toHaveTextContent(
+      "Copied",
+    );
+    expect(copyVersion).toHaveTextContent("Copy version");
     expect(await navigator.clipboard.readText()).toBe(
       `LumoraLingo (Web)\nVersion ${webVersion}`,
     );
 
-    expect(about.getByText("Coming soon")).toBeInTheDocument();
-    expect(about.getByText("Help Center").closest("a, button")).toBeNull();
+    expect(about.queryByText("Help Center")).not.toBeInTheDocument();
     expect(about.getByRole("link", { name: "Terms of Use" })).toHaveAttribute(
       "href",
       "https://lumoralingo.com/terms",
@@ -878,6 +942,16 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     await user.click(screen.getByRole("link", { name: "About" }));
+    const updates = within(
+      screen.getByRole("region", { name: "Updates & support" }),
+    );
+    expect(updates.getByRole("link", { name: "What's New" })).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Updates & support" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Legal & credits" }),
+    ).not.toBeInTheDocument();
     const legal = within(
       screen.getByRole("region", { name: "Legal & credits" }),
     );
@@ -1234,11 +1308,25 @@ describe("SettingsPage Storybook opener", () => {
       await user.click(navigation.getByRole("button", { name: "About" }));
       const about = sectionNamed("About");
       expect(await about.findByText("Version 1.2.3")).toBeInTheDocument();
-      await user.click(about.getByRole("button", { name: "Copy version" }));
-      expect(await about.findByText("Copied")).toBeInTheDocument();
+      const copyVersion = about.getByRole("button", { name: "Copy version" });
+      const notifications = within(
+        screen.getByRole("region", { name: "Notifications" }),
+      );
+      await user.click(copyVersion);
+      expect(await notifications.findByRole("status")).toHaveTextContent(
+        "Copied",
+      );
       expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(
         "LumoraLingo (Desktop)\nVersion 1.2.3",
       );
+      writeClipboardText.mockRejectedValueOnce(
+        new Error("Clipboard unavailable"),
+      );
+      await user.click(copyVersion);
+      expect(await notifications.findByRole("alert")).toHaveTextContent(
+        "Couldn't copy",
+      );
+      expect(copyVersion).toHaveTextContent("Copy version");
       expect(capability).toHaveBeenCalled();
       expect(
         about.queryByRole("button", { name: "Send feedback" }),
@@ -1602,9 +1690,11 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(
-      await screen.findByRole("button", { name: /Account/i }),
-    ).toBeInTheDocument();
+    const account = await screen.findByRole("button", {
+      name: "Account, Ada, 127.0.0.1",
+    });
+    expect(within(account).getByText("Ada")).toBeVisible();
+    expect(within(account).queryByText("Account")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Preferences/i }),
     ).toBeInTheDocument();
@@ -1659,6 +1749,85 @@ describe("SettingsPage Storybook opener", () => {
     expect(server.queryByRole("textbox")).not.toBeInTheDocument();
     expect(server.queryByText("Use a Custom Server")).not.toBeInTheDocument();
   });
+
+  it.each(["cloud", "local-only"] as const)(
+    "counts distinct ready linked dictionaries on the compact %s index",
+    async (mode) => {
+      setSettingsViewport(true);
+      settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+        desktopRuntimeMode: mode,
+      });
+      settingsMocks.globalSettings.enabledDictionarySourceIds = ["oxford"];
+      const backend = Promise.withResolvers<{
+        items: ReturnType<typeof localDictionarySource>[];
+      }>();
+      settingsMocks.dictionaryListSources.mockReturnValue(backend.promise);
+      const linked = Promise.withResolvers<LocalDictionaryResponse>();
+      const request = vi.fn(() => linked.promise);
+      const bridge = window.lumoraDesktop;
+      window.lumoraDesktop = {
+        ...bridge,
+        localDictionaries: {
+          available: true,
+          request,
+          subscribe: () => () => undefined,
+        },
+      } as NonNullable<Window["lumoraDesktop"]>;
+      try {
+        renderSettingsPage();
+        const row = screen.getByRole("button", { name: "Dictionaries" });
+        await waitFor(() =>
+          expect(request).toHaveBeenCalledWith({ operation: "catalog" }),
+        );
+        const ready: DeviceSource = {
+          installationId: "installation-a",
+          folderId: "folder",
+          title: "Linked",
+          enabled: true,
+          order: 0,
+          revision: "revision",
+          status: "ready",
+          warnings: [],
+          contentBytes: "5",
+          indexBytes: "1",
+          themeMode: "app",
+        };
+        const finishLinked = () =>
+          linked.resolve({
+            status: "ok",
+            data: {
+              supported: true,
+              qualified: false,
+              folders: [],
+              sources: [
+                ready,
+                ready,
+                { ...ready, installationId: "b", enabled: false },
+                { ...ready, installationId: "c", status: "preparing" },
+              ],
+            },
+          });
+        const finishBackend = () =>
+          backend.resolve({
+            items:
+              mode === "cloud"
+                ? [localDictionarySource("oxford", "Oxford", 1200)]
+                : [],
+          });
+        await act(async () =>
+          mode === "cloud" ? finishBackend() : finishLinked(),
+        );
+        expect(row).toHaveAccessibleName("Dictionaries");
+        await act(async () =>
+          mode === "cloud" ? finishLinked() : finishBackend(),
+        );
+        const count = mode === "cloud" ? 2 : 1;
+        expect(await within(row).findByText(`${count} enabled`)).toBeVisible();
+      } finally {
+        window.lumoraDesktop = bridge;
+      }
+    },
+  );
 
   it("matches native mobile wordbooks and dictionaries detail grouping", async () => {
     const user = userEvent.setup();
@@ -1768,6 +1937,54 @@ describe("SettingsPage Storybook opener", () => {
     ).toHaveTextContent("");
   });
 
+  it.each(["cloud", "local-only"] as const)(
+    "does not report empty wordbooks until the first successful list read in %s mode",
+    async (mode) => {
+      const scope =
+        mode === "local-only"
+          ? createCacheScope("http://desktop.local", "local:wordbook-fixture")
+          : createCacheScope("http://127.0.0.1:8000", "account-1");
+      cache.setScope(scope);
+      authService.setSessionScope(scope);
+      settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+        desktopRuntimeMode: mode,
+        backendMode: mode === "local-only" ? "sidecar" : "external",
+      });
+      let fail!: (error: Error) => void;
+      const firstRead = new Promise((_resolve, reject) => {
+        fail = reject;
+      });
+      settingsMocks.getWordbooks.mockImplementation(() => firstRead);
+      renderSettingsPage();
+      const wordbooks = within(
+        screen
+          .getByRole("button", { name: "Refresh wordbooks" })
+          .closest<HTMLElement>('[data-settings-section="wordbooks"]')!,
+      );
+      expect(wordbooks.getByRole("status")).toHaveTextContent("Loading…");
+      expect(wordbooks.queryByText(/No wordbooks yet/)).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(settingsMocks.getWordbooks).toHaveBeenCalled(),
+      );
+      await act(async () => fail(new Error("Unavailable fixture")));
+      expect(
+        await wordbooks.findByText(
+          "We couldn't load your wordbooks. Try refreshing.",
+        ),
+      ).toBeInTheDocument();
+      expect(wordbooks.queryByText(/No wordbooks yet/)).not.toBeInTheDocument();
+
+      settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
+      await userEvent
+        .setup()
+        .click(wordbooks.getByRole("button", { name: "Refresh wordbooks" }));
+      expect(
+        await wordbooks.findByText(/No wordbooks yet/),
+      ).toBeInTheDocument();
+      expect(wordbooks.queryByRole("status")).not.toBeInTheDocument();
+    },
+  );
+
   it("refreshes a locally cached wordbook after its active state changes on the server", async () => {
     const user = userEvent.setup();
     const book = { id: 1, name: "Core", word_count: 12, is_active: true };
@@ -1867,6 +2084,41 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       await business.storage.operations(cache.getScope()!, 10),
     ).toHaveLength(0);
+  });
+
+  it("reports a confirmed wordbook import even if active entries fail to refresh", async () => {
+    const { container } = renderSettingsPage();
+    await screen.findByText("Import File");
+    const update = Promise.withResolvers<never>();
+    settingsMocks.importWordbook.mockResolvedValueOnce({
+      imported_count: 12,
+      duplicate_count: 2,
+      skipped_count: 1,
+      item: { name: "Field notes" },
+    });
+    settingsMocks.getActiveWordbookEntries.mockReturnValueOnce(update.promise);
+    const file = new File(["harbor"], "field-notes.txt", {
+      type: "text/plain",
+    });
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [file] },
+    });
+
+    const notices = within(
+      screen.getByRole("region", { name: "Notifications" }),
+    );
+    const success = await notices.findByText(
+      'Import complete for "Field notes": added 12; duplicates skipped 2; invalid rows skipped 1.',
+    );
+    await act(async () => update.reject(new Error("Entries unavailable")));
+    expect(
+      await notices.findByText("Wordbooks could not be refreshed."),
+    ).toBeVisible();
+    expect(success).toBeVisible();
+    expect(
+      notices.queryByText(/couldn.t import|failed to import/i),
+    ).not.toBeInTheDocument();
+    expect(settingsMocks.importWordbook).toHaveBeenCalledWith(file);
   });
 
   it("keeps import and refresh actions visually stable while active wordbooks are updating", async () => {

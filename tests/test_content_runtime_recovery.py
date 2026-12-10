@@ -181,9 +181,7 @@ async def test_startup_reconciles_before_jobs_once_and_owns_bounded_collection()
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fails", [False, True])
-@pytest.mark.parametrize(
-    "domain", ["avatars", "podcast_review_assets", "generated_images"]
-)
+@pytest.mark.parametrize("domain", ["avatars", "podcast_review_assets"])
 async def test_asset_preparations_recover_before_generic_bytes_and_close_before_storage(
     fails,
     domain,

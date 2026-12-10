@@ -1,4 +1,13 @@
-import { memo, useState, useMemo, useEffect, useRef, useCallback } from "react";
+import {
+  memo,
+  useState,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useEffectEvent,
+  useRef,
+  useCallback,
+} from "react";
 import type { ReactElement, ReactNode } from "react";
 import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -9,7 +18,6 @@ import {
   X,
   Plus,
   FileText,
-  Image as ImageIcon,
   Loader2,
   AlertTriangle,
   Check,
@@ -22,6 +30,7 @@ import {
 import DictionaryResults from "../aui/DictionaryResults";
 import DangerousHtml from "../Dictionary/DangerousHtml";
 import { DeviceDictionaryBody } from "../Dictionary/DeviceDictionaryBody";
+import { DictionarySourceTabs } from "../Dictionary/DictionarySourceTabs";
 import type {
   DictionaryHtmlBody,
   DictionarySourceRef,
@@ -29,6 +38,7 @@ import type {
 import {
   useLookupReviewToggle,
   type ContextualLookupConversationViewModel,
+  type InspectorData as SharedInspectorData,
   type LookupObservationDetail,
   type LookupOrigin,
   type LookupReviewAction,
@@ -49,18 +59,18 @@ import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { useModalFocus } from "../../hooks/useModalFocus";
-import { useProtectedGeneratedImageUrl } from "../../hooks/useProtectedGeneratedImageUrl";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
-import { useOptionalToast } from "../ui/Toast";
+import { ToastNotice, useOptionalToast } from "../ui/Toast";
 import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
 import {
   isNanoPreparing,
   nanoPreparationMessage,
 } from "@lumoralingo/shared/speech/nano/preparation";
 import { useOptionalGlobalState } from "../../context/GlobalContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 
 type ActiveTab = string;
 
@@ -76,7 +86,7 @@ interface DictionarySourcePayload {
   status?: "pending" | "found" | "not-found" | "unavailable" | "error";
 }
 
-interface InspectorData {
+interface InspectorData extends Pick<SharedInspectorData, "lookupOwnership"> {
   word?: string;
   lookupPolicy?: "local-only" | "selected-online";
   preferredSourceId?: string;
@@ -86,21 +96,45 @@ interface InspectorData {
   refreshFailed?: boolean;
 }
 
-export function DictionaryReadFailure({ onRetry }: { onRetry: () => void }) {
+function sourceReadFailed(source?: DictionarySourcePayload) {
+  return source?.status === "unavailable" || source?.status === "error";
+}
+
+export function DictionaryReadFailureNotice({
+  onRetry,
+}: {
+  onRetry?: () => void;
+}) {
   const { t } = useI18n();
+  const [dismissed, setDismissed] = useState(false);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const dismiss = useCallback(() => {
+    const notice = noticeRef.current;
+    if (notice?.contains(document.activeElement)) {
+      notice
+        .closest<HTMLElement>('[role="dialog"]')
+        ?.focus({ preventScroll: true });
+    }
+    setDismissed(true);
+  }, []);
+  if (dismissed) return null;
   return (
-    <div
-      role="status"
-      className="mx-4 mb-3 flex items-center justify-between gap-3 rounded-lg border border-border-default p-3 text-sm text-text-secondary"
-    >
-      <span>{t("dictionary:cache.readFailed")}</span>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="shrink-0 rounded px-3 py-2 text-action-primary-bg hover:bg-surface-raisedHover"
-      >
-        {t("common:actions.retry")}
-      </button>
+    <div ref={noticeRef} className="contents">
+      <ToastNotice
+        message={t("dictionary:cache.readFailed")}
+        type="error"
+        onDismiss={dismiss}
+        action={
+          onRetry && {
+            kind: "retry",
+            label: t("common:actions.retry"),
+            onClick: () => {
+              dismiss();
+              onRetry();
+            },
+          }
+        }
+      />
     </div>
   );
 }
@@ -175,10 +209,6 @@ interface WordInspectorProps {
   isExplaining?: boolean;
   onExplainStyle?: (style: string) => void;
   currentStyle?: string;
-  generatedImage?: string | null;
-  isGeneratingImage?: boolean;
-  canGenerateImage?: boolean;
-  onGenerateImage?: () => void;
   onUserActivity?: () => void;
   lookupSourceMeta?: {
     sourceType?: string;
@@ -190,7 +220,12 @@ interface WordInspectorProps {
   showVocabularyActions?: boolean;
   contextualLookupSessionKey?: string | null;
   conversation?: ContextualLookupConversationViewModel;
+  /** Bundled definitions, independent of the live lookup. */
+  practice?: { promptId: string };
 }
+
+const practiceTargetClass =
+  "ring-2 ring-category-reading-border ring-offset-2 ring-offset-surface-canvas";
 
 const markdownComponents: Record<
   string,
@@ -237,6 +272,8 @@ function WordInspectorFrame({
   onUserActivity,
   reserveReviewSidebarSpace,
   htmlActive,
+  closePromptId,
+  notice,
   children,
 }: {
   label: string;
@@ -246,79 +283,107 @@ function WordInspectorFrame({
   onUserActivity?: () => void;
   reserveReviewSidebarSpace?: boolean;
   htmlActive?: boolean;
+  closePromptId?: string;
+  notice?: ReactNode;
   children: ReactNode;
 }) {
-  const cardRef = useModalFocus<HTMLDivElement>({
-    open: true,
+  const isDesktop = useOptionalDesktopRuntime()?.isDesktop === true;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  // The nonmodal guide sample needs a pointer close action: it has no backdrop.
+  const isPractice = Boolean(closePromptId);
+  // Live Desktop dialogs dismiss on Escape or outside click. Their close icon
+  // stays hidden until the accessible button receives focus.
+  const showCloseIconAtRest = isPractice || !isDesktop;
+  const dialogRef = useModalFocus<HTMLDivElement>({
+    open: !isPractice,
     onClose,
     focusContainerOnOpen: true,
   });
+  useLayoutEffect(() => {
+    if (isPractice) closeRef.current?.focus({ preventScroll: true });
+  }, [isPractice]);
   return (
     <div
-      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pe-8 ${
+      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end [--word-inspector-width:420px] md:justify-center md:items-end md:pe-8 ${
         reserveReviewSidebarSpace ? "lg:ps-[calc(18rem+2rem)]" : ""
       }`}
     >
-      {/* Backdrop for mobile only - blurred */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent md:backdrop-blur-none"
-        onClick={onClose}
-      ></div>
+      {!isPractice && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent md:backdrop-blur-none"
+          onClick={onClose}
+        />
+      )}
 
-      {/* Card - Glassmorphism & Cyber-Noir Style */}
       <div
-        ref={cardRef}
+        ref={dialogRef}
         data-word-inspector
         role="dialog"
-        aria-modal="true"
+        aria-modal={isPractice ? undefined : true}
         aria-label={label}
         tabIndex={-1}
-        style={
-          htmlActive
-            ? {
-                height:
-                  "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
-              }
-            : undefined
-        }
-        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:pb-0 md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
+        className="relative w-full focus:outline-none md:w-[var(--word-inspector-width)]"
         onPointerDown={onUserActivity}
         onClick={onUserActivity}
         onKeyDown={onUserActivity}
       >
-        {/* Glow Effects */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />
-        <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
+        {/* Clip decoration without letting focus or reveal scroll the frame. */}
+        <div
+          style={
+            htmlActive
+              ? {
+                  height:
+                    "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
+                }
+              : undefined
+          }
+          className="pointer-events-auto relative flex max-h-[85vh] flex-col overflow-clip border-t border-border-default bg-surface-canvas/90 pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 md:rounded-2xl md:border md:bg-surface-canvas md:pb-0 md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
+        >
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />
+          <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
 
-        {/* Header */}
-        <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-raised/60 p-5">
-          {header}
-          <button
-            type="button"
-            aria-label={closeLabel}
-            onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-raised/60 p-5">
+            {header}
+            <button
+              ref={closeRef}
+              type="button"
+              aria-label={closeLabel}
+              aria-describedby={closePromptId}
+              onClick={onClose}
+              className={
+                showCloseIconAtRest
+                  ? `flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${closePromptId ? practiceTargetClass : ""}`
+                  : "sr-only focus:not-sr-only focus:grid focus:size-8 focus:shrink-0 focus:place-items-center focus:rounded-full focus:text-text-muted focus:ring-2 focus:ring-focus-ring"
+              }
+            >
+              <X aria-hidden="true" className="size-5" />
+            </button>
+          </div>
+
+          {children}
         </div>
-
-        {children}
+        {notice ? (
+          <div className="fixed inset-x-4 top-[calc(max(env(safe-area-inset-top,0px),var(--lumoralingo-titlebar-height,0px))+1rem)] z-20 flex justify-center md:inset-x-auto md:top-auto md:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))] md:end-[calc(var(--word-inspector-width)+3rem)] md:max-w-[calc(100vw-var(--word-inspector-width)-4rem)]">
+            {notice}
+          </div>
+        ) : null}
       </div>
     </div>
   );
+}
+
+interface ReviewToggleProps {
+  term: string;
+  onAddToReview: LookupReviewAction;
+  onMarkAsKnown: LookupReviewAction;
 }
 
 function WordInspectorReviewToggle({
   term,
   onAddToReview,
   onMarkAsKnown,
-}: {
-  term: string;
-  onAddToReview: LookupReviewAction;
-  onMarkAsKnown: LookupReviewAction;
-}) {
+}: ReviewToggleProps) {
   const { t, formatMessage } = useI18n();
   const toast = useOptionalToast();
   const highlights = useHighlightState();
@@ -469,22 +534,20 @@ const LexicalWordInspector = ({
   isExplaining = false,
   onExplainStyle = () => {}, // Handle style change request
   currentStyle = "default", // default, simple, deep
-  // Image generation props
-  generatedImage = null,
-  isGeneratingImage = false,
-  canGenerateImage = false,
-  onGenerateImage = () => {},
   onUserActivity,
   lookupSourceMeta,
   reserveReviewSidebarSpace = false,
   showVocabularyActions = true,
   contextualLookupSessionKey = null,
   conversation,
+  practice,
 }: WordInspectorProps) => {
   const { t, formatter, formatMessage } = useI18n();
+  const toast = useOptionalToast();
   const globalSettings = useOptionalGlobalState()?.state.settings;
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
-  const localOnly = typedInspectorData?.lookupPolicy === "local-only";
+  const localOnly =
+    Boolean(practice) || typedInspectorData?.lookupPolicy === "local-only";
   const disclosureIdentity = JSON.stringify([
     meaningExposureKey,
     contextualLookupSessionKey,
@@ -521,9 +584,9 @@ const LexicalWordInspector = ({
     ? JSON.stringify([disclosureIdentity, "explanation", explanationResponseId])
     : null;
   const [dictionaryScrollOffsets] = useState(() => new Map<string, number>());
-  const protectedImage = useProtectedGeneratedImageUrl(
-    !localOnly && selectedWord && !isGeneratingImage ? generatedImage : null,
-  );
+  const [linkedExplanationOwner, setLinkedExplanationOwner] = useState<
+    string | null
+  >(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const conversationAnchorRef = useRef<HTMLDivElement>(null);
   const conversationHandleRef =
@@ -576,47 +639,42 @@ const LexicalWordInspector = ({
 
     return [];
   }, [formatter, t, typedInspectorData]);
-  // Derive default tab from inspectorData (memoized to avoid recalculation)
-  const defaultTab = useMemo(() => {
-    return (
-      dictionaryTabs.find(
-        (tab) => tab.payload.sourceId === typedInspectorData?.preferredSourceId,
-      )?.key ||
-      dictionaryTabs[0]?.key ||
-      "source:dictionary"
-    );
-  }, [dictionaryTabs, typedInspectorData?.preferredSourceId]);
-
-  const [activeTab, setActiveTab] = useState<ActiveTab>(
-    defaultTab as ActiveTab,
-  );
-  const selectTab = useCallback(
-    (tab: ActiveTab) => {
-      if (tab === activeTab) return;
-      setActiveTab(tab);
-      onLookupInteraction?.({
-        type: "section_viewed",
-        section:
-          tab === "USAGES"
-            ? "usages"
-            : tab === "HISTORY"
-              ? "history"
-              : "dictionary",
-      });
-    },
-    [activeTab, onLookupInteraction],
-  );
-  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [tabSelection, setTabSelection] = useState<{
+    owner: string;
+    tab: ActiveTab;
+  } | null>(null);
+  const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
+  const tabOwner = JSON.stringify([
+    disclosureIdentity,
+    lookupSourceKey,
+    localOnly,
+  ]);
+  const [historyResult, setHistoryResult] = useState<{
+    owner: string;
+    items: HistoryItem[];
+  } | null>(null);
+  const admittedHistory =
+    !localOnly && historyResult?.owner === tabOwner ? historyResult : null;
+  const history = admittedHistory?.items ?? [];
+  // The request waits for inspection/logging and then for the background slot.
+  // Neither gap confirms that this lookup has an empty history.
+  const isHistoryLoading = !localOnly && admittedHistory === null;
   const [usages, setUsages] = useState<HistoryItem[]>([]);
-  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [isUsagesLoading, setIsUsagesLoading] = useState(false);
   const showUsagesTab = !localOnly && usages.length > 0;
   const [now] = useState(() => Date.now());
-  const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
   const pronunciationOwner = useMemo(
     () => ({ denied: false }),
     [lookupSourceKey],
   );
+  const linkedDictionaryAvailable =
+    typeof window !== "undefined" &&
+    window.lumoraDesktop?.localDictionaries?.available === true;
+  const canPronounceAutomatically =
+    globalSettings?.lookupPronunciationSource !== "server" ||
+    !linkedDictionaryAvailable ||
+    (typedInspectorData?.lookupOwnership === "remote" &&
+      !typedInspectorData.preferredSourceId?.startsWith("device:"));
   const pronunciation = useLookupPronunciation({
     automaticOwner: pronunciationOwner,
     text: selectedWord,
@@ -626,12 +684,23 @@ const LexicalWordInspector = ({
       lookupSourceKey,
       contextualLookupSessionKey,
     ]),
-    autoPronounce,
+    autoPronounce: autoPronounce && canPronounceAutomatically,
     onStarted: onPronunciationStarted,
     source: globalSettings?.lookupPronunciationSource,
     serverProvider: globalSettings?.lookupPronunciationServerProvider,
     clientVoice: globalSettings?.lookupPronunciationClientVoice,
   });
+  const announcePronunciationFailure = useEffectEvent(() => {
+    toast?.addToast(
+      pronunciation.failureDescriptor
+        ? formatMessage(pronunciation.failureDescriptor)
+        : t("reading:feedback.audioUnavailableMessage"),
+      "error",
+    );
+  });
+  useEffect(() => {
+    if (pronunciation.failed) announcePronunciationFailure();
+  }, [pronunciation.failed]);
   const preparingNano = pronunciation.preparationStatus
     ? isNanoPreparing(pronunciation.preparationStatus)
     : false;
@@ -768,24 +837,91 @@ const LexicalWordInspector = ({
     );
   }, [usages]);
 
-  // Update tab when data changes (but only if current tab is invalid)
-  const effectiveTab = useMemo(() => {
-    if (activeTab === "HISTORY") return "HISTORY";
-    if (activeTab === "USAGES" && showUsagesTab) return "USAGES";
-    if (dictionaryTabs.some((tab) => tab.key === activeTab)) return activeTab;
-    return defaultTab;
-  }, [activeTab, dictionaryTabs, defaultTab, showUsagesTab]);
+  const selectedTab =
+    tabSelection?.owner === tabOwner ? tabSelection.tab : null;
+  const explicitTab =
+    selectedTab &&
+    ((selectedTab === "HISTORY" && !localOnly) ||
+      (selectedTab === "USAGES" && showUsagesTab) ||
+      dictionaryTabs.some((tab) => tab.key === selectedTab))
+      ? selectedTab
+      : null;
   useEffect(() => {
-    if (activeTab === "USAGES" && !showUsagesTab) {
-      setActiveTab(defaultTab as ActiveTab);
-    }
-  }, [activeTab, defaultTab, showUsagesTab]);
+    if (tabSelection && !explicitTab) setTabSelection(null);
+  }, [explicitTab, tabSelection]);
+  const selectTab = useCallback(
+    (tab: ActiveTab) => {
+      if (tab === explicitTab) return;
+      setTabSelection({ owner: tabOwner, tab });
+      setLinkedExplanationOwner(null);
+      onLookupInteraction?.({
+        type: "section_viewed",
+        section:
+          tab === "USAGES"
+            ? "usages"
+            : tab === "HISTORY"
+              ? "history"
+              : "dictionary",
+      });
+    },
+    [explicitTab, onLookupInteraction, tabOwner],
+  );
+  const usableDefinitions = dictionaryTabs.filter(
+    ({ entries, payload }) =>
+      entries.length > 0 ||
+      (payload.body?.kind === "html" &&
+        payload.source?.origin === "device" &&
+        payload.revision),
+  );
+  const preferredDefinition =
+    usableDefinitions.find(
+      (tab) => tab.payload.sourceId === typedInspectorData?.preferredSourceId,
+    ) ?? usableDefinitions[0];
+  const waitingForDictionary =
+    isInspecting ||
+    dictionaryTabs.some((tab) => tab.payload.status === "pending");
+  const recoveryTab = dictionaryTabs.find((tab) =>
+    sourceReadFailed(tab.payload),
+  );
+  const effectiveTab =
+    explicitTab ??
+    preferredDefinition?.key ??
+    (waitingForDictionary
+      ? null
+      : showUsagesTab
+        ? "USAGES"
+        : (recoveryTab?.key ??
+          dictionaryTabs[0]?.key ??
+          (!localOnly && history.length ? "HISTORY" : null)));
   const activeDictionarySource = dictionaryTabs.find(
     (tab) => tab.key === effectiveTab,
   )?.payload;
+  const lookupReadFailed =
+    typedInspectorData?.dictionaryState === "unavailable" &&
+    !preferredDefinition;
+  const activeSourceReadFailed =
+    sourceReadFailed(activeDictionarySource) &&
+    !usableDefinitions.some((tab) => tab.key === effectiveTab);
+  const showDictionaryFailure =
+    !waitingForDictionary && (lookupReadFailed || activeSourceReadFailed);
   const htmlActive =
     activeDictionarySource?.body?.kind === "html" &&
     activeDictionarySource?.source?.origin === "device";
+  const linkedExplanationKey =
+    htmlActive && !localOnly && (contextExplanation.trim() || isExplaining)
+      ? JSON.stringify([
+          tabOwner,
+          effectiveTab,
+          activeDictionarySource.revision,
+        ])
+      : null;
+  const showLinkedExplanation =
+    linkedExplanationKey !== null &&
+    linkedExplanationOwner === linkedExplanationKey;
+  const showHelp = !htmlActive || showLinkedExplanation;
+  const explanationLabel = t(
+    `learning:dictionary.styles.${currentStyle === "simple" || currentStyle === "deep" ? currentStyle : "default"}`,
+  );
 
   const orderedDictionaryTabs = useMemo(() => {
     const activeIndex = dictionaryTabs.findIndex(
@@ -802,27 +938,25 @@ const LexicalWordInspector = ({
 
   useEffect(() => {
     backgroundFetchKeyRef.current = null;
-    setHistory([]);
+    setHistoryResult(null);
     setUsages([]);
-    setIsHistoryLoading(false);
     setIsUsagesLoading(false);
-  }, [selectedWord, currentSentenceContext, lookupSourceKey, localOnly]);
+  }, [tabOwner]);
 
   useEffect(() => {
-    const fetchKey = `${selectedWord || ""}::${currentSentenceContext || ""}::${lookupSourceKey}`;
     if (
       localOnly ||
       !shouldStartWordInspectorBackgroundFetch({
         selectedWord,
         hasInspectorData,
         isInspecting,
-        hasStarted: backgroundFetchKeyRef.current === fetchKey,
+        hasStarted: backgroundFetchKeyRef.current === tabOwner,
       })
     ) {
       return;
     }
 
-    backgroundFetchKeyRef.current = fetchKey;
+    backgroundFetchKeyRef.current = tabOwner;
 
     let cancelled = false;
     const cancelScheduledFetch = scheduleWordInspectorBackgroundFetch(() => {
@@ -830,25 +964,23 @@ const LexicalWordInspector = ({
         return;
       }
 
-      setIsHistoryLoading(true);
       setIsUsagesLoading(true);
 
       getWordContexts(selectedWord, { limit: 30 })
         .then((res) => {
-          if (!cancelled && Array.isArray(res)) {
-            setHistory(res as HistoryItem[]);
-          }
+          if (!cancelled)
+            setHistoryResult({
+              owner: tabOwner,
+              items: Array.isArray(res) ? (res as HistoryItem[]) : [],
+            });
         })
         .catch((error) => {
+          if (cancelled) return;
           reportWebActionFailure(error, {
             operation: "dictionary.lookup_history.load",
             severity: "warning",
           });
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setIsHistoryLoading(false);
-          }
+          setHistoryResult({ owner: tabOwner, items: [] });
         });
 
       const usageScopeOptions =
@@ -886,13 +1018,13 @@ const LexicalWordInspector = ({
     return () => {
       cancelled = true;
       cancelScheduledFetch();
-      if (backgroundFetchKeyRef.current === fetchKey)
+      if (backgroundFetchKeyRef.current === tabOwner)
         backgroundFetchKeyRef.current = null;
     };
   }, [
+    tabOwner,
     selectedWord,
     currentSentenceContext,
-    lookupSourceKey,
     lookupSourceMeta?.sourceType,
     lookupSourceMeta?.sourceId,
     isInspecting,
@@ -910,6 +1042,18 @@ const LexicalWordInspector = ({
       onUserActivity={onUserActivity}
       reserveReviewSidebarSpace={reserveReviewSidebarSpace}
       htmlActive={htmlActive}
+      closePromptId={practice?.promptId}
+      notice={
+        showDictionaryFailure && (
+          <DictionaryReadFailureNotice
+            key={JSON.stringify([
+              tabOwner,
+              lookupReadFailed ? null : effectiveTab,
+            ])}
+            onRetry={onRetryDictionary}
+          />
+        )
+      }
       header={
         <>
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -951,25 +1095,33 @@ const LexicalWordInspector = ({
               </button>
             )}
           </div>
-          {showVocabularyActions && onAddToReview ? (
+          {linkedExplanationKey !== null ? (
+            <button
+              type="button"
+              aria-label={explanationLabel}
+              title={explanationLabel}
+              aria-pressed={showLinkedExplanation}
+              onClick={() =>
+                setLinkedExplanationOwner(
+                  showLinkedExplanation ? null : linkedExplanationKey,
+                )
+              }
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg hover:bg-surface-raisedHover aria-pressed:border-action-primary-bg"
+            >
+              <FileText className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
+          {!practice && showVocabularyActions && onAddToReview && (
             <WordInspectorReviewToggle
               key={JSON.stringify([disclosureIdentity, lookupSourceKey])}
               term={selectedWord}
               onAddToReview={onAddToReview}
               onMarkAsKnown={onMarkAsKnown}
             />
-          ) : null}
+          )}
         </>
       }
     >
-      {pronunciation.failed && (
-        <p role="alert" className="px-5 py-2 text-sm text-status-error-fg">
-          {pronunciation.failureDescriptor
-            ? formatMessage(pronunciation.failureDescriptor)
-            : t("reading:feedback.audioUnavailableMessage")}
-        </p>
-      )}
-
       {/* Content - Using DictionaryResults */}
       <div
         ref={contentScrollRef}
@@ -977,92 +1129,65 @@ const LexicalWordInspector = ({
         style={{ contain: "layout paint", scrollbarGutter: "stable" }}
         onScroll={onUserActivity}
       >
-        {/* Streaming Context Explanation Section */}
-        {!localOnly && !htmlActive && (contextExplanation || isExplaining) && (
-          <ReviewHelpDisclosure
-            identity={explanationIdentity}
-            available={Boolean(contextExplanation.trim() || generatedImage)}
-            onExpose={onMeaningExposure ? beforeMeaning : undefined}
-          >
-            <LookupExplanationCard
-              text={contextExplanation}
-              isStreaming={isExplaining}
-              revealKey={
-                explanationIdentity ||
-                `${selectedWord}:${currentSentenceContext}:${currentStyle}`
-              }
-              currentStyle={currentStyle}
-              onExplainStyle={(style) => {
-                onExplainStyle(style);
-                scrollContentToTop();
-              }}
+        <div
+          className={
+            !showHelp
+              ? "hidden"
+              : htmlActive
+                ? "min-h-0 flex-1 overflow-y-auto custom-scrollbar"
+                : "contents"
+          }
+        >
+          {/* Streaming Context Explanation Section */}
+          {!localOnly && showHelp && (contextExplanation || isExplaining) && (
+            <ReviewHelpDisclosure
+              identity={explanationIdentity}
+              available={Boolean(contextExplanation.trim())}
+              onExpose={onMeaningExposure ? beforeMeaning : undefined}
             >
-              {/* Generated Image Section */}
-              {(isGeneratingImage || generatedImage || canGenerateImage) && (
-                <div className="mt-4 border-t border-action-primary-bg/20 pt-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    <ImageIcon className="w-3 h-3 text-status-warning-fg" />
-                    <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
-                      {t("dictionary:media.visualizationTitle")}
-                    </span>
-                  </div>
+              <LookupExplanationCard
+                text={contextExplanation}
+                isStreaming={isExplaining}
+                revealKey={
+                  explanationIdentity ||
+                  `${selectedWord}:${currentSentenceContext}:${currentStyle}`
+                }
+                currentStyle={currentStyle}
+                onExplainStyle={(style) => {
+                  onExplainStyle(style);
+                  scrollContentToTop();
+                }}
+              />
+            </ReviewHelpDisclosure>
+          )}
 
-                  {isGeneratingImage || protectedImage.isLoading ? (
-                    <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
-                      <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
-                      <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
-                        {t("dictionary:status.generatingImage")}
-                      </span>
-                    </div>
-                  ) : protectedImage.url ? (
-                    <div className="relative group overflow-hidden rounded border border-border">
-                      <img
-                        src={protectedImage.url}
-                        onError={protectedImage.onError}
-                        alt={t("dictionary:media.visualizationAlt", {
-                          term: selectedWord,
-                        })}
-                        className="w-full h-auto object-cover max-h-[200px]"
-                      />
-                    </div>
-                  ) : (
-                    <button
-                      onClick={
-                        generatedImage ? protectedImage.retry : onGenerateImage
-                      }
-                      className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
-                    >
-                      <ImageIcon className="w-3 h-3" />
-                      {t("dictionary:actions.generateVisualization")}
-                    </button>
-                  )}
-                </div>
-              )}
-            </LookupExplanationCard>
-          </ReviewHelpDisclosure>
-        )}
-
-        {!htmlActive && conversation ? (
-          <div
-            ref={conversationAnchorRef}
-            data-testid="contextual-conversation-scroll-anchor"
-          >
-            <ContextualLookupConversation
-              ref={conversationHandleRef}
-              conversation={conversation}
-              onBeforeResponse={onMeaningExposure ? beforeFollowUp : undefined}
-              disclosureIdentity={disclosureIdentity}
-            />
-          </div>
-        ) : null}
-
-        {/* Dictionary section - show for both single words and phrases */}
-        <>
-          {!isInspecting &&
-          typedInspectorData?.dictionaryState === "unavailable" &&
-          onRetryDictionary ? (
-            <DictionaryReadFailure onRetry={onRetryDictionary} />
+          {showHelp && conversation ? (
+            <div
+              ref={conversationAnchorRef}
+              data-testid="contextual-conversation-scroll-anchor"
+            >
+              <ContextualLookupConversation
+                ref={conversationHandleRef}
+                conversation={conversation}
+                onBeforeResponse={
+                  onMeaningExposure ? beforeFollowUp : undefined
+                }
+                disclosureIdentity={disclosureIdentity}
+              />
+            </div>
           ) : null}
+        </div>
+        {/* Keep the linked page laid out at its original size. Collapsing a
+            linked iframe resets its internal scroll even without remounting. */}
+        <div
+          inert={showLinkedExplanation}
+          aria-hidden={showLinkedExplanation ? true : undefined}
+          className={
+            showLinkedExplanation
+              ? "invisible pointer-events-none absolute inset-1 flex min-h-0 flex-col"
+              : "contents"
+          }
+        >
           {isInspecting &&
           !typedInspectorData?.found &&
           !typedInspectorData?.sources?.length ? (
@@ -1080,62 +1205,44 @@ const LexicalWordInspector = ({
             history.length > 0 ||
             usages.length > 0 ? (
             <div className="flex min-h-0 flex-1 flex-col h-full">
-              {/* Dictionary Tabs */}
-              <div className="shrink-0 z-10 sticky top-0 bg-surface-canvas/95 px-4 pt-2 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
-                <div className="flex items-stretch gap-2">
-                  {hasDictionaryTabs ? (
-                    <div className="reading-dictionary-tab-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain border-e border-border-subtle pb-1">
-                      {orderedDictionaryTabs.map((tab) => (
-                        <button
-                          key={tab.key}
-                          onClick={() => selectTab(tab.key)}
-                          className={`min-w-[7.5rem] max-w-[10rem] flex-none py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
-                            effectiveTab === tab.key
-                              ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                              : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
-                          }`}
-                          title={tab.label}
-                        >
-                          <span className="block truncate px-2">
-                            {tab.label}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <div
-                    className={`flex gap-2 ${hasDictionaryTabs ? "flex-none" : "flex-1"}`}
-                  >
-                    {showUsagesTab ? (
-                      <button
-                        onClick={() => selectTab("USAGES")}
-                        className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
-                          effectiveTab === "USAGES"
-                            ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                            : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
-                        }`}
-                      >
-                        {t("dictionary:tabs.usages", {
-                          formattedCount: formatter.formatNumber(usages.length),
-                        })}
-                      </button>
-                    ) : null}
+              <DictionarySourceTabs
+                tabs={orderedDictionaryTabs}
+                activeTab={effectiveTab}
+                onSelect={selectTab}
+                hideScrollbar
+              >
+                <div
+                  className={`flex gap-2 ${hasDictionaryTabs ? "flex-none" : "flex-1"}`}
+                >
+                  {showUsagesTab ? (
                     <button
-                      disabled={localOnly}
-                      onClick={() => selectTab("HISTORY")}
-                      className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
-                        effectiveTab === "HISTORY"
+                      onClick={() => selectTab("USAGES")}
+                      className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
+                        effectiveTab === "USAGES"
                           ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
                           : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
                       }`}
                     >
-                      {t("dictionary:tabs.history", {
-                        formattedCount: formatter.formatNumber(history.length),
+                      {t("dictionary:tabs.usages", {
+                        formattedCount: formatter.formatNumber(usages.length),
                       })}
                     </button>
-                  </div>
+                  ) : null}
+                  <button
+                    disabled={localOnly}
+                    onClick={() => selectTab("HISTORY")}
+                    className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
+                      effectiveTab === "HISTORY"
+                        ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
+                        : "text-text-muted border-transparent hover:bg-surface-raisedHover hover:text-text-primary"
+                    }`}
+                  >
+                    {t("dictionary:tabs.history", {
+                      formattedCount: formatter.formatNumber(history.length),
+                    })}
+                  </button>
                 </div>
-              </div>
+              </DictionarySourceTabs>
 
               {/* Results */}
               <div
@@ -1147,7 +1254,13 @@ const LexicalWordInspector = ({
                       {t("dictionary:linked.localOnlyHint")}
                     </p>
                   )}
+                {effectiveTab === null && waitingForDictionary ? (
+                  <p role="status" className="p-4 text-sm text-text-secondary">
+                    {t("dictionary:status.retrieving")}
+                  </p>
+                ) : null}
                 {dictionaryUnavailable &&
+                !(effectiveTab === null && waitingForDictionary) &&
                 effectiveTab !== "USAGES" &&
                 effectiveTab !== "HISTORY" ? (
                   <div className="flex flex-col items-center justify-center p-8 text-center text-text-muted">
@@ -1229,7 +1342,10 @@ const LexicalWordInspector = ({
                         )}
 
                       {effectiveTab === "HISTORY" && isHistoryLoading && (
-                        <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                        <div
+                          role="status"
+                          className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted"
+                        >
                           {t("dictionary:context.loadingHistory")}
                         </div>
                       )}
@@ -1392,6 +1508,7 @@ const LexicalWordInspector = ({
                         onLookupTerm={onLookupTerm}
                         onClose={onClose}
                         scrollOffsets={dictionaryScrollOffsets}
+                        hidden={showLinkedExplanation}
                       />
                     ) : tab.entries.length > 0 ? (
                       <ReviewHelpDisclosure
@@ -1412,32 +1529,23 @@ const LexicalWordInspector = ({
                           onLookupTerm={onLookupTerm}
                         />
                       </ReviewHelpDisclosure>
-                    ) : (
+                    ) : sourceReadFailed(tab.payload) &&
+                      tab.payload.source?.origin !== "device" ? null : (
                       <div
                         key={tab.key}
-                        role="status"
                         className="p-4 text-sm text-text-secondary"
                       >
-                        <p>
-                          {t(
-                            tab.payload.status === "pending"
-                              ? "dictionary:status.preparing"
-                              : tab.payload.status === "not-found"
-                                ? "dictionary:notFound.title"
-                                : "dictionary:linked.sourceUnavailable",
-                          )}
-                        </p>
-                        {tab.payload.status !== "pending" &&
-                          tab.payload.status !== "not-found" &&
-                          onRetryDictionary && (
-                            <button
-                              type="button"
-                              className="p-2 text-action-primary-bg"
-                              onClick={onRetryDictionary}
-                            >
-                              {t("common:actions.retry")}
-                            </button>
-                          )}
+                        {!sourceReadFailed(tab.payload) && (
+                          <p role="status">
+                            {t(
+                              tab.payload.status === "pending"
+                                ? "dictionary:status.preparing"
+                                : tab.payload.status === "not-found"
+                                  ? "dictionary:notFound.title"
+                                  : "dictionary:linked.sourceUnavailable",
+                            )}
+                          </p>
+                        )}
                         {tab.payload.source?.origin === "device" &&
                           tab.payload.status !== "pending" && (
                             <a
@@ -1454,13 +1562,8 @@ const LexicalWordInspector = ({
                 )}
               </div>
             </div>
-          ) : typedInspectorData?.dictionaryState === "unavailable" ? (
-            onRetryDictionary ? null : (
-              <p className="p-4 text-sm text-text-secondary">
-                {t("dictionary:cache.readFailed")}
-              </p>
-            )
-          ) : dictionaryUnavailable ? (
+          ) : typedInspectorData?.dictionaryState ===
+            "unavailable" ? null : dictionaryUnavailable ? (
             <div className="flex flex-col items-center justify-center p-12 text-center text-text-muted">
               <div className="mb-4 rounded-full bg-surface-raised p-4">
                 <BookOpen className="h-8 w-8 opacity-50" />
@@ -1504,10 +1607,10 @@ const LexicalWordInspector = ({
               </span>
             </div>
           )}
-        </>
+        </div>
       </div>
 
-      {!htmlActive && conversation && contextualLookupSessionKey ? (
+      {showHelp && conversation && contextualLookupSessionKey ? (
         <ContextualLookupComposer
           conversation={conversation}
           sessionKey={contextualLookupSessionKey}
@@ -1553,8 +1656,8 @@ function SentenceWordInspector({
           <LookupExplanationCard
             text={help.explanation}
             isStreaming={help.loading}
-            revealKey={`${help.sessionKey}:${help.mode}`}
-            currentStyle={help.mode}
+            revealKey={`${help.sessionKey}:${help.displayMode}`}
+            currentStyle={help.displayMode}
             onExplainStyle={(style) => {
               void help.requestMode(style);
               scrollRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });

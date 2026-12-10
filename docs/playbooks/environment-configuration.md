@@ -410,12 +410,13 @@ token-bootstrap route.
 
 ```env
 GEMINI_API_KEY='<secret>'
-GEMINI_VOICE_MODEL_NAME=gemini-3.1-flash-live-preview
+GEMINI_VOICE_MODEL_NAME=gemini-4-live
 GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME=gemini-3.7-flash
 GEMINI_CONVERSATION_VOICE_NAME=Puck
 ```
 
-`GEMINI_VOICE_MODEL_NAME` is the low-latency Gemini Live model.
+The low-latency Live model defaults to `gemini-4-live` when
+`GEMINI_VOICE_MODEL_NAME` is unset. Explicit backend model pins remain in effect.
 `GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME` is separate because the diagnostic
 Voice Lab STT request is a discrete audio-understanding call, not a Live
 session. The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames
@@ -458,8 +459,9 @@ interruption never migrates an utterance to another profile.
 
 ### Realtime ASR profiles
 
-For Podcast Live CC (`live_cc`) and backend Dictation (`dictation`), add optional
-`REALTIME_ASR` JSON on one line in the **existing backend dotenv** (local
+For Podcast Live CC (`live_cc`), backend Dictation (`dictation`), and Podcast
+Subtitle Alignment (`podcast_alignment`), add optional `REALTIME_ASR` JSON on
+one line in the **existing backend dotenv** (local
 `.env` or Self-host `shared/.env`). Set the referenced keys separately in the same
 file, or use process environment variables when launching the backend directly.
 Do not put key values in the JSON.
@@ -486,6 +488,16 @@ ASR_MAIN_API_KEY='<workspace-api-key>'
   missing key is unavailable; neither the default nor the legacy route is a
   fallback. Invalid JSON or an invalid configuration shape is a startup error.
 - Unselected Live CC and Dictation retain their existing routing and enablement.
+  To offer Subtitle Alignment, append `"podcast_alignment"` to `use_profiles_for`
+  after upgrading to a compatible App Release. It can reuse `main` and its key
+  or select a different named profile through `overrides`. Alignment is not
+  offered without a disclosed Live CC route, without this selection, or when
+  `PODCAST_ALIGNMENT_ENABLED=false`. After
+  [reloading the App environment](#self-host-quoting-and-reload-semantics), use
+  **Settings → AI permissions → Podcast subtitles** on an updated client.
+  Accounts that already enabled Live CC can use Align without another opt-in.
+  Remove the selector before rolling back to an App Release that does not
+  recognize it.
   Hosted routes still require exact provider, endpoint, model, protocol and
   account matches in the existing usage policy; adding a profile does not change
   hosted or paid enablement.
@@ -518,7 +530,7 @@ Use one workspace label under `cn-beijing.maas.aliyuncs.com` or
 authorized for that workspace; a working realtime WebSocket key does not
 qualify an HTTPS route. Do not expose the key to clients. A missing or invalid
 setting disables Clip; neither Fun-ASR nor an LLM credential is a fallback.
-`PODCAST_ALIGNMENT_ENABLED` controls internal timestamped alignment only.
+Subtitle Alignment uses the separate named Fun-ASR route described above.
 
 Before starting the upgraded backend, remove `podcast_clip` from both
 `REALTIME_ASR.use_profiles_for` and `REALTIME_ASR.overrides` if present. The
@@ -678,8 +690,8 @@ global network bypass or a Mobile setting. Desktop's existing machine-local
 `network.trustedDnsCidrs` setting is passed only to Desktop-owned backend
 processes under this environment key. It never changes a remote server's policy.
 Desktop publisher playback and direct downloads use isolated Electron system
-networking, with automatic reserved fake-IP support; they do not require this
-backend exception. See
+networking; they do not require this backend exception. For the default fake IPv4
+and IPv6 pools and the Desktop-only IPv6 override, see
 [Desktop Runtime](desktop-runtime-release.md#system-audio-networking-and-host-local-backend-trust).
 Mobile Podcast Proxy can stay on while `PROXY_URL` is unset. Every DNS answer and
 redirect must pass validation, and requests still connect to the approved IP

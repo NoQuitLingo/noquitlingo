@@ -21,6 +21,8 @@ interface ServerPosition {
   position_seconds?: number;
   progress_percent?: number | null;
   is_finished?: boolean;
+  exists?: boolean;
+  last_synced_at?: string | null;
 }
 
 interface LatestPositionResult {
@@ -87,34 +89,68 @@ export function getDeviceType(): DeviceType {
   return "desktop";
 }
 
+async function syncPendingPosition(
+  scope: string,
+  observation: LocalPositionRecord,
+  isCurrent: () => boolean,
+) {
+  try {
+    if (!isCurrent()) return;
+    const result = await podcastApi.syncPosition(observation.episodeId, {
+      ...observation,
+      duration: observation.durationSeconds,
+    });
+    if (!result?.success || !isCurrent()) return;
+    await positionStorage.settlePending(
+      scope,
+      observation,
+      result.conflict_resolved
+        ? {
+            position: result.position_seconds,
+            isFinished: result.is_finished,
+            timestamp: result.server_timestamp,
+          }
+        : undefined,
+    );
+  } catch (error) {
+    // Keep the original observation for the next connected resume.
+    reportWebActionFailure(error, {
+      operation: "podcast.progress.pending_sync",
+      severity: "warning",
+    });
+  }
+}
+
 export async function savePositionLocal(
   episodeId: number,
   position: number,
   playbackRate = 1.0,
   isFinished = false,
-  options: LocalProgressOptions = {},
+  options: LocalProgressOptions & { periodic?: boolean; syncOnSave?: boolean } = {},
 ) {
   const scope = authService.getSessionScope();
   const isCurrent = authService.captureRuntimeGuard();
   if (!scope) return undefined;
+  const observation: LocalPositionRecord = {
+    episodeId,
+    position,
+    isFinished,
+    timestamp: Date.now(),
+    deviceId: getDeviceId(),
+    deviceType: getDeviceType(),
+    playbackRate,
+    ...(!options.desktopLocal && options.syncOnSave
+      ? {
+          pendingSync: true,
+          durationSeconds: options.durationSeconds ?? undefined,
+        }
+      : {}),
+  };
   let saved: LocalPositionRecord | undefined;
   try {
     if (!options.desktopLocal && hasIndexedDB()) {
       saved = await runWithRequestDeadline(
-        (signal) =>
-          positionStorage.save(
-            scope,
-            {
-              episodeId,
-              position,
-              isFinished,
-              timestamp: Date.now(),
-              deviceId: getDeviceId(),
-              deviceType: getDeviceType(),
-              playbackRate,
-            },
-            signal,
-          ),
+        (signal) => positionStorage.save(scope, observation, signal),
         2_000,
       );
     }
@@ -125,30 +161,31 @@ export async function savePositionLocal(
     });
   }
 
-  const progressRecord =
-    saved ??
-    ({
-      episodeId,
-      position,
-      isFinished,
-      timestamp: Date.now(),
-      deviceId: getDeviceId(),
-      deviceType: getDeviceType(),
-      playbackRate,
-    } satisfies LocalPositionRecord);
+  const progressRecord = saved ?? observation;
+  if (progressRecord.pendingSync) {
+    void syncPendingPosition(scope, progressRecord, isCurrent);
+  }
 
   let desktopSaved = false;
   if (options.desktopLocal && isCurrent()) {
     try {
-      await podcastApi.syncPosition(episodeId, {
-        position: progressRecord.position,
-        duration: options.durationSeconds ?? undefined,
-        timestamp: progressRecord.timestamp,
-        playbackRate: progressRecord.playbackRate,
-        isFinished: progressRecord.isFinished,
-        deviceId: progressRecord.deviceId,
-        deviceType: progressRecord.deviceType,
-      });
+      await podcastApi.syncPosition(
+        episodeId,
+        {
+          position: progressRecord.position,
+          duration: options.durationSeconds ?? undefined,
+          timestamp: progressRecord.timestamp,
+          playbackRate: progressRecord.playbackRate,
+          isFinished: progressRecord.isFinished,
+          deviceId: progressRecord.deviceId,
+          deviceType: progressRecord.deviceType,
+        },
+        options.periodic
+          ? { periodic: true }
+          : isFinished
+            ? { completion: true }
+            : undefined,
+      );
       desktopSaved = true;
     } catch (error) {
       reportWebActionFailure(error, {
@@ -189,7 +226,7 @@ export async function getLocalPosition(
 
 export async function getLatestPosition(
   episodeId: number,
-  options: LocalProgressOptions = {},
+  options: LocalProgressOptions & { serverDeadlineMs?: number } = {},
 ): Promise<LatestPositionResult> {
   const scope = authService.getSessionScope();
   const isCurrent = authService.captureRuntimeGuard();
@@ -204,7 +241,7 @@ export async function getLatestPosition(
     try {
       server = (await runWithRequestDeadline(
         (signal) => podcastApi.getEpisodePosition(episodeId, { signal }),
-        15_000,
+        options.serverDeadlineMs ?? 15_000,
         options.signal,
       )) as ServerPosition;
     } catch (error) {
@@ -216,6 +253,30 @@ export async function getLatestPosition(
     }
 
     if (!isCurrent()) return { position: 0, isFinished: false };
+    if (local?.pendingSync && server) {
+      const serverTime = Date.parse(server.last_synced_at ?? "");
+      if (server.exists === false || local.timestamp > serverTime) {
+        void syncPendingPosition(scope, local, isCurrent);
+        return {
+          position: local.position,
+          isFinished: Boolean(local.isFinished || server.is_finished),
+        };
+      }
+      if (Number.isFinite(serverTime)) {
+        void positionStorage
+          .settlePending(scope, local, {
+            position: server.position_seconds ?? 0,
+            isFinished: Boolean(server.is_finished),
+            timestamp: serverTime,
+          })
+          .catch((error) => {
+            reportWebActionFailure(error, {
+              operation: "podcast.progress.pending_acknowledge",
+              severity: "warning",
+            });
+          });
+      }
+    }
     return resolveLatestPositionFromSources({ local, server });
   } catch (error) {
     if (options.signal?.aborted) throw error;

@@ -1,7 +1,7 @@
 {
   "generic": {
     "title": "Action non effectuée",
-    "message": "Nous n’avons pas pu effectuer cette action. Réessayez."
+    "message": "Impossible de terminer cette action."
   },
   "authentication": {
     "title": "Connexion requise",
@@ -13,7 +13,7 @@
   },
   "connection": {
     "title": "Problème de connexion",
-    "message": "Vérifiez votre connexion et réessayez."
+    "message": "Vérifiez votre connexion."
   },
   "fileTooLarge": {
     "title": "Fichier trop volumineux",
@@ -21,11 +21,11 @@
   },
   "rateLimited": {
     "title": "Veuillez patienter",
-    "message": "Le service est occupé. Patientez un instant, puis réessayez."
+    "message": "Le service est occupé. Patientez un instant."
   },
   "service": {
     "title": "Service indisponible",
-    "message": "Le service n’a pas pu effectuer cette action. Réessayez plus tard."
+    "message": "Le service n’a pas pu effectuer cette action."
   },
   "transcription": {
     "mobileUnavailableTitle": "Transcription mobile indisponible",

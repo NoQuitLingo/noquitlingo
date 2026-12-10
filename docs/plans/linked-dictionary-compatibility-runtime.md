@@ -51,8 +51,10 @@ Native selection, keyboard and ordinary WebView lifecycle remain native.
   it is not a claim that publisher JavaScript has a native socket firewall.
 - Running cancelled reads retain budget reservations until physical completion.
   Reuse existing work limits; do not create another permissions or scheduling service.
-- Entry links are bounded suggestions, not authority to invoke online services.
-  Trusted popup confirmation precedes cross-entry lookup. Audio is source-local.
+- In-app Mobile follows native-admitted cross-entry taps without confirmation,
+  within the same linked source and revision. Entry navigation does not invoke
+  a new reading lookup or any app-managed online service. Audio is source-local.
+  The confirmation checks below describe the earlier implementation.
 
 ## Styling and compatibility
 

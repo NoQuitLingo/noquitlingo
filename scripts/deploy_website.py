@@ -58,15 +58,18 @@ def preview() -> int:
 
 
 def _render_gateway(domain: str, destination: Path) -> None:
-    path = _website_checkout() / "deploy/servers.conf.template"
-    template = path.read_text(encoding="utf-8")
-    placeholder = "__WEBSITE_DOMAIN__"
-    if placeholder not in template:
-        raise DeployError(f"Expected {placeholder} in {path}.")
-    destination.write_text(
-        template.replace(placeholder, domain), encoding="utf-8", newline="\n"
+    subprocess.run(
+        [
+            sys.executable,
+            "build.py",
+            "--domain",
+            domain,
+            "--render-gateway",
+            str(destination.resolve()),
+        ],
+        cwd=_website_checkout(),
+        check=True,
     )
-    print(f"Wrote Gateway configuration for {domain} to {destination}.")
 
 
 def _ssh(
@@ -123,7 +126,7 @@ def _site_member(member: tarfile.TarInfo) -> tarfile.TarInfo:
     return member
 
 
-def _stage_release(target: DeploymentTarget) -> str:
+def _stage_release(target: DeploymentTarget, *, domain: str) -> str:
     site = _website_checkout()
     if site == APP_ROOT or not (site / ".git").exists():
         raise DeployError("Expected the root of the standalone website Git checkout.")
@@ -150,15 +153,26 @@ def _stage_release(target: DeploymentTarget) -> str:
     if COMMIT_SHA.fullmatch(revision) is None:
         raise DeployError("Unable to resolve an exact website commit.")
 
-    for options in ([], ["--check"]):
-        subprocess.run(
-            [sys.executable, "build.py", *options], cwd=site, env=env, check=True
-        )
+    # Isolate this target's artifact from local previews and other publishes.
+    with (
+        tempfile.TemporaryDirectory(prefix="lumoralingo-website-build-") as directory,
+        tempfile.TemporaryFile() as archive,
+    ):
+        output = Path(directory) / "dist"
+        build = [
+            sys.executable,
+            "build.py",
+            "--domain",
+            domain,
+            "--output-dir",
+            str(output),
+        ]
+        subprocess.run(build, cwd=site, env=env, check=True)
+        subprocess.run([*build, "--check"], cwd=site, env=env, check=True)
 
-    # Finish the archive before SSH and pass it as binary stdin on every OS.
-    with tempfile.TemporaryFile() as archive:
+        # Finish the archive before SSH and pass it as binary stdin on every OS.
         with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
-            bundle.add(site / "dist", arcname=".", filter=_site_member)
+            bundle.add(output, arcname=".", filter=_site_member)
         archive.seek(0)
         _stage_on_host(target, revision, archive)
     return revision
@@ -292,7 +306,7 @@ def main(argv: list[str] | None = None, *, default_config: Path | None = None) -
             return 0
         target = _authorize_website_target(target)
         print(f"Target: {target.name} ({target.host}), website: {domain}", flush=True)
-        revision = args.rollback or _stage_release(target)
+        revision = args.rollback or _stage_release(target, domain=domain)
         _activate_release(
             target, revision, domain=domain, origin_port=args.origin_port or 443
         )

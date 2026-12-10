@@ -16,6 +16,15 @@ sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
 
 
+def test_candidate_identity_accepts_only_its_config_or_manifest_pin():
+    config, manifest, other = ("sha256:" + char * 64 for char in "abc")
+    ref = f"example/app@{manifest}"
+    assert MODULE.matches_image_id(ref, config, config)
+    assert MODULE.matches_image_id(ref, config, manifest)
+    assert not MODULE.matches_image_id(ref, config, other)
+    assert not MODULE.matches_image_id(manifest, config, manifest)
+
+
 def pending(tmp_path, phase):
     controller = MODULE.BlueGreen(tmp_path, tmp_path / "runtime")
     state = {

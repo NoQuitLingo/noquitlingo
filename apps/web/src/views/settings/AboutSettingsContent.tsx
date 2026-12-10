@@ -1,9 +1,10 @@
-import { useState, type MouseEventHandler } from "react";
-import { CircleHelp, NotebookText, ScrollText, Tag } from "lucide-react";
+import type { MouseEventHandler } from "react";
+import { NotebookText, ScrollText, Tag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { LegalDocumentLink } from "../auth/SignupLegalNotice";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
+import { useOptionalToast } from "../../components/ui/Toast";
 import { version as webVersion } from "../../../package.json";
 import { writeDesktopClipboardText } from "../../utils/desktopBridge";
 import { FeedbackPanel } from "./FeedbackPanel";
@@ -25,9 +26,7 @@ export function AboutSettingsContent({
   onOpenDetail?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   const { t } = useI18n();
-  const [copyStatus, setCopyStatus] = useState<
-    "copyVersion" | "copied" | "copyFailed"
-  >("copyVersion");
+  const toast = useOptionalToast();
   const version = desktop ? desktopVersion : webVersion;
   const versionText = version
     ? t("settings:screen.version", { version })
@@ -41,9 +40,9 @@ export function AboutSettingsContent({
       if (!(desktop && (await writeDesktopClipboardText(text)))) {
         await navigator.clipboard.writeText(text);
       }
-      setCopyStatus("copied");
+      toast?.addToast(t("settings:about.copied"), "success");
     } catch {
-      setCopyStatus("copyFailed");
+      toast?.addToast(t("settings:about.copyFailed"), "error");
     }
   };
 
@@ -57,21 +56,14 @@ export function AboutSettingsContent({
           </p>
           <button
             type="button"
-            aria-label={t("settings:about.copyVersion")}
             className="min-h-12 max-w-[50%] rounded-lg px-3 font-sans text-sm font-medium tracking-normal text-text-primary hover:bg-action-ghost-bgHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:min-h-10"
             onClick={() => void copyVersion()}
           >
-            <span aria-live="polite">{t(`settings:about.${copyStatus}`)}</span>
+            {t("settings:about.copyVersion")}
           </button>
         </div>
       ) : null}
-      <section
-        className="border-t border-border-subtle pt-4 md:border-0 md:pt-0"
-        aria-label={t("settings:about.updatesAndSupport")}
-      >
-        <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted md:hidden">
-          {t("settings:about.updatesAndSupport")}
-        </h2>
+      <section aria-label={t("settings:about.updatesAndSupport")}>
         <Link
           to="/settings/whats-new"
           onClick={onOpenDetail}
@@ -84,26 +76,9 @@ export function AboutSettingsContent({
             className="h-4 w-4 shrink-0 text-text-muted"
           />
         </Link>
-        <div className={rowClassName}>
-          <CircleHelp aria-hidden="true" className={rowIconClassName} />
-          <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
-            <span className="text-text-secondary">
-              {t("settings:about.helpCenter")}
-            </span>
-            <span className="font-sans text-xs font-normal tracking-normal text-text-muted md:text-sm">
-              {t("settings:about.comingSoon")}
-            </span>
-          </div>
-        </div>
         {loadFeedback ? <FeedbackPanel /> : null}
       </section>
-      <section
-        className="mt-4 border-t border-border-subtle pt-4 md:mt-0 md:border-0 md:pt-0"
-        aria-label={t("settings:about.legalAndCredits")}
-      >
-        <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted md:hidden">
-          {t("settings:about.legalAndCredits")}
-        </h2>
+      <section aria-label={t("settings:about.legalAndCredits")}>
         <Link
           to="/settings/open-source-licenses"
           onClick={onOpenDetail}

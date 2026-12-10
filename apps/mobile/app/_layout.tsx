@@ -77,6 +77,7 @@ import {
 import { useMobileAuthRedirect } from "../src/navigation/useMobileAuthRedirect";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
+import { bindAiConsentSync } from "../src/features/ai-consent/offlineAiConsent";
 import { startMobileUsageAnalytics } from "../src/telemetry/admission";
 import { AnalyticsInvitationHost } from "../src/telemetry/AnalyticsInvitationHost";
 import { setMobileActiveUseVisible } from "../src/telemetry/invitationActivity";
@@ -223,6 +224,7 @@ function RootContent() {
     () => bindClientReadQueryCache(queryClient, getMobileClientCache()),
     [],
   );
+  useEffect(() => bindAiConsentSync(getMobileClientCache(), queryClient), []);
   useEffect(
     () => bindMobileClientReadDiagnostics(queryClient, getMobileClientCache()),
     [],
@@ -617,9 +619,11 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   <Stack.Screen name="performance" />
                   <Stack.Screen name="voice" />
                   <Stack.Screen name="voice-lab" />
+                  <Stack.Protected guard={__DEV__}>
+                    <Stack.Screen name="assistant-lab" />
+                  </Stack.Protected>
                   <Stack.Screen name="settings" options={settingsTransition} />
                   <Stack.Screen name="sentence-study" />
-                  <Stack.Screen name="weak-points" />
                   <Stack.Screen name="debug/design-system" />
                   <Stack.Screen name="study/[id]" />
                   <Stack.Screen name="books" />

@@ -245,6 +245,76 @@ describe("PdfJsPage", () => {
     expect(window.getSelection()?.toString()).toBe("");
   });
 
+  it("keeps inline PDF.js spans joined and preserves explicit line breaks in selected text", async () => {
+    pdfTextLayerMocks.renderPdfTextLayer.mockImplementationOnce(
+      async ({ container }) => {
+        container.innerHTML =
+          "<span>Read the light</span><span>house.</span><br>" +
+          "<span>Check the tide.</span><br><span>Then go home.</span>";
+        return { promise: Promise.resolve(), cancel: vi.fn() };
+      },
+    );
+    const page = {
+      getViewport: () => ({ width: 300, height: 100 }),
+      render: () => ({ promise: Promise.resolve() }),
+      getTextContent: async () => ({
+        items: [
+          { str: "Read the lighthouse.", hasEOL: true },
+          { str: "Check the tide.", hasEOL: true },
+          { str: "Then go home." },
+        ],
+      }),
+    };
+    const onTextSelection = vi.fn();
+    render(
+      <PdfJsPage
+        pdfDocument={{ getPage: async () => page }}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+      />,
+    );
+
+    const first = await screen.findByText("Read the light");
+    const middle = screen.getByText("Check the tide.");
+    const last = screen.getByText("Then go home.");
+    mockRangeRect({});
+
+    selectText(middle.firstChild!, 10, 14);
+    fireEvent.mouseUp(middle);
+    expect(onTextSelection).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        text: "tide",
+        selector: expect.objectContaining({
+          exact: "tide",
+          prefix: "Read the lighthouse. Check the",
+          suffix: ". Then go home.",
+          startOffset: 31,
+          endOffset: 35,
+        }),
+      }),
+    );
+
+    const range = document.createRange();
+    range.setStart(first.firstChild!, 9);
+    range.setEnd(last.firstChild!, 7);
+    window.getSelection()!.addRange(range);
+    fireEvent.mouseUp(last);
+    expect(onTextSelection).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        text: "lighthouse. Check the tide. Then go",
+        selector: expect.objectContaining({
+          exact: "lighthouse. Check the tide. Then go",
+          prefix: "Read the",
+          suffix: "home.",
+          startOffset: 9,
+          endOffset: 44,
+        }),
+      }),
+    );
+  });
+
   it("omits selector offsets when DOM text differs from canonical PDF text", async () => {
     pdfTextLayerMocks.renderPdfTextLayer.mockImplementationOnce(
       async ({ container, textContentSource }) => {
@@ -947,6 +1017,95 @@ describe("PdfJsPage", () => {
     expect(page.getTextContent).not.toHaveBeenCalled();
     expect(page.render).toHaveBeenCalledOnce();
     expect(props.onCanvasRenderSuccess).toHaveBeenCalledOnce();
+  });
+
+  it("keeps structured words in visual lines without losing a cross-line range", async () => {
+    const page = {
+      getViewport: () => ({ width: 300, height: 200 }),
+      render: () => ({ promise: Promise.resolve() }),
+      getTextContent: vi.fn(),
+    };
+    const onTextSelection = vi.fn();
+    render(
+      <PdfJsPage
+        pdfDocument={{ getPage: vi.fn().mockResolvedValue(page) }}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={onTextSelection}
+        fallbackTextPage={{
+          page_index: 0,
+          spans: [
+            {
+              id: "span",
+              text: "A garden has orange flowers",
+              tokens: [
+                {
+                  id: "a",
+                  text: "A",
+                  bbox: { x: 20, y: 28, width: 8, height: 12 },
+                },
+                {
+                  id: "g",
+                  text: "garden",
+                  bbox: { x: 32, y: 30, width: 42, height: 14 },
+                },
+                {
+                  id: "h",
+                  text: "has",
+                  bbox: { x: 80, y: 31, width: 20, height: 12 },
+                },
+                {
+                  id: "o",
+                  text: "orange",
+                  bbox: { x: 20, y: 58, width: 48, height: 14 },
+                },
+                {
+                  id: "f",
+                  text: "flowers",
+                  bbox: { x: 73, y: 56, width: 54, height: 16 },
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+    const garden = await screen.findByText("garden");
+    const orange = screen.getByText("orange");
+    expect(garden.parentElement).toBe(screen.getByText("has").parentElement);
+    expect(orange.parentElement).not.toBe(garden.parentElement);
+    expect(garden.closest(".lumora-pdf-text-layer")).toHaveClass(
+      "lumora-pdf-structured-text",
+    );
+    expect(garden.parentElement?.style.marginTop).toBe("28px");
+    expect(orange.parentElement?.style.marginTop).toBe("12px");
+    expect(garden.style.top).toBe("2px");
+    expect(garden.style.marginInlineStart).toBe("4px");
+
+    mockRangeRects([
+      { left: 32, top: 30, width: 68, height: 14 },
+      { left: 20, top: 58, width: 48, height: 14 },
+    ]);
+    const range = document.createRange();
+    range.setStart(garden.firstChild!, 0);
+    range.setEnd(orange.firstChild!, 6);
+    window.getSelection()!.addRange(range);
+    fireEvent.mouseUp(orange);
+    expect(onTextSelection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "garden has orange",
+        selector: expect.objectContaining({
+          exact: "garden has orange",
+          startOffset: 2,
+          endOffset: 19,
+        }),
+        rects: [
+          { left: 32, top: 30, width: 68, height: 14 },
+          { left: 20, top: 58, width: 48, height: 14 },
+        ],
+      }),
+    );
   });
 
   it("cancels and observes a text task handed back after unmount", async () => {

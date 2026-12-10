@@ -33,15 +33,14 @@ def main() -> None:
     log_config["formatters"]["default"]["fmt"] = (
         "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
-    log_config["formatters"]["access"]["fmt"] = (
-        '%(asctime)s - %(name)s - %(levelname)s - %(client_addr)s - "%(request_line)s" %(status_code)s'
-    )
 
     uvicorn.run(
         _dictionary_app,
         host=host,
         port=port,
         reload=False,
+        # Lookup URLs contain selected text, and Desktop retains child logs.
+        access_log=False,
         log_config=log_config,
     )
 

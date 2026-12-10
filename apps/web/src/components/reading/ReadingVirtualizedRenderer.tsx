@@ -1,6 +1,7 @@
 import React, {
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -12,6 +13,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { ReadingFinaleFooter } from "./ReadingFinale";
 import {
   canonicalizeLexicalText,
+  ReadingWordWiseContext,
   resolveReadingReviewTarget,
   type ReadingReviewTarget,
 } from "@lumoralingo/shared";
@@ -484,6 +486,9 @@ const ReadingVirtualizedRenderer = forwardRef<
   },
   ref,
 ) {
+  const wordWiseParagraphClass = useContext(ReadingWordWiseContext)
+    ? "reading-wordwise-paragraph"
+    : "";
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
   const jumpGenerationRef = useRef(0);
   const reviewPositionRef = useRef(reviewPosition);
@@ -932,7 +937,10 @@ const ReadingVirtualizedRenderer = forwardRef<
             >
               {node.showListMarker ? marker : ""}
             </span>
-            <div className="min-w-0 flex-1" style={sourceStyle}>
+            <div
+              className={`min-w-0 flex-1 ${wordWiseParagraphClass}`}
+              style={sourceStyle}
+            >
               {sentenceContent}
               {mathImage}
             </div>
@@ -949,7 +957,7 @@ const ReadingVirtualizedRenderer = forwardRef<
             : "mb-4";
       return (
         <div
-          className={`${paragraphClassName} ${node.paragraphContinues ? "!mb-0" : ""}`}
+          className={`${paragraphClassName} ${wordWiseParagraphClass} ${node.paragraphContinues ? "!mb-0" : ""}`}
           style={sourceStyle}
           onClick={handleClick}
         >
@@ -979,6 +987,7 @@ const ReadingVirtualizedRenderer = forwardRef<
       wordbookPhraseSet,
       studyWordSet,
       unclearSentenceMap,
+      wordWiseParagraphClass,
     ],
   );
 

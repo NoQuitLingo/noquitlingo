@@ -24,6 +24,13 @@
     "saveFailed": "Pilihanmu tidak bisa disimpan. Coba lagi.",
     "disclosureChanged": "Rincian data yang dibagikan telah berubah. Periksa sebelum mengaktifkan fitur ini.",
     "permissionRequired": "Untuk menggunakan fitur ini, aktifkan di Pengaturan → Izin AI.",
+    "offlineSharing": {
+      "phrase": "Jika fitur ini diaktifkan, kami mengirim teks yang Anda pilih, konteksnya, dan percakapan Anda untuk menjelaskan frasa dan menjawab pertanyaan. Pertanyaan tentang klip juga mengirim transkrip, rentang waktu, dan judul episode. Kami juga mengirim teks untuk menyederhanakan kalimat dan mendeteksi frasa secara otomatis.",
+      "library": "Jika fitur ini diaktifkan, kami mengirim instruksi, detail buku (seperti judul, penulis, dan ringkasan), serta koleksi yang ada untuk menyarankan pengelompokan. Kami tidak mengirim berkas buku.",
+      "clip": "Jika fitur ini diaktifkan, kami mengirim cuplikan singkat dari audio podcast yang baru saja Anda putar untuk membuat transkrip. Kami tidak menggunakan mikrofon Anda.",
+      "dictation": "Dikte menggunakan mikrofon Anda. Bergantung pada perangkat, audio dapat dikirim untuk mengubah ucapan menjadi teks.",
+      "live_cc": "Saat takarir langsung aktif, kami mengirim audio podcast yang sedang diputar untuk membuat takarir. Penyelarasan subtitel, jika tersedia, mengirim cuplikan yang baru diputar. Kami tidak menggunakan mikrofon Anda."
+    },
     "phrase": {
       "title": "Jelaskan frasa",
       "enableNotice": "Aktifkan penjelasan AI di Pengaturan.",
@@ -46,9 +53,11 @@
       "disclosure": "Dikte menggunakan mikrofon. Bergantung pada perangkat Anda, {{recipients}} dapat memproses audio untuk mengubah ucapan menjadi teks."
     },
     "live_cc": {
-      "title": "Takarir langsung",
+      "title": "Takarir podcast",
       "summary": "Baca takarir saat podcast diputar.",
-      "disclosure": "Saat takarir langsung aktif, kami mengirim audio podcast yang sedang diputar ke {{recipients}} untuk membuat takarir. Kami tidak menggunakan mikrofon Anda."
+      "disclosure": "Saat takarir langsung aktif, kami mengirim audio podcast yang sedang diputar ke {{recipients}} untuk membuat takarir. Kami tidak menggunakan mikrofon Anda.",
+      "subtitleDisclosure": "Takarir langsung mengirim audio podcast ke {{captionRecipients}}. Mengetuk Selaraskan subtitel mengirim cuplikan yang baru diputar ke {{alignmentRecipients}}. Kami tidak menggunakan mikrofon Anda.",
+      "subtitleSharedRecipientDisclosure": "Takarir langsung dan penyelarasan subtitel mengirim audio podcast ke {{recipients}}. Kami tidak menggunakan mikrofon Anda."
     }
   },
   "about": {
@@ -289,7 +298,7 @@
     "refresh": "Segarkan buku kata",
     "deleteMessage": "Ini menghapus buku kata dan sorotannya dari akun Anda. Tindakan ini tidak dapat dibatalkan.",
     "unavailableTitle": "Buku kata tidak tersedia",
-    "refreshError": "Kami tidak dapat menyegarkan buku kata Anda. Coba lagi.",
+    "refreshError": "Tidak dapat menyegarkan buku kata Anda.",
     "loadError": "Kami tidak dapat memuat buku kata Anda. Coba segarkan.",
     "importErrorTitle": "Buku kata tidak diimpor",
     "importErrorMessage": "Kami tidak dapat mengimpor buku kata ini. Buku kata yang ada tidak diubah.",
@@ -399,7 +408,7 @@
       "transcriptOnDemandDescription": "Sembunyikan transkrip secara bawaan dalam ulasan tanda belum jelas dan tampilkan hanya saat diperlukan."
     },
     "wordbooks": {
-      "importErrorMessage": "Kami tidak dapat mengimpor buku kata ini. Periksa berkas lalu coba lagi.",
+      "importErrorMessage": "Tidak dapat mengimpor buku kata ini. Periksa berkas.",
       "updateErrorMessage": "Kami tidak dapat memperbarui buku kata aktif Anda. Coba lagi.",
       "deleteConfirmTitle": "Hapus buku kata?",
       "deleteConfirmMessage": "{{name}} akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.",
@@ -419,7 +428,7 @@
       "folderLocalOnly": "Folder kamus yang telah diproses hanya tersedia saat LumoraLingo Desktop menggunakan layanan kamus lokalnya.",
       "folderSaved": "Folder kamus disimpan. Pencarian baru akan menggunakan kamus yang telah diproses dari folder ini.",
       "folderNotSaved": "Folder kamus tidak dapat disimpan.",
-      "folderSaveError": "Kami tidak dapat menyimpan folder kamus. Coba lagi.",
+      "folderSaveError": "Folder kamus tidak dapat disimpan.",
       "source": {
         "reorder": "Ubah urutan sumber kamus {{name}}",
         "dragToReorder": "Seret untuk mengubah urutan",

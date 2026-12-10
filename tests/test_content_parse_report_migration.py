@@ -152,7 +152,9 @@ async def test_local_revision_32_rolls_back_then_reopens_without_losing_report(
             previous.setattr(
                 local_schema,
                 "LOCAL_SCHEMA_REVISIONS",
-                local_schema.LOCAL_SCHEMA_REVISIONS[:31],
+                tuple(
+                    row for row in local_schema.LOCAL_SCHEMA_REVISIONS if row[0] <= 31
+                ),
             )
             await local_schema.ensure_local_sqlite_schema(engine)
         report = {"quality_status": "failed", "warnings": ["empty"]}

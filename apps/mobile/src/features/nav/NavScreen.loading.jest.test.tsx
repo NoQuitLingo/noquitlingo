@@ -94,21 +94,18 @@ jest.mock("./components/HomeSetupGuide", () => {
         />
         {step === "book" ? (
           <Button title="Skip to podcasts" onPress={() => onStep("podcasts")} />
+        ) : step === "podcasts" ? (
+          <Button
+            title="Not now"
+            onPress={totalSteps === 3 ? () => onStep("ai-consent") : onFinish}
+          />
         ) : (
-          <Button title="Not now" onPress={onFinish} />
+          <Button title="Skip for now" onPress={onFinish} />
         )}
         {onExit && step === "book" ? (
           <Button title="Back" onPress={onExit} />
         ) : null}
       </View>
-    ),
-  };
-});
-jest.mock("../ai-consent/AiConsentScreen", () => {
-  const { Button } = require("react-native");
-  return {
-    AiConsentScreen: ({ finish }: { finish: () => void }) => (
-      <Button title="Skip for now" onPress={finish} />
     ),
   };
 });
@@ -525,7 +522,7 @@ it.each([false, true])(
     fireEvent.press(books.getByTestId("mobile-home-collection-header-reading"));
     expect(mockPush.mock.calls).toEqual([
       ["/settings/home"],
-      ["/(tabs)/library"],
+      [expect.stringMatching(/^\/\(tabs\)\/library\?libraryEntry=\d+$/)],
     ]);
   },
 );

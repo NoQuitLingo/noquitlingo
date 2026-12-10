@@ -1,7 +1,6 @@
 import type { NanoModelId } from "./catalog";
 export { verifyNanoArtifact } from "./integrity";
 
-/** The only platform seam: file/cache/session loading. English and audio generation are shared. */
 export interface NanoTensor {
   type: "int64" | "float32";
   data: BigInt64Array | Float32Array;
@@ -10,10 +9,20 @@ export interface NanoTensor {
 export interface NanoInferenceSession {
   run(feeds: Record<string, NanoTensor>): Promise<Record<string, NanoTensor>>;
 }
+/** Both passes use the same lexicon. Native schedules them on a dedicated worker;
+ * the browser is already in its speech worker and can run them directly. */
+export interface NanoEnglishPasses {
+  missingWords(text: string): string[] | Promise<string[]>;
+  finish(
+    text: string,
+    predictions: [string, string][],
+  ): string[] | Promise<string[]>;
+}
+
 export interface NanoRuntime {
   loadSession(model: NanoModelId): Promise<NanoInferenceSession>;
   loadVoices(): Promise<Uint8Array>;
-  loadFrontend(): Promise<Uint8Array>;
+  loadEnglish(): Promise<NanoEnglishPasses>;
 }
 export function throwIfNanoAborted(signal?: AbortSignal): void {
   if (!signal?.aborted) return;

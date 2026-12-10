@@ -2,7 +2,7 @@
  * Podcast Library View - Shows subscribed podcasts with enhanced styling.
  */
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import type { ChangeEvent } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { podcastRecentResource } from "@lumoralingo/shared/client-cache";
@@ -28,16 +28,16 @@ import {
   getPodcastImportIssueMessage,
 } from "@lumoralingo/shared";
 import {
-  Plus,
   RefreshCw,
   Upload,
   Download,
   Headphones,
   Loader2,
   Rss,
-  MoreHorizontal,
   Trash2,
 } from "lucide-react";
+import { LibraryCoverMenu } from "../../components/library/LibraryCoverMenu";
+import { LibraryHubEmptyState } from "../../components/library/LibraryHubEmptyState";
 import { LibraryHubToolbar } from "../../components/library/LibraryHubShell";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
@@ -59,7 +59,6 @@ import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
-import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import {
   podcastLibraryAdapter,
   type PodcastLibraryFeed,
@@ -105,13 +104,15 @@ export default function PodcastLibraryView() {
     request: authFetch,
     queryClient: getWebClientReadQueryClient(),
   });
+  const subscriptionsRestricted =
+    subscriptions.data.availability === "restricted";
   // Read both sections before revealing the collection: inserting/removing the
   // Continue rail after the feeds paint otherwise moves every subscription card.
   const recent = useLocalSnapshotModel(
     "podcast",
     getWebClientCache(),
     podcastRecentResource(authFetch, locale),
-    subscriptions.data.value?.length !== 0,
+    !subscriptionsRestricted && subscriptions.data.value?.length !== 0,
     getWebClientReadQueryClient(),
   );
   const { refresh: loadFeeds } = subscriptions.actions;
@@ -135,16 +136,22 @@ export default function PodcastLibraryView() {
       (a, b) => (accessCounts[b.id] || 0) - (accessCounts[a.id] || 0),
     );
   }, [subscriptions.data.value]);
-  const recentItems = useMemo(
-    () =>
-      (recent.data.value ?? [])
-        .filter(({ episode }) => {
-          const duration = episode.duration_seconds;
-          return !duration || duration - episode.position_seconds > 3;
-        })
-        .slice(0, 5),
-    [recent.data.value],
-  );
+  const completeMembership =
+    subscriptions.data.coverage === "complete"
+      ? subscriptions.data.value
+      : undefined;
+  const recentItems = useMemo(() => {
+    // Membership commits can precede the corresponding history refresh.
+    const subscribedIds =
+      completeMembership && new Set(completeMembership.map((feed) => feed.id));
+    return (recent.data.value ?? [])
+      .filter(({ episode, feed }) => {
+        if (subscribedIds && !subscribedIds.has(feed.id)) return false;
+        const duration = episode.duration_seconds;
+        return !duration || duration - episode.position_seconds > 3;
+      })
+      .slice(0, 5);
+  }, [recent.data.value, completeMembership]);
   const recentPending =
     recent.data.value === undefined &&
     (recent.data.isLoading || recent.data.isRefreshing);
@@ -180,10 +187,18 @@ export default function PodcastLibraryView() {
   const [openFeedMenuId, setOpenFeedMenuId] = useState<number | null>(null);
   const [unsubscribeTarget, setUnsubscribeTarget] =
     useState<PodcastFeed | null>(null);
+  useEffect(() => {
+    if (!subscriptionsRestricted) return;
+    setSelectedContinueItem(null);
+    setOpenFeedMenuId(null);
+    setUnsubscribeTarget(null);
+  }, [subscriptionsRestricted]);
   const desktopRuntime = isDesktopRuntime();
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const desktopRuntimeMode = desktopRuntimeState?.desktopRuntimeMode ?? "cloud";
   const localOnlyMode = desktopRuntime && desktopRuntimeMode === "local-only";
+  const showEmptySubscriptions =
+    !subscriptionsRestricted && completeMembership?.length === 0 && !error;
 
   const { addToast } = useToast();
 
@@ -240,7 +255,12 @@ export default function PodcastLibraryView() {
             title: importProgress.title,
           }
         : undefined,
-      openFeedId: openFeedMenuId ?? undefined,
+      openFeedId:
+        !localOnlyMode &&
+        openFeedMenuId !== null &&
+        feeds.some((feed) => feed.id === openFeedMenuId)
+          ? openFeedMenuId
+          : undefined,
       unsubscribeTarget: unsubscribeTarget
         ? { id: unsubscribeTarget.id, title: unsubscribeTarget.title }
         : undefined,
@@ -448,6 +468,36 @@ export default function PodcastLibraryView() {
     }
   }
 
+  const importLabel = t("podcast:actions.importSubscriptionsShort");
+  const importControlClass = showEmptySubscriptions
+    ? "mt-2 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-within:ring-2 focus-within:ring-focus-ring"
+    : "inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 focus-within:ring-[3px] focus-within:ring-focus-ring/50";
+  const importIcon = <Upload aria-hidden="true" className="size-4 shrink-0" />;
+  const importControl = desktopRuntime ? (
+    <button
+      type="button"
+      onClick={() => void handleDesktopImportOPML()}
+      aria-label={t("podcast:actions.importSubscriptions")}
+      className={importControlClass}
+      title={importLabel}
+    >
+      {importIcon}
+      {showEmptySubscriptions ? importLabel : null}
+    </button>
+  ) : (
+    <label className={importControlClass} title={importLabel}>
+      {importIcon}
+      {showEmptySubscriptions ? importLabel : null}
+      <input
+        type="file"
+        accept=".opml,.xml"
+        onChange={handleImportOPML}
+        className="sr-only"
+        aria-label={t("podcast:import.chooseFile")}
+      />
+    </label>
+  );
+
   return (
     <PodcastLayout showBackButton={false} showHeaderDetails={false}>
       <h1 className="sr-only">
@@ -599,69 +649,46 @@ export default function PodcastLibraryView() {
         </div>
       ) : (
         <div className="navigation-content-entrance space-y-6">
-          <LibraryHubToolbar
-            className="!mb-0"
-            summary={
-              <p className="text-sm font-semibold text-text-secondary">
-                {t("podcast:counts.subscription", {
-                  count: feeds.length,
-                  formattedCount: formatter.formatNumber(feeds.length),
-                })}
-              </p>
-            }
-            actions={
-              <>
-                <button
-                  type="button"
-                  onClick={() => void retryLibraryRead(loadFeeds)}
-                  aria-label={t("podcast:actions.refreshLibrary")}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
-                  title={t("podcast:actions.refreshLibrary")}
-                >
-                  <RefreshCw aria-hidden="true" className="h-4 w-4" />
-                </button>
-
-                {desktopRuntime ? (
+          {!showEmptySubscriptions && (
+            <LibraryHubToolbar
+              className="!mb-0"
+              summary={
+                !subscriptionsRestricted && (
+                  <p className="text-sm font-semibold text-text-secondary">
+                    {t("podcast:counts.subscription", {
+                      count: feeds.length,
+                      formattedCount: formatter.formatNumber(feeds.length),
+                    })}
+                  </p>
+                )
+              }
+              actions={
+                <>
                   <button
                     type="button"
-                    onClick={() => void handleDesktopImportOPML()}
-                    aria-label={t("podcast:actions.importSubscriptions")}
+                    onClick={() => void retryLibraryRead(loadFeeds)}
+                    aria-label={t("podcast:actions.refreshLibrary")}
                     className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
-                    title={t("podcast:actions.importSubscriptionsShort")}
+                    title={t("podcast:actions.refreshLibrary")}
                   >
-                    <Upload aria-hidden="true" className="h-4 w-4" />
+                    <RefreshCw aria-hidden="true" className="h-4 w-4" />
                   </button>
-                ) : (
-                  <label
-                    className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-within:ring-[3px] focus-within:ring-focus-ring/50"
-                    title={t("podcast:actions.importSubscriptionsShort")}
-                  >
-                    <span className="sr-only">
-                      {t("podcast:actions.importSubscriptions")}
-                    </span>
-                    <Upload aria-hidden="true" className="h-4 w-4" />
-                    <input
-                      type="file"
-                      accept=".opml,.xml"
-                      onChange={handleImportOPML}
-                      className="sr-only"
-                      aria-label={t("podcast:import.chooseFile")}
-                    />
-                  </label>
-                )}
 
-                <button
-                  type="button"
-                  onClick={() => void handleExportOPML()}
-                  aria-label={t("podcast:actions.exportSubscriptions")}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
-                  title={t("podcast:actions.exportSubscriptionsShort")}
-                >
-                  <Download aria-hidden="true" className="h-4 w-4" />
-                </button>
-              </>
-            }
-          />
+                  {importControl}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleExportOPML()}
+                    aria-label={t("podcast:actions.exportSubscriptions")}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                    title={t("podcast:actions.exportSubscriptionsShort")}
+                  >
+                    <Download aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                </>
+              }
+            />
+          )}
 
           {error && !subscriptions.data.value && (
             <div
@@ -688,37 +715,26 @@ export default function PodcastLibraryView() {
             </div>
           )}
 
-          {/* Empty state */}
-          {feeds.length === 0 && !error && (
-            <div className="text-center py-16 space-y-6">
-              <div className="inline-flex p-6 bg-gradient-to-br from-action-primary-bg/10 to-action-secondary-bg/10 rounded-2xl">
-                <Rss className="w-16 h-16 text-action-primary-bg" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-xl font-medium text-text-primary">
-                  {t("podcast:library.emptyTitle")}
-                </h3>
-                <p className="text-text-muted max-w-sm mx-auto">
-                  {t("podcast:library.emptyWebMessage")}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (localOnlyMode) {
-                    void handleDesktopImportOPML();
-                    return;
-                  }
-                  navigate("/podcast/search");
-                }}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-action-primary-bg to-action-secondary-bg text-text-inverse font-medium rounded-lg hover:shadow-lg hover:shadow-action-primary-bg/20 transition-all"
-              >
-                <Plus className="w-5 h-5" />
-                {localOnlyMode
-                  ? t("podcast:actions.importSubscriptionsShort")
-                  : t("podcast:actions.findPodcasts")}
-              </button>
-            </div>
+          {showEmptySubscriptions && (
+            <LibraryHubEmptyState
+              icon={Rss}
+              title={t("podcast:library.emptyTitle")}
+              message={
+                localOnlyMode ? t("podcast:library.emptyWebMessage") : undefined
+              }
+              addAction={
+                localOnlyMode
+                  ? {
+                      label: importLabel,
+                      onClick: () => void handleDesktopImportOPML(),
+                    }
+                  : {
+                      label: t("podcast:actions.findPodcasts"),
+                      onClick: () => navigate("/podcast/search"),
+                    }
+              }
+              secondaryAction={localOnlyMode ? undefined : importControl}
+            />
           )}
 
           {/* Recently Played */}
@@ -737,121 +753,100 @@ export default function PodcastLibraryView() {
               {feeds.map((feed) => {
                 const coverImageUrl = resolveListCoverImageUrl(feed);
                 return (
-                  <Link
+                  <article
                     key={feed.id}
-                    to={`/podcast/feed/${feed.id}`}
-                    state={{ feedTitle: feed.title }}
-                    className="group block bg-surface-card/95 backdrop-blur-md border border-border hover:border-action-primary-bg/50 transition-all duration-300 rounded-2xl overflow-hidden hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)] hover:-translate-y-1"
+                    className="group relative rounded-2xl border border-border bg-surface-card/95 backdrop-blur-md transition-all duration-300 hover:border-action-primary-bg/50 hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)] motion-safe:hover:-translate-y-1 motion-reduce:transition-none"
                   >
-                    <div className="cover-reveal-boundary aspect-square relative overflow-hidden">
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center"
-                      >
-                        <Headphones className="w-12 h-12 text-text-muted" />
-                      </div>
-                      {coverImageUrl ? (
-                        <PodcastArtworkImage
-                          src={coverImageUrl}
-                          alt={feed.title}
-                          referrerPolicy="no-referrer"
-                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
-                        />
-                      ) : null}
-                      <CoverRevealPlaceholder />
-                      {/* Dynamic Gradient Overlay */}
-                      <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
-
-                      {!localOnlyMode && openFeedMenuId === feed.id ? (
+                    <Link
+                      to={`/podcast/feed/${feed.id}`}
+                      state={{ feedTitle: feed.title }}
+                      className="block overflow-hidden rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                    >
+                      <div className="cover-reveal-boundary aspect-square relative overflow-hidden">
                         <div
-                          role="menu"
-                          className="absolute end-2 top-2 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                          }}
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-br from-surface-raised to-surface-card flex items-center justify-center"
                         >
-                          <button
-                            type="button"
-                            role="menuitem"
-                            aria-label={t(
-                              "podcast:actions.closePodcastOptions",
-                              { title: feed.title },
-                            )}
-                            aria-expanded="true"
-                            onClick={() => setOpenFeedMenuId(null)}
-                            className={coverOverlayActionMenuButtonClass}
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenFeedMenuId(null);
-                              setUnsubscribeTarget(feed);
-                            }}
-                            className={`${coverOverlayActionMenuButtonClass} text-status-error-fg hover:text-status-error-fg`}
-                            aria-label={t("podcast:actions.unsubscribeFrom", {
-                              title: feed.title,
-                            })}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <Headphones className="w-12 h-12 text-text-muted" />
                         </div>
-                      ) : !localOnlyMode ? (
-                        <button
-                          type="button"
-                          aria-label={t("podcast:actions.openPodcastOptions", {
-                            title: feed.title,
-                          })}
-                          aria-expanded="false"
-                          aria-haspopup="menu"
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            setOpenFeedMenuId(feed.id);
-                          }}
-                          className={`absolute end-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-                      ) : null}
+                        {coverImageUrl ? (
+                          <PodcastArtworkImage
+                            src={coverImageUrl}
+                            alt={feed.title}
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                          />
+                        ) : null}
+                        <CoverRevealPlaceholder />
+                        {/* Dynamic Gradient Overlay */}
+                        <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
 
-                      {/* Play Indicator */}
-                      <div className="absolute bottom-4 left-4 right-4 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-action-primary-bg/20 border border-action-primary-bg/50 backdrop-blur-md shadow-lg">
-                          <div className="w-2 h-2 rounded-full bg-action-primary-bg animate-pulse" />
-                          <span className="text-[10px] font-bold tracking-wider text-action-primary-bg font-mono">
-                            {localOnlyMode
-                              ? t("podcast:labels.localFeed")
-                              : t("podcast:labels.viewFeed")}
+                        {/* Play Indicator */}
+                        <div className="absolute bottom-4 left-4 right-4 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
+                          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-action-primary-bg/20 border border-action-primary-bg/50 backdrop-blur-md shadow-lg">
+                            <div className="w-2 h-2 rounded-full bg-action-primary-bg animate-pulse" />
+                            <span className="text-[10px] font-bold tracking-wider text-action-primary-bg font-mono">
+                              {localOnlyMode
+                                ? t("podcast:labels.localFeed")
+                                : t("podcast:labels.viewFeed")}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="p-5">
+                        <h3
+                          className="font-serif font-bold text-text-primary line-clamp-1 text-base mb-1.5 group-hover:text-action-primary-bg transition-colors"
+                          title={feed.title}
+                        >
+                          {feed.title}
+                        </h3>
+                        <p className="text-xs text-text-muted truncate mb-3 font-mono">
+                          {feed.author || t("podcast:labels.unknownAuthor")}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-1 rounded bg-surface-card border border-border text-[10px] font-mono text-text-muted group-hover:text-text-secondary transition-colors">
+                            {t("podcast:counts.episodeShort", {
+                              formattedCount: formatter.formatNumber(
+                                feed.episode_count || 0,
+                              ),
+                            })}
                           </span>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="p-5">
-                      <h3
-                        className="font-serif font-bold text-text-primary line-clamp-1 text-base mb-1.5 group-hover:text-action-primary-bg transition-colors"
-                        title={feed.title}
-                      >
-                        {feed.title}
-                      </h3>
-                      <p className="text-xs text-text-muted truncate mb-3 font-mono">
-                        {feed.author || t("podcast:labels.unknownAuthor")}
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-1 rounded bg-surface-card border border-border text-[10px] font-mono text-text-muted group-hover:text-text-secondary transition-colors">
-                          {t("podcast:counts.episodeShort", {
-                            formattedCount: formatter.formatNumber(
-                              feed.episode_count || 0,
+                    </Link>
+                    {!localOnlyMode ? (
+                      <LibraryCoverMenu
+                        label={t("podcast:actions.openPodcastOptions", {
+                          title: feed.title,
+                        })}
+                        control={{
+                          expanded: openFeedMenuId === feed.id,
+                          setExpanded: (open) =>
+                            setOpenFeedMenuId((current) =>
+                              open
+                                ? feed.id
+                                : current === feed.id
+                                  ? null
+                                  : current,
                             ),
-                          })}
-                        </span>
-                      </div>
-                    </div>
-                  </Link>
+                        }}
+                        actions={[
+                          {
+                            id: "unsubscribe",
+                            label: t("podcast:actions.unsubscribeFrom", {
+                              title: feed.title,
+                            }),
+                            icon: (
+                              <Trash2 className="size-4" aria-hidden="true" />
+                            ),
+                            destructive: true,
+                            onSelect: () => setUnsubscribeTarget(feed),
+                          },
+                        ]}
+                      />
+                    ) : null}
+                  </article>
                 );
               })}
             </div>
@@ -860,7 +855,7 @@ export default function PodcastLibraryView() {
       )}
 
       <Dialog
-        isOpen={unsubscribeTarget !== null}
+        isOpen={!subscriptionsRestricted && unsubscribeTarget !== null}
         onClose={() => setUnsubscribeTarget(null)}
         title={t("podcast:subscription.confirmWebTitle")}
         footer={

@@ -111,6 +111,7 @@ def test_reduced_projection_preserves_normalization_lookup_provenance_and_unclea
     actual, sizing, output = reduce(
         tmp_path, snapshots(global_rows, lookup_rows, unclear_rows), cap=cap
     )
+    expected.pop("lookup_highlight_indices")  # Only emitted by /reading/state.
     assert actual == expected
     assert output.lookup_count == 2
     assert output.highlight_count < sizing.text_count
@@ -128,7 +129,9 @@ def test_highlight_order_is_canonical_across_reducers_and_mastery(tmp_path, reve
     ordinary = overlays.project_study_overlay(global_rows, lookup_rows, [])
     reduced, _, _ = reduce(tmp_path, snapshots(global_rows, lookup_rows, []))
     assert ordinary["study_highlights"] == expected
-    assert reduced == ordinary
+    assert reduced == {
+        key: value for key, value in ordinary.items() if key != "lookup_terms"
+    }
     # The final second normalization/exclusion cannot restore set iteration order.
     # It accepts the exact same identities in either reader's traversal order.
     for candidate_order in (expected, list(reversed(expected))):
@@ -140,6 +143,10 @@ def test_highlight_order_is_canonical_across_reducers_and_mastery(tmp_path, reve
             value for value in expected if value != "word007"
         ]
         assert visible["lookup_count"] == len(words)
+        assert [
+            visible["study_highlights"][index]
+            for index in visible["lookup_highlight_indices"]
+        ] == [word for word in words if word != "word007"]
 
 
 def test_empty_histories_have_no_synthetic_highlight_or_unclear_record(tmp_path):
@@ -230,7 +237,7 @@ def test_large_distinct_arrays_encode_without_aggregate_python_hydration(tmp_pat
     unclear = [(index, "unclear", None, []) for index in range(6000)]
     inputs = snapshots(
         [(words[index : index + 20], []) for index in range(0, len(words), 20)],
-        [],
+        [(words[index], "current") for index in (0, 183, 183, 19999)],
         unclear,
     )
     sizing = projection._measure(inputs)
@@ -254,6 +261,7 @@ def test_large_distinct_arrays_encode_without_aggregate_python_hydration(tmp_pat
     assert peak < 1024**2
     actual = json.loads(target.read_bytes())
     assert actual["study_highlights"] == words
+    assert actual["lookup_highlight_indices"] == [0, 183, 19999]
     assert actual["unclear_sentences"] == [
         {"sentence_index": index, "max_simplify_stage": 0} for index in range(6000)
     ]

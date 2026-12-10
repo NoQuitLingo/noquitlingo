@@ -121,6 +121,7 @@ def project_reading_state(
             },
             "core_revision": reading_core_revision(payload),
             "metadata": payload.get("metadata") or {},
+            "lookup_highlight_indices": payload.get("lookup_highlight_indices"),
             **(
                 {"collocation_bootstrap": payload["collocation_bootstrap"]}
                 if "collocation_bootstrap" in payload

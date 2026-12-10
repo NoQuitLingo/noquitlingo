@@ -209,8 +209,8 @@ export const useStudyBasket = ({
   >([]);
   const [unclearMarks, setUnclearMarks] = useState<UnclearMark[]>([]);
   const [studyBasketHydrated, setStudyBasketHydrated] = useState(false);
-  const skipNextAudiobookSaveRef = useRef(true);
   const localMutationVersionRef = useRef(0);
+  const acknowledgedAudiobookEditRef = useRef(0);
   const collectionsRef = useRef({
     lookupItems,
     bookmarkedSentences,
@@ -331,8 +331,8 @@ export const useStudyBasket = ({
       bookmarkedSentences: [],
       unclearMarks: [],
     };
-    skipNextAudiobookSaveRef.current = true;
     localMutationVersionRef.current = 0;
+    acknowledgedAudiobookEditRef.current = 0;
     if (!studyBasketScope) return;
 
     let cancelled = false;
@@ -367,7 +367,6 @@ export const useStudyBasket = ({
               ),
             }
           : next;
-        skipNextAudiobookSaveRef.current = !localChanged;
         setLookupItems(resolved.lookupItems);
         setBookmarkedSentences(resolved.bookmarkedSentences);
         setUnclearMarks(resolved.unclearMarks);
@@ -423,13 +422,11 @@ export const useStudyBasket = ({
 
     if (studyBasketScope.sourceType === "audiobook") {
       if (!audiobookIdentity) return;
-      if (skipNextAudiobookSaveRef.current) {
-        skipNextAudiobookSaveRef.current = false;
-        return;
-      }
+      const mutationVersion = localMutationVersionRef.current;
+      if (acknowledgedAudiobookEditRef.current === mutationVersion) return;
       const ownerScope = authService.getSessionScope();
       if (!ownerScope) return;
-      const mutationVersion = localMutationVersionRef.current;
+      const isCurrent = authService.captureRuntimeGuard();
       const staged = stageWebAudiobookStudyBasket({
         ownerScope,
         identity: audiobookIdentity,
@@ -449,14 +446,18 @@ export const useStudyBasket = ({
       let cancelled = false;
       const timer = window.setTimeout(() => {
         void staged
-          .then(syncWebAudiobookStudyBasket)
+          .then((document) => syncWebAudiobookStudyBasket(document, isCurrent))
           .then((document) => {
             if (
               cancelled ||
+              document.pending ||
+              !isCurrent() ||
               localMutationVersionRef.current !== mutationVersion
             ) {
               return;
             }
+            // Publishing a server merge is not another local edit.
+            acknowledgedAudiobookEditRef.current = mutationVersion;
             const next = fromAudiobookDocument(document);
             setLookupItems(next.lookupItems);
             setBookmarkedSentences(next.bookmarkedSentences);
@@ -703,6 +704,8 @@ export const useStudyBasket = ({
   }, []);
 
   return {
+    studyBasketScope,
+    studyBasketHydrated,
     lookupItems,
     bookmarkedSentences,
     unclearMarks,

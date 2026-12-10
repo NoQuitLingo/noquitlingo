@@ -204,7 +204,7 @@ def _google_verifier(state: str) -> str:
 
 def provider_config(name: SocialProvider, channel: SocialChannel) -> Provider | None:
     origin = public_origin()
-    if origin is None or (channel != "web" and mobile_redirect() is None):
+    if origin is None or (channel in {"ios", "android"} and mobile_redirect() is None):
         return None
     try:
         _cipher()

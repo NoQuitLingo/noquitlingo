@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react-native";
 import { AiConsentOptions } from "./AiConsentOptions";
+import { AiConsentScreen } from "./AiConsentScreen";
 import { ConsentDictationDemo } from "./ConsentDictationDemo";
 import { ConsentLiveCaptionDemo } from "./ConsentLiveCaptionDemo";
 import { ConsentPodcastClipDemo } from "./ConsentPodcastClipDemo";
@@ -151,6 +152,159 @@ it("returns directly to the Settings list while the in-phone proposal is open", 
   expect(onChange).not.toHaveBeenCalled();
   expect(leaveSettings).not.toHaveBeenCalled();
 });
+
+function onboardingConsent() {
+  return {
+    data: null,
+    failed: false,
+    pending: false,
+    madeChoice: false,
+    reload: jest.fn(),
+    save: jest.fn(),
+  };
+}
+
+it("keeps onboarding disclosures, examples, and Skip usable without a permission snapshot", async () => {
+  const finish = jest.fn();
+  const consent = onboardingConsent();
+  const { rerender } = await render(
+    <AiConsentScreen finish={finish} consent={consent} />,
+  );
+
+  const openPhrase = () =>
+    screen.getByRole("button", { name: "Explain a phrase. Open example" });
+  const phraseSwitch = () =>
+    screen.getByRole("switch", { name: "Explain a phrase" });
+  const sharingToggle = () =>
+    screen.getByRole("button", { name: "Explain a phrase. What’s shared" });
+  expect(screen.getByTestId("ai-consent-sharing-phrase")).toBeVisible();
+  expect(phraseSwitch()).toBeVisible();
+  expect(phraseSwitch()).toBeDisabled();
+  await fireEvent.press(sharingToggle());
+  expect(screen.queryByTestId("ai-consent-sharing-phrase")).toBeNull();
+  await fireEvent.press(openPhrase());
+  await rerender(
+    <AiConsentScreen finish={finish} consent={{ ...consent, failed: true }} />,
+  );
+  expect(screen.getByTestId("consent-phrase-phone")).toBeVisible();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Back to features" }),
+  );
+
+  expect(
+    screen.getByRole("header", { name: "Choose which AI features to turn on" }),
+  ).toBeVisible();
+  expect(openPhrase()).toBeVisible();
+  expect(screen.queryByText("Couldn’t load your AI permissions.")).toBeNull();
+  expect(screen.getByTestId("ai-consent-sharing-phrase")).toHaveTextContent(
+    /What’s shared: .*selected text/,
+  );
+  expect(phraseSwitch()).toBeDisabled();
+  await fireEvent.press(phraseSwitch());
+  expect(finish).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole("button", { name: "Skip for now" }));
+  expect(finish).toHaveBeenCalledTimes(1);
+  expect(consent.save).not.toHaveBeenCalled();
+});
+
+it("replaces onboarding previews with the server's choices and sharing details after recovery", async () => {
+  const finish = jest.fn();
+  const consent = { ...onboardingConsent(), failed: true };
+  const { rerender } = await render(
+    <AiConsentScreen finish={finish} consent={consent} />,
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Explain a phrase. What’s shared" }),
+  );
+  await rerender(
+    <AiConsentScreen
+      finish={finish}
+      consent={{
+        ...consent,
+        failed: false,
+        data: {
+          choices: [
+            {
+              feature: "phrase",
+              enabled: true,
+              disclosure_version: "phrase-v2",
+              recipients: ["Example AI"],
+            },
+          ],
+        },
+      }}
+    />,
+  );
+
+  const toggle = screen.getByRole("switch", { name: "Explain a phrase" });
+  expect(toggle).toBeEnabled();
+  expect(toggle).toBeChecked();
+  expect(screen.getByTestId("ai-consent-sharing-phrase")).toHaveTextContent(
+    /to Example AI/,
+  );
+  expect(
+    screen.queryByRole("button", {
+      name: "Organize your library. Open example",
+    }),
+  ).toBeNull();
+  expect(consent.save).not.toHaveBeenCalled();
+  await fireEvent.press(toggle);
+  expect(consent.save).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "phrase", version: "phrase-v2" }),
+    false,
+  );
+});
+
+it.each([
+  [
+    "Alibaba Cloud",
+    "Podcast Live CC and subtitle alignment send podcast audio to Alibaba Cloud. We don’t use your microphone.",
+  ],
+  [
+    "LumoraLingo",
+    "Live CC sends podcast audio to LumoraLingo. Tapping Align subtitles sends recent excerpts to Alibaba Cloud. We don’t use your microphone.",
+  ],
+])(
+  "discloses Podcast subtitles sharing with %s for Live CC",
+  async (captionRecipient, disclosure) => {
+    const save = jest.fn(async () => undefined);
+    await render(
+      <AiConsentScreen
+        back={jest.fn()}
+        consent={{
+          data: {
+            choices: [
+              {
+                feature: "live_cc",
+                enabled: false,
+                recipients: [captionRecipient],
+                disclosure_version: "combined-disclosure",
+                alignment_recipients: ["Alibaba Cloud"],
+              },
+            ],
+          },
+          failed: false,
+          pending: false,
+          madeChoice: false,
+          reload: jest.fn(),
+          save,
+        }}
+      />,
+    );
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    const toggle = screen.getByRole("switch", { name: /^Podcast subtitles/ });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(`What’s shared: ${disclosure}`)).toBeVisible();
+    await fireEvent.press(toggle);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "live_cc",
+        version: "combined-disclosure",
+      }),
+      true,
+    );
+  },
+);
 
 it("opens a contextual lookup, then dictates a draft in stages without sending", async () => {
   await render(<ConsentDictationDemo />);

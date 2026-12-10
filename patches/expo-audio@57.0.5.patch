@@ -53,7 +53,7 @@ index 0000000000000000000000000000000000000000..add4ae46dff0903079c79f36e1500bdb
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/audio/AudioModule.kt b/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d125996885c624 100644
+index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..948cba57839c6e5346e43a860f53863cedab78c9 100644
 --- a/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -6,6 +6,7 @@ import android.content.Context
@@ -64,15 +64,17 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d12599
  import android.media.AudioFocusRequest
  import android.media.AudioManager
  import android.net.Uri
-@@ -57,6 +58,7 @@ class AudioModule : Module() {
+@@ -57,6 +58,9 @@
    private var shouldPlayInBackground = false
    private var audioEnabled = true
    private var shouldRouteThroughEarpiece = false
 +  private var shouldUseVoiceCommunicationAndroid = false
++  private val usesCallSpeakerphone: Boolean
++    get() = shouldUseVoiceCommunicationAndroid && shouldRouteThroughEarpiece
    private var focusAcquired = false
    private var interruptionMode: InterruptionMode? = null
    private var allowsBackgroundRecording = false
-@@ -212,7 +214,9 @@ class AudioModule : Module() {
+@@ -212,7 +216,9 @@ class AudioModule : Module() {
        shouldPlayInBackground = mode.shouldPlayInBackground
        interruptionMode = mode.interruptionMode
        playsInSilentMode = mode.playsInSilentMode
@@ -83,18 +85,18 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d12599
        allowsBackgroundRecording = mode.allowsBackgroundRecording
 
        recorders.values.forEach { recorder ->
-@@ -326,8 +330,8 @@ class AudioModule : Module() {
+@@ -326,8 +332,8 @@
            }
          }
        }
 -      if (shouldRouteThroughEarpiece) {
 -        updatePlaySoundThroughEarpiece(true)
-+      if (shouldRouteThroughEarpiece || shouldUseVoiceCommunicationAndroid) {
++      if (!usesCallSpeakerphone && (shouldRouteThroughEarpiece || shouldUseVoiceCommunicationAndroid)) {
 +        updateAudioRouting()
        }
      }
-
-@@ -351,7 +355,7 @@ class AudioModule : Module() {
+ 
+@@ -351,7 +357,7 @@ class AudioModule : Module() {
      }
 
      Class(AudioPlayer::class) {
@@ -103,7 +105,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d12599
          val mediaSource = createMediaItem(source)
          val bufferDurationMs = (preferredForwardBufferDuration * 1000).toLong()
          runOnMain {
-@@ -360,7 +364,8 @@ class AudioModule : Module() {
+@@ -360,7 +366,8 @@ class AudioModule : Module() {
              appContext,
              mediaSource,
              updateInterval,
@@ -113,7 +115,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d12599
            )
            player.onPlaybackStateChange = { isPlaying ->
              if (!isPlaying && shouldReleaseFocus()) {
-@@ -531,7 +536,32 @@ class AudioModule : Module() {
+@@ -531,7 +538,32 @@ class AudioModule : Module() {
          }
        }
 
@@ -146,7 +148,27 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d12599
          player.seekTo(seekTime)
        }.runOnQueue(Queues.MAIN)
 
-@@ -668,7 +698,8 @@ class AudioModule : Module() {
+@@ -631,7 +663,7 @@
+ 
+     Class(AudioStream::class) {
+       Constructor { options: AudioStreamOptions ->
+-        AudioStream(appContext, options)
++        AudioStream(appContext, options, audioManager.takeIf { usesCallSpeakerphone })
+       }
+ 
+       Property("id") { stream: AudioStream ->
+@@ -653,6 +685,10 @@
+       AsyncFunction("start") Coroutine { stream: AudioStream ->
+         checkRecordingPermission()
+         stream.start()
++      }
++
++      Function("setSpeakerEnabled") { stream: AudioStream, enabled: Boolean ->
++        stream.setSpeakerEnabled(enabled)
+       }
+ 
+       Function("stop") { stream: AudioStream ->
+@@ -668,7 +704,8 @@ class AudioModule : Module() {
              appContext,
              sources,
              updateInterval,
@@ -156,9 +178,9 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d12599
            )
            playlist.loopMode = loop
            playlist.setMediaItemCreator { source ->
-@@ -915,9 +946,57 @@ class AudioModule : Module() {
+@@ -915,9 +952,62 @@
    }
-
+ 
    @Suppress("DEPRECATION")
 -  private fun updatePlaySoundThroughEarpiece(playThroughEarpiece: Boolean) {
 -    audioManager.mode = if (playThroughEarpiece) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
@@ -178,6 +200,11 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d12599
 +    }
 +
 +    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
++    if (usesCallSpeakerphone) {
++      // Do not pin an earpiece: Android can then route a newly connected headset.
++      CallAudioRoute.selectSpeaker(audioManager, false)
++      return
++    }
 +    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
 +      val devices = audioManager.availableCommunicationDevices
 +      val externalDevice =
@@ -215,7 +242,7 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..8346314cb1d2f6930d9c120b05d12599
 +
 +    audioManager.isSpeakerphoneOn = !shouldRouteThroughEarpiece
    }
-
+ 
    private fun retrieveStreamType(uri: Uri): Int = Util.inferContentType(uri)
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
 index c76a9fd2a53743a691782e0f67d0d71401df58f6..d53537a0ad42683adf788c201642589b9a9dc88d 100644
@@ -316,11 +343,107 @@ index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..bb1cc97469eb0f8fbd5dc1aa91a33e24
    @Field val allowsBackgroundRecording: Boolean = false,
    @Field val playsInSilentMode: Boolean = true
 diff --git a/android/src/main/java/expo/modules/audio/AudioStream.kt b/android/src/main/java/expo/modules/audio/AudioStream.kt
-index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..1bcd60b1cfc6dc4832d07aaf3dc33f1c54cafff5 100644
+index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..6f546dfab57d92cb2de87f156ef2ac4e466dda2c 100644
 --- a/android/src/main/java/expo/modules/audio/AudioStream.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioStream.kt
-@@ -138,24 +138,31 @@ class AudioStream(
-
+@@ -1,9 +1,15 @@
+ package expo.modules.audio
+ 
+ import android.Manifest
++import android.media.AudioDeviceCallback
++import android.media.AudioDeviceInfo
+ import android.media.AudioFormat
++import android.media.AudioManager
+ import android.media.AudioRecord
+ import android.media.MediaRecorder
++import android.os.Build
++import android.os.Handler
++import android.os.Looper
+ import androidx.annotation.RequiresPermission
+ import expo.modules.kotlin.AppContext
+ import expo.modules.kotlin.jni.NativeArrayBuffer
+@@ -33,20 +39,23 @@
+ 
+ class AudioStream(
+   appContext: AppContext,
+-  private val options: AudioStreamOptions
++  private val options: AudioStreamOptions,
++  private val callAudio: AudioManager? = null
+ ) : SharedObject(appContext) {
+ 
+   val id: String = java.util.UUID.randomUUID().toString()
+ 
+   private var audioRecord: AudioRecord? = null
+   private var captureJob: Job? = null
++  private var unsubscribeRoute: (() -> Unit)? = null
++  private var speakerRequested = false
+   private val coroutineScope = CoroutineScope(Dispatchers.IO)
+ 
+   var sampleRate: Int = 0
+     private set
+   var channels: Int = 0
+     private set
+-  var isStreaming: Boolean = false
++  @Volatile var isStreaming: Boolean = false
+     private set
+ 
+   private var startTimeNanos: Long = 0
+@@ -74,20 +83,45 @@
+     audioRecord = recorder
+     startTimeNanos = System.nanoTime()
+     isStreaming = true
++    try {
++      unsubscribeRoute = callAudio?.let { CallAudioRoute.observe(it, ::emitStatus) }
++      emitStatus()
++      startCaptureLoop(recorder, config)
++    } catch (e: RuntimeException) {
++      stop()
++      throw e
++    }
++  }
++
++  fun setSpeakerEnabled(enabled: Boolean) {
++    val manager = callAudio
++    check(isStreaming && manager != null && manager.mode == AudioManager.MODE_IN_COMMUNICATION) {
++      "Call audio is not active."
++    }
++    CallAudioRoute.selectSpeaker(manager, enabled)
++    speakerRequested = enabled
+     emitStatus()
+-
+-    startCaptureLoop(recorder, config)
+   }
+ 
+   fun stop() {
+     if (!isStreaming) return
+     isStreaming = false
+-    captureJob?.cancel()
+-    captureJob = null
+-    audioRecord?.stop()
+-    audioRecord?.release()
+-    audioRecord = null
+-    emitStatus()
++    try {
++      unsubscribeRoute?.invoke()
++      if (speakerRequested) callAudio?.let { CallAudioRoute.selectSpeaker(it, false) }
++    } finally {
++      unsubscribeRoute = null
++      speakerRequested = false
++      captureJob?.cancel()
++      captureJob = null
++      try {
++        audioRecord?.stop()
++      } finally {
++        audioRecord?.release()
++        audioRecord = null
++        emitStatus()
++      }
++    }
+   }
+ 
+   private fun resolveAudioConfig(): ResolvedAudioConfig {
+@@ -138,24 +172,31 @@
+ 
    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
    private fun createAudioRecord(config: ResolvedAudioConfig): AudioRecord {
 -    val recorder = AudioRecord(
@@ -337,11 +460,6 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..1bcd60b1cfc6dc4832d07aaf3dc33f1c
      )
 -
 -    if (recorder.state != AudioRecord.STATE_INITIALIZED) {
--      recorder.release()
--      throw AudioStreamInitializationException(
--        "Failed to initialize AudioRecord. " +
--          "Ensure microphone permission is granted by calling requestRecordingPermissionsAsync() before starting the stream. " +
--          "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
 +    audioSources.forEach { audioSource ->
 +      val recorder = AudioRecord(
 +        audioSource,
@@ -349,22 +467,95 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..1bcd60b1cfc6dc4832d07aaf3dc33f1c
 +        config.channelConfig,
 +        config.audioEncoding,
 +        config.bufferSize
-       )
++      )
 +      if (recorder.state == AudioRecord.STATE_INITIALIZED) {
 +        return recorder
 +      }
-+      recorder.release()
-     }
-
+       recorder.release()
+-      throw AudioStreamInitializationException(
+-        "Failed to initialize AudioRecord. " +
+-          "Ensure microphone permission is granted by calling requestRecordingPermissionsAsync() before starting the stream. " +
+-          "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
+-      )
+-    }
+-
 -    return recorder
++    }
++
 +    throw AudioStreamInitializationException(
 +      "Failed to initialize AudioRecord. " +
 +        "Ensure microphone permission is granted by calling requestRecordingPermissionsAsync() before starting the stream. " +
 +        "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
 +    )
    }
-
+ 
    private fun startCaptureLoop(recorder: AudioRecord, config: ResolvedAudioConfig) {
+@@ -184,10 +225,9 @@
+ 
+   private fun emitStatus() {
+     appContext?.mainQueue?.launch {
+-      emit(
+-        AUDIO_STREAM_STATUS,
+-        mapOf("isStreaming" to isStreaming)
+-      )
++      val status = mutableMapOf<String, Any>("isStreaming" to isStreaming)
++      callAudio?.let { status["speakerActive"] = isStreaming && CallAudioRoute.isSpeaker(it) }
++      emit(AUDIO_STREAM_STATUS, status)
+     }
+   }
+ 
+@@ -212,3 +252,51 @@
+     stop()
+   }
+ }
++
++@Suppress("DEPRECATION")
++internal object CallAudioRoute {
++  fun isSpeaker(manager: AudioManager): Boolean =
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++      manager.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
++    } else {
++      manager.isSpeakerphoneOn
++    }
++
++  fun selectSpeaker(manager: AudioManager, enabled: Boolean) {
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++      if (!enabled) {
++        manager.clearCommunicationDevice()
++        return
++      }
++      val speaker = manager.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
++      check(speaker != null && manager.setCommunicationDevice(speaker)) { "Speakerphone is unavailable." }
++    } else if (enabled) {
++      if (manager.isBluetoothScoOn) {
++        manager.stopBluetoothSco()
++        manager.isBluetoothScoOn = false
++      }
++      manager.isSpeakerphoneOn = true
++    } else {
++      manager.isSpeakerphoneOn = false
++      if (!manager.isBluetoothScoOn && manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }) {
++        manager.startBluetoothSco()
++        manager.isBluetoothScoOn = true
++      }
++    }
++  }
++
++  fun observe(manager: AudioManager, onChange: () -> Unit): () -> Unit {
++    val main = Handler(Looper.getMainLooper())
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++      val listener = AudioManager.OnCommunicationDeviceChangedListener { onChange() }
++      manager.addOnCommunicationDeviceChangedListener({ command -> main.post(command) }, listener)
++      return { manager.removeOnCommunicationDeviceChangedListener(listener) }
++    }
++    val listener = object : AudioDeviceCallback() {
++      override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = onChange()
++      override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = onChange()
++    }
++    manager.registerAudioDeviceCallback(listener, main)
++    return { manager.unregisterAudioDeviceCallback(listener) }
++  }
++}
 diff --git a/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt b/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
 index 149e9075c8630b14a69318aa6c37d9ff82b23f05..dac2bf895096bf878698b0954519256684d1aa4b 100644
 --- a/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
@@ -680,6 +871,36 @@ index f3ae4ee4044d86032cd5c6dbcfee6f905d1ce99f..32fb8a42e0f021c3beb5c89c89e5427d
      /**
       * Unique identifier for the player object.
       */
+diff --git a/build/AudioStream.types.d.ts b/build/AudioStream.types.d.ts
+index da91d060bbf66fe6e5a8c890d12609ef20d1ea93..82cd34170cace8e6dd09c2f1371abb9f4c2d0ecd 100644
+--- a/build/AudioStream.types.d.ts
++++ b/build/AudioStream.types.d.ts
+@@ -40,6 +40,8 @@
+ };
+ export type AudioStreamStatus = {
+     isStreaming: boolean;
++    /** Actual call output for a speakerphone-capable native stream. */
++    speakerActive?: boolean;
+ };
+ export type AudioStreamEvents = {
+     audioStreamBuffer(buffer: AudioStreamBuffer): void;
+@@ -58,6 +60,7 @@
+         sampleRate: number;
+         channels: number;
+         encoding: string;
++        iosVoiceProcessing?: boolean;
+     });
+     id: string;
+     /** Actual sample rate being delivered, in Hz. Available after `start()`. */
+@@ -65,6 +68,8 @@
+     /** Actual number of channels being delivered. Available after `start()`. */
+     readonly channels: number;
+     readonly isStreaming: boolean;
++    /** User-selected speakerphone override for this active native call. */
++    setSpeakerEnabled?(enabled: boolean): void;
+     /**
+      * Begins capturing audio from the microphone.
+      * Requires microphone permission — call `requestRecordingPermissionsAsync()` first.
 diff --git a/build/ExpoAudio.js b/build/ExpoAudio.js
 index 977ef78d69ddfa720f7897ee8f6392be9f33d988..638a8ead36174a8ebf0ba406f22944090e0b03da 100644
 --- a/build/ExpoAudio.js
@@ -844,7 +1065,7 @@ index 0000000000000000000000000000000000000000..bb2054de3a35242cb8e96b3084327556
 +  }
 +}
 diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
-index d26560627c2dfa97370440ad28304617f3f9f0f7..a079662ced6645516260a34087c9ac1d2332b8a3 100644
+index d26560627c2dfa97370440ad28304617f3f9f0f7..f2f8d20992c8f94b451633621f36e854fd4bb6fc 100644
 --- a/ios/AudioModule.swift
 +++ b/ios/AudioModule.swift
 @@ -18,6 +18,34 @@ public class AudioModule: Module {
@@ -903,9 +1124,9 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..a079662ced6645516260a34087c9ac1d
          player.owningRegistry = self.registry
          player.keepAudioSessionActive = keepAudioSessionActive
          player.onPlaybackComplete = { [weak self] in
-@@ -242,16 +272,32 @@ public class AudioModule: Module {
+@@ -242,15 +272,31 @@
        }
-
+ 
        Function("pause") { player in
 -        player.ref.pause()
 +        player.pause()
@@ -913,12 +1134,12 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..a079662ced6645516260a34087c9ac1d
            deactivateSession()
          }
        }
-
+ 
        Function("remove") { player in
 +        player.retirePodcastTransport()
          self.registry.remove(player)
        }
-
++
 +      Property("recentAudioEpoch") { player in
 +        player.recentAudio?.epoch ?? -1
 +      }
@@ -933,11 +1154,23 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..a079662ced6645516260a34087c9ac1d
 +          promise.resolve(capture.snapshot(at: head, seconds: seconds))
 +        }
 +      }.runOnQueue(.main)
-+
+ 
        Function("setAudioSamplingEnabled") { (player, enabled: Bool) in
          if player.samplingEnabled != enabled {
-           player.setSamplingEnabled(enabled: enabled)
-@@ -591,7 +637,7 @@ public class AudioModule: Module {
+@@ -529,6 +575,12 @@
+         try stream.start()
+       }
+ 
++      #if os(iOS)
++      Function("setSpeakerEnabled") { (stream: AudioStream, enabled: Bool) in
++        try stream.setSpeakerEnabled(enabled)
++      }
++      #endif
++
+       Function("stop") { (stream: AudioStream) in
+         stream.stop()
+       }
+@@ -591,7 +643,7 @@ public class AudioModule: Module {
      playerVolumes.removeAll()
 
      registry.allPlayables.forEach { playable in
@@ -946,7 +1179,7 @@ index d26560627c2dfa97370440ad28304617f3f9f0f7..a079662ced6645516260a34087c9ac1d
          interruptedPlayers.insert(playable.id)
          switch interruptionMode {
          case .duckOthers:
-@@ -694,7 +740,7 @@ public class AudioModule: Module {
+@@ -694,7 +746,7 @@ public class AudioModule: Module {
 
    private func pauseAllPlayers() {
      registry.allPlayables.forEach { playable in
@@ -1465,21 +1698,50 @@ index 0c8c2fede4b079f6d71217bafe07b5de55438821..b7f73a39d186ea985adc1fe048367355
 +  @Field var ownerGeneration: String
 +  @Field var proxy: Bool = false
  }
+diff --git a/ios/AudioRecords.swift b/ios/AudioRecords.swift
+index 33db27c3b8fb40fa9db6659a0787c6b2b503d1ab..9626f46e74723a0bfb49c7de84df4c592bd3c614 100644
+--- a/ios/AudioRecords.swift
++++ b/ios/AudioRecords.swift
+@@ -106,4 +106,5 @@
+   @Field var sampleRate: Double = 48000
+   @Field var channels: Int = 1
+   @Field var encoding: AudioStreamEncoding = .float32
++  @Field var iosVoiceProcessing: Bool = false
+ }
 diff --git a/ios/AudioStream.swift b/ios/AudioStream.swift
-index f938eff05ed5f2f21692fc686e36877b120281fa..7fce708fd88b1c0beb3037b0065a235ebb3acb20 100644
+index f938eff05ed5f2f21692fc686e36877b120281fa..ea7d4ffc73983ab2abfaac814ad6b64c266ea135 100644
 --- a/ios/AudioStream.swift
 +++ b/ios/AudioStream.swift
-@@ -30,13 +30,35 @@ class AudioStream: SharedObject {
+@@ -10,6 +10,11 @@
+   private let requestedSampleRate: Double
+   private let requestedChannels: Int
+   private let encoding: AudioStreamEncoding
++  private let iosVoiceProcessing: Bool
++#if os(iOS)
++  private var routeObserver: NSObjectProtocol?
++  private var speakerOverrideSet = false
++#endif
+ 
+   private var audioEngine: AVAudioEngine?
+   private var converter: AVAudioConverter?
+@@ -23,6 +28,7 @@
+     self.requestedSampleRate = options.sampleRate
+     self.requestedChannels = options.channels
+     self.encoding = options.encoding
++    self.iosVoiceProcessing = options.iosVoiceProcessing
+     super.init()
+   }
+ 
+@@ -30,13 +36,52 @@
      guard !isStreaming else { return }
-
+ 
      let session = AVAudioSession.sharedInstance()
 -    try session.setCategory(.record, mode: .measurement)
 +    if session.category == .playAndRecord {
-+      // Preserve the caller's route options and enable voice processing so
-+      // microphone capture can coexist with echo-cancelled assistant audio.
++      // Keep the routing preferences already configured by the caller.
 +      try session.setMode(.voiceChat)
 +    } else {
-+      var categoryOptions: AVAudioSession.CategoryOptions = [.defaultToSpeaker]
++      var categoryOptions: AVAudioSession.CategoryOptions = iosVoiceProcessing ? [] : [.defaultToSpeaker]
 +#if compiler(>=6.2) // Xcode 26
 +      categoryOptions.insert(.allowBluetoothHFP)
 +#else
@@ -1489,9 +1751,27 @@ index f938eff05ed5f2f21692fc686e36877b120281fa..7fce708fd88b1c0beb3037b0065a235e
 +    }
      try session.setPreferredSampleRate(requestedSampleRate)
      try session.setActive(true)
-
+ 
      let engine = AVAudioEngine()
      let inputNode = engine.inputNode
++#if os(iOS)
++    if iosVoiceProcessing {
++      do {
++        // Voice chat without Voice I/O plays quietly. Enable it before reading
++        // the format because switching audio units can change the input format.
++        try inputNode.setVoiceProcessingEnabled(true)
++        if #available(iOS 17.0, *) {
++          // The reply plays on AVQueuePlayer, outside this capture engine.
++          inputNode.voiceProcessingOtherAudioDuckingConfiguration = .init(
++            enableAdvancedDucking: false, duckingLevel: .min
++          )
++        }
++      } catch {
++        // Routes without Voice I/O should still capture, without voiceChat attenuation.
++        try session.setMode(.default)
++      }
++    }
++#endif
      let hardwareFormat = inputNode.outputFormat(forBus: 0)
 +    // Hosts without an input device (including a simulator on a Mac mini) can
 +    // report a zero-channel/zero-rate format. AVAudioNode raises an Objective-C
@@ -1503,9 +1783,88 @@ index f938eff05ed5f2f21692fc686e36877b120281fa..7fce708fd88b1c0beb3037b0065a235e
 +    else {
 +      throw AudioStreamException("Microphone input is unavailable on this device.")
 +    }
-
+ 
      let targetSampleRate = requestedSampleRate
      let targetChannels = AVAudioChannelCount(requestedChannels)
+@@ -66,8 +111,7 @@
+         setupTapWithoutConversion(engine: engine, inputNode: inputNode, format: hardwareFormat)
+         self.audioEngine = engine
+         try engine.start()
+-        isStreaming = true
+-        emitStatus()
++        didStartStreaming()
+         return
+       }
+       self.converter = conv
+@@ -95,12 +139,49 @@
+ 
+     self.audioEngine = engine
+     try engine.start()
++    didStartStreaming()
++  }
++
++  private func didStartStreaming() {
+     isStreaming = true
++#if os(iOS)
++    if iosVoiceProcessing {
++      routeObserver = NotificationCenter.default.addObserver(
++        forName: AVAudioSession.routeChangeNotification, object: AVAudioSession.sharedInstance(), queue: .main
++      ) { [weak self] _ in
++        guard let self, self.isStreaming else { return }
++        self.emitStatus()
++      }
++    }
++#endif
+     emitStatus()
+   }
++
++#if os(iOS)
++  func setSpeakerEnabled(_ enabled: Bool) throws {
++    let session = AVAudioSession.sharedInstance()
++    guard iosVoiceProcessing, isStreaming, session.category == .playAndRecord else {
++      throw AudioStreamException("Call audio is not active.")
++    }
++    // A user gesture, never a startup default. Removing the override restores system routing.
++    try session.overrideOutputAudioPort(enabled ? .speaker : .none)
++    speakerOverrideSet = enabled
++    emitStatus()
++  }
++#endif
+ 
+   func stop() {
+     guard isStreaming else { return }
++#if os(iOS)
++    if let routeObserver {
++      NotificationCenter.default.removeObserver(routeObserver)
++      self.routeObserver = nil
++    }
++    if speakerOverrideSet {
++      try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
++      speakerOverrideSet = false
++    }
++#endif
+     audioEngine?.inputNode.removeTap(onBus: 0)
+     audioEngine?.stop()
+     audioEngine = nil
+@@ -155,9 +236,15 @@
+   }
+ 
+   private func emitStatus() {
+-    emit(event: AUDIO_STREAM_STATUS, payload: [
+-      "isStreaming": isStreaming
+-    ])
++    var status: [String: Any] = ["isStreaming": isStreaming]
++#if os(iOS)
++    if iosVoiceProcessing {
++      status["speakerActive"] = isStreaming && AVAudioSession.sharedInstance().currentRoute.outputs.contains {
++        $0.portType == .builtInSpeaker
++      }
++    }
++#endif
++    emit(event: AUDIO_STREAM_STATUS, payload: status)
+   }
+ 
+   private func emitBuffer(buffer: AVAudioPCMBuffer, when: AVAudioTime) {
 diff --git a/ios/AudioUtils.swift b/ios/AudioUtils.swift
 index 79c7c0b256581a768c42a0291bf84bdff4c4b142..c945e43d3e433ddc4cf05a3331580c37b1249383 100644
 --- a/ios/AudioUtils.swift
@@ -2667,6 +3026,42 @@ index 7e7537173d067fecef767a03dc0f1860c8aca7ac..3afecb0c40f22e2480cfab96e9ee88a4
 
    /**
     * Unique identifier for the player object.
+diff --git a/src/AudioStream.types.ts b/src/AudioStream.types.ts
+index 1f4bc46b849eca460723284c5c48ac95308b21bf..2a088a55cae73684c5c59e8711649f32911c397d 100644
+--- a/src/AudioStream.types.ts
++++ b/src/AudioStream.types.ts
+@@ -50,6 +50,8 @@
+ 
+ export type AudioStreamStatus = {
+   isStreaming: boolean;
++  /** Actual call output for a speakerphone-capable native stream. */
++  speakerActive?: boolean;
+ };
+ 
+ export type AudioStreamEvents = {
+@@ -67,7 +69,12 @@
+  */
+ export declare class AudioStream extends SharedObject<AudioStreamEvents> {
+   /** @hidden */
+-  constructor(options: { sampleRate: number; channels: number; encoding: string });
++  constructor(options: {
++    sampleRate: number;
++    channels: number;
++    encoding: string;
++    iosVoiceProcessing?: boolean;
++  });
+ 
+   id: string;
+ 
+@@ -78,6 +85,8 @@
+   readonly channels: number;
+ 
+   readonly isStreaming: boolean;
++  /** User-selected speakerphone override for this active native call. */
++  setSpeakerEnabled?(enabled: boolean): void;
+ 
+   /**
+    * Begins capturing audio from the microphone.
 diff --git a/src/ExpoAudio.ts b/src/ExpoAudio.ts
 index af5998e20da101e74084baaf07f2ab1aa1ae0a00..abcda1b0bb6c3a826a79675e96c0279f1d05c40a 100644
 --- a/src/ExpoAudio.ts

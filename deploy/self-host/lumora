@@ -12,6 +12,8 @@ RELEASES_ROOT="$LUMORA_ROOT/releases"
 SHARED_ROOT="$LUMORA_ROOT/shared"
 USER_ENV="$SHARED_ROOT/.env"
 RUNTIME_ENV="$SHARED_ROOT/runtime.env"
+RELEASE_SOURCE="$LUMORA_ROOT/release-source"
+GUIDED_INSTALL_STATE="$LUMORA_ROOT/connection/pending.sha256"
 SERVICE_ENV_ROOT="$SHARED_ROOT/service-envs"
 RECOVERY_INCOMPLETE="$SHARED_ROOT/recovery-incomplete"
 LOCAL_RECOVERY="$SHARED_ROOT/local-recovery"
@@ -101,8 +103,8 @@ Usage: lumora <command> [options]
 
 Commands:
   version
-  install <release-manifest.json> --env-file <path> [--image-archive <tar[.gz]>]
-  update <release-manifest.json> [--image-archive <tar[.gz]>] [--blue-green] [--drain-timeout SECONDS] [--min-available-mb MIB] [--keep-maintenance [--defer-start]] [--yes]
+  install [<local Release>] [--env-file <path>] [--image-archive <tar[.gz]>]
+  update [<local Release>] [--image-archive <tar[.gz]>] [--blue-green] [--drain-timeout SECONDS] [--min-available-mb MIB] [--keep-maintenance [--defer-start]] [--yes]
   drain [--timeout SECONDS]
   resume
   rollback [--dry-run] [--yes]
@@ -112,7 +114,13 @@ Commands:
   status [--json]
   cleanup
   reload-tls
+  renew-tls [<fullchain.pem> <privkey.pem>]
   compose <docker-compose-arguments...>
+
+Without a local Release, install and update use the configured stable channel.
+On an interactive first install, bare install guides HTTPS setup. Rerun it to
+finish a saved connection check without reinstalling. Local installs require
+--env-file. --image-archive requires a local Release.
 
 --keep-maintenance holds ingress but still starts services, checks internal health
 and performs normal Release/image cleanup. --defer-start requires --keep-maintenance;
@@ -254,22 +262,86 @@ runtime_satisfies() {
   [[ "$(printf '%s\n%s\n' "$minimum" "$LUMORA_VERSION" | sort -V | head -n 1)" == "$minimum" ]]
 }
 
+fetch_release_file() {
+  curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --connect-timeout 10 --max-time 60 --max-filesize 65536 --output "$2" "$1" \
+    || fail "Could not download $1. Check your connection or pass a local Release."
+}
+
+require_online_release_source() {
+  [[ -f "$RELEASE_SOURCE" ]] || fail \
+    "Online releases are not configured. Install the Runtime with the Lumora bootstrap or pass a local Release."
+}
+
+fetch_stable_release() {
+  local base signature platform slug manifest_hash bootstrap_hash release_url key sig document
+  local -a catalog
+  require_online_release_source
+  require_command curl
+  require_command openssl
+  require_command sha256sum
+  IFS= read -r base < "$RELEASE_SOURCE" || fail "Cannot read the online release source."
+  [[ "$base" == https://* ]] || fail "The online release source must use HTTPS."
+  key="$STAGE_PARENT/channel-key.pem"
+  sig="$STAGE_PARENT/channel.sig"
+  document="$STAGE_PARENT/channel"
+  tail -n +2 -- "$RELEASE_SOURCE" > "$key"
+  fetch_release_file "$base/stable" "$STAGE_PARENT/stable"
+  IFS= read -r signature < "$STAGE_PARENT/stable" || fail "The release index is empty."
+  [[ "$signature" =~ ^[A-Za-z0-9+/]{86}==$ ]] || fail "Invalid release index signature."
+  printf '%s' "$signature" | openssl base64 -d -A > "$sig"
+  tail -n +2 -- "$STAGE_PARENT/stable" > "$document"
+  openssl pkeyutl -verify -pubin -inkey "$key" -sigfile "$sig" -rawin -in "$document" \
+    >/dev/null 2>&1 || fail "Could not verify the release index. Try again later."
+  mapfile -t catalog < "$document"
+  [[ ${#catalog[@]} == 4 && "${catalog[0]}" == lumora-release-index-v1 && \
+    "${catalog[1]}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && \
+    "${catalog[2]}" =~ ^linux/amd64\ [0-9a-f]{64}\ [0-9a-f]{64}$ && \
+    "${catalog[3]}" =~ ^linux/arm64\ [0-9a-f]{64}\ [0-9a-f]{64}$ ]] || fail "Invalid stable release index."
+  platform=$(host_platform) || exit "$?"
+  if [[ "$platform" == linux/amd64 ]]; then
+    read -r slug manifest_hash bootstrap_hash <<< "${catalog[2]}"
+  else
+    read -r slug manifest_hash bootstrap_hash <<< "${catalog[3]}"
+  fi
+  ONLINE_RELEASE_VERSION=${catalog[1]}
+  release_url="$base/releases/$ONLINE_RELEASE_VERSION/${slug//\//-}"
+  fetch_release_file "$release_url/release-manifest.json" "$STAGED_RELEASE/release-manifest.json"
+  fetch_release_file "$release_url/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env"
+  ( cd "$STAGED_RELEASE" && printf '%s  %s\n' \
+    "$manifest_hash" release-manifest.json "$bootstrap_hash" release-bootstrap.env \
+    | sha256sum --check --status ) || fail "Downloaded release files did not match the signed index."
+}
+
 stage_release_descriptor() {
   local input=$1 parent=$2
-  resolve_release_descriptor "$input"
   mkdir -p -- "$parent"
   STAGE_PARENT=$(mktemp -d "$parent/.release.XXXXXX")
   STAGED_RELEASE="$STAGE_PARENT/release"
   mkdir -p -- "$STAGED_RELEASE"
-  cp -- "$RESOLVED_MANIFEST" "$STAGED_RELEASE/release-manifest.json"
-  cp -- "$RESOLVED_BOOTSTRAP" "$STAGED_RELEASE/release-bootstrap.env"
+  if [[ -n "$input" ]]; then
+    resolve_release_descriptor "$input"
+    cp -- "$RESOLVED_MANIFEST" "$STAGED_RELEASE/release-manifest.json"
+    cp -- "$RESOLVED_BOOTSTRAP" "$STAGED_RELEASE/release-bootstrap.env"
+  else
+    fetch_stable_release
+  fi
 
-  local contract version platform minimum=''
+  local contract version platform minimum='' ref key
   contract=$(bootstrap_value "$STAGED_RELEASE" RUNTIME_CONTRACT) || fail "Invalid bootstrap runtime contract."
   version=$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION) || fail "Invalid bootstrap Release version."
   platform=$(bootstrap_value "$STAGED_RELEASE" RELEASE_PLATFORM) || fail "Invalid bootstrap platform."
   [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "Invalid Release SemVer: $version"
   [[ "$platform" == "$(host_platform)" ]] || fail "Release platform $platform does not match $(host_platform)."
+  if [[ -z "$input" ]]; then
+    [[ "$version" == "$ONLINE_RELEASE_VERSION" && "$contract" == single-host-v1 ]] || fail \
+      "Online release descriptor does not match the signed index."
+    for key in APP_IMAGE_REF GATEWAY_IMAGE_REF DEFAULT_POSTGRES_IMAGE; do
+      ref=$(bootstrap_value "$STAGED_RELEASE" "$key") || fail "Online release is missing $key."
+      [[ "$ref" =~ ^[a-z0-9][A-Za-z0-9._:/-]*@sha256:[0-9a-f]{64}$ ]] || fail \
+        "Online release image $key must be pinned to a SHA-256 digest."
+    done
+  fi
   case "$contract" in
     single-host-v1)
       minimum=$(bootstrap_value "$STAGED_RELEASE" MINIMUM_LUMORA_VERSION) || fail "Invalid minimum Lumora runtime version."
@@ -280,13 +352,22 @@ stage_release_descriptor() {
   esac
 }
 
+image_identity_matches() {
+  local ref=$1 expected_id=$2 actual_id=$3 pin=${1##*@}
+  [[ -n "$actual_id" ]] || return 1
+  [[ "$actual_id" == "$expected_id" ]] && return 0
+  # The classic store reports the config ID. The containerd store can report
+  # the exact OCI manifest digest, which also pins the config and all layers.
+  [[ "$ref" == *@* && "$pin" =~ ^sha256:[0-9a-f]{64}$ && "$actual_id" == "$pin" ]]
+}
+
 verify_image() {
   local ref=$1
   local expected_id=$2
   local expected_platform=$3
   local actual_id actual_platform
   actual_id=$(docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null) || return 1
-  [[ "$actual_id" == "$expected_id" ]] || fail "Image ID mismatch for $ref."
+  image_identity_matches "$ref" "$expected_id" "$actual_id" || fail "Image ID mismatch for $ref."
   actual_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref")
   [[ "$actual_platform" == "$expected_platform" ]] || fail \
     "Image platform mismatch for $ref: $actual_platform != $expected_platform"
@@ -405,15 +486,12 @@ install_staged_release() {
       || fail "Installed Release $version differs from the supplied manifest."
     cmp -s "$target/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env" \
       || fail "Installed Release $version differs from the supplied bootstrap."
-    rm -rf -- "$STAGE_PARENT"
-    STAGE_PARENT=
-    INSTALLED_RELEASE="$target"
-    return
+  else
+    mkdir -p -- "$RELEASES_ROOT"
+    mv -- "$STAGED_RELEASE" "$target"
   fi
-  mkdir -p -- "$RELEASES_ROOT"
-  mv -- "$STAGED_RELEASE" "$target"
-  rm -rf -- "$STAGE_PARENT"
-  STAGE_PARENT=
+  # The exit trap removes the staging directory. First install may still
+  # need the generated, private environment beside the staged Release.
   STAGED_RELEASE=
   INSTALLED_RELEASE="$target"
 }
@@ -437,6 +515,21 @@ compose_for() {
     true) files+=(-f "$RUNTIME_ROOT/compose.https.yml") ;;
     false) ;;
     *) fail "USE_HTTPS must be true or false." ;;
+  esac
+  local -a guided_env=() project=()
+  case "$(env_value "$USER_ENV" LUMORA_GUIDED_MODE || true)" in
+    automatic|certificate|proxy)
+      files+=(-f "$RUNTIME_ROOT/compose.guided.yml")
+      # Compose otherwise prefers the calling shell over the saved environment.
+      local key value
+      value=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME) || fail 'Missing guided project name.'
+      project=(--project-name "$value")
+      for key in LUMORA_GUIDED_PUBLISH LUMORA_GUIDED_AUTHORITY HTTPS_PORT HTTPS_SERVER_NAME \
+          TLS_CERTS_PATH TLS_CERTIFICATE_FILE TLS_PRIVATE_KEY_FILE; do
+        value=$(env_value "$USER_ENV" "$key") || fail "Missing guided configuration: $key."
+        guided_env+=("$key=$value")
+      done
+      ;;
   esac
   if [[ "$(env_value "$RUNTIME_ENV" PGBACKREST_ENABLED || true)" == true ]]; then
     [[ -f "$RUNTIME_ROOT/compose.pgbackrest.yml" ]] || fail "Physical backup runtime overlay is missing."
@@ -473,6 +566,7 @@ compose_for() {
   local -a compose_command=(
     docker compose
     --project-directory "$RUNTIME_ROOT"
+    "${project[@]}"
     --env-file "$USER_ENV"
     --env-file "$release/release-bootstrap.env"
     --env-file "$RUNTIME_ENV"
@@ -482,10 +576,12 @@ compose_for() {
   )
   env \
     "LUMORA_USER_ENV_PATH=$USER_ENV" \
+    "LUMORA_SHARED_ROOT=$SHARED_ROOT" \
     "LUMORA_SERVICE_ENV_ROOT=$SERVICE_ENV_ROOT" \
     "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
     "LUMORA_ROUTING_ROOT=$ROUTING_ROOT" \
     "LUMORA_PGBACKREST_ROOT=$SHARED_ROOT/pgbackrest" \
+    "${guided_env[@]}" \
     "${slot_env[@]}" \
     "${compose_command[@]}"
 }
@@ -626,9 +722,12 @@ health_internal() {
   postgres_id=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID) || fail \
     "Runtime PostgreSQL image identity is missing."
   postgres_container=$(compose_for "$release" ps -q postgres)
-  [[ "$(docker inspect --format '{{.Image}}' "$app_container")" == "$app_id" ]] || fail "Running App image ID is incorrect."
-  [[ "$(docker inspect --format '{{.Image}}' "$gateway_container")" == "$gateway_id" ]] || fail "Running Gateway image ID is incorrect."
-  [[ "$(docker inspect --format '{{.Image}}' "$postgres_container")" == "$postgres_id" ]] || fail "Running PostgreSQL image ID is incorrect."
+  image_identity_matches "$(bootstrap_value "$release" APP_IMAGE_REF)" "$app_id" \
+    "$(docker inspect --format '{{.Image}}' "$app_container")" || fail "Running App image ID is incorrect."
+  image_identity_matches "$(bootstrap_value "$release" GATEWAY_IMAGE_REF)" "$gateway_id" \
+    "$(docker inspect --format '{{.Image}}' "$gateway_container")" || fail "Running Gateway image ID is incorrect."
+  image_identity_matches "$postgres_ref" "$postgres_id" \
+    "$(docker inspect --format '{{.Image}}' "$postgres_container")" || fail "Running PostgreSQL image ID is incorrect."
 }
 
 enable_maintenance() {
@@ -979,7 +1078,7 @@ ensure_runtime_postgres_identity() {
     container=$(compose_for "$release" ps -q postgres 2>/dev/null || true)
     [[ -n "$container" ]] || fail "PostgreSQL container is not running."
     observed_id=$(docker inspect --format '{{.Image}}' "$container")
-    [[ "$observed_id" == "$expected_id" ]] || fail \
+    image_identity_matches "$image" "$expected_id" "$observed_id" || fail \
       "Running PostgreSQL image ID $observed_id does not match runtime identity $expected_id."
   fi
   if ! env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID >/dev/null 2>&1; then
@@ -1039,8 +1138,29 @@ prepare_common_tools() {
   require_command tar
 }
 
+generate_install_env() {
+  require_command openssl
+  local db_password secret_key line template="$RUNTIME_ROOT/.env.example"
+  db_password=$(openssl rand -hex 32) || fail "Could not generate the database password."
+  secret_key=$(openssl rand -hex 32) || fail "Could not generate the application secret."
+  [[ "$db_password" =~ ^[0-9a-f]{64}$ && "$secret_key" =~ ^[0-9a-f]{64}$ && \
+    "$db_password" != "$secret_key" ]] || fail "Could not generate independent install secrets."
+  (
+    umask 077
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      case "$line" in
+        DB_PASSWORD=*) line="DB_PASSWORD='$db_password'" ;;
+        SECRET_KEY=*) line="SECRET_KEY='$secret_key'" ;;
+        HTTP_BIND_ADDRESS=*) line=HTTP_BIND_ADDRESS=127.0.0.1 ;;
+        *) line=${line/"/opt/lumoralingo/shared/"/"$SHARED_ROOT/"} ;;
+      esac
+      printf '%s\n' "$line"
+    done < "$template" > "$1"
+  ) || fail "Could not prepare the first-install configuration."
+}
+
 cmd_install() {
-  local manifest='' env_file='' image_archive=''
+  local manifest='' env_file='' image_archive='' generated_env=false guided=false argc=$#
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --env-file)
@@ -1061,26 +1181,52 @@ cmd_install() {
     esac
     shift
   done
-  [[ -n "$manifest" && -n "$env_file" ]] || fail \
-    "Usage: lumora install <release-manifest.json> --env-file <path> [--image-archive <tar[.gz]>]"
-  [[ ! -e "$CURRENT_LINK" ]] || fail "LumoraLingo is already installed; use update."
-  [[ ! -e "$USER_ENV" && ! -e "$RUNTIME_ENV" ]] || fail \
+  [[ -z "$manifest" || -n "$env_file" ]] || fail "--env-file is required when installing a local Release."
+  [[ -n "$manifest" || -z "$image_archive" ]] || fail "--image-archive requires a local Release."
+  if [[ -e "$GUIDED_INSTALL_STATE" || -L "$GUIDED_INSTALL_STATE" ]]; then
+    (( argc == 0 )) || fail 'Use bare sudo lumora install to check a pending guided setup.'
+    # shellcheck source=deploy/self-host/scripts/guided-install.sh
+    source "$RUNTIME_ROOT/scripts/guided-install.sh"
+    resume_guided_connection
+    return
+  fi
+  [[ ! -e "$CURRENT_LINK" && ! -L "$CURRENT_LINK" ]] || fail "LumoraLingo is already installed; use update."
+  [[ ! -e "$USER_ENV" && ! -L "$USER_ENV" && ! -e "$RUNTIME_ENV" && ! -L "$RUNTIME_ENV" ]] || fail \
     "Existing Self-host configuration was found under $SHARED_ROOT; refusing to overwrite it."
-  env_file=$(absolute_path "$env_file")
-  [[ -f "$env_file" ]] || fail "Environment file does not exist: $env_file"
+  if [[ -n "$env_file" ]]; then
+    env_file=$(absolute_path "$env_file")
+    [[ -f "$env_file" ]] || fail "Environment file does not exist: $env_file"
+  fi
+  [[ -n "$manifest" ]] || require_online_release_source
   prepare_common_tools
   mkdir -p -- "$LUMORA_ROOT" "$RELEASES_ROOT"
-  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
   stage_release_descriptor "$manifest" "$LUMORA_ROOT"
+  if [[ -z "$env_file" ]]; then
+    env_file="$STAGE_PARENT/lumora.env"
+    generated_env=true
+    if (( argc == 0 )) && [[ -t 0 && -t 1 ]]; then
+      [[ ! -e "$SHARED_ROOT" && ! -L "$SHARED_ROOT" ]] || \
+        fail "Existing Self-host files were found under $SHARED_ROOT; refusing a guided first install."
+      # shellcheck source=deploy/self-host/scripts/guided-install.sh
+      source "$RUNTIME_ROOT/scripts/guided-install.sh"
+      choose_guided_connection
+      guided=true
+    fi
+  fi
+  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
   ensure_release_images "$STAGED_RELEASE"
   ensure_postgres_image "$STAGED_RELEASE"
+  if [[ "$generated_env" == true ]]; then generate_install_env "$env_file"; fi
+  if [[ "$guided" == true ]]; then prepare_guided_env "$env_file"; fi
   metadata_validate_user_env "$STAGED_RELEASE" "$env_file"
   install_staged_release
+  if [[ "$guided" == true ]]; then check_guided_port; fi
 
   mkdir -p -- "$SHARED_ROOT"
   umask 077
   cp -- "$env_file" "$USER_ENV"
   chmod 0600 "$USER_ENV"
+  if [[ "$generated_env" == true ]]; then rm -f -- "$env_file"; fi
   write_runtime_image \
     "$(bootstrap_value "$INSTALLED_RELEASE" DEFAULT_POSTGRES_IMAGE)" \
     "$(bootstrap_value "$INSTALLED_RELEASE" DEFAULT_POSTGRES_IMAGE_ID)"
@@ -1093,9 +1239,16 @@ cmd_install() {
   initialize_postgres_extensions "$INSTALLED_RELEASE"
   run_migrations "$INSTALLED_RELEASE" upgrade \
     "$(bootstrap_value "$INSTALLED_RELEASE" ALEMBIC_REVISION)"
+  if [[ "$guided" == true ]]; then check_guided_port; fi
   start_application_services "$INSTALLED_RELEASE"
   complete_health "$INSTALLED_RELEASE"
+  if [[ "$guided" == true ]]; then save_guided_pending; fi
   echo "Installed LumoraLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
+  if [[ "$guided" == true ]]; then
+    finish_guided_connection "$INSTALLED_RELEASE"
+  elif [[ "$generated_env" == true ]]; then
+    echo "Open http://127.0.0.1 on this host. To connect from another device, configure HTTPS or use an SSH tunnel."
+  fi
 }
 
 recover_failed_update() {
@@ -1164,11 +1317,11 @@ cmd_update() {
     esac
     shift
   done
-  [[ -n "$manifest" ]] || fail \
-    "Usage: lumora update <release-manifest.json> [--image-archive <tar[.gz]>] [--keep-maintenance [--defer-start]] [--yes]"
+  [[ -n "$manifest" || -z "$image_archive" ]] || fail "--image-archive requires a local Release."
   [[ "$defer_start" != true || "$keep_maintenance" == true ]] || fail \
     "--defer-start requires --keep-maintenance."
   [[ -z "$min_available_mb" || "$blue_green" == required ]] || fail "--min-available-mb requires --blue-green."
+  [[ -n "$manifest" ]] || require_online_release_source
   prepare_common_tools
   ensure_runtime_postgres_identity
   local source
@@ -1176,20 +1329,27 @@ cmd_update() {
   validate_release_path "$source"
   verify_release_images_present "$source"
   metadata_validate_user_env "$source" "$USER_ENV"
-  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
   stage_release_descriptor "$manifest" "$LUMORA_ROOT"
-  ensure_release_images "$STAGED_RELEASE"
-  metadata_validate_user_env "$STAGED_RELEASE" "$USER_ENV"
-
   local source_version target_version source_revision target_revision source_pg_major target_pg_major actual_revision
   local active_postgres_version active_postgres_major
   source_version=$(bootstrap_value "$source" RELEASE_VERSION)
   target_version=$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)
+  if [[ -z "$manifest" && "$source_version" == "$target_version" ]]; then
+    if ! cmp -s "$source/release-manifest.json" "$STAGED_RELEASE/release-manifest.json" || \
+      ! cmp -s "$source/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env"; then
+      fail "Downloaded Release $target_version differs from the installed Release."
+    fi
+    echo "LumoraLingo is up to date ($source_version)."
+    return
+  fi
+  version_is_greater "$source_version" "$target_version" || fail "update only accepts a higher SemVer: $source_version -> $target_version"
+  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
+  ensure_release_images "$STAGED_RELEASE"
+  metadata_validate_user_env "$STAGED_RELEASE" "$USER_ENV"
   source_revision=$(bootstrap_value "$source" ALEMBIC_REVISION)
   target_revision=$(bootstrap_value "$STAGED_RELEASE" ALEMBIC_REVISION)
   source_pg_major=$(bootstrap_value "$source" POSTGRES_MAJOR)
   target_pg_major=$(bootstrap_value "$STAGED_RELEASE" POSTGRES_MAJOR)
-  version_is_greater "$source_version" "$target_version" || fail "update only accepts a higher SemVer: $source_version -> $target_version"
   [[ "$source_pg_major" == "$target_pg_major" ]] || fail "PostgreSQL major changes are not supported by update."
   active_postgres_version=$(observed_postgres_version "$source")
   active_postgres_major=${active_postgres_version%%.*}
@@ -1206,7 +1366,8 @@ cmd_update() {
 
   local capable=false protocol='' result target
   if [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" && \
-        "$(bootstrap_value "$source" GATEWAY_IMAGE_ID)" == "$(bootstrap_value "$STAGED_RELEASE" GATEWAY_IMAGE_ID)" ]]; then
+        "$(bootstrap_value "$source" GATEWAY_IMAGE_ID)" == "$(bootstrap_value "$STAGED_RELEASE" GATEWAY_IMAGE_ID)" ]] && \
+      command -v python3 >/dev/null; then
     protocol=$(compose_for "$source" exec -T app python -m app.services.core.deployment_control protocol 2>/dev/null || true)
     [[ "$protocol" != 1 ]] || capable=true
   fi
@@ -1680,12 +1841,17 @@ normalize_json_objects() {
 }
 
 observed_service_image_id() {
-  local release=$1
-  local service=$2
-  local container
+  local release=$1 service=$2 ref=$3 expected_id=$4 container observed_id
   container=$(compose_for "$release" ps -q "$service" 2>/dev/null || true)
   [[ -n "$container" ]] || return 0
-  docker inspect --format '{{.Image}}' "$container" 2>/dev/null || true
+  observed_id=$(docker inspect --format '{{.Image}}' "$container" 2>/dev/null) || return 0
+  # Status reports the Release's identity format on both image stores, but
+  # preserves the actual value when it doesn't match either trusted identity.
+  if image_identity_matches "$ref" "$expected_id" "$observed_id"; then
+    printf '%s\n' "$expected_id"
+  else
+    printf '%s\n' "$observed_id"
+  fi
 }
 
 latest_complete_backup() {
@@ -1734,9 +1900,11 @@ cmd_status() {
   observed=$(observed_revision "$current" 2>/dev/null || true)
   postgres_version=$(observed_postgres_version "$current" 2>/dev/null || true)
   [[ -z "$postgres_version" ]] || postgres_major=${postgres_version%%.*}
-  observed_app_id=$(observed_service_image_id "$current" app)
-  observed_gateway_id=$(observed_service_image_id "$current" gateway)
-  observed_postgres_id=$(observed_service_image_id "$current" postgres)
+  observed_app_id=$(observed_service_image_id "$current" app \
+    "$(bootstrap_value "$current" APP_IMAGE_REF)" "$expected_app_id")
+  observed_gateway_id=$(observed_service_image_id "$current" gateway \
+    "$(bootstrap_value "$current" GATEWAY_IMAGE_REF)" "$expected_gateway_id")
+  observed_postgres_id=$(observed_service_image_id "$current" postgres "$postgres_image" "$expected_postgres_id")
   if health_ingress "$current" >/dev/null 2>&1; then ingress_healthy=true; fi
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT || true)
   [[ -z "$backup_root" ]] || latest_backup=$(latest_complete_backup "$backup_root")
@@ -1916,7 +2084,7 @@ main() {
         install|update|resume|rollback|backup|restore) require_backup_enable_complete ;;
       esac
       ;;
-    reload-tls)
+    reload-tls|renew-tls)
       acquire_lifecycle_lock 600
       ;;
     *) usage >&2; fail "Unknown command: $subcommand" ;;
@@ -1951,6 +2119,11 @@ main() {
     status) cmd_status "$@" ;;
     cleanup) cmd_cleanup "$@" ;;
     reload-tls) cmd_reload_tls "$@" ;;
+    renew-tls)
+      # shellcheck source=deploy/self-host/scripts/guided-install.sh
+      source "$RUNTIME_ROOT/scripts/guided-install.sh"
+      cmd_renew_tls "$@"
+      ;;
     compose) cmd_compose "$@" ;;
   esac
 }

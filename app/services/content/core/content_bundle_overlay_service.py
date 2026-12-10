@@ -247,6 +247,7 @@ def project_study_overlay(
 
     return {
         "study_highlights": sorted(all_words | all_phrases | all_lookup_words),
+        "lookup_terms": all_lookup_words,
         "unclear_sentences": unclear_sentences,
         "lookup_count": len(all_lookup_words),
         "lookup_count_capped": len(lookup_rows) >= max_scan_rows,
@@ -262,16 +263,21 @@ def study_highlight_lexical_keys(overlay):
 
 
 def exclude_mastered_study_highlights(overlay, mastered_keys, *, candidate_keys=None):
-    """Keep factual counts and canonical output order across memory/disk readers."""
+    """Project active highlights and lookup provenance, retaining historical counts."""
     if candidate_keys is None:
         candidate_keys = study_highlight_lexical_keys(overlay)
-    overlay["study_highlights"] = sorted(
+    lookup_terms = {project_lookup_word(text) for text in overlay.pop("lookup_terms")}
+    highlights = sorted(
         {
             text
             for item_type, text in candidate_keys
             if (item_type, text) not in mastered_keys
         }
     )
+    overlay["study_highlights"] = highlights
+    overlay["lookup_highlight_indices"] = [
+        index for index, text in enumerate(highlights) if text in lookup_terms
+    ]
     return overlay
 
 
@@ -291,11 +297,12 @@ async def build_study_overlay_for_source(
     ):
         rows.append((await db.execute(statement)).all())
     overlay = project_study_overlay(*rows, max_scan_rows=max_scan_rows)
-    if overlay["study_highlights"]:
-        exclude_mastered_study_highlights(
-            overlay, await get_mastered_lexical_item_keys(db, user_id)
-        )
-    return overlay
+    mastered_keys = (
+        await get_mastered_lexical_item_keys(db, user_id)
+        if overlay["study_highlights"]
+        else set()
+    )
+    return exclude_mastered_study_highlights(overlay, mastered_keys)
 
 
 def resume_overlay_statement(user_id, source_id, source_type=SourceType.EPUB.value):

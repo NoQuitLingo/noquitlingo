@@ -231,6 +231,40 @@ describe("Zustand persisted-store upgrade compatibility", () => {
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 
+  it("does not carry alignment or accept a late result for replaced or deleted audio", async () => {
+    const stores = await import("@lumoralingo/store");
+    stores.setStorageAdapter(createStorage());
+    await waitForHydration(stores);
+    const { getState } = stores.useDownloadStore;
+    const { addDownload, removeDownload, updateDownloadSubtitleAlignment } =
+      getState();
+    const target = {
+      episodeId: episode.id,
+      scopeId: "scope-a",
+      localPath: "file:///fixture/a.mp3",
+      downloadedAt: 1000,
+    };
+    const alignment = { transcriptRevision: "r1", offsetSeconds: 37 };
+    const download = () => getState().downloads["scope-a:42"];
+
+    const clock = vi.spyOn(Date, "now").mockReturnValue(target.downloadedAt);
+    addDownload(episode, target.localPath, 1024, target.scopeId);
+    updateDownloadSubtitleAlignment(target, alignment);
+    expect(download().subtitleAlignment).toEqual(alignment);
+
+    clock.mockReturnValue(1001);
+    addDownload(episode, target.localPath, 1024, target.scopeId);
+    updateDownloadSubtitleAlignment(target, alignment);
+    expect(download().subtitleAlignment).toBeUndefined();
+
+    removeDownload(target.episodeId, target.scopeId);
+    updateDownloadSubtitleAlignment(
+      { ...target, downloadedAt: 1001 },
+      alignment,
+    );
+    expect(download()).toBeUndefined();
+  });
+
   it("does not reintroduce the retired unscoped auth snapshot", async () => {
     const storage = createStorage({
       "lumoralingo-auth-store": JSON.stringify({

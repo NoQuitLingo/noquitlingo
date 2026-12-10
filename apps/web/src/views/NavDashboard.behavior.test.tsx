@@ -8,9 +8,11 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Suspense } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  aiConsentApi,
   notifyContentUploadBatchCompleted,
   publishApiMutation,
 } from "@lumoralingo/api";
@@ -139,6 +141,7 @@ afterEach(() => {
   business.dispose();
   cacheFixture.queries.dispose();
   cacheFixture.cache.dispose();
+  vi.restoreAllMocks();
 });
 import type { ContinueApiItem } from "./navDashboard/types";
 
@@ -217,6 +220,7 @@ const navMocks = vi.hoisted(() => ({
   getContinueItems: vi.fn(),
   getSourceSummary: vi.fn(),
   preloadPodcastRoute: vi.fn(),
+  openFilePicker: vi.fn(),
 }));
 
 const desktopRuntimeMocks = vi.hoisted(() => ({
@@ -237,6 +241,17 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
 }));
+vi.mock("../features/content-upload/ContentUploadExperience", () => {
+  const useUploads = () => ({
+    enabled: true,
+    openFilePicker: navMocks.openFilePicker,
+    snapshot: { items: [] },
+  });
+  return {
+    useOptionalWebContentUploads: useUploads,
+    useWebContentUploads: useUploads,
+  };
+});
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
@@ -247,6 +262,9 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
 });
 
 vi.mock("../api/podcast", () => ({
+  getCategories: async () => [],
+  getTrendingPodcasts: async () => [],
+  searchPodcasts: async () => [],
   subscribeToPodcast: navMocks.subscribeToPodcast,
 }));
 
@@ -303,6 +321,8 @@ describe("NavDashboard behavior", () => {
     navMocks.getContinueItems.mockReset();
     navMocks.getSourceSummary.mockReset();
     navMocks.preloadPodcastRoute.mockReset();
+    navMocks.openFilePicker.mockReset();
+    localStorage.clear();
     desktopRuntimeMocks.runtime = null;
 
     navMocks.subscribeContentProgressChanged.mockReturnValue(() => undefined);
@@ -333,6 +353,41 @@ describe("NavDashboard behavior", () => {
         },
       ],
     });
+  });
+
+  it("waits for a pending Home source summary after a fast Continue failure", async () => {
+    const continued = createDeferred<unknown>();
+    const summary = createDeferred<unknown>();
+    navMocks.getContinueItems.mockReturnValue(continued.promise);
+    navMocks.getSourceSummary.mockReturnValue(summary.promise);
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(navMocks.getContinueItems).toHaveBeenCalled();
+      expect(navMocks.getSourceSummary).toHaveBeenCalled();
+    });
+
+    await act(async () => continued.reject(new CacheReadError("unavailable")));
+    expect(
+      screen.getByRole("status", { name: "Loading source collections" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Home unavailable" }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => summary.resolve(sourceSummaryWithReadingPreviews()));
+    expect(
+      await screen.findByRole("button", { name: "Book One" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Home unavailable", level: 1 }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Home unavailable", level: 2 }),
+    ).toBeVisible();
   });
 
   it("opens the unified audiobook hub from the Home collection", async () => {
@@ -398,10 +453,86 @@ describe("NavDashboard behavior", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("refreshes only Books when an upload batch completes", async () => {
+  it("shows known book authors independently of cover artwork", async () => {
+    const summary = emptySourceSummary();
+    navMocks.getSourceSummary.mockResolvedValue({
+      ...summary,
+      collections: {
+        ...summary.collections,
+        reading: {
+          count: 2,
+          previews: [
+            {
+              id: "epub:1",
+              source_type: "epub",
+              item_id: "1",
+              title: "The Letter",
+              subtitle: "Amelia Reed",
+            },
+            {
+              id: "epub:2",
+              source_type: "epub",
+              item_id: "2",
+              title: "Book of Maps",
+              subtitle: null,
+            },
+          ],
+        },
+        audiobook: {
+          count: 1,
+          previews: [
+            {
+              id: "audiobook:1",
+              source_type: "audiobook",
+              item_id: "1",
+              title: "Mountain Tales",
+              subtitle: "Ray Cole",
+              cover_url: "https://example.test/mountain.jpg",
+            },
+          ],
+        },
+      },
+    });
+    render(
+      <MemoryRouter initialEntries={["/nav"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    const epub = await screen.findByRole("button", { name: "The Letter" });
+    const audiobook = screen.getByRole("button", { name: "Mountain Tales" });
+    expect(within(epub).getByText("Amelia Reed")).toBeVisible();
+    expect(epub).toHaveAccessibleDescription("Amelia Reed");
+    expect(within(audiobook).getByText("Ray Cole")).toBeVisible();
+    expect(audiobook).toHaveAccessibleDescription("Ray Cole");
+    expect(
+      screen.getByRole("button", { name: "Book of Maps" }),
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it("hides the empty Desktop Books shelf until a book is uploaded", async () => {
+    desktopRuntimeMocks.runtime = {
+      isDesktop: true,
+      desktopRuntimeMode: "cloud",
+    };
+    const initial = createDeferred<ReturnType<typeof emptySourceSummary>>();
+    const afterUpload = sourceSummaryWithReadingPreviews();
+    afterUpload.collections.podcast.count = 1;
     navMocks.getSourceSummary
-      .mockResolvedValueOnce(emptySourceSummary())
-      .mockResolvedValueOnce(sourceSummaryWithReadingPreviews());
+      .mockReturnValueOnce(initial.promise)
+      .mockResolvedValueOnce(afterUpload);
+    navMocks.getContinueItems.mockResolvedValue({
+      items: [
+        {
+          id: "continue-podcast",
+          source_type: "podcast",
+          content_id: "42",
+          mode: "podcast_normal",
+          title: "A Quiet Coast",
+          progress_percent: 32,
+          path: "/podcast/player/42",
+        },
+      ],
+    });
 
     render(
       <MemoryRouter>
@@ -409,10 +540,23 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Books");
-    await waitFor(() =>
-      expect(navMocks.getSourceSummary).toHaveBeenCalledTimes(1),
-    );
+    await screen.findByRole("button", { name: /A Quiet Coast/ });
+    expect(
+      screen.getByRole("status", { name: "Loading source collections" }),
+    ).toBeVisible();
+
+    const populatedWithPodcasts = emptySourceSummary();
+    populatedWithPodcasts.collections.podcast.count = 1;
+    await act(async () => initial.resolve(populatedWithPodcasts));
+    expect(
+      await screen.findByRole("button", { name: "Open Podcast Hub" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Open Books" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open Library" }),
+    ).not.toBeInTheDocument();
 
     act(() => {
       notifyContentUploadBatchCompleted(
@@ -420,7 +564,10 @@ describe("NavDashboard behavior", () => {
       );
     });
 
-    expect((await screen.findAllByText("Book One")).length).toBeGreaterThan(0);
+    expect(
+      await screen.findByRole("button", { name: "Book One" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open Books" })).toBeVisible();
     expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
     expect(navMocks.getSourceSummary).toHaveBeenNthCalledWith(2, {
       previewLimit: 12,
@@ -785,34 +932,78 @@ describe("NavDashboard behavior", () => {
     expect(navMocks.navigate).toHaveBeenCalledWith("/podcast/search");
   });
 
-  it("provides real book-folder instructions and refresh in Local-Only mode", async () => {
-    const user = userEvent.setup();
-    desktopRuntimeMocks.runtime = {
-      isDesktop: true,
-      desktopRuntimeMode: "local-only",
-    };
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
-    render(
-      <MemoryRouter>
-        <NavDashboard />
-      </MemoryRouter>,
-    );
-    await user.click(await screen.findByRole("button", { name: "Add a book" }));
-    expect(screen.getByText("library/books")).toBeVisible();
-    const reads = navMocks.getSourceSummary.mock.calls.length;
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() =>
-      expect(navMocks.getSourceSummary.mock.calls.length).toBeGreaterThan(
-        reads,
-      ),
-    );
-    expect(navMocks.navigate).not.toHaveBeenCalledWith("/library");
-    expect(screen.getByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      "0",
-    );
-  });
+  it.each(["cloud", "local-only"] as const)(
+    "uses the direct reading picker and completes setup for the Desktop %s owner",
+    async (mode) => {
+      const user = userEvent.setup();
+      desktopRuntimeMocks.runtime = {
+        isDesktop: true,
+        desktopRuntimeMode: mode,
+      };
+      const connectedScope = createCacheScope(
+        "https://dashboard.test",
+        "account-a",
+      );
+      const scope =
+        mode === "cloud"
+          ? connectedScope
+          : createCacheScope("http://desktop.local", "local:setup-profile");
+      cacheFixture.cache.setScope(scope);
+      // The legacy dismissal belongs to Cloud, not the Local-Only owner.
+      localStorage.setItem(
+        "home-setup-v1:https%3A%2F%2Fdashboard.test:account-a",
+        "dismissed",
+      );
+      vi.spyOn(aiConsentApi, "read").mockResolvedValue({ choices: [] });
+      navMocks.getContinueItems.mockResolvedValue({ items: [] });
+      navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
+      render(
+        <MemoryRouter>
+          <Suspense fallback={null}>
+            <NavDashboard />
+          </Suspense>
+        </MemoryRouter>,
+      );
+      if (mode === "cloud") {
+        await user.click(
+          await screen.findByRole("button", { name: "Setup guide" }),
+        );
+      }
+      expect(
+        await screen.findByRole("heading", {
+          name: "Learn English with books and podcasts",
+        }),
+      ).toBeVisible();
+      await user.click(
+        screen.getByRole("button", {
+          name: "Track your reading and listening time",
+        }),
+      );
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      await user.click(screen.getByRole("button", { name: "Choose a file" }));
+      expect(navMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
+        "reading",
+      );
+      expect(screen.queryByText("library/books")).not.toBeInTheDocument();
+      expect(navMocks.navigate).not.toHaveBeenCalledWith("/library");
+
+      await user.click(
+        screen.getByRole("button", { name: "Skip to podcasts" }),
+      );
+      await user.click(await screen.findByRole("button", { name: "Not now" }));
+      expect(
+        await screen.findByRole("button", { name: "Setup guide" }),
+      ).toBeVisible();
+      expect(localStorage.getItem(`desktop-home-setup-v1:${scope}`)).toBe(
+        "complete",
+      );
+      if (mode === "local-only") {
+        expect(
+          localStorage.getItem(`desktop-home-setup-v1:${connectedScope}`),
+        ).toBeNull();
+      }
+    },
+  );
 
   it("shows only populated collections and uses actual inventory for step one", async () => {
     const user = userEvent.setup();
@@ -829,10 +1020,13 @@ describe("NavDashboard behavior", () => {
       "aria-valuenow",
       "1",
     );
-    expect(screen.getByRole("button", { name: "Book One" })).toBeVisible();
+    const book = screen.getByRole("button", { name: "Book One" });
+    expect(book).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /Open Podcasts/i }),
     ).not.toBeInTheDocument();
+    await user.click(book);
+    expect(navMocks.navigate).toHaveBeenCalledWith("/reading?book_id=book-one");
     await user.click(screen.getByRole("button", { name: "Open your library" }));
     expect(navMocks.navigate).toHaveBeenCalledWith("/library");
   });

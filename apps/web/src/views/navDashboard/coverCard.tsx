@@ -135,6 +135,7 @@ export const CoverCard = ({
   onCoverRevisionChanged,
   showLoadingSkeleton = false,
   revealOnLoad = false,
+  hideIllustratedTypeBadge = false,
 }: {
   item: CoverCardItem;
   forceAspectClass?: string;
@@ -143,6 +144,7 @@ export const CoverCard = ({
   onCoverRevisionChanged?: () => void;
   showLoadingSkeleton?: boolean;
   revealOnLoad?: boolean;
+  hideIllustratedTypeBadge?: boolean;
 }) => {
   const { formatter, t } = useI18n();
   const isPodcast =
@@ -232,7 +234,7 @@ export const CoverCard = ({
             </div>
           </div>
         </>
-      ) : !coverImage ? (
+      ) : !coverImage || coverUnavailable ? (
         <>
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
           <div className="absolute inset-x-2 top-8 rounded-lg border border-border-default/55 bg-surface-card/82 p-2.5 backdrop-blur-sm">
@@ -248,7 +250,8 @@ export const CoverCard = ({
       {revealOnLoad ? <CoverRevealPlaceholder /> : null}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-        {item.collectionId === "audiobook" && isAudiobook ? (
+        {(item.collectionId === "audiobook" && isAudiobook) ||
+        (hideIllustratedTypeBadge && coverImage && !coverUnavailable) ? (
           <span />
         ) : (
           <div className={normalCoverBadgeClass}>{label}</div>

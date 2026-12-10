@@ -5,9 +5,9 @@ import {
   authFetch,
   podcastApi,
   runWithRequestDeadline,
-  type AudiobookBook,
 } from "@lumoralingo/api";
 import {
+  createOfflineAudiobookBook,
   useClientReadQuery,
   useAudiobookSubtitleUpdates,
   useAudiobookTranscriptChoices,
@@ -46,48 +46,6 @@ import {
 type MobilePlayerPlaybackAccess = {
   audio_url?: string | null;
 };
-
-function offlineAudiobookBook(
-  bookId: string,
-  records: Awaited<ReturnType<typeof audiobookDownloadService.list>>,
-): AudiobookBook | null {
-  const matching = records
-    .filter((record) => record.parentId === bookId)
-    .sort((left, right) => left.chapterIndex - right.chapterIndex);
-  if (matching.length === 0) return null;
-  const first = matching[0];
-  return {
-    id: bookId,
-    source_kind: "rss",
-    title: first.parentTitle,
-    author: first.creator,
-    description: null,
-    cover_image_url: first.artworkStorageRef,
-    language: first.language,
-    provenance_label: "RSS",
-    subscribed: first.subscribed,
-    feed_id: null,
-    chapters: matching.map((record, displayOrder) => ({
-      track_index: record.chapterIndex,
-      track_id: record.resourceId,
-      display_order: displayOrder,
-      title: record.title,
-      duration_seconds: 0,
-      start_time_seconds: 0,
-      end_time_seconds: null,
-      published_at: null,
-      availability: "available",
-      file_size_bytes: record.byteSize,
-      mime_type: record.contentType,
-      media_revision: record.mediaRevision,
-      transcript_status: record.transcript ? "ready" : "missing",
-      transcript_job_id: null,
-      transcript_error_code: null,
-      transcript_retryable: true,
-      progress: null,
-    })),
-  };
-}
 
 type UseUnifiedPlayerContentOptions = {
   sourceType?: string | null;
@@ -169,7 +127,10 @@ export function useUnifiedPlayerContent({
   const offlineBook = useMemo(
     () =>
       contentId
-        ? offlineAudiobookBook(contentId, audiobookDownloadsQuery.data ?? [])
+        ? createOfflineAudiobookBook(
+            contentId,
+            audiobookDownloadsQuery.data ?? [],
+          )
         : null,
     [audiobookDownloadsQuery.data, contentId],
   );
@@ -217,8 +178,7 @@ export function useUnifiedPlayerContent({
     () =>
       rssBook?.chapters.find(
         (chapter) => chapter.track_index === audiobookTrackIndex,
-      ) ??
-      rssBook?.chapters.find((chapter) => chapter.availability === "available"),
+      ),
     [audiobookTrackIndex, rssBook?.chapters],
   );
   const offlineChapter = useMemo(
@@ -268,18 +228,22 @@ export function useUnifiedPlayerContent({
     rssTranscriptQuery.dataUpdatedAt,
     refreshRssTranscript,
   ]);
+  const retainedAudioUrl = offlineChapter?.storageRef;
+  const remoteTranscript = rssTranscriptQuery.data;
+  const matchingRemoteTranscript =
+    !offlineChapter ||
+    remoteTranscript?.status !== "ready" ||
+    (offlineChapter.sourceRevision &&
+      remoteTranscript.source_revision === offlineChapter.sourceRevision)
+      ? remoteTranscript
+      : null;
   const rssCoreData = useMemo(() => {
     const book = rssBook;
     const chapter = rssChapter;
-    const remoteTranscript = rssTranscriptQuery.data;
-    const matchingRemoteTranscript =
-      !offlineChapter ||
-      (remoteTranscript?.status === "ready" &&
-        remoteTranscript.source_revision === offlineChapter.sourceRevision)
-        ? remoteTranscript
-        : null;
     const transcript =
-      matchingRemoteTranscript ??
+      (offlineChapter && matchingRemoteTranscript?.status !== "ready"
+        ? null
+        : matchingRemoteTranscript) ??
       (offlineChapter?.transcript
         ? {
             status: "ready" as const,
@@ -292,13 +256,18 @@ export function useUnifiedPlayerContent({
             })),
           }
         : null);
-    if (!book || !chapter || !transcript) return undefined;
+    // A verified local recording is sufficient to start audio even when the
+    // optional transcript is missing, inaccessible, or for another revision.
+    if (!book || !chapter || (!offlineChapter && !transcript)) return undefined;
+    const sourceRevision = offlineChapter
+      ? (offlineChapter.sourceRevision ?? null)
+      : transcript?.source_revision;
     return {
       id: `audiobook:${book.id}:${chapter.track_index}`,
       source_type: "audiobook" as const,
-      title: book.title,
+      title: offlineChapter?.title ?? book.title,
       language: book.language ?? undefined,
-      blocks: transcript.segments.map((segment, index) => ({
+      blocks: (transcript?.segments ?? []).map((segment, index) => ({
         type: "audio_segment",
         block_id: `${chapter.track_id}:${index}`,
         anchor_id: `${chapter.track_id}:${index}`,
@@ -311,12 +280,10 @@ export function useUnifiedPlayerContent({
         book_id: book.id,
         track_id: chapter.track_id,
         track_index: chapter.track_index,
-        media_revision:
-          offlineChapter?.mediaRevision ?? transcript.source_revision,
-        source_revision: transcript.source_revision,
+        media_revision: offlineChapter?.mediaRevision ?? sourceRevision,
+        source_revision: sourceRevision,
         managed: false,
-        subtitle_revision: transcript.transcript_revision ?? "missing",
-        transcript_status: transcript.status,
+        subtitle_revision: transcript?.transcript_revision ?? "missing",
         track_count: book.chapters.length,
         tracks: book.chapters.map((candidate) => ({
           index: candidate.track_index,
@@ -326,7 +293,7 @@ export function useUnifiedPlayerContent({
         })),
       },
     };
-  }, [offlineChapter, rssBook, rssChapter, rssTranscriptQuery.data]);
+  }, [matchingRemoteTranscript, offlineChapter, rssBook, rssChapter]);
   const coreData = isRssAudiobook ? rssCoreData : coreQuery.data;
   const hasSavedCore = Boolean(coreData);
   useEffect(() => {
@@ -463,24 +430,21 @@ export function useUnifiedPlayerContent({
     });
   }, [segments, subtitleOffsetSeconds]);
 
-  const downloadedPodcastAudioPath = useMemo(() => {
+  const downloadedPodcast = useMemo(() => {
     if (
       normalizedSourceType !== "podcast" ||
       !contentId ||
       podcastScopeKey === null
     ) {
-      return null;
+      return undefined;
     }
     const episodeId = Number(contentId);
-    if (!Number.isFinite(episodeId) || episodeId <= 0) return null;
-    return (
-      getScopedPodcastDownload(downloadMap, episodeId, podcastScopeKey)
-        ?.localPath || null
-    );
+    if (!Number.isFinite(episodeId) || episodeId <= 0) return undefined;
+    return getScopedPodcastDownload(downloadMap, episodeId, podcastScopeKey);
   }, [contentId, downloadMap, normalizedSourceType, podcastScopeKey]);
+  const downloadedPodcastAudioPath = downloadedPodcast?.localPath || null;
 
-  // This Query is live-only, independently scoped and never persisted with
-  // transcripts. Explicit podcast downloads do not wait for fresh media URLs.
+  // This Query is live-only. Explicit downloads do not need a media grant.
   const playbackQuery = useQuery<MobilePlayerPlaybackAccess>({
     queryKey:
       normalizedSourceType === "audiobook"
@@ -505,9 +469,6 @@ export function useUnifiedPlayerContent({
       runWithRequestDeadline<MobilePlayerPlaybackAccess>(
         async (signal) => {
           if (normalizedSourceType === "audiobook") {
-            if (offlineChapter) {
-              return { audio_url: offlineChapter.storageRef };
-            }
             return isRssAudiobook && rssChapter
               ? audiobookApi.getTrackMediaAccess(
                   contentId || "",
@@ -530,7 +491,8 @@ export function useUnifiedPlayerContent({
       ((normalizedSourceType === "audiobook" &&
         contentId &&
         coreData &&
-        (Boolean(scope) || Boolean(offlineChapter)) &&
+        Boolean(scope) &&
+        !retainedAudioUrl &&
         (!isRssAudiobook || rssChapter?.availability === "available")) ||
         (normalizedSourceType === "podcast" &&
           podcastScopeKey &&
@@ -544,7 +506,9 @@ export function useUnifiedPlayerContent({
   const playbackStatus = (playbackQuery.error as { status?: number } | null)
     ?.status;
   const playbackDenied = Boolean(
-    playbackStatus && [401, 403, 404, 410].includes(playbackStatus),
+    !retainedAudioUrl &&
+    playbackStatus &&
+    [401, 403, 404, 410].includes(playbackStatus),
   );
   useEffect(() => {
     if (!scope || !playbackDenied || !playbackStatus) return;
@@ -561,8 +525,7 @@ export function useUnifiedPlayerContent({
       !coreData ||
       playbackDenied ||
       (normalizedSourceType === "audiobook" &&
-        !offlineChapter &&
-        (!playbackQuery.data ||
+        ((!retainedAudioUrl && !playbackQuery.data) ||
           (Boolean(scope) && audiobookProgressQuery.isLoading)))
     )
       return null;
@@ -570,8 +533,7 @@ export function useUnifiedPlayerContent({
     return resolveUnifiedPlayerPlaybackUrl({
       sourceType: normalizedSourceType,
       contentId,
-      serverAudioUrl:
-        offlineChapter?.storageRef ?? playbackQuery.data?.audio_url,
+      serverAudioUrl: retainedAudioUrl ?? playbackQuery.data?.audio_url,
       downloadedAudioPath: downloadedPodcastAudioPath,
       podcastDownloadScopeReady:
         normalizedSourceType !== "podcast" || podcastScopeKey !== null,
@@ -585,6 +547,7 @@ export function useUnifiedPlayerContent({
     downloadedPodcastAudioPath,
     normalizedSourceType,
     podcastScopeKey,
+    retainedAudioUrl,
     playbackQuery.data?.audio_url,
     audiobookProgressQuery.isLoading,
   ]);
@@ -722,7 +685,7 @@ export function useUnifiedPlayerContent({
       operations.push(podcastUpdates.actions.retry());
     }
     if (
-      (normalizedSourceType === "audiobook" ||
+      ((normalizedSourceType === "audiobook" && !retainedAudioUrl) ||
         (normalizedSourceType === "podcast" && !downloadedPodcastAudioPath)) &&
       playbackQuery.error
     ) {
@@ -742,7 +705,8 @@ export function useUnifiedPlayerContent({
         : coreQuery.isLoading && !playbackDenied) ||
       (normalizedSourceType === "audiobook" &&
         Boolean(coreData) &&
-        (playbackQuery.isLoading || audiobookProgressQuery.isLoading)),
+        ((!retainedAudioUrl && playbackQuery.isLoading) ||
+          audiobookProgressQuery.isLoading)),
     error: playbackDenied
       ? playbackQuery.error
       : coreData
@@ -792,8 +756,12 @@ export function useUnifiedPlayerContent({
         : null,
     audiobookProgress: audiobookProgressQuery.data,
     transcriptionStatus: isRssAudiobook
-      ? (rssTranscriptQuery.data?.status ??
-        (offlineChapter?.transcript ? "ready" : undefined))
+      ? (matchingRemoteTranscript?.status ??
+        (offlineChapter
+          ? offlineChapter.transcript
+            ? "ready"
+            : "missing"
+          : undefined))
       : subtitleUpdates.data.status,
     transcribeCurrentAudiobook,
     transcriptChoices,
@@ -809,9 +777,14 @@ export function useUnifiedPlayerContent({
       contentId,
       audiobookTrackIndex,
       coreData?.metadata?.track_id ?? null,
-      coreData?.metadata?.source_revision ??
+      offlineChapter?.mediaRevision ??
+        coreData?.metadata?.source_revision ??
         coreData?.metadata?.media_revision ??
         null,
+      // A re-download can reuse the URI but not the old playable bytes.
+      playbackUrl === downloadedPodcastAudioPath
+        ? (downloadedPodcast?.downloadedAt ?? null)
+        : null,
     ]),
     downloadedPodcastAudioPath,
     artworkUrl,

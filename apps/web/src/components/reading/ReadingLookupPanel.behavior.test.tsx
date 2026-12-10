@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ReadingLookupPanel } from "./ReadingLookupPanel";
 
 describe("ReadingLookupPanel behavior", () => {
-  it("distinguishes automatic highlights from chapter lookup history", () => {
+  it("keeps the lookup guidance within the empty history state", () => {
     const { container } = render(
       <ReadingLookupPanel
         isDesktopOpen={true}
@@ -21,10 +21,10 @@ describe("ReadingLookupPanel behavior", () => {
     );
 
     expect(
-      screen.getAllByText(
+      screen.queryByText(
         /automatic collocations and highlights from other materials are not lookup history/i,
       ),
-    ).toHaveLength(2);
+    ).not.toBeInTheDocument();
     expect(
       screen.getAllByText(
         /no lookups yet\. select a word or phrase to add it here/i,

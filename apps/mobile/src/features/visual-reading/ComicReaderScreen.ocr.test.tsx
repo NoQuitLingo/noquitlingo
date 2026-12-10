@@ -116,7 +116,6 @@ const comicReaderMocks = vi.hoisted(() => ({
   openLookup: vi.fn(),
   closeInspector: vi.fn(),
   changeExplainStyle: vi.fn(),
-  generateImage: vi.fn(),
   DictionaryModal: vi.fn((_props: any) => null),
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
@@ -281,15 +280,11 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     currentSentenceContext: "Hello from OCR",
     isPhrase: false,
     explainStyle: "default",
-    generatedImage: null,
-    isGeneratingImage: false,
-    imagePrompt: null,
     contextualLookupSession: null,
     conversation: undefined,
     openLookup: comicReaderMocks.openLookup,
     closeInspector: comicReaderMocks.closeInspector,
     changeExplainStyle: comicReaderMocks.changeExplainStyle,
-    generateImage: comicReaderMocks.generateImage,
   }),
 }));
 

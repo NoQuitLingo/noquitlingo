@@ -408,7 +408,9 @@ async def test_partial_upgrade_ddl_failure_rolls_back_and_reopens_cleanly(
 async def test_local_revision_26_schema_and_ledger_rollback_then_retry_without_rewriting_history(
     tmp_path, monkeypatch, failure_at
 ):
-    revisions = local_schema.LOCAL_SCHEMA_REVISIONS[:26]
+    revisions = tuple(
+        row for row in local_schema.LOCAL_SCHEMA_REVISIONS if row[0] <= 26
+    )
     assert revisions[-1] == (26, "local-pdf-annotations-v1")
     monkeypatch.setattr(local_schema, "LOCAL_SCHEMA_REVISIONS", revisions)
     engine = _engine(tmp_path / f"ledger-{failure_at}.db")
@@ -432,7 +434,7 @@ async def test_local_revision_26_schema_and_ledger_rollback_then_retry_without_r
                         "name": name,
                         "applied_at": "retained-history",
                     }
-                    for revision, name in revisions[:25]
+                    for revision, name in revisions[:-1]
                 ],
             )
             # Only revision 26 applies to this minimal historical table. This
@@ -473,8 +475,7 @@ async def test_local_revision_26_schema_and_ledger_rollback_then_retry_without_r
         await local_schema.ensure_local_sqlite_schema(engine)
         async with engine.connect() as conn:
             final_history = await _history(conn)
-            assert final_history[:25] == original_history
-            assert len(final_history) == 26
+            assert final_history[:-1] == original_history
             assert final_history[-1][:2] == revisions[-1]
             assert await _rows(conn) == before
         await engine.dispose()

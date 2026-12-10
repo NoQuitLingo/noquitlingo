@@ -65,8 +65,12 @@ async def personal_book(wordbook, monkeypatch):
     return book
 
 
-def project_reference(payload, book, route):
-    if route == "reading/state":
+async def ordinary_personal_reference(book, route, **options):
+    reading_state = route == "reading/state"
+    payload = await ordinary_personal_payload(
+        book, include_lookup_highlight_indices=reading_state, **options
+    )
+    if reading_state:
         return project_reading_state(payload, book.source_ids[0]).model_dump(
             mode="json", exclude_none=True
         )
@@ -107,9 +111,7 @@ async def test_small_personal_reads_match_independent_owners_and_recheck_hot_acc
     # Old model projection + ordinary domain overlays remain an independent
     # reference after routing switches. This also leaves the legacy overlay and
     # collocation caches warm; neither may be used by the actual requests below.
-    expected = project_reference(
-        await ordinary_personal_payload(book, **options), book, route
-    )
+    expected = await ordinary_personal_reference(book, route, **options)
     assert set(expected["study_highlights"]) == {
         "alpha",
         "cool phrase",
@@ -139,10 +141,7 @@ async def test_small_personal_reads_match_independent_owners_and_recheck_hot_acc
     monkeypatch.setattr(book.files.storage, "read_range", ranged)
     monkeypatch.setattr(book.files.storage, "open_read", opened)
     # Warm pre-cutover model reads used no extra provider reads.
-    assert (
-        project_reference(await ordinary_personal_payload(book, **options), book, route)
-        == expected
-    )
+    assert await ordinary_personal_reference(book, route, **options) == expected
     assert not reads and not opens
     forbid_legacy_personal_owners(monkeypatch)
     original_run = book.files.work.run
@@ -249,9 +248,7 @@ async def test_small_personal_optional_pressure_preserves_real_mandatory_state(
     personal_book, monkeypatch, route
 ):
     book = personal_book
-    expected = project_reference(
-        await ordinary_personal_payload(book, include_sentences=False), book, route
-    )
+    expected = await ordinary_personal_reference(book, route, include_sentences=False)
     forbid_legacy_personal_owners(monkeypatch)
 
     async def unavailable(*args, **kwargs):

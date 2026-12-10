@@ -30,6 +30,7 @@ import PodcastLayout from "../../components/podcast/PodcastLayout";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import "../../components/ui/navigationEntrance.css";
 import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
+import { getTerminalDownloadMessage } from "./podcastDownloadPresentation";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
@@ -39,10 +40,9 @@ import {
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
-  PODCAST_EPISODE_CURRENT_CARD_CLASS,
-  PODCAST_EPISODE_FINISHED_CARD_CLASS,
-  PODCAST_EPISODE_IDLE_CARD_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
+  getPodcastEpisodeTitleColorClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
@@ -50,6 +50,7 @@ import {
 } from "../../components/podcast/episodeSwipeShared";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import * as podcastApi from "../../api/podcast";
+import { getWebClientCache } from "../../lib/webClientCache";
 import {
   getPodcastFavorites,
   removePodcastFavoriteEpisode,
@@ -69,16 +70,11 @@ import {
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
+import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
+import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
 import {
-  assertPodcastLocalTranscriptionCanPersist,
-  resumePendingPodcastLocalTranscriptionJobs,
-  runPodcastLocalTranscriptionFlow,
-} from "./runPodcastLocalTranscriptionFlow";
-import {
-  forgetDesktopLocalTranscriptionJob,
   mapActiveTranscriptionJobsToTranscriptStatus,
   resolveLocalOnlyTranscriptStatus,
-  rememberDesktopLocalTranscriptionJob,
 } from "./podcastTranscriptionJobs";
 import {
   createTranscriptActionController,
@@ -190,14 +186,14 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
   renderSortMode,
   favoritesByTime,
   favoritesGroupedByChannel,
-  renderFavoriteEpisodeCard,
+  renderFavoriteEpisodeRow,
   collapsedFeedIds,
   onToggleFeedCollapsed,
 }: {
   renderSortMode: FavoriteSortMode;
   favoritesByTime: FavoriteItem[];
   favoritesGroupedByChannel: FavoriteChannelGroup[];
-  renderFavoriteEpisodeCard: (
+  renderFavoriteEpisodeRow: (
     item: FavoriteItem,
     showFeedTitle: boolean,
   ) => ReactNode;
@@ -232,7 +228,7 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
             ? `group:${row.feed.id}`
             : `episode:${row.item.episode.id}`
         }
-        defaultItemHeight={96}
+        defaultItemHeight={80}
         overscan={{ main: 560, reverse: 280 }}
         increaseViewportBy={{ top: 320, bottom: 560 }}
         itemContent={(_, row) => {
@@ -264,11 +260,7 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
             );
           }
 
-          return (
-            <div className="min-h-20 pb-2">
-              {renderFavoriteEpisodeCard(row.item, row.showFeedTitle)}
-            </div>
-          );
+          return renderFavoriteEpisodeRow(row.item, row.showFeedTitle);
         }}
       />
     </div>
@@ -276,6 +268,13 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
 });
 
 export default function PodcastFavoritesView() {
+  const pageActive = useRef(false);
+  useEffect(() => {
+    pageActive.current = true;
+    return () => {
+      pageActive.current = false;
+    };
+  }, []);
   const navigate = useNavigate();
   const { addToast } = useToast();
   const { formatMessage, formatter, t } = useI18n();
@@ -545,22 +544,40 @@ export default function PodcastFavoritesView() {
       () => {
         loadSequence.current++;
         setItems([]);
+        setTranscriptStatus({});
+        setRetranscribingEpisodeIds({});
         hasFetchedOnce.current = false;
       },
     );
+    const cache = getWebClientCache();
+    const unsubscribeCatalogue =
+      desktopRuntime && !localOnlyMode
+        ? cache.subscribe((change) => {
+            if (
+              change.kind === "invalidate" &&
+              change.mode === "refresh" &&
+              change.domains?.includes("podcast-catalog") &&
+              change.scope === cache.getScope()
+            )
+              void loadFavorites();
+          })
+        : undefined;
     return () => {
       unsubscribe();
+      unsubscribeCatalogue?.();
       loadSequence.current++;
     };
-  }, [loadFavorites]);
+  }, [desktopRuntime, loadFavorites, localOnlyMode]);
 
   useEffect(() => {
     if (!desktopRuntime) {
       return;
     }
 
+    const isRuntimeCurrent = authService.captureRuntimeGuard();
     void resumePendingPodcastLocalTranscriptionJobs({
       onCompleted: (episodeId) => {
+        if (!pageActive.current || !isRuntimeCurrent()) return;
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "completed" }));
         setItems((prev) =>
           prev.map((item) =>
@@ -574,6 +591,7 @@ export default function PodcastFavoritesView() {
         );
       },
       onFailed: (episodeId, error) => {
+        if (!pageActive.current || !isRuntimeCurrent()) return;
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
         addToast(
           getErrorMessage(
@@ -692,40 +710,42 @@ export default function PodcastFavoritesView() {
         return;
       }
 
-      let transcriptionJobId: string | null | undefined;
+      const isRuntimeCurrent = authService.captureRuntimeGuard();
+      const isSurfaceCurrent = () => pageActive.current && isRuntimeCurrent();
+      let acceptedExecutor: "publisher_url" | "desktop_local" | undefined;
       try {
-        await assertPodcastLocalTranscriptionCanPersist();
-        if (forceRestart) {
-          setRetranscribingEpisodeIds((prev) => ({
-            ...prev,
-            [episode.id]: true,
-          }));
-        } else {
-          clearRetranscribingEpisode(episode.id);
-        }
-        const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
-          episode.id,
-          { force: forceRestart, executor: "desktop_local" },
-        );
-        transcriptionJobId = transcriptionJob.job_id;
-        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
-        void cacheDesktopLocalPodcastEpisode(
-          { ...episode, transcript_status: "pending" },
-          feed,
-        );
-        rememberDesktopLocalTranscriptionJob(transcriptionJobId, {
+        const completed = await runDesktopPodcastTranscription({
           episodeId: episode.id,
-        });
-
-        await runPodcastLocalTranscriptionFlow({
-          episodeId: episode.id,
-          jobId: transcriptionJobId,
+          force: forceRestart,
+          localOnly: localOnlyMode,
+          isSurfaceCurrent,
+          onAccepted: (executor) => {
+            acceptedExecutor = executor;
+            if (forceRestart) {
+              setRetranscribingEpisodeIds((prev) => ({
+                ...prev,
+                [episode.id]: true,
+              }));
+            } else {
+              clearRetranscribingEpisode(episode.id);
+            }
+            setTranscriptStatus((prev) => ({
+              ...prev,
+              [episode.id]: "pending",
+            }));
+            if (executor === "desktop_local")
+              void cacheDesktopLocalPodcastEpisode(
+                { ...episode, transcript_status: "pending" },
+                feed,
+              );
+          },
           needsDownload: !offlineEpisodes.has(episode.id),
           ensureDownloaded: async () => {
             void cacheDesktopLocalPodcastEpisode(episode, feed);
             await startDownload(episode);
           },
           onStage: (stage) => {
+            if (!isSurfaceCurrent()) return;
             if (stage === "downloading") {
               addToast(
                 t(
@@ -744,9 +764,11 @@ export default function PodcastFavoritesView() {
               }));
               addToast(
                 t(
-                  forceRestart
-                    ? "podcast:feed.transcript.regenerating"
-                    : "podcast:feed.transcript.generating",
+                  acceptedExecutor === "publisher_url"
+                    ? "podcast:transcription.startedNotice"
+                    : forceRestart
+                      ? "podcast:feed.transcript.regenerating"
+                      : "podcast:feed.transcript.generating",
                 ),
                 "info",
               );
@@ -775,6 +797,7 @@ export default function PodcastFavoritesView() {
           },
         });
 
+        if (!completed || !isSurfaceCurrent()) return;
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
         void cacheDesktopLocalPodcastEpisode(
@@ -800,14 +823,15 @@ export default function PodcastFavoritesView() {
           "success",
         );
       } catch (error: unknown) {
-        forgetDesktopLocalTranscriptionJob(transcriptionJobId);
+        if (!isSurfaceCurrent()) return;
         clearRetranscribingEpisode(episode.id);
-        if (transcriptionJobId) {
+        if (acceptedExecutor) {
           setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-          void cacheDesktopLocalPodcastEpisode(
-            { ...episode, transcript_status: "failed" },
-            feed,
-          );
+          if (acceptedExecutor === "desktop_local")
+            void cacheDesktopLocalPodcastEpisode(
+              { ...episode, transcript_status: "failed" },
+              feed,
+            );
         }
         addToast(
           getErrorMessage(
@@ -825,6 +849,7 @@ export default function PodcastFavoritesView() {
       clearRetranscribingEpisode,
       desktopRuntime,
       items,
+      localOnlyMode,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
       settings.transcriptionRemoteUrl,
@@ -1011,7 +1036,7 @@ export default function PodcastFavoritesView() {
     [showSwipeHint],
   );
 
-  const renderFavoriteEpisodeCard = useCallback(
+  const renderFavoriteEpisodeRow = useCallback(
     (item: FavoriteItem, showFeedTitle: boolean) => {
       const episode = item.episode;
       const isCurrent = currentEpisode?.id === episode.id;
@@ -1032,7 +1057,22 @@ export default function PodcastFavoritesView() {
 
       const dState = downloadState[episode.id];
       const isDownloading = dState?.status === "downloading";
+      const transferPercent =
+        isDownloading && Number.isFinite(dState.progress) && dState.progress > 0
+          ? Math.min(100, dState.progress)
+          : undefined;
+      const transferLabel = !isDownloading
+        ? null
+        : transferPercent === undefined
+          ? t("podcast:feed.download.downloading")
+          : t("podcast:feed.episodeState.downloading", {
+              progress: formatter.formatNumber(transferPercent / 100, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              }),
+            });
       const isError = dState?.status === "error";
+      const terminalDownloadMessage = getTerminalDownloadMessage(dState);
       const episodeTranscriptStatus = resolveEpisodeTranscriptStatus(
         episode.id,
         episode.transcript_status,
@@ -1102,6 +1142,7 @@ export default function PodcastFavoritesView() {
             <Download className="w-4 h-4" />
           ),
           onClick: () => void handleDownloadClick(item),
+          show: terminalDownloadMessage === null,
           disabled: false,
           className: `${
             isError
@@ -1130,20 +1171,16 @@ export default function PodcastFavoritesView() {
             expandedId={swipedEpisodeId}
             onExpandedChange={handleExpandedChange}
             showSwipeHint={showSwipeHint}
-            className={`${
-              isCurrent
-                ? PODCAST_EPISODE_CURRENT_CARD_CLASS
-                : isFinished
-                  ? PODCAST_EPISODE_FINISHED_CARD_CLASS
-                  : PODCAST_EPISODE_IDLE_CARD_CLASS
-            } border sm:rounded-lg`}
+            className={getPodcastEpisodeRowClass(isCurrent)}
           >
             <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
               <PodcastCoverPlayButton
                 imageUrl={coverImageUrl}
                 isCurrent={isCurrent}
                 isPlaying={isCurrentAndPlaying}
-                isFinished={isFinished}
+                aria-description={
+                  isFinished ? t("podcast:status.completed") : undefined
+                }
                 onClick={() =>
                   playEpisode(episode, item.feed, null, null, {
                     mode: "single",
@@ -1161,13 +1198,7 @@ export default function PodcastFavoritesView() {
 
               <div className="min-w-0 flex-1 py-0.5">
                 <p
-                  className={`line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${
-                    isCurrent
-                      ? "text-action-primary-bg"
-                      : isFinished
-                        ? "text-text-muted line-through decoration-status-success-fg/40"
-                        : "text-text-primary"
-                  }`}
+                  className={`line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${getPodcastEpisodeTitleColorClass({ isFinished, isCurrent })}`}
                 >
                   {episode.title}
                 </p>
@@ -1192,6 +1223,27 @@ export default function PodcastFavoritesView() {
                     </span>
                   )}
                 </p>
+                {terminalDownloadMessage ? (
+                  <p
+                    role="status"
+                    className="mt-1 text-[11px] leading-4 text-status-error-fg"
+                  >
+                    {t(terminalDownloadMessage)}
+                  </p>
+                ) : null}
+                {transferLabel ? (
+                  <div
+                    role="progressbar"
+                    aria-label={t("podcast:downloads.progress", {
+                      title: episode.title,
+                    })}
+                    aria-valuenow={transferPercent}
+                    aria-valuetext={transferLabel}
+                    className="mt-1 text-[11px] leading-4 text-text-secondary"
+                  >
+                    {transferLabel}
+                  </div>
+                ) : null}
               </div>
 
               <div className="hidden items-center gap-1 sm:flex">
@@ -1228,7 +1280,7 @@ export default function PodcastFavoritesView() {
                 </button>
 
                 {renderIntensiveListeningButton(episode)}
-                {renderDownloadButton(item)}
+                {!terminalDownloadMessage && renderDownloadButton(item)}
               </div>
             </div>
           </EpisodeSwipeCard>
@@ -1369,7 +1421,7 @@ export default function PodcastFavoritesView() {
             renderSortMode={renderSortMode}
             favoritesByTime={favoritesByTime}
             favoritesGroupedByChannel={favoritesGroupedByChannel}
-            renderFavoriteEpisodeCard={renderFavoriteEpisodeCard}
+            renderFavoriteEpisodeRow={renderFavoriteEpisodeRow}
             collapsedFeedIds={collapsedFeedIds}
             onToggleFeedCollapsed={handleToggleFeedCollapsed}
           />

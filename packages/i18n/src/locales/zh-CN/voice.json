@@ -34,8 +34,6 @@
     "connectionInterrupted": "连接已中断",
     "connectionError": "语音服务在会话准备完成前断开。请检查麦克风权限或语音服务设置。",
     "emptyTranscript": "开始会话后即可练习口语。",
-    "nextContentError": "无法加载下一条练习内容，请重试。",
-    "continueError": "无法继续本次口语练习，请重试。",
     "startReadingMode": "开始阅读模式",
     "listening": "正在聆听…",
     "holdToSpeak": "按住说话",
@@ -176,73 +174,6 @@
       "speechFailedTitle": "未生成语音",
       "speechFailedMessage": "文本未能朗读，请再次尝试流式生成。"
     }
-  },
-  "legacyPractice": {
-    "modeTitle": "语音学习模式",
-    "startHint": "按“开始”收听。尽量在不看文本的情况下理解内容。",
-    "startSession": "开始会话",
-    "tryAudioAgain": "重试音频",
-    "dismiss": "关闭",
-    "sentencePosition": "第 {{current}} / {{total}} 句",
-    "scenarioLoading": "正在构思情境…",
-    "revealText": "轻点显示文本",
-    "previousStep": "上一步",
-    "nextStep": "下一步",
-    "playing": "正在播放…",
-    "loading": "正在加载…",
-    "play": "播放",
-    "speedTitle": "速度：{{speed}}×",
-    "speedA11y": "播放速度：{{speed}}×",
-    "senseCount_one": "{{formattedCount}} 个义项",
-    "senseCount_other": "{{formattedCount}} 个义项",
-    "previousExample": "上一个例句",
-    "examplePosition": "例句 {{current}} / {{total}}",
-    "nextExample": "下一个例句",
-    "huh": "没听懂",
-    "next": "下一个",
-    "skip": "跳过",
-    "gotIt": "懂了",
-    "scaffoldsActive": "辅助信息已开启",
-    "audioFocus": "专注听力",
-    "stepCount_one": "{{formattedCount}} 步",
-    "stepCount_other": "{{formattedCount}} 步",
-    "steps": {
-      "original": "原文",
-      "target": "目标语言辅助",
-      "support": "辅助语言讲解",
-      "verify": "检查理解"
-    },
-    "feedback": {
-      "offlineExample": "新练习内容暂不可用，已改为打开离线例句。",
-      "startFailed": "无法开始语音练习，请检查连接后重试。",
-      "responseNotUpdated": "回复未更新，当前练习步骤仍保留在这里；请重试此操作。",
-      "nextItemFailed": "无法加载下一个练习项目，当前项目仍保留在这里；请使用“下一个”重试。",
-      "definitionFailed": "无法加载释义。请关闭“释义”后重新打开以重试。"
-    },
-    "playback": {
-      "permission": "无法播放音频，请检查浏览器音频权限后重试。",
-      "unavailable": "音频暂不可用，请检查连接后重试。"
-    },
-    "source": {
-      "contentSource": "内容来源",
-      "dictionary": "词典",
-      "epub": "EPUB",
-      "feedLink": "订阅链接",
-      "economistEpub": "《经济学人》EPUB",
-      "articleCountFull": "{{count}} 篇文章 · 完整内容",
-      "economistFull": "《经济学人》（全文）",
-      "nytFull": "《纽约时报》（全文）",
-      "backupEconomist": "备用：《经济学人》",
-      "legacyEconomist": "旧版：《经济学人》",
-      "identifyVocabulary": "识别词汇的来源",
-      "vocabularySource": "词汇来源",
-      "randomMix": "随机混合"
-    },
-    "scaffold": {
-      "definition": "释义",
-      "translation": "翻译"
-    },
-    "backToDashboard": "返回首页"
   },
   "lab": {
     "title": "语音服务实验室",
@@ -393,9 +324,9 @@
     },
     "failure": {
       "title": "语音功能不可用",
-      "microphoneBrowser": "麦克风访问不可用，请检查浏览器权限后重试。",
+      "microphoneBrowser": "麦克风访问不可用，请检查浏览器权限。",
       "microphoneRecording": "麦克风访问不可用，请检查浏览器权限后重新录音。",
-      "transcriptionCreate": "无法转写录音。录音仍然保留，请重试。",
+      "transcriptionCreate": "无法转写录音。录音仍然保留。",
       "liveTranscriptionInterrupted": "实时转写已中断，请重新启动。",
       "liveTranscriptionConnect": "无法连接实时转写，请检查网络后重试。",
       "liveTranscriptionStart": "无法启动实时转写，请检查麦克风权限后重试。",
@@ -411,7 +342,7 @@
       "audioGenerationInterrupted": "音频生成已中断，请重新朗读文本。",
       "audioGenerationReconnect": "音频生成已中断，请断开连接后重试。",
       "audioGenerationConnect": "无法连接音频生成服务，请检查网络后重试。",
-      "audioGenerate": "无法生成音频，请检查网络后重试。",
+      "audioGenerate": "无法生成音频，请检查网络。",
       "audioPlay": "无法播放音频，请检查浏览器音频权限后重试。",
       "autoplayBlocked": "浏览器阻止了音频播放，请使用播放按钮继续。",
       "interactiveInterrupted": "语音已中断，请断开连接后重试。",

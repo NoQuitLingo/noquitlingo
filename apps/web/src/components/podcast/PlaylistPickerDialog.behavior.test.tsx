@@ -65,7 +65,7 @@ describe("creating a playlist from the episode picker", () => {
   it.each([
     {
       error: new ApiError(404, "Episode not found"),
-      notice: "Couldn’t add the episode. Try again later.",
+      notice: "Playlist created. Episode not added.",
     },
     {
       error: new TypeError("Failed to fetch"),
@@ -127,6 +127,10 @@ describe("creating a playlist from the episode picker", () => {
       items: [{ episodeId: 42, addedAt: playlist.createdAt }],
     });
     const { notices, onClose } = openPicker();
+    expect(screen.queryByText("Existing Playlists")).toBeNull();
+    expect(
+      screen.queryByText("No playlists yet. Create one above."),
+    ).toBeNull();
     createAndAdd();
 
     expect(await notices.findByText("Added to Study queue")).toBeVisible();

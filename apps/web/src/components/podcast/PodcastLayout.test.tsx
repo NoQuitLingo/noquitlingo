@@ -82,7 +82,7 @@ describe("PodcastLayout", () => {
     const { getByRole } = renderLayout(<div data-testid="content" />);
 
     for (const name of [
-      "Library",
+      "Listen",
       "Search",
       "Downloads",
       "Favorites",

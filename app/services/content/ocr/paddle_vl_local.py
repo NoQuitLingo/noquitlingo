@@ -24,7 +24,10 @@ VL16_INIT_KWARGS = {
     "use_ocr_for_image_block": True,
 }
 
-VL16_PREDICT_KWARGS = {}
+# Each scan supplies one image and already runs under the provider lock.
+# Keep layout and VLM inference on that worker: PaddleX's queued stages can
+# contend for Paddle's device/graph state even when app scans are serialized.
+VL16_PREDICT_KWARGS = {"use_queues": False}
 
 
 class _PaddleOcrVlRuntime:

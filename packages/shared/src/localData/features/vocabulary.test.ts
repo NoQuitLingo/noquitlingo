@@ -6,6 +6,7 @@ import {
   authService,
   highlightStateApi,
   lexicalMasteryApi,
+  publishApiMutation,
   userSettingsApi,
 } from "@lumoralingo/api";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
@@ -70,6 +71,49 @@ const snapshot = () => ({
 });
 
 describe("local vocabulary", () => {
+  it("refreshes a warm highlight snapshot after this account's online lookup", async () => {
+    const { runtime } = await fixture();
+    const resource = highlightsLocalResource();
+    const remote = vi
+      .spyOn(highlightStateApi, "fetchRemote")
+      .mockResolvedValue({
+        notModified: false,
+        etag: null,
+        snapshot: snapshot(),
+      });
+    vi.mocked(apiGet).mockResolvedValue({ items: [] });
+    runtime.setAvailable(true);
+    await runtime.synchronize(resource);
+    const readWords = async () =>
+      (await resource.read(await runtime.context())).data?.unfamiliar.words;
+
+    remote.mockResolvedValue({
+      notModified: false,
+      etag: null,
+      snapshot: {
+        ...snapshot(),
+        revision: "v2:sha256:after-lookup",
+        unfamiliar: { words: ["word", "resilient"], phrases: [] },
+      },
+    });
+    publishApiMutation(
+      createCacheScope("https://vocabulary.test", "other"),
+      "POST",
+      "/api/vocabulary/log",
+    );
+    await runtime.synchronize(resource);
+    expect(await readWords()).toEqual(["word"]);
+
+    publishApiMutation(
+      runtime.getAdmission()!.scope,
+      "POST",
+      "/api/vocabulary/log",
+    );
+    await vi.waitFor(async () => {
+      expect(await readWords()).toEqual(["word", "resilient"]);
+    }, 2_000);
+  });
+
   it("binds queued edits and receipts to their lifetime without applying late projections", async () => {
     const { runtime, storage, commands } = await fixture();
     const book = {

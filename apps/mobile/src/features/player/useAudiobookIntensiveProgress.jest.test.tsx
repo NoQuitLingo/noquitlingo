@@ -295,6 +295,121 @@ it("stops showing Play as active when native audio fails in the idle state", asy
   });
 });
 
+it.each([
+  { durationAtInstall: 24, savedPosition: 9, expectedPosition: 9 },
+  { durationAtInstall: 0, savedPosition: 9, expectedPosition: 9 },
+  { durationAtInstall: 0, savedPosition: 24, expectedPosition: 0 },
+])(
+  "opens Podcast Intensive paused at $expectedPosition from $savedPosition with initial native duration $durationAtInstall",
+  async ({ durationAtInstall, savedPosition, expectedPosition }) => {
+    const player = nativePlayer();
+    player.duration = durationAtInstall;
+    mockCreate.mockReturnValueOnce(player);
+
+    const view = renderHook(() =>
+      useInlineExpoAudioPlayer({
+        sourceType: "podcast",
+        contentId: "7",
+        playbackUrl: "file:///downloads/episode.mp3",
+        sessionKey: "podcast/7",
+        initialPositionSeconds: savedPosition,
+        savedPodcastDurationSeconds: 60,
+        onResetReplay: mockReset,
+      }),
+    );
+
+    if (!durationAtInstall) {
+      // Do not seek (or enable Play) while the file length is unconfirmed.
+      await waitFor(() => expect(player.addListener).toHaveBeenCalled());
+      expect(view.result.current.isAudioReady).toBe(false);
+      expect(player.seekTo).not.toHaveBeenCalled();
+      await act(async () => player.emit(0, false, 24));
+    }
+    await waitFor(() => expect(view.result.current.isAudioReady).toBe(true));
+    expect(view.result.current).toMatchObject({
+      currentAudioSeconds: expectedPosition,
+      totalAudioSeconds: 24,
+      isAudioPlaying: false,
+    });
+    expect(player.seekTo.mock.calls).toEqual(
+      expectedPosition ? [[expectedPosition]] : [],
+    );
+    expect(player.play).not.toHaveBeenCalled();
+  },
+);
+
+it("leaves the audiobook playing when Podcast Intensive is opened, seeked, and closed without Play", async () => {
+  const stop = jest.fn();
+  const book = await mobileAudioOwnership.claim({
+    kind: "audiobook-normal",
+    ownerId: "retained-book",
+    stop,
+  });
+  const view = renderHook(() =>
+    useInlineExpoAudioPlayer({
+      sourceType: "podcast",
+      contentId: "7",
+      playbackUrl: "https://publisher.test/episode",
+      sessionKey: "podcast/7",
+      onResetReplay: mockReset,
+    }),
+  );
+  await waitFor(() => expect(view.result.current.isAudioReady).toBe(true));
+  const player = mockCreate.mock.results[0].value as ReturnType<
+    typeof nativePlayer
+  >;
+  await act(async () => {
+    player.emit(0, false, 120);
+    expect(await view.result.current.seekAudio(33)).toBe(true);
+    expect(await view.result.current.resumeAudio()).toBe(false);
+  });
+  view.unmount();
+  expect(book.isCurrent()).toBe(true);
+  expect(stop).not.toHaveBeenCalled();
+  expect(player.play).not.toHaveBeenCalled();
+  expect(player.seekTo).toHaveBeenLastCalledWith(33);
+  await waitFor(() => expect(player.remove).toHaveBeenCalledTimes(1));
+});
+
+it("plays Podcast Intensive only after the displaced audiobook stops", async () => {
+  let stopped!: () => void;
+  const stop = jest.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        stopped = resolve;
+      }),
+  );
+  const book = await mobileAudioOwnership.claim({
+    kind: "audiobook-normal",
+    ownerId: "retained-book",
+    stop,
+  });
+  const view = renderHook(() =>
+    useInlineExpoAudioPlayer({
+      sourceType: "podcast",
+      contentId: "7",
+      playbackUrl: "https://publisher.test/episode",
+      sessionKey: "podcast/7",
+      onResetReplay: mockReset,
+    }),
+  );
+  await waitFor(() => expect(view.result.current.isAudioReady).toBe(true));
+  const player = mockCreate.mock.results[0].value as ReturnType<
+    typeof nativePlayer
+  >;
+  await act(async () => {
+    const play = view.result.current.toggleAudioPlay();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(book.isCurrent()).toBe(false);
+    expect(player.play).not.toHaveBeenCalled();
+    stopped();
+    await play;
+  });
+  expect(player.play).toHaveBeenCalledTimes(1);
+  expect(view.result.current.isAudioPlaying).toBe(true);
+  expect(mobileAudioOwnership.getSnapshot()?.kind).toBe("unified-intensive");
+});
+
 it("retains URL-bound replacement for external Podcast recordings", async () => {
   const view = renderHook(
     ({ playbackUrl }: { playbackUrl: string }) =>

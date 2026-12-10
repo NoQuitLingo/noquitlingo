@@ -7,8 +7,11 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
-import { vocabularyApi } from "@lumoralingo/api";
 import { DictionaryModal } from "./DictionaryModal";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "./ui/nativeNotice";
 import type {
   LocalDictionaryRequest,
   LocalDictionaryResponse,
@@ -125,16 +128,15 @@ const props = {
   isExplaining: false,
   selectedWord: "us",
   explainStyle: "default",
-  generatedImage: null,
-  isGeneratingImage: false,
-  imagePrompt: null,
   onExplainStyle: jest.fn(),
-  onGenerateImage: jest.fn(),
   onMarkAsKnown: jest.fn(),
   onLookupTerm: jest.fn(),
   currentSentenceContext: "US and us.",
 };
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  resetNativeNoticesForTests();
+});
 const nativeView = () =>
   screen.getByTestId("linked-native-view", { includeHiddenElements: true });
 const nativePage = () => JSON.parse(nativeView().props.page);
@@ -166,6 +168,7 @@ it("mounts only the active native page in the unified flow and unmounts on switc
     }),
   ).toHaveLength(1);
   // A late callback from the old page cannot close or navigate the new one.
+  nativeEvent({ type: "ready", pageId: second.pageId });
   nativeEvent({ type: "retired", pageId: first.pageId });
   nativeEvent({ type: "entry", pageId: first.pageId, term: "Wrong" });
   expect(props.onClose).not.toHaveBeenCalled();
@@ -267,28 +270,86 @@ it("bounds the native page by available content space and resizes without replac
   expect(mockUnmount).not.toHaveBeenCalled();
 });
 
-it("requires trusted confirmation for exact-case entry navigation and preserves reading provenance", async () => {
+it("follows a cross-reference in one tap within the linked source", async () => {
+  const destination = {
+    source: { origin: "device" as const, installationId: "one" },
+    revision: "r1",
+    status: "found" as const,
+  };
+  mockRequest
+    .mockResolvedValueOnce({
+      status: "ok",
+      data: {
+        ...destination,
+        body: {
+          kind: "html",
+          documents: Array.from({ length: 8 }, (_, index) => ({
+            documentId: `adoc-${index}`,
+            headword: "A",
+          })),
+          total: 9,
+          nextOffset: 8,
+        },
+      },
+    })
+    .mockResolvedValueOnce({
+      status: "ok",
+      data: {
+        ...destination,
+        body: {
+          kind: "html",
+          documents: [{ documentId: "adoc-8", headword: "A" }],
+          total: 9,
+        },
+      },
+    });
   render(<DictionaryModal {...props} />);
-  await screen.findByTestId("linked-native-view");
   const { pageId } = nativePage();
-  nativeEvent({ type: "entry", pageId: "old-page", term: "Wrong" });
-  nativeEvent({ type: "entry", pageId, term: "A" });
+  nativeEvent({ type: "ready", pageId });
+  await act(async () => nativeEvent({ type: "entry", pageId, term: "A" }));
+  expect(nativePage().documentId).toBe("adoc-0");
+  expect(screen.queryByRole("button", { name: "Look up A" })).toBeNull();
   expect(props.onLookupTerm).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByRole("button", { name: /look up.*A/i }));
-  expect(props.onLookupTerm).toHaveBeenCalledWith("A", {
-    sourceTerm: "US",
-    relation: "dictionary-entry",
-    dictionarySourceId: "device:one",
-  });
+  expect(mockRequest).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      operation: "lookup",
+      installationId: "one",
+      query: "A",
+      offset: 0,
+    }),
+  );
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    fireEvent.press(screen.getByRole("button", { name: "Next entries" }));
   });
-  expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
-  expect(vocabularyApi.getUsages).not.toHaveBeenCalled();
-  expect(
-    screen.queryByRole("button", { name: "Play pronunciation for us" }),
-  ).toBeNull();
-  expect(mockRequest).not.toHaveBeenCalled();
+  expect(nativePage().documentId).toBe("adoc-8");
+  expect(mockRequest).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ query: "A", offset: 8 }),
+  );
+});
+
+it("keeps the current entry and shows a notice when a link has no destination", async () => {
+  mockRequest.mockResolvedValueOnce({
+    status: "ok",
+    data: {
+      source: { origin: "device", installationId: "one" },
+      revision: "r1",
+      status: "not-found",
+    },
+  });
+  const { unmount } = render(<DictionaryModal {...props} />);
+  const { pageId } = nativePage();
+  nativeEvent({ type: "ready", pageId });
+  await act(async () =>
+    nativeEvent({ type: "entry", pageId, term: "Missing" }),
+  );
+  expect(nativePage().pageId).toBe(pageId);
+  expect(getActiveNativeNotice()?.message).toEqual({
+    id: "dictionary:lookup.noMatch",
+  });
+  unmount();
+  expect(getActiveNativeNotice()).toBeNull();
 });
 it("keeps a ready entry usable when pronunciation reports an optional media failure", async () => {
   render(<DictionaryModal {...props} />);
@@ -304,14 +365,7 @@ it("keeps a ready entry usable when pronunciation reports an optional media fail
   expect(mockUnmount).not.toHaveBeenCalled();
   expect(screen.queryByText("Couldn't load definitions.")).toBeNull();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  // Optional media feedback must not prevent another publisher entry action.
-  nativeEvent({ type: "entry", pageId: page.pageId, term: "apple" });
-  fireEvent.press(screen.getByRole("button", { name: "Look up apple" }));
-  expect(props.onLookupTerm).toHaveBeenCalledWith("apple", {
-    sourceTerm: "US",
-    relation: "dictionary-entry",
-    dictionarySourceId: "device:one",
-  });
+  expect(screen.getByTestId("linked-native-view")).toBeTruthy();
 });
 it("retries with a new page identity but the same response evidence and handles retirement", async () => {
   let finishFirst!: (ok: boolean) => void;
@@ -339,6 +393,8 @@ it("retries with a new page identity but the same response evidence and handles 
   nativeEvent({ type: "ready", pageId: first.pageId });
   expect(onMeaningExposure).toHaveBeenCalledTimes(1);
   expect(screen.queryByTestId("linked-native-view")).toBeNull();
+  nativeEvent({ type: "entry", pageId: first.pageId, term: "A" });
+  expect(mockRequest).not.toHaveBeenCalled();
   nativeEvent({ type: "error", pageId: first.pageId, code: "read-failed" });
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   const second = nativePage();

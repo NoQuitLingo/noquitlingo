@@ -134,11 +134,11 @@ def _validate_origin(websocket: WebSocket) -> None:
         raise WebSocketAuthError(code=4403, reason="WebSocket origin not allowed")
 
 
-async def require_websocket_auth(websocket: WebSocket) -> str | None:
+async def require_websocket_auth(websocket: WebSocket, *, bearer: str | None = None) -> str | None:
     try:
         _validate_origin(websocket)
 
-        token = _extract_access_token(websocket)
+        token = bearer or _extract_access_token(websocket)
         if token:
             user = await authenticate_token(token, expected_type="access")
             if user is None:

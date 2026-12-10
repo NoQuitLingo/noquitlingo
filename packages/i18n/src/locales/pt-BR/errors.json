@@ -1,7 +1,7 @@
 {
   "generic": {
     "title": "Ação não concluída",
-    "message": "Não foi possível concluir esta ação. Tente novamente."
+    "message": "Não foi possível concluir esta ação."
   },
   "authentication": {
     "title": "É necessário entrar",
@@ -13,7 +13,7 @@
   },
   "connection": {
     "title": "Problema de conexão",
-    "message": "Verifique sua conexão e tente novamente."
+    "message": "Verifique sua conexão."
   },
   "fileTooLarge": {
     "title": "Arquivo muito grande",
@@ -21,11 +21,11 @@
   },
   "rateLimited": {
     "title": "Aguarde",
-    "message": "O serviço está ocupado. Aguarde um momento e tente novamente."
+    "message": "O serviço está ocupado. Aguarde um momento."
   },
   "service": {
     "title": "Serviço indisponível",
-    "message": "O serviço não conseguiu concluir esta ação. Tente novamente mais tarde."
+    "message": "O serviço não conseguiu concluir esta ação."
   },
   "transcription": {
     "mobileUnavailableTitle": "Transcrição móvel indisponível",

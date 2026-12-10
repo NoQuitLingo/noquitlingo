@@ -14,6 +14,10 @@
       "types": "./src/speech/nano/preparation.ts",
       "default": "./src/speech/nano/preparation.ts"
     },
+    "./speech/nano/english-lexicon": {
+      "types": "./src/speech/nano/english-lexicon.ts",
+      "default": "./src/speech/nano/english-lexicon.ts"
+    },
     "./speech/nano/integrity": {
       "types": "./src/speech/nano/integrity.ts",
       "default": "./src/speech/nano/integrity.ts"
@@ -122,13 +126,25 @@
       "types": "./src/localData/index.ts",
       "default": "./src/localData/index.ts"
     },
+    "./local-data/sqlite": {
+      "types": "./src/localData/sqlite.ts",
+      "default": "./src/localData/sqlite.ts"
+    },
     "./client-cache": {
       "types": "./src/clientCache/index.ts",
       "default": "./src/clientCache/index.ts"
     },
+    "./client-cache/react-query": {
+      "types": "./src/hooks/clientReadQueryLifecycle.ts",
+      "default": "./src/hooks/clientReadQueryLifecycle.ts"
+    },
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./assistant": {
+      "types": "./src/assistant/index.ts",
+      "default": "./src/assistant/index.ts"
     },
     "./current-activity": {
       "types": "./src/currentActivity/index.ts",

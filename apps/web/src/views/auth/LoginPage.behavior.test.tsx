@@ -1,5 +1,10 @@
+// @vitest-environment-options {"url":"https://website.example/"}
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { authService } from "@lumoralingo/api";
+import {
+  ApiError,
+  authService,
+  REGISTRATION_CHALLENGE_MESSAGE,
+} from "@lumoralingo/api";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "../../components/ui/Toast";
 import { MemoryRouter } from "react-router-dom";
@@ -8,9 +13,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./LoginPage";
 import RegisterPage from "./RegisterPage";
 import {
+  clearExtensionTransaction,
   extensionAuthorizationPath,
+  extensionSignInPath,
   startExtensionTransaction,
 } from "./extensionAuthorization";
+
+const WEBSITE_ORIGIN = "https://website.example";
 
 const authMocks = vi.hoisted(() => ({
   login: vi.fn(),
@@ -18,6 +27,9 @@ const authMocks = vi.hoisted(() => ({
     ((session: unknown) => Promise<void>) | undefined,
   getSocialSignInOptions: vi.fn(),
   startBrowserProviderSignIn: vi.fn(),
+  takeBrowserProviderSignIn: vi.fn(),
+  signInWithDesktopProvider: vi.fn(),
+  finishSocialLogin: vi.fn(),
   register: vi.fn(),
   navigate: vi.fn(),
   updateSetting: vi.fn(),
@@ -31,6 +43,8 @@ const authMocks = vi.hoisted(() => ({
   restoreRetainedLocalAccess: vi.fn(),
   setUser: vi.fn(),
   readAccountRegistry: vi.fn(),
+  scopeListeners: new Set<() => void>(),
+  localOnly: false,
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -50,8 +64,16 @@ vi.mock("../../context/AuthContext", () => ({
   }),
 }));
 
+vi.mock("../../context/DesktopRuntimeContext", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../context/DesktopRuntimeContext")
+  >()),
+  useOptionalDesktopRuntime: () =>
+    authMocks.localOnly ? { desktopRuntimeMode: "local-only" } : null,
+}));
+
 vi.mock("../../context/GlobalContext", () => ({
-  useGlobalState: () => ({
+  useOptionalGlobalState: () => ({
     actions: {
       updateSetting: authMocks.updateSetting,
     },
@@ -61,11 +83,17 @@ vi.mock("../../context/GlobalContext", () => ({
 vi.mock("@lumoralingo/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   getSocialSignInOptions: authMocks.getSocialSignInOptions,
+  finishSocialLogin: authMocks.finishSocialLogin,
 }));
 
 vi.mock("./browserProviderSignIn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./browserProviderSignIn")>()),
   startBrowserProviderSignIn: authMocks.startBrowserProviderSignIn,
+  takeBrowserProviderSignIn: authMocks.takeBrowserProviderSignIn,
+}));
+
+vi.mock("./desktopProviderSignIn", () => ({
+  signInWithDesktopProvider: authMocks.signInWithDesktopProvider,
 }));
 
 vi.mock("../../api/auth", async (importOriginal) => ({
@@ -74,6 +102,10 @@ vi.mock("../../api/auth", async (importOriginal) => ({
   checkRegistrationStatus: authMocks.checkRegistrationStatus,
   getCurrentUser: authMocks.getCurrentUser,
   register: authMocks.register,
+  subscribeAuthSessionScope(listener: () => void) {
+    authMocks.scopeListeners.add(listener);
+    return () => authMocks.scopeListeners.delete(listener);
+  },
   initializeAuthBaseUrlFromSettings:
     authMocks.initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage: authMocks.initializeAuthBaseUrlFromStorage,
@@ -96,14 +128,59 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function sendSignupProof(frame: HTMLIFrameElement, token: string) {
+  const url = new URL(frame.src);
+  act(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: url.origin,
+        source: frame.contentWindow,
+        data: {
+          type: REGISTRATION_CHALLENGE_MESSAGE,
+          requestId: new URLSearchParams(url.hash.slice(1)).get("request_id"),
+          status: "token",
+          token,
+        },
+      }),
+    ),
+  );
+}
+
+async function createExtensionRequest() {
+  const callback = `https://${"a".repeat(32)}.chromiumapp.org/oauth/callback`;
+  const state = "s".repeat(32);
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        request_token: "request",
+        expires_at: Math.floor(Date.now() / 1000) + 900,
+        cancel_url: `${callback}?error=access_denied&state=${state}`,
+      }),
+    ),
+  );
+  try {
+    return await startExtensionTransaction(
+      `?${new URLSearchParams({ redirect_uri: callback, state })}`,
+      new AbortController().signal,
+    );
+  } finally {
+    fetchMock.mockRestore();
+  }
+}
+
 describe("LoginPage behavior", () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     delete window.lumoraDesktop;
+    authMocks.localOnly = false;
     authMocks.login.mockReset();
     authMocks.loginWithProvider = undefined;
     authMocks.getSocialSignInOptions.mockReset();
     authMocks.startBrowserProviderSignIn.mockReset();
+    authMocks.takeBrowserProviderSignIn.mockReset();
+    authMocks.signInWithDesktopProvider.mockReset();
+    authMocks.finishSocialLogin.mockReset();
     authMocks.navigate.mockReset();
     authMocks.updateSetting.mockReset();
     authMocks.beginLoginAccountAttempt.mockReset();
@@ -242,7 +319,7 @@ describe("LoginPage behavior", () => {
       );
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "reader@test.com",
-        backendBaseUrl: new URL(globalThis.location.href).origin,
+        backendBaseUrl: WEBSITE_ORIGIN,
       });
       await userEvent.click(
         screen.getByRole("button", {
@@ -327,18 +404,22 @@ describe("LoginPage behavior", () => {
       await waitFor(() =>
         expect(authMocks.navigate).toHaveBeenCalledWith(
           extensionAuthorizationPath(handle),
+          { replace: true },
         ),
       );
-      expect(authMocks.register).toHaveBeenCalledWith({
-        email: "new@test.com",
-        password: "Password123",
-        username: null,
-        turnstile_token: null,
-        terms_version: "1.0",
-      });
+      expect(authMocks.register).toHaveBeenCalledWith(
+        {
+          email: "new@test.com",
+          password: "Password123",
+          username: null,
+          turnstile_token: null,
+          terms_version: "1.0",
+        },
+        WEBSITE_ORIGIN,
+      );
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
         email: "new@test.com",
-        backendBaseUrl: new URL(globalThis.location.href).origin,
+        backendBaseUrl: WEBSITE_ORIGIN,
       });
       expect(authMocks.checkRegistrationStatus).not.toHaveBeenCalled();
     } finally {
@@ -382,6 +463,146 @@ describe("LoginPage behavior", () => {
         expect.any(Function),
         expect.any(AbortSignal),
       );
+    },
+  );
+
+  it("discovers Desktop providers on the selected server and admits the callback to that server", async () => {
+    const origin = "https://self-hosted.example.com";
+    const session = { email: "mobile@example.com", user_id: 42, origin };
+    window.lumoraDesktop = {} as NonNullable<typeof window.lumoraDesktop>;
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: origin,
+      }),
+    );
+    authMocks.loginWithProvider = vi.fn().mockResolvedValue(undefined);
+    authMocks.getSocialSignInOptions.mockResolvedValue({
+      providers: ["google", "apple"],
+      providerRegistrationAllowed: false,
+    });
+    const callback = deferred<typeof session>();
+    authMocks.signInWithDesktopProvider.mockReturnValue(callback.promise);
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Google/ }),
+    );
+    expect(authMocks.getSocialSignInOptions).toHaveBeenCalledWith(
+      origin,
+      "desktop",
+      expect.any(AbortSignal),
+    );
+    expect(authMocks.signInWithDesktopProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ origin, provider: "google" }),
+    );
+    expect(authMocks.beginLoginAccountAttempt).not.toHaveBeenCalled();
+    await act(() => callback.resolve(session));
+    expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledExactlyOnceWith({
+      email: session.email,
+      backendBaseUrl: origin,
+    });
+    expect(authMocks.activateAccountById).toHaveBeenCalledExactlyOnceWith(
+      "account-1",
+    );
+    expect(authMocks.loginWithProvider).toHaveBeenCalledExactlyOnceWith(
+      session,
+    );
+  });
+
+  it("offers the same-origin provider without offering signup on the auth-only entry", async () => {
+    const handle = await createExtensionRequest();
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://different.example",
+      }),
+    );
+    authMocks.loginWithProvider = vi.fn();
+    authMocks.getSocialSignInOptions.mockResolvedValue({
+      providers: ["apple"],
+      providerRegistrationAllowed: true,
+    });
+    render(
+      <MemoryRouter initialEntries={[extensionSignInPath(handle)]}>
+        <LoginPage signInOnly />
+      </MemoryRouter>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: /apple/i }),
+    );
+    expect(screen.getByLabelText("Password")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /google|create account/i }),
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
+    expect(authMocks.getSocialSignInOptions).toHaveBeenCalledWith(
+      WEBSITE_ORIGIN,
+      "web",
+      expect.any(AbortSignal),
+    );
+    expect(authMocks.startBrowserProviderSignIn).toHaveBeenCalledWith(
+      "apple",
+      { kind: "extension", handle, previousAccount: null },
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it.each([true, false])(
+    "requires the extension request to admit a provider return (active = %s)",
+    async (active) => {
+      const handle = await createExtensionRequest();
+      if (!active) clearExtensionTransaction(handle);
+      const receipt = "r".repeat(43);
+      const session = {
+        email: "reader@test.com",
+        origin: WEBSITE_ORIGIN,
+      };
+      const loginWithProvider = vi.fn().mockResolvedValue(undefined);
+      authMocks.loginWithProvider = loginWithProvider;
+      authMocks.takeBrowserProviderSignIn.mockReturnValue({
+        intent: { kind: "extension", handle, previousAccount: null },
+        attemptId: "a".repeat(43),
+        verifier: "a".repeat(64),
+      });
+      authMocks.finishSocialLogin.mockResolvedValue(session);
+      render(
+        <MemoryRouter
+          initialEntries={[
+            `/login?mode=add-account#provider-return=${receipt}`,
+          ]}
+        >
+          <LoginPage signInOnly />
+        </MemoryRouter>,
+      );
+      await waitFor(() =>
+        expect(authMocks.navigate).toHaveBeenCalledWith(
+          `/auth/extension/authorize?transaction=${handle}`,
+          expect.objectContaining({ replace: true }),
+        ),
+      );
+      if (active) {
+        expect(authMocks.finishSocialLogin).toHaveBeenCalledWith(
+          WEBSITE_ORIGIN,
+          expect.objectContaining({ callback_receipt: receipt }),
+          expect.any(AbortSignal),
+        );
+        expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+          email: session.email,
+          backendBaseUrl: WEBSITE_ORIGIN,
+        });
+        expect(loginWithProvider).toHaveBeenCalledWith(session);
+      } else {
+        expect(authMocks.finishSocialLogin).not.toHaveBeenCalled();
+        expect(loginWithProvider).not.toHaveBeenCalled();
+      }
     },
   );
 
@@ -435,6 +656,247 @@ describe("LoginPage behavior", () => {
     } finally {
       security.mockRestore();
       vi.useRealTimers();
+    }
+  });
+
+  it.each([true, false])(
+    "registers on the selected server before the Add Account handoff (login succeeds: %s)",
+    async (loginSucceeds) => {
+      const user = userEvent.setup();
+      const selectedOrigin = "https://selected.example";
+      const returnTo = "/settings?section=accounts";
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({
+          backendOverrideEnabled: true,
+          backendBaseUrl: selectedOrigin,
+        }),
+      );
+      const previousScope = authService.getSessionScope();
+      authService.setSessionScope("existing-account-on-another-server");
+      authMocks.checkRegistrationStatus.mockResolvedValue({
+        registration_allowed: true,
+        turnstile_required: true,
+        turnstile_site_key: "public-key",
+        challenge_page_url: "https://challenge.example/bot-check",
+      });
+      const security = vi
+        .spyOn(authService, "getSecurityRetry")
+        .mockResolvedValue({ retry_after_seconds: 0 });
+      const registered = deferred<void>();
+      const signingIn = Promise.withResolvers<void>();
+      authMocks.register.mockReturnValueOnce(registered.promise);
+      authMocks.login.mockReturnValueOnce(signingIn.promise);
+      authMocks.activateAccountById.mockImplementation(() => {
+        authService.setSessionScope("new-account-on-selected-server");
+        authMocks.scopeListeners.forEach((notify) => notify());
+      });
+      try {
+        render(
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: "/register",
+                search: "?mode=add-account",
+                state: { returnTo },
+              },
+            ]}
+          >
+            <ToastProvider>
+              <RegisterPage />
+            </ToastProvider>
+          </MemoryRouter>,
+        );
+        const frame = (await screen.findByTitle(
+          "Security check",
+        )) as HTMLIFrameElement;
+        expect(authMocks.checkRegistrationStatus).toHaveBeenCalledWith({
+          origin: selectedOrigin,
+          signal: expect.any(AbortSignal),
+        });
+        expect(security).toHaveBeenCalledWith(
+          expect.any(AbortSignal),
+          selectedOrigin,
+        );
+        expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+          "href",
+          "/login?mode=add-account",
+        );
+        sendSignupProof(frame, "fixture-proof");
+        await user.type(screen.getByLabelText("Email *"), "new@test.com");
+        await user.type(screen.getByLabelText("Password *"), "Password123");
+        await user.type(
+          screen.getByLabelText("Confirm password *"),
+          "Password123",
+        );
+        await user.click(
+          screen.getByRole("button", { name: "Create account" }),
+        );
+        expect(authMocks.register).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ turnstile_token: "fixture-proof" }),
+          selectedOrigin,
+        );
+        expect(authMocks.activateAccountById).not.toHaveBeenCalled();
+
+        await act(async () => registered.resolve());
+        expect(authMocks.activateAccountById).toHaveBeenCalledWith("account-1");
+        expect(authMocks.login).toHaveBeenCalledWith(
+          "new@test.com",
+          "Password123",
+        );
+        expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(1);
+        expect(screen.getByTitle("Security check")).toBe(frame);
+        expect(
+          screen.getByRole("button", { name: "Creating account…" }),
+        ).toBeDisabled();
+        await act(async () => {
+          if (loginSucceeds) signingIn.resolve();
+          else signingIn.reject(new Error("Sign-in unavailable"));
+        });
+        if (loginSucceeds) {
+          expect(authMocks.navigate).toHaveBeenCalledWith(returnTo, {
+            replace: true,
+          });
+          expect(screen.getByTitle("Security check")).toBe(frame);
+        } else {
+          expect(authMocks.rollbackLoginAccountAttempt).toHaveBeenCalledWith({
+            accountId: "account-1",
+          });
+          expect(authMocks.navigate).not.toHaveBeenCalled();
+          expect(
+            await screen.findByRole("button", { name: "Create account" }),
+          ).toBeDisabled();
+          expect(screen.getByTitle("Security check")).not.toBe(frame);
+        }
+      } finally {
+        authService.setSessionScope(previousScope);
+        security.mockRestore();
+      }
+    },
+  );
+
+  it.each(["connected", "web", "local-only"])(
+    "offers invite-only signup only on connected Desktop (%s)",
+    async (mode) => {
+      if (mode !== "web")
+        window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+      authMocks.localOnly = mode === "local-only";
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({
+          backendOverrideEnabled: true,
+          backendBaseUrl: "https://selected.example",
+        }),
+      );
+      authMocks.checkRegistrationStatus.mockResolvedValue({
+        registration_allowed: false,
+        invite_signup_available: true,
+      });
+      await act(async () => {
+        render(
+          <MemoryRouter initialEntries={["/login"]}>
+            <LoginPage />
+          </MemoryRouter>,
+        );
+      });
+      expect(
+        Boolean(screen.queryByRole("button", { name: "Create account" })),
+      ).toBe(mode === "connected");
+      expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(
+        mode === "local-only" ? 0 : 1,
+      );
+    },
+  );
+
+  it("submits an invitation with the selected server's proof and allows an invalid code to be replaced", async () => {
+    const user = userEvent.setup();
+    const origin = "https://invite-only.example";
+    window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: origin,
+      }),
+    );
+    authMocks.checkRegistrationStatus.mockResolvedValue({
+      registration_allowed: false,
+      invite_signup_available: true,
+      turnstile_required: true,
+      turnstile_site_key: "public-key",
+      challenge_page_url: `${origin}/bot-check`,
+    });
+    authMocks.register.mockRejectedValueOnce(
+      new ApiError(403, "Raw server response", undefined, {
+        code: "auth.invite.invalid",
+        params: {},
+        retryable: false,
+      }),
+    );
+    const security = vi
+      .spyOn(authService, "getSecurityRetry")
+      .mockResolvedValue({ retry_after_seconds: 0 });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/register"]}>
+          <ToastProvider>
+            <RegisterPage />
+          </ToastProvider>
+        </MemoryRouter>,
+      );
+      const invite = await screen.findByLabelText("Enter your invitation code");
+      expect(invite).toHaveAttribute("type", "password");
+      const create = screen.getByRole("button", { name: "Create account" });
+      const frame = (await screen.findByTitle(
+        "Security check",
+      )) as HTMLIFrameElement;
+      sendSignupProof(frame, "first-proof");
+      expect(create).toBeDisabled();
+      await user.type(invite, "old-invite");
+      await user.type(screen.getByLabelText("Email *"), "new@test.com");
+      await user.type(screen.getByLabelText("Password *"), "Password123");
+      await user.type(
+        screen.getByLabelText("Confirm password *"),
+        "Password123",
+      );
+      await user.click(create);
+      expect(authMocks.register).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          invitation_code: "old-invite",
+          turnstile_token: "first-proof",
+        }),
+        origin,
+      );
+      expect(
+        await screen.findByText("Check your invitation code and try again."),
+      ).toBeVisible();
+      expect(invite).toHaveValue("");
+      expect(authMocks.activateAccountById).not.toHaveBeenCalled();
+
+      await user.type(invite, " new-invite ");
+      expect(create).toBeDisabled();
+      sendSignupProof(
+        (await screen.findByTitle("Security check")) as HTMLIFrameElement,
+        "second-proof",
+      );
+      await user.click(create);
+      expect(authMocks.register).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          invitation_code: "new-invite",
+          turnstile_token: "second-proof",
+        }),
+        origin,
+      );
+      expect(authMocks.login).toHaveBeenCalledWith(
+        "new@test.com",
+        "Password123",
+      );
+      expect(authMocks.navigate).toHaveBeenCalledWith("/nav", {
+        replace: true,
+      });
+      expect(screen.queryByText("Raw server response")).not.toBeInTheDocument();
+    } finally {
+      security.mockRestore();
     }
   });
 
@@ -497,6 +959,45 @@ describe("LoginPage behavior", () => {
       }),
     );
   });
+
+  it.each(["https://official.example", ""])(
+    "resolves the official Desktop choice from the build configuration (%s)",
+    async (officialOrigin) => {
+      window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+      vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", officialOrigin);
+      vi.stubEnv("VITE_OFFICIAL_CLOUD_API_ORIGIN", "");
+      try {
+        const user = userEvent.setup();
+        render(
+          <MemoryRouter>
+            <LoginPage />
+          </MemoryRouter>,
+        );
+        await user.type(
+          screen.getByLabelText(/email address/i),
+          "reader@test.com",
+        );
+        await user.type(screen.getByLabelText("Password"), "Password123");
+        await user.click(screen.getByRole("button", { name: /^sign in$/i }));
+
+        if (officialOrigin) {
+          expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+            email: "reader@test.com",
+            backendBaseUrl: officialOrigin,
+          });
+        } else {
+          expect(
+            await screen.findByText(
+              "LumoraLingo Cloud isn't available in this desktop build.",
+            ),
+          ).toBeVisible();
+          expect(authMocks.beginLoginAccountAttempt).not.toHaveBeenCalled();
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   it("uses a desktop merged titlebar without authenticated navigation", () => {
     window.lumoraDesktop = {
@@ -723,8 +1224,13 @@ describe("LoginPage behavior", () => {
     ).toBeInTheDocument();
   });
 
-  it("saves only a validated self-hosted server origin", async () => {
+  it("checks signup only for the applied server and ignores a superseded policy", async () => {
     const user = userEvent.setup();
+    const previousPolicy = deferred<{ registration_allowed: boolean }>();
+    const selectedPolicy = deferred<{ registration_allowed: boolean }>();
+    authMocks.checkRegistrationStatus
+      .mockReturnValueOnce(previousPolicy.promise)
+      .mockReturnValueOnce(selectedPolicy.promise);
 
     render(
       <MemoryRouter>
@@ -740,7 +1246,24 @@ describe("LoginPage behavior", () => {
       screen.getByLabelText("Server address"),
       "https://learn.example.com/",
     );
+    expect(
+      screen.queryByRole("button", { name: "Create account" }),
+    ).not.toBeInTheDocument();
+    expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Save server" }));
+    expect(authMocks.checkRegistrationStatus).toHaveBeenLastCalledWith({
+      origin: "https://learn.example.com",
+      signal: expect.any(AbortSignal),
+    });
+    await act(async () =>
+      selectedPolicy.resolve({ registration_allowed: true }),
+    );
+    await act(async () =>
+      previousPolicy.resolve({ registration_allowed: false }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeVisible();
 
     expect(authMocks.initializeAuthBaseUrlFromSettings).toHaveBeenCalledWith({
       backendOverrideEnabled: true,
@@ -908,11 +1431,20 @@ describe("LoginPage behavior", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
-  it("shows an explicit return action in add-account mode", async () => {
+  it("preserves Add Account mode and its return destination through signup", async () => {
     const user = userEvent.setup();
+    const returnTo = "/settings?section=accounts";
 
     render(
-      <MemoryRouter initialEntries={["/login?mode=add-account"]}>
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/login",
+            search: "?mode=add-account",
+            state: { returnTo },
+          },
+        ]}
+      >
         <LoginPage />
       </MemoryRouter>,
     );
@@ -925,8 +1457,17 @@ describe("LoginPage behavior", () => {
     ).not.toBeInTheDocument();
 
     await user.click(
+      await screen.findByRole("button", { name: /create account/i }),
+    );
+    expect(authMocks.navigate).toHaveBeenCalledWith(
+      "/register?mode=add-account",
+      { state: { returnTo } },
+    );
+    await user.click(
       screen.getByRole("button", { name: "Back to account manager" }),
     );
-    expect(authMocks.navigate).toHaveBeenCalledWith("/nav", { replace: true });
+    expect(authMocks.navigate).toHaveBeenCalledWith(returnTo, {
+      replace: true,
+    });
   });
 });

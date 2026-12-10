@@ -74,11 +74,13 @@ export function useSourceShelfSearch({
     [scope, epoch, collectionKey, normalizedQuery, sourceId],
   );
   const [result, setResult] = useState<SourceShelfSearchResult | null>(null);
-  const [failure, setFailure] = useState<{ key: string; error: Error } | null>(
-    null,
-  );
-  const error = failure?.key === searchKey ? failure.error : null;
-  const [isInitialLoading, setIsInitialLoading] = useState(false);
+  const [failure, setFailure] = useState<{
+    key: string;
+    error: Error;
+    operation: "window" | "page";
+  } | null>(null);
+  const activeFailure = failure?.key === searchKey ? failure : null;
+  const error = activeFailure?.error ?? null;
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [retryVersion, setRetryVersion] = useState(0);
   const requestVersionRef = useRef(0);
@@ -93,14 +95,12 @@ export function useSourceShelfSearch({
 
     if (!searchKey || !sourceId) {
       setResult(null);
-      setIsInitialLoading(false);
       return;
     }
 
     if (windowRef.current.key !== searchKey) {
       windowRef.current = { key: searchKey, limit: pageSize };
     }
-    setIsInitialLoading(true);
     const timer = setTimeout(() => {
       void search({
         collectionKey,
@@ -126,22 +126,12 @@ export function useSourceShelfSearch({
           if (requestVersionRef.current !== requestVersion) return;
           setFailure({
             key: searchKey,
+            operation: "window",
             error:
               reason instanceof Error
                 ? reason
                 : new Error("Failed to search shelf."),
           });
-          setResult({
-            hasMoreItems: false,
-            itemCount: 0,
-            items: [],
-            key: searchKey,
-          });
-        })
-        .finally(() => {
-          if (requestVersionRef.current === requestVersion) {
-            setIsInitialLoading(false);
-          }
         });
     }, debounceMs);
 
@@ -212,6 +202,7 @@ export function useSourceShelfSearch({
         if (requestVersionRef.current === requestVersion) {
           setFailure({
             key: searchKey,
+            operation: "page",
             error:
               reason instanceof Error
                 ? reason
@@ -243,18 +234,20 @@ export function useSourceShelfSearch({
       error,
       hasMoreItems: activeResult?.hasMoreItems ?? false,
       isActive,
-      isInitialLoading: isActive && (isInitialLoading || activeResult === null),
+      // A resolved empty window is still a result. Keep it (or its rows)
+      // visible while committed shelf changes trigger a same-query reread.
+      isInitialLoading: isActive && activeResult === null && error === null,
       isLoadingMore,
       itemCount: activeResult?.itemCount ?? 0,
       items: activeResult?.items ?? [],
     }),
-    [activeResult, error, isActive, isInitialLoading, isLoadingMore],
+    [activeResult, error, isActive, isLoadingMore],
   );
   const retry = useCallback(() => {
-    if (activeResult?.hasMoreItems) return loadMore(true);
+    if (activeFailure?.operation === "page") return loadMore(true);
     setRetryVersion((value) => value + 1);
     return Promise.resolve();
-  }, [activeResult?.hasMoreItems, loadMore]);
+  }, [activeFailure?.operation, loadMore]);
   const actions = useMemo(() => ({ loadMore, retry }), [loadMore, retry]);
 
   return {

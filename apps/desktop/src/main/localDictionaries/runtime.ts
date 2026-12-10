@@ -228,8 +228,13 @@ export class DesktopDictionaryRuntime {
         Math.min(Math.round(r.height * zoom), size.height - y),
       ),
     };
+    if (bounds.width === 0 || bounds.height === 0) {
+      // Hide without resizing the publisher document and disturbing its scroll.
+      a.view.setVisible(false);
+      return;
+    }
     a.view.setBounds(bounds);
-    a.view.setVisible(a.ready && bounds.width > 0 && bounds.height > 0);
+    a.view.setVisible(a.ready);
   }
   private async open(r: Open) {
     this.retire();

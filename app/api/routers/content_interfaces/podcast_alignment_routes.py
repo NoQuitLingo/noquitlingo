@@ -11,7 +11,8 @@ from sqlalchemy import select
 
 from app.api.deps.ai_consent import ai_consent_scope
 from app.api.deps.auth import get_current_user_id
-from app.services.core.ai_consent import consent_unavailable
+from app.services.core.ai_consent import read_ai_consent
+from app.services.usage.live import UsageVoiceError
 from app.core.db import (
     AsyncSessionFactory,
     get_async_session_factory,
@@ -43,15 +44,24 @@ MAX_BODY_BYTES = 2_570_000
 async def alignment_capability(
     response: Response,
     user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    # The Clip disclosure covers transcription of an explicit Clip only.
-    return PodcastAlignmentCapability(available=False)
+    consent = await read_ai_consent(session_factory, user_id)
+    return PodcastAlignmentCapability(
+        available=any(
+            choice.feature == "live_cc"
+            and choice.enabled
+            and choice.alignment_recipients
+            for choice in consent.choices
+        ),
+    )
 
 
 @router.post(
     "/episode/{episode_id}/align-transcript",
     response_model=PodcastAlignmentResponse,
+    dependencies=[ai_consent_scope("podcast_alignment")],
     openapi_extra={
         "requestBody": {
             "required": True,
@@ -64,12 +74,28 @@ async def alignment_capability(
     },
 )
 async def align_transcript(
+    request: Request,
     response: Response,
     episode_id: int = Path(gt=0),
     user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    raise consent_unavailable()
+    try:
+        with podcast_alignment_service.admission(user_id) as operation:
+            return await _read_and_align(
+                request, episode_id, session_factory, operation
+            )
+    except EpisodeNotFound as exc:
+        raise HTTPException(404, "Episode not found") from exc
+    except AlignmentBusy as exc:
+        raise HTTPException(
+            429, "Alignment is busy", headers={"Retry-After": "5"}
+        ) from exc
+    except UsageVoiceError as exc:
+        raise exc.error from exc
+    except VoiceError as exc:
+        raise HTTPException(503, exc.code) from exc
 
 
 @router.get(

@@ -24,6 +24,13 @@
     "saveFailed": "无法保存你的选择，请重试。",
     "disclosureChanged": "共享详情已变更，开启前请重新查看。",
     "permissionRequired": "请在「设置 → AI 权限」中开启此功能后再使用。",
+    "offlineSharing": {
+      "phrase": "开启后，为了讲解短语和回答问题，我们会发送你选中的文本、相关上下文和对话。针对播客片段提问时，也会发送该片段的转录文本、时间范围和单集标题。我们还会发送文本，用于简化句子和自动识别短语。",
+      "library": "开启后，为了提供分组建议，我们会发送你的指示、图书信息（如书名、作者和简介）以及现有分组，不会发送图书文件。",
+      "clip": "开启后，我们会发送刚听过的一小段播客音频，用来生成文字。此功能不会使用你的麦克风。",
+      "dictation": "语音输入会使用麦克风。根据设备，音频可能会被发送以将语音转换为文字。",
+      "live_cc": "开启实时字幕时，我们会发送正在播放的播客音频来生成字幕。如果可以使用「对齐字幕」，执行该操作时会发送刚播放的片段。我们不会使用你的麦克风。"
+    },
     "phrase": {
       "title": "解释短语",
       "enableNotice": "请在设置中开启 AI 解释。",
@@ -46,9 +53,11 @@
       "disclosure": "语音输入会使用麦克风。根据你的设备，{{recipients}} 可能会处理你的音频，将语音转换为文字。"
     },
     "live_cc": {
-      "title": "实时字幕",
+      "title": "播客字幕",
       "summary": "在播客播放时看字幕。",
-      "disclosure": "开启实时字幕时，我们会把正在播放的播客音频发送给 {{recipients}} 来生成字幕，不会使用你的麦克风。"
+      "disclosure": "开启实时字幕时，我们会把正在播放的播客音频发送给 {{recipients}} 来生成字幕。我们不会使用你的麦克风。",
+      "subtitleDisclosure": "实时字幕将播客音频发送给 {{captionRecipients}}。点按「对齐字幕」会将刚播放的片段发送给 {{alignmentRecipients}}。我们不会使用你的麦克风。",
+      "subtitleSharedRecipientDisclosure": "实时字幕和字幕对齐会将播客音频发送给 {{recipients}}。我们不会使用你的麦克风。"
     }
   },
   "about": {
@@ -289,7 +298,7 @@
     "refresh": "刷新词书",
     "deleteMessage": "这会从你的账号中删除该词书及其高亮，且无法撤销。",
     "unavailableTitle": "词书不可用",
-    "refreshError": "无法刷新词书，请重试。",
+    "refreshError": "无法刷新词书。",
     "loadError": "无法加载词书，请尝试刷新。",
     "importErrorTitle": "未能导入词书",
     "importErrorMessage": "无法导入此词书，现有词书未发生更改。",
@@ -399,7 +408,7 @@
       "transcriptOnDemandDescription": "听不清标记复习默认隐藏文本，仅在需要时显示。"
     },
     "wordbooks": {
-      "importErrorMessage": "无法导入此词书，请检查文件后重试。",
+      "importErrorMessage": "无法导入此词书，请检查文件。",
       "updateErrorMessage": "无法更新启用的词书，请重试。",
       "deleteConfirmTitle": "删除词书？",
       "deleteConfirmMessage": "将永久删除“{{name}}”，且无法撤销。",
@@ -419,7 +428,7 @@
       "folderLocalOnly": "仅当 LumoraLingo 桌面端使用本地词典服务时，才能设置已处理词典文件夹。",
       "folderSaved": "词典文件夹已保存，新的查询会使用此文件夹中的已处理词典。",
       "folderNotSaved": "未能保存词典文件夹。",
-      "folderSaveError": "无法保存词典文件夹，请重试。",
+      "folderSaveError": "未能保存词典文件夹。",
       "source": {
         "reorder": "调整词典来源“{{name}}”的顺序",
         "dragToReorder": "拖动以调整顺序",

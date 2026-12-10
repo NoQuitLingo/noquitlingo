@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Literal, Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -55,33 +55,3 @@ class VocabularyLogItem(BaseModel):
     first_looked_up_at: datetime
     last_looked_up_at: datetime
     is_mastered: bool = False
-
-
-class DifficultWordsResponse(BaseModel):
-    words: List[str]
-
-
-class UnfamiliarItemContext(BaseModel):
-    source_type: str
-    source_id: Optional[str] = None
-    context_sentence: str
-    seen_at: datetime
-
-
-class UnfamiliarItem(BaseModel):
-    text: str
-    item_type: Literal["word", "phrase"]
-    encounter_count: int
-    last_seen_at: Optional[datetime] = None
-    source_types: List[str]
-    in_review_queue: bool
-    next_due_at: Optional[datetime] = None
-    review_count: int = 0
-    sample_contexts: List[UnfamiliarItemContext]
-
-
-class UnfamiliarItemsResponse(BaseModel):
-    items: List[UnfamiliarItem]
-    total: int
-    limit: int
-    offset: int

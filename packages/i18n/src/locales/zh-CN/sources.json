@@ -217,7 +217,7 @@
     },
     "errors": {
       "title": "文件未添加",
-      "defaultMessage": "无法添加此文件。资料库没有变化，请重试。",
+      "defaultMessage": "文件未添加。",
       "invalidFile": "无法读取此文件。请选择其他受支持且不含 DRM 的文件。",
       "unsupportedFormat": "不支持此文件格式",
       "protectedFile": "此文件受保护。请选择不含 DRM 的文件。",

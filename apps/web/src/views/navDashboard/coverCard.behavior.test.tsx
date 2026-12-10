@@ -13,6 +13,8 @@ vi.mock("../../hooks/useWebCachedImage", () => ({
   useWebCachedImage: () => ({
     data: { status: fixture.status, uri: fixture.uri },
     actions: { failed: fixture.failed },
+    markCoverDisplayed: () => {},
+    wasCoverDisplayed: false,
   }),
 }));
 

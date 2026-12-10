@@ -37,7 +37,7 @@ export type { RetainedLocalAccess } from "./retainedLocalAccess";
 const API_BASE = "/api/auth";
 export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
 
-function throwIfRequestAborted(signal?: AbortSignal | null): void {
+export function throwIfRequestAborted(signal?: AbortSignal | null): void {
   if (!signal?.aborted) return;
   // React Native signals need not implement throwIfAborted or reason.
   if (signal.reason !== undefined) throw signal.reason;
@@ -267,10 +267,18 @@ export class AuthService {
   private refreshPromise: Promise<any> | null = null;
   private requestHeadersProvider: RequestHeadersProvider | null = null;
   private accessTokenListeners = new Set<AccessTokenListener>();
+  private retirementListeners = new Set<() => void>();
+
+  subscribeRuntimeRetirement(listener: () => void) {
+    this.retirementListeners.add(listener);
+    return () => { this.retirementListeners.delete(listener); };
+  }
   private runtimeGeneration = 0;
   private localAdmissionGeneration = 0;
   private sessionScope: string | null = null;
   private tokenRefreshOwner: "client" | "host" = "client";
+  private hostLocalSubject: { subject: string; generation: number } | null =
+    null;
   private retainedLocalAccessEnabled = false;
   private tokenClearReason: "expired" | "revoked" | "logout" | null = null;
   private reauthenticationEpisode: number | null = null;
@@ -487,6 +495,17 @@ export class AuthService {
       return null;
     }
   }
+  /** Bind the host-validated subject of a tokenless local transport. This
+   * projection is retired with its admission and does not authorize HTTP. */
+  bindHostLocalSubject(scope: string, subject: string): void {
+    if (this.sessionScope !== scope || this.tokenRefreshOwner !== "host")
+      throw new AuthRuntimeChangedError();
+    this.hostLocalSubject = {
+      subject,
+      generation: this.localAdmissionGeneration,
+    };
+  }
+
   /** Verified identity projection for an admitted local owner. This never
    * performs HTTP or exposes credentials/profile privileges to consumers. */
   async getVerifiedLocalSubject(
@@ -497,6 +516,8 @@ export class AuthService {
     const current = () =>
       guard() && !signal?.aborted && this.sessionScope === scope;
     if (!current()) return null;
+    if (this.hostLocalSubject?.generation === this.localAdmissionGeneration)
+      return this.hostLocalSubject.subject;
     try {
       if (this.retainedLocalAccessEnabled) {
         const binding = await this.getRetainedCurrentUser();
@@ -556,6 +577,9 @@ export class AuthService {
 
   private invalidateCredentials() {
     this.runtimeGeneration++;
+    for (const listener of this.retirementListeners) {
+      try { listener(); } catch { /* Lifecycle observers cannot block withdrawal. */ }
+    }
     this.refreshPromise = null;
     // Expiry cannot remove the admitted host handler: during asynchronous token
     // deletion it still fences missing-bearer HTTP and owns explicit renewal.
@@ -666,6 +690,7 @@ export class AuthService {
       is_active,
       is_verified,
       email_verification_required,
+      passwordless_provider,
       created_at,
     } = user;
     if (email_verification_required && is_verified !== true) {
@@ -685,6 +710,7 @@ export class AuthService {
         is_active,
         is_verified,
         email_verification_required,
+        passwordless_provider,
         created_at,
       },
     };
@@ -1219,15 +1245,23 @@ export class AuthService {
   }
 
   /** Renew this owner's credentials without retiring retained local work. */
-  async reauthenticate(email: string, password: string) {
+  async reauthenticate(
+    email: string,
+    password: string,
+    expectedSubject?: string,
+  ) {
     this.invalidateCredentials();
-    return this.login(email, password);
+    return runWithRequestDeadline(
+      (signal) => this.loginInternal(email, password, signal, expectedSubject),
+      15_000,
+    );
   }
 
   private async loginInternal(
     email: string,
     password: string,
     signal: AbortSignal,
+    expectedSubject?: string,
   ) {
     const generation = this.runtimeGeneration;
     const response = await this.requestFetch(
@@ -1235,7 +1269,8 @@ export class AuthService {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include", // Include cookies for refresh token
+        // An owner-bound attempt must not accept another account's cookie.
+        credentials: expectedSubject === undefined ? "include" : "omit",
         body: JSON.stringify({ email, password }),
         signal,
       },
@@ -1248,6 +1283,13 @@ export class AuthService {
     const data = await response.json();
     this.assertRuntime(generation);
     if (signal.aborted) throw new RequestTimeoutError();
+    if (
+      expectedSubject !== undefined &&
+      (tokenSubject(data.access_token) !== expectedSubject ||
+        tokenSubject(data.refresh_token) !== expectedSubject)
+    ) {
+      throw new AuthRuntimeChangedError();
+    }
     await this.setAccessToken(
       data.access_token,
       data.expires_in,

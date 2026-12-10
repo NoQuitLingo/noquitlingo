@@ -152,10 +152,10 @@ import {
 } from "../../../utils/podcastFeedAccess";
 import {
   CARD_IMAGE_PLACEHOLDER,
-  LibraryFeedCard,
   PodcastDiscoveryCard,
   type PodcastCardItem,
 } from "../PodcastCards";
+import { PodcastSubscriptionGrid } from "../PodcastSubscriptionGrid";
 import {
   buildDownloadCoverImageMap,
   filterRecentlyPlayedItems,
@@ -1524,6 +1524,7 @@ function PodcastHomeContent() {
           )}
           favoriteBusy={Boolean(removingFavorite[episodeId])}
           feedTitle={showFeedTitle ? item.feed.title : undefined}
+          isFinished={item.episode.is_finished}
           isOffline={isOffline}
           downloadStatus={
             activeDownload?.status ??
@@ -1586,20 +1587,11 @@ function PodcastHomeContent() {
     library: useMemo(
       () => (
         <View style={themedStyles.libraryPane}>
-          <FlatList
-            key="podcast-library-grid"
-            // With two columns these limits count rows, not individual covers.
-            // Seed two rows; native layout and scrolling admit the rest.
-            // A third, offscreen row must not delay the first artwork commit.
-            initialNumToRender={2}
-            maxToRenderPerBatch={1}
-            windowSize={3}
-            data={sortedSubscriptions}
-            numColumns={2}
-            keyExtractor={(item) => item.id.toString()}
-            columnWrapperStyle={themedStyles.libraryColumnWrapper}
+          <PodcastSubscriptionGrid
+            feeds={sortedSubscriptions}
+            onOpen={openFeed}
+            onUnsubscribe={handleLibraryFeedUnsubscribe}
             contentContainerStyle={themedStyles.libraryListContent}
-            showsVerticalScrollIndicator={false}
             ListHeaderComponent={
               <>
                 <View style={mobileLibraryToolbarRowStyle}>
@@ -1714,19 +1706,10 @@ function PodcastHomeContent() {
                 />
               )
             }
-            renderItem={({ item }) => (
-              <LibraryFeedCard
-                item={item}
-                onPress={() => openFeed(item)}
-                onUnsubscribePress={() => handleLibraryFeedUnsubscribe(item)}
-                width={cardWidth}
-              />
-            )}
           />
         </View>
       ),
       [
-        cardWidth,
         colors,
         exporting,
         formatter,

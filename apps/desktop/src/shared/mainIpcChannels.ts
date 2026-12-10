@@ -7,6 +7,7 @@ export const MAIN_IPC_CHANNELS = {
   localDataGeneration: "desktop:local-data:generation",
   localDataQuery: "desktop:local-data:query",
   localDataCheckpoint: "desktop:local-data:checkpoint",
+  localDataCheckpointIdPage: "desktop:local-data:checkpoint-id-page",
   localDataApply: "desktop:local-data:apply",
   localDataOperations: "desktop:local-data:operations",
   localDataQuarantine: "desktop:local-data:quarantine",

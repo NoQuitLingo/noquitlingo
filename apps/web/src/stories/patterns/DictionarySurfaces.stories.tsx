@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import DictionaryResults from "../../components/aui/DictionaryResults";
 import WordInspector, {
-  DictionaryReadFailure,
+  DictionaryReadFailureNotice,
 } from "../../components/reading/WordInspector";
 import { StoryGrid, StorySection } from "../storybook-layout";
 
@@ -145,8 +145,6 @@ export const WordInspectorShellStates: Story = {
               onMarkAsKnown={noop}
               currentSentenceContext="The researchers came up with a practical way to reduce noise."
               contextExplanation="**come up with** means to produce an idea, answer, or plan after thinking. In this sentence, it describes researchers proposing a useful method."
-              canGenerateImage
-              onGenerateImage={noop}
             />
           </div>
         </div>
@@ -162,11 +160,7 @@ export const LookupUnavailable: Story = {
         title="Dictionary lookup unavailable"
         description="Recovery is shown only when no usable lookup is available. Background validation stays silent."
       >
-        <StoryGrid>
-          <div className="rounded-3xl border border-border-default bg-surface-card py-4">
-            <DictionaryReadFailure onRetry={noop} />
-          </div>
-        </StoryGrid>
+        <DictionaryReadFailureNotice onRetry={noop} />
       </StorySection>
     </div>
   ),

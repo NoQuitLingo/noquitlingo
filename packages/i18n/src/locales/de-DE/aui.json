@@ -172,7 +172,7 @@
       "dictionary": "Wörterbuch",
       "gotIt": "Verstanden",
       "audioUnavailableTitle": "Audio nicht verfügbar",
-      "audioFailed": "Dieses Audio konnte nicht wiedergegeben werden. Versuchen Sie es erneut.",
+      "audioFailed": "Dieses Audio konnte nicht wiedergegeben werden.",
       "audioBlocked": "Ihr Browser hat die Audiowiedergabe blockiert. Prüfen Sie die Audioberechtigungen und versuchen Sie es erneut.",
       "selectWord": "Wählen Sie ein Wort aus, um Kontexte anzuzeigen",
       "noneForWord": "Keine Kontexte für „{{word}}“ verfügbar",

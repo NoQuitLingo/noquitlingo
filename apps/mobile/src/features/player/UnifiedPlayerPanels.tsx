@@ -9,11 +9,13 @@ import {
   useState,
 } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  LegendList,
+  type LegendListRef,
+  type LegendListRenderItemProps,
+} from "@legendapp/list/react-native";
 import { StateTransition } from "../../components/ui/StateTransition";
 import {
-  FlatList,
-  type LayoutChangeEvent,
-  type ListRenderItemInfo,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -102,22 +104,32 @@ const playerControlStyles = createThemedStyles(({ colors }) => ({
 }));
 
 type StudyBasketSection = "lookups" | "saved" | "unclear";
+type StudyBasketEntry = LookupItem | BookmarkedSentence | UnclearMark;
+type StudyBasketScrollPosition = {
+  offset: number;
+  anchor?: { key: string; viewOffset: number };
+  endKey?: string;
+};
 
 // Owned by the player because native sheets can unmount their content on close.
 export type StudyBasketDrawerState = {
   selectedSection?: StudyBasketSection;
   selectedItemKey?: string | null;
-  scrollOffsets?: Partial<Record<StudyBasketSection, number>>;
+  scrollPositions?: Partial<
+    Record<StudyBasketSection, StudyBasketScrollPosition>
+  >;
 };
 
-const lookupItemKey = (item: LookupItem) => item.key;
-const basketItemId = (item: BookmarkedSentence | UnclearMark) => item.id;
+const getBasketItemKey = (item: StudyBasketEntry) =>
+  "key" in item ? item.key : item.id;
+const BASKET_LIST_PADDING_TOP = 12;
 
 const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
   list: { flex: 1 },
+  restoringList: { opacity: 0 },
   listContent: {
     paddingHorizontal: 12,
-    paddingTop: 12,
+    paddingTop: BASKET_LIST_PADDING_TOP,
     paddingBottom: 20,
   },
   tabs: {
@@ -352,86 +364,98 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
     },
     [activeSection, drawerState, setSelectedSection],
   );
-  // Keep this stable during playback and selection updates so native scrolling
-  // is restored only on mount or a category change, never on every render.
-  const contentOffset = useMemo(
-    () => ({ x: 0, y: drawerState.scrollOffsets?.[activeSection] ?? 0 }),
-    [activeSection, drawerState],
+  const activeItems =
+    activeSection === "lookups"
+      ? lookupItems
+      : activeSection === "saved"
+        ? bookmarkedSentences
+        : sortedUnclearMarks;
+  const listRef = useRef<LegendListRef>(null);
+  const listHeaderSizeRef = useRef(0);
+  const savedPosition = drawerState.scrollPositions?.[activeSection];
+  const lastItem = activeItems.at(-1);
+  const lastItemKey = lastItem && getBasketItemKey(lastItem);
+  const sameListEnd = Boolean(
+    lastItemKey && savedPosition?.endKey === lastItemKey,
   );
-  const listRef = useRef<Pick<FlatList<LookupItem>, "scrollToOffset"> | null>(
-    null,
+  const getSavedAnchor = useCallback(() => {
+    const anchor = savedPosition?.anchor;
+    if (!anchor) return undefined;
+    const index = activeItems.findIndex(
+      (item) => getBasketItemKey(item) === anchor.key,
+    );
+    if (index >= 0)
+      return { index, viewOffset: anchor.viewOffset, viewPosition: 0 };
+  }, [activeItems, savedPosition]);
+  // LegendList measures the destination window directly. The anchor keeps
+  // the same row in view even when preceding row heights are estimated.
+  const [initialScroll] = useState(() => {
+    if (!savedPosition?.offset || activeItems.length === 0) return;
+    if (sameListEnd) return { initialScrollAtEnd: true };
+    const anchor = getSavedAnchor();
+    return anchor
+      ? { initialScrollIndex: anchor }
+      : { initialScrollOffset: savedPosition.offset };
+  });
+  const [restoringOnOpen, setRestoringOnOpen] = useState(
+    Boolean(initialScroll),
   );
-  const setListRef = useCallback(
-    (list: Pick<FlatList<LookupItem>, "scrollToOffset"> | null) => {
-      listRef.current = list;
+  const onListLoad = useCallback(() => setRestoringOnOpen(false), []);
+  const onListMetricsChange = useCallback(
+    ({ headerSize }: { headerSize: number }) => {
+      listHeaderSizeRef.current = headerSize;
     },
     [],
-  );
-  const pendingScrollOffsetRef = useRef<number | null>(
-    contentOffset.y > 0 ? contentOffset.y : null,
-  );
-  const listSizeRef = useRef({ height: 0, contentHeight: 0 });
-  const restoreScrollPosition = useCallback(() => {
-    const offset = pendingScrollOffsetRef.current;
-    const { height, contentHeight } = listSizeRef.current;
-    if (offset === null || height <= 0 || contentHeight <= height) return;
-    // Android can clamp contentOffset before the virtualized content and sheet
-    // finish laying out. Advance through measured content so FlatList renders
-    // the next window, then retry until the saved offset is reachable.
-    listRef.current?.scrollToOffset({
-      offset: Math.min(offset, contentHeight - height),
-      animated: false,
-    });
-  }, []);
-  const onListLayout = useCallback(
-    (event: LayoutChangeEvent) => {
-      listSizeRef.current.height = event.nativeEvent.layout.height;
-      restoreScrollPosition();
-    },
-    [restoreScrollPosition],
-  );
-  const onListContentSizeChange = useCallback(
-    (_width: number, height: number) => {
-      listSizeRef.current.contentHeight = height;
-      restoreScrollPosition();
-    },
-    [restoreScrollPosition],
   );
   const previousSectionRef = useRef(activeSection);
   useLayoutEffect(() => {
     if (previousSectionRef.current === activeSection) return;
     previousSectionRef.current = activeSection;
-    pendingScrollOffsetRef.current =
-      contentOffset.y > 0 ? contentOffset.y : null;
-    // The same FlatList hosts every category. An unchanged contentOffset prop
-    // (for example 0 -> 0) cannot reset a list that the learner has scrolled.
-    listRef.current?.scrollToOffset({
-      offset: contentOffset.y,
-      animated: false,
-    });
-  }, [activeSection, contentOffset]);
-  const rememberScrollPosition = useCallback(
+    const list = listRef.current;
+    if (!list) return;
+    const anchor = getSavedAnchor();
+    if (sameListEnd) {
+      void list.scrollToEnd({ animated: false });
+    } else if (anchor) {
+      void list.scrollToIndex({ ...anchor, animated: false });
+    } else {
+      void list.scrollToOffset({
+        offset: savedPosition?.offset ?? 0,
+        animated: false,
+      });
+    }
+  }, [activeSection, getSavedAnchor, sameListEnd, savedPosition]);
+  const onListScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const offset = Math.max(0, event.nativeEvent.contentOffset.y);
-      const pendingOffset = pendingScrollOffsetRef.current;
-      if (pendingOffset !== null && Math.abs(offset - pendingOffset) > 1) {
-        return;
-      }
-      pendingScrollOffsetRef.current = null;
+      if (restoringOnOpen) return;
+      const { contentOffset, contentSize, layoutMeasurement } =
+        event.nativeEvent;
+      const offset = Math.max(0, contentOffset.y);
+      const list = listRef.current?.getState();
+      const index = list?.start ?? -1;
+      const entry = activeItems[index];
+      const position = entry ? list?.positionAtIndex(index) : undefined;
+      const anchor =
+        offset > 0 && entry && position !== undefined
+          ? {
+              key: getBasketItemKey(entry),
+              viewOffset:
+                BASKET_LIST_PADDING_TOP +
+                listHeaderSizeRef.current +
+                position -
+                offset,
+            }
+          : undefined;
+      const endKey =
+        offset > 0 &&
+        contentSize.height - layoutMeasurement.height - offset <= 1
+          ? lastItemKey
+          : undefined;
       drawerState.selectedSection = activeSection;
-      drawerState.scrollOffsets = {
-        ...drawerState.scrollOffsets,
-        [activeSection]: offset,
-      };
+      drawerState.scrollPositions ??= {};
+      drawerState.scrollPositions[activeSection] = { offset, anchor, endKey };
     },
-    [activeSection, drawerState],
-  );
-  const onListScrollBeginDrag = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      pendingScrollOffsetRef.current = null;
-      rememberScrollPosition(event);
-    },
-    [rememberScrollPosition],
+    [activeItems, activeSection, drawerState, lastItemKey, restoringOnOpen],
   );
   const [revealedUnclearMarkIds, setRevealedUnclearMarkIds] = useState(
     () => new Set<string>(),
@@ -456,7 +480,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
   }, []);
 
   const renderLookup = useCallback(
-    ({ item: item }: ListRenderItemInfo<LookupItem>) => {
+    ({ item }: LegendListRenderItemProps<LookupItem>) => {
       const selectionKey = `lookup:${item.key}`;
       const selected = selectedItemKey === selectionKey;
       return (
@@ -525,7 +549,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
   );
 
   const renderSaved = useCallback(
-    ({ item: item }: ListRenderItemInfo<BookmarkedSentence>) => {
+    ({ item }: LegendListRenderItemProps<BookmarkedSentence>) => {
       const selectionKey = `sentence:${item.id}`;
       const selected = selectedItemKey === selectionKey;
       return (
@@ -583,7 +607,7 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
   );
 
   const renderUnclear = useCallback(
-    ({ item: mark }: ListRenderItemInfo<UnclearMark>) => {
+    ({ item: mark }: LegendListRenderItemProps<UnclearMark>) => {
       const selectionKey = `unclear:${mark.id}`;
       const selected = selectedItemKey === selectionKey;
       const showTranscript =
@@ -745,19 +769,25 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
   );
 
   const listProps = {
-    ref: setListRef,
+    ref: listRef,
     testID: "study-basket-list",
-    style: themedStudyBasketDrawerStyles.list,
+    style: [
+      themedStudyBasketDrawerStyles.list,
+      restoringOnOpen && themedStudyBasketDrawerStyles.restoringList,
+    ],
     contentContainerStyle: themedStudyBasketDrawerStyles.listContent,
-    contentOffset,
-    onLayout: onListLayout,
-    onContentSizeChange: onListContentSizeChange,
-    onScroll: rememberScrollPosition,
-    onScrollBeginDrag: onListScrollBeginDrag,
+    pointerEvents: restoringOnOpen ? ("none" as const) : undefined,
+    accessibilityElementsHidden: restoringOnOpen,
+    importantForAccessibility: restoringOnOpen
+      ? ("no-hide-descendants" as const)
+      : undefined,
+    ...initialScroll,
+    onLoad: onListLoad,
+    onMetricsChange: onListMetricsChange,
+    onScroll: onListScroll,
     scrollEventThrottle: 16,
-    initialNumToRender: 6,
-    maxToRenderPerBatch: 4,
-    windowSize: 3,
+    drawDistance: 160,
+    keyExtractor: getBasketItemKey,
     ListHeaderComponent: (
       <>
         {header}
@@ -815,10 +845,11 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
 
   if (activeSection === "lookups") {
     return (
-      <FlatList
+      <LegendList<LookupItem>
         {...listProps}
         data={lookupItems}
-        keyExtractor={lookupItemKey}
+        estimatedItemSize={72}
+        extraData={renderLookup}
         renderItem={renderLookup}
         ListEmptyComponent={
           <EmptyBasketSection>
@@ -830,10 +861,11 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
   }
   if (activeSection === "saved") {
     return (
-      <FlatList
+      <LegendList<BookmarkedSentence>
         {...listProps}
         data={bookmarkedSentences}
-        keyExtractor={basketItemId}
+        estimatedItemSize={72}
+        extraData={renderSaved}
         renderItem={renderSaved}
         ListEmptyComponent={
           <EmptyBasketSection>
@@ -844,10 +876,11 @@ export const StudyBasketDrawerContent = memo(function StudyBasketDrawerContent({
     );
   }
   return (
-    <FlatList
+    <LegendList<UnclearMark>
       {...listProps}
       data={sortedUnclearMarks}
-      keyExtractor={basketItemId}
+      estimatedItemSize={136}
+      extraData={renderUnclear}
       renderItem={renderUnclear}
       ListEmptyComponent={
         <EmptyBasketSection>{t("player:basket.markHint")}</EmptyBasketSection>

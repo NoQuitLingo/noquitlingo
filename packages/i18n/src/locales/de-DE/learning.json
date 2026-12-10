@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "Dieser Inhalt kann nicht in der Satzübung geöffnet werden.",
       "notSupportedMessage": "Dieser Inhalt ist für die Satzübung nicht verfügbar. Öffnen Sie ihn stattdessen unter Lesen.",
       "articleUnavailableTitle": "Artikel nicht verfügbar",
-      "articleUnavailableMessage": "Dieser Artikel für die Satzübung konnte nicht geöffnet werden. Versuchen Sie es erneut.",
+      "articleUnavailableMessage": "Der Artikel konnte nicht geöffnet werden.",
+      "progressNotSaved": "Lernfortschritt nicht gespeichert.",
       "audioUnavailableTitle": "Audio nicht verfügbar",
       "audioUnavailableMessage": "Diese Aussprache konnte nicht wiedergegeben werden. Versuchen Sie es erneut.",
       "reviewItemNotSavedTitle": "Wiederholungselement nicht gespeichert",
       "reviewItemNotSavedMessage": "Dieses Wiederholungselement konnte nicht gespeichert werden. Versuchen Sie es erneut.",
       "explanationUnavailableTitle": "Erklärung nicht verfügbar",
-      "explanationUnavailableMessage": "Diese Erklärung konnte nicht erstellt werden. Versuchen Sie es erneut.",
+      "explanationUnavailableMessage": "Diese Erklärung konnte nicht erstellt werden.",
       "statusNotSavedTitle": "Status nicht gespeichert",
       "statusNotSavedMessage": "Dieses Wort konnte nicht als bekannt gespeichert werden. Versuchen Sie es erneut.",
       "missingArticleTitle": "Artikel-ID fehlt",
@@ -295,7 +296,9 @@
     "empty": {
       "title": "Noch keine Lernaktivität",
       "description": "Nach deiner ersten Lerneinheit siehst du hier deine Lernzeit und deinen Fortschritt.",
-      "period": "Keine Aktivität in diesem Zeitraum."
+      "period": "Keine Aktivität in diesem Zeitraum.",
+      "year": "Keine Lernaktivität im letzten Jahr",
+      "newSessions": "Hier erscheinen die Lernzeit und der Fortschritt neuer Lerneinheiten."
     }
   },
   "practice": {
@@ -551,73 +554,6 @@
       "uploading": "Clip-Audio wird hochgeladen…",
       "needSync_one": "{{formattedCount}} benötigt Synchronisierung",
       "needSync_other": "{{formattedCount}} benötigen Synchronisierung"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "Schwachstellen",
-    "eyebrow": "Persönliche Datenzentrale",
-    "title": "Schwachstellen",
-    "search": "Schwachstellen suchen",
-    "searchMobile": "Schwachstellen suchen…",
-    "filterType": "Typ",
-    "filterSort": "Sortieren",
-    "types": {
-      "all": "Alle Typen",
-      "allShort": "Alle",
-      "word": "Wörter",
-      "wordShort": "Wort",
-      "phrase": "Ausdrücke",
-      "phraseShort": "Ausdruck"
-    },
-    "sort": {
-      "recent": "Neueste zuerst",
-      "recentShort": "Neueste",
-      "count": "Am häufigsten gesehen"
-    },
-    "stats": {
-      "words": "Wörter",
-      "phrases": "Ausdrücke",
-      "inQueue": "In Warteschlange"
-    },
-    "loading": "Wird geladen…",
-    "building": "Ihre Schwachstellenübersicht wird erstellt…",
-    "loadedSummary": "{{loaded}} geladen / insgesamt {{total}} unbekannte Elemente",
-    "collapseAll": "Alle reduzieren",
-    "expandAll": "Alle erweitern",
-    "emptyFiltered": "Keine Elemente für die aktuellen Filter gefunden.",
-    "empty": "Keine Schwachstellen gefunden",
-    "loadMore": "Mehr laden",
-    "loadMoreProgress": "Mehr laden ({{loaded}} / {{total}})",
-    "loadingMore": "Mehr wird geladen…",
-    "showing_one": "{{formattedCount}} Element wird angezeigt",
-    "showing_other": "{{formattedCount}} Elemente werden angezeigt",
-    "retry": "Erneut versuchen",
-    "tryAgain": "Erneut versuchen",
-    "errors": {
-      "title": "Schwachstellen nicht verfügbar",
-      "message": "Ihre Schwachstellen konnten nicht geladen werden. Versuchen Sie es erneut.",
-      "moreTitle": "Weitere Schwachstellen nicht verfügbar",
-      "moreMessage": "Weitere Schwachstellen konnten nicht geladen werden. Versuchen Sie es erneut.",
-      "moreNotice": "Mehr Schwachstellen nicht geladen",
-      "mobileMessage": "Schwachstellen konnten nicht geladen werden.",
-      "refreshNotice": "Schwachstellen nicht aktualisiert"
-    },
-    "item": {
-      "inReviewQueue": "In der Wiederholungswarteschlange",
-      "inQueue": "In Warteschlange",
-      "encounters": "{{formattedCount}}×",
-      "seen_one": "{{formattedCount}}-mal gesehen",
-      "seen_other": "{{formattedCount}}-mal gesehen",
-      "last": "Zuletzt: {{date}}",
-      "reviews": "Wiederholungen: {{count}}",
-      "reviewsMobile": "Wiederholungen {{count}}",
-      "next": "Nächste: {{date}}",
-      "nextMobile": "Nächste {{date}}",
-      "details": "Details",
-      "noDate": "Kein Datum",
-      "noContexts": "Noch keine Beispielkontexte verfügbar.",
-      "showLess": "Weniger anzeigen",
-      "showMore": "Mehr anzeigen"
     }
   },
   "dictionary": {

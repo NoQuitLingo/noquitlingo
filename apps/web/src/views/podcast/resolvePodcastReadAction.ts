@@ -54,7 +54,8 @@ export async function resolvePodcastReadAction(
         throw new Error("Podcast episode is unavailable");
       if (options.allowDownloadedAudio) {
         const key = getPodcastEpisodeOfflineKey(display.id);
-        const ownedFile = isDesktopRuntime()
+        const desktop = isDesktopRuntime();
+        const ownedFile = desktop
           ? await getValidatedDesktopExportedAudioPath(display.id)
           : null;
         assertCurrent(signal);
@@ -62,7 +63,10 @@ export async function resolvePodcastReadAction(
           !ownedFile && key ? await isEpisodeOffline(key) : false;
         assertCurrent(signal);
         if (ownedFile || ownedCache) {
-          const local = options.localOnly
+          // Desktop playback reconciles the admitted cursor itself with a
+          // short server deadline for owned files, falling back offline.
+          const loadCursorInPlayer = desktop || options.localOnly;
+          const local = loadCursorInPlayer
             ? null
             : await getLocalPosition(display.id);
           assertCurrent(signal);
@@ -84,7 +88,7 @@ export async function resolvePodcastReadAction(
           } = display;
           return {
             episode: { ...core, audio_url: "" },
-            startPosition: options.localOnly ? null : position,
+            startPosition: loadCursorInPlayer ? null : position,
           };
         }
       }

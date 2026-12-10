@@ -149,6 +149,8 @@ export type LumoraMedia3StartReceipt = {
 
 export type LumoraMedia3AudioPlaybackStatusEvent = {
   actualPlayingSnapshot?: LumoraMedia3ActualPlayingSnapshot | null;
+  /** Immediate audiobook successor held offline until explicit Play/Retry. */
+  blockedNextChapterId?: string;
   currentTime: number;
   didJustFinish: boolean;
   duration: number;

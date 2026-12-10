@@ -94,6 +94,28 @@ describe("localProgress", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await pending).toEqual({ position: 0, isFinished: false });
   });
+  it("falls back to the scoped cursor within the download's server budget", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("indexedDB", {});
+    mocks.readLocal.mockResolvedValueOnce({
+      episodeId: 7,
+      position: 37.5,
+      isFinished: true,
+    });
+    mocks.getEpisodePosition.mockReturnValueOnce(new Promise(() => {}));
+
+    const pending = getLatestPosition(7, { serverDeadlineMs: 1_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(await pending).toEqual({ position: 37.5, isFinished: true });
+    expect(mocks.readLocal).toHaveBeenCalledWith(
+      "progress-account-a",
+      7,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.getEpisodePosition.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
@@ -211,14 +233,39 @@ describe("localProgress", () => {
       playbackRate: 1.25,
       isFinished: false,
     });
-    expect(mocks.syncPosition).toHaveBeenCalledWith(7, {
-      position: 12.5,
-      duration: 60,
-      timestamp: expect.any(Number),
-      playbackRate: 1.25,
-      isFinished: false,
-      deviceId: "device-local",
-      deviceType: "desktop",
+    expect(mocks.syncPosition).toHaveBeenCalledWith(
+      7,
+      {
+        position: 12.5,
+        duration: 60,
+        timestamp: expect.any(Number),
+        playbackRate: 1.25,
+        isFinished: false,
+        deviceId: "device-local",
+        deviceType: "desktop",
+      },
+      undefined,
+    );
+
+    await savePositionLocal(7, 13.5, 1.25, false, {
+      desktopLocal: true,
+      durationSeconds: 60,
+      periodic: true,
     });
+    expect(mocks.syncPosition).toHaveBeenLastCalledWith(
+      7,
+      expect.objectContaining({ position: 13.5 }),
+      { periodic: true },
+    );
+
+    await savePositionLocal(7, 60, 1.25, true, {
+      desktopLocal: true,
+      durationSeconds: 60,
+    });
+    expect(mocks.syncPosition).toHaveBeenLastCalledWith(
+      7,
+      expect.objectContaining({ position: 60, isFinished: true }),
+      { completion: true },
+    );
   });
 });

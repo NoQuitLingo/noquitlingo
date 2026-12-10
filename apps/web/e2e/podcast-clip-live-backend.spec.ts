@@ -97,7 +97,7 @@ test("Web UI completes Podcast Clip against real FastAPI and FFmpeg", async ({
   await clipButton.click();
   await expect(page.getByText("Clip marked", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Expand study basket" }).click();
+  await page.getByRole("button", { name: "Expand Study Log" }).click();
   const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
   if ((await planTrigger.getAttribute("aria-pressed")) !== "true") {
     await planTrigger.click();

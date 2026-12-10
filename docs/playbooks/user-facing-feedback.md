@@ -7,7 +7,7 @@ Use this playbook when adding or changing errors, warnings, confirmations, notic
 Every failure message answers three questions, in this order:
 
 1. **What happened?** Use the user's task, not an implementation component.
-2. **What happened to their work?** Say whether it was saved, kept locally, unchanged, or removed.
+2. **What happened to their work?** Say what was saved, retained, or lost when it is not already clear from the outcome.
 3. **What can they do now?** Provide a direct action whenever recovery is possible.
 
 Keep the primary message short. Put request IDs, paths, provider names, status codes, and logs in an optional support detail, never in the main message.
@@ -61,8 +61,11 @@ close control. A timed recovery notice can omit it when a durable recovery entry
 remains available after it disappears. Preserve queueing and screen-reader
 behavior.
 Native Mobile and narrow Web place notices below the top safe area/header;
-desktop Web defaults to the bottom end, above the player. Explicit top/bottom
-placement remains available on desktop Web and native hosts for specialized callers.
+desktop Web and Electron default to the bottom end, clear of the audio player,
+reader controls, and upload status stack. Leave the header and toolbar usable.
+Explicit top/bottom placement remains available for specialized callers. Prefer
+one line on desktop when space permits; allow readable wrapping without clipping
+or leaving a short last line when the notice can reasonably be wider.
 Native dialogs are overlays: keep their presentation anchors out of the root
 navigator’s layout. A SwiftUI alert trigger can have a measured height even
 when it only contains empty text.
@@ -108,6 +111,21 @@ Use contextual update feedback with a retry that does not restart healthy audio
 or learning sessions. Automatic optional OCR status checks remain quiet; an
 explicit scan may report its own failure. Pull-to-refresh indicators track the
 user's refresh gesture, not all background cache reads.
+
+## Desktop Notice Retry Controls
+
+Keep transient action errors out of otherwise usable content and dialog layouts.
+For a dialog-owned failure, show the floating notice above the backdrop and
+within the dialog's focus boundary. Name the failed task without first-person
+phrasing. Add retention or recovery details only when they help users decide
+what to do; omit generic **Try again** and redundant reassurances from the body.
+Reuse the original control when it can repeat the action safely. An automatic
+transition failure can be informational when users can continue manually.
+When a notice needs a separate retry, use a localized, accessible retry icon,
+not a text button or disclosure chevron. Replace a contextual operation's
+previous notice and retire it with the operation. Do not remove primary
+recovery on a blocking screen or replace task-specific actions such as
+**Choose another file**.
 
 ## Mobile Retry Controls
 
@@ -160,7 +178,7 @@ Example:
 ## Copy Style
 
 - Use sentence case and plain language.
-- Prefer `We couldn't save this change` over `Request failed`.
+- Use task-specific, neutral wording for failure notices: `Reading position not saved`, not `We couldn't save your place` or `Request failed`.
 - Prefer platform-neutral verbs such as `Select` over `click` or `tap` in shared copy.
 - Avoid internal terms such as `signal`, `stage 0`, `source_id`, `runtime`, `provider`, and `sync scope` outside explicitly advanced tools.
 - Use real pluralization; never show `item(s)` or `1 episodes`.
@@ -181,7 +199,7 @@ Use the shared action-failure mapper for transport and authorization categories,
 ```ts
 getActionFailureFeedback(error, {
   title: "Playlist not updated",
-  message: "We couldn't add this episode. Your playlist was not changed.",
+  message: "Episode not added to the playlist.",
 });
 ```
 

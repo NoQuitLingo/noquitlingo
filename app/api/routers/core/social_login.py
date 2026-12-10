@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.core.db import AsyncSessionFactory, get_async_session_factory
 from app.models.auth.auth_schemas import (
+    DesktopSocialLoginFinish,
     SocialChannel,
     SocialLoginFinish,
     SocialLoginProviders,
@@ -37,13 +38,14 @@ async def list_providers(channel: SocialChannel, response: Response):
         name for name in ("google", "apple") if upstream.provider_config(name, channel)
     ]
     signup = registration_status()
+    can_offer_provider_signup = bool(providers) and channel != "desktop"
     return SocialLoginProviders(
         providers=providers,
         email_registration_allowed=signup.registration_allowed,
-        provider_registration_allowed=bool(providers)
+        provider_registration_allowed=can_offer_provider_signup
         and social_login.provider_registration_allowed(),
         email_invite_signup_available=signup.invite_signup_available,
-        provider_invite_signup_available=bool(providers)
+        provider_invite_signup_available=can_offer_provider_signup
         and social_login.provider_invite_signup_available(),
     )
 
@@ -71,7 +73,30 @@ async def finish_login(
     response: Response,
     sessions: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
+    response.headers.update(_HEADERS)
     result = await social_login.finish(sessions, payload)
+    return await _issue_session(result, request, sessions)
+
+
+@router.post("/desktop/finish", response_model=SocialLoginSession | None)
+async def finish_desktop_login(
+    payload: DesktopSocialLoginFinish,
+    request: Request,
+    response: Response,
+    sessions: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    response.headers.update(_HEADERS)
+    result = await social_login.finish_desktop(sessions, payload)
+    if result is None:
+        return None
+    return await _issue_session(result, request, sessions)
+
+
+async def _issue_session(
+    result: social_login.SocialLoginResult,
+    request: Request,
+    sessions: AsyncSessionFactory,
+) -> SocialLoginSession:
     user = result.user
     bind_login_identity(user.email)
     if result.send_verification:
@@ -84,7 +109,6 @@ async def finish_login(
         except ApplicationError:
             # The new account is committed; the verification screen can resend.
             pass
-    response.headers.update(_HEADERS)
     # Storage/admission belongs to the initiating client. Do not replace a
     # different browser account's cookie before that client admits this result.
     return SocialLoginSession(
@@ -170,6 +194,8 @@ async def _callback(
         )
     except ApplicationError:
         return bad
+    if channel == "desktop":
+        return _browser_page("Return to LumoraLingo to finish signing in.")
     if channel == "web":
         return RedirectResponse(
             f"{origin}/login?mode=add-account#provider-return={receipt}",

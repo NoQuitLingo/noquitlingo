@@ -50,6 +50,7 @@ import {
   revokeAudiobookDownloadOwnerAdmission,
 } from "../utils/audiobookDownloads";
 import { retireActiveWebAudioOwner } from "../services/WebAudioOwnership";
+import { isWebsiteAuthBackend } from "../utils/runtimeOrigin";
 
 interface AuthUser {
   id?: number | string;
@@ -103,9 +104,16 @@ interface AuthContextValue {
   error: MessageDescriptor | null;
   isAuthenticated: boolean;
   hasRetainedLocalAccess: boolean;
+  explicitlySignedOut: boolean;
+  recoveryPending: { episode: number; isCurrent(): boolean } | null;
   remoteAdmission: RemoteSessionAdmission | null;
   restoreRetainedLocalAccess: () => Promise<boolean>;
   login: (email: string, password: string) => Promise<void>;
+  reauthenticate: (
+    credential: string | ProviderSession,
+    scope: string,
+    episode: number,
+  ) => Promise<void>;
   loginWithProvider: (session: ProviderSession) => Promise<void>;
   logout: () => Promise<void>;
   revalidateUserProfile: () => Promise<void>;
@@ -119,8 +127,18 @@ const getActiveAuthScope = () => ({
   backendBaseUrl: getAuthBaseUrl(),
 });
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({
+  children,
+  sameOriginOnly = false,
+}: {
+  children: ReactNode;
+  sameOriginOnly?: boolean;
+}) {
   const desktopRuntime = useDesktopRuntime();
+  const canUseRemoteAuth = useCallback(
+    () => !sameOriginOnly || isWebsiteAuthBackend(getAuthBaseUrl()),
+    [sameOriginOnly],
+  );
   const runtimeScope = useSyncExternalStore(
     subscribeAuthSessionScope,
     getAuthSessionScope,
@@ -164,6 +182,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [storedAuthRevision, setStoredAuthRevision] = useState(0);
   const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [explicitlySignedOut, setExplicitlySignedOut] = useState(false);
+  const [recoveryPending, setRecoveryPending] =
+    useState<AuthContextValue["recoveryPending"]>(null);
   const remoteBootstrapCompleted = useRef(false);
   const userStateVersionRef = useRef(0);
   const publishUser = useCallback(
@@ -179,6 +200,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         remoteAdmissionRef.current?.retire();
       remoteAdmissionRef.current = remoteAdmission;
       userStateVersionRef.current += 1;
+      if (nextUser) setExplicitlySignedOut(false);
       const scope = getAuthSessionScope();
       // The verification gate needs a signed-in user, but admitting the
       // learning cache here also starts background reads before Home mounts.
@@ -343,6 +365,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      // The auth-only entry must not refresh a saved session for another server.
+      if (!canUseRemoteAuth()) {
+        setUser(null);
+        setError(null);
+        remoteBootstrapCompleted.current = true;
+        setLoading(false);
+        return;
+      }
+
       // An explicit successful account switch may publish before this effect runs.
       if (
         sessionRef.current &&
@@ -362,6 +393,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const requestScope = getAuthSessionScope();
       const current = () =>
         !cancelled &&
+        canUseRemoteAuth() &&
         requestVersion === userStateVersionRef.current &&
         requestScope === getAuthSessionScope();
       try {
@@ -419,6 +451,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     desktopRuntime.localProfile,
     authCheckScope,
     storedAuthRevision,
+    canUseRemoteAuth,
     boundLocalScope,
     localScope,
     publishUser,
@@ -428,7 +461,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ]);
 
   const revalidateUserProfile = useCallback(async (): Promise<void> => {
-    if (logoutPendingRef.current || desktopRuntime.loading) {
+    if (
+      logoutPendingRef.current ||
+      desktopRuntime.loading ||
+      !canUseRemoteAuth()
+    ) {
       return;
     }
     if (
@@ -483,6 +520,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     desktopRuntime.desktopRuntimeMode,
     desktopRuntime.isDesktop,
     desktopRuntime.loading,
+    canUseRemoteAuth,
     restoreRetained,
     setUser,
     publishVerifiedUser,
@@ -520,6 +558,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const scope = getAuthSessionScope();
       const version = ++storageVersion;
       if (storageTimer !== undefined) window.clearTimeout(storageTimer);
+      if (!canUseRemoteAuth()) return;
       // Account creation and its access/expiry/refresh token writes are separate
       // storage events. Coalesce the burst, then re-run bounded admission if a
       // previously anonymous tab now has a token in the same account scope.
@@ -527,8 +566,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         storageTimer = undefined;
         const current = () =>
           !disposed &&
+          canUseRemoteAuth() &&
           version === storageVersion &&
           scope === getAuthSessionScope();
+        if (!current()) return;
         void getAccessToken()
           .then((token) => {
             if (!current() || localScope) return;
@@ -553,7 +594,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("auth:session-expired", handleSessionExpired);
       window.removeEventListener("storage", handleStorage);
     };
-  }, [localScope, setUser, desktopRuntime.isDesktop, restoreRetained]);
+  }, [
+    localScope,
+    setUser,
+    desktopRuntime.isDesktop,
+    restoreRetained,
+    canUseRemoteAuth,
+  ]);
 
   useEffect(() => {
     if (leaseExpiresAt === null) return;
@@ -593,7 +640,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string): Promise<void> => {
       setError(null);
       try {
+        if (!canUseRemoteAuth()) throw new AuthRuntimeChangedError();
         await apiLogin(email, password);
+        if (!canUseRemoteAuth()) throw new AuthRuntimeChangedError();
         const admission = await authService.getCurrentUserWithAdmission();
         if (!admission.isCurrent()) throw new AuthRuntimeChangedError();
         publishVerifiedUser(admission);
@@ -603,24 +652,102 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [publishVerifiedUser],
+    [publishVerifiedUser, canUseRemoteAuth],
+  );
+
+  const reauthenticate = useCallback(
+    async (
+      credential: string | ProviderSession,
+      scope: string,
+      episode: number,
+    ) => {
+      const retained = sessionRef.current;
+      const providerSession = typeof credential !== "string";
+      const desktopConnected =
+        desktopRuntime.isDesktop &&
+        (desktopRuntime.desktopRuntimeMode === "cloud" ||
+          desktopRuntime.desktopRuntimeMode === "self-hosted");
+      if (
+        !desktopConnected ||
+        !retained?.retained ||
+        !retained.user.email ||
+        retained.user.id == null ||
+        Boolean(retained.user.passwordless_provider) !== providerSession ||
+        (providerSession &&
+          String(credential.user_id) !== String(retained.user.id)) ||
+        retained.scope !== scope ||
+        getAuthSessionScope() !== scope ||
+        authService.getReauthenticationEpisode() !== episode
+      ) {
+        throw new AuthRuntimeChangedError();
+      }
+
+      // Renewal changes the credential guard, but must not retire the local
+      // owner or activate another account, even if it has the same email.
+      const isCurrent = authService.captureLocalAdmissionGuard();
+      const pending = { episode, isCurrent };
+      setRecoveryPending(pending);
+      setError(null);
+      const subject = String(retained.user.id);
+      let installed = false;
+      try {
+        if (providerSession) await authService.loginWithProvider(credential);
+        else
+          await authService.reauthenticate(
+            retained.user.email,
+            credential,
+            subject,
+          );
+        installed = true;
+        if (!isCurrent()) throw new AuthRuntimeChangedError();
+        const admission = await authService.getCurrentUserWithAdmission();
+        if (
+          !isCurrent() ||
+          !admission.isCurrent() ||
+          String(admission.user?.id) !== subject
+        )
+          throw new AuthRuntimeChangedError();
+        publishVerifiedUser(admission);
+      } catch (error) {
+        if (
+          installed &&
+          isCurrent() &&
+          authService.getTokenClearReason() === null
+        )
+          await authService.clearTokens("expired");
+        reportWebActionFailure(error, {
+          operation: "auth.desktop.reauthenticate",
+        });
+        throw error;
+      } finally {
+        setRecoveryPending((current) => (current === pending ? null : current));
+      }
+    },
+    [
+      desktopRuntime.desktopRuntimeMode,
+      desktopRuntime.isDesktop,
+      publishVerifiedUser,
+    ],
   );
 
   const loginWithProvider = useCallback(
     async (session: ProviderSession) => {
+      if (!canUseRemoteAuth()) throw new AuthRuntimeChangedError();
       await authService.loginWithProvider(session);
+      if (!canUseRemoteAuth()) throw new AuthRuntimeChangedError();
       const admission = await authService.getCurrentUserWithAdmission();
       if (!admission.isCurrent()) throw new AuthRuntimeChangedError();
       if (admission.user?.id !== String(session.user_id))
         throw new AuthSessionExpiredError();
       publishVerifiedUser(admission);
     },
-    [publishVerifiedUser],
+    [publishVerifiedUser, canUseRemoteAuth],
   );
 
   const logout = useCallback(async () => {
-    if (logoutPendingRef.current) return;
+    if (logoutPendingRef.current || !canUseRemoteAuth()) return;
     logoutPendingRef.current = true;
+    setExplicitlySignedOut(true);
     // Close optional consumers and pending imports before the first storage/IPC wait.
     remoteAdmissionRef.current?.retire();
     authService.invalidateRuntime();
@@ -633,7 +760,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (scope) void getWebClientCache().invalidateScope(scope);
       await revokeAudiobookDownloadOwnerAdmission(authScope);
       // Delayed teardown must not sign out a newly selected account.
-      if (!logoutCurrent()) return;
+      if (!logoutCurrent() || !canUseRemoteAuth()) return;
       if (
         desktopRuntime.isDesktop &&
         desktopRuntime.desktopRuntimeMode === "local-only"
@@ -653,7 +780,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       logoutPendingRef.current = false;
     }
-  }, [desktopRuntime.desktopRuntimeMode, desktopRuntime.isDesktop, setUser]);
+  }, [
+    desktopRuntime.desktopRuntimeMode,
+    desktopRuntime.isDesktop,
+    setUser,
+    canUseRemoteAuth,
+  ]);
 
   const value = {
     user,
@@ -661,9 +793,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     error,
     isAuthenticated: !!user && !session?.retained,
     hasRetainedLocalAccess: !!user && session?.retained === true,
+    explicitlySignedOut,
+    recoveryPending,
     remoteAdmission: user ? (session?.remoteAdmission ?? null) : null,
     restoreRetainedLocalAccess: restoreRetained,
     login,
+    reauthenticate,
     loginWithProvider,
     logout,
     revalidateUserProfile,

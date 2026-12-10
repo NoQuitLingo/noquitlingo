@@ -40,16 +40,6 @@
       "detailSourceId": "web:source-library"
     },
     {
-      "id": "voice.practice",
-      "path": "/voice",
-      "domain": "voice",
-      "activity": "practicing",
-      "journey": "voice_practice",
-      "title": "Voice practice",
-      "priority": 25,
-      "detailSourceId": "web:voice-practice"
-    },
-    {
       "id": "reading.article",
       "path": "/reading",
       "domain": "reading",
@@ -172,16 +162,6 @@
       "title": "Settings",
       "priority": 20,
       "detailSourceId": "web:settings"
-    },
-    {
-      "id": "insights.weak_points",
-      "path": "/weak-points",
-      "domain": "insights",
-      "activity": "inspecting",
-      "journey": "inspect_weak_points",
-      "title": "Weak points",
-      "priority": 25,
-      "detailSourceId": "web:weak-points"
     },
     {
       "id": "podcast.library",

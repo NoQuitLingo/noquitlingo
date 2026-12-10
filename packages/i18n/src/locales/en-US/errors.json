@@ -1,7 +1,7 @@
 {
   "generic": {
     "title": "Action not completed",
-    "message": "We couldn't complete this action. Try again."
+    "message": "This action could not be completed."
   },
   "authentication": {
     "title": "Sign-in required",
@@ -13,7 +13,7 @@
   },
   "connection": {
     "title": "Connection problem",
-    "message": "Check your connection and try again."
+    "message": "Check your connection."
   },
   "fileTooLarge": {
     "title": "File too large",
@@ -21,11 +21,11 @@
   },
   "rateLimited": {
     "title": "Please wait",
-    "message": "The service is busy. Wait a moment, then try again."
+    "message": "The service is busy. Wait a moment."
   },
   "service": {
     "title": "Service unavailable",
-    "message": "The service couldn't complete this action. Try again later."
+    "message": "The service couldn't complete this action."
   },
   "transcription": {
     "mobileUnavailableTitle": "Mobile transcription unavailable",

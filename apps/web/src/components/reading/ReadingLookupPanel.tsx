@@ -88,9 +88,6 @@ export function ReadingLookupPanel({
             </button>
           </div>
           <div className="p-3 overflow-y-auto space-y-3">
-            <div className="text-[11px] text-text-muted leading-relaxed">
-              {t("dictionary:readingLookups.desktopScope")}
-            </div>
             <section>
               <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
                 {t("dictionary:readingLookups.count", {
@@ -169,10 +166,6 @@ export function ReadingLookupPanel({
               countLabel: lookupCountLabel,
             })}
           </div>
-          <div className="text-[11px] text-text-muted leading-relaxed">
-            {t("dictionary:readingLookups.mobileScope")}
-          </div>
-
           <section className="space-y-2 pe-1">
             <div className="text-[11px] text-text-muted uppercase tracking-wider">
               {t("dictionary:readingLookups.shortTitle")}

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown,
@@ -10,6 +17,7 @@ import {
   LayoutList,
   List,
   Loader2,
+  X,
 } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -18,15 +26,22 @@ import {
 } from "@lumoralingo/shared";
 import type {
   ReviewWorkspaceScope,
+  ReviewWorkspaceBook,
   ReviewWorkspaceSource,
   ReviewWorkspaceUnit,
   ReviewWorkspaceEntry,
 } from "@lumoralingo/api";
+import {
+  MEDIA_LIST_ROW_DIVIDER_CLASS,
+  MEDIA_LIST_ROW_SPACING_CLASS,
+  MEDIA_LIST_ROW_SURFACE_CLASS,
+} from "../../components/ui/mediaListRowStyles";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { CoverArtwork } from "../navDashboard/coverCard";
 
-export const browseButton =
-  "relative before:absolute before:inset-x-0 before:-inset-y-1.5 inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-lg px-[18px] text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-40";
+const browseButtonStyle =
+  "relative before:absolute before:inset-x-0 before:-inset-y-1.5 inline-flex h-8 shrink-0 items-center justify-center gap-2 rounded-lg px-[18px] text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus";
+export const browseButton = `${browseButtonStyle} disabled:opacity-40`;
 export function BrowseMore({
   root,
   hasMore,
@@ -56,6 +71,8 @@ export function BrowseMore({
       ref={target}
       type="button"
       disabled={loading}
+      aria-busy={loading || undefined}
+      aria-label={loading ? t("common:status.loading") : undefined}
       onClick={onMore}
       className={`${browseButton} my-4 w-full text-text-muted`}
     >
@@ -71,20 +88,33 @@ export function ReviewBrowseToolbar({
   value,
   onChange,
   onReview,
-  busy,
+  launching,
+  eligibilityPending,
   count,
+  entryCount,
   onChooseSource,
 }: {
   value: ReviewBrowseLocation;
   onChange: (value: ReviewBrowseLocation) => void;
   onReview: () => void;
-  busy: boolean;
+  launching: boolean;
+  eligibilityPending?: boolean;
   count?: number;
+  entryCount?: number;
   onChooseSource?: () => void;
 }) {
   const { t } = useI18n();
-  const [searching, setSearching] = useState(Boolean(value.query));
+  const [searching, setSearching] = useState(false);
+  const searchVisible = searching || Boolean(value.query);
   const search = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  // Keep appearance stable while eligibility is unresolved, but never use the
+  // last count as authorization to start a Review.
+  const [confirmedCount, setConfirmedCount] = useState<number>();
+  if (!eligibilityPending && count !== undefined && count !== confirmedCount)
+    setConfirmedCount(count);
+  const visiblyEligible = Boolean(eligibilityPending ? confirmedCount : count);
   useEffect(() => {
     const close = (event: PointerEvent) => {
       if (!search.current?.contains(event.target as Node)) setSearching(false);
@@ -109,21 +139,27 @@ export function ReviewBrowseToolbar({
           if (!event.currentTarget.contains(event.relatedTarget as Node | null))
             setSearching(false);
         }}
-        className={`flex h-8 min-w-0 items-center rounded-lg ${searching ? "flex-1 border border-border-default bg-surface-card" : "flex-1"}`}
+        className={`flex h-8 min-w-0 flex-1 items-center rounded-lg ${searchVisible ? "border border-border-default bg-surface-card" : ""}`}
       >
         <button
+          ref={searchButton}
+          type="button"
           className="relative before:absolute before:-inset-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-          onClick={() => setSearching(true)}
+          onClick={() => {
+            setSearching(true);
+            searchInput.current?.focus();
+          }}
           aria-label={t("learning:reviewWorkspace.search")}
-          aria-expanded={searching}
+          aria-expanded={searchVisible}
         >
           <Search
             className={`h-4 w-4 ${value.query ? "text-action-primary-bg" : "text-text-muted"}`}
           />
         </button>
-        {searching ? (
+        {searchVisible ? (
           <input
-            autoFocus
+            ref={searchInput}
+            autoFocus={searching}
             className="min-w-0 flex-1 bg-transparent pe-2 text-sm outline-none"
             aria-label={t("learning:reviewWorkspace.search")}
             placeholder={t("learning:reviewWorkspace.search")}
@@ -133,12 +169,36 @@ export function ReviewBrowseToolbar({
               onChange({ ...value, query: event.target.value })
             }
             onKeyDown={(event) => {
-              if (event.key === "Escape" && !event.nativeEvent.isComposing)
+              if (event.key === "Escape" && !event.nativeEvent.isComposing) {
                 setSearching(false);
+                searchButton.current?.focus();
+              }
             }}
           />
         ) : null}
+        {value.query ? (
+          <button
+            type="button"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted hover:text-text-primary focus-visible:outline-border-focus"
+            aria-label={t("common:actions.clear")}
+            onClick={() => {
+              onChange({ ...value, query: "" });
+              setSearching(false);
+              searchButton.current?.focus();
+            }}
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
+          </button>
+        ) : null}
       </div>
+      {entryCount !== undefined && entryCount > 0 ? (
+        <span
+          data-review-result-count
+          className="hidden shrink-0 text-xs text-text-muted sm:inline"
+        >
+          {t("learning:reviewWorkspace.entries", { count: entryCount })}
+        </span>
+      ) : null}
       <div
         className={`${searching ? "hidden sm:flex" : "flex"} h-8 shrink-0 rounded-lg border border-border-default bg-surface-raised p-0.5`}
       >
@@ -166,16 +226,24 @@ export function ReviewBrowseToolbar({
         })}
       </div>
       <button
+        type="button"
         onClick={onReview}
-        disabled={busy || !count}
-        className={`${browseButton} !px-3 sm:!px-[18px] bg-action-primary-bg text-text-inverse`}
+        disabled={launching || eligibilityPending || !count}
+        aria-busy={launching || undefined}
+        className={`${browseButtonStyle} !px-3 sm:!px-[18px] bg-action-primary-bg text-text-inverse ${visiblyEligible ? "" : "opacity-40"}`}
         aria-label={t("learning:reviewWorkspace.reviewScope")}
       >
-        {busy ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          t("learning:reviewWorkspace.review")
-        )}
+        <span className={launching ? "invisible" : undefined}>
+          {t("learning:reviewWorkspace.review")}
+        </span>
+        {launching ? (
+          <span
+            className="absolute inset-0 grid place-items-center"
+            aria-hidden="true"
+          >
+            <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
+          </span>
+        ) : null}
       </button>
     </div>
   );
@@ -278,11 +346,80 @@ export function ReviewSourceCard({
     </>
   );
 }
+
+const reviewRowClass = `${MEDIA_LIST_ROW_DIVIDER_CLASS} transition-colors ${MEDIA_LIST_ROW_SURFACE_CLASS}`;
+
+export function ReviewBookGroup({
+  book,
+  category,
+  children,
+  disabled,
+  expanded,
+  onExpand,
+}: {
+  book: ReviewWorkspaceBook;
+  category: ReviewWorkspaceScope["category"];
+  children: ReactNode;
+  disabled: boolean;
+  expanded: boolean;
+  onExpand: () => void;
+}) {
+  const { t } = useI18n();
+  const content = useId();
+  const isReading = category === "reading";
+  // Give the cover more room without increasing the Reading row height.
+  const rowSpacing = isReading
+    ? `gap-3 px-5 ${book.cover_url ? "py-2" : "py-5"}`
+    : MEDIA_LIST_ROW_SPACING_CLASS;
+  const title =
+    book.material_status === "unresolved"
+      ? t("learning:reviewWorkspace.unresolvedTitle")
+      : book.title;
+  return (
+    <section>
+      <h2 data-review-unit={book.id}>
+        <button
+          type="button"
+          data-review-open={book.id}
+          aria-expanded={expanded}
+          aria-controls={content}
+          disabled={disabled}
+          onClick={onExpand}
+          className={`${reviewRowClass} flex w-full items-center text-start font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${rowSpacing}`}
+        >
+          {book.cover_url ? (
+            <CoverArtwork
+              src={book.cover_url}
+              alt=""
+              className={`w-12 shrink-0 rounded object-cover ${isReading ? "h-[72px]" : "h-12"}`}
+            />
+          ) : null}
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span className="shrink-0 text-xs font-normal text-text-muted">
+            {t("learning:reviewWorkspace.entries", { count: book.entry_count })}
+          </span>
+          {expanded ? (
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+          ) : (
+            <ChevronRight
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 rtl:rotate-180"
+            />
+          )}
+        </button>
+      </h2>
+      <div id={content} hidden={!expanded} className="ms-5">
+        {expanded ? children : null}
+      </div>
+    </section>
+  );
+}
 export function ReviewUnitCard({
   unit,
   sourceMaterialStatus,
   scope,
   density,
+  disabled = false,
   expanded,
   onExpand,
   onOpen,
@@ -292,12 +429,14 @@ export function ReviewUnitCard({
   sourceMaterialStatus?: ReviewWorkspaceSource["material_status"];
   scope: ReviewWorkspaceScope;
   density: ReviewBrowseLocation["density"];
+  disabled?: boolean;
   expanded: boolean;
   onExpand: () => void;
   onOpen: (entry?: ReviewWorkspaceEntry) => void;
-  onSource: () => void;
+  onSource?: () => void;
 }) {
   const { t } = useI18n();
+  const isPodcast = scope.category === "podcast";
   const unresolved = unit.material_status === "unresolved";
   // The paginated directory may not have loaded the neutral Source yet.
   const unresolvedSource =
@@ -312,32 +451,39 @@ export function ReviewUnitCard({
     view: "entries",
     scope: { ...scope, unit_id: unit.id },
     enabled: expanded,
+    active: !disabled,
   });
   return (
     <section
       data-review-unit={unit.id}
-      className="overflow-hidden rounded-xl border border-border-default bg-surface-card"
+      className={expanded ? MEDIA_LIST_ROW_DIVIDER_CLASS : reviewRowClass}
     >
-      <div className="flex items-start gap-3 p-4">
-        {unit.cover_url ? (
+      <div
+        className={`flex items-start ${isPodcast ? `${MEDIA_LIST_ROW_SPACING_CLASS} sm:items-center` : "gap-3 p-4"}`}
+      >
+        {onSource && unit.cover_url ? (
           <CoverArtwork
             src={unit.cover_url}
             alt=""
-            className={`shrink-0 rounded object-cover ${scope.category === "podcast" ? "h-12 w-12" : "h-14 w-10"}`}
+            className={`shrink-0 rounded object-cover ${isPodcast ? "h-12 w-12" : "h-14 w-10"}`}
           />
         ) : null}
         <div className="min-w-0 flex-1">
-          <button
-            onClick={onSource}
-            className="mb-1 max-w-full truncate text-start text-xs text-text-muted hover:text-action-primary-bg"
-          >
-            {unresolvedSource
-              ? t("learning:reviewWorkspace.unresolvedTitle")
-              : unit.source_title}
-          </button>
+          {onSource ? (
+            <button
+              onClick={onSource}
+              disabled={disabled}
+              className="mb-1 max-w-full truncate text-start text-xs text-text-muted hover:text-action-primary-bg"
+            >
+              {unresolvedSource
+                ? t("learning:reviewWorkspace.unresolvedTitle")
+                : unit.source_title}
+            </button>
+          ) : null}
           <button
             data-review-open={unit.id}
             onClick={unresolved ? onExpand : () => onOpen()}
+            disabled={disabled}
             aria-expanded={unresolved ? expanded : undefined}
             className="block text-start text-base font-semibold leading-6 text-text-primary hover:text-action-primary-bg"
           >
@@ -356,6 +502,7 @@ export function ReviewUnitCard({
           type="button"
           aria-expanded={expanded}
           onClick={onExpand}
+          disabled={disabled}
           aria-label={t("learning:reviewWorkspace.agendaForChapter", {
             title,
           })}
@@ -371,7 +518,8 @@ export function ReviewUnitCard({
       {density === "context" && !expanded && unit.preview ? (
         <button
           onClick={unresolved ? onExpand : () => onOpen()}
-          className="block w-full px-4 pb-4 text-start"
+          disabled={disabled}
+          className={`block w-full text-start ${isPodcast ? "px-1.5 pb-2" : "px-4 pb-4"}`}
         >
           <p
             dir="auto"
@@ -392,6 +540,7 @@ export function ReviewUnitCard({
                 key={entry.id}
                 data-review-open={evidenceOnly ? undefined : entry.id}
                 onClick={evidenceOnly ? undefined : () => onOpen(entry)}
+                disabled={evidenceOnly ? undefined : disabled}
                 className={`block w-full border-b border-border-subtle py-3 text-start last:border-0 ${evidenceOnly ? "" : "hover:text-action-primary-bg"}`}
               >
                 <span dir="auto" className="font-medium">
@@ -409,7 +558,7 @@ export function ReviewUnitCard({
               </Row>
             );
           })}
-          {entries.data.error ? (
+          {!disabled && entries.data.error ? (
             <button
               onClick={() => void entries.actions.refresh()}
               className={browseButton}
@@ -418,7 +567,7 @@ export function ReviewUnitCard({
             </button>
           ) : null}
           <BrowseMore
-            hasMore={entries.data.hasMore}
+            hasMore={!disabled && entries.data.hasMore}
             loading={entries.data.isLoading || entries.data.isRefreshing}
             onMore={entries.actions.loadMore}
           />

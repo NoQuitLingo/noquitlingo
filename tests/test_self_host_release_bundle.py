@@ -249,7 +249,7 @@ def test_self_host_gateway_bakes_http_https_and_podcast_cache_contracts() -> Non
     assert "slice 1m;" in podcast
     assert "auth_request /_podcast_auth;" in podcast
     assert (
-        'proxy_cache_key "$podcast_episode_id|$podcast_media_revision|$slice_range";'
+        'proxy_cache_key "identity-v1|$podcast_episode_id|$podcast_media_revision|$slice_range";'
         in podcast
     )
     assert 'add_header Cache-Control "private, no-store" always;' in podcast

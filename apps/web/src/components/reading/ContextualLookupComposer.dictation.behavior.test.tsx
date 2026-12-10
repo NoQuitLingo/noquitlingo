@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ToastProvider } from "../ui/Toast";
 import { ContextualLookupComposer } from "./ContextualLookupConversation";
 
 const dictation = vi.hoisted(() => ({
@@ -37,6 +38,16 @@ const conversation: ContextualLookupConversationViewModel = {
   },
 };
 
+function renderComposer() {
+  return render(
+    <ContextualLookupComposer
+      conversation={conversation}
+      sessionKey="lookup-1"
+    />,
+    { wrapper: ToastProvider },
+  );
+}
+
 describe("ContextualLookupComposer dictation", () => {
   beforeEach(() => {
     cleanup();
@@ -50,12 +61,7 @@ describe("ContextualLookupComposer dictation", () => {
   });
 
   it("places voice input immediately before the send action", () => {
-    render(
-      <ContextualLookupComposer
-        conversation={conversation}
-        sessionKey="lookup-1"
-      />,
-    );
+    renderComposer();
 
     const voice = screen.getByRole("button", { name: "Start voice input" });
     const send = screen.getByRole("button", {
@@ -70,12 +76,7 @@ describe("ContextualLookupComposer dictation", () => {
     dictation.canStart = false;
     dictation.isActive = true;
     dictation.phase = "listening";
-    render(
-      <ContextualLookupComposer
-        conversation={conversation}
-        sessionKey="lookup-1"
-      />,
-    );
+    renderComposer();
 
     expect(
       (screen.getByLabelText("Ask a follow-up question") as HTMLTextAreaElement)
@@ -94,12 +95,7 @@ describe("ContextualLookupComposer dictation", () => {
 
   it("does not render a dead microphone when capability is unavailable", () => {
     dictation.available = false;
-    render(
-      <ContextualLookupComposer
-        conversation={conversation}
-        sessionKey="lookup-1"
-      />,
-    );
+    renderComposer();
     expect(
       screen.queryByRole("button", { name: "Start voice input" }),
     ).toBeNull();

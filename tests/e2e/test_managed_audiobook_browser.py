@@ -1,8 +1,7 @@
 """Real browser + isolated production App with explicit external-provider controls.
 
-ASR is controlled for audiobook. The generated-image node alone enables image
-generation and controls image/LLM provider seams; native validation, managed
-storage, SQL, auth and explanation SSE stay real. Other journeys are unchanged.
+The audiobook fixture substitutes the external ASR engine; managed storage,
+SQL, auth and application routes stay real.
 Requires installed Web dependencies, Playwright Chromium and FFmpeg on PATH:
     uv run pytest tests/e2e/test_managed_audiobook_browser.py -q
 No production account, provider credentials, API mocks or fake media are used.
@@ -137,15 +136,6 @@ def _run_managed_content_browser(tmp_path: Path, spec_name: str):
         LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE=str(tmp_path),
         DISABLE_HTTPS="true",
     )
-    if spec_name == "generated-image-managed-live-backend.spec.ts":
-        # Never enable provider controls (or image generation) for other journeys.
-        env.update(
-            ENABLE_IMAGE_GENERATION="true",
-            LUMORALINGO_MANAGED_IMAGE_PROVIDER="1",
-            # Real unconfigured local dictionary, not a shared service on :8011.
-            DICTIONARY_QUERY_MODE="local",
-            DICTIONARY_ARTIFACTS_DIR=str(tmp_path / "dictionary-artifacts"),
-        )
     if spec_name == "original-image-managed-live-backend.spec.ts":
         # Independent deterministic prose/image fixture and pass-through storage
         # observation only; do not change existing journeys or provider controls.
@@ -264,12 +254,6 @@ def test_managed_avatar_picker_private_bytes_replacement_and_account_retirement(
     tmp_path,
 ):
     _run_managed_content_browser(tmp_path, "avatar-managed-live-backend.spec.ts")
-
-
-def test_managed_generated_image_reader_shared_cache_and_revoked_access(tmp_path):
-    _run_managed_content_browser(
-        tmp_path, "generated-image-managed-live-backend.spec.ts"
-    )
 
 
 def test_managed_original_image_reader_private_bytes_and_withdrawal(tmp_path):

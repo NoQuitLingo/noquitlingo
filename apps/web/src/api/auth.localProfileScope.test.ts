@@ -4,7 +4,15 @@ import {
   AuthRuntimeChangedError,
   subscribeApiMutations,
 } from "@lumoralingo/api";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import {
+  ClientReadCache,
+  createCacheScope,
+  createMemoryCacheStorage,
+  navigationContinueResource,
+  podcastRecentResource,
+} from "@lumoralingo/shared/client-cache";
+import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+import { createWebLocalFixture } from "../test/localDataFixture";
 import { createOrUpdateAccountProfile } from "../auth/accountProfiles";
 import { getWebClientCache } from "../lib/webClientCache";
 import { resolveApiUrl, resolveWsUrl } from "../utils/backendEndpoint";
@@ -20,20 +28,22 @@ import {
   activateAccountById,
   apiGet,
   apiPost,
+  authFetch,
   bindDesktopLocalAuthProfile,
   getAuthSessionScope,
   initializeAuthBaseUrlFromStorage,
   resolveAuthenticatedWebSocketUrl,
 } from "./auth";
+import { syncPosition } from "./podcast";
 
 // This unit verifies routing, not asynchronous browser database startup.
-vi.mock("../lib/webClientCache", async () => {
-  const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
-  const cache = new ClientReadCache(createMemoryCacheStorage());
-  return { getWebClientCache: () => cache };
-});
-const mocks = vi.hoisted(() => ({ getRuntimeInfo: vi.fn() }));
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+}));
+const mocks = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  getRuntimeInfo: vi.fn(),
+}));
 vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: () => true,
   getDesktopRuntimeInfo: mocks.getRuntimeInfo,
@@ -51,6 +61,7 @@ vi.mock("../utils/desktopFileSystem", () => ({
 
 let storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 beforeEach(() => {
+  mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   const values = new Map<string, string>();
   storage = {
     getItem: (key) => values.get(key) ?? null,
@@ -70,7 +81,7 @@ beforeEach(() => {
 afterEach(async () => {
   await bindDesktopLocalAuthProfile(undefined, storage);
   authService.setSessionScope(null);
-  getWebClientCache().setScope(null);
+  mocks.cache.dispose();
   vi.unstubAllGlobals();
 });
 
@@ -80,6 +91,9 @@ describe("Desktop Local-Only central auth runtime", () => {
     await bindDesktopLocalAuthProfile("profile-a", storage);
     const scope = createCacheScope("http://desktop.local", "local:profile-a");
     expect(getAuthSessionScope()).toBe(scope);
+    expect(await authService.getVerifiedLocalSubject(scope)).toBe(
+      "local:profile-a",
+    );
     await setDesktopExportedAudioPath(44101, "D:/fixture/local-a.mp3");
     const old = authService.captureRuntimeGuard();
     mocks.getRuntimeInfo.mockResolvedValue({
@@ -90,7 +104,20 @@ describe("Desktop Local-Only central auth runtime", () => {
     expect(old()).toBe(false);
     expect(getAuthSessionScope()).toBe(scope);
     expect(authService.getBaseUrl()).toBe("http://127.0.0.1:31802");
-    expect(getDesktopExportedAudioPath(44101)).toBe("D:/fixture/local-a.mp3");
+    expect(await authService.getVerifiedLocalSubject(scope)).toBe(
+      "local:profile-a",
+    );
+    const canceled = AbortSignal.abort();
+    expect(
+      await authService.getVerifiedLocalSubject(scope, canceled),
+    ).toBeNull();
+    await bindDesktopLocalAuthProfile("profile-b", storage);
+    expect(await authService.getVerifiedLocalSubject(scope)).toBeNull();
+    expect(
+      await authService.getVerifiedLocalSubject(getAuthSessionScope()!),
+    ).toBe("local:profile-b");
+    await bindDesktopLocalAuthProfile(undefined, storage);
+    expect(await authService.getVerifiedLocalSubject(scope)).toBeNull();
   });
 
   it("routes local HTTP, assets, and WS without saved remote tokens, then restores the remote account and isolates audio", async () => {
@@ -176,6 +203,135 @@ describe("Desktop Local-Only central auth runtime", () => {
     await bindDesktopLocalAuthProfile("profile-b", storage);
     expect(getDesktopExportedAudioPath(44102)).toBe("D:/fixture/local-b.mp3");
     expect(current()).toBe(false);
+  });
+
+  it("writes periodic Local-Only cursors without broadcasting a mutation, but still publishes a finish", async () => {
+    await bindDesktopLocalAuthProfile("profile-cursor", storage);
+    const cache = getWebClientCache();
+    cache.setScope(getAuthSessionScope());
+    const { runtime, dispose } = await createWebLocalFixture(cache);
+    const continued = vi.fn(async () => Response.json({ items: [] }));
+    const recent = vi.fn(async () => Response.json([]));
+    const home = snapshotLocalResource(
+      "navigation",
+      navigationContinueResource(continued, {
+        includeDeviceLocal: true,
+        locale: "en-US",
+      }),
+    );
+    const played = snapshotLocalResource(
+      "podcast",
+      podcastRecentResource(recent, "en-US"),
+    );
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) =>
+      Response.json({ success: true }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const mutations = vi.fn();
+    const unsubscribe = subscribeApiMutations(mutations);
+    const path = "/api/podcast/episode/7/position/sync";
+    try {
+      await Promise.all([
+        runtime.synchronize(home),
+        runtime.synchronize(played),
+      ]);
+      await syncPosition(
+        7,
+        { position: 20, isFinished: true },
+        { periodic: true },
+      );
+      const [url, options] = fetchMock.mock.calls[0]!;
+      expect(url).toBe(`http://127.0.0.1:31801${path}`);
+      expect(
+        new Headers(options.headers).get("X-Lumora-Local-Profile-Id"),
+      ).toBe("profile-cursor");
+      expect(JSON.parse(String(options.body))).toMatchObject({
+        position_seconds: 20,
+        is_finished: true,
+      });
+      expect(mutations).not.toHaveBeenCalled();
+      expect(continued).toHaveBeenCalledTimes(1);
+      expect(recent).toHaveBeenCalledTimes(1);
+      await Promise.all([
+        runtime.synchronize(home),
+        runtime.synchronize(played),
+      ]);
+      expect(continued).toHaveBeenCalledTimes(2);
+      expect(recent).toHaveBeenCalledTimes(2);
+
+      await syncPosition(7, { position: 60, isFinished: true });
+      expect(mutations).toHaveBeenCalledExactlyOnceWith({
+        scope: getAuthSessionScope(),
+        method: "POST",
+        path,
+      });
+    } finally {
+      unsubscribe();
+      dispose();
+    }
+  });
+
+  it("reacquires recently played after an accepted sidecar finish, not after a cursor conflict", async () => {
+    await bindDesktopLocalAuthProfile("profile-completion", storage);
+    const cache = getWebClientCache();
+    cache.setScope(getAuthSessionScope());
+    const { runtime, dispose } = await createWebLocalFixture(cache);
+    const played = snapshotLocalResource(
+      "podcast",
+      podcastRecentResource(authFetch, "en-US"),
+    );
+    const expire = vi.spyOn(runtime, "requestResourceRefresh");
+    const older = Promise.withResolvers<Response>();
+    const recent = vi
+      .fn(async () => Response.json([]))
+      .mockReturnValueOnce(older.promise);
+    let conflict = true;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/recently-played")) return recent();
+      if (url.endsWith("/position/sync"))
+        return Response.json({
+          success: true,
+          is_finished: true,
+          conflict_resolved: conflict,
+        });
+      throw new Error(`Unexpected fixture request: ${url}`);
+    });
+    try {
+      const beforeFinish = runtime.synchronize(played);
+      await vi.waitFor(() => expect(recent).toHaveBeenCalledOnce());
+      const complete = () =>
+        syncPosition(
+          7,
+          { position: 60, isFinished: true },
+          { completion: true },
+        );
+      await complete();
+      expect(expire).not.toHaveBeenCalled();
+
+      conflict = false;
+      await complete();
+      expect(recent).toHaveBeenCalledOnce();
+      older.resolve(
+        Response.json([
+          {
+            episode: {
+              id: 7,
+              title: "Episode",
+              position_seconds: 10,
+              duration_seconds: 60,
+            },
+            feed: { id: 1, title: "Station" },
+          },
+        ]),
+      );
+      await beforeFinish;
+      await vi.waitFor(async () => {
+        expect(recent).toHaveBeenCalledTimes(2);
+        expect((await played.read(await runtime.context())).data).toEqual([]);
+      });
+    } finally {
+      dispose();
+    }
   });
 
   it("fails closed while resolving local transport and rejects a stale ABA binding", async () => {

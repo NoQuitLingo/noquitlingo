@@ -2,6 +2,7 @@ import asyncio
 import base64
 from dataclasses import asdict
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -16,6 +17,7 @@ from app.models.content.podcast_alignment_schemas import PodcastAlignmentRequest
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.ai_consent_schemas import AiConsentUpdate
 from app.models.core.preferences_orm import UserPreference
+from app.realtime_asr_config import RealtimeAsrConfig
 from app.services.content.podcast.alignment import TimedText, estimate_alignment
 from app.services.content.podcast import alignment_service
 from app.services.content.podcast.alignment_service import (
@@ -149,11 +151,20 @@ def config():
         PODCAST_CLIP_ASR_API_KEY=SecretStr("test-flash"),
         USAGE_ENFORCEMENT="self_hosted",
         PROXY_URL="",
-        REALTIME_CAPTION_ENABLED_PROVIDERS=["fun_asr"],
-        DASHSCOPE_API_KEY="test",
-        FUN_ASR_REALTIME_MODEL="fun-asr-realtime",
-        FUN_ASR_REALTIME_FORMAT="pcm",
-        FUN_ASR_REALTIME_SAMPLE_RATE=16000,
+        REALTIME_ASR=RealtimeAsrConfig.model_validate(
+            {
+                "default_profile": "main",
+                "profiles": {
+                    "main": {
+                        "provider": "fun_asr",
+                        "model": "fun-asr-realtime",
+                        "endpoint": "wss://fixture.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference",
+                        "api_key_env": "ASR_MAIN_API_KEY",
+                    }
+                },
+                "use_profiles_for": ["podcast_alignment"],
+            }
+        ).with_keys({"ASR_MAIN_API_KEY": SecretStr("test-alignment")}),
         REALTIME_CAPTION_USE_PROXY=False,
         TRANSCRIPTION_FFMPEG_PATH="",
     )
@@ -182,7 +193,9 @@ def test_unavailable_clip_never_uses_the_configured_alignment_recognizer(overrid
 
 
 @pytest.mark.asyncio
-async def test_recognizer_uses_final_native_times_and_always_closes():
+async def test_recognizer_uses_final_native_times_and_always_closes(monkeypatch):
+    monkeypatch.setattr(alignment_service, "require_live_consent", AsyncMock())
+
     class Session:
         closed = False
         finished = False

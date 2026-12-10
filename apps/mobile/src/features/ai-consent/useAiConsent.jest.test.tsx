@@ -1,6 +1,7 @@
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import {
+  focusManager,
   onlineManager,
   QueryClient,
   QueryClientProvider,
@@ -12,11 +13,14 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { aiConsentApi, ApiError, type AiConsentRead } from "@lumoralingo/api";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
+import { mobileMMKV } from "../../lib/mmkvStorage";
+import { bindAiConsentSync, readAiConsentIntents } from "./offlineAiConsent";
 import { useAiConsent } from "./useAiConsent";
 import { useAiFeaturePermission } from "./useAiPermissions";
 
 let mockCache: ClientReadCache;
 let client: QueryClient;
+let stopSync: (() => void) | undefined;
 const wrapper = ({ children }: React.PropsWithChildren) => (
   <QueryClientProvider client={client}>{children}</QueryClientProvider>
 );
@@ -31,10 +35,18 @@ jest.mock("@lumoralingo/api", () => ({
 jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: jest.fn(),
 }));
+let mockIntentId = 0;
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => `intent-${++mockIntentId}`,
+}));
 
 const scope = createCacheScope("https://consent.test", "owner");
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(aiConsentApi.read).mockReset();
+  jest.mocked(aiConsentApi.update).mockReset();
+  mobileMMKV.clearAll();
+  focusManager.setFocused(true);
   mockCache = new ClientReadCache(createMemoryCacheStorage());
   mockCache.setScope(scope);
   client = new QueryClient({
@@ -42,8 +54,11 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  stopSync?.();
+  stopSync = undefined;
   client.clear();
   mockCache.dispose();
+  focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
 });
 const option = {
@@ -159,6 +174,145 @@ it("cannot restore a revoked grant from a read started before the Settings save"
   await act(async () => finishOldRead(snapshot(true)));
   expect(settings.result.current.data).toEqual(snapshot(false));
   expect(feature.result.current.canUse()).toBe(false);
+});
+
+it("keeps an offline Step 3 choice after leaving setup and syncs it without granting early", async () => {
+  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(false));
+  let acknowledge!: (value: AiConsentRead) => void;
+  const update = jest.mocked(aiConsentApi.update).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        acknowledge = resolve;
+      }),
+  );
+  const setup = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
+  await waitFor(() =>
+    expect(setup.result.current.data).toEqual(snapshot(false)),
+  );
+  act(() => onlineManager.setOnline(false));
+  await act(async () => setup.result.current.save(option, true));
+  expect(setup.result.current.data).toEqual(snapshot(true));
+  expect(update).not.toHaveBeenCalled();
+  setup.unmount();
+  client.clear();
+
+  const otherScope = createCacheScope("https://consent.test", "other");
+  act(() => mockCache.setScope(otherScope));
+  const other = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
+  expect(other.result.current.data).toBeNull();
+  other.unmount();
+  act(() => mockCache.setScope(scope));
+
+  const replay = renderHook(() => useAiConsent(true, "onboarding"), {
+    wrapper,
+  });
+  expect(replay.result.current.data).toEqual(snapshot(true));
+  replay.unmount();
+  stopSync = bindAiConsentSync(mockCache, client);
+  const feature = renderHook(() => useAiFeaturePermission("phrase"), {
+    wrapper,
+  });
+  expect(feature.result.current.canUse()).toBe(false);
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() =>
+    expect(update).toHaveBeenCalledWith(
+      scope,
+      { feature: "phrase", enabled: true, disclosure_version: "v1" },
+      expect.anything(),
+    ),
+  );
+  expect(feature.result.current.canUse()).toBe(false);
+  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(true));
+  await act(async () => acknowledge(snapshot(true)));
+  await waitFor(() => expect(feature.result.current.allowed).toBe(true));
+  expect(readAiConsentIntents(scope)).toEqual([]);
+  expect(showNativeNotice).not.toHaveBeenCalled();
+});
+
+it("retrieves current details but silently drops an offline choice rejected by the server", async () => {
+  const read = jest
+    .mocked(aiConsentApi.read)
+    .mockResolvedValue(snapshot(false));
+  const update = jest
+    .mocked(aiConsentApi.update)
+    .mockImplementationOnce(async () => {
+      read.mockResolvedValue(snapshot(false, "v2"));
+      throw new ApiError(409, "Disclosure changed");
+    });
+  stopSync = bindAiConsentSync(mockCache, client);
+  const setup = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
+  await waitFor(() =>
+    expect(setup.result.current.data).toEqual(snapshot(false)),
+  );
+  act(() => onlineManager.setOnline(false));
+  await act(async () => setup.result.current.save(option, true));
+  expect(setup.result.current.data).toEqual(snapshot(true));
+
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() =>
+    expect(setup.result.current.data).toEqual(snapshot(false, "v2")),
+  );
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(readAiConsentIntents(scope)).toEqual([]);
+  expect(showNativeNotice).not.toHaveBeenCalled();
+});
+
+it("retries a backend outage silently without requiring a device reconnect", async () => {
+  jest.useFakeTimers();
+  try {
+    const read = jest
+      .mocked(aiConsentApi.read)
+      .mockResolvedValue(snapshot(false));
+    const update = jest
+      .mocked(aiConsentApi.update)
+      .mockResolvedValue(snapshot(true));
+    stopSync = bindAiConsentSync(mockCache, client);
+    const setup = renderHook(() => useAiConsent(true, "onboarding"), {
+      wrapper,
+    });
+    await waitFor(() =>
+      expect(setup.result.current.data).toEqual(snapshot(false)),
+    );
+    read.mockRejectedValueOnce(new ApiError(503, "Server unavailable"));
+    await act(async () => setup.result.current.save(option, true));
+
+    expect(update).not.toHaveBeenCalled();
+    expect(setup.result.current.data).toEqual(snapshot(true));
+    await act(async () => jest.advanceTimersByTimeAsync(30_000));
+
+    await waitFor(() => expect(readAiConsentIntents(scope)).toEqual([]));
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(showNativeNotice).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it("does not create a choice for an account with no previously loaded disclosure", async () => {
+  onlineManager.setOnline(false);
+  const setup = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
+  await act(async () => setup.result.current.save(option, true));
+  expect(setup.result.current.data).toBeNull();
+  expect(readAiConsentIntents(scope)).toEqual([]);
+});
+
+it("does not grant a feature the learner withdrew before the phone reconnected", async () => {
+  jest.mocked(aiConsentApi.read).mockResolvedValue(snapshot(false));
+  stopSync = bindAiConsentSync(mockCache, client);
+  const setup = renderHook(() => useAiConsent(true, "onboarding"), { wrapper });
+  await waitFor(() =>
+    expect(setup.result.current.data).toEqual(snapshot(false)),
+  );
+  act(() => onlineManager.setOnline(false));
+  await act(async () => setup.result.current.save(option, true));
+  await act(async () =>
+    setup.result.current.save({ ...option, enabled: true }, false),
+  );
+
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() => expect(readAiConsentIntents(scope)).toEqual([]));
+  expect(setup.result.current.data).toEqual(snapshot(false));
+  expect(aiConsentApi.update).not.toHaveBeenCalled();
 });
 
 it("withdraws an otherwise enabled control when the device goes offline", async () => {

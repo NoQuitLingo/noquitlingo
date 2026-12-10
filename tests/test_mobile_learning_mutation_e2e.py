@@ -94,7 +94,6 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
         "GEMINI_API_KEY": "gemini-secret",
         "GOOGLE_API_KEY": "google-secret",
         "DASHSCOPE_API_KEY": "dashscope-secret",
-        "ZHIPU_API_KEY": "zhipu-secret",
         "ELEVENLABS_API_KEY": "elevenlabs-secret",
         "DEEPGRAM_API_KEY": "deepgram-secret",
         "PODCAST_INDEX_API_SECRET": "podcast-secret",
@@ -113,7 +112,6 @@ def test_isolated_environment_replaces_state_and_disables_external_providers(
     assert Path(child["USER_HOME"]) == tmp_path / "user-home"
     assert child["SECRET_KEY"] == "run-only-auth-secret"
     assert child["SOME_UNRELATED_VALUE"] == "preserved"
-    assert child["ENABLE_IMAGE_GENERATION"] == "false"
     assert child["LLM_PROVIDER"] == "deepseek"
     assert child["DEEPSEEK_MODEL_NAME"] == "mobile-e2e-no-provider"
     assert child["COLLOCATION_PREFETCH_MAX_CONCURRENT"] == "0"

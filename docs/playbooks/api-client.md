@@ -117,8 +117,12 @@ The owned runtime supplies transport routing and the local-profile header. Saved
 remote account origins and tokens must not override it. The tokenless adapter
 disables token refresh/cookies without deleting the remote account registry.
 HTTP, WebSocket, media, and explicit offline-audio resolution use the same runtime
-scope. Unresolved or retired local runtimes fail closed. Leaving Local-Only
-restores normal account-aware routing and storage.
+scope. After binding the host's profile to the managed loopback backend, the
+runtime also projects the matching `local:<profileId>` subject to local feature
+owners such as PDF highlights. This projection reads no credential or session
+lease, grants no HTTP authority, and retires with the captured local admission.
+Unresolved or retired local runtimes fail closed. Leaving Local-Only restores
+normal account-aware routing and storage.
 
 ## Session Admission
 

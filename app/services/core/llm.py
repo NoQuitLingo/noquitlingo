@@ -122,8 +122,7 @@ class LLMService:
             else None
         )
 
-        # 2. Initialize Gemini Client (Voice)
-        # Priority: Settings > Env Vars
+        # Gemini Live is available on v1beta, not the SDK's default v1 endpoint.
         self.gemini_key = settings.GEMINI_API_KEY
         if self.gemini_key:
             self.voice_client = genai.Client(

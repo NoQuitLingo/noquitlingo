@@ -21,14 +21,20 @@ let nextPlayerInstanceId = 1;
 
 interface MobilePcmStreamPlayerOptions {
   duplex?: boolean;
+  preferEarpiece?: boolean;
   segmentDurationMs?: number;
+  /** Initial audio lead before starting a playlist. finish() releases short turns. */
+  startupBufferMs?: number;
   onError?: (error: Error) => void;
   onPlaybackChange?: (playing: boolean) => void;
 }
 
 export class MobilePcmStreamPlayer {
   private readonly accumulator: PcmChunkAccumulator;
+  private readonly startupBufferBytes: number;
+  private bytesBeforeStart: number | null = 0; // null once playback is released
   private readonly duplex: boolean;
+  private readonly preferEarpiece: boolean;
   private readonly onError?: (error: Error) => void;
   private readonly onPlaybackChange?: (playing: boolean) => void;
   private playlist: AudioPlaylist | null = null;
@@ -51,7 +57,11 @@ export class MobilePcmStreamPlayer {
       ),
     );
     this.accumulator = new PcmChunkAccumulator(targetBytes);
+    this.startupBufferBytes = Math.round(
+      (VOICE_OUTPUT_SAMPLE_RATE_HZ * PCM16_BYTES_PER_SAMPLE * (options.startupBufferMs ?? 0)) / 1_000,
+    );
     this.duplex = options.duplex ?? false;
+    this.preferEarpiece = options.preferEarpiece ?? false;
     this.onError = options.onError;
     this.onPlaybackChange = options.onPlaybackChange;
   }
@@ -62,7 +72,7 @@ export class MobilePcmStreamPlayer {
       allowsRecording: this.duplex,
       playsInSilentMode: true,
       shouldPlayInBackground: false,
-      shouldRouteThroughEarpiece: false,
+      shouldRouteThroughEarpiece: this.preferEarpiece,
       shouldUseVoiceCommunicationAndroid:
         Platform.OS === "android" && this.duplex,
     });
@@ -86,6 +96,9 @@ export class MobilePcmStreamPlayer {
     try {
       const segment = this.accumulator.flush();
       if (segment) this.enqueueSegment(segment);
+      if (this.playlist && this.bytesBeforeStart !== null && this.bytesBeforeStart > 0) {
+        this.play(this.playlist);
+      }
     } catch (error) {
       this.handleError(error);
     }
@@ -93,6 +106,7 @@ export class MobilePcmStreamPlayer {
 
   stop(): void {
     this.accumulator.reset();
+    this.bytesBeforeStart = 0;
     const playlist = this.playlist;
     if (playlist) {
       try {
@@ -155,6 +169,7 @@ export class MobilePcmStreamPlayer {
   private enqueueSegment(pcm: Uint8Array): void {
     const playlist = this.ensurePlaylist();
     if (this.playbackEnded) {
+      this.bytesBeforeStart = 0;
       playlist.clear();
       this.deleteAllFiles();
       this.playbackEnded = false;
@@ -188,13 +203,22 @@ export class MobilePcmStreamPlayer {
     try {
       playlist.add({ uri: file.uri });
       this.playbackEnded = false;
-      playlist.play();
-      this.onPlaybackChange?.(true);
+      if (this.bytesBeforeStart !== null) {
+        this.bytesBeforeStart += pcm.byteLength;
+        if (this.bytesBeforeStart < this.startupBufferBytes) return;
+      }
+      this.play(playlist);
     } catch (error) {
       this.filesByTrackIndex.delete(trackIndex);
       deleteFile(file);
       throw error;
     }
+  }
+
+  private play(playlist: AudioPlaylist): void {
+    playlist.play();
+    this.bytesBeforeStart = null;
+    this.onPlaybackChange?.(true);
   }
 
   private deleteTrackFile(index: number): void {

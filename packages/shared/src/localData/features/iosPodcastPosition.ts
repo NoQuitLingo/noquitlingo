@@ -1,11 +1,18 @@
-import { ApiError, authService, podcastApi } from "@lumoralingo/api";
+import {
+  ApiError,
+  authService,
+  podcastApi,
+  type PodcastEpisode,
+} from "@lumoralingo/api";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord } from "../records";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
+import { expirePodcastPositionPreviews } from "./podcastPositionPreviews";
 
 const command = "podcast.ios-position";
 const rowId = (episodeId: number) => `podcast:position:${episodeId}`;
+type PositionReason = "playing" | "pause" | "seek" | "finish";
 type Position = {
   position_seconds: number;
   timestamp: number;
@@ -21,10 +28,12 @@ export function registerIosPodcastPositionReplay(runtime: LocalDataRuntime) {
   runtime.registerCommand({
     id: command,
     async execute(operation, context) {
-      const { episodeId, position } = operation.payload as unknown as {
+      const { episodeId, position, reason } = operation.payload as unknown as {
         episodeId: number;
         position: Position;
+        reason?: PositionReason;
       };
+      const periodic = reason === "playing" && !position.is_finished;
       // A later pause/seek supersedes an unsent tick, but not an explicit finish.
       const row = await readRecord(
         context,
@@ -36,7 +45,12 @@ export function registerIosPodcastPositionReplay(runtime: LocalDataRuntime) {
       try {
         await podcastApi.syncObservedPosition(episodeId, position, {
           signal: context.signal,
+          ...(periodic ? { mutationNotification: "none" } : {}),
         });
+        // Continue and Recently Played should catch up on the next read,
+        // not wake hidden shelves, statistics, or preparation on each tick.
+        if (periodic && !context.signal.aborted)
+          expirePodcastPositionPreviews(runtime);
         // The endpoint also acknowledges a stale timestamp while keeping the
         // newer server position. Never restamp a retry or replay a high-water mark.
         return { status: "acknowledged" };
@@ -64,7 +78,7 @@ export function captureIosPodcastPositionWriter(
     seconds: number,
     duration: number,
     rate: number,
-    reason: "playing" | "pause" | "seek" | "finish",
+    reason: PositionReason,
   ) => {
     if (!Number.isFinite(seconds) || seconds < 0 || !current()) return;
     const timestamp = Date.now();
@@ -100,7 +114,7 @@ export function captureIosPodcastPositionWriter(
           command,
           collection: row.collection,
           entityId: row.id,
-          payload: { episodeId, position },
+          payload: { episodeId, position, reason },
           basis: null,
         },
       });
@@ -108,6 +122,57 @@ export function captureIosPodcastPositionWriter(
     });
     writes = work.catch(() => undefined);
     return work;
+  };
+}
+
+/** Use the last device observation only for a verified download without fresh
+ * metadata. Acknowledgement clears replay intent, not the retained cursor. */
+export async function readIosPodcastDownloadResumeEpisode(
+  episode: PodcastEpisode,
+  scope: string,
+): Promise<PodcastEpisode | null> {
+  const runtime = getLocalDataRuntime();
+  const admission = runtime?.getAdmission();
+  if (!runtime || admission?.scope !== scope) return null;
+  const current = authService.captureLocalAdmissionGuard();
+  const context = await runtime.context();
+  if (
+    !current() ||
+    context.scope !== scope ||
+    runtime.getAdmission()?.epoch !== admission.epoch
+  )
+    return null;
+  const row = await readRecord(
+    context,
+    "resource-snapshots",
+    rowId(episode.id),
+  );
+  if (!current() || context.signal.aborted) return null;
+
+  const position = row?.value as unknown as Position | undefined;
+  if (
+    !position ||
+    position.device_type !== "ios" ||
+    !Number.isFinite(position.timestamp) ||
+    !Number.isFinite(position.position_seconds) ||
+    position.position_seconds < 0
+  )
+    return null;
+
+  const duration =
+    position.duration &&
+    Number.isFinite(position.duration) &&
+    position.duration > 0
+      ? position.duration
+      : episode.duration_seconds;
+  return {
+    ...episode,
+    duration_seconds: duration,
+    position_seconds:
+      duration && duration > 0
+        ? Math.min(position.position_seconds, duration)
+        : position.position_seconds,
+    is_finished: Boolean(episode.is_finished || position.is_finished),
   };
 }
 

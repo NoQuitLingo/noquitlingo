@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import { useStatsEntrance } from "../useStatsEntrance";
 import "../statsMotion.css";
 import { Radio } from "lucide-react";
@@ -8,7 +8,8 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import PodcastArtworkImage from "../../podcast/PodcastArtworkImage";
 import {
   PODCAST_EPISODE_COVER_SIZE_CLASS,
-  PODCAST_EPISODE_IDLE_CARD_CLASS,
+  PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
 } from "../../podcast/podcastEpisodeListStyles";
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 
@@ -157,7 +158,7 @@ const PodcastChannelRanking = ({
                   "--stats-row-delay": `${index * Math.min(80, 800 / Math.max(1, sortedChannels.length - 1))}ms`,
                 } as CSSProperties
               }
-              className={`relative flex min-h-20 items-start gap-2.5 border-b px-1.5 py-2 transition-colors sm:items-center sm:gap-3.5 ${PODCAST_EPISODE_IDLE_CARD_CLASS}`}
+              className={`relative min-h-20 ${PODCAST_EPISODE_ROW_CONTENT_CLASS} ${getPodcastEpisodeRowClass(false)}`}
               data-testid={`podcast-ranking-row-${channel.feed_id}`}
             >
               <PodcastChannelArtwork channel={channel} rank={index + 1} />
@@ -202,4 +203,4 @@ const PodcastChannelRanking = ({
   );
 };
 
-export default PodcastChannelRanking;
+export default memo(PodcastChannelRanking);

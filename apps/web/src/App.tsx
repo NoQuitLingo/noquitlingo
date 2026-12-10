@@ -11,6 +11,7 @@ import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/curren
 import { GlobalProvider } from "./context/GlobalContext";
 import { NanoPreparationHost } from "./services/NanoPreparationHost";
 import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";
+import { LibraryHubShell } from "./components/library/LibraryHubShell";
 import { FeatureRoute } from "./components/FeatureRoute";
 import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
 import { resetWebComicOcrRuntime } from "./api/comic";
@@ -31,6 +32,8 @@ import {
   extensionContinuation,
 } from "./views/auth/extensionAuthorization";
 import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
+import { DesktopSessionRecoveryNotice } from "./components/desktop/DesktopSessionRecoveryNotice";
+import { useDesktopSessionRecovery } from "./hooks/useDesktopSessionRecovery";
 import { AuthenticatedWebContentUploadProvider } from "./features/content-upload/ContentUploadExperience";
 
 // Auth Pages
@@ -50,13 +53,11 @@ const ExtensionAuthorizationPage = lazy(
 // modules cannot replace the entire app (including its titlebar) with a spinner.
 import PerformanceReport from "./views/PerformanceReport";
 const VoiceLab = lazy(() => import("./views/VoiceLab"));
+const AssistantLab = import.meta.env.DEV ? lazy(() => import("./features/assistant/AssistantLabPage")) : null;
 const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
-// Deprecated legacy route retained temporarily for direct-link compatibility.
-const VoiceMode = lazy(() => import("./views/VoiceMode"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
 const BookLibraryView = lazy(() => import("./views/SourceLibraryView"));
-import { SourceLibraryLoading } from "./views/sourceLibrary/SourceLibraryLoading";
 const PdfReaderView = lazy(() => import("./views/pdf/PdfReaderView"));
 const MobilePdfReaderView = lazy(
   () => import("./views/pdf/MobilePdfReaderView"),
@@ -84,7 +85,6 @@ const OpenSourceLicensesPage = lazy(
 const DeviceDictionarySettingsPage = lazy(
   () => import("./views/settings/DeviceDictionarySettingsPage"),
 );
-const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
@@ -169,6 +169,7 @@ function PublicRoute({ children }: { children: ReactNode }) {
     loading: boolean;
   };
   const location = useLocation();
+  const { target: recovery } = useDesktopSessionRecovery();
 
   if (loading) {
     return (
@@ -182,9 +183,22 @@ function PublicRoute({ children }: { children: ReactNode }) {
   if (continuation && !continuation.transaction) {
     return <Navigate to={continuation.path} replace />;
   }
+  if (location.state?.desktopRecoveryEpisode !== undefined && !recovery) {
+    return (
+      <Navigate
+        to={
+          isAuthenticated || hasRetainedLocalAccess
+            ? getLoginReturnPath(location.state?.returnTo)
+            : "/login"
+        }
+        replace
+      />
+    );
+  }
   if (
     (isAuthenticated || hasRetainedLocalAccess) &&
-    !isAddAccountLoginMode(location.search)
+    !isAddAccountLoginMode(location.search) &&
+    !recovery
   ) {
     return (
       <Navigate
@@ -195,6 +209,16 @@ function PublicRoute({ children }: { children: ReactNode }) {
   }
 
   return children;
+}
+
+function BooksLibraryRoute() {
+  return (
+    <LibraryHubShell activeCategory="books">
+      <Suspense fallback={null}>
+        <BookLibraryView />
+      </Suspense>
+    </LibraryHubShell>
+  );
 }
 
 function AppRoutes() {
@@ -254,17 +278,7 @@ function AppRoutes() {
           path="/library"
           element={
             <ProtectedRoute>
-              <Suspense fallback={<SourceLibraryLoading />}>
-                <BookLibraryView />
-              </Suspense>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/voice"
-          element={
-            <ProtectedRoute>
-              <VoiceMode />
+              <BooksLibraryRoute />
             </ProtectedRoute>
           }
         />
@@ -367,6 +381,10 @@ function AppRoutes() {
           }
         />
         <Route
+          path="/debug/assistant-lab"
+          element={AssistantLab ? <ProtectedRoute><AssistantLab /></ProtectedRoute> : <Navigate to="/nav" replace />}
+        />
+        <Route
           path="/debug/voice-lab"
           element={
             isDev ? (
@@ -423,14 +441,6 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <SettingsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/weak-points"
-          element={
-            <ProtectedRoute>
-              <WeakPointsView />
             </ProtectedRoute>
           }
         />
@@ -672,6 +682,7 @@ function RuntimeScopedApp() {
       <NanoPreparationHost />
       <RouteActivityBridge />
       <ProductActivityJourneyBridge />
+      {desktopRuntime.isDesktop && <DesktopSessionRecoveryNotice />}
       <AppRoutes />
     </>
   );

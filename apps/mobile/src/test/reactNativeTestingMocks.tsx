@@ -179,6 +179,7 @@ export function createReactNativeMock(ReactModule: ReactModule) {
     AccessibilityInfo: {
       addEventListener: () => createEventSubscription(),
       isReduceMotionEnabled: () => Promise.resolve(false),
+      isScreenReaderEnabled: () => Promise.resolve(false),
     },
     ActivityIndicator: createHostComponent(ReactModule, "ActivityIndicator"),
     Animated: {

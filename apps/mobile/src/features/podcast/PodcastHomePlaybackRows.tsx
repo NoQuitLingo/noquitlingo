@@ -9,6 +9,7 @@ import {
 } from "./PodcastHomeSurfaces";
 import { isSamePodcastEpisodeIdentity } from "./podcastHomeHelpers";
 import { preparePodcastArtworkPreview } from "./podcastArtworkPreview";
+import { usePodcastEpisodeFinished } from "./usePodcastEpisodeFinished";
 
 function useArtworkPreview(episodeId: number, uris?: string[]) {
   const displayed = useRef<{
@@ -130,6 +131,7 @@ export const PodcastHomeFavoritePlaybackRow = memo(
   function PodcastHomeFavoritePlaybackRow({
     episodeId,
     artworkUris,
+    isFinished: isSavedFinished,
     ...props
   }: Omit<
     ComponentProps<typeof PodcastHomeFavoriteEpisodeRow>,
@@ -148,6 +150,7 @@ export const PodcastHomeFavoritePlaybackRow = memo(
     const isBuffering = usePodcastStore(
       (state) => state.currentEpisode?.id === episodeId && state.isBuffering,
     );
+    const isFinished = usePodcastEpisodeFinished(episodeId, isSavedFinished);
 
     const preview = useArtworkPreview(episodeId, artworkUris);
     const onPress = useEventCallback(() => {
@@ -173,6 +176,7 @@ export const PodcastHomeFavoritePlaybackRow = memo(
         isCurrent={isCurrent}
         isCurrentAndPlaying={isPlaying}
         isCurrentAndBuffering={isBuffering}
+        isFinished={isFinished}
       />
     );
   },

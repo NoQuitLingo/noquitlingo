@@ -18,6 +18,8 @@ export interface InspectorData {
   dictionaryState?: DictionaryRuntimeState;
   refreshFailed?: boolean;
   lookupPolicy?: "local-only" | "selected-online";
+  /** A linked lookup resolves to remote only after every enabled device source misses. */
+  lookupOwnership?: "device" | "remote";
   preferredSourceId?: string;
 }
 

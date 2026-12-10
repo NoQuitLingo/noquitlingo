@@ -8,6 +8,7 @@ import {
   bindLocalLexicalMastery,
   bindLocalWordbooks,
   highlightStateApi,
+  subscribeApiMutations,
   type HighlightStateResponse,
   type HighlightEntries,
   type WordbookSummary,
@@ -567,7 +568,12 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
   const unbindMastery = bindLocalLexicalMastery((input) => {
     const text = canonicalizeLexicalText(input.text),
       mastered = input.mastered;
-    if (!text || [...text].length > 2048 || typeof mastered !== "boolean")
+    if (
+      !text ||
+      [...text].length > 2048 ||
+      typeof mastered !== "boolean" ||
+      (mastered && input.reading_target)
+    )
       return Promise.reject(new LocalDataError("invalid-data"));
     return serialized(`mastery:${text}`, async (context) => {
       const value: LexicalMasteryResponse = {
@@ -588,7 +594,13 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
           command: "vocabulary.mastery",
           collection: "vocabulary",
           entityId: id,
-          payload: { text, mastered },
+          payload: {
+            text,
+            mastered,
+            ...(input.reading_target
+              ? { reading_target: input.reading_target }
+              : {}),
+          },
           basis: null,
         },
       });
@@ -774,9 +786,20 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
     etag: null,
     snapshot: await readLocalResource(runtime, highlightsLocalResource()),
   }));
+  const highlights = highlightsLocalResource();
+  // Online lookup logs bypass local learning commands. Refresh the shared
+  // snapshot on acknowledgement, even if the dictionary has already closed.
+  const removeLookupRefresh = subscribeApiMutations((event) => {
+    if (
+      event.scope === runtime.getAdmission()?.scope &&
+      event.method === "POST" &&
+      event.path === "/api/vocabulary/log"
+    )
+      runtime.requestResourceRefresh(highlights);
+  });
   const resources: LocalResource<unknown>[] = [
     wordbooksLocalResource(),
-    highlightsLocalResource(),
+    highlights,
   ];
   const removers = resources.map((resource) =>
     runtime.registerRecipe({
@@ -848,6 +871,7 @@ export function registerVocabulary(runtime: LocalDataRuntime) {
     unbindMastery();
     unbindBooks();
     unbindHighlights();
+    removeLookupRefresh();
     removers.forEach((remove) => remove());
   };
 }

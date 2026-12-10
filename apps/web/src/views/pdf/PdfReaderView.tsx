@@ -11,7 +11,6 @@ import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Highlighter,
@@ -37,9 +36,11 @@ import {
 import AppTopNav from "../../components/layout/AppTopNav";
 import CachedImage from "../../components/CachedImage";
 import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
+import { useBottomNoticeClearance } from "../../hooks/useBottomNoticeClearance";
 import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleReaderChrome";
 import { OverflowMarquee } from "../../components/ui/OverflowMarquee";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
+import { useOptionalToast } from "../../components/ui/Toast";
 import { scanPdfOcrPage, type PdfBundle } from "../../api/pdf";
 import { setLexicalMastery } from "../../api/client";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
@@ -91,6 +92,13 @@ const PDF_MAX_ZOOM = 1.75;
 const clampPdfZoom = (value: number) =>
   Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
+function reportPdfTextLayerError(error: unknown) {
+  reportWebActionFailure(error, {
+    operation: "pdf.page.text_layer",
+    severity: "warning",
+  });
+}
+
 function ActivityPdfPage({
   activityActive,
   activityIdentity,
@@ -99,6 +107,7 @@ function ActivityPdfPage({
   activityActive: boolean;
   activityIdentity: unknown;
 }) {
+  const { t } = useI18n();
   const [ready, setReady] = useState<{
     document: typeof props.pdfDocument;
     page: number;
@@ -120,27 +129,77 @@ function ActivityPdfPage({
           });
           props.onCanvasRenderSuccess?.();
         }}
-        onRenderError={(error) => {
-          setReady(null);
-          props.onRenderError?.(error);
-        }}
       />
-      {activityActive && rendered ? (
-        <RenderedLearningActivity identity={activityIdentity} />
-      ) : null}
+      {activityActive &&
+        (rendered ? (
+          <RenderedLearningActivity identity={activityIdentity} />
+        ) : (
+          <div
+            role="status"
+            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-surface-card text-sm font-semibold text-text-muted"
+          >
+            <Loader2
+              aria-hidden="true"
+              className="h-4 w-4 motion-safe:animate-spin"
+            />
+            {t("content:pdf.loadingDocument")}
+          </div>
+        ))}
     </>
   );
+}
+
+function usePdfWriteNotice(text: string | null, retry?: () => Promise<void>) {
+  const toast = useOptionalToast();
+  const { t } = useI18n();
+  const label = t("common:actions.retry");
+  const [attempt, setAttempt] = useState(0);
+  useLayoutEffect(() => {
+    if (!text || !toast) return;
+    let active = true;
+    let retrying = false;
+    const id = toast.addToast(
+      text,
+      "error",
+      undefined,
+      retry
+        ? {
+            kind: "retry",
+            label,
+            onClick: () => {
+              if (!active || retrying) return;
+              retrying = true;
+              void retry()
+                .catch(() => undefined)
+                .finally(() => {
+                  // The toast dismisses on click. Offer retry again only if
+                  // the same failure still holds after the attempt settles.
+                  if (active) setAttempt((value) => value + 1);
+                });
+            },
+          }
+        : undefined,
+    );
+    return () => {
+      active = false;
+      toast.dismissToast(id);
+    };
+  }, [attempt, label, retry, text, toast]);
 }
 
 export default function PdfReaderView() {
   const { formatMessage, formatter, t } = useI18n();
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
+  const pageNavigationRef = useBottomNoticeClearance(
+    "--app-reader-notice-clearance",
+    "1rem",
+  );
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
   useLearningAttempt("reading", sourceId, Boolean(sourceId));
   const reader = useWebPdfReadModel(sourceId ?? "");
   const bundle: PdfBundle | null = reader.data.manifest ?? null;
-  const loadNotice = bundle
+  const notice = bundle
     ? getVisualReaderNotice({
         sourceType: "pdf",
         localSaveFailed: reader.data.localSaveFailed,
@@ -150,6 +209,13 @@ export default function PdfReaderView() {
         progressFailed: Boolean(reader.data.progressError),
       })
     : null;
+  const bookmarkFailed =
+    reader.data.localSaveFailed && !reader.data.revisionChanged;
+  const loadNotice = bookmarkFailed ? null : notice;
+  usePdfWriteNotice(
+    bookmarkFailed && notice ? formatMessage(notice.message) : null,
+    reader.actions.retryProgress,
+  );
   const restoredIdentityRef = useRef<string | null>(null);
   const [appliedResumeIdentity, setAppliedResumeIdentity] = useState<
     string | null
@@ -256,6 +322,7 @@ export default function PdfReaderView() {
       textSelection,
       highlightSelection,
       selectionError,
+      writeFailure,
       annotationIssue,
       annotationReadError,
       pendingDeleteHighlightId,
@@ -283,6 +350,12 @@ export default function PdfReaderView() {
     pageHeight: currentPage?.height,
     zoom,
   });
+  usePdfWriteNotice(
+    writeFailure && !annotationIssue && !reader.data.revisionChanged
+      ? formatMessage(writeFailure.message)
+      : null,
+    writeFailure?.retry,
+  );
   const currentTextPage = useMemo(() => {
     const textPages = bundle?.metadata?.text_layer?.pages || [];
     return (
@@ -388,10 +461,6 @@ export default function PdfReaderView() {
     openLookup,
     closeInspector,
     changeExplainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
-    generateImage,
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer({ logLookups: true });
@@ -761,7 +830,7 @@ export default function PdfReaderView() {
             {t("content:pdf.copy")}
           </button>
         ) : null}
-        {selectionError ? (
+        {selectionError && !writeFailure ? (
           <span className="px-2 text-status-danger-fg">{selectionError}</span>
         ) : null}
       </div>
@@ -1304,9 +1373,15 @@ export default function PdfReaderView() {
                                 }`}
                               >
                                 {pendingDeleteHighlightId === highlight.id ? (
-                                  <Check className="h-3.5 w-3.5" />
+                                  <Trash2
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                  />
                                 ) : (
-                                  <X className="h-3.5 w-3.5" />
+                                  <X
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                  />
                                 )}
                               </span>
                             </button>
@@ -1442,7 +1517,8 @@ export default function PdfReaderView() {
                                 : null
                             }
                             onSavedHighlightClick={handleHighlightSelection}
-                            onRenderError={reportPdfRenderError}
+                            onCanvasRenderError={reportPdfRenderError}
+                            onRenderError={reportPdfTextLayerError}
                           />
                           {renderSelectionMenu(scrollPageIndex)}
                         </div>
@@ -1574,7 +1650,8 @@ export default function PdfReaderView() {
                           : null
                       }
                       onSavedHighlightClick={handleHighlightSelection}
-                      onRenderError={reportPdfRenderError}
+                      onCanvasRenderError={reportPdfRenderError}
+                      onRenderError={reportPdfTextLayerError}
                     />
                     {renderSelectionMenu()}
                     {ocrResult?.status === "ready" &&
@@ -1730,6 +1807,7 @@ export default function PdfReaderView() {
         </section>
         {readerMode === "page" ? (
           <nav
+            ref={pageNavigationRef}
             aria-label={t("content:pdf.pageNavigation")}
             className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] z-30 flex justify-center px-3 lg:bottom-4"
           >
@@ -1823,10 +1901,6 @@ export default function PdfReaderView() {
         isExplaining={isExplaining}
         onExplainStyle={changeExplainStyle}
         currentStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        canGenerateImage={!!imagePrompt}
-        onGenerateImage={generateImage}
         onMarkAsKnown={markWordAsKnown}
         onAddToReview={addLookupTermToReview}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}

@@ -30,26 +30,29 @@ describe("pre-commit gate planner", () => {
     );
   });
 
-  it("plans staged Web checks and related tests for an ordinary Web source change", () => {
-    assert.deepEqual(
-      ids(
-        planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"]),
-      ),
-      [
-        "format:staged",
-        "web:lint-staged",
-        "web:typecheck",
-        "web:test-related",
-        "web:test-ui-related",
-        "web:lint-colors",
-        "web:lint-asset-url",
-        "web:lint-local-network",
-        "i18n:lint",
-      ],
+  it("keeps static, copy and related checks for ordinary Web code", () => {
+    const plan = planPreCommitCommands([
+      "apps/web/src/components/layout/AppTopNav.tsx",
+    ]);
+    assert.deepEqual(ids(plan), [
+      "format:staged",
+      "web:lint-staged",
+      "web:typecheck",
+      "web:test-related",
+      "web:test-ui-related",
+      "web:lint-colors",
+      "web:lint-asset-url",
+      "web:lint-local-network",
+      "i18n:product-copy",
+    ]);
+    assert.ok(
+      plan
+        .find((c) => c.id === "i18n:product-copy")
+        .command.includes("--staged"),
     );
   });
 
-  it("plans both Mobile test runners for an ordinary Mobile source change", () => {
+  it("uses the package's bounded Jest runner and both related graphs for Mobile source", () => {
     const commands = planPreCommitCommands([
       "apps/mobile/app/(tabs)/index.tsx",
     ]);
@@ -59,23 +62,37 @@ describe("pre-commit gate planner", () => {
       "mobile:test-related",
       "mobile:test-jest-related",
       "mobile:lint",
-      "i18n:lint",
+      "i18n:product-copy",
     ]);
-    const jestCommand = commands.find(
-      (plannedCommand) => plannedCommand.id === "mobile:test-jest-related",
+    assert.deepEqual(
+      commands.find((c) => c.id === "mobile:test-jest-related").command,
+      [
+        "pnpm",
+        "--filter",
+        "@lumoralingo/mobile",
+        "run",
+        "test:jest",
+        "--findRelatedTests",
+        "app/(tabs)/index.tsx",
+        "--passWithNoTests",
+      ],
     );
-    assert.ok(jestCommand.command.includes("--maxWorkers=50%"));
-    assert.ok(jestCommand.command.includes("--workerThreads"));
   });
 
-  it("uses the full frontend gate for shared token sources", () => {
+  it("validates token artifacts without running all frontend tests", () => {
     assert.deepEqual(
       ids(
         planPreCommitCommands([
           "packages/ui-tokens/tokens/semantic/color.json",
         ]),
       ),
-      ["format:staged", "frontend:full-gate"],
+      [
+        "format:staged",
+        "web:typecheck",
+        "mobile:typecheck",
+        "tokens:validate",
+        "tokens:check-generated",
+      ],
     );
   });
 
@@ -146,112 +163,81 @@ describe("pre-commit gate planner", () => {
     ]);
   });
 
-  it("plans frontend endpoint audit for client endpoint changes", () => {
-    assert.deepEqual(
-      ids(planPreCommitCommands(["apps/web/src/api/client.ts"])),
-      [
-        "format:staged",
-        "web:lint-staged",
-        "web:typecheck",
-        "web:test-related",
-        "web:test-ui-related",
-        "web:lint-colors",
-        "web:lint-asset-url",
-        "web:lint-local-network",
-        "i18n:lint",
-        "security:frontend-endpoint-audit",
-      ],
+  it("keeps endpoint audits and only explicitly scoped browser checks", () => {
+    const specs = ids(
+      planPreCommitCommands([
+        "apps/web/src/api/reading.ts",
+        "apps/web/e2e/critical-auth.spec.ts",
+        "apps/web/e2e-pwa/offline.spec.ts",
+      ]),
     );
-  });
-
-  it("plans Web E2E only for browser-flow-sensitive Web changes", () => {
-    assert.deepEqual(
-      ids(planPreCommitCommands(["apps/web/src/api/reading.ts"])),
-      [
-        "format:staged",
-        "web:lint-staged",
-        "web:typecheck",
-        "web:test-related",
-        "web:test-ui-related",
-        "web:lint-colors",
-        "web:lint-asset-url",
-        "web:lint-local-network",
-        "i18n:lint",
-        "security:frontend-endpoint-audit",
-        "web:test-e2e",
-      ],
-    );
-    assert.deepEqual(
-      ids(planPreCommitCommands(["apps/web/e2e/critical-auth.spec.ts"])),
-      ["format:staged", "web:lint-staged", "web:test-e2e-related"],
-    );
-    assert.deepEqual(
+    assert.ok(specs.includes("security:frontend-endpoint-audit"));
+    assert.ok(specs.includes("web:test-related"));
+    assert.ok(specs.includes("web:test-e2e-related"));
+    assert.ok(specs.includes("web:pwa-build"));
+    assert.ok(specs.includes("web:test-e2e-pwa-related"));
+    assert.ok(!specs.includes("web:test-e2e"));
+    assert.ok(
       ids(
-        planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"]),
-      ),
-      [
-        "format:staged",
-        "web:lint-staged",
-        "web:typecheck",
-        "web:test-related",
-        "web:test-ui-related",
-        "web:lint-colors",
-        "web:lint-asset-url",
-        "web:lint-local-network",
-        "i18n:lint",
-      ],
+        planPreCommitCommands(["apps/web/src/context/GlobalContext.tsx"]),
+      ).includes("web:test-e2e-bootstrap"),
     );
   });
 
-  it("plans Web bootstrap E2E for app bootstrap and shared preference changes", () => {
-    assert.deepEqual(
-      ids(planPreCommitCommands(["apps/web/src/context/GlobalContext.tsx"])),
-      ["format:staged", "web:full-gate", "web:test-e2e-bootstrap"],
-    );
-    assert.deepEqual(
-      ids(
-        planPreCommitCommands([
-          "packages/shared/src/hooks/useSyncedPreferences.ts",
-          "packages/api/src/endpoints/preferences.ts",
-        ]),
-      ),
-      ["format:staged", "frontend:full-gate", "web:test-e2e-bootstrap"],
-    );
-  });
-
-  it("plans Desktop typecheck and static security guardrails for Desktop source changes", () => {
+  it("typechecks scoped Desktop changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/desktop/src/main/index.ts"])),
-      [
-        "format:staged",
-        "i18n:lint",
-        "desktop:typecheck",
-        "desktop:file-system-ipc",
-        "desktop:renderer-polish",
-        "desktop:ipc-security",
-      ],
+      ["format:staged", "i18n:product-copy", "desktop:typecheck"],
     );
   });
 
-  it("uses the full frontend gate for i18n runtime and catalog changes", () => {
-    assert.deepEqual(
-      ids(
-        planPreCommitCommands(["packages/i18n/src/locales/en-US/common.json"]),
-      ),
-      ["format:staged", "frontend:full-gate"],
+  it("checks plain catalog changes without typechecking unrelated clients, and composes with Mobile changes", () => {
+    const catalog = [
+      "packages/i18n/src/locales/en-US/auth.json",
+      "packages/i18n/src/generated/message-keys.ts",
+    ];
+    assert.deepEqual(ids(planPreCommitCommands(catalog)), [
+      "format:staged",
+      "i18n:catalogs-staged",
+    ]);
+    const mixed = ids(
+      planPreCommitCommands([
+        ...catalog,
+        "apps/mobile/src/features/settings/DeleteOnlineAccount.tsx",
+      ]),
+    );
+    assert.ok(
+      mixed.includes("i18n:catalogs-staged") &&
+        mixed.includes("i18n:product-copy") &&
+        mixed.includes("mobile:test-jest-related"),
+    );
+    assert.ok(!mixed.includes("web:typecheck"));
+    const breaking = ids(
+      planPreCommitCommands(catalog, { catalogContractChanged: true }),
+    );
+    for (const client of ["web", "mobile", "desktop"])
+      assert.ok(breaking.includes(client + ":typecheck"));
+    const withShared = ids(
+      planPreCommitCommands([
+        ...catalog,
+        "packages/shared/src/hooks/useFoo.ts",
+      ]),
+    );
+    assert.ok(
+      withShared.includes("shared:test-related") &&
+        withShared.includes("web:typecheck") &&
+        withShared.includes("web:test-e2e-bootstrap"),
     );
   });
 
-  it("plans package-level tests for API and shared package changes", () => {
-    assert.deepEqual(
-      ids(
-        planPreCommitCommands([
-          "packages/api/src/index.ts",
-          "packages/shared/src/hooks/useFoo.ts",
-        ]),
-      ),
-      ["format:staged", "frontend:full-gate", "web:test-e2e-bootstrap"],
-    );
+  it("does not narrow the product guard when its own rules change", () => {
+    const checks = planPreCommitCommands([
+      "packages/i18n/scripts/check-product-copy.mjs",
+    ]);
+    assert.deepEqual(checks.find((c) => c.id === "i18n:product-copy").command, [
+      "node",
+      "packages/i18n/scripts/check-product-copy.mjs",
+    ]);
   });
 
   it("plans hook self-tests for hook implementation changes", () => {
@@ -286,58 +272,105 @@ describe("pre-commit gate planner", () => {
     assert.deepEqual(started, ["runtime:version"]);
   });
 
-  it("falls back to the full frontend gate for root JavaScript config", () => {
-    assert.deepEqual(ids(planPreCommitCommands(["package.json"])), [
-      "format:staged",
-      "frontend:full-gate",
-      "web:test-e2e-bootstrap",
-    ]);
-  });
-
-  it("falls back to a package full gate for Mobile test infrastructure", () => {
+  it("does not schedule whole-client, combined, browser, or backend suites on broad changes", () => {
+    const removed = "apps/web/src/utils/removed.ts";
+    const checks = planPreCommitCommands(
+      [
+        "package.json",
+        "packages/api/src/endpoints/preferences.ts",
+        "apps/mobile/vitest.config.ts",
+        "apps/web/playwright.config.ts",
+        "app/api/routers/admin.py",
+        removed,
+      ],
+      { deletedFiles: [removed] },
+    );
+    const planned = ids(checks);
+    assert.ok(
+      planned.includes("web:typecheck") &&
+        planned.includes("mobile:typecheck") &&
+        planned.includes("api:test-related"),
+    );
+    assert.ok(
+      planned.includes("backend:route-auth-policy") &&
+        planned.includes("backend:route-auth-audit"),
+    );
+    for (const c of checks) {
+      assert.doesNotMatch(c.id, /:full-gate$/);
+      assert.ok(
+        !c.command.includes("test:ci") && !c.command.includes("test:e2e"),
+      );
+      assert.ok(!c.command.includes(removed));
+      if (c.command.includes("pytest"))
+        assert.ok(
+          c.command.includes("tests/security/test_route_auth_policy.py"),
+        );
+    }
     assert.deepEqual(
-      ids(planPreCommitCommands(["apps/mobile/vitest.config.ts"])),
-      ["format:staged", "mobile:full-gate"],
+      ids(planPreCommitCommands([removed], { deletedFiles: [removed] })),
+      ["web:typecheck"],
     );
   });
 
-  it("falls back to a package full gate when a Web source file is deleted", () => {
+  it("executes changed tests directly in their owning runner when there are no source changes", () => {
+    const routes = [
+      [
+        "apps/web/src/unit.test.ts",
+        "web:test-related",
+        "run",
+        "src/unit.test.ts",
+      ],
+      [
+        "apps/web/src/View.behavior.test.tsx",
+        "web:test-ui-related",
+        "run",
+        "src/View.behavior.test.tsx",
+      ],
+      [
+        "apps/web/scripts/vite-watch.test.mjs",
+        "web:test-related",
+        "run",
+        "scripts/vite-watch.test.mjs",
+      ],
+      [
+        "apps/mobile/scripts/metro-config.test.mjs",
+        "mobile:test-related",
+        "run",
+        "scripts/metro-config.test.mjs",
+      ],
+      [
+        "apps/mobile/src/View.jest.test.tsx",
+        "mobile:test-jest-related",
+        "--runTestsByPath",
+        "src/View.jest.test.tsx",
+      ],
+      [
+        "packages/shared/src/unit.test.ts",
+        "shared:test-related",
+        "run",
+        "src/unit.test.ts",
+      ],
+    ];
+    for (const [file, id, mode, target] of routes) {
+      const c = planPreCommitCommands([file]).find((c) => c.id === id);
+      assert.ok(c.command.includes(mode) && c.command.includes(target), file);
+      assert.ok(
+        !c.command.includes("--passWithNoTests") &&
+          !c.command.includes("related"),
+        file,
+      );
+    }
+  });
+
+  it("does not launch a browser for a change to a shared hook test alone", () => {
     assert.deepEqual(
       ids(
-        planPreCommitCommands(["apps/web/src/utils/removed.ts"], {
-          deletedFiles: ["apps/web/src/utils/removed.ts"],
-        }),
+        planPreCommitCommands([
+          "packages/shared/src/hooks/useNavigationReadModel.test.tsx",
+        ]),
       ),
-      ["web:full-gate"],
+      ["format:staged", "shared:test-related"],
     );
-  });
-
-  it("routes Web node and behavior tests to their matching Vitest projects", () => {
-    const nodeCommands = ids(
-      planPreCommitCommands(["apps/web/src/utils/example.test.ts"]),
-    );
-    const behaviorCommands = ids(
-      planPreCommitCommands(["apps/web/src/views/Example.behavior.test.tsx"]),
-    );
-
-    assert.equal(nodeCommands.includes("web:test-related"), true);
-    assert.equal(nodeCommands.includes("web:test-ui-related"), false);
-    assert.equal(behaviorCommands.includes("web:test-related"), false);
-    assert.equal(behaviorCommands.includes("web:test-ui-related"), true);
-  });
-
-  it("routes Mobile Vitest and Jest tests to their matching runners", () => {
-    const vitestCommands = ids(
-      planPreCommitCommands(["apps/mobile/src/utils/example.test.ts"]),
-    );
-    const jestCommands = ids(
-      planPreCommitCommands(["apps/mobile/src/utils/example.jest.test.ts"]),
-    );
-
-    assert.equal(vitestCommands.includes("mobile:test-related"), true);
-    assert.equal(vitestCommands.includes("mobile:test-jest-related"), false);
-    assert.equal(jestCommands.includes("mobile:test-related"), false);
-    assert.equal(jestCommands.includes("mobile:test-jest-related"), true);
   });
 
   it("passes package-relative paths to related test commands", () => {
@@ -368,11 +401,7 @@ describe("pre-commit gate planner", () => {
         unstagedFiles: ["apps/mobile/src/App.tsx", "apps/web/src/Other.tsx"],
         untrackedFiles: ["packages/api/src/schema.ts", "notes.txt"],
       }),
-      [
-        "apps/mobile/src/App.tsx",
-        "apps/web/src/Other.tsx",
-        "packages/api/src/schema.ts",
-      ],
+      ["apps/web/src/Other.tsx", "packages/api/src/schema.ts"],
     );
   });
 

@@ -1,6 +1,7 @@
-"""Bounded duration hints for public enclosures, never a billing authority."""
+"""Validate public publisher enclosures and estimate duration when needed."""
 
 import asyncio
+from contextlib import asynccontextmanager
 import io
 import math
 import socket
@@ -36,22 +37,18 @@ class PodcastDurationUnavailable(ValueError):
         self.transient = transient
 
 
-def _require_https(url: str) -> None:
-    if urlsplit(validate_podcast_url(url).value).scheme != "https":
+def _require_https(url: str) -> str:
+    validated = validate_podcast_url(url).value
+    if urlsplit(validated).scheme != "https":
         raise UnsafePodcastUrlError("Publisher enclosure must use HTTPS")
+    return validated
 
 
-async def publisher_audio_milliseconds(
-    url: str, rss_duration_seconds: int | None
-) -> int:
-    """Use the publisher hint before opening any media response."""
+@asynccontextmanager
+async def _bounded_publisher_probe():
     try:
         async with asyncio.timeout(_PROBE_TIMEOUT):
-            _require_https(url)
-            if type(rss_duration_seconds) is int and rss_duration_seconds > 0:
-                await resolve_podcast_url(url)
-                return rss_duration_seconds * 1000
-            return await _probe_mp3(url)
+            yield
     except UnsafePodcastUrlError as exc:
         cause = exc.__cause__
         if isinstance(cause, socket.gaierror) and cause.errno == socket.EAI_AGAIN:
@@ -67,6 +64,24 @@ async def publisher_audio_milliseconds(
         raise
     except (MutagenError, PodcastSliceUpstreamError, ValueError):
         raise PodcastDurationUnavailable("unsupported_range_or_audio") from None
+
+
+async def validate_public_publisher_enclosure(url: str) -> str:
+    """Check public HTTPS without fetching publisher audio."""
+    async with _bounded_publisher_probe():
+        return (await resolve_podcast_url(_require_https(url))).validated.value
+
+
+async def publisher_audio_milliseconds(
+    url: str, rss_duration_seconds: int | None
+) -> int:
+    """Use the publisher hint before opening any media response."""
+    async with _bounded_publisher_probe():
+        url = _require_https(url)
+        if type(rss_duration_seconds) is int and rss_duration_seconds > 0:
+            await resolve_podcast_url(url)
+            return rss_duration_seconds * 1000
+        return await _probe_mp3(url)
 
 
 def _id3_end(block: bytes) -> int:

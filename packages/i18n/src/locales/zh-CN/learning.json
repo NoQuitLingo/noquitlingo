@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "此内容无法在逐句学习中打开。",
       "notSupportedMessage": "此内容不支持逐句学习，请改用阅读模式打开。",
       "articleUnavailableTitle": "暂时无法打开文章",
-      "articleUnavailableMessage": "无法打开这篇逐句学习文章，请重试。",
+      "articleUnavailableMessage": "无法打开此文章。",
+      "progressNotSaved": "学习进度未保存。",
       "audioUnavailableTitle": "暂时无法播放音频",
       "audioUnavailableMessage": "无法播放这段发音，请重试。",
       "reviewItemNotSavedTitle": "未能保存复习项",
       "reviewItemNotSavedMessage": "无法保存这条复习项，请重试。",
       "explanationUnavailableTitle": "暂时无法生成讲解",
-      "explanationUnavailableMessage": "无法生成这段讲解，请重试。",
+      "explanationUnavailableMessage": "无法生成这段讲解。",
       "statusNotSavedTitle": "未能保存状态",
       "statusNotSavedMessage": "无法将这个词保存为已掌握，请重试。",
       "missingArticleTitle": "缺少文章 ID",
@@ -295,7 +296,9 @@
     "empty": {
       "title": "还没有学习记录",
       "description": "完成第一次学习后，这里会显示你的学习时长和进度。",
-      "period": "这段时间没有学习记录。"
+      "period": "这段时间没有学习记录。",
+      "year": "过去一年没有学习活动",
+      "newSessions": "新的学习时长和进度会显示在这里。"
     }
   },
   "practice": {
@@ -550,73 +553,6 @@
       "uploading": "正在上传片段…",
       "needSync_one": "{{formattedCount}} 个需要同步",
       "needSync_other": "{{formattedCount}} 个需要同步"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "薄弱点",
-    "eyebrow": "个人学习数据",
-    "title": "薄弱点",
-    "search": "搜索薄弱点",
-    "searchMobile": "搜索薄弱点…",
-    "filterType": "类型",
-    "filterSort": "排序",
-    "types": {
-      "all": "全部类型",
-      "allShort": "全部",
-      "word": "单词",
-      "wordShort": "单词",
-      "phrase": "短语",
-      "phraseShort": "短语"
-    },
-    "sort": {
-      "recent": "最近出现",
-      "recentShort": "最近",
-      "count": "出现最多"
-    },
-    "stats": {
-      "words": "单词",
-      "phrases": "短语",
-      "inQueue": "复习队列中"
-    },
-    "loading": "正在加载…",
-    "building": "正在生成你的薄弱点图谱…",
-    "loadedSummary": "已加载 {{loaded}} 项 / 共 {{total}} 项陌生内容",
-    "collapseAll": "全部收起",
-    "expandAll": "全部展开",
-    "emptyFiltered": "当前筛选条件下没有内容。",
-    "empty": "没有找到薄弱点",
-    "loadMore": "加载更多",
-    "loadMoreProgress": "加载更多（{{loaded}} / {{total}}）",
-    "loadingMore": "正在加载更多…",
-    "showing_one": "正在显示 {{formattedCount}} 项",
-    "showing_other": "正在显示 {{formattedCount}} 项",
-    "retry": "重试",
-    "tryAgain": "重试",
-    "errors": {
-      "title": "薄弱点暂时不可用",
-      "message": "无法加载你的薄弱点，请重试。",
-      "moreTitle": "更多薄弱点暂时不可用",
-      "moreMessage": "无法加载更多薄弱点，请重试。",
-      "moreNotice": "无法加载更多薄弱点",
-      "mobileMessage": "无法加载薄弱点。",
-      "refreshNotice": "无法刷新薄弱点"
-    },
-    "item": {
-      "inReviewQueue": "在复习队列中",
-      "inQueue": "队列中",
-      "encounters": "{{formattedCount}} 次",
-      "seen_one": "出现过 {{formattedCount}} 次",
-      "seen_other": "出现过 {{formattedCount}} 次",
-      "last": "最近：{{date}}",
-      "reviews": "复习：{{count}} 次",
-      "reviewsMobile": "复习 {{count}} 次",
-      "next": "下次：{{date}}",
-      "nextMobile": "下次 {{date}}",
-      "details": "详情",
-      "noDate": "无日期",
-      "noContexts": "还没有可用的示例语境。",
-      "showLess": "收起",
-      "showMore": "展开"
     }
   },
   "dictionary": {

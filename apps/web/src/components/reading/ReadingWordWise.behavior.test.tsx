@@ -304,7 +304,7 @@ it.each(["study", "wordbook", "mastered", "filtered"])(
   },
 );
 
-it("keeps provider failures safe and supports direct retry", async () => {
+it("keeps provider failures out of the paragraph and retries on demand", async () => {
   const client = vi
     .fn<WordWiseClient>()
     .mockRejectedValueOnce(new Error("private provider URL"))
@@ -315,7 +315,8 @@ it("keeps provider failures safe and supports direct retry", async () => {
         gloss: "easily broken",
       })),
     }));
-  const controller = createReadingWordWise(client);
+  const notify = vi.fn<(retry: () => void) => void>();
+  const controller = createReadingWordWise(client, undefined, notify);
   controller.configure({ autoEnabled: true, active: true });
   render(
     <ReadingWordWiseContext.Provider value={controller}>
@@ -331,13 +332,10 @@ it("keeps provider failures safe and supports direct retry", async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(500);
   });
-  expect(
-    screen.getByRole("button", {
-      name: /Hint unavailable. Your highlights are unchanged./,
-    }),
-  ).toHaveTextContent("Try again");
+  expect(notify).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
   expect(screen.queryByText(/private provider/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+  act(() => notify.mock.calls[0][0]());
   await act(async () => {
     await vi.advanceTimersByTimeAsync(500);
   });

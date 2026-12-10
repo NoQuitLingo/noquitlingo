@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { authService } from "@lumoralingo/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -142,6 +143,7 @@ describe("PodcastDownloadsView", () => {
   });
 
   afterEach(() => {
+    authService.setSessionScope(null);
     vi.restoreAllMocks();
   });
 
@@ -384,6 +386,54 @@ describe("PodcastDownloadsView", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("opens a scoped desktop download before a cold metadata read completes", async () => {
+    const scope = "test-backend/download-owner";
+    authService.setSessionScope(scope);
+    localStorage.setItem(
+      `desktop_exported_audio_map_v2::${encodeURIComponent(scope)}`,
+      JSON.stringify({
+        version: 2,
+        scope,
+        records: {
+          42: {
+            path: "C:/podcasts/download.mp3",
+            sourceTitle: "Indexed episode",
+          },
+        },
+      }),
+    );
+    const context = mocks.usePodcast();
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.usePodcast.mockReturnValue({ ...context, downloadState: {} });
+    let finishMetadata!: (value: unknown) => void;
+    mocks.readPodcastLibraryEpisodes.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishMetadata = resolve;
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Indexed episode")).toBeVisible();
+    fireEvent.click(screen.getByTitle("Play"));
+    expect(context.playEpisode).toHaveBeenCalledWith(
+      { id: 42, title: "Indexed episode", audio_url: "" },
+      null,
+      null,
+      null,
+      expect.objectContaining({ entryPoint: "downloads" }),
+    );
+
+    await act(async () =>
+      finishMetadata({ data: await mocks.getEpisodesBatch([42]) }),
+    );
+    expect(screen.getByText("Science Hour")).toBeVisible();
+    expect(screen.getByText("Learning Feed")).toBeVisible();
+  });
+
   it("renders downloading episodes in the list without a separate task center", async () => {
     render(
       <MemoryRouter>
@@ -451,15 +501,19 @@ describe("PodcastDownloadsView", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
+    const heading = await screen.findByRole("heading", {
+      name: "Science Hour",
+    });
+    expect(screen.getByTitle("Play")).toHaveAccessibleDescription("Completed");
+    expect(screen.getByText("Completed")).toHaveClass("sr-only");
     expect(screen.queryByText("Offline")).not.toBeInTheDocument();
 
-    const episodeSurface = screen.getByText("Science Hour").closest(".group");
+    const episodeSurface = heading.closest(".group");
     expect(episodeSurface).toHaveClass(
-      "border-border/60",
+      "border-b",
+      "border-border-subtle",
       "bg-surface-canvas/40",
       "hover:bg-surface-raisedHover/60",
-      "sm:rounded-lg",
     );
     expect(episodeSurface).not.toHaveClass("bg-surface-raised/50");
     expect(screen.getByTitle("Play")).toHaveClass(
@@ -522,6 +576,7 @@ describe("PodcastDownloadsView", () => {
 
     expect(status).toHaveTextContent("1 episode");
     expect(status).toHaveTextContent("1 MB used");
+    expect(status).not.toHaveTextContent("10% storage");
     expect(status).not.toHaveTextContent("1 used");
     expect(status).not.toHaveTextContent("Offline downloads");
     expect(status.className).toContain("justify-center");

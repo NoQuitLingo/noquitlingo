@@ -329,7 +329,8 @@ it("opens on contextual help and gates streamed and cached mode changes before d
     request = help.requestMode("deep");
   });
   expect(help.mode).toBe("deep");
-  expect(help.explanation).toBe("");
+  expect(help.displayMode).toBe("simple");
+  expect(help.explanation).toBe("Alice was unsure. Bob had decided.");
   expect(vi.mocked(openSavedTextResult)).toHaveBeenLastCalledWith(
     expect.objectContaining({ stage: 4, explanation_locale: "zh-CN" }),
   );
@@ -339,16 +340,18 @@ it("opens on contextual help and gates streamed and cached mode changes before d
     acceptExposure(false);
     expect(await request).toBe(false);
   });
-  expect(help.explanation).toBe("");
+  expect(help.displayMode).toBe("simple");
+  expect(help.explanation).toBe("Alice was unsure. Bob had decided.");
   await act(async () => {
     request = help.requestMode("deep");
   });
   expect(onHelpExposure).toHaveBeenLastCalledWith("full_meaning", deepEvent);
-  expect(help.explanation).toBe("");
+  expect(help.explanation).toBe("Alice was unsure. Bob had decided.");
   await act(async () => {
     acceptExposure(true);
     expect(await request).toBe(true);
   });
+  expect(help.displayMode).toBe("deep");
   expect(help.explanation).toBe("尽管爱丽丝犹豫不决，鲍勃却已经作出了决定。");
   expect(streamTurn).toHaveBeenCalledTimes(2);
   expect(help.conversation.data.messages).toEqual([]);

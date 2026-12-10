@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, ListPlus, Plus } from "lucide-react";
 import { Dialog, DialogButton, Input, useToast } from "../ui";
+import { ToastNotice } from "../ui/Toast";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import {
   addEpisodeToPlaylist,
   createPlaylist,
@@ -37,12 +42,32 @@ export default function PlaylistPickerDialog({
   feed,
 }: PlaylistPickerDialogProps) {
   const { addToast, dismissToast } = useToast();
-  const { formatter, t } = useI18n();
+  const { formatMessage, formatter, t } = useI18n();
+  const [playlistLoadFailure, setPlaylistLoadFailure] =
+    useState<MessageDescriptor | null>(null);
+  const playlistNoticeRef = useRef<HTMLDivElement>(null);
+  const clearPlaylistLoadFailure = useCallback(() => {
+    const notice = playlistNoticeRef.current;
+    if (notice?.contains(document.activeElement)) {
+      // The focused action is about to unmount; keep focus in the open dialog.
+      notice.closest<HTMLElement>('[role="dialog"]')?.focus({
+        preventScroll: true,
+      });
+    }
+    setPlaylistLoadFailure(null);
+  }, []);
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [saving, setSaving] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
   const playlistReadVersion = useRef(0);
+  const showSavingNotice = useDelayedLoading(isOpen && saving);
+
+  useEffect(() => {
+    if (!showSavingNotice) return;
+    const notice = addToast(t("podcast:playlists.adding"), "info");
+    return () => dismissToast(notice);
+  }, [addToast, dismissToast, showSavingNotice, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,11 +76,14 @@ export default function PlaylistPickerDialog({
       !cancelled && version === playlistReadVersion.current;
     if (!isOpen) {
       setNewPlaylistName("");
+      setPlaylistLoadFailure(null);
       return;
     }
     void getPlaylists()
       .then((data) => {
-        if (isCurrent()) setPlaylists(data);
+        if (!isCurrent()) return;
+        setPlaylists(data);
+        clearPlaylistLoadFailure();
       })
       .catch((error: unknown) => {
         if (!isCurrent()) return;
@@ -71,15 +99,12 @@ export default function PlaylistPickerDialog({
           },
           { operation: "podcast.playlists.load_picker" },
         );
-        addToast(feedback.message, "error", undefined, {
-          label: t("common:actions.retry"),
-          onClick: () => setReloadVersion((version) => version + 1),
-        });
+        setPlaylistLoadFailure(feedback.messageDescriptor);
       });
     return () => {
       cancelled = true;
     };
-  }, [addToast, isOpen, reloadVersion, t]);
+  }, [clearPlaylistLoadFailure, isOpen, reloadVersion]);
 
   const normalizedName = useMemo(
     () => newPlaylistName.trim(),
@@ -109,12 +134,20 @@ export default function PlaylistPickerDialog({
         );
         return;
       }
-      await addEpisodeToPlaylist(playlist.id, episodeId, episode, feed);
+      const updated = await addEpisodeToPlaylist(
+        playlist.id,
+        episodeId,
+        episode,
+        feed,
+      );
+      playlistReadVersion.current++;
+      setPlaylists((previous) =>
+        previous.map((item) => (item.id === updated.id ? updated : item)),
+      );
       addToast(
-        t("podcast:playlists.addedTo", { name: playlist.name }),
+        t("podcast:playlists.addedTo", { name: updated.name }),
         "success",
       );
-      setPlaylists(await getPlaylists());
       onClose();
     } catch (error: unknown) {
       const feedback = resolveWebActionFailure(
@@ -205,6 +238,10 @@ export default function PlaylistPickerDialog({
         );
       }
 
+      if (added) {
+        onClose();
+        return;
+      }
       try {
         setPlaylists(await getPlaylists());
       } catch (error: unknown) {
@@ -213,7 +250,6 @@ export default function PlaylistPickerDialog({
           severity: "warning",
         });
       }
-      if (added) onClose();
     } finally {
       setSaving(false);
     }
@@ -225,6 +261,26 @@ export default function PlaylistPickerDialog({
       onClose={handleClose}
       title={t("podcast:playlists.addTitle")}
       maxWidth="max-w-lg"
+      notice={
+        playlistLoadFailure && (
+          <div ref={playlistNoticeRef} className="contents">
+            <ToastNotice
+              message={formatMessage(playlistLoadFailure)}
+              type="error"
+              onDismiss={clearPlaylistLoadFailure}
+              action={{
+                kind: "retry",
+                label: t("common:actions.retry"),
+                disabled: saving,
+                onClick: () => {
+                  clearPlaylistLoadFailure();
+                  setReloadVersion((version) => version + 1);
+                },
+              }}
+            />
+          </div>
+        )
+      }
       footer={
         <>
           <DialogButton variant="ghost" onClick={handleClose} disabled={saving}>
@@ -265,16 +321,11 @@ export default function PlaylistPickerDialog({
             }}
           />
         </div>
-
-        <div className="space-y-2">
-          <p className="text-xs uppercase tracking-wider text-text-muted">
-            {t("podcast:playlists.existing")}
-          </p>
-          {playlists.length === 0 ? (
-            <div className="rounded-xl border border-border-default bg-surface-card p-4 text-sm text-text-muted">
-              {t("podcast:playlists.emptyAbove")}
-            </div>
-          ) : (
+        {playlists.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-xs uppercase tracking-wider text-text-muted">
+              {t("podcast:playlists.existing")}
+            </p>
             <div className="max-h-56 space-y-2 overflow-y-auto pe-1">
               {playlists.map((playlist) => {
                 const already = isAlreadyInPlaylist(playlist);
@@ -313,8 +364,8 @@ export default function PlaylistPickerDialog({
                 );
               })}
             </div>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
     </Dialog>
   );

@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "Este conteúdo não pode ser aberto no Estudo de frases.",
       "notSupportedMessage": "Este conteúdo não está disponível para o Estudo de frases. Abra-o na Leitura.",
       "articleUnavailableTitle": "Artigo indisponível",
-      "articleUnavailableMessage": "Não foi possível abrir este artigo no Estudo de frases. Tente novamente.",
+      "articleUnavailableMessage": "Não foi possível abrir o artigo.",
+      "progressNotSaved": "O progresso de estudo não foi salvo.",
       "audioUnavailableTitle": "Áudio indisponível",
       "audioUnavailableMessage": "Não foi possível reproduzir esta pronúncia. Tente novamente.",
       "reviewItemNotSavedTitle": "Item de revisão não salvo",
       "reviewItemNotSavedMessage": "Não foi possível salvar este item de revisão. Tente novamente.",
       "explanationUnavailableTitle": "Explicação indisponível",
-      "explanationUnavailableMessage": "Não foi possível gerar esta explicação. Tente novamente.",
+      "explanationUnavailableMessage": "Não foi possível gerar esta explicação.",
       "statusNotSavedTitle": "Status não salvo",
       "statusNotSavedMessage": "Não foi possível salvar esta palavra como conhecida. Tente novamente.",
       "missingArticleTitle": "ID do artigo ausente",
@@ -297,7 +298,9 @@
     "empty": {
       "title": "Ainda não há atividade de estudo",
       "description": "Seu tempo de estudo e seu progresso aparecerão aqui após a primeira sessão.",
-      "period": "Nenhuma atividade neste período."
+      "period": "Nenhuma atividade neste período.",
+      "year": "Sem atividade de aprendizagem no último ano",
+      "newSessions": "O tempo de estudo e o progresso das novas sessões aparecerão aqui."
     }
   },
   "practice": {
@@ -560,75 +563,6 @@
       "needSync_one": "{{formattedCount}} precisa de sincronização",
       "needSync_many": "{{formattedCount}} precisam de sincronização",
       "needSync_other": "{{formattedCount}} precisam de sincronização"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "Pontos fracos",
-    "eyebrow": "Central de dados pessoais",
-    "title": "Pontos fracos",
-    "search": "Pesquisar pontos fracos",
-    "searchMobile": "Pesquisar pontos fracos…",
-    "filterType": "Tipo",
-    "filterSort": "Ordenar",
-    "types": {
-      "all": "Todos os tipos",
-      "allShort": "Todos",
-      "word": "Palavras",
-      "wordShort": "Palavra",
-      "phrase": "Expressões",
-      "phraseShort": "Expressão"
-    },
-    "sort": {
-      "recent": "Mais recentes",
-      "recentShort": "Recentes",
-      "count": "Mais vistos"
-    },
-    "stats": {
-      "words": "Palavras",
-      "phrases": "Expressões",
-      "inQueue": "Na fila"
-    },
-    "loading": "Carregando…",
-    "building": "Criando seu mapa de pontos fracos…",
-    "loadedSummary": "{{loaded}} carregados / {{total}} itens desconhecidos no total",
-    "collapseAll": "Recolher tudo",
-    "expandAll": "Expandir tudo",
-    "emptyFiltered": "Nenhum item encontrado com os filtros atuais.",
-    "empty": "Nenhum ponto fraco encontrado",
-    "loadMore": "Carregar mais",
-    "loadMoreProgress": "Carregar mais ({{loaded}} / {{total}})",
-    "loadingMore": "Carregando mais…",
-    "showing_one": "Mostrando {{formattedCount}} item",
-    "showing_many": "Mostrando {{formattedCount}} itens",
-    "showing_other": "Mostrando {{formattedCount}} itens",
-    "retry": "Tentar novamente",
-    "tryAgain": "Tentar novamente",
-    "errors": {
-      "title": "Pontos fracos indisponíveis",
-      "message": "Não foi possível carregar seus pontos fracos. Tente novamente.",
-      "moreTitle": "Mais pontos fracos indisponíveis",
-      "moreMessage": "Não foi possível carregar mais pontos fracos. Tente novamente.",
-      "moreNotice": "Erro ao carregar mais pontos fracos",
-      "mobileMessage": "Falha ao carregar os pontos fracos.",
-      "refreshNotice": "Não foi possível atualizar os pontos fracos"
-    },
-    "item": {
-      "inReviewQueue": "Na fila de revisão",
-      "inQueue": "Na fila",
-      "encounters": "{{formattedCount}}×",
-      "seen_one": "Vista {{formattedCount}} vez",
-      "seen_many": "Vista {{formattedCount}} vezes",
-      "seen_other": "Vista {{formattedCount}} vezes",
-      "last": "Última: {{date}}",
-      "reviews": "Revisões: {{count}}",
-      "reviewsMobile": "Revisões {{count}}",
-      "next": "Próxima: {{date}}",
-      "nextMobile": "Próxima {{date}}",
-      "details": "Detalhes",
-      "noDate": "Sem data",
-      "noContexts": "Ainda não há contextos de exemplo disponíveis.",
-      "showLess": "Mostrar menos",
-      "showMore": "Mostrar mais"
     }
   },
   "dictionary": {

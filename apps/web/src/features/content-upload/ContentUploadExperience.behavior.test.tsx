@@ -41,6 +41,7 @@ vi.mock("../../api/contentUploads", async (importOriginal) => {
 });
 
 import type { WebContentUploadSource } from "../../api/contentUploads";
+import { ToastProvider } from "../../components/ui/Toast";
 import {
   WebContentUploadPickerButton,
   WebContentUploadProvider,
@@ -83,6 +84,38 @@ function upload(
   };
 }
 
+function receivingSession(
+  kind: ContentUploadKind,
+  name: string,
+): ContentUploadSession {
+  const timestamp = "2026-09-29T00:00:00Z";
+  return {
+    session_id: `${kind}-session`,
+    content_kind: kind,
+    input_kind: "file",
+    name,
+    status: "receiving",
+    total_size_bytes: 5,
+    received_size_bytes: 2,
+    file_count: 1,
+    files: [
+      {
+        file_id: `${kind}-file`,
+        ordinal: 0,
+        relative_path: name,
+        size_bytes: 5,
+        received_size_bytes: 2,
+      },
+    ],
+    max_chunk_bytes: 2,
+    expires_at: "2026-10-01T00:00:00Z",
+    upload: null,
+    error: null,
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+}
+
 function fileDragEvent(type: string, files: readonly File[]) {
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.defineProperty(event, "dataTransfer", {
@@ -100,14 +133,16 @@ function renderExperience(
   comicsEnabled = true,
 ) {
   return render(
-    <WebContentUploadProvider
-      enabled
-      scopeKey="https://api.test::account-1"
-      comicsEnabled={comicsEnabled}
-      executor={executor}
-    >
-      <main>Library</main>
-    </WebContentUploadProvider>,
+    <ToastProvider>
+      <WebContentUploadProvider
+        enabled
+        scopeKey="https://api.test::account-1"
+        comicsEnabled={comicsEnabled}
+        executor={executor}
+      >
+        <main>Library</main>
+      </WebContentUploadProvider>
+    </ToastProvider>,
   );
 }
 
@@ -195,7 +230,9 @@ describe("Web content upload experience", () => {
     await waitFor(() =>
       expect(
         contentUploadAdapterMocks.notifyBatchCompleted,
-      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1"),
+      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1", [
+        "reading",
+      ]),
     );
   });
 
@@ -240,6 +277,9 @@ describe("Web content upload experience", () => {
       options?.onUpdate?.(upload("indexing"));
     });
     expect(screen.getByText("Preparing for reading")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Cancel" }),
+    ).not.toBeInTheDocument();
 
     request.resolve(upload("ready"));
     await waitFor(() =>
@@ -472,6 +512,40 @@ describe("Web content upload experience", () => {
     expect(screen.queryByTestId("content-upload-progress")).toBeNull();
   });
 
+  it("cancels the active and waiting book transfers without removing an accepted book", async () => {
+    const executor = vi
+      .fn<ContentUploadQueueExecutor<WebContentUploadSource>>()
+      .mockResolvedValueOnce(upload("ready", { item_id: "first-book" }))
+      .mockImplementationOnce(
+        (_file, { signal }) =>
+          new Promise<ContentUpload>((_, reject) => {
+            signal?.addEventListener("abort", () =>
+              reject(new DOMException("Canceled", "AbortError")),
+            );
+          }),
+      );
+    renderExperience(executor);
+    const input = ["first.pdf", "second.pdf", "third.pdf"].map(
+      (name) => new File(["pdf"], name, { type: "application/pdf" }),
+    );
+    fireEvent(window, fileDragEvent("drop", input));
+    await screen.findByText("second.pdf");
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText(/Canceled/)).toBeVisible();
+    expect(executor.mock.calls.map(([source]) => source.name)).toEqual([
+      "first.pdf",
+      "second.pdf",
+    ]);
+    expect(executor.mock.calls[1]?.[1].signal?.aborted).toBe(true);
+    expect(
+      contentUploadAdapterMocks.notifyBatchCompleted,
+    ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1", [
+      "reading",
+    ]);
+  });
+
   it("cancels an ambiguous selection without uploading any file", async () => {
     const executor = vi.fn(async () => upload("ready"));
     renderExperience(executor);
@@ -638,32 +712,33 @@ describe("Web content upload experience", () => {
     );
   });
 
+  it("cancels a restored book transfer without asking the learner to reselect the file", async () => {
+    const session = receivingSession("reading", "unfinished.epub");
+    contentUploadAdapterMocks.listSessions.mockResolvedValue({
+      items: [session],
+    });
+    contentUploadAdapterMocks.cancelSession.mockResolvedValue({
+      ...session,
+      status: "canceled",
+    });
+    const executor = vi.fn();
+    renderExperience(executor);
+    expect(
+      await screen.findByRole("button", { name: "Select files" }),
+    ).toBeVisible();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Canceled")).toBeVisible();
+    expect(
+      contentUploadAdapterMocks.cancelSession,
+    ).toHaveBeenCalledExactlyOnceWith(session, expect.any(Object));
+    expect(executor).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Select files" })).toBeNull();
+  });
+
   it("restores a Comic session, preserves its destination on reselect, and refreshes its own batch", async () => {
-    const session: ContentUploadSession = {
-      session_id: "comic-session",
-      content_kind: "comic",
-      input_kind: "file",
-      name: "comic.zip",
-      status: "receiving",
-      total_size_bytes: 5,
-      received_size_bytes: 2,
-      file_count: 1,
-      files: [
-        {
-          file_id: "comic-file",
-          ordinal: 0,
-          relative_path: "comic.zip",
-          size_bytes: 5,
-          received_size_bytes: 2,
-        },
-      ],
-      max_chunk_bytes: 2,
-      expires_at: "2026-10-01T00:00:00Z",
-      upload: null,
-      error: null,
-      created_at: "2026-09-29T00:00:00Z",
-      updated_at: "2026-09-29T00:00:00Z",
-    };
+    const session = receivingSession("comic", "comic.zip");
     contentUploadAdapterMocks.listSessions.mockResolvedValue({
       items: [session],
     });
@@ -675,9 +750,15 @@ describe("Web content upload experience", () => {
       ) => request.promise,
     );
     renderExperience(executor);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Select files" }),
-    );
+    const selectFiles = await screen.findByRole("button", {
+      name: "Select files",
+    });
+    expect(
+      screen
+        .getByTestId("content-upload-progress")
+        .querySelector(".animate-spin"),
+    ).toBeNull();
+    fireEvent.click(selectFiles);
     const file = new File(["pages"], "comic.zip");
     fireEvent.change(screen.getByTestId("content-upload-input"), {
       target: { files: [file] },
@@ -693,7 +774,9 @@ describe("Web content upload experience", () => {
     await waitFor(() =>
       expect(
         contentUploadAdapterMocks.notifyBatchCompleted,
-      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1"),
+      ).toHaveBeenCalledExactlyOnceWith("https://api.test::account-1", [
+        "comic",
+      ]),
     );
   });
 
@@ -757,24 +840,34 @@ describe("Web content upload experience", () => {
     expect(executor).toHaveBeenCalledExactlyOnceWith(book, expect.any(Object));
   });
 
-  it("shows a server format rejection in progress, not as a skipped file", async () => {
-    const executor = vi.fn(async () =>
-      upload("failed", {
-        original_filename: "mislabeled.pdf",
-        error: {
-          code: "content_upload.format_mismatch",
-          retryable: false,
-        },
-      }),
-    );
-    renderExperience(executor);
-    fireEvent(
-      window,
-      fileDragEvent("drop", [new File(["not pdf"], "mislabeled.pdf")]),
-    );
+  it.each([false, true])(
+    "keeps only retryable server format failures in progress (retryable: %s)",
+    async (retryable) => {
+      const executor = vi.fn(async () =>
+        upload("failed", {
+          original_filename: "mislabeled.pdf",
+          error: { code: "content_upload.format_mismatch", retryable },
+        }),
+      );
+      renderExperience(executor);
+      fireEvent(
+        window,
+        fileDragEvent("drop", [new File(["not pdf"], "mislabeled.pdf")]),
+      );
 
-    const progress = screen.getByTestId("content-upload-progress");
-    await within(progress).findByText("Unsupported file format");
-    expect(screen.queryByTestId("content-upload-unsupported")).toBeNull();
-  });
+      const message = await screen.findByText("Unsupported file format");
+      if (retryable) {
+        const progress = screen.getByTestId("content-upload-progress");
+        expect(progress).toContainElement(message);
+        expect(
+          within(progress).getByRole("button", { name: "Try again" }),
+        ).toBeVisible();
+      } else {
+        expect(message.closest('[role="alert"]')).not.toBeNull();
+        expect(screen.queryByTestId("content-upload-progress")).toBeNull();
+        expect(screen.getAllByText("Unsupported file format")).toHaveLength(1);
+      }
+      expect(screen.queryByTestId("content-upload-unsupported")).toBeNull();
+    },
+  );
 });

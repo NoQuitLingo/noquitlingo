@@ -6,7 +6,9 @@ import {
   authFetch,
   authService,
   AuthRuntimeChangedError,
+  throwIfRequestAborted,
   ApiError,
+  type ApiRequestInit,
   type FetchImplementation,
 } from "../auth";
 
@@ -603,7 +605,7 @@ function syncObservedPosition(
     components["schemas"]["PositionSyncRequest"],
     "is_finished"
   > & { is_finished?: boolean },
-  options?: RequestInit,
+  options?: RequestInit & Pick<ApiRequestInit, "mutationNotification">,
 ) {
   return apiPost(
     `/api/podcast/episode/${episodeId}/position/sync`,
@@ -747,7 +749,7 @@ export const podcastApi = {
   async getEpisodesBatch(episodeIds: number[], options?: RequestInit) {
     const isCurrent = authService.captureRuntimeGuard();
     const assertCurrent = () => {
-      options?.signal?.throwIfAborted();
+      throwIfRequestAborted(options?.signal);
       if (!isCurrent()) throw new AuthRuntimeChangedError();
     };
     const ingest = recordIngestion();
@@ -1011,20 +1013,22 @@ export const podcastApi = {
     ) as Promise<PodcastPlaylist>;
   },
 
-  async usesPublisherTranscription() {
-    try {
-      const capability = await apiGet<
-        components["schemas"]["PodcastTranscriptionCapability"]
-      >("/api/podcast/transcription/capability");
-      if (typeof capability.publisher_url !== "boolean") {
-        throw new Error("Invalid podcast transcription capability");
-      }
-      return capability.publisher_url;
-    } catch (error) {
-      // Older self-hosted Apps do not have the capability endpoint.
-      if (error instanceof ApiError && error.status === 404) return false;
-      throw error;
+  async getTranscriptionCapability() {
+    const capability = await apiGet<
+      components["schemas"]["PodcastTranscriptionCapability"]
+    >("/api/podcast/transcription/capability");
+    if (
+      !capability ||
+      !["publisher_url", "mobile_upload", "unavailable"].includes(
+        capability.mobile_input,
+      ) ||
+      !["desktop_local", "server", "unavailable"].includes(
+        capability.desktop_executor,
+      )
+    ) {
+      throw new Error("Invalid podcast transcription capability");
     }
+    return capability;
   },
 
   async startTranscriptionJob(

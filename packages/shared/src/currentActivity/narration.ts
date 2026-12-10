@@ -708,22 +708,6 @@ export function formatRecentActivityItemMessage(
           })
         : message("activity:recent.lookup.relatedTermSelected");
     }
-    case "lookup.visualization_requested.v1": {
-      const target = lookupTargetMessage(payload, item);
-      return target
-        ? message("activity:recent.lookup.visualizationRequestedFor", {
-            target,
-          })
-        : message("activity:recent.lookup.visualizationRequested");
-    }
-    case "lookup.visualization_completed.v1": {
-      const target = lookupTargetMessage(payload, item);
-      return target
-        ? message("activity:recent.lookup.visualizationCompletedFor", {
-            target,
-          })
-        : message("activity:recent.lookup.visualizationCompleted");
-    }
     case "contextual_lookup.follow_up_submitted.v1": {
       const target = lookupTargetMessage(payload, item);
       return target

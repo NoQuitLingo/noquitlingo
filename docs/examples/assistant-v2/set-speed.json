@@ -1,0 +1,4 @@
+[
+  {"type":"tool.call","protocol_version":2,"session_id":"demo","event_id":"e1","generation":1,"call_id":"c1","turn_id":"t1","tool_version":1,"deadline_ms":1900000000000,"action":{"name":"set_speed","source_id":"podcast:42","speed":0.8}},
+  {"type":"tool.result","protocol_version":2,"session_id":"demo","event_id":"e2","generation":1,"call_id":"c1","result":{"status":"succeeded","data":{"name":"set_speed","source_id":"podcast:42","applied_speed":0.8}}}
+]

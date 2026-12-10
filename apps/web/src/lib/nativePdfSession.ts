@@ -7,6 +7,7 @@ import {
 
 let session: PdfReaderSession | null = null;
 let active = false;
+let nativeSelectionHeader = false;
 const listeners = new Set<() => void>();
 
 /** Android's before-content injection can arrive after a cached module starts.
@@ -42,6 +43,7 @@ export function readNativePdfBootstrap():
       session: PdfReaderSession;
       accessToken: string | null;
       colorScheme?: "light" | "dark";
+      nativeSelectionHeader?: true;
     }
   | "browser"
   | null {
@@ -76,16 +78,23 @@ export function readNativePdfBootstrap():
         row.colorScheme === "light" || row.colorScheme === "dark"
           ? row.colorScheme
           : undefined,
+      ...(row.nativeSelectionHeader === true
+        ? { nativeSelectionHeader: true }
+        : {}),
     };
   } catch {
     return null;
   }
 }
 
-export function activateNativePdfSession(value: PdfReaderSession): void {
+export function activateNativePdfSession(
+  value: PdfReaderSession,
+  selectionHeader = false,
+): void {
   // A WebView instance never adopts a second native lifetime, even A -> B -> A.
   if (session) throw new Error("Native PDF session already initialized");
   session = value;
+  nativeSelectionHeader = selectionHeader;
   active = true;
 }
 
@@ -94,6 +103,8 @@ export function activateNativePdfSession(value: PdfReaderSession): void {
 export const getNativePdfSession = () => session;
 export const isNativePdfSessionActive = () =>
   Boolean(active && session && isPdfReaderSessionAdmitted(session));
+export const hasNativePdfSelectionHeader = () =>
+  nativeSelectionHeader && isNativePdfSessionActive();
 export function retireNativePdfSession() {
   active = false;
   listeners.forEach((listener) => listener());

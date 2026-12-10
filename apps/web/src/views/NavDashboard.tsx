@@ -1,4 +1,5 @@
 import {
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -8,7 +9,7 @@ import {
   type ComponentType,
   type TouchEvent,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   featureReleaseStatus,
   filterNavigationContinueItems,
@@ -22,6 +23,7 @@ import { subscribeContentUploadBatchCompletions } from "@lumoralingo/api";
 import { HomePreviewCard } from "./navDashboard/HomePreviewCard";
 import "../components/ui/navigationEntrance.css";
 import {
+  useCacheAdmission,
   useNavigationReadModel,
   useStablePreviewSources,
 } from "@lumoralingo/shared";
@@ -54,7 +56,13 @@ import {
   ForwardChevronIcon,
 } from "../components/ui/DirectionalIcons";
 import NavSetupGuide from "../components/nav/NavSetupGuide";
-import { getActiveAccountProfile } from "../auth/accountProfiles";
+import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
+import { useOptionalWebContentUploads } from "../features/content-upload/ContentUploadExperience";
+import { DesktopEmptyHome } from "../features/desktop-onboarding/DesktopOnboardingArt";
+import {
+  legacyHomeSetupKey,
+  useDesktopHomeOnboarding,
+} from "../features/desktop-onboarding/useDesktopHomeOnboarding";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 import {
   getLogicalForwardDragDistance,
@@ -80,6 +88,11 @@ import type {
   ContinueItem,
   SourceCard,
 } from "./navDashboard/types";
+
+const StandaloneLookup = lazy(() => import("./StandaloneLookup"));
+const DesktopOnboarding = lazy(
+  () => import("../features/desktop-onboarding/DesktopOnboarding"),
+);
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast";
 const HOME_COLLECTION_PREVIEW_LIMIT = 12;
@@ -150,8 +163,21 @@ function PodcastHubHints({ testId }: { testId: string }) {
 }
 
 export default function NavDashboard() {
+  const [searchParams] = useSearchParams();
+  return isDesktopRuntime() && searchParams.get("tool") === "lookup" ? (
+    <StandaloneLookup />
+  ) : (
+    <HomeDashboard />
+  );
+}
+
+function HomeDashboard() {
   const { t, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
+  const cache = getWebClientCache();
+  const { scope, epoch } = useCacheAdmission(cache);
+  const desktop = useOptionalDesktopRuntime()?.isDesktop;
+  const uploads = useOptionalWebContentUploads();
   const betaEnabled = useBetaFeaturesEnabled();
   const enabledCollectionIds = useMemo(
     () =>
@@ -162,10 +188,7 @@ export default function NavDashboard() {
   );
   const { start: startAudiobook, resolvingKey: resolvingAudiobookItemId } =
     useStartAudiobookListening();
-  const account = getActiveAccountProfile();
-  const setupStorageKey = account
-    ? `home-setup-v1:${encodeURIComponent(account.backendBaseUrl)}:${encodeURIComponent(account.id)}`
-    : null;
+  const setupStorageKey = desktop ? null : legacyHomeSetupKey(scope);
   const collectionMeta = useMemo<
     Record<
       CollectionId,
@@ -281,7 +304,7 @@ export default function NavDashboard() {
   const [podcastRouteOpening, setPodcastRouteOpening] = useState(false);
 
   const navigation = useNavigationReadModel({
-    cache: getWebClientCache(),
+    cache,
     queryClient: getWebClientReadQueryClient(),
     request: authFetch,
     locale,
@@ -290,8 +313,11 @@ export default function NavDashboard() {
   });
   const { continued, summary } = navigation.data;
   const { refreshContinue, revalidate, refreshSummary } = navigation.actions;
-  const { value: desktopSummaryValue, refresh: refreshDesktopSummary } =
-    useDesktopNavigationSummary(summary, locale);
+  const {
+    value: desktopSummaryValue,
+    refresh: refreshDesktopSummary,
+    deviceCatalogResolved,
+  } = useDesktopNavigationSummary(summary, locale);
   const sourceSummary = useMemo(
     () => filterNavigationSummary(desktopSummaryValue ?? null, betaEnabled),
     [desktopSummaryValue, betaEnabled],
@@ -454,10 +480,13 @@ export default function NavDashboard() {
   );
   const visibleCollections = useMemo(
     () =>
-      continueRecords.length > 0
-        ? collections
-        : collections.filter((collection) => collection.count > 0),
-    [collections, continueRecords.length],
+      collections.filter(
+        (collection) =>
+          collection.count > 0 ||
+          (continueRecords.length > 0 &&
+            (!desktop || collection.id !== "reading")),
+      ),
+    [collections, continueRecords.length, desktop],
   );
 
   const homePreviewSources = useStablePreviewSources({
@@ -548,6 +577,28 @@ export default function NavDashboard() {
     });
   const isNoHistoryHomeState =
     !loading && !error && hasSourceData && continueItems.length === 0;
+  const emptyInventoryConfirmed =
+    isNoHistoryAndAllSourcesEmpty &&
+    deviceCatalogResolved &&
+    continued.coverage === "complete" &&
+    Boolean(continued.value && summary.value) &&
+    !continued.error &&
+    !summary.error &&
+    !continued.isRefreshing &&
+    !summary.isRefreshing;
+  const inventory = emptyInventoryConfirmed
+    ? "empty"
+    : continueItems.length > 0 || visibleCollections.length > 0
+      ? "populated"
+      : null;
+  const onboardingScope = desktop && uploads?.enabled ? scope : null;
+  const onboarding = useDesktopHomeOnboarding({
+    scope: onboardingScope,
+    epoch,
+    inventory,
+  });
+  const showDesktopEmptyHome =
+    onboardingScope !== null && inventory === "empty";
 
   const setCollectionPull = useCallback((state: typeof collectionPullState) => {
     collectionPullStateRef.current = state;
@@ -709,7 +760,7 @@ export default function NavDashboard() {
       navigate(`/pdf/${encodeURIComponent(source.itemId)}`);
       return;
     }
-    navigate("/library");
+    navigate(`/reading?${new URLSearchParams({ book_id: source.itemId })}`);
   };
 
   const openContinueItem = (item: ContinueItem) => {
@@ -750,12 +801,37 @@ export default function NavDashboard() {
   };
 
   const hasAnyHomeData = continueRecords.length > 0 || hasSourceData;
-  const showHomeLoadingSkeleton = loading && !hasAnyHomeData && view === "home";
+  const initialHomeLoading =
+    (loading || sourceSummaryLoading) && !hasAnyHomeData;
+  const showHomeLoadingSkeleton = initialHomeLoading && view === "home";
   const showHomeError = Boolean(error) && !hasAnyHomeData && view === "home";
+  const homeUsable = Boolean(continued.value || sourceSummary);
+  const prepareLibrary = Boolean(desktop && scope);
+
+  if (onboarding.step) {
+    return (
+      <DesktopOnboarding
+        key={epoch}
+        step={onboarding.step}
+        hasBook={collectionCounts.reading > 0}
+        hasPodcast={collectionCounts.podcast > 0}
+        onStep={onboarding.save}
+        onFinish={() => {
+          if (onboarding.save("complete")) void loadDashboard();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col lg:bg-surface-desktopCanvas">
-      {continued.value || sourceSummary ? <SavedTabQueriesWarmup /> : null}
+      {prepareLibrary || homeUsable ? (
+        <SavedTabQueriesWarmup
+          key={epoch}
+          homeUsable={homeUsable}
+          prepareLibrary={prepareLibrary}
+        />
+      ) : null}
       <AppTopNav
         activeTab={activeTab}
         onHomeClick={goHome}
@@ -823,14 +899,18 @@ export default function NavDashboard() {
           </main>
         ) : null}
 
-        {(!loading || hasAnyHomeData) &&
+        {!initialHomeLoading &&
           (!error || hasAnyHomeData) &&
           view === "home" && (
             <main
-              className={`relative z-10 mx-auto w-full max-w-6xl px-5 pt-8 lg:px-10 ${
-                isNoHistoryHomeState
-                  ? "pb-12 lg:min-h-[calc(100dvh-9rem-var(--lumoralingo-titlebar-height,0px))]"
-                  : "pb-12"
+              className={`relative z-10 mx-auto w-full px-5 lg:px-10 ${
+                showDesktopEmptyHome
+                  ? "flex min-h-full max-w-7xl items-center py-8"
+                  : `max-w-6xl pb-12 pt-8 ${
+                      isNoHistoryHomeState
+                        ? "lg:min-h-[calc(100dvh-9rem-var(--lumoralingo-titlebar-height,0px))]"
+                        : ""
+                    }`
               }`}
             >
               <>
@@ -854,9 +934,13 @@ export default function NavDashboard() {
                     </button>
                   </div>
                 ) : null}
-                {loading && continueItems.length === 0 ? (
+                {showDesktopEmptyHome ? (
+                  <DesktopEmptyHome
+                    onOpenGuide={() => onboarding.save("welcome")}
+                  />
+                ) : loading && continueItems.length === 0 ? (
                   <NavContinueLoadingSkeleton />
-                ) : (
+                ) : desktop && continueItems.length === 0 ? null : (
                   <section className="mb-7 sm:mb-10" aria-busy={loading}>
                     <div className="flex items-center justify-between gap-4">
                       <div>
@@ -928,18 +1012,22 @@ export default function NavDashboard() {
                   </section>
                 )}
 
-                {!loading && !error && hasSourceData && !sourcesError && (
-                  <NavSetupGuide
-                    key={setupStorageKey}
-                    storageKey={setupStorageKey}
-                    hasContent={!isNoHistoryAndAllSourcesEmpty}
-                    hasHistory={continueItems.length > 0}
-                    refreshing={summary.isRefreshing}
-                    onFindPodcast={() => openSetupDestination("podcast")}
-                    onOpenLibrary={openSetupLibrary}
-                    onRefresh={() => void loadDashboard()}
-                  />
-                )}
+                {!desktop &&
+                  !loading &&
+                  !error &&
+                  hasSourceData &&
+                  !sourcesError && (
+                    <NavSetupGuide
+                      key={setupStorageKey}
+                      storageKey={setupStorageKey}
+                      hasContent={!isNoHistoryAndAllSourcesEmpty}
+                      hasHistory={continueItems.length > 0}
+                      refreshing={summary.isRefreshing}
+                      onFindPodcast={() => openSetupDestination("podcast")}
+                      onOpenLibrary={openSetupLibrary}
+                      onRefresh={() => void loadDashboard()}
+                    />
+                  )}
                 <section>
                   {homeSourcesInitialLoading ? (
                     <NavCollectionsLoadingSkeleton />

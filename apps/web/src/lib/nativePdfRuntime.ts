@@ -90,9 +90,10 @@ export function initializeNativePdfRuntime(): "browser" | "native" | "invalid" {
   const bootstrap = readNativePdfBootstrap();
   if (bootstrap === "browser") return "browser";
   if (!bootstrap) return "invalid";
-  const { session, accessToken, colorScheme } = bootstrap;
+  const { session, accessToken, colorScheme, nativeSelectionHeader } =
+    bootstrap;
   if (colorScheme) applyWebTheme(document.documentElement, colorScheme);
-  activateNativePdfSession(session);
+  activateNativePdfSession(session, nativeSelectionHeader);
   if (accessToken !== null) credentials.set("access_token", accessToken);
   authService.setStorage({
     getItem: (key) => credentials.get(key) ?? null,

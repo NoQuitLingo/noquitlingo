@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { BookOpen, Headphones, X, Loader2, RefreshCw } from "lucide-react";
 import {
   authService,
@@ -25,11 +34,10 @@ import { getWebClientCache } from "../lib/webClientCache";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import {
   flushPendingPodcastClipUploads,
+  getActivePodcastClipUpload,
   listPendingPodcastClipUploads,
   subscribePendingPodcastClipUploads,
-  type PodcastClipUploadProgress,
 } from "../utils/podcastClipUploadQueue";
-import { PodcastClipMaterializationStatus } from "../components/podcast/PodcastReviewClipSurfaces";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 
 export function ReviewWorkspaceLoading() {
@@ -66,72 +74,93 @@ export function ReviewWorkspaceError({
 import {
   ReviewBrowseToolbar,
   ReviewSourceCard,
+  ReviewBookGroup,
   ReviewUnitCard,
   BrowseMore,
   browseButton,
 } from "./reviewWorkspace/ReviewBrowseParts";
+import { ReviewSourceRail } from "./reviewWorkspace/ReviewSourceRail";
 import type { ReviewWorkspaceInputData } from "./reviewWorkspace/workspaceData";
+
+const noticedPodcastClipSyncs = new WeakSet<object>();
 
 function PodcastUploadStatus() {
   const { t, formatter } = useI18n();
-  const [pending, setPending] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<PodcastClipUploadProgress | null>(
-    null,
+  const toast = useOptionalToast();
+  const sync = useSyncExternalStore(
+    subscribePendingPodcastClipUploads,
+    getActivePodcastClipUpload,
   );
+  const uploading = sync?.uploading ? sync.promise : null;
+  const [pending, setPending] = useState(0);
   useEffect(() => {
-    let active = true;
+    if (!uploading || !toast || noticedPodcastClipSyncs.has(uploading)) return;
+    let id: number | undefined;
+    const frame = requestAnimationFrame(() => {
+      if (noticedPodcastClipSyncs.has(uploading)) return;
+      noticedPodcastClipSyncs.add(uploading);
+      id = toast.addToast(
+        t("learning:reviewHub.podcast.uploading"),
+        "info",
+        3000,
+      );
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (id !== undefined) toast.dismissToast(id);
+    };
+  }, [toast, t, uploading]);
+  useEffect(() => {
+    if (sync) {
+      setPending(0);
+      return;
+    }
+    let current = true;
+    const admitted = authService.captureRuntimeGuard();
+    let generation = 0;
     const refresh = () => {
+      const request = ++generation;
+      setPending(0);
+      if (!authService.getSessionScope()) return;
       void listPendingPodcastClipUploads()
         .then((items) => {
-          if (active) setPending(items.length);
+          if (current && admitted() && request === generation)
+            setPending(items.length);
         })
         .catch(() => undefined);
     };
-    refresh();
     const unsubscribe = subscribePendingPodcastClipUploads(refresh);
+    refresh();
     return () => {
-      active = false;
+      current = false;
       unsubscribe();
     };
-  }, []);
-  if (!pending && !progress) return null;
+  }, [sync]);
+  if (sync || !pending) return null;
   return (
-    <div className="mb-4 rounded-lg border border-border-default bg-surface-card p-3 text-sm">
-      <div className="flex items-center justify-between gap-3">
-        <span>
-          {t("learning:reviewHub.podcast.pendingSync", {
-            count: pending,
-            formattedCount: formatter.formatNumber(pending),
-          })}
-        </span>
-        <button
-          disabled={busy}
-          className={browseButton}
-          onClick={() => {
-            const current = authService.captureRuntimeGuard();
-            setBusy(true);
-            void flushPendingPodcastClipUploads({
-              onProgress: (value) => {
-                if (current()) setProgress(value);
-              },
-            })
-              .catch((error) =>
-                reportWebActionFailure(error, {
-                  operation: "podcast.clips.sync.retry",
-                }),
-              )
-              .finally(() => {
-                if (current()) setBusy(false);
+    <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card p-3 text-sm">
+      <span>
+        {t("learning:reviewHub.podcast.pendingSync", {
+          count: pending,
+          formattedCount: formatter.formatNumber(pending),
+        })}
+      </span>
+      <button
+        type="button"
+        className={browseButton}
+        onClick={() => {
+          const admitted = authService.captureRuntimeGuard();
+          if (!authService.getSessionScope()) return;
+          void flushPendingPodcastClipUploads().catch((error) => {
+            if (admitted())
+              reportWebActionFailure(error, {
+                operation: "podcast.clips.sync.retry",
               });
-          }}
-        >
-          {t("podcast:clip.retrySync")}
-        </button>
-      </div>
-      {progress ? (
-        <PodcastClipMaterializationStatus progress={progress} />
-      ) : null}
+          });
+        }}
+      >
+        {t("podcast:clip.retrySync")}
+      </button>
     </div>
   );
 }
@@ -139,10 +168,34 @@ function PodcastUploadStatus() {
 interface BrowseCheckpoint {
   scroll: number;
   sidebar: number;
+  sourceInitial?: string;
   expanded: string[];
   anchor?: { id: string; offset: number };
   sourceAnchor?: { id: string; offset: number };
   focus?: string;
+}
+function readBrowseCheckpoint(key: string): BrowseCheckpoint | null {
+  try {
+    return JSON.parse(
+      sessionStorage.getItem(key) ?? "null",
+    ) as BrowseCheckpoint | null;
+  } catch {
+    return null;
+  }
+}
+function reviewReturnHref(value: ReviewBrowseLocation) {
+  return `${reviewBrowseHref(value)}&restore=1`;
+}
+function checkpointSourceInitial(checkpoint: BrowseCheckpoint | null) {
+  const initial = checkpoint?.sourceInitial;
+  return typeof initial === "string" && /^[A-Z#]$/.test(initial)
+    ? initial
+    : undefined;
+}
+function checkpointExpanded(checkpoint: BrowseCheckpoint | null): string[] {
+  return Array.isArray(checkpoint?.expanded)
+    ? checkpoint.expanded.slice(0, 100)
+    : [];
 }
 function visibleAnchor(root: HTMLElement | null, attribute: string) {
   if (!root) return undefined;
@@ -189,14 +242,25 @@ function ScopedReviewHub({
   const cache = getWebClientCache();
   const runtime = useOptionalDesktopRuntime();
   const localOnly = runtime?.desktopRuntimeMode === "local-only";
+  const localClips = useReviewBrowseReadModel({
+    cache,
+    view: "sources",
+    scope: { category: "podcast" },
+    enabled: localOnly,
+  });
+  const podcastBrowseAvailable =
+    !localOnly ||
+    (localClips.data.availability !== "restricted" &&
+      localClips.data.items.length > 0);
   const locationValue = useMemo(
     () => parseReviewBrowseLocation(new URLSearchParams(location.search)),
     [location.search],
   );
   const value =
-    localOnly && locationValue.category === "podcast"
+    !podcastBrowseAvailable && locationValue.category === "podcast"
       ? { ...locationValue, category: "reading" as const, source: undefined }
       : locationValue;
+  const localPodcastBrowse = localOnly && value.category === "podcast";
   const searchScope = JSON.stringify([value.category, value.source]);
   const [contentSearch, setContentSearch] = useState({
     scope: searchScope,
@@ -219,82 +283,260 @@ function ScopedReviewHub({
     }),
     [value.category, value.source, query],
   );
-  const [sourceQuery, setSourceQuery] = useState("");
-  const [sourceSearch, setSourceSearch] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setSourceSearch(sourceQuery), 180);
-    return () => clearTimeout(timer);
-  }, [sourceQuery]);
+  const checkpointKey = `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(value)}`;
+  const returning = new URLSearchParams(location.search).get("restore") === "1";
+  // Only a Review return should reopen a saved filter on the first read.
+  const [sourceIndex, setSourceIndex] = useState<{
+    category: ReviewBrowseLocation["category"];
+    initial?: string;
+  }>(() => ({
+    category: value.category,
+    initial: checkpointSourceInitial(
+      returning ? readBrowseCheckpoint(checkpointKey) : null,
+    ),
+  }));
+  const sourceInitial =
+    sourceIndex.category === value.category ? sourceIndex.initial : undefined;
   const directory = useReviewBrowseReadModel({
     cache,
     view: "sources",
     scope: { category: value.category },
   });
-  const sources = useReviewBrowseReadModel({
+  // A complete directory can answer a letter locally. Partial windows need
+  // their own scoped read so a letter can reach sources beyond the first page.
+  const needsIndexedSources =
+    sourceInitial !== undefined && directory.data.coverage !== "complete";
+  const indexedSources = useReviewBrowseReadModel({
     cache,
     view: "sources",
-    scope: { category: value.category, source_query: sourceSearch },
+    scope: { category: value.category, initial: sourceInitial },
+    enabled: needsIndexedSources,
   });
+  const sources = needsIndexedSources ? indexedSources : directory;
+  const sourceItems =
+    sourceInitial && !needsIndexedSources
+      ? sources.data.items.filter(
+          (source) => source.index_initial === sourceInitial,
+        )
+      : sources.data.items;
+  const sourcesAdmitted = sources.data.value !== undefined;
+  const initialCounts = Object.entries(directory.data.initials);
+  const availableSourceInitials = initialCounts.length
+    ? initialCounts.filter(([, count]) => count > 0).map(([letter]) => letter)
+    : directory.data.hasMore
+      ? undefined // Unknown initials on an older, paginated server.
+      : directory.data.items.map((source) => source.index_initial);
+  const grouped = value.category === "reading" || runtime?.isDesktop === true;
   const units = useReviewBrowseReadModel({
     cache,
     view: "units",
     scope,
+    enabled: !grouped,
   });
-  const [chooser, setChooser] = useState(false);
+  const books = useReviewBrowseReadModel({
+    cache,
+    view: "books",
+    scope,
+    enabled: grouped,
+  });
+  const browse = grouped ? books : units;
+  const editingQuery = query !== value.query;
+  const unitsAdmitted = !editingQuery && browse.data.value !== undefined;
+  const unitsPending =
+    editingQuery ||
+    (!browse.data.value && (browse.data.isLoading || browse.data.isRefreshing));
+  const unitRows = units.data.value?.items;
+  const bookRows = books.data.value?.items;
+  const [lastBrowse, setLastBrowse] = useState<{
+    selection: string;
+    scope: typeof scope;
+    units: typeof unitRows;
+    books: typeof bookRows;
+  } | null>(null);
+  // Retain display only, never the authority to navigate or start Review.
+  const retained =
+    unitsPending &&
+    browse.data.availability !== "restricted" &&
+    lastBrowse?.selection === searchScope
+      ? lastBrowse
+      : null;
+  const visibleUnits =
+    (retained ? retained.units : editingQuery ? null : unitRows) ?? [];
+  const visibleBooks =
+    (retained ? retained.books : editingQuery ? null : bookRows) ?? [];
+  useLayoutEffect(() => {
+    if (unitsAdmitted) {
+      setLastBrowse({
+        selection: searchScope,
+        scope,
+        units: unitRows,
+        books: bookRows,
+      });
+    } else if (browse.data.availability === "restricted" || !unitsPending) {
+      setLastBrowse(null);
+    }
+  }, [
+    searchScope,
+    scope,
+    unitRows,
+    bookRows,
+    browse.data.availability,
+    unitsAdmitted,
+    unitsPending,
+  ]);
+  const confirmedEmpty =
+    unitsAdmitted &&
+    browse.data.coverage === "complete" &&
+    !browse.data.hasMore &&
+    browse.data.items.length === 0;
+  const hasFilters = Boolean(value.source || value.query || value.initial);
+  const retainedEmptyPodcastError =
+    value.category === "podcast" && confirmedEmpty ? browse.data.error : null;
+  const notifyRetainedRefreshFailure = useEffectEvent(() => {
+    toast?.addToast(t("learning:reviewHub.listLoadFailed"), "info");
+  });
+  useEffect(() => {
+    // Background refreshes do not pass through refreshUnits. Report the failed
+    // read without replacing a confirmed empty result with a blocking error.
+    if (retainedEmptyPodcastError) notifyRetainedRefreshFailure();
+  }, [retainedEmptyPodcastError]);
   const [busy, setBusy] = useState(false);
-  const [expanded, setExpanded] = useState<string[]>([]);
+  const unitsRefresh = useRef<object | null>(null);
+  const reviewFlight = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    setBusy(false);
+    return () => {
+      unitsRefresh.current = null;
+      reviewFlight.current = null;
+    };
+  }, [scope, value.query]);
+  const refreshUnits = async () => {
+    if (unitsRefresh.current) return;
+    const attempt = {};
+    unitsRefresh.current = attempt;
+    const current = authService.captureLocalAdmissionGuard();
+    const notifyFailure = () => {
+      if (current() && unitsRefresh.current === attempt)
+        toast?.addToast(t("learning:reviewHub.listLoadFailed"), "info");
+    };
+    try {
+      const result = await browse.actions.refresh();
+      if (result.error && result.data?.data !== undefined) notifyFailure();
+    } catch {
+      if (browse.data.value) notifyFailure();
+    } finally {
+      if (unitsRefresh.current === attempt) unitsRefresh.current = null;
+    }
+  };
+  const [chooser, setChooser] = useState(false);
+  const [expanded, setExpanded] = useState(() =>
+    checkpointExpanded(returning ? readBrowseCheckpoint(checkpointKey) : null),
+  );
+  const toggleExpanded = (id: string) => {
+    releaseRestoration();
+    setExpanded((ids) =>
+      ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id],
+    );
+  };
   const main = useRef<HTMLElement>(null);
   const sidebar = useRef<HTMLDivElement>(null);
-  const checkpointKey = `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(value)}`;
   const restoring = useRef<BrowseCheckpoint | null>(null);
   const densityCheckpoint = useRef<string | null>(null);
-  const releaseDensityCheckpoint = () => {
+  const densityTarget = useRef<string | null>(null);
+  const releaseRestoration = () => {
+    restoring.current = null;
+    densityTarget.current = null;
     densityCheckpoint.current = null;
   };
+  const chooseSourceInitial = (initial?: string) => {
+    releaseRestoration();
+    if (sidebar.current) sidebar.current.scrollTop = 0;
+    setSourceIndex({ category: value.category, initial });
+  };
+  const scrollIntent = {
+    onWheel: releaseRestoration,
+    onTouchMove: releaseRestoration,
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      if (event.target === event.currentTarget) releaseRestoration();
+    },
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+      if (
+        [
+          "ArrowUp",
+          "ArrowDown",
+          "PageUp",
+          "PageDown",
+          "Home",
+          "End",
+          " ",
+        ].includes(event.key)
+      )
+        releaseRestoration();
+    },
+  };
   const focus = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(
-        sessionStorage.getItem(checkpointKey) ?? "null",
-      ) as BrowseCheckpoint | null;
-      restoring.current = saved;
-      setExpanded(
-        Array.isArray(saved?.expanded) ? saved.expanded.slice(0, 100) : [],
-      );
-    } catch {
-      restoring.current = null;
-      setExpanded([]);
-    }
-  }, [checkpointKey]);
+  useLayoutEffect(() => {
+    // Arm once for the location transition, not again when a page arrives.
+    const saved =
+      returning || densityTarget.current === checkpointKey
+        ? readBrowseCheckpoint(checkpointKey)
+        : null;
+    densityTarget.current = null;
+    restoring.current = saved;
+    focus.current = saved?.focus;
+    if (!saved) return;
+    setExpanded(checkpointExpanded(saved));
+    setSourceIndex({
+      category: value.category,
+      initial: checkpointSourceInitial(saved),
+    });
+  }, [checkpointKey, location.key, returning, value.category]);
   const save = useCallback(() => {
-    if (restoring.current) return;
+    if (!unitsAdmitted || restoring.current) return;
     try {
       sessionStorage.setItem(
         checkpointKey,
         JSON.stringify({
           scroll: main.current?.scrollTop ?? 0,
-          sidebar: sidebar.current?.scrollTop ?? 0,
+          sidebar: sourcesAdmitted ? (sidebar.current?.scrollTop ?? 0) : 0,
+          sourceInitial,
           expanded: expanded.slice(0, 100),
           anchor: visibleAnchor(main.current, "data-review-unit"),
-          sourceAnchor: visibleAnchor(sidebar.current, "data-review-source"),
+          sourceAnchor: sourcesAdmitted
+            ? visibleAnchor(sidebar.current, "data-review-source")
+            : undefined,
           focus: focus.current,
         }),
       );
     } catch {
       /* Storage can be disabled. */
     }
-  }, [checkpointKey, expanded]);
+  }, [checkpointKey, expanded, sourceInitial, sourcesAdmitted, unitsAdmitted]);
   useEffect(() => {
     const target = restoring.current;
-    if (!target || !main.current) return;
+    if (!unitsAdmitted || !target || !main.current) return;
+    // A cached page can render before the saved disclosure state commits.
+    // Do not consume the checkpoint until the chapters can mount.
+    if (
+      checkpointExpanded(target).some((id) => !expanded.includes(id)) ||
+      sourceInitial !== checkpointSourceInitial(target)
+    )
+      return;
+    const restoreSidebar = sidebar.current;
+    if (
+      restoreSidebar &&
+      !sourcesAdmitted &&
+      (sources.data.isLoading || sources.data.isRefreshing)
+    )
+      return;
     const contentAnchor = anchorElement(
       main.current,
       "data-review-unit",
       target.anchor?.id,
     );
-    const sourceAnchor = sidebar.current
+    const sourceAnchor = restoreSidebar
       ? anchorElement(
-          sidebar.current,
+          restoreSidebar,
           "data-review-source",
           target.sourceAnchor?.id,
         )
@@ -303,17 +545,20 @@ function ScopedReviewHub({
       (target.anchor
         ? Boolean(contentAnchor)
         : main.current.scrollHeight >=
-          target.scroll + main.current.clientHeight) || !units.data.hasMore;
+          target.scroll + main.current.clientHeight) || !browse.data.hasMore;
     const enoughSources =
-      !sidebar.current ||
+      !restoreSidebar ||
       (target.sourceAnchor
         ? Boolean(sourceAnchor)
-        : sidebar.current.scrollHeight >=
-          target.sidebar + sidebar.current.clientHeight) ||
+        : restoreSidebar.scrollHeight >=
+          target.sidebar + restoreSidebar.clientHeight) ||
       !sources.data.hasMore;
-    if (!enoughContent) units.actions.loadMore();
-    if (!enoughSources) sources.actions.loadMore();
-    if (enoughContent && enoughSources && !units.data.isLoading) {
+    if (!enoughContent && !browse.data.paginationError)
+      browse.actions.loadMore();
+    if (!enoughSources && !sources.data.paginationError)
+      sources.actions.loadMore();
+    if (enoughContent && enoughSources && !browse.data.isLoading) {
+      restoring.current = null;
       main.current.scrollTop =
         contentAnchor && target.anchor
           ? main.current.scrollTop +
@@ -321,20 +566,26 @@ function ScopedReviewHub({
             main.current.getBoundingClientRect().top -
             target.anchor.offset
           : target.scroll;
-      if (sidebar.current)
-        sidebar.current.scrollTop =
+      if (restoreSidebar)
+        restoreSidebar.scrollTop =
           sourceAnchor && target.sourceAnchor
-            ? sidebar.current.scrollTop +
+            ? restoreSidebar.scrollTop +
               sourceAnchor.getBoundingClientRect().top -
-              sidebar.current.getBoundingClientRect().top -
+              restoreSidebar.getBoundingClientRect().top -
               target.sourceAnchor.offset
             : target.sidebar;
       anchorElement(main.current, "data-review-open", target.focus)?.focus({
         preventScroll: true,
       });
-      restoring.current = null;
     }
-  }, [sources, units]);
+  }, [
+    sources,
+    browse,
+    expanded,
+    unitsAdmitted,
+    sourceInitial,
+    sourcesAdmitted,
+  ]);
   useEffect(() => {
     if (!restoring.current) save();
   }, [expanded, save]);
@@ -353,16 +604,15 @@ function ScopedReviewHub({
           densityCheckpoint.current ?? sessionStorage.getItem(checkpointKey);
         if (saved) {
           densityCheckpoint.current = saved;
-          sessionStorage.setItem(
-            `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(next)}`,
-            saved,
-          );
+          const key = `review:browse:${cache.getAdmission().scope}:${reviewBrowseHref(next)}`;
+          sessionStorage.setItem(key, saved);
+          densityTarget.current = key;
         }
       } catch {
         /* The visible list remains usable when storage is unavailable. */
       }
     } else {
-      releaseDensityCheckpoint();
+      releaseRestoration();
     }
     navigate(reviewBrowseHref(next), {
       replace: next.category === value.category && next.source === value.source,
@@ -374,6 +624,7 @@ function ScopedReviewHub({
   };
   const open = (unit: ReviewWorkspaceUnit, entry?: ReviewWorkspaceEntry) => {
     if (
+      !unitsAdmitted ||
       unit.material_status === "unresolved" ||
       entry?.material_status === "unresolved"
     )
@@ -391,25 +642,39 @@ function ScopedReviewHub({
         return;
       const params = new URLSearchParams({
         episode: String(unit.episode_id),
-        returnTo: reviewBrowseHref(value),
+        returnTo: reviewReturnHref(value),
       });
       if (value.query) params.set("query", value.query);
       if (entry) params.set("clip", String(entry.task.item_id));
       navigate(`/review/podcast-clips?${params}`);
     } else
       navigate(
-        `/reading?${new URLSearchParams(reviewChapterParams({ ...scope, unit_id: unit.id }, unit.id, entry?.task, entry?.id, reviewBrowseHref(value)))}`,
+        `/reading?${new URLSearchParams(reviewChapterParams({ ...scope, unit_id: unit.id }, unit.id, entry?.task, entry?.id, reviewReturnHref(value)))}`,
       );
   };
+  const reviewEligibilityPending =
+    !unitsAdmitted || browse.data.eligibleTaskCount === undefined;
   const review = async () => {
-    if (busy || query !== value.query) return;
-    const current = authService.captureLocalAdmissionGuard();
+    if (
+      reviewFlight.current ||
+      reviewEligibilityPending ||
+      !browse.data.eligibleTaskCount
+    )
+      return;
+    const flight = {};
+    const admission = cache.getAdmission();
+    const validAccount = authService.captureLocalAdmissionGuard();
+    const current = () =>
+      reviewFlight.current === flight &&
+      cache.getAdmission() === admission &&
+      validAccount();
+    reviewFlight.current = flight;
     setBusy(true);
     try {
       const task = await resolveReviewWorkspaceTask(cache, scope);
       if (!current()) return;
       if (!task) {
-        void units.actions.refresh();
+        void refreshUnits();
         return;
       }
       save();
@@ -421,18 +686,21 @@ function ScopedReviewHub({
         )
           throw new Error("Invalid podcast clip review ID");
         navigate(
-          `/review/podcast-clips?${new URLSearchParams(reviewPodcastParams(Number(task.unit_id.replace("episode:", "")), { clipId: task.item_id, query: value.query, scope, returnTo: reviewBrowseHref(value) }))}`,
+          `/review/podcast-clips?${new URLSearchParams(reviewPodcastParams(Number(task.unit_id.replace("episode:", "")), { clipId: task.item_id, query: value.query, scope, returnTo: reviewReturnHref(value) }))}`,
         );
       } else
         navigate(
-          `/reading?${new URLSearchParams(reviewChapterParams(scope, task.unit_id, task, undefined, reviewBrowseHref(value)))}`,
+          `/reading?${new URLSearchParams(reviewChapterParams(scope, task.unit_id, task, undefined, reviewReturnHref(value)))}`,
         );
     } catch (error) {
       if (current())
         toast?.addToast(t("learning:reviewHub.unavailableMessage"), "warning");
       reportWebActionFailure(error, { operation: "review.workspace.start" });
     } finally {
-      if (current()) setBusy(false);
+      if (reviewFlight.current === flight) {
+        reviewFlight.current = null;
+        setBusy(false);
+      }
     }
   };
   useDetailedActivitySource({
@@ -441,8 +709,8 @@ function ScopedReviewHub({
     activity: "choosing_review",
     title: t("learning:reviewHub.activityTitle"),
     data: {
-      loading: units.data.isLoading,
-      error: Boolean(units.data.error),
+      loading: browse.data.isLoading,
+      error: Boolean(browse.data.error),
       activeMode: value.category,
     },
   });
@@ -458,21 +726,24 @@ function ScopedReviewHub({
           role="tablist"
         >
           {(["reading", "podcast"] as const)
-            .filter((category) => !localOnly || category !== "podcast")
+            .filter(
+              (category) => podcastBrowseAvailable || category !== "podcast",
+            )
             .map((category) => (
               <button
                 role="tab"
                 aria-selected={value.category === category}
                 key={category}
-                onClick={() =>
+                onClick={() => {
+                  if (sourceInitial) chooseSourceInitial();
                   change({
                     ...value,
                     category,
                     source: undefined,
                     query: "",
                     view: "chapters",
-                  })
-                }
+                  });
+                }}
                 className={`flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold ${value.category === category ? "border-action-primary-bg text-text-primary" : "border-transparent text-text-muted"}`}
               >
                 {category === "reading" ? (
@@ -493,11 +764,14 @@ function ScopedReviewHub({
           </button>
         ) : null}
         <ReviewBrowseToolbar
+          key={searchScope}
           value={value}
           onChange={change}
           onReview={() => void review()}
-          busy={busy || query !== value.query}
-          count={units.data.eligibleTaskCount}
+          launching={busy}
+          eligibilityPending={reviewEligibilityPending}
+          count={browse.data.eligibleTaskCount}
+          entryCount={unitsAdmitted ? browse.data.entryCount : undefined}
         />
         <div className="flex min-h-0 flex-1 gap-5 pb-4">
           {!singleSource ? (
@@ -509,7 +783,7 @@ function ScopedReviewHub({
                 />
               ) : null}
               <aside
-                className={`${chooser ? "fixed bottom-0 left-0 top-20 z-50 flex bg-surface-canvas p-3 shadow-xl" : "hidden"} w-[264px] shrink-0 flex-col md:static md:z-auto md:flex md:bg-transparent md:p-0 md:shadow-none`}
+                className={`${chooser ? "fixed bottom-0 start-0 top-20 z-50 flex bg-surface-canvas p-3 shadow-xl" : "hidden"} w-[324px] max-w-full shrink-0 flex-col md:static md:z-auto md:flex md:w-[300px] md:bg-transparent md:p-0 md:shadow-none`}
                 aria-label={t("learning:reviewWorkspace.chooseSource")}
               >
                 {chooser ? (
@@ -521,60 +795,77 @@ function ScopedReviewHub({
                     <X className="h-5 w-5" />
                   </button>
                 ) : null}
-                <input
-                  value={sourceQuery}
-                  onChange={(event) => setSourceQuery(event.target.value)}
-                  maxLength={200}
-                  aria-label={t("learning:reviewWorkspace.chooseSource")}
-                  placeholder={t("learning:reviewWorkspace.search")}
-                  className="mb-3 h-8 w-full shrink-0 rounded-lg border border-border-default bg-surface-card px-3 text-xs"
-                />
-                <div
-                  ref={sidebar}
-                  onScroll={save}
-                  className="min-h-0 flex-1 overflow-y-auto px-[10px] py-1 [overflow-anchor:none]"
-                >
-                  <div className="grid grid-cols-[116px_116px] gap-[6px]">
-                    <ReviewSourceCard
-                      source={null}
-                      covers={directory.data.items
-                        .flatMap((source) =>
-                          source.cover_url ? [source.cover_url] : [],
-                        )
-                        .slice(0, 4)}
-                      category={value.category}
-                      selected={!value.source}
-                      onSelect={() => choose()}
-                    />
-                    {sources.data.items.map((source) => (
-                      <ReviewSourceCard
-                        key={source.id}
-                        source={source}
-                        category={value.category}
-                        selected={value.source === source.id}
-                        onSelect={() => choose(source.id)}
-                      />
-                    ))}
-                  </div>
-                  <BrowseMore
-                    root={sidebar}
-                    hasMore={
-                      sources.data.hasMore && !sources.data.paginationError
-                    }
-                    loading={
-                      sources.data.isLoading || sources.data.isRefreshing
-                    }
-                    onMore={sources.actions.loadMore}
+                <div className="flex min-h-0 flex-1">
+                  <ReviewSourceRail
+                    key={value.category}
+                    selected={sourceInitial}
+                    available={availableSourceInitials}
+                    onSelect={chooseSourceInitial}
                   />
-                  {sources.data.paginationError ||
-                  (sources.data.error && !sources.data.items.length) ? (
-                    <button
-                      className={browseButton}
-                      onClick={() => void sources.actions.refresh()}
-                    >
-                      {t("common:actions.retry")}
-                    </button>
-                  ) : null}
+                  <div
+                    ref={sidebar}
+                    onScroll={save}
+                    {...scrollIntent}
+                    aria-busy={
+                      !sourcesAdmitted &&
+                      (sources.data.isLoading || sources.data.isRefreshing)
+                    }
+                    className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-[6px] py-1 [overflow-anchor:none] [scrollbar-gutter:stable]"
+                  >
+                    <div className="grid grid-cols-[repeat(auto-fit,116px)] gap-[6px]">
+                      {!sourceInitial ? (
+                        <ReviewSourceCard
+                          source={null}
+                          covers={
+                            localPodcastBrowse
+                              ? []
+                              : directory.data.items
+                                  .flatMap((source) =>
+                                    source.cover_url ? [source.cover_url] : [],
+                                  )
+                                  .slice(0, 4)
+                          }
+                          category={value.category}
+                          selected={!value.source}
+                          onSelect={() => choose()}
+                        />
+                      ) : null}
+                      {sourceItems.map((source) => (
+                        <ReviewSourceCard
+                          key={source.id}
+                          source={
+                            localPodcastBrowse
+                              ? { ...source, cover_url: null }
+                              : source
+                          }
+                          category={value.category}
+                          selected={value.source === source.id}
+                          onSelect={() => choose(source.id)}
+                        />
+                      ))}
+                    </div>
+                    <BrowseMore
+                      root={sidebar}
+                      hasMore={
+                        sources.data.hasMore && !sources.data.paginationError
+                      }
+                      loading={
+                        sources.data.isLoading ||
+                        sources.data.isRefreshing ||
+                        sources.data.isLoadingMore
+                      }
+                      onMore={sources.actions.loadMore}
+                    />
+                    {sources.data.paginationError ||
+                    (sources.data.error && !sources.data.items.length) ? (
+                      <button
+                        className={browseButton}
+                        onClick={() => void sources.actions.refresh()}
+                      >
+                        {t("common:actions.retry")}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </aside>
             </>
@@ -584,26 +875,7 @@ function ScopedReviewHub({
           <main
             ref={main}
             onScroll={save}
-            onWheel={releaseDensityCheckpoint}
-            onTouchMove={releaseDensityCheckpoint}
-            onPointerDown={(event) => {
-              if (event.target === event.currentTarget)
-                releaseDensityCheckpoint();
-            }}
-            onKeyDown={(event) => {
-              if (
-                [
-                  "ArrowUp",
-                  "ArrowDown",
-                  "PageUp",
-                  "PageDown",
-                  "Home",
-                  "End",
-                  " ",
-                ].includes(event.key)
-              )
-                releaseDensityCheckpoint();
-            }}
+            {...scrollIntent}
             className="min-w-0 flex-1 overflow-y-auto pb-6 pe-1 [overflow-anchor:none]"
             aria-label={t(
               value.category === "reading"
@@ -611,81 +883,168 @@ function ScopedReviewHub({
                 : "learning:reviewWorkspace.episodes",
             )}
           >
-            {value.category === "podcast" ? <PodcastUploadStatus /> : null}
-            {units.data.error && !units.data.items.length ? (
+            {value.category === "podcast" && !localOnly ? (
+              <PodcastUploadStatus />
+            ) : null}
+            {!unitsPending &&
+            browse.data.error &&
+            !browse.data.items.length &&
+            !confirmedEmpty ? (
               <div
                 role="alert"
                 className="mb-4 flex items-center gap-3 rounded-lg border border-border-default p-3 text-sm"
               >
                 <span>{t("learning:reviewHub.unavailableMessage")}</span>
                 <button
-                  onClick={() => void units.actions.refresh()}
+                  onClick={() => void refreshUnits()}
+                  disabled={browse.data.isRefreshing}
                   aria-label={t("common:actions.retry")}
                 >
                   <RefreshCw className="h-4 w-4" />
                 </button>
               </div>
             ) : null}
-            {units.data.isLoading ? (
+            {unitsPending && !retained ? (
               <Loader2
                 className="mx-auto my-12 h-6 w-6 animate-spin"
                 aria-label={t("common:status.loading")}
               />
             ) : null}
-            {!units.data.isLoading &&
-            !units.data.error &&
-            units.data.items.length === 0 ? (
-              <p className="py-20 text-center text-text-muted">
-                {t("learning:reviewWorkspace.empty")}
-              </p>
+            {!browse.data.isLoading && confirmedEmpty ? (
+              <div className="flex flex-col items-center gap-3 py-20 text-center">
+                <h2 className="font-semibold">
+                  {t(
+                    hasFilters
+                      ? "learning:reviewWorkspace.empty"
+                      : "learning:reviewWorkspace.emptyTitle",
+                  )}
+                </h2>
+                {hasFilters ? (
+                  <button
+                    className={browseButton}
+                    type="button"
+                    onClick={() => {
+                      if (sourceInitial) chooseSourceInitial();
+                      change({
+                        ...value,
+                        initial: undefined,
+                        source: undefined,
+                        query: "",
+                        view: "chapters",
+                      });
+                    }}
+                  >
+                    {t("learning:reviewWorkspace.clearFilters")}
+                  </button>
+                ) : (
+                  <>
+                    <p className="text-sm text-text-muted">
+                      {t(
+                        value.category === "podcast"
+                          ? "learning:reviewWorkspace.emptyPodcast"
+                          : "learning:reviewWorkspace.emptyReading",
+                      )}
+                    </p>
+                    {!localPodcastBrowse ? (
+                      <Link
+                        className={browseButton}
+                        to={
+                          value.category === "podcast" ? "/podcast" : "/library"
+                        }
+                      >
+                        {t(
+                          value.category === "podcast"
+                            ? "podcast:tabs.listen"
+                            : "navigation:dashboard.actions.openSources",
+                        )}
+                      </Link>
+                    ) : null}
+                  </>
+                )}
+              </div>
             ) : null}
-            <div
-              className={`grid items-start gap-3 ${value.view === "book" ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"}`}
-            >
-              {units.data.items.map((unit) => (
-                <ReviewUnitCard
-                  key={unit.id}
-                  unit={unit}
-                  sourceMaterialStatus={
-                    (
-                      directory.data.items.find(
-                        (source) => source.id === unit.source_id,
-                      ) ??
-                      sources.data.items.find(
-                        (source) => source.id === unit.source_id,
-                      )
-                    )?.material_status
-                  }
-                  scope={scope}
-                  density={value.density}
-                  expanded={expanded.includes(unit.id)}
-                  onExpand={() =>
-                    setExpanded((ids) =>
-                      ids.includes(unit.id)
-                        ? ids.filter((id) => id !== unit.id)
-                        : [...ids, unit.id],
-                    )
-                  }
-                  onOpen={(entry) => open(unit, entry)}
-                  onSource={() =>
-                    change({ ...value, source: unit.source_id, view: "book" })
-                  }
-                />
-              ))}
+            <div>
+              {grouped
+                ? visibleBooks.map((book) => {
+                    const bookOpen = expanded.includes(book.id);
+                    return (
+                      <ReviewBookGroup
+                        key={book.id}
+                        book={
+                          localPodcastBrowse
+                            ? { ...book, cover_url: null }
+                            : book
+                        }
+                        category={value.category}
+                        disabled={!unitsAdmitted}
+                        expanded={bookOpen}
+                        onExpand={() => toggleExpanded(book.id)}
+                      >
+                        {bookOpen &&
+                          book.units.map((unit) => (
+                            <ReviewUnitCard
+                              key={unit.id}
+                              unit={unit}
+                              sourceMaterialStatus={book.material_status}
+                              scope={retained?.scope ?? scope}
+                              density={value.density}
+                              disabled={!unitsAdmitted}
+                              expanded={expanded.includes(unit.id)}
+                              onExpand={() => toggleExpanded(unit.id)}
+                              onOpen={(entry) => open(unit, entry)}
+                            />
+                          ))}
+                      </ReviewBookGroup>
+                    );
+                  })
+                : visibleUnits.map((unit) => (
+                    <ReviewUnitCard
+                      key={unit.id}
+                      unit={unit}
+                      sourceMaterialStatus={
+                        (
+                          directory.data.items.find(
+                            (source) => source.id === unit.source_id,
+                          ) ??
+                          sources.data.items.find(
+                            (source) => source.id === unit.source_id,
+                          )
+                        )?.material_status
+                      }
+                      scope={retained?.scope ?? scope}
+                      density={value.density}
+                      disabled={!unitsAdmitted}
+                      expanded={expanded.includes(unit.id)}
+                      onExpand={() => toggleExpanded(unit.id)}
+                      onOpen={(entry) => open(unit, entry)}
+                      onSource={() =>
+                        change({
+                          ...value,
+                          source: unit.source_id,
+                          view: "book",
+                        })
+                      }
+                    />
+                  ))}
             </div>
-            {units.data.paginationError ? (
+            {unitsAdmitted && browse.data.paginationError ? (
               <button
                 className={`${browseButton} my-4 w-full`}
-                onClick={() => void units.actions.refresh()}
+                onClick={() => void refreshUnits()}
+                disabled={browse.data.isRefreshing}
               >
                 {t("common:actions.retry")}
               </button>
             ) : (
               <BrowseMore
                 root={main}
-                hasMore={units.data.hasMore}
-                loading={units.data.isLoading || units.data.isRefreshing}
-                onMore={units.actions.loadMore}
+                hasMore={unitsAdmitted && browse.data.hasMore}
+                loading={
+                  browse.data.isLoading ||
+                  browse.data.isRefreshing ||
+                  browse.data.isLoadingMore
+                }
+                onMore={browse.actions.loadMore}
               />
             )}
           </main>

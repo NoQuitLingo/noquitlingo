@@ -7,6 +7,8 @@ export interface PodcastLocalPosition {
   deviceId: string;
   deviceType: "mobile" | "tablet" | "desktop";
   playbackRate: number;
+  pendingSync?: boolean;
+  durationSeconds?: number;
 }
 
 const STORE = "scoped_positions";
@@ -124,6 +126,42 @@ export function createPodcastPositionStorage(
           cleanup();
           reject(transaction.error);
         };
+      });
+    },
+    async settlePending(
+      scope: string,
+      observation: PodcastLocalPosition,
+      accepted?: Pick<
+        PodcastLocalPosition,
+        "position" | "isFinished" | "timestamp"
+      >,
+    ): Promise<void> {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(STORE, "readwrite");
+        const store = transaction.objectStore(STORE);
+        const request = store.get([scope, observation.episodeId]);
+        request.onsuccess = () => {
+          const latest = request.result as PodcastLocalPosition | undefined;
+          if (
+            !latest?.pendingSync ||
+            latest.timestamp !== observation.timestamp ||
+            latest.position !== observation.position
+          ) {
+            return;
+          }
+          store.put({
+            ...latest,
+            ...accepted,
+            isFinished: Boolean(latest.isFinished || accepted?.isFinished),
+            pendingSync: false,
+          });
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () =>
+          reject(
+            transaction.error ?? new Error("Position acknowledgement aborted"),
+          );
       });
     },
     async close() {

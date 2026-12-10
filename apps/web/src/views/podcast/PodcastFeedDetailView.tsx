@@ -34,6 +34,7 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import CachedImage from "../../components/CachedImage";
 import {
+  Link,
   useLocation,
   useParams,
   useNavigate,
@@ -53,6 +54,7 @@ import {
   BookOpen,
   Heart,
   ListPlus,
+  RefreshCw,
   Search,
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
@@ -69,6 +71,9 @@ import {
 } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
+import { useScopedToast } from "../../components/ui/Toast";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import PodcastBackgroundAmbience from "../../components/podcast/PodcastBackgroundAmbience";
 import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
@@ -80,10 +85,6 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
-import {
-  dismissTranscriptLongPressHint,
-  shouldShowTranscriptLongPressHint,
-} from "../../components/podcast/transcriptActionHint";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import {
   getTranscriptDesktopButtonClass,
@@ -100,16 +101,10 @@ import {
   cacheDesktopLocalPodcastEpisode,
   getLocalPodcastEpisodesBatch,
 } from "../../utils/podcastLocalAdapter";
-import {
-  assertPodcastLocalTranscriptionCanPersist,
-  resumePendingPodcastLocalTranscriptionJobs,
-  runPodcastLocalTranscriptionFlow,
-} from "./runPodcastLocalTranscriptionFlow";
-import {
-  forgetDesktopLocalTranscriptionJob,
-  resolveLocalOnlyTranscriptStatus,
-  rememberDesktopLocalTranscriptionJob,
-} from "./podcastTranscriptionJobs";
+import { resumePendingPodcastLocalTranscriptionJobs } from "./runPodcastLocalTranscriptionFlow";
+import { runDesktopPodcastTranscription } from "./runDesktopPodcastTranscription";
+import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
+import { getTerminalDownloadMessage } from "./podcastDownloadPresentation";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -123,7 +118,11 @@ import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import PodcastEpisodeListItem from "./PodcastEpisodeListItem";
 import { getEmptyEpisodeMessage, getErrorMessage } from "./podcastFeedFormat";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
-import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import {
+  resolveListCoverImageUrl,
+  resolvePodcastEpisodeListCover,
+} from "../../utils/coverResource";
+import { preparePodcastArtworkPreview } from "../../lib/podcastArtworkPreview";
 
 interface PodcastEpisode {
   id: number;
@@ -186,6 +185,7 @@ export default function PodcastFeedDetailView() {
     isPlaying,
     isLoading,
     playEpisode,
+    resumeLoadedEpisode,
     togglePlayPause,
     // Context now handles downloads
     downloadState,
@@ -233,10 +233,11 @@ export default function PodcastFeedDetailView() {
     null,
   );
   const [retryingEpisodeImport, setRetryingEpisodeImport] = useState(false);
+  const publisherRefreshFlight = useRef<number | null>(null);
+  const [publisherRefreshGeneration, setPublisherRefreshGeneration] = useState<
+    number | null
+  >(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
-  const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
-    shouldShowTranscriptLongPressHint,
-  );
   const [favoriteEpisodeIds, setFavoriteEpisodeIds] = useState<Set<number>>(
     new Set(),
   );
@@ -302,6 +303,9 @@ export default function PodcastFeedDetailView() {
   const totalEpisodes = feedModel.data.totalEpisodes;
   const hasEpisodeWindow =
     episodes.length > 0 || feedModel.data.coverage === "complete";
+  const episodeWindowPending =
+    !hasEpisodeWindow && (loading || feedModel.data.isRefreshing);
+  const showEpisodeLoader = useDelayedLoading(episodeWindowPending);
   const offset = episodes.length;
   const readFailure =
     feedModel.data.failure ??
@@ -318,7 +322,13 @@ export default function PodcastFeedDetailView() {
     pageEpoch.current.generation++;
   }
   const renderGeneration = pageEpoch.current.generation;
+  const { showScopedToast: showTranscriptStatusNotice } = useScopedToast(
+    String(renderGeneration),
+  );
   const justSubscribed = subscriptionReceipt === renderGeneration;
+  const subscriptionConfirmed = justSubscribed || isSubscribed === true;
+  const canRefreshPublisher = subscriptionConfirmed && !episodeImportIncomplete;
+  const refreshingPublisher = publisherRefreshGeneration === renderGeneration;
   const error = readFailure
     ? t(feed ? "podcast:feed.refreshFailedMessage" : "podcast:errors.feedLoad")
     : null;
@@ -725,6 +735,61 @@ export default function PodcastFeedDetailView() {
     }
   }
 
+  async function handleRefreshPublisher() {
+    const isCurrent = capturePageGuard();
+    if (
+      !canRefreshPublisher ||
+      !isCurrent() ||
+      publisherRefreshFlight.current === renderGeneration
+    )
+      return;
+    publisherRefreshFlight.current = renderGeneration;
+    setPublisherRefreshGeneration(renderGeneration);
+    const controller = new AbortController();
+    pendingActions.current.add(controller);
+    let refreshed = false;
+    try {
+      const result = (await runWithRequestDeadline(
+        (signal) => domainPodcastApi.refreshFeed(feedId, { signal }),
+        15_000,
+        controller.signal,
+      )) as { new_episodes: number };
+      refreshed = true;
+      if (!isCurrent()) return;
+      assertReadRefreshSucceeded(await loadFeed());
+      if (isCurrent())
+        addToast(
+          t("podcast:feed.newEpisodesFound", {
+            count: result.new_episodes,
+            formattedCount: formatter.formatNumber(result.new_episodes),
+          }),
+          "success",
+        );
+    } catch (error) {
+      if (!isCurrent()) return;
+      reportWebActionFailure(error, {
+        operation: refreshed
+          ? "podcast.feed.reload_after_refresh"
+          : "podcast.feed.refresh",
+        severity: "warning",
+      });
+      addToast(
+        t(
+          refreshed
+            ? "podcast:feed.reloadFailedMessage"
+            : "podcast:feed.refreshFailedMessage",
+        ),
+        "warning",
+      );
+    } finally {
+      pendingActions.current.delete(controller);
+      if (publisherRefreshFlight.current === renderGeneration) {
+        publisherRefreshFlight.current = null;
+        if (mounted.current) setPublisherRefreshGeneration(null);
+      }
+    }
+  }
+
   async function handleRetryEpisodeImport() {
     const isCurrent = capturePageGuard();
     if (!isCurrent() || retryingEpisodeImport) return;
@@ -810,6 +875,8 @@ export default function PodcastFeedDetailView() {
   ) {
     const intent = ++playIntent.current;
     const isCurrent = capturePageGuard();
+    if (desktopRuntime && isCurrent() && resumeLoadedEpisode(episode.id))
+      return;
     setResolvingEpisodeId(episode.id);
     try {
       const resolved = await resolveCurrentEpisode(episode, true);
@@ -930,30 +997,29 @@ export default function PodcastFeedDetailView() {
       return next;
     });
   }, []);
-  const transcriptHintEpisodeId = useMemo(
-    () =>
-      episodes.find(
-        (episode) =>
-          resolveEpisodeTranscriptStatus(
-            episode.id,
-            episode.transcript_status,
-          ) === "completed",
-      )?.id ?? null,
-    [episodes, resolveEpisodeTranscriptStatus],
-  );
   const emptyEpisodeMessage = getEmptyEpisodeMessage(
     episodeQuery,
     progressFilter,
   );
-  const dismissTranscriptActionHint = useCallback(() => {
-    dismissTranscriptLongPressHint();
-    setShowTranscriptActionHint(false);
-  }, []);
 
-  // Handle intensive listening mode button click
-  const handleIntensiveListening = useCallback(
-    async (episode: PodcastEpisode, forceRestart = false) => {
+  const transcriptPreparations = useRef(new Set<string>());
+  const [preparingTranscripts, setPreparingTranscripts] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+  const prepareIntensiveListening = useCallback(
+    async (
+      episode: PodcastEpisode,
+      forceRestart: boolean,
+      finishPreparing: () => void,
+    ) => {
       const isCurrent = capturePageGuard();
+      const chosenArtwork = desktopRuntime
+        ? resolvePodcastEpisodeListCover(
+            episode,
+            feedArtworkUrl,
+            feed?.image_url,
+          )
+        : undefined;
       try {
         const resolved = await resolveCurrentEpisode(episode, false);
         if (!resolved.isCurrent()) return;
@@ -976,9 +1042,15 @@ export default function PodcastFeedDetailView() {
       );
 
       if (status === "completed" && !forceRestart) {
-        dismissTranscriptActionHint();
-        // Navigate to unified player
-        navigate(`/player/podcast/${episode.id}`);
+        const preview = chosenArtwork
+          ? preparePodcastArtworkPreview(episode.id, chosenArtwork)
+          : undefined;
+        navigate(
+          `/player/podcast/${episode.id}`,
+          preview === undefined
+            ? undefined
+            : { state: { podcastArtworkPreview: preview } },
+        );
         return;
       }
 
@@ -992,37 +1064,34 @@ export default function PodcastFeedDetailView() {
         return;
       }
 
-      // Start transcription and client-side download in parallel
-      let transcriptionJobId: string | null | undefined;
+      let acceptedExecutor: "publisher_url" | "desktop_local" | undefined;
       try {
-        await assertPodcastLocalTranscriptionCanPersist();
-        if (!isCurrent()) return;
-        if (forceRestart) {
-          setRetranscribingEpisodeIds((prev) => ({
-            ...prev,
-            [episode.id]: true,
-          }));
-        } else {
-          clearRetranscribingEpisode(episode.id);
-        }
-        const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
-          episode.id,
-          { force: forceRestart, executor: "desktop_local" },
-        );
-        if (!isCurrent()) return;
-        transcriptionJobId = transcriptionJob.job_id;
-        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
-        void cacheDesktopLocalPodcastEpisode(
-          { ...episode, transcript_status: "pending" },
-          feed,
-        );
-        rememberDesktopLocalTranscriptionJob(transcriptionJobId, {
+        const completed = await runDesktopPodcastTranscription({
           episodeId: episode.id,
-        });
-
-        await runPodcastLocalTranscriptionFlow({
-          episodeId: episode.id,
-          jobId: transcriptionJobId,
+          force: forceRestart,
+          localOnly: localOnlyMode,
+          isSurfaceCurrent: isCurrent,
+          onAccepted: (executor) => {
+            acceptedExecutor = executor;
+            if (forceRestart) {
+              setRetranscribingEpisodeIds((prev) => ({
+                ...prev,
+                [episode.id]: true,
+              }));
+            } else {
+              clearRetranscribingEpisode(episode.id);
+            }
+            setTranscriptStatus((prev) => ({
+              ...prev,
+              [episode.id]: "pending",
+            }));
+            finishPreparing();
+            if (executor === "desktop_local")
+              void cacheDesktopLocalPodcastEpisode(
+                { ...episode, transcript_status: "pending" },
+                feed,
+              );
+          },
           needsDownload: !offlineEpisodes.has(episode.id),
           ensureDownloaded: async () => {
             if (!isCurrent()) throw new Error("Podcast action cancelled");
@@ -1049,9 +1118,11 @@ export default function PodcastFeedDetailView() {
               }));
               addToast(
                 t(
-                  forceRestart
-                    ? "podcast:feed.transcript.regenerating"
-                    : "podcast:feed.transcript.generating",
+                  acceptedExecutor === "publisher_url"
+                    ? "podcast:transcription.startedNotice"
+                    : forceRestart
+                      ? "podcast:feed.transcript.regenerating"
+                      : "podcast:feed.transcript.generating",
                 ),
                 "info",
               );
@@ -1080,14 +1151,14 @@ export default function PodcastFeedDetailView() {
           },
         });
 
-        if (!isCurrent()) return;
+        if (!completed || !isCurrent()) return;
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
         void cacheDesktopLocalPodcastEpisode(
           { ...episode, transcript_status: "completed" },
           feed,
         );
-        if (cacheScope)
+        if (cacheScope && acceptedExecutor === "desktop_local")
           void cache.refreshScope(cacheScope, [
             "podcast-catalog",
             "player-core",
@@ -1102,14 +1173,14 @@ export default function PodcastFeedDetailView() {
         );
       } catch (e: unknown) {
         if (!isCurrent()) return;
-        forgetDesktopLocalTranscriptionJob(transcriptionJobId);
         clearRetranscribingEpisode(episode.id);
-        if (transcriptionJobId) {
+        if (acceptedExecutor) {
           setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-          void cacheDesktopLocalPodcastEpisode(
-            { ...episode, transcript_status: "failed" },
-            feed,
-          );
+          if (acceptedExecutor === "desktop_local")
+            void cacheDesktopLocalPodcastEpisode(
+              { ...episode, transcript_status: "failed" },
+              feed,
+            );
         }
         addToast(
           getErrorMessage(
@@ -1126,19 +1197,43 @@ export default function PodcastFeedDetailView() {
       addToast,
       clearRetranscribingEpisode,
       desktopRuntime,
-      dismissTranscriptActionHint,
       feed,
+      feedArtworkUrl,
+      localOnlyMode,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
       settings.transcriptionRemoteUrl,
       startDownload,
       cacheScope,
-      renderGeneration,
       capturePageGuard,
       resolveCurrentEpisode,
       cache,
       t,
     ],
+  );
+
+  const handleIntensiveListening = useCallback(
+    async (episode: PodcastEpisode, forceRestart = false) => {
+      const isCurrent = capturePageGuard();
+      const key = `${renderGeneration}:${episode.id}`;
+      const active = transcriptPreparations.current;
+      if (!isCurrent() || active.has(key)) return;
+      active.add(key);
+      setPreparingTranscripts(new Set(active));
+      let preparing = true;
+      const finish = () => {
+        if (!preparing) return;
+        preparing = false;
+        active.delete(key);
+        if (mounted.current) setPreparingTranscripts(new Set(active));
+      };
+      try {
+        await prepareIntensiveListening(episode, forceRestart, finish);
+      } finally {
+        finish();
+      }
+    },
+    [capturePageGuard, prepareIntensiveListening, renderGeneration],
   );
 
   // Poll transcript status
@@ -1174,7 +1269,7 @@ export default function PodcastFeedDetailView() {
                 "podcast-catalog",
                 "player-core",
               ]);
-            addToast(t("podcast:feed.transcript.readyPollingHint"), "success");
+            addToast(t("podcast:feed.transcript.readyToast"), "success");
           } else if (status === "failed") {
             addToast(t("podcast:feed.transcript.failedMessage"), "error");
           } else if (status === "pending" || status === "processing") {
@@ -1187,11 +1282,12 @@ export default function PodcastFeedDetailView() {
             operation: "podcast.transcript.status_poll",
             severity: "warning",
           });
-          addToast(
+          showTranscriptStatusNotice(
             t("podcast:feed.transcript.statusCheckFailed"),
             "warning",
             undefined,
             {
+              kind: "retry",
               label: t("common:actions.retry"),
               onClick: () => void poll(),
             },
@@ -1209,6 +1305,7 @@ export default function PodcastFeedDetailView() {
       renderGeneration,
       capturePageGuard,
       resolveCurrentEpisode,
+      showTranscriptStatusNotice,
       cache,
       t,
     ],
@@ -1285,6 +1382,9 @@ export default function PodcastFeedDetailView() {
       episode.id,
       episode.transcript_status,
     );
+    const preparing = preparingTranscripts.has(
+      `${renderGeneration}:${episode.id}`,
+    );
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
@@ -1294,17 +1394,21 @@ export default function PodcastFeedDetailView() {
 
     return (
       <button
+        type="button"
         onClick={pressHandlers.onClick}
         onPointerDown={pressHandlers.onPointerDown}
         onPointerUp={pressHandlers.onPointerUp}
         onPointerLeave={pressHandlers.onPointerLeave}
         onPointerCancel={pressHandlers.onPointerCancel}
-        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass}`}
+        disabled={preparing}
+        aria-busy={preparing || undefined}
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass} disabled:opacity-60`}
         title={title}
       >
-        {shouldRenderTranscriptSpinner(status) ? (
+        {preparing || shouldRenderTranscriptSpinner(status) ? (
           <Loader2
-            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
+            aria-hidden="true"
+            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} motion-safe:animate-spin`}
           />
         ) : (
           <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
@@ -1555,20 +1659,19 @@ export default function PodcastFeedDetailView() {
             >
               {t("common:actions.retry")}
             </button>
-            <button
-              type="button"
-              onClick={() => navigate("/podcast")}
-              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+            <Link
+              to="/podcast"
+              className="inline-flex items-center gap-2 rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
             >
-              {t("podcast:feed.backToLibrary")}
-            </button>
+              <BackArrowIcon aria-hidden="true" className="h-4 w-4" />
+              {t("podcast:tabs.listen")}
+            </Link>
           </div>
         </div>
       </div>
     );
   }
 
-  const subscriptionConfirmed = justSubscribed || isSubscribed === true;
   const showSubscribeAction =
     subscriptionConfirmed || (!localOnlyMode && isSubscribed === false);
   const subscribeLabel = t(
@@ -1608,6 +1711,23 @@ export default function PodcastFeedDetailView() {
                 {feed.title}
               </span>
             </div>
+
+            {canRefreshPublisher && (
+              <button
+                type="button"
+                onClick={() => void handleRefreshPublisher()}
+                disabled={refreshingPublisher}
+                aria-busy={refreshingPublisher || undefined}
+                aria-label={t("podcast:feed.refresh")}
+                title={t("podcast:feed.refresh")}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary enabled:hover:bg-surface-raisedHover disabled:opacity-60"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={`h-4 w-4 ${refreshingPublisher ? "motion-safe:animate-spin" : ""}`}
+                />
+              </button>
+            )}
 
             {/* Storage indicator */}
             {storageInfo && (
@@ -1775,6 +1895,7 @@ export default function PodcastFeedDetailView() {
                 <button
                   key={value}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => {
                     setSwipedEpisodeId(null);
                     setProgressFilter(value);
@@ -1791,9 +1912,9 @@ export default function PodcastFeedDetailView() {
             })}
           </div>
 
-          <div className="space-y-2">
+          <div aria-busy={episodeWindowPending || undefined}>
             {episodeImportIncomplete && (
-              <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-border/60 bg-surface-card/90 p-8 text-sm text-text-secondary">
+              <div className="mb-2 flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-border/60 bg-surface-card/90 p-8 text-sm text-text-secondary">
                 <p role="status">
                   {t(
                     episodeImportStatus === "pending"
@@ -1817,28 +1938,24 @@ export default function PodcastFeedDetailView() {
             )}
             {!episodeImportIncomplete &&
               !hasEpisodeWindow &&
-              !error &&
-              (loading || feedModel.data.isRefreshing ? (
-                <div
-                  role="status"
-                  aria-label={t("common:status.loading")}
-                  className="flex justify-center p-8"
-                >
-                  <Loader2
-                    className="h-6 w-6 animate-spin text-text-muted"
-                    aria-hidden="true"
-                  />
+              (episodeWindowPending ? (
+                <div className="flex min-h-24 items-center justify-center">
+                  {showEpisodeLoader && (
+                    <div role="status" aria-label={t("common:status.loading")}>
+                      <Loader2
+                        className="h-6 w-6 animate-spin text-text-muted"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  )}
                 </div>
               ) : (
-                <div className="space-y-3 p-8 text-center text-text-secondary">
-                  <p>{t("podcast:errors.feedLoad")}</p>
-                  <button
-                    type="button"
+                <div className="flex flex-wrap items-center justify-center gap-2 p-8 text-center text-sm text-text-secondary">
+                  <p role="status">{t("podcast:errors.feedLoad")}</p>
+                  <RetryIconButton
+                    label={t("common:actions.retry")}
                     onClick={() => void retryReads()}
-                    className="text-action-primary-bg"
-                  >
-                    {t("common:actions.retry")}
-                  </button>
+                  />
                 </div>
               ))}
             {!episodeImportIncomplete &&
@@ -1865,9 +1982,14 @@ export default function PodcastFeedDetailView() {
               const dState = downloadState[episode.id];
               const isDownloading = dState?.status === "downloading";
               const isError = dState?.status === "error";
+              const terminalDownloadMessage =
+                getTerminalDownloadMessage(dState);
               const episodeTranscriptStatus = resolveEpisodeTranscriptStatus(
                 episode.id,
                 episode.transcript_status,
+              );
+              const preparingTranscript = preparingTranscripts.has(
+                `${renderGeneration}:${episode.id}`,
               );
               const transcriptActionMeta = getTranscriptActionMeta(
                 episodeTranscriptStatus,
@@ -1916,8 +2038,12 @@ export default function PodcastFeedDetailView() {
                 },
                 {
                   icon:
+                    preparingTranscript ||
                     transcriptActionIconKind === "loader" ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2
+                        aria-hidden="true"
+                        className="w-4 h-4 motion-safe:animate-spin"
+                      />
                     ) : (
                       <BookOpen className="w-4 h-4" />
                     ),
@@ -1927,13 +2053,13 @@ export default function PodcastFeedDetailView() {
                   onPointerLeave: mobileTranscriptPressHandlers.onPointerLeave,
                   onPointerCancel:
                     mobileTranscriptPressHandlers.onPointerCancel,
-                  disabled: isDownloading,
+                  disabled: isDownloading || preparingTranscript,
+                  busy: preparingTranscript,
                   className: `${
-                    isDownloading
+                    isDownloading || preparingTranscript
                       ? "text-text-muted/50 bg-surface-raised border-border/70"
                       : transcriptActionMeta.className
                   } border`,
-                  // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
                     episodeTranscriptStatus === "none"
                       ? t("podcast:feed.transcript.generate")
@@ -1948,6 +2074,7 @@ export default function PodcastFeedDetailView() {
                     <Download className="w-4 h-4" />
                   ),
                   onClick: () => handleDownloadClick(episode),
+                  show: terminalDownloadMessage === null,
                   disabled: isDownloading,
                   className: `${
                     isError
@@ -1999,25 +2126,29 @@ export default function PodcastFeedDetailView() {
                   swipedEpisodeId={swipedEpisodeId}
                   onSwipedEpisodeChange={setSwipedEpisodeId}
                   showSwipeHint={showSwipeHint}
-                  showTranscriptActionHint={
-                    showTranscriptActionHint &&
-                    transcriptHintEpisodeId === episode.id &&
-                    episodeTranscriptStatus === "completed"
-                  }
                   onPlay={() => handlePlayEpisode(episode)}
                   onToggleFavorite={() => void handleToggleFavorite(episode.id)}
                   onOpenPlaylist={() => setPlaylistDialogEpisode(episode)}
                   intensiveListeningButton={renderIntensiveListeningButton(
                     episode,
                   )}
-                  downloadButton={renderDownloadButton(episode)}
+                  downloadFailureMessage={
+                    terminalDownloadMessage
+                      ? t(terminalDownloadMessage)
+                      : undefined
+                  }
+                  downloadButton={
+                    terminalDownloadMessage
+                      ? null
+                      : renderDownloadButton(episode)
+                  }
                 />
               );
             })}
           </div>
 
           {/* Load More Button */}
-          {feedModel.data.hasNextPage && (
+          {hasEpisodeWindow && feedModel.data.hasNextPage && (
             <div className="flex justify-center pt-8">
               <button
                 onClick={loadMoreEpisodes}

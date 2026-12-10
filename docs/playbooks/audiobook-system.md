@@ -140,6 +140,14 @@ publication and unit map. Another account's result, a newer unselected result, o
 retired/source-mismatched text cannot make a chapter ready. Empty present documents
 remain ready. These metadata responses are private/no-store; catalog reads do not
 initialize selections or touch storage/providers.
+
+For an active managed publication with a cover, catalog and book detail project
+`/api/content/audiobook/{book_id}/cover?v={publication_revision}`. This stable
+locator is not an access grant. The cover handler re-admits the book and refuses
+a different revision before any bytes or conditional response. It keeps
+`private, no-store`; Web/Desktop display the authenticated bytes through a
+view-owned lease and do not persist an expiring playback URL as artwork.
+
 `managed_transcription.py` is App-owned and shares the existing global ASR limiter,
 durable jobs and heartbeats. It re-admits after queue/input waits, materializes one
 verified recording into an exact disk reservation, and retains it through engine
@@ -612,12 +620,15 @@ Clients project accepted transcription and download work through the shared
 Audiobook Current Activity task store. Tasks are filtered by admitted
 account/platform, and private `ownerScope` is stripped before publication.
 Temporary polling/authority failure retains an accepted task; terminal or
-cancelled work removes it. Normal playback's app-lived observer refreshes the
+cancelled work removes it. Normal playback's app-lived observer checks live
+chapter status rather than the retained chapter list, then refreshes the
 initiating navigation scope only when a tracked chapter is confirmed ready.
-Web/Desktop replace matching playback metadata without restarting audio or resetting
-the cursor; another Desktop local content plane must not be replaced. Poll cycles
-remain non-overlapping across task-set restarts, and runtime/admission epochs fence
-late results, including A-to-B-to-A. Mobile Intensive's core, live subtitle status,
+Web/Desktop also refresh the initiating connected account's durable Audiobook
+shelf after any older acquisition settles. Do not refresh separate device or
+download catalogs. Matching playback metadata is replaced without restarting
+audio or resetting the cursor; another Desktop local content plane must not be
+replaced. Poll cycles remain non-overlapping across task-set restarts, and
+runtime/admission epochs fence late results, including A-to-B-to-A. Mobile Intensive's core, live subtitle status,
 playback and transcription requests must all retain the selected track index.
 
 Upload queues suppress per-file mutation refreshes while reporting one settled
@@ -635,7 +646,10 @@ download catalogs, or mistake accepted transfer/ASR commands for readiness.
 Library start normal listening directly, and the player bar selects chapters. Playback survives route
 unmount, auto-advances by stable `track_id`, checkpoints local-first progress,
 renews expiring live media access, resolves retained media first, and stops with
-an explicit unavailable-next state when the next chapter is not offline.
+an explicit unavailable-next state when the next chapter is not offline. A
+reconnect retries the active book's durable pending progress even while paused,
+without staging another event. All progress sends serialize per account, origin,
+and book and reread the current event and server basis after the preceding ACK.
 
 `WebAudioOwnership` arbitrates Podcast normal playback, audiobook normal
 playback, and Intensive Listening with monotonic generations. Replacement is
@@ -659,7 +673,28 @@ shared API package; Web/Desktop retain their transport adapters.
 
 The persistent audiobook player bar is the normal listening surface and owns
 the Chapters panel. Home Continue and audiobook preview cards start listening
-without opening a book detail page. Legacy book links resolve to listening. Durable Web/Desktop cover
+without opening a book detail page. Legacy book links resolve to listening.
+
+In the Web/Desktop Chapters panel, choosing the chapter title starts normal
+playback. The icon-only transcript action uses a localized hover label and
+accessible name for each state: generate, transcribing, retry, or study with
+the transcript. Keep the transcript action at the right edge in one aligned
+column, without duplicate actions or empty control slots. A chapter offers
+**Study with transcript** only once its transcript is ready. Generate or retry
+in the background without pausing normal playback, closing Chapters, or
+opening study. Direct and restored Intensive links must wait for the selected chapter's timed
+transcript, not a book-level flag or job status. Revalidate a missing or failed
+RSS result so a cached miss cannot block a newly published transcript. If no
+transcript is available, offer a return to Audiobooks without mounting the
+player or pausing normal audio. The Local-Only Intensive route remains gated.
+In Intensive, audio can load and play independently of bookmark reconciliation.
+Apply the initial seek once the admitted bookmark is known; a durable pending
+cursor does not need a server receipt. An explicit play or seek takes precedence
+over a later initial cursor.
+Checkpoint the owned element's live cursor before media teardown on route exit,
+using the same local outbox as pause and periodic saves.
+
+Durable Web/Desktop cover
 selection uses the shared `coverResource` resolvers and renders through
 `CachedImage`, matching Reading Sources. The media descriptor recognizes fixed
 backend audiobook cover routes, strips bearer-token query fallbacks from cache
@@ -698,7 +733,12 @@ old-scope cleanup completes.
   Missing next chapters stop advancement; they are not filtered into silent skips.
 - Native audiobook progress facts are durable per account/book. JS stages each
   fact into the ordinary audiobook progress outbox before acknowledging the
-  native ledger. A fact for another account remains pending.
+  native ledger. While playing and delivering JS status, Media3 drains at a
+  bounded 30-second cadence. Reconnect retries the active book's durable pending
+  event even if its native fact was already acknowledged. Per-book sends use the
+  latest local event and server basis; HTTP acknowledgements do not supersede
+  native pause or rewind observations. A fact for another account remains pending.
+  This does not keep JS awake or guarantee HTTP writes while JS is suspended.
 - Podcast Media3 cache/session-v2 identity remains byte-compatible and is not
   routed through audiobook persistence.
 - iOS and non-Media3 fallback use app-lived `expo-audio`, lock-screen metadata,
@@ -740,7 +780,10 @@ Chapter lists offer individual chapter downloads, cancellation, and retries.
 there is no **Download book** action in the Mobile Chapters sheet.
 Now Playing exposes **Enter intensive listening** for the current available chapter.
 Missing/preparing/failed transcripts use Intensive's existing generation/status/retry
-surface; entry never generates automatically. It pauses/checkpoints the normal owner,
+surface; entry never generates automatically. An admitted retained RSS chapter can
+play in Intensive without transcript segments or a live media grant. The file hash
+identifies its audio session; a live transcript can supply text only when its source
+revision matches the retained chapter. It pauses/checkpoints the normal owner,
 then replaces Now Playing with Intensive so Back cannot revisit the retired normal
 owner's empty screen. It discards a late handoff after account, chapter or route retirement. Ordinary
 Library entry still starts normal listening; no deep link or prior Intensive
@@ -783,7 +826,10 @@ binding is not authentication and cannot authorize new server operations.
   still uses IndexedDB for its small metadata and outboxes.
 - Desktop uses the Electron main process for streaming download/hash/publication
   and `lumoralingo-audiobook://download/...` for retained playback. Large bytes
-  never cross IPC as base64. See [Desktop Runtime](desktop-runtime-release.md).
+  never cross IPC as base64. RSS Intensive can play the verified requested
+  chapter without a transcript or fresh grant. Later text must match that
+  chapter's stable ID and recording revision. See
+  [Desktop Runtime](desktop-runtime-release.md).
 - Mobile uses account-hashed app document directories and atomic JSON indexes.
   Two operation slots cover acquisition through cleanup, including cancelled
   operations. Publisher transfers omit cookies, validate each redirect, and

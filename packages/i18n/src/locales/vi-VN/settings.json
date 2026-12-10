@@ -24,6 +24,13 @@
     "saveFailed": "Không thể lưu lựa chọn của bạn. Hãy thử lại.",
     "disclosureChanged": "Thông tin chia sẻ đã thay đổi. Hãy xem lại trước khi bật.",
     "permissionRequired": "Để sử dụng tính năng này, hãy bật trong Cài đặt → Quyền sử dụng AI.",
+    "offlineSharing": {
+      "phrase": "Nếu bật tính năng này, chúng tôi gửi văn bản bạn chọn, ngữ cảnh và cuộc trò chuyện của bạn để giải thích cụm từ và trả lời câu hỏi. Khi hỏi về một đoạn trích, bản chép lời, khoảng thời gian và tên tập cũng được gửi. Chúng tôi cũng gửi văn bản để đơn giản hóa câu và tự động phát hiện cụm từ.",
+      "library": "Nếu bật tính năng này, chúng tôi gửi yêu cầu, thông tin sách (như tựa sách, tác giả và tóm tắt) và bộ sưu tập hiện tại để gợi ý cách phân nhóm. Chúng tôi không gửi tệp sách.",
+      "clip": "Nếu bật tính năng này, chúng tôi gửi một đoạn âm thanh ngắn của podcast bạn vừa phát để tạo bản chép lời. Chúng tôi không dùng micrô của bạn.",
+      "dictation": "Tính năng nhập bằng giọng nói dùng micrô của bạn. Tùy thiết bị, âm thanh có thể được gửi để chuyển giọng nói thành văn bản.",
+      "live_cc": "Khi bật phụ đề trực tiếp, chúng tôi gửi âm thanh podcast đang phát để tạo phụ đề. Khi dùng tính năng căn chỉnh phụ đề, nếu có, các đoạn vừa phát được gửi đi. Chúng tôi không dùng micrô của bạn."
+    },
     "phrase": {
       "title": "Giải thích cụm từ",
       "enableNotice": "Bật giải thích bằng AI trong Cài đặt.",
@@ -46,9 +53,11 @@
       "disclosure": "Tính năng nhập bằng giọng nói dùng micrô của bạn. Tùy thiết bị, {{recipients}} có thể xử lý âm thanh để chuyển giọng nói thành văn bản."
     },
     "live_cc": {
-      "title": "Phụ đề trực tiếp",
+      "title": "Phụ đề podcast",
       "summary": "Đọc phụ đề khi podcast đang phát.",
-      "disclosure": "Khi bật phụ đề trực tiếp, chúng tôi gửi âm thanh podcast đang phát đến {{recipients}} để tạo phụ đề. Chúng tôi không dùng micrô của bạn."
+      "disclosure": "Khi bật phụ đề trực tiếp, chúng tôi gửi âm thanh podcast đang phát đến {{recipients}} để tạo phụ đề. Chúng tôi không dùng micrô của bạn.",
+      "subtitleDisclosure": "Phụ đề trực tiếp gửi âm thanh podcast đến {{captionRecipients}}. Khi nhấn Căn chỉnh phụ đề, các đoạn vừa phát được gửi đến {{alignmentRecipients}}. Chúng tôi không dùng micrô của bạn.",
+      "subtitleSharedRecipientDisclosure": "Phụ đề trực tiếp và căn chỉnh phụ đề gửi âm thanh podcast đến {{recipients}}. Chúng tôi không dùng micrô của bạn."
     }
   },
   "about": {
@@ -289,7 +298,7 @@
     "refresh": "Làm mới sổ từ",
     "deleteMessage": "Thao tác này sẽ xóa sổ từ và các phần tô sáng liên quan khỏi tài khoản của bạn. Không thể hoàn tác.",
     "unavailableTitle": "Sổ từ không khả dụng",
-    "refreshError": "Chúng tôi không thể làm mới sổ từ của bạn. Hãy thử lại.",
+    "refreshError": "Không thể làm mới sổ từ của bạn.",
     "loadError": "Chúng tôi không thể tải sổ từ của bạn. Hãy thử làm mới.",
     "importErrorTitle": "Chưa nhập sổ từ",
     "importErrorMessage": "Chúng tôi không thể nhập sổ từ này. Các sổ từ hiện có không bị thay đổi.",
@@ -399,7 +408,7 @@
       "transcriptOnDemandDescription": "Mặc định ẩn bản chép lời trong phần ôn tập dấu chưa rõ và chỉ hiện khi cần."
     },
     "wordbooks": {
-      "importErrorMessage": "Chúng tôi không thể nhập sổ từ này. Hãy kiểm tra tệp rồi thử lại.",
+      "importErrorMessage": "Không thể nhập sổ từ này. Hãy kiểm tra tệp.",
       "updateErrorMessage": "Chúng tôi không thể cập nhật các sổ từ đang bật. Hãy thử lại.",
       "deleteConfirmTitle": "Xóa sổ từ?",
       "deleteConfirmMessage": "{{name}} sẽ bị xóa vĩnh viễn. Không thể hoàn tác.",
@@ -419,7 +428,7 @@
       "folderLocalOnly": "Thư mục từ điển đã xử lý chỉ khả dụng khi LumoraLingo Desktop dùng dịch vụ từ điển cục bộ.",
       "folderSaved": "Đã lưu thư mục từ điển. Các lượt tra cứu mới sẽ dùng từ điển đã xử lý trong thư mục này.",
       "folderNotSaved": "Không thể lưu thư mục từ điển.",
-      "folderSaveError": "Chúng tôi không thể lưu thư mục từ điển. Hãy thử lại.",
+      "folderSaveError": "Không thể lưu thư mục từ điển.",
       "source": {
         "reorder": "Sắp xếp lại nguồn từ điển {{name}}",
         "dragToReorder": "Kéo để sắp xếp lại",

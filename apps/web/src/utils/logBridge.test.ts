@@ -79,10 +79,13 @@ describe("logBridge", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("prefers desktop local logging when Electron bridge is available", async () => {
+  it("writes desktop logs while the backend origin is unavailable", async () => {
     window.lumoraDesktop = {
       writeRendererLog: writeRendererLogMock,
     };
+    resolveApiUrlMock.mockImplementation(() => {
+      throw new Error("Authentication runtime changed");
+    });
     initLogBridge();
     await Promise.resolve();
     fetchMock.mockClear();

@@ -17,8 +17,7 @@ export default createFixtureActivityScenario({
     await journey.step({
       id: "open-failing-lookup-fixture",
       label: "Open lookup failure fixture",
-      intent:
-        "Create an isolated inspector before overriding only terminal providers.",
+      intent: "Open an isolated inspector for the follow-up failure fixture.",
       expect: {
         capture: "required",
         primary: readingPrimary,
@@ -39,65 +38,9 @@ export default createFixtureActivityScenario({
       },
       async waitUntil({ page, waitForPrimary, readActivity }) {
         await page.getByRole("dialog", { name: "Lookup subtle" }).waitFor();
-        await page
-          .getByRole("button", { name: "Generate Visualization", exact: true })
-          .waitFor();
+        await page.getByLabel("Ask a follow-up question").waitFor();
         await waitForPrimary(readingPrimary);
         await waitForFact(readActivity, "reading.lookup_opened.v1");
-      },
-    });
-
-    await journey.step({
-      id: "fail-lookup-visualization",
-      label: "Fail lookup visualization safely",
-      intent: "Keep provider text out of the bounded diagnostic Fact.",
-      control: { role: "button", name: "Generate Visualization" },
-      expect: {
-        capture: "required",
-        primary: readingPrimary,
-        factTypes: [
-          "lookup.visualization_requested.v1",
-          "lookup.visualization_failed.v1",
-        ],
-        recentItemTypes: ["lookup.visualization_requested.v1"],
-        forbiddenRecentItemTypes: ["lookup.visualization_failed.v1"],
-        maxFactTypeCounts: {
-          "lookup.visualization_requested.v1": 1,
-          "lookup.visualization_failed.v1": 1,
-        },
-        coverageGapActive: false,
-      },
-      async action({ page }) {
-        await page.route("**/api/generated-images/generate", async (route) => {
-          await route.fulfill({
-            status: 503,
-            json: { detail: "SECRET_PROVIDER_VISUAL_FAILURE" },
-          });
-        });
-        await page
-          .getByRole("button", { name: "Generate Visualization", exact: true })
-          .click();
-      },
-      async waitUntil({ readActivity }) {
-        await waitForFact(readActivity, "lookup.visualization_failed.v1");
-      },
-      assess({ analysis, after }) {
-        const fact = analysis.observedFacts.find(
-          (item) => item.type === "lookup.visualization_failed.v1",
-        );
-        const serialized = JSON.stringify({ fact, context: after.context });
-        return fact?.payload?.errorCode === "request_failed" &&
-          !serialized.includes("SECRET_PROVIDER_VISUAL_FAILURE")
-          ? []
-          : [
-              {
-                code: "lookup_visualization_failure_privacy_mismatch",
-                detail:
-                  "Visualization failure leaked provider text or lost its stable code.",
-                actual: fact?.payload ?? null,
-                expected: { errorCode: "request_failed" },
-              },
-            ];
       },
     });
 

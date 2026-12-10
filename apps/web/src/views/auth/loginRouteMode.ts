@@ -21,6 +21,10 @@ export function buildAddAccountLoginPath(): string {
   return `/login?mode=${ADD_ACCOUNT_LOGIN_MODE}`;
 }
 
+export function buildAddAccountRegistrationPath(): string {
+  return `/register?mode=${ADD_ACCOUNT_LOGIN_MODE}`;
+}
+
 /** Restore only an in-app destination, never an external URL or another login. */
 export function getLoginReturnPath(value: unknown): string {
   if (typeof value !== "string" || !value.startsWith("/")) return "/nav";

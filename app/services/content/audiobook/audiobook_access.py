@@ -2,12 +2,17 @@
 
 from dataclasses import dataclass
 from typing import Any, Mapping
+from urllib.parse import quote
 
 from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.audiobook_orm import AudiobookFeed, AudiobookSubscription
 from app.models.content.content_orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.content.content_publication_orm import (
+    ContentPublication,
+    ContentPublicationResource,
+)
 from app.models.content.content_upload_orm import ContentUploadAsset
 from app.services.content.core.library_entries import active_library_entry_clause
 from app.services.content.audiobook.audiobook_identity import (
@@ -111,15 +116,33 @@ class _CatalogMetadata:
     item_id: str
     title: str
     cover_url: str | None
+    cover_revision: str | None
     detail: dict[str, Any]
 
 
 def _catalog_columns():
+    cover_revision = (
+        select(ContentPublication.revision)
+        .where(
+            ContentPublication.source_item_id == SourceItem.id,
+            ContentPublication.kind == "audiobook",
+            ContentPublication.state == "active",
+            select(ContentPublicationResource.publication_id)
+            .where(
+                ContentPublicationResource.publication_id == ContentPublication.id,
+                ContentPublicationResource.role == "cover",
+            )
+            .exists(),
+        )
+        .correlate(SourceItem)
+        .scalar_subquery()
+    )
     return (
         SourceItem.id,
         SourceItem.item_id,
         SourceItem.title,
         SourceItem.cover_url,
+        cover_revision.label("cover_revision"),
         *(
             _json_field(SourceItem.detail_json, key).label(key)
             for key in _CATALOG_FIELDS
@@ -139,6 +162,7 @@ def _catalog_metadata(row: Mapping) -> _CatalogMetadata:
         item_id=row["item_id"],
         title=row["title"],
         cover_url=row["cover_url"],
+        cover_revision=row["cover_revision"],
         detail=detail,
     )
 
@@ -162,6 +186,11 @@ def _catalog_item(
             else "none"
         )
         has_subtitles = status != "none"
+    cover_url = item.cover_url
+    if item.cover_revision:
+        book_id = quote(item.item_id, safe="")
+        version = quote(item.cover_revision, safe="")
+        cover_url = f"/api/content/audiobook/{book_id}/cover?v={version}"
     return {
         "id": item.item_id,
         "title": item.title,
@@ -179,7 +208,7 @@ def _catalog_item(
             if transcript_statuses is not None
             else dict(detail.get("track_statuses") or {})
         ),
-        "cover_image_url": item.cover_url,
+        "cover_image_url": cover_url,
         "managed": detail.get("ingest_origin") == "user_upload",
     }
 

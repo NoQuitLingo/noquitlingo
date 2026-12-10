@@ -28,20 +28,24 @@ export function AudiobookTranscriptPicker({
         description={t("content:transcriptChoices.scope")}
         footer={
           <>
-            <DialogButton
-              variant="secondary"
-              onClick={actions.back}
-              disabled={busy || !data.canBack}
-            >
-              {t("common:actions.back")}
-            </DialogButton>
-            <DialogButton
-              variant="secondary"
-              onClick={actions.next}
-              disabled={busy || !data.canNext}
-            >
-              {t("content:transcriptChoices.next")}
-            </DialogButton>
+            {data.page?.items.length || data.canBack || data.canNext ? (
+              <>
+                <DialogButton
+                  variant="secondary"
+                  onClick={actions.back}
+                  disabled={busy || !data.canBack}
+                >
+                  {t("common:actions.back")}
+                </DialogButton>
+                <DialogButton
+                  variant="secondary"
+                  onClick={actions.next}
+                  disabled={busy || !data.canNext}
+                >
+                  {t("content:transcriptChoices.next")}
+                </DialogButton>
+              </>
+            ) : null}
             <DialogButton variant="ghost" onClick={actions.close}>
               {t("common:actions.close")}
             </DialogButton>

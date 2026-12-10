@@ -53,6 +53,20 @@ const podcastSegments = [
   })),
 ];
 
+const studyLogMarks = Array.from({ length: 95 }, (_, time) => {
+  const sentenceIndex = podcastSegments.findIndex(
+    (segment) => segment.start_time <= time && segment.end_time > time,
+  );
+  return {
+    key: `study-log-${time}`,
+    sentence: podcastSegments[sentenceIndex].text,
+    sentence_index: sentenceIndex,
+    source_id: `podcast:${podcastEpisodeId}:${sentenceIndex}`,
+    start_time: time,
+    end_time: time + 0.5,
+  };
+});
+
 const mimeTypes = new Map([
   [".css", "text/css; charset=utf-8"],
   [".html", "text/html; charset=utf-8"],
@@ -325,11 +339,6 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/vocabulary/unfamiliar-items") {
-    sendJson(res, { items: [], total: 0, limit: 500, offset: 0 });
-    return true;
-  }
-
   if (url.pathname === "/api/vocabulary/usages") {
     sendJson(res, []);
     return true;
@@ -517,7 +526,7 @@ async function handleApiRoute(req, res, url, state) {
       sendJson(res, {
         lookup_items: [],
         bookmarked_sentences: [],
-        unclear_marks: [],
+        unclear_marks: studyLogMarks,
       });
       return true;
     }
@@ -731,6 +740,68 @@ function flattenAnalyticsEvents(state) {
   );
 }
 
+async function verifyStudyLogReopen(page) {
+  const expand = page.getByTitle("Expand Study Log");
+  const collapse = page.getByTitle("Collapse Study Log");
+  const drawer = page.locator('[data-study-basket-panel="desktop"]');
+  const scroller = drawer.locator('[data-study-basket-scroll="desktop"]');
+  const mark = (time) =>
+    scroller.locator(
+      `[data-study-basket-item-key="unclear:study-log-${time}"]`,
+    );
+  const settle = () =>
+    drawer.evaluate(async (node) => {
+      await Promise.all(node.getAnimations().map(({ finished }) => finished));
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+    });
+  const reopen = async () => {
+    await collapse.click();
+    await settle();
+    await expand.click();
+    await scroller.waitFor();
+    await settle();
+  };
+  const bottomGap = () =>
+    scroller.evaluate(
+      (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+    );
+
+  await expand.click();
+  await mark(0).waitFor({ state: "attached" });
+  await settle();
+  await scroller.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+  });
+  await settle();
+  assert(
+    (await bottomGap()) <= 1,
+    "fixture must start at the bottom of the Study Log",
+  );
+  await reopen();
+  assert((await bottomGap()) <= 1, "Study Log must reopen at the bottom");
+
+  const middleMark = mark(47);
+  await middleMark.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await settle();
+  const measureMark = () =>
+    middleMark.evaluate((node) => {
+      const viewport = node.closest('[data-study-basket-scroll="desktop"]');
+      return (
+        node.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+      );
+    });
+  const before = await measureMark();
+  await reopen();
+  const after = await measureMark();
+  assert(
+    Math.abs(after - before) <= 2,
+    `Study Log must reopen on the same visible mark (${before}px before, ${after}px after)`,
+  );
+  await collapse.click();
+}
+
 async function run() {
   assert(existsSync(mainEntry), `Desktop main entry is missing: ${mainEntry}`);
   assert(
@@ -933,6 +1004,8 @@ async function run() {
     );
 
     await window.bringToFront();
+    await verifyStudyLogReopen(window);
+    process.stdout.write("Desktop Study Log reopen regression passed.\n");
     await window.getByRole("button", { name: "Show transcript" }).click();
     await window.keyboard.press("ArrowLeft");
     await window.keyboard.press("ArrowLeft");

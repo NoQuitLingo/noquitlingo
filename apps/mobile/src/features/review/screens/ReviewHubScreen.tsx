@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   ActivityIndicator,
@@ -84,6 +85,7 @@ import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
 import { ReviewSourceIndex, useReviewIndexRail } from "../ReviewSourceIndex";
 import { ReviewRailViewport } from "../ReviewRailViewport";
+import { createReviewRailPreview } from "../reviewRailPreview";
 import { ReviewRailCoverHandoff } from "../reviewRailCoverHandoff";
 import {
   reviewSourceRowId,
@@ -569,7 +571,6 @@ function ScopedReviewHubScreen() {
     focused && activeTab === "podcast",
   );
   const selectedTab = useRef(location.category);
-  const visitedTabs = useRef(new Set([location.category]));
   const [density, setDensity] = useState(location.density);
   const [navigationRequest, setNavigationRequest] = useState<{
     tab: ReviewCategory;
@@ -608,7 +609,6 @@ function ScopedReviewHubScreen() {
     lastRoute.current = routeKey;
     dismissSearch();
     selectedTab.current = location.category;
-    visitedTabs.current.add(location.category);
     setActiveTab(location.category);
     setDensity(location.density);
     resetPage(location.category, { location, restore });
@@ -618,20 +618,12 @@ function ScopedReviewHubScreen() {
     (tab: string) => {
       const category = tab as ReviewCategory;
       dismissSearch();
+      // Switching tabs keeps each list intact. Only a reselect resets it.
       if (selectedTab.current === category) resetPage(category);
       selectedTab.current = category;
-      visitedTabs.current.add(category);
       setActiveTab(category);
     },
     [dismissSearch, resetPage],
-  );
-  const settleTab = useCallback(
-    (tab: string) => {
-      const other = tab === "reading" ? "podcast" : "reading";
-      // Keep the departing list intact until it has moved out of the viewport.
-      if (visitedTabs.current.delete(other)) resetPage(other);
-    },
-    [resetPage],
   );
   const tabs = useMemo(
     () => [
@@ -730,7 +722,6 @@ function ScopedReviewHubScreen() {
         activeTab={activeTab}
         navigationRequest={navigationRequest}
         onTabChange={changeTab}
-        onTabSettled={settleTab}
         onTouchesDown={onTouchesDown}
         renderPage={renderPage}
         renderLayout={renderLayout}
@@ -776,35 +767,41 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   );
   const value = { ...browseLocation, density };
   // A rail preview changes the displayed group, not the saved browse location.
-  const [scrub, setScrub] = useState<{
-    initial: string;
-    native: boolean;
-    fillViewport: boolean;
-  } | null>(null);
+  const [preview] = useState(createReviewRailPreview);
+  // A prepared-to-prepared move changes only the strip, not the real list.
+  const [scrub, setScrub] = useState<
+    "native" | { initial: string; fillViewport: boolean } | null
+  >(null);
+  const nativePreview = scrub === "native";
+  const listScrubInitial = scrub && scrub !== "native" ? scrub.initial : null;
   const prepared = useRef("");
-  const onPrepared = useCallback((order: string) => {
-    prepared.current = order;
-    setScrub((current) =>
-      current?.native && !order.includes(current.initial)
-        ? { ...current, native: false }
-        : current,
-    );
-  }, []);
-  const scrubInitial = scrub?.initial ?? null;
-  const listScrubInitial = scrub?.native ? null : scrubInitial;
-  const previewInitial = useCallback((initial: string | null) => {
-    // The rail gives immediate feedback. Superseded list previews can yield
-    // to newer input; cancel and the committed selection are never deferred.
-    if (initial === null) setScrub(null);
-    else
-      startTransition(() =>
-        setScrub({
-          initial,
-          native: prepared.current.includes(initial),
-          fillViewport: false,
-        }),
-      );
-  }, []);
+  const onPrepared = useCallback(
+    (order: string) => {
+      prepared.current = order;
+      const initial = preview.get();
+      if (initial && !order.includes(initial)) {
+        setScrub((current) =>
+          current === "native" ? { initial, fillViewport: false } : current,
+        );
+      }
+    },
+    [preview],
+  );
+  const previewInitial = useCallback(
+    (initial: string | null) => {
+      preview.set(initial);
+      if (initial === null) setScrub(null);
+      else
+        startTransition(() =>
+          setScrub(
+            prepared.current.includes(initial)
+              ? "native"
+              : { initial, fillViewport: false },
+          ),
+        );
+    },
+    [preview],
+  );
   const selectedInitial = value.source ? undefined : value.initial;
   // Resident letters already have real native rows. Don't rebuild an invisible
   // FlatList behind each detent; only a cold/incomplete bucket needs to seek.
@@ -1119,17 +1116,17 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     ? JSON.stringify([checkpoint.identity, onlySource])
     : null;
   const openingSource =
-    scrubInitial === null &&
+    scrub === null &&
     onlySource &&
     autoExpansionKey !== lastAutoExpansion.current
       ? reviewSourceRowId(onlySource)
       : null;
   useEffect(() => {
-    if (scrubInitial !== null) return;
+    if (scrub !== null) return;
     if (onlySource && autoExpansionKey !== lastAutoExpansion.current)
       expandSource(onlySource);
     lastAutoExpansion.current = autoExpansionKey;
-  }, [scrubInitial, onlySource, autoExpansionKey, expandSource]);
+  }, [scrub, onlySource, autoExpansionKey, expandSource]);
 
   // Pages contain whole sources. Flatten them for virtualized unit cells,
   // scroll anchors and local disclosure.
@@ -1155,7 +1152,9 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   // Keep the last confirmed appearance through pending counts.
   // This visual snapshot never authorizes a Review action or starts its spinner.
   const reviewAvailable = useRef(true);
-  const browseReadOnly = searchRowsPending || scrubInitial !== null;
+  const browseReadOnly = searchRowsPending || scrub !== null;
+  // The covered list is inert as a whole; don't restyle every hidden row.
+  const listReadOnly = searchRowsPending || listScrubInitial !== null;
   const reviewDisabled = busy || browseReadOnly || !eligible;
   if (units.data.value !== undefined) hasPresentedUnits.current = true;
   const counts = appliedSearch ? matchingInitials : sources.data.initials;
@@ -1201,15 +1200,21 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
       ? lastCatalog.current
       : null;
   const railCatalog = catalog ?? (value.source ? seed : null);
+  const eligibleInitials = useMemo(
+    () =>
+      new Set(
+        railCatalog?.books
+          .filter((book) => book.eligible_task_count > 0)
+          .map((book) => book.index_initial),
+      ),
+    [railCatalog],
+  );
+  const previewEligible = useSyncExternalStore(preview.subscribe, () =>
+    eligibleInitials.has(preview.get() ?? ""),
+  );
   if (!searchRowsPending && !reviewCountPending)
     reviewAvailable.current =
-      scrub?.native && railCatalog
-        ? railCatalog.books.some(
-            (book) =>
-              book.index_initial === scrub.initial &&
-              book.eligible_task_count > 0,
-          )
-        : eligible;
+      nativePreview && railCatalog ? previewEligible : eligible;
   const nextUnits =
     units.data.value === undefined &&
     !units.data.error &&
@@ -1267,7 +1272,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   );
   const previewLimit = !previewingGroup
     ? Infinity
-    : scrub?.fillViewport
+    : scrub && scrub !== "native" && scrub.fillViewport
       ? viewportRows
       : SCRUB_HEAD_ROWS;
   const rows = useMemo(
@@ -1279,6 +1284,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     if (
       !previewingGroup ||
       !scrub ||
+      scrub === "native" ||
       scrub.fillViewport ||
       allRows.length <= SCRUB_HEAD_ROWS
     )
@@ -1297,9 +1303,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
   rowIds.current = rows.map((item) => item.id);
   const topId = rows[0]?.id;
   const committedLetter =
-    !scrubInitial && !searchRowsPending && topId
-      ? (selectedInitial ?? null)
-      : null;
+    !scrub && !searchRowsPending && topId ? (selectedInitial ?? null) : null;
   const [coverHandoff] = useState(() => new ReviewRailCoverHandoff());
   const currentHead = useRef({ topId, committedLetter, viewportHeight });
   // The rail can outlive a remounted category page; publish its initial null too.
@@ -1332,21 +1336,27 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     if (!rail.held.get() && rail.letter.get() !== null) rail.letter.set(null);
   }, [rail]);
   const renderWarmRow = useCallback(
-    (row: ReviewBrowseRow, visible: boolean, initial: string) =>
-      row.kind === "source" ? (
-        <SourceHeader
-          key={row.id}
-          unit={row.unit}
-          entryCount={row.entryCount}
-          source={sources.data.items.find((s) => s.id === row.unit.source_id)}
-          expanded={row.expanded}
-          active={visible}
-          coverHandoff={coverHandoff}
-          previewInitial={initial}
-          disabled
-          onExpand={noAction}
-        />
-      ) : (
+    (row: ReviewBrowseRow, visible: boolean, initial: string) => {
+      if (row.kind === "source") {
+        const source = sources.data.items.find(
+          (s) => s.id === row.unit.source_id,
+        );
+        return (
+          <SourceHeader
+            key={row.id}
+            unit={row.unit}
+            entryCount={row.entryCount}
+            source={source}
+            expanded={row.expanded}
+            active={visible && Boolean(source?.cover_url ?? row.unit.cover_url)}
+            coverHandoff={coverHandoff}
+            previewInitial={initial}
+            disabled
+            onExpand={noAction}
+          />
+        );
+      }
+      return (
         <UnitRow
           key={row.id}
           unit={row.unit}
@@ -1359,7 +1369,8 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           onExpand={noAction}
           onOpen={noAction}
         />
-      ),
+      );
+    },
     [coverHandoff, density, scope, sources.data.items],
   );
   const saveBrowse = useCallback(() => {
@@ -1903,9 +1914,10 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           testID="review-browse-viewport"
           collapsable={false}
           onTouchStart={revealOnListTouch}
-          accessibilityElementsHidden={scrub?.native === true}
+          pointerEvents={nativePreview ? "none" : "auto"}
+          accessibilityElementsHidden={nativePreview}
           importantForAccessibility={
-            scrub?.native ? "no-hide-descendants" : "auto"
+            nativePreview ? "no-hide-descendants" : "auto"
           }
           onLayout={({ nativeEvent: { layout } }) =>
             setViewportHeight(layout.height)
@@ -1976,7 +1988,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                       expanded={item.expanded}
                       active={focused}
                       coverHandoff={coverHandoff}
-                      disabled={browseReadOnly}
+                      disabled={listReadOnly}
                       onExpand={onSourceExpand}
                     />
                   ) : (
@@ -1987,7 +1999,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
                       expanded={visibleExpanded.includes(item.id)}
                       lastInSource={item.lastInSource}
                       active={focused}
-                      disabled={browseReadOnly}
+                      disabled={listReadOnly}
                       onExpand={onExpand}
                       onOpen={open}
                     />
@@ -1998,8 +2010,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               // Don't overscan a freshly picked letter until the user scrolls.
               windowSize={
                 initial &&
-                (scrubInitial !== null ||
-                  paginationScope !== checkpoint.identity)
+                (scrub !== null || paginationScope !== checkpoint.identity)
                   ? 1
                   : 7
               }
@@ -2162,7 +2173,8 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
               expanded={committedExpanded}
               rail={rail}
               onPrepared={onPrepared}
-              activeInitial={scrub?.native ? scrub.initial : undefined}
+              preview={preview}
+              active={nativePreview}
               canvas={colors.surface.canvas}
               renderRow={renderWarmRow}
             />
@@ -2171,14 +2183,16 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
           category={category}
           active={focused}
           rail={rail}
+          preview={preview}
           initials={sources.data.initials}
+          directory={sources.data.value?.items}
           matchingInitials={visibleSearchInitials}
           // An admitted scrub can switch away from a specific source. While
           // that read loads, keep its confirmed search letters usable.
           searchPending={
             restricted ||
             searchRowsPending ||
-            (searchRailPending && scrubInitial === null)
+            (searchRailPending && scrub === null)
           }
           selected={value.source}
           selectedInitial={selectedInitial}

@@ -3,7 +3,7 @@ import { normalizeBackendOrigin } from "@lumoralingo/shared/accounts";
 import { getActionFailureDiagnostics } from "@lumoralingo/shared/feedback";
 import { parsePageBookmark } from "@lumoralingo/shared/page-progress";
 import { wrapPdfReaderMessage } from "@lumoralingo/shared/pdf-reader";
-import { createClientReadQueryClient } from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared/client-cache/react-query";
 
 test("focused shared entries retain the canonical cross-platform owners", () => {
   expect(normalizeBackendOrigin).toBe(shared.normalizeBackendOrigin);

@@ -111,11 +111,6 @@ function sse(chunks = ["A short, deterministic explanation."], stage = 1) {
     ...chunks.map(
       (content) => `data: ${JSON.stringify({ type: "chunk", content })}\n\n`,
     ),
-    `data: ${JSON.stringify({
-      type: "image_check",
-      suitable: true,
-      image_prompt: "A bounded Current Activity fixture illustration.",
-    })}\n\n`,
     `data: ${JSON.stringify({ type: "done", stage })}\n\n`,
   ].join("");
   return { kind: "sse", status: 200, body };
@@ -394,8 +389,6 @@ function commonResponse(method, url, body) {
         unfamiliar: { words: [], phrases: [] },
         mastered: { words: [], phrases: [] },
       });
-    case "/api/vocabulary/unfamiliar-items":
-      return json({ items: [], total: 0, limit: 500, offset: 0 });
     case "/api/vocabulary/contexts":
       return json({ contexts: [] });
     case "/api/vocabulary/usages":
@@ -748,11 +741,6 @@ function readingResponse(method, url, body, state) {
         ).toLowerCase(),
         item_type: "word",
         mastered: Boolean(requestBody(body).mastered),
-      });
-    case "/api/generated-images/generate":
-      return json({
-        image_url:
-          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       });
     case "/api/sentence-study/detect-collocations":
       return json({ collocations: [] });
@@ -1474,64 +1462,6 @@ function visualResponse(method, url) {
   }
 }
 
-function voiceResponse(method, url, body) {
-  switch (url.pathname) {
-    case "/api/inspect":
-      return json({ accepted: true });
-    case "/api/voice-practice/next-content":
-      return json({
-        text: "The ubiquity of smartphones changed communication.",
-        source_word: "ubiquity",
-        definition: "the state of being everywhere",
-        translation: "无处不在",
-        highlights: ["ubiquity"],
-      });
-    case "/api/voice-practice/word-examples":
-      return json({
-        word: "ubiquity",
-        entries: [
-          {
-            senses: [
-              {
-                index: "1",
-                definition: "the state of being everywhere",
-                grammar_pattern: "noun",
-                examples: [
-                  {
-                    text: "The ubiquity of smartphones changed communication.",
-                    translation: "智能手机无处不在改变了沟通。",
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        total_examples: 1,
-        total_senses: 1,
-      });
-    case "/api/voice-practice/context":
-      return json({ scenario: "Imagine seeing smartphones everywhere." });
-    case "/api/voice-practice/interact":
-      return json({
-        audio_text:
-          String(requestBody(body).user_intention) === "huh"
-            ? "Ubiquity means being present everywhere."
-            : "Good work. Continue with the next idea.",
-        next_step:
-          String(requestBody(body).user_intention) === "huh"
-            ? "explain_en"
-            : "original",
-      });
-    case "/api/voice-session/start":
-      return json({ session_id: 9401 });
-    case "/api/voice-session/heartbeat":
-    case "/api/voice-session/end":
-      return json({ accepted: true });
-    default:
-      return null;
-  }
-}
-
 export function resolveCurrentActivityFixtureResponse({
   method = "GET",
   url,
@@ -1546,7 +1476,6 @@ export function resolveCurrentActivityFixtureResponse({
     reviewResponse(normalizedMethod, parsedUrl, body, state) ||
     mediaResponse(normalizedMethod, parsedUrl, body) ||
     visualResponse(normalizedMethod, parsedUrl, body) ||
-    voiceResponse(normalizedMethod, parsedUrl, body) ||
     null
   );
 }
@@ -1841,7 +1770,10 @@ async function installDeterministicBrowserState(page) {
   });
 }
 
-export async function installCurrentActivityJourneyFixtures(page) {
+export async function installCurrentActivityJourneyFixtures(
+  page,
+  { respond = resolveCurrentActivityFixtureResponse } = {},
+) {
   assert(page, "A Playwright page is required");
   await installDeterministicBrowserState(page);
 
@@ -1870,7 +1802,7 @@ export async function installCurrentActivityJourneyFixtures(page) {
       state.mutations.push(row);
     }
 
-    const descriptor = resolveCurrentActivityFixtureResponse({
+    const descriptor = await respond({
       method: request.method(),
       url,
       body,

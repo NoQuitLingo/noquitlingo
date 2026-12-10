@@ -13,10 +13,10 @@ import { StyledPressable } from "../ui/StyledPressable";
 const TOUCH_SIZE = 44;
 const PILL_WIDTH = 36;
 const TRIGGER_CENTER = 32;
-// Center the Scan icon visually between the trigger and Delete without
-// changing the menu height or compressing the 44-point touch targets.
-const MIDDLE_ACTION_CENTER = 21;
-const LAST_ACTION_CENTER = 10;
+// Keep the Comics icon spacing even when the menu has only one action.
+// The icons sit closer together than their disjoint 44-point touch targets.
+const FIRST_ACTION_CENTER = 21;
+const SECOND_ACTION_CENTER = 10;
 const PILL_TOP = TRIGGER_CENTER - PILL_WIDTH / 2;
 const FEEDBACK_SIZE = 24;
 
@@ -33,6 +33,7 @@ export function LibraryCoverMenu({
   expanded,
   optionsLabel,
   removeLabel,
+  removeBusy,
   onToggle,
   onRemove,
   scanAction,
@@ -40,12 +41,12 @@ export function LibraryCoverMenu({
   expanded: boolean;
   optionsLabel: string;
   removeLabel: string;
+  removeBusy?: boolean;
   onToggle: () => void;
   onRemove?: () => void;
   scanAction?: { label: string; busy?: boolean; onPress: () => void };
 }) {
   const { colors } = useMobileTheme();
-  const styles = useThemedStyles(coverMenuStyles);
   const actions: CoverAction[] = [];
   if (expanded && scanAction) {
     actions.push({
@@ -62,25 +63,23 @@ export function LibraryCoverMenu({
     actions.push({
       key: "remove",
       label: removeLabel,
+      busy: removeBusy,
       onPress: onRemove,
-      icon: <Trash2 color={colors.status.error} size={18} />,
+      icon: removeBusy ? (
+        <ActivityIndicator color={colors.status.error} size="small" />
+      ) : (
+        <Trash2 color={colors.status.error} size={18} />
+      ),
     });
   }
-  // Ink is closer together than the hit regions. Keep the 44-point rows
-  // disjoint, and don't let the decorative backing receive touches.
+  const lastIconCenter =
+    actions.length === 1 ? FIRST_ACTION_CENTER : SECOND_ACTION_CENTER;
   const pillHeight = actions.length
-    ? TOUCH_SIZE * actions.length +
-      LAST_ACTION_CENTER -
-      TRIGGER_CENTER +
-      PILL_WIDTH
+    ? TOUCH_SIZE * actions.length + lastIconCenter - TRIGGER_CENTER + PILL_WIDTH
     : PILL_WIDTH;
 
   return (
-    <View pointerEvents="box-none" style={styles.menu}>
-      <View
-        pointerEvents="none"
-        style={[styles.pill, { height: pillHeight }]}
-      />
+    <CoverActionPill height={pillHeight}>
       <CoverMenuButton
         label={optionsLabel}
         onPress={onToggle}
@@ -94,15 +93,54 @@ export function LibraryCoverMenu({
         <CoverMenuButton
           key={key}
           {...action}
-          iconCenter={
-            index === actions.length - 1
-              ? LAST_ACTION_CENTER
-              : MIDDLE_ACTION_CENTER
-          }
+          iconCenter={index === 0 ? FIRST_ACTION_CENTER : SECOND_ACTION_CENTER}
         >
           {icon}
         </CoverMenuButton>
       ))}
+    </CoverActionPill>
+  );
+}
+
+/** A primary one-tap cover action with the same backing as a collapsed menu. */
+export function LibraryCoverAction({
+  label,
+  onPress,
+  busy,
+  disabled,
+  children,
+}: Pick<CoverAction, "label" | "onPress" | "busy"> & {
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <CoverActionPill height={PILL_WIDTH}>
+      <CoverMenuButton
+        label={label}
+        onPress={onPress}
+        busy={busy}
+        disabled={disabled}
+        iconCenter={TRIGGER_CENTER}
+        collapsed
+      >
+        {children}
+      </CoverMenuButton>
+    </CoverActionPill>
+  );
+}
+
+function CoverActionPill({
+  height,
+  children,
+}: {
+  height: number;
+  children: ReactNode;
+}) {
+  const styles = useThemedStyles(coverMenuStyles);
+  return (
+    <View pointerEvents="box-none" style={styles.menu}>
+      <View pointerEvents="none" style={[styles.pill, { height }]} />
+      {children}
     </View>
   );
 }
@@ -113,6 +151,7 @@ function CoverMenuButton({
   expanded,
   collapsed,
   busy,
+  disabled,
   iconCenter,
   children,
 }: {
@@ -121,16 +160,19 @@ function CoverMenuButton({
   expanded?: boolean;
   collapsed?: boolean;
   busy?: boolean;
+  disabled?: boolean;
   iconCenter: number;
   children: ReactNode;
 }) {
   const styles = useThemedStyles(coverMenuStyles);
+  const unavailable = disabled || busy;
   return (
     <StyledPressable
+      accessible
       accessibilityLabel={label}
       accessibilityRole="button"
-      accessibilityState={{ expanded, busy, disabled: busy }}
-      disabled={busy}
+      accessibilityState={{ expanded, busy, disabled: unavailable }}
+      disabled={unavailable}
       onPress={(event) => {
         event?.stopPropagation();
         onPress();

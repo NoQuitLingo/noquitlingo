@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,8 +10,10 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
+import { QueryClient } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
 import {
+  CacheReadError,
   ClientReadCache,
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
@@ -20,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   openFilePicker: vi.fn(),
   uploads: true,
   loading: false,
+  catalogFailed: false,
   items: [] as {
     id: string;
     title: string;
@@ -27,6 +32,8 @@ const mocks = vi.hoisted(() => ({
     page_count: number;
   }[],
   cache: null as unknown as ClientReadCache,
+  query: null as unknown as QueryClient,
+  connected: false,
 }));
 vi.mock(
   "../../features/content-upload/ContentUploadExperience",
@@ -43,11 +50,11 @@ vi.mock("@lumoralingo/shared", async (load) => ({
   useComicLibraryReadModel: () => ({
     data: {
       items: mocks.items,
-      hasContent: !mocks.loading,
+      hasContent: !mocks.loading && !mocks.catalogFailed,
       hasState: true,
       isLoading: mocks.loading,
       isRefreshing: false,
-      failure: null,
+      failure: mocks.catalogFailed ? new CacheReadError("unavailable") : null,
     },
     actions: { refresh: vi.fn() },
   }),
@@ -58,7 +65,12 @@ vi.mock("@lumoralingo/shared", async (load) => ({
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => mocks.cache,
-  getWebClientReadQueryClient: () => ({}),
+  getWebClientReadQueryClient: () => mocks.query,
+}));
+vi.mock("../../context/DesktopRuntimeContext", async (load) => ({
+  ...(await load<typeof import("../../context/DesktopRuntimeContext")>()),
+  useOptionalDesktopRuntime: () =>
+    mocks.connected ? { isDesktop: true, desktopRuntimeMode: "cloud" } : null,
 }));
 vi.mock("../../components/layout/AppTopNav", () => ({
   default: () => <nav aria-label="App navigation" />,
@@ -72,19 +84,25 @@ vi.mock("../../currentActivity/useDetailedActivitySource", () => ({
 vi.mock("../../utils/analyticsTracker", () => ({ trackEvent: vi.fn() }));
 import ComicLibraryView from "./ComicLibraryView";
 import { ToastProvider } from "../../components/ui/Toast";
-import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 
 beforeEach(() => {
   mocks.uploads = true;
   mocks.loading = false;
+  mocks.catalogFailed = false;
   mocks.openFilePicker.mockReset();
   mocks.items = [];
+  mocks.connected = false;
+  mocks.query = new QueryClient();
   mocks.cache = new ClientReadCache(createMemoryCacheStorage());
   mocks.cache.setScope("comic-account");
+  authService.setSessionScope("comic-account");
 });
 afterEach(() => {
   cleanup();
+  mocks.query.clear();
   mocks.cache.dispose();
+  authService.setSessionScope(null);
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 function LocationProbe() {
@@ -101,6 +119,94 @@ function view() {
     </MemoryRouter>,
   );
 }
+it("starts a connected whole-comic job and shows its progress after reopening", async () => {
+  mocks.connected = true;
+  const sourceId = "comic:42:0";
+  mocks.items = [{ id: "42", title: "Four Pages", page_count: 4 }];
+  const queued = {
+    job_id: "comic-job",
+    source_id: sourceId,
+    status: "queued",
+    progress_percent: 0,
+    total_targets: 4,
+    processed_targets: 0,
+    ready_targets: 0,
+    no_text_targets: 0,
+    failed_targets: 0,
+  };
+  const complete = {
+    ...queued,
+    status: "completed",
+    progress_percent: 100,
+    processed_targets: 4,
+    ready_targets: 3,
+    no_text_targets: 1,
+  };
+  let job: typeof queued | null = null;
+  const submit = vi.fn();
+  vi.spyOn(authService, "authFetch").mockImplementation(async (path, init) => {
+    if (path === "/api/content/ocr/capability")
+      return Response.json({ comic_item_jobs: true });
+    if (String(path).startsWith("/api/content/ocr/jobs?"))
+      return Response.json({ job });
+    if (path === "/api/content/ocr/jobs" && init?.method === "POST") {
+      submit(JSON.parse(String(init.body)));
+      job = queued;
+      return Response.json(queued);
+    }
+    throw new Error(`Unexpected comic OCR request ${path}`);
+  });
+
+  view();
+  const options = await screen.findByRole("button", {
+    name: "More options for Four Pages",
+  });
+  fireEvent.click(options);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Start OCR for Four Pages" }),
+  );
+  const scan = await screen.findByRole("button", { name: "OCR Scan" });
+  await waitFor(() => expect(scan).toBeEnabled());
+  vi.useFakeTimers();
+  await act(async () => fireEvent.click(scan));
+  expect(submit).toHaveBeenCalledExactlyOnceWith({
+    source_id: sourceId,
+    scope: "item",
+    trigger: "manual_item_batch",
+    force: true,
+  });
+  const dialog = () =>
+    within(screen.getByRole("dialog", { name: "OCR whole comic" }));
+  expect(dialog().getByRole("status")).toHaveTextContent("OCR queued");
+  fireEvent.click(dialog().getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  job = { ...queued, status: "processing", progress_percent: 25 };
+  fireEvent.click(options);
+  await act(async () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Start OCR for Four Pages" }),
+    ),
+  );
+  expect(dialog().getByRole("status")).toHaveTextContent("OCR 25%");
+  expect(dialog().getByRole("button", { name: "OCR Scan" })).toBeDisabled();
+
+  job = complete;
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  expect(dialog().getByRole("status")).toHaveTextContent("OCR ready");
+  expect(dialog().getByText("3 ready · 1 no text · 0 failed")).toBeVisible();
+  await act(async () =>
+    fireEvent.click(dialog().getByRole("button", { name: "OCR Retry" })),
+  );
+  expect(submit).toHaveBeenCalledTimes(2);
+
+  await act(async () => {
+    authService.setSessionScope("another-comic-account");
+    mocks.cache.setScope("another-comic-account");
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 it("uses Four Points in cover slots while the comic catalog is loading", () => {
   mocks.loading = true;
   view();
@@ -109,17 +215,49 @@ it("uses Four Points in cover slots while the comic catalog is loading", () => {
       .getByRole("status", { name: /Loading/ })
       .querySelector(".cover-reveal-points"),
   ).not.toBeNull();
+  expect(screen.queryByRole("region", { name: "No comics yet" })).toBeNull();
 });
 
-it("opens the production picker with an explicit Comic destination", () => {
+it("offers only the Comic picker in the confirmed empty library", () => {
   view();
-  fireEvent.click(screen.getByRole("button", { name: "Add files" }));
-  expect(mocks.openFilePicker).toHaveBeenCalledExactlyOnceWith("comic");
+  const shelf = within(screen.getByRole("main"));
+  const empty = within(shelf.getByRole("region", { name: "No comics yet" }));
+  const addFiles = empty.getByRole("button", { name: "Add files" });
+  expect(shelf.getAllByRole("button")).toEqual([addFiles]);
+  expect(shelf.queryByRole("searchbox")).toBeNull();
+  expect(shelf.queryByText("0 items")).toBeNull();
   expect(
-    screen.getByText("Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB."),
-  ).not.toBeNull();
+    empty.getByText("Comics: CBZ, CBR, ZIP, RAR, or image-page EPUB."),
+  ).toBeVisible();
+
+  fireEvent.click(addFiles);
+  expect(mocks.openFilePicker).toHaveBeenCalledExactlyOnceWith("comic");
 });
-it("uses a compact cover-corner removal button and the exact comic ID without opening the reader", async () => {
+
+it("keeps the catalog recovery state when Comics could not be loaded", () => {
+  mocks.catalogFailed = true;
+  view();
+
+  expect(screen.getByText("Comic catalog unavailable")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "No comics yet" })).toBeNull();
+});
+
+it("keeps the toolbar and clear action when a Comic search has no matches", () => {
+  mocks.items = [{ id: "comic-a", title: "Harbor Tales", page_count: 4 }];
+  view();
+  const shelf = within(screen.getByRole("main"));
+  fireEvent.change(shelf.getByRole("searchbox"), {
+    target: { value: "not in the shelf" },
+  });
+
+  expect(shelf.getByRole("button", { name: "Refresh library" })).toBeVisible();
+  expect(shelf.queryByRole("region", { name: "No comics yet" })).toBeNull();
+  fireEvent.click(shelf.getByRole("button", { name: "Show all items" }));
+  expect(shelf.getByText("Harbor Tales")).toBeVisible();
+});
+
+it("removes the exact comic ID from its cover options without opening the reader", async () => {
   const itemId = " exact / comic? id ";
   mocks.items = [
     {
@@ -136,24 +274,14 @@ it("uses a compact cover-corner removal button and the exact comic ID without op
     );
   const { container } = view();
   expect(container.querySelector("button button")).toBeNull();
-  const remove = screen.getByRole("button", {
-    name: "Remove Readable Comic from your library",
-  });
-  expect(remove.parentElement?.tagName).toBe("ARTICLE");
-  expect(remove.textContent).toBe("");
-  expect(remove.title).toBe(
-    getWebI18nRuntime().t("content:libraryRemoval.action"),
+  fireEvent.click(
+    screen.getByRole("button", { name: "More options for Readable Comic" }),
   );
-  for (const className of [
-    "absolute",
-    "end-2",
-    "top-2",
-    "group-hover:-translate-y-1",
-    ...coverOverlayActionMenuButtonClass.split(" "),
-  ]) {
-    expect(remove.classList.contains(className)).toBe(true);
-  }
-  fireEvent.click(remove);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Remove Readable Comic from your library",
+    }),
+  );
   expect(screen.getByLabelText("current location").textContent).toBe("/comic");
   const dialog = screen.getByRole("dialog", {
     name: getWebI18nRuntime().t("content:libraryRemoval.title"),
@@ -193,20 +321,22 @@ it("keeps removal available on unreadable comics, hides ID fallbacks, and safely
     );
   view();
   expect(
-    screen.queryByRole("button", {
-      name: "Remove Missing ID from your library",
-    }),
+    screen.queryByRole("button", { name: "More options for Missing ID" }),
   ).toBeNull();
-  const remove = screen.getByRole("button", {
-    name: "Remove Unreadable Comic from your library",
-  });
-  expect(remove.textContent).toBe("");
-  expect(remove.classList.contains("top-2")).toBe(true);
-  expect(remove.classList.contains("end-2")).toBe(true);
-  fireEvent.click(remove);
+  const openRemoveDialog = () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "More options for Unreadable Comic" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Remove Unreadable Comic from your library",
+      }),
+    );
+  };
+  openRemoveDialog();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(request).not.toHaveBeenCalled();
-  fireEvent.click(remove);
+  openRemoveDialog();
   const t = getWebI18nRuntime().t.bind(getWebI18nRuntime());
   fireEvent.click(
     screen.getByRole("button", { name: t("content:libraryRemoval.confirm") }),
@@ -231,10 +361,14 @@ it("still opens the reader from the comic card after cancelling cover removal", 
   const itemId = "comic / readable";
   mocks.items = [{ id: itemId, title: "Readable Comic", page_count: 4 }];
   view();
-  const remove = screen.getByRole("button", {
-    name: "Remove Readable Comic from your library",
-  });
-  fireEvent.click(remove);
+  fireEvent.click(
+    screen.getByRole("button", { name: "More options for Readable Comic" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Remove Readable Comic from your library",
+    }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   const open = screen.getByText("Readable Comic").closest("button");
   expect(open).not.toBeNull();
@@ -247,6 +381,6 @@ it("still opens the reader from the comic card after cancelling cover removal", 
 it("does not advertise a picker when the upload owner is unavailable", () => {
   mocks.uploads = false;
   view();
-  expect(screen.queryByRole("button", { name: "Add files" })).toBeNull();
-  expect(mocks.openFilePicker).not.toHaveBeenCalled();
+  const empty = within(screen.getByRole("region", { name: "No comics yet" }));
+  expect(empty.queryByRole("button")).toBeNull();
 });

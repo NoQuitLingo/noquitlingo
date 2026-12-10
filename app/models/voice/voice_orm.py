@@ -9,8 +9,7 @@ from app.db.types import AppDateTime
 
 class VoiceSession(Base):
     """
-    Tracks voice learning sessions in VoiceMode/VoicePracticeInterface.
-    Similar to ReadingSession but for voice practice.
+    Historical Web/Desktop voice-practice sessions retained for performance reports.
     """
 
     __tablename__ = "voice_sessions"

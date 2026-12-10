@@ -1,3 +1,4 @@
+import type { RecentPodcastReplayAudio } from "@lumoralingo/shared";
 import workletUrl from "./recentPodcastAudio.worklet.js?url";
 import { getPodcastPlaybackAudioGraph } from "../../context/podcast/podcastPlaybackAudioGraph";
 
@@ -9,6 +10,7 @@ export type RecentPodcastWindow = {
   sourceEpoch: number;
   captureStage: "post_speed";
   playbackRate: number;
+  replayAudio?: RecentPodcastReplayAudio;
 };
 
 type Clock = { media: number; context: number; rate: number };
@@ -141,7 +143,10 @@ export class RecentPodcastAudio {
     );
   }
 
-  async snapshot(seconds: 15 | 30): Promise<RecentPodcastWindow | null> {
+  async snapshot(
+    seconds: 15 | 30,
+    includeReplay = false,
+  ): Promise<RecentPodcastWindow | null> {
     await this.ready;
     if (
       !this.enabled ||
@@ -190,8 +195,25 @@ export class RecentPodcastAudio {
     const mediaStart =
       mediaEnd - (samples.length / this.context.sampleRate) * clock.rate;
     if (mediaStart < 0) return null;
+    const { sampleRate } = this.context;
+    // At another playback rate the post-speed buffer is not 15 seconds long.
+    // Keep using the server's tempo-restored WAV rather than replaying that
+    // buffer at the wrong duration. Alignment captures never need this copy.
+    const replayAudio =
+      includeReplay &&
+      seconds === 15 &&
+      clock.rate === 1 &&
+      sampleRate > 16000 &&
+      sampleRate <= 96000
+        ? {
+            pcm16Base64: encodePcm16(samples, sampleRate, sampleRate),
+            sampleRate,
+            channelCount: 1,
+          }
+        : undefined;
     return {
-      pcmBase64: encodePcm16(samples, this.context.sampleRate),
+      pcmBase64: encodePcm16(samples, sampleRate),
+      replayAudio,
       mediaStartSeconds: mediaStart,
       mediaEndSeconds: mediaEnd,
       epoch,
@@ -213,8 +235,12 @@ export class RecentPodcastAudio {
   }
 }
 
-function encodePcm16(samples: Float32Array, sampleRate: number): string {
-  const step = sampleRate / 16000;
+function encodePcm16(
+  samples: Float32Array,
+  sampleRate: number,
+  outputRate = 16000,
+): string {
+  const step = sampleRate / outputRate;
   const count = Math.floor(samples.length / step);
   const pcm = new Uint8Array(count * 2);
   const view = new DataView(pcm.buffer);

@@ -93,20 +93,22 @@ export function useReviewBrowseWarmup({
   cache,
   queryClient,
   browseView = "units",
+  readingBrowseView = browseView,
 }: {
   cache: ClientReadCache;
   queryClient?: QueryClient;
   browseView?: "units" | "books";
+  readingBrowseView?: "units" | "books";
 }) {
   const options = { cache, queryClient, active: false };
-  useReviewBrowseReadModel({
+  const readingSources = useReviewBrowseReadModel({
     ...options,
     view: "sources",
     scope: { category: "reading" },
   });
   useReviewBrowseReadModel({
     ...options,
-    view: browseView,
+    view: readingBrowseView,
     scope: { category: "reading" },
   });
   useReviewBrowseReadModel({
@@ -119,6 +121,7 @@ export function useReviewBrowseWarmup({
     view: browseView,
     scope: { category: "podcast" },
   });
+  return readingSources.data.value;
 }
 
 /** Shared state only. Router, list virtualization, focus and gestures are platform-owned. */

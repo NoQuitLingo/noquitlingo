@@ -49,6 +49,7 @@ vi.mock("./audiobookDownloads", () => ({
 
 import { ApiError } from "@lumoralingo/api";
 import {
+  loadAudiobookProgress,
   persistAudiobookProgress,
   resolveAudiobookProgressConflict,
   syncLocalAudiobookProgress,
@@ -140,6 +141,60 @@ describe("audiobookProgressPersistence", () => {
       "remote",
     );
     expect(result).toBe(acknowledged);
+  });
+
+  it("serializes same-book sends and uses the latest event and basis after an ACK", async () => {
+    let finish!: (response: typeof serverResponse) => void;
+    mocks.saveRemote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    mocks.getLocal.mockResolvedValue(pending);
+    const first = syncLocalAudiobookProgress(pending);
+    await vi.waitFor(() => expect(mocks.saveRemote).toHaveBeenCalledTimes(1));
+    const second = syncLocalAudiobookProgress(pending);
+    const latest = {
+      ...pending,
+      positionSeconds: 9,
+      localSequence: 3,
+      pending: { eventId: "rewind", sequence: 3, basisUpdatedAt: "server-v2" },
+    } satisfies LocalAudiobookProgressRecord;
+    mocks.acknowledge.mockImplementationOnce(async () => {
+      mocks.getLocal.mockResolvedValue(latest);
+      return latest;
+    });
+    finish(serverResponse);
+    await Promise.all([first, second]);
+    expect(
+      mocks.saveRemote.mock.calls.map(([, args]) => [
+        args.progress_event_id,
+        args.position_seconds,
+        args.if_updated_at,
+      ]),
+    ).toEqual([
+      ["event-1", 18, "server-v1"],
+      ["rewind", 9, "server-v2"],
+    ]);
+  });
+
+  it("makes a durable pending bookmark available before its reconciliation finishes", async () => {
+    const server = Promise.withResolvers<typeof serverResponse>();
+    const onPendingLocal = vi.fn();
+    mocks.getLocal.mockResolvedValue(pending);
+    mocks.saveRemote.mockReturnValueOnce(server.promise);
+    const loaded = loadAudiobookProgress({
+      ownerScope: pending.ownerScope,
+      bookId: pending.bookId,
+      origin: pending.origin,
+      onPendingLocal,
+    });
+    await vi.waitFor(() => expect(mocks.saveRemote).toHaveBeenCalledOnce());
+    expect(onPendingLocal).toHaveBeenCalledExactlyOnceWith(pending);
+    expect(mocks.acknowledge).not.toHaveBeenCalled();
+    server.resolve(serverResponse);
+    expect(await loaded).toBe(acknowledged);
   });
 
   it("preserves device and server cursors on a conditional conflict", async () => {

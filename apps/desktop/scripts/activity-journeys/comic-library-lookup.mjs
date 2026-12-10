@@ -69,7 +69,7 @@ export default createFixtureActivityScenario({
           (url) => url.pathname === `/comic/${currentActivityFixture.comic.id}`,
         );
         await page
-          .getByRole("button", { name: /OCR (On|Scan)/, exact: true })
+          .getByRole("heading", { name: currentActivityFixture.comic.title })
           .waitFor();
         await waitForPrimary({
           sourceId: "web:comic-reader",
@@ -99,13 +99,10 @@ export default createFixtureActivityScenario({
           exact: true,
         });
         if (!(await region.isVisible().catch(() => false))) {
-          const ocrControl = page.getByRole("button", {
-            name: /OCR (Scan|Off)/,
-            exact: true,
-          });
-          if (await ocrControl.isVisible().catch(() => false)) {
-            await ocrControl.click();
-          }
+          await page
+            .getByRole("button", { name: "Reader tools", exact: true })
+            .click();
+          await page.getByRole("button", { name: /^OCR (Scan|Off)$/ }).click();
         }
         await region.click();
       },

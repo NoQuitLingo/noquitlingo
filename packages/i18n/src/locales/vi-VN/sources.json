@@ -217,7 +217,7 @@
     },
     "errors": {
       "title": "Chưa thêm tệp",
-      "defaultMessage": "Không thể thêm tệp này. Thư viện của bạn không thay đổi. Hãy thử lại.",
+      "defaultMessage": "Tệp chưa được thêm.",
       "invalidFile": "Không thể đọc tệp này. Hãy chọn một tệp khác được hỗ trợ và không có DRM.",
       "unsupportedFormat": "Định dạng tệp không được hỗ trợ",
       "protectedFile": "Tệp này được bảo vệ. Hãy chọn tệp không có DRM.",

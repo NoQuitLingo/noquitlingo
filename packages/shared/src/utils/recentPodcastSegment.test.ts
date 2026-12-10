@@ -6,6 +6,7 @@ import {
   recentPodcastWords,
 } from "./recentPodcastSegment";
 import type { RecentPodcastSegment } from "../hooks/usePodcastRecentTranscription";
+import { buildEffectiveHighlightSets } from "./highlightState";
 
 const segment: RecentPodcastSegment = {
   captureId: "fixed-capture",
@@ -52,6 +53,29 @@ describe("recent podcast clip payload", () => {
       }),
     ).toThrow();
   });
+  it("matches shared word highlights without changing transcript text or offsets", () => {
+    const transcript = "I’ve learned. CO-OP: I’ve grown.";
+    const highlights = buildEffectiveHighlightSets({
+      schema_version: 2,
+      revision: "v2:test",
+      generated_at: "2026-01-01T00:00:00.000Z",
+      unfamiliar: { words: ["i've", "learned"], phrases: [] },
+      wordbook: { words: ["co-op", "learned"], phrases: [] },
+      mastered: { words: ["learned"], phrases: [] },
+    });
+    const tokens = recentPodcastWords(transcript, highlights);
+    expect(tokens.map((token) => token.text).join("")).toBe(transcript);
+    expect(
+      tokens
+        .filter((token) => token.highlight)
+        .map(({ text, offset, highlight }) => [text, offset, highlight]),
+    ).toEqual([
+      ["I’ve", 0, "study"],
+      ["CO-OP", 14, "wordbook"],
+      ["I’ve", 21, "study"],
+    ]);
+  });
+
   it("preserves word boundaries and locates a late word without invented timing", () => {
     const tokens = recentPodcastWords(segment.transcript);
     expect(tokens.map((item) => item.text).join("")).toBe(segment.transcript);

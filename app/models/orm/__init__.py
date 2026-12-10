@@ -92,7 +92,6 @@ from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
 from app.models.ai_tools.cache_orm import (
     SentenceCollocationCache,
     ContextExplanationCache,
-    GeneratedImage,
 )
 from app.models.learning.review_orm import SentenceReviewItem
 from app.models.learning.review_scheduling_orm import (
@@ -200,7 +199,6 @@ __all__ = [
     "UserMasteredLexicalItem",
     "SentenceCollocationCache",
     "ContextExplanationCache",
-    "GeneratedImage",
     "SentenceReviewItem",
     "ReviewSchedule",
     "ReviewTransition",

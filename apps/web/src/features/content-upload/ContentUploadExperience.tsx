@@ -21,7 +21,6 @@ import {
   Pause,
   Play,
   Plus,
-  RotateCcw,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -42,6 +41,14 @@ import {
 } from "@lumoralingo/shared";
 
 import { authService, type ContentUploadKind } from "@lumoralingo/api";
+import {
+  audiobookShelfLocalResource,
+  comicDisplayStateLocalResource,
+  comicShelfLocalResource,
+  getLocalDataRuntime,
+  libraryDirectoryLocalResource,
+  libraryPageLocalResource,
+} from "@lumoralingo/shared/local-data";
 import { ContentUploadDestinationDialog } from "./ContentUploadDestinationDialog";
 import {
   CONTENT_UPLOAD_ACCEPT,
@@ -53,11 +60,24 @@ import {
   uploadWebContentSourceAndWait,
   type WebContentUploadSource,
 } from "../../api/contentUploads";
-import { getAuthSessionScope, subscribeAuthSessionScope } from "../../api/auth";
+import {
+  authFetch,
+  getAuthSessionScope,
+  subscribeAuthSessionScope,
+} from "../../api/auth";
 import { libraryHubPrimaryActionClass } from "../../components/library/libraryHubStyles";
+import { useOptionalToast } from "../../components/ui/Toast";
+import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import { useAuth } from "../../context/AuthContext";
+import { useBottomNoticeClearance } from "../../hooks/useBottomNoticeClearance";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
+import { useIncreasingProgress } from "../../hooks/useIncreasingProgress";
+import { getWebClientCache } from "../../lib/webClientCache";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  BOOKS_LIBRARY_SOURCE_ID,
+  LOCAL_LIBRARY_PAGE_SIZE,
+} from "../../views/sourceLibrary/booksLibraryQuery";
 
 type AddFilesResult = {
   accepted: number;
@@ -65,6 +85,7 @@ type AddFilesResult = {
 };
 
 interface WebContentUploadContextValue {
+  enabled: boolean;
   snapshot: ContentUploadQueueSnapshot;
   addFiles: (
     files: readonly File[],
@@ -94,6 +115,34 @@ interface WebContentUploadProviderProps {
 const WebContentUploadContext =
   createContext<WebContentUploadContextValue | null>(null);
 
+function markUploadShelvesForRefresh(
+  scope: string,
+  kinds: ReadonlySet<ContentUploadKind>,
+) {
+  const runtime = getLocalDataRuntime(getWebClientCache());
+  if (runtime?.getAdmission()?.scope !== scope) return;
+
+  if (kinds.has("audiobook"))
+    runtime.requestResourceRefresh(audiobookShelfLocalResource(authFetch));
+  if (kinds.has("comic")) {
+    runtime.requestResourceRefresh(comicShelfLocalResource(authFetch));
+    runtime.requestResourceRefresh(comicDisplayStateLocalResource(authFetch));
+  }
+  if (kinds.has("reading")) {
+    // These exact resource identities do not depend on the reader's locale.
+    runtime.requestResourceRefresh(
+      libraryDirectoryLocalResource(authFetch, "en-US"),
+    );
+    runtime.requestResourceRefresh(
+      libraryPageLocalResource(authFetch, {
+        sourceId: BOOKS_LIBRARY_SOURCE_ID,
+        locale: "en-US",
+        limit: LOCAL_LIBRARY_PAGE_SIZE,
+      }),
+    );
+  }
+}
+
 function isFileDrag(event: DragEvent): boolean {
   return (
     (event.dataTransfer?.files.length ?? 0) > 0 ||
@@ -101,17 +150,38 @@ function isFileDrag(event: DragEvent): boolean {
   );
 }
 
+function getUploadFailureCode(item: ContentUploadQueueItem): string {
+  const failureCode =
+    item.failure && typeof item.failure === "object" && "code" in item.failure
+      ? item.failure.code
+      : undefined;
+  return (
+    (typeof failureCode === "string" ? failureCode : undefined) ??
+    item.upload?.error?.code ??
+    ""
+  );
+}
+
+function isFormatRejection(code: string): boolean {
+  return (
+    code === "content_upload.unsupported_format" ||
+    code === "content_upload.format_mismatch" ||
+    code === "content_upload.unsupported_audio_format"
+  );
+}
+
+function isDefinitiveFormatRejection(item: ContentUploadQueueItem): boolean {
+  return (
+    item.phase === "failed" &&
+    !item.retryable &&
+    isFormatRejection(getUploadFailureCode(item))
+  );
+}
+
 function getUploadErrorDescriptor(
   item: ContentUploadQueueItem,
 ): MessageDescriptor {
-  const failureCode =
-    item.failure && typeof item.failure === "object" && "code" in item.failure
-      ? (item.failure as { code?: unknown }).code
-      : undefined;
-  const code =
-    (typeof failureCode === "string" ? failureCode : undefined) ??
-    item.upload?.error?.code ??
-    "";
+  const code = getUploadFailureCode(item);
   if (code === "content_upload.session_expired") {
     return describeMessage("sources:uploads.errors.expired");
   }
@@ -124,11 +194,7 @@ function getUploadErrorDescriptor(
   if (code === "content_upload.protected_file") {
     return describeMessage("sources:uploads.errors.protectedFile");
   }
-  if (
-    code === "content_upload.unsupported_format" ||
-    code === "content_upload.format_mismatch" ||
-    code === "content_upload.unsupported_audio_format"
-  ) {
+  if (isFormatRejection(code)) {
     return describeMessage("sources:uploads.errors.unsupportedFormat");
   }
   if (
@@ -160,6 +226,10 @@ function getUploadErrorDescriptor(
     }).messageDescriptor;
   }
   return describeMessage("sources:uploads.errors.defaultMessage");
+}
+
+function isCancellableTransfer(phase: ContentUploadQueueItem["phase"]) {
+  return phase === "uploading" || phase === "paused" || phase === "reselect";
 }
 
 function phaseLabel(
@@ -217,6 +287,14 @@ function UploadQueueRing({
   total: number;
   totalSizeBytes: number;
 }) {
+  const transferring =
+    (phase === "uploading" || phase === "paused") && totalSizeBytes > 0;
+  const progress = transferring
+    ? Math.min(100, Math.max(0, (committedSizeBytes / totalSizeBytes) * 100))
+    : 25;
+  const easeProgress = useIncreasingProgress(
+    transferring && phase === "uploading" ? progress : null,
+  );
   if (failed) {
     return (
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-primary">
@@ -239,18 +317,14 @@ function UploadQueueRing({
     );
   }
 
-  const transferring =
-    (phase === "uploading" || phase === "paused") && totalSizeBytes > 0;
-  const progress = transferring
-    ? Math.min(100, Math.max(0, (committedSizeBytes / totalSizeBytes) * 100))
-    : 25;
+  if (phase === "reselect") return null;
   return (
     <span
       aria-hidden="true"
       className="relative flex h-12 w-12 shrink-0 items-center justify-center"
     >
       <svg
-        className={`h-12 w-12 ${transferring ? "-rotate-90" : "animate-spin"}`}
+        className={`h-12 w-12 ${transferring ? "-rotate-90" : "motion-safe:animate-spin"}`}
         viewBox="0 0 36 36"
       >
         <circle
@@ -263,7 +337,7 @@ function UploadQueueRing({
           strokeWidth="3"
         />
         <circle
-          className="text-action-primary-bg"
+          className={`text-action-primary-bg ${easeProgress ? "motion-safe:transition-[stroke-dashoffset] motion-safe:duration-200 motion-safe:ease-out" : ""}`}
           cx="18"
           cy="18"
           r="15"
@@ -283,10 +357,25 @@ function UploadQueueRing({
   );
 }
 
+export function ContentUploadNoticeStack({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const stackRef = useBottomNoticeClearance("--app-upload-notice-clearance");
+  return (
+    <div
+      ref={stackRef}
+      className="pointer-events-none fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] end-4 z-[85] flex flex-col items-end gap-2 lg:bottom-[calc(0.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px)))]"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function ContentUploadProgressPanel({
   cancel,
   clearSettled,
-  openFilePicker,
   pause,
   reselect,
   resume,
@@ -295,7 +384,6 @@ export function ContentUploadProgressPanel({
 }: {
   cancel?: (id: string) => Promise<boolean>;
   clearSettled: () => void;
-  openFilePicker: () => void;
   pause?: (id: string) => boolean;
   reselect?: (id: string) => void;
   resume?: (id: string) => boolean;
@@ -357,10 +445,11 @@ export function ContentUploadProgressPanel({
       aria-label={t("sources:uploads.progress.regionLabel")}
       aria-live="polite"
       role={failed ? "alert" : "status"}
-      className="fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] end-4 z-[85] flex w-[min(27rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-2 pe-3 shadow-soft backdrop-blur-xl sm:rounded-full lg:bottom-[calc(0.5rem+var(--app-player-notice-clearance,0px))]"
+      className="pointer-events-auto flex w-[min(27rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-2 pe-3 shadow-soft backdrop-blur-xl sm:rounded-full"
       data-testid="content-upload-progress"
     >
       <UploadQueueRing
+        key={displayItem.id}
         committedSizeBytes={displayItem.committedSizeBytes}
         current={current}
         failed={failed}
@@ -381,7 +470,9 @@ export function ContentUploadProgressPanel({
           className={
             ["uploading", "paused"].includes(displayItem.phase)
               ? "sr-only"
-              : "mt-0.5 truncate text-xs text-text-muted"
+              : failed
+                ? "mt-0.5 text-xs text-text-muted [overflow-wrap:anywhere] [text-wrap:pretty]"
+                : "mt-0.5 truncate text-xs text-text-muted"
           }
           title={status}
         >
@@ -420,9 +511,7 @@ export function ContentUploadProgressPanel({
           <Play aria-hidden="true" className="h-4 w-4" />
         </button>
       ) : null}
-      {["uploading", "paused", "reselect"].includes(displayItem.phase) &&
-      cancel &&
-      displayItem.contentKind !== "reading" ? (
+      {cancel && isCancellableTransfer(displayItem.phase) ? (
         <button
           type="button"
           aria-label={t("common:actions.cancel")}
@@ -432,26 +521,12 @@ export function ContentUploadProgressPanel({
           <X aria-hidden="true" className="h-4 w-4" />
         </button>
       ) : null}
-      {failed ? (
-        <button
-          type="button"
-          onClick={() => {
-            if (displayItem.retryable) retry(displayItem.id);
-            else openFilePicker();
-          }}
-          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-card px-3 text-xs font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/60"
-        >
-          {displayItem.retryable ? (
-            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-          ) : (
-            <UploadCloud aria-hidden="true" className="h-3.5 w-3.5" />
-          )}
-          {t(
-            displayItem.retryable
-              ? "sources:uploads.actions.retry"
-              : "sources:uploads.actions.chooseAnother",
-          )}
-        </button>
+      {failed && displayItem.retryable ? (
+        <RetryIconButton
+          label={t("common:actions.retry")}
+          description={displayItem.name}
+          onClick={() => retry(displayItem.id)}
+        />
       ) : null}
       {!snapshot.isActive ? (
         <button
@@ -472,13 +547,11 @@ export function ContentUploadUnsupportedNotice({
   onDismiss,
   comicsEnabled,
   skippedCount = 0,
-  stacked = false,
 }: {
   onChooseAnother: () => void;
   onDismiss: () => void;
   comicsEnabled: boolean;
   skippedCount?: number;
-  stacked?: boolean;
 }) {
   const { formatter, t } = useI18n();
   const message = skippedCount
@@ -498,16 +571,12 @@ export function ContentUploadUnsupportedNotice({
       data-testid="content-upload-unsupported"
       data-tone="neutral"
       role="alert"
-      className={`fixed end-4 z-[86] flex w-[min(25rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-2 ps-3 shadow-soft backdrop-blur-xl sm:rounded-full ${
-        stacked
-          ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] lg:bottom-[calc(5.5rem+var(--app-player-notice-clearance,0px))]"
-          : "bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] lg:bottom-[calc(0.5rem+var(--app-player-notice-clearance,0px))]"
-      }`}
+      className="pointer-events-auto flex w-[min(25rem,calc(100vw-2rem))] items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-2 ps-3 shadow-soft backdrop-blur-xl sm:rounded-full"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-raised text-text-primary">
         <FileText aria-hidden="true" className="h-4 w-4" />
       </span>
-      <p className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">
+      <p className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary [text-wrap:pretty]">
         {message}
       </p>
       <button
@@ -650,6 +719,8 @@ export function WebContentUploadProvider({
   comicsEnabled = true,
   executor = uploadWebContentSourceAndWait,
 }: WebContentUploadProviderProps) {
+  const { formatMessage } = useI18n();
+  const addToast = useOptionalToast()?.addToast;
   const ownerToken = useMemo(
     () => ({ enabled, scopeKey }),
     [enabled, scopeKey],
@@ -699,25 +770,44 @@ export function WebContentUploadProvider({
   const dragDepthRef = useRef(0);
   const previousScopeRef = useRef(scopeKey);
   const reportedFailuresRef = useRef(new Set<string>());
-  const onBatchSettled = useCallback(
-    ({ readyCount }: { readyCount: number }) => {
-      const completedScope = batchScopeRef.current;
-      batchScopeRef.current = null;
-      if (readyCount > 0 && completedScope?.isCurrent()) {
-        notifyContentUploadBatchCompleted(completedScope.scope);
-      }
-    },
-    [],
-  );
+  const batchReadyKinds = useRef(new Set<ContentUploadKind>());
+  const onBatchSettled = useCallback(() => {
+    const completedScope = batchScopeRef.current;
+    const readyKinds = batchReadyKinds.current;
+    batchScopeRef.current = null;
+    batchReadyKinds.current = new Set();
+    if (
+      readyKinds.size &&
+      completedScope?.scope &&
+      completedScope.isCurrent()
+    ) {
+      markUploadShelvesForRefresh(completedScope.scope, readyKinds);
+      notifyContentUploadBatchCompleted(completedScope.scope, [...readyKinds]);
+    }
+  }, []);
   const [queue] = useState(
     // Constructor only stores event callbacks; it never invokes them or reads refs.
     // eslint-disable-next-line react-hooks/refs
     () =>
-      new ContentUploadQueue(executor, {
-        cancelSession: (session, options) =>
-          cancelContentUploadSession(session, options),
-        onBatchSettled,
-      }),
+      new ContentUploadQueue<WebContentUploadSource>(
+        async (source, options) => {
+          const owner = batchScopeRef.current;
+          const upload = await executor(source, options);
+          if (
+            upload.status === "ready" &&
+            !options.signal?.aborted &&
+            owner?.isCurrent()
+          ) {
+            batchReadyKinds.current.add(upload.content_kind);
+          }
+          return upload;
+        },
+        {
+          cancelSession: (session, options) =>
+            cancelContentUploadSession(session, options),
+          onBatchSettled,
+        },
+      ),
   );
   const snapshot = useSyncExternalStore(
     queue.subscribe,
@@ -832,6 +922,7 @@ export function WebContentUploadProvider({
     pickerRef.current = null;
     reselectTargetRef.current = null;
     batchScopeRef.current = null;
+    batchReadyKinds.current.clear();
     reportedFailuresRef.current.clear();
     setUnsupportedSelection(null);
     queue.reset();
@@ -842,6 +933,7 @@ export function WebContentUploadProvider({
       pickerRef.current = null;
       reselectTargetRef.current = null;
       batchScopeRef.current = null;
+      batchReadyKinds.current.clear();
       dragDepthRef.current = 0;
       setDropActive(false);
       setUnsupportedSelection(null);
@@ -886,17 +978,40 @@ export function WebContentUploadProvider({
   }, [enabled, isCurrentOwner, queue, scopeKey]);
 
   useEffect(() => {
+    if (!isCurrentOwner()) return;
     for (const item of snapshot.items) {
-      if (item.phase !== "failed" || !item.failure) continue;
+      if (item.phase !== "failed") continue;
+      const isFormatNotice = addToast && isDefinitiveFormatRejection(item);
+      if (!item.failure && !isFormatNotice) continue;
       const reportKey = `${item.id}:${item.attempt}`;
       if (reportedFailuresRef.current.has(reportKey)) continue;
       reportedFailuresRef.current.add(reportKey);
-      reportWebActionFailure(item.failure, {
-        operation: "content_upload.file.add",
-      });
+      if (item.failure) {
+        reportWebActionFailure(item.failure, {
+          operation: "content_upload.file.add",
+        });
+      }
+      if (isFormatNotice)
+        addToast(formatMessage(getUploadErrorDescriptor(item)), "warning");
     }
     if (snapshot.totalCount === 0) reportedFailuresRef.current.clear();
-  }, [snapshot]);
+  }, [addToast, formatMessage, isCurrentOwner, snapshot]);
+
+  const progressSnapshot = useMemo(() => {
+    if (!addToast) return snapshot;
+    const items = snapshot.items.filter(
+      (item) => !isDefinitiveFormatRejection(item),
+    );
+    const skipped = snapshot.items.length - items.length;
+    if (!skipped) return snapshot;
+    return {
+      ...snapshot,
+      items,
+      totalCount: snapshot.totalCount - skipped,
+      finishedCount: snapshot.finishedCount - skipped,
+      failedCount: snapshot.failedCount - skipped,
+    };
+  }, [addToast, snapshot]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -970,8 +1085,29 @@ export function WebContentUploadProvider({
     return retried;
   }, [isCurrentOwner, queue, scopeKey]);
 
+  const cancelTransfer = useCallback(
+    async (id: string) => {
+      if (!isCurrentOwner()) return false;
+      const { items } = queue.getSnapshot();
+      const current = items.find((item) => item.id === id);
+      if (!current || !isCancellableTransfer(current.phase)) return false;
+      if (current.contentKind === "reading") {
+        // Retire the other waiting books before canceling this transfer so the
+        // queue cannot start the next book ahead of the cancellation.
+        for (const item of items) {
+          if (item.contentKind === "reading" && item.phase === "waiting") {
+            void queue.cancel(item.id);
+          }
+        }
+      }
+      return queue.cancel(id);
+    },
+    [isCurrentOwner, queue],
+  );
+
   const contextValue = useMemo<WebContentUploadContextValue>(
     () => ({
+      enabled,
       snapshot,
       addFiles,
       addFolder,
@@ -990,6 +1126,7 @@ export function WebContentUploadProvider({
       addFiles,
       addFolder,
       canSelectFolders,
+      enabled,
       openFilePicker,
       openFolderPicker,
       queue,
@@ -1078,28 +1215,28 @@ export function WebContentUploadProvider({
       {dropActive ? (
         <ContentUploadDropOverlay comicsEnabled={comicsEnabled} />
       ) : null}
-      {unsupportedSelection ? (
-        <ContentUploadUnsupportedNotice
-          comicsEnabled={comicsEnabled}
-          skippedCount={unsupportedSelection.skippedCount}
-          stacked={snapshot.totalCount > 0}
-          onChooseAnother={() => {
-            setUnsupportedSelection(null);
-            openFilePicker();
-          }}
-          onDismiss={() => setUnsupportedSelection(null)}
+      <ContentUploadNoticeStack>
+        {unsupportedSelection ? (
+          <ContentUploadUnsupportedNotice
+            comicsEnabled={comicsEnabled}
+            skippedCount={unsupportedSelection.skippedCount}
+            onChooseAnother={() => {
+              setUnsupportedSelection(null);
+              openFilePicker();
+            }}
+            onDismiss={() => setUnsupportedSelection(null)}
+          />
+        ) : null}
+        <ContentUploadProgressPanel
+          cancel={cancelTransfer}
+          clearSettled={() => queue.clearSettled()}
+          pause={(id) => queue.pause(id)}
+          reselect={reselect}
+          resume={(id) => queue.resume(id)}
+          retry={retry}
+          snapshot={progressSnapshot}
         />
-      ) : null}
-      <ContentUploadProgressPanel
-        cancel={(id) => queue.cancel(id)}
-        clearSettled={() => queue.clearSettled()}
-        openFilePicker={openFilePicker}
-        pause={(id) => queue.pause(id)}
-        reselect={reselect}
-        resume={(id) => queue.resume(id)}
-        retry={retry}
-        snapshot={snapshot}
-      />
+      </ContentUploadNoticeStack>
     </WebContentUploadContext.Provider>
   );
 }

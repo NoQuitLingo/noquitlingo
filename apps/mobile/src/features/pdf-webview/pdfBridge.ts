@@ -11,6 +11,7 @@ import {
 import {
   isPdfAnnotationId,
   type PdfAnnotationId,
+  type PdfAnnotationInput,
   type PdfAnnotationsHostMessage,
 } from "@lumoralingo/shared/pdf-annotations";
 import {
@@ -45,6 +46,12 @@ export type PdfReaderErrorOperation =
   | "ocr_status"
   | "ocr_scan"
   | "progress";
+
+export type PdfSelectionHeaderState = {
+  id: number;
+  canLookup: boolean;
+  canHighlight: boolean;
+};
 
 export type PdfReaderBridgeMessage =
   | { type: "PDF_AUTH_REQUIRED"; sourceId: string; requestId: number }
@@ -81,6 +88,11 @@ export type PdfReaderBridgeMessage =
       text: string;
       pageIndex: number;
       rects: PdfBridgeRect[];
+    }
+  | {
+      type: "PDF_SELECTION_HEADER";
+      sourceId: string;
+      selection: PdfSelectionHeaderState | null;
     }
   | {
       type: "WORD_TAPPED";
@@ -123,6 +135,17 @@ export type NativePdfReaderMessage =
   | { type: "RETIRE" }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
+  | {
+      type: "PDF_SELECTION_ACTION";
+      selectionId: number;
+      action: "lookup" | "clear";
+    }
+  | {
+      type: "PDF_SELECTION_ACTION";
+      selectionId: number;
+      action: "highlight";
+      color: PdfAnnotationInput["color"];
+    }
   | { type: "SET_THEME"; colorScheme: "light" | "dark" }
   | { type: "SET_LOCALE"; locale: SupportedUiLocale };
 
@@ -320,6 +343,26 @@ export const parsePdfReaderBridgeMessage = (
         pageIndex: parsed.pageIndex,
         rects: parsed.rects,
       };
+    case "PDF_SELECTION_HEADER": {
+      if (parsed.sourceId !== expectedSourceId) return null;
+      const { selection } = parsed;
+      const header = {
+        type: "PDF_SELECTION_HEADER",
+        sourceId: expectedSourceId,
+      } as const;
+      if (selection === null) return { ...header, selection: null };
+      if (
+        !isRecord(selection) ||
+        !isFiniteNumber(selection.id) ||
+        !Number.isSafeInteger(selection.id) ||
+        selection.id < 1 ||
+        typeof selection.canLookup !== "boolean" ||
+        typeof selection.canHighlight !== "boolean"
+      )
+        return null;
+      const { id, canLookup, canHighlight } = selection;
+      return { ...header, selection: { id, canLookup, canHighlight } };
+    }
     case "WORD_TAPPED":
       if (
         parsed.sourceId !== expectedSourceId ||

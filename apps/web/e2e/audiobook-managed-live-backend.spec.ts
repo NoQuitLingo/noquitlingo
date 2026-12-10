@@ -7,6 +7,7 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
 import { removeLibraryEntryThroughUi } from "./helpers/libraryRemoval";
 
 // The Python process test owns this directory, real App and synthetic recordings.
@@ -139,7 +140,7 @@ async function account(request: APIRequestContext) {
     password: `${id}!Aa9`,
   };
   const created = await request.post("/api/auth/register", {
-    data: credentials,
+    data: { ...credentials, terms_version: SIGNUP_TERMS_VERSION },
   });
   expect(created.status()).toBe(201);
   const login = await request.post("/api/auth/login", { data: credentials });
@@ -327,7 +328,7 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
     // and readiness: the app-lived observer must replace the current metadata.
     await expect(
       row.getByRole("button", {
-        name: "Enter intensive listening",
+        name: "Study with transcript",
         exact: true,
       }),
     ).toBeVisible({ timeout: 30_000 });
@@ -370,16 +371,21 @@ test("real upload, chapter-two playback, private ASR refresh and live withdrawal
       const url = new URL(response.url());
       return (
         url.pathname === corePath.split("?")[0] &&
-        url.searchParams.get("track") === "1"
+        url.searchParams.get("track") === "1" &&
+        url.searchParams.get("core") === "true"
       );
     });
     await row
-      .getByRole("button", { name: "Enter intensive listening", exact: true })
+      .getByRole("button", { name: "Study with transcript", exact: true })
       .click();
     await expect(page).toHaveURL(
       new RegExp(`/player/audiobook/${book.id}\\?.*track=1`),
     );
-    expect((await (await loadedCore).json()).full_text).toBe(fixture.text);
+    const coreResponse = await loadedCore;
+    expect(coreResponse.status()).toBe(200);
+    expect((await coreResponse.json()).blocks).toContainEqual(
+      expect.objectContaining({ type: "audio_segment", text: fixture.text }),
+    );
     await expect(
       page.getByText(fixture.text, { exact: true }).first(),
     ).toBeVisible();

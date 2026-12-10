@@ -136,12 +136,6 @@ The control inventory is automation evidence only. It must never be published as
 
 The Runner enforces loopback URLs, isolated Electron `userData` and app-data paths, disabled sidecars, removal of diagnostic credentials from the Electron child environment, artifact redaction, masked credential inputs, report persistence on failure, Electron shutdown, and temporary-directory cleanup. “Complete Inspector state” still means the sanitizer-, capacity-, and TTL-bounded local read model, not permanent history.
 
-Run the pure mechanism tests with:
-
-```powershell
-pnpm --filter @lumoralingo/desktop test:activity-journey-runner
-```
-
 ### Journey Catalog And Orchestration
 
 `apps/desktop/scripts/activity-journey-catalog.mjs` is the executable audit plan.
@@ -199,12 +193,6 @@ Journey linkage alone is not semantic evidence. A capability marked `journey` in
 
 ```powershell
 pnpm context:coverage:check
-```
-
-Run orchestration mechanism tests with:
-
-```powershell
-pnpm --filter @lumoralingo/desktop test:activity-journey-orchestrator
 ```
 
 ## Route Performance Probes
@@ -273,6 +261,172 @@ This journey is read-oriented and on-demand; do not add it to the credential-fre
 
 Never commit credentials, tokens, exported offline indexes, or remote diagnostic reports. Reports redact URL credentials and sensitive query parameters, but scenario metadata must also avoid account-specific values.
 
+## Desktop Recordings
+
+Keep Desktop recording scripts in `apps/desktop/scripts/recordings/`. Start
+with the [recording command](../../apps/desktop/scripts/recordings/record-journey.mjs)
+to run a registered scenario with a fresh Electron profile and local renderer.
+
+### Run A Recording Scenario
+
+List the available scenarios with `pnpm --filter @lumoralingo/desktop record:journey --list`.
+For a recording, install the Electron runtime and make `ffmpeg` and `ffprobe`
+available on `PATH`. Set `LL_DESKTOP_RECORDING_BACKEND_URL`. For password
+sign-in, supply `LL_DESKTOP_RECORDING_EMAIL` and
+`LL_DESKTOP_RECORDING_PASSWORD` through the local credential loader.
+
+```powershell
+pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
+pnpm --filter @lumoralingo/desktop build
+pnpm --filter @lumoralingo/desktop record:journey login
+pnpm --filter @lumoralingo/desktop record:journey login-to-podcasts
+```
+
+`record:login-podcasts` is a shortcut for `record:journey login-to-podcasts`.
+Each run creates `<scenario>.mp4` and `receipt.json` in a fresh
+`lumoralingo-desktop-recordings/<scenario>-*` directory under the OS temporary
+directory. Pass `--output-dir "D:\Desktop recordings"` to select another parent
+directory. Relative paths resolve from the directory where you invoke the command.
+The receipt includes the local output path, configured origin, and scenario
+checkpoints. Use the startup capture procedure below for earlier requests.
+
+### Generate A Click-To-Play QA Table On Windows
+
+The [Windows QA table generator](../../apps/desktop/scripts/recordings/review-table/build.mjs)
+uses a `review-cases.json` file beside the run's sanitized `clips/` and
+`evidence/` directories. Set `locale` to `en-US` for English or `zh-CN` for
+Simplified Chinese. The locale controls window text, filters, and status
+labels. Supply case titles, results, and attachment labels in the report's
+language. An input containing only the case array also works and uses English.
+
+Record separate rows for distinct outcomes. Use `Issue` for an observed
+failure, `No issue` for a verified outcome, `Pending` for an unverified or
+blocked step, and `Not applicable` for an excluded case. Use these status
+values in every locale.
+
+```json
+{
+  "locale": "en-US",
+  "cases": [
+    {
+      "status": "Issue",
+      "id": "H02",
+      "title": "Continue after EPUB removal",
+      "result": "Home Continue still shows chapter 2 after EPUB removal.",
+      "clips": [{ "label": "Reproduction", "file": "clips/remove-epub.mp4" }],
+      "evidence": [{ "label": "Checkpoint", "file": "evidence/home.txt" }]
+    }
+  ]
+}
+```
+
+Use relative file paths with forward slashes. `clips` accepts MP4 files.
+`evidence` accepts TXT, JSON, JSONL, Markdown, PNG, JPEG, and PDF files. Omit
+either field for a row without that kind of attachment. The generator uses the
+.NET Framework 4.x C# compiler and WPF assemblies. Run it from the repository
+root on Windows.
+
+```powershell
+pnpm --filter @lumoralingo/desktop record:review-table ".local/runtime-behavior-audits/<run-id>/sanitized-export"
+```
+
+Open `Open-Electron-QA.exe` in the export directory. Use the Status filter or
+search by case ID, title, or observed result. Click a recording to open it in
+the Windows default MP4 player. Keep the EXE beside `clips/` and `evidence/`
+when moving the report. Close an open review window before regenerating that
+EXE.
+
+### Add A Scenario Or Reuse An Action
+
+Add a module under `recordings/scenarios/` and register it in
+`scenarios/index.mjs`. The module provides a unique lowercase hyphenated
+`id`, a `description`, and
+`run(context, prepared)`. Use `prepare(context)` for work that should happen
+before the video starts, and set `requiresCredentials: true` for a password
+scenario. The context supplies the Playwright page, renderer and backend
+origins, optional credentials, and `checkpoint(name, details)`. Wait for a
+page-owned ready condition after each action. Record only controlled status
+codes and route names in checkpoints.
+
+The [login action](../../apps/desktop/scripts/recordings/actions/login.mjs)
+prepares and masks the form on the supplied Playwright page and returns a
+function that submits it. The caller checks the returned status and waits for
+its expected landing page. The [login-to-Podcasts scenario](../../apps/desktop/scripts/recordings/scenarios/login-to-podcasts.mjs)
+reuses sign-in and Home readiness before navigating to Podcasts.
+
+An existing Electron E2E can import
+[`recordPage(page, videoPath, run)`](../../apps/desktop/scripts/recordings/recording.mjs)
+and pass its own Playwright page and awaited actions. Give it a new MP4 path in
+an existing output directory and apply any scene-specific masking before
+calling it. The recorder adds pointer markers, stops capture, and publishes the
+MP4 after a full decode check. The E2E continues to own its fixture, window, and
+assertions.
+
+### Record A Renderer Journey
+
+1. **Prepare the run.** Resolve the Electron and renderer builds, backend
+   origin, scenario, viewport, and artifact paths. Use the isolated launch
+   defaults above. For a before/after comparison, replay the same scenario with
+   equivalent data, locale, viewport, and fault conditions in fresh profiles.
+2. **Start the renderer.** The recording command starts the Desktop renderer
+   on loopback and points it at the selected backend. When starting your own
+   Vite server, use `apps/web` as its working directory so Tailwind resolves the
+   Web styles. Verify the actual renderer origin and a styled, actionable
+   control before recording or submitting credentials.
+3. **Start capture before the first action.** For login, load credentials in
+   the runner, prefill the form, and mask the email and password before
+   recording. Keep credential values out of child-process environments,
+   action annotations, and evidence. Use Playwright locators to click the
+   visible controls. Optional `page.screencast.showActions()` markers can make
+   the clicks easier to follow after credential entry.
+4. **Assert the result and stop capture.** For Login → Home → Podcasts, verify
+   the real login response, wait for Home, click the visible Podcasts tab,
+   and wait for the Podcast library content or empty state. Leave the result
+   visible briefly in the video. Stop the screencast before closing Electron,
+   then close the owned server and remove the temporary profiles.
+5. **Verify and deliver.** Export MP4, check its metadata, decode the entire
+   file, and inspect frames for the first action, transition, and final state.
+   Save a receipt with the builds, target environment, observed checkpoints,
+   and verified video path. Follow the shared [visual evidence checks](visual-automation-verification.md).
+
+Wrap the scenario's awaited actions when the Electron page is ready.
+
+```js
+await recordPage(page, videoPath, () => runScenario(page));
+```
+
+For a manually captured `capture.webm`, run these commands in the artifact
+directory after the screencast closes.
+
+```powershell
+ffmpeg -nostdin -v error -xerror -i capture.webm -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart capture.mp4
+ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height capture.mp4
+ffmpeg -nostdin -v error -xerror -i capture.mp4 -map 0 -f null -
+```
+
+### Capture Windows Native UI
+
+For native menus, system dialogs, and window behavior, use FFmpeg `gdigrab` in
+an interactive Windows session. Capture a desktop region that includes the
+popup. Use Windows input for the native controls and Playwright for renderer
+steps. Native input requires the target window's foreground focus. Verify that
+the popup, action, and result all appear in the exported video.
+
+### Capture Startup Network Evidence
+
+Attach the listener through `webContents.debugger` and await `Network.enable`
+before the first `loadURL` when the journey needs startup evidence. Playwright
+listeners added after `firstWindow()` begin coverage when installed. Instrument
+requests from the Electron main process or backend sidecar at their source when
+they matter to the scenario.
+
+Use the request timeline's clock for the capture start and action checkpoints.
+For authenticated runs, retain only allowlisted request paths or route
+patterns, methods, relative timestamps, durations, and status codes. Verify
+that the expected initial document and bootstrap requests are present before
+labeling the evidence as a startup capture. Save it beside the video and
+receipt.
+
 ## Command Pattern
 
 Fast fixture example:
@@ -287,10 +441,9 @@ Full-page example:
 pnpm --filter @lumoralingo/web build && pnpm build && node scripts/<feature>-full-page.e2e.mjs
 ```
 
-Performance probe examples:
+Performance probe example:
 
 ```powershell
-pnpm --filter @lumoralingo/desktop test:route-performance-probe
 pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 

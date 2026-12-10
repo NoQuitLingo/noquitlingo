@@ -53,16 +53,8 @@ def runtime_host(tmp_path):
     return root, release, library
 
 
-@pytest.mark.parametrize("slot", ["app", "blue", "green"])
-@pytest.mark.parametrize("entrypoint", ["cli", "controller"])
-def test_gateway_dependency_follows_active_backend(runtime_host, slot, entrypoint):
+def config(runtime_host, entrypoint):
     root, release, library = runtime_host
-    routing = root / "shared" / "deployment"
-    (routing / "active").write_text(slot + "\n")
-    # User overlays must still apply after the runtime's selected-slot overlay.
-    (root / "shared" / "compose.override.yml").write_text(
-        "services:\n  gateway:\n    labels:\n      operator-check: preserved\n"
-    )
     if entrypoint == "cli":
         result = subprocess.run(
             [
@@ -95,12 +87,37 @@ def test_gateway_dependency_follows_active_backend(runtime_host, slot, entrypoin
             release, "config", "--format", "json"
         )
 
-    services = json.loads(output)["services"]
+    return json.loads(output)
+
+
+@pytest.mark.parametrize("slot", ["app", "blue", "green"])
+@pytest.mark.parametrize("entrypoint", ["cli", "controller"])
+def test_gateway_dependency_follows_active_backend(runtime_host, slot, entrypoint):
+    root, _, _ = runtime_host
+    (root / "shared" / "deployment" / "active").write_text(slot + "\n")
+    # User overlays must still apply after the runtime's selected-slot overlay.
+    (root / "shared" / "compose.override.yml").write_text(
+        "services:\n  gateway:\n    labels:\n      operator-check: preserved\n"
+    )
+    services = config(runtime_host, entrypoint)["services"]
     dependencies = services["gateway"]["depends_on"]
     assert set(dependencies) == {slot}
     assert dependencies[slot]["condition"] == "service_healthy"
     assert not services[slot].get("profiles")
     assert services["gateway"]["labels"]["operator-check"] == "preserved"
+
+    # Both entrypoints must mount the operator config and publisher data
+    # separately, retaining the release parent across symlink switches.
+    expected_mounts = {
+        "/etc/nginx/sites-enabled": root / "shared" / "gateway" / "sites-enabled",
+        "/usr/share/nginx/landing": root / "shared" / "landing",
+    }
+    mounts = {mount["target"]: mount for mount in services["gateway"]["volumes"]}
+    for target, source in expected_mounts.items():
+        assert mounts[target]["type"] == "bind"
+        assert Path(mounts[target]["source"]) == source
+        assert mounts[target]["read_only"] is True
+
     reachable = set()
 
     def visit(service):
@@ -112,3 +129,67 @@ def test_gateway_dependency_follows_active_backend(runtime_host, slot, entrypoin
 
     visit("gateway")
     assert reachable == {"gateway", slot, "postgres", "dictionary-service"}
+
+
+@pytest.mark.parametrize("bind_address", ["", "127.0.0.1"])
+def test_http_binding_accepts_existing_and_generated_configuration(
+    runtime_host, bind_address
+):
+    root, _, _ = runtime_host
+    user_env = root / "shared" / ".env"
+    with user_env.open("a", encoding="utf-8") as file:
+        file.write(f"HTTP_BIND_ADDRESS={bind_address}\n")
+    ports = config(runtime_host, "cli")["services"]["gateway"]["ports"]
+    [http] = [port for port in ports if port["target"] == 80]
+    assert str(http["published"]) == "80"
+    assert http.get("host_ip", "") == bind_address
+
+
+@pytest.mark.parametrize("entrypoint", ["cli", "controller"])
+@pytest.mark.parametrize(
+    ("mode", "slot", "published", "target", "bind_address"),
+    [
+        ("certificate", "app", "27423:443", 443, ""),
+        ("proxy", "blue", "127.0.0.1:27423:80", 80, "127.0.0.1"),
+    ],
+)
+def test_guided_port_is_the_only_publication_and_app_remains_secure(
+    runtime_host, monkeypatch, entrypoint, mode, slot, published, target, bind_address
+):
+    root, _, _ = runtime_host
+    (root / "shared/deployment/active").write_text(slot + "\n")
+    user_env = root / "shared/.env"
+    authority = "example.test:27423" if target == 443 else "example.test"
+    base = user_env.read_text().replace(
+        "USE_HTTPS=true", f"USE_HTTPS={str(target == 443).lower()}"
+    )
+    user_env.write_text(
+        base
+        + f"""LUMORA_GUIDED_MODE={mode}
+LUMORA_GUIDED_AUTHORITY={authority}
+LUMORA_GUIDED_PUBLISH={published}
+HTTPS_PORT=27423
+TLS_CERTS_PATH='{root}/connection/tls'
+TLS_CERTIFICATE_FILE=current/fullchain.pem
+TLS_PRIVATE_KEY_FILE=current/privkey.pem
+"""
+    )
+    # A calling shell must not change the selected project or published route.
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "other-stack")
+    monkeypatch.setenv("LUMORA_GUIDED_PUBLISH", "80:80")
+    resolved = config(runtime_host, entrypoint)
+    assert resolved["name"] == "gateway-dependency-test"
+    services = resolved["services"]
+    gateway, app = services["gateway"], services[slot]
+    [port] = gateway["ports"]
+    assert (str(port["published"]), port["target"], port.get("host_ip", "")) == (
+        "27423",
+        target,
+        bind_address,
+    )
+    assert gateway["environment"]["LUMORA_GUIDED_AUTHORITY"] == authority
+    assert (
+        gateway["environment"].get("USE_HTTPS", "false") == str(target == 443).lower()
+    )
+    assert app["environment"]["USE_HTTPS"] == "true"
+    assert not app.get("ports")

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { visualActivity } from "@lumoralingo/shared/current-activity";
 
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -27,6 +34,18 @@ type UsePdfAnnotationsOptions = {
   zoom: number;
 };
 
+type AnnotationWriteIntent = {
+  create?: { selection: PdfTextSelection; color: ContentAnnotationColor };
+  fallback: MessageDescriptor;
+  run(isCurrent: () => boolean): Promise<void>;
+};
+
+type AnnotationFailure = {
+  message: MessageDescriptor;
+  kind: "selection" | "write";
+  retry?: () => Promise<void>;
+};
+
 const rectsOverlap = (
   a: { left: number; top: number; width: number; height: number },
   b: { left: number; top: number; width: number; height: number },
@@ -47,7 +66,6 @@ export const usePdfAnnotations = ({
   const resourceKey = sourceId
     ? `${sourceId}@${documentRevision || "unversioned"}`
     : null;
-  const resourceKeyRef = useRef<string | null>(resourceKey);
   const annotationModel = usePdfAnnotationState(sourceId, documentRevision);
   const annotations = annotationModel.data.items;
   const admission = annotationModel.data.admission;
@@ -57,50 +75,53 @@ export const usePdfAnnotations = ({
   );
   const [highlightSelection, setHighlightSelection] =
     useState<PdfSavedHighlightClick | null>(null);
-  const [selectionError, setSelectionError] =
-    useState<MessageDescriptor | null>(null);
+  const [failure, setFailure] = useState<AnnotationFailure | null>(null);
   const [pendingDeleteHighlightId, setPendingDeleteHighlightId] =
     useState<PdfAnnotationId | null>(null);
-  const creatingRef = useRef(false);
-  const createIntentRef = useRef<{
-    selection: PdfTextSelection;
-    color: ContentAnnotationColor;
-    key: string | null;
-    id: string;
-  } | null>(null);
+  const activeWrite = useRef<AnnotationWriteIntent | null>(null);
+  const writing = useRef(false);
+
+  const retireWrite = useCallback(() => {
+    activeWrite.current = null;
+    setFailure(null);
+  }, []);
 
   const clearSelection = useCallback(() => {
+    retireWrite();
     setTextSelection(null);
     setHighlightSelection(null);
-    setSelectionError(null);
     window.getSelection()?.removeAllRanges();
-  }, []);
+  }, [retireWrite]);
 
-  const selectText = useCallback((selection: PdfTextSelection) => {
-    setTextSelection(selection);
-    setHighlightSelection(null);
-    setSelectionError(null);
-  }, []);
+  const selectText = useCallback(
+    (selection: PdfTextSelection) => {
+      retireWrite();
+      setTextSelection(selection);
+      setHighlightSelection(null);
+    },
+    [retireWrite],
+  );
 
-  const selectHighlight = useCallback((selection: PdfSavedHighlightClick) => {
-    setTextSelection(null);
-    setHighlightSelection(selection);
-    setSelectionError(null);
-    window.getSelection()?.removeAllRanges();
-  }, []);
+  const selectHighlight = useCallback(
+    (selection: PdfSavedHighlightClick) => {
+      retireWrite();
+      setTextSelection(null);
+      setHighlightSelection(selection);
+      window.getSelection()?.removeAllRanges();
+    },
+    [retireWrite],
+  );
 
-  useEffect(() => {
-    resourceKeyRef.current = resourceKey;
+  useLayoutEffect(() => {
     setPendingDeleteHighlightId(null);
-    setTextSelection(null);
-    setHighlightSelection(null);
-    setSelectionError(null);
-    createIntentRef.current = null;
   }, [admission, resourceKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     clearSelection();
-  }, [clearSelection, pageIndex, resourceKey, zoom]);
+    return () => {
+      activeWrite.current = null;
+    };
+  }, [admission, clearSelection, pageIndex, resourceKey, zoom]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -115,7 +136,9 @@ export const usePdfAnnotations = ({
     const handleMouseDown = (event: MouseEvent) => {
       if (
         event.target instanceof Element &&
-        event.target.closest("[data-pdf-selection-menu]")
+        event.target.closest(
+          "[data-pdf-selection-menu], [data-toast-placement]",
+        )
       ) {
         return;
       }
@@ -203,203 +226,185 @@ export const usePdfAnnotations = ({
       await navigator.clipboard.writeText(textSelection.text);
       clearSelection();
     } catch {
-      setSelectionError(message("content:pdf.copyFailed"));
+      setFailure({
+        kind: "selection",
+        message: message("content:pdf.copyFailed"),
+      });
     }
   }, [clearSelection, textSelection]);
 
+  const runWrite = useCallback(
+    async function run(intent: AnnotationWriteIntent) {
+      const isCurrent = () => activeWrite.current === intent;
+      if (!isCurrent() || writing.current) return;
+      writing.current = true;
+      try {
+        await intent.run(isCurrent);
+        if (isCurrent()) retireWrite();
+      } catch (error) {
+        if (!isCurrent()) return;
+        const code = (error as { code?: unknown } | null)?.code;
+        if (code === "conflict" || code === "restricted") {
+          // The read model owns persistent document restrictions and recovery.
+          retireWrite();
+          return;
+        }
+        setFailure({
+          kind: "write",
+          message: annotationFailureMessage(error, intent.fallback),
+          retry:
+            code !== "capacity" && code !== "invalid-data"
+              ? () => run(intent)
+              : undefined,
+        });
+      } finally {
+        writing.current = false;
+      }
+    },
+    [retireWrite],
+  );
+
+  const beginWrite = useCallback(
+    async (intent: AnnotationWriteIntent) => {
+      if (writing.current) return;
+      activeWrite.current = intent;
+      setFailure(null);
+      await runWrite(intent);
+    },
+    [runWrite],
+  );
+
   const createHighlight = useCallback(
     async (color: ContentAnnotationColor) => {
-      if (
-        !sourceId ||
-        !documentRevision ||
-        !textSelection ||
-        creatingRef.current
-      )
+      if (!sourceId || !documentRevision || !textSelection || writing.current)
         return;
-      const createResourceKey = resourceKey;
-      const hasNativeGeometry = Boolean(textSelection.pdfQuadPoints?.length);
+      const previous = activeWrite.current;
       if (
-        createIntentRef.current?.selection !== textSelection ||
-        createIntentRef.current.color !== color ||
-        createIntentRef.current.key !== resourceKey
+        previous?.create?.selection === textSelection &&
+        previous.create.color === color
       ) {
-        createIntentRef.current = {
-          selection: textSelection,
-          color,
-          key: resourceKey,
-          id: newPdfAnnotationClientId(),
-        };
+        await runWrite(previous);
+        return;
       }
-      const clientId = createIntentRef.current.id;
-      creatingRef.current = true;
-      try {
-        const created = await annotationModel.actions.create(
-          {
-            source_type: "pdf",
-            source_id: sourceId,
-            annotation_type: "highlight",
-            document_revision: documentRevision,
-            page_index: textSelection.pageIndex,
-            text: textSelection.text,
-            rects: normalizeSelectionRects(textSelection),
-            color,
-            coordinate_space: hasNativeGeometry
-              ? "pdf_user_space_v1"
-              : "page_normalized_top_left_v1",
-            page_box: textSelection.pageBox ?? "cropBox",
-            page_x: textSelection.pageX ?? null,
-            page_y: textSelection.pageY ?? null,
-            page_width: textSelection.pageWidth ?? pageWidth ?? null,
-            page_height: textSelection.pageHeight ?? pageHeight ?? null,
-            page_user_unit: textSelection.pageUserUnit ?? null,
-            page_rotation: textSelection.pageRotation ?? 0,
-            pdf_quad_points: textSelection.pdfQuadPoints ?? null,
-            selector: {
-              kind: "pdf-text-range",
-              exact: textSelection.selector?.exact ?? textSelection.text,
-              prefix: textSelection.selector?.prefix ?? null,
-              suffix: textSelection.selector?.suffix ?? null,
-              page_text_hash: textSelection.selector?.pageTextHash ?? null,
-              start_offset: textSelection.selector?.startOffset ?? null,
-              end_offset: textSelection.selector?.endOffset ?? null,
+      const clientId = newPdfAnnotationClientId();
+      const hasNativeGeometry = Boolean(textSelection.pdfQuadPoints?.length);
+      await beginWrite({
+        create: { selection: textSelection, color },
+        fallback: message("content:pdf.highlightSaveFailed"),
+        async run(isCurrent) {
+          const created = await annotationModel.actions.create(
+            {
+              source_type: "pdf",
+              source_id: sourceId,
+              annotation_type: "highlight",
+              document_revision: documentRevision,
+              page_index: textSelection.pageIndex,
+              text: textSelection.text,
+              rects: normalizeSelectionRects(textSelection),
+              color,
+              coordinate_space: hasNativeGeometry
+                ? "pdf_user_space_v1"
+                : "page_normalized_top_left_v1",
+              page_box: textSelection.pageBox ?? "cropBox",
+              page_x: textSelection.pageX ?? null,
+              page_y: textSelection.pageY ?? null,
+              page_width: textSelection.pageWidth ?? pageWidth ?? null,
+              page_height: textSelection.pageHeight ?? pageHeight ?? null,
+              page_user_unit: textSelection.pageUserUnit ?? null,
+              page_rotation: textSelection.pageRotation ?? 0,
+              pdf_quad_points: textSelection.pdfQuadPoints ?? null,
+              selector: {
+                kind: "pdf-text-range",
+                exact: textSelection.selector?.exact ?? textSelection.text,
+                prefix: textSelection.selector?.prefix ?? null,
+                suffix: textSelection.selector?.suffix ?? null,
+                page_text_hash: textSelection.selector?.pageTextHash ?? null,
+                start_offset: textSelection.selector?.startOffset ?? null,
+                end_offset: textSelection.selector?.endOffset ?? null,
+              },
             },
-          },
-          clientId,
-        );
-        if (!created || createResourceKey !== resourceKeyRef.current) return;
-        visualActivity.pdfHighlightCreated({
-          sourceId: "web:pdf-annotations",
-          resource: { type: "pdf", id: sourceId },
-          annotationId: created.id,
-          pageIndex: created.page_index,
-          color: created.color,
-          text: created.text,
-        });
-        if (createResourceKey !== resourceKeyRef.current) return;
-        createIntentRef.current = null;
-        clearSelection();
-      } catch (error) {
-        if (createResourceKey === resourceKeyRef.current) {
-          setSelectionError(
-            annotationFailureMessage(
-              error,
-              message("content:pdf.highlightSaveFailed"),
-            ),
+            clientId,
           );
-        }
-      } finally {
-        creatingRef.current = false;
-      }
+          if (!created || !isCurrent()) return;
+          visualActivity.pdfHighlightCreated({
+            sourceId: "web:pdf-annotations",
+            resource: { type: "pdf", id: sourceId },
+            annotationId: created.id,
+            pageIndex: created.page_index,
+            color: created.color,
+            text: created.text,
+          });
+          if (isCurrent()) clearSelection();
+        },
+      });
     },
     [
       annotationModel.actions.create,
+      beginWrite,
       clearSelection,
       documentRevision,
       normalizeSelectionRects,
       pageHeight,
       pageWidth,
-      resourceKey,
+      runWrite,
       sourceId,
       textSelection,
     ],
   );
 
-  const removeHighlights = useCallback(async () => {
-    if (overlappingHighlightIds.length === 0 || !documentRevision || !sourceId)
-      return;
-    const ids = overlappingHighlightIds;
-    const previous = annotations;
-    const deleteSourceId = sourceId;
-    const deleteResourceKey = resourceKey;
-    try {
-      for (const id of ids) {
-        if (!(await annotationModel.actions.remove(id))) return;
-        if (deleteResourceKey !== resourceKeyRef.current) return;
-      }
-      if (deleteSourceId) {
-        for (const annotationId of ids) {
-          const annotation = previous.find((item) => item.id === annotationId);
-          visualActivity.pdfHighlightRemoved({
-            sourceId: "web:pdf-annotations",
-            resource: { type: "pdf", id: deleteSourceId },
-            annotationId,
-            pageIndex: annotation?.page_index,
-          });
-        }
-      }
-      if (deleteResourceKey === resourceKeyRef.current) clearSelection();
-    } catch (error) {
-      if (deleteResourceKey !== resourceKeyRef.current) return;
-      setSelectionError(
-        annotationFailureMessage(
-          error,
-          message("content:pdf.highlightRemoveFailed"),
-        ),
-      );
-    }
-  }, [
-    annotationModel.actions.remove,
-    annotations,
-    clearSelection,
-    documentRevision,
-    overlappingHighlightIds,
-    resourceKey,
-    sourceId,
-  ]);
-
-  const deleteHighlight = useCallback(
-    async (annotationId: PdfAnnotationId) => {
-      const deletedAnnotation = annotations.find(
-        (item) => item.id === annotationId,
-      );
-      if (!deletedAnnotation || !documentRevision || !sourceId) return;
-      const deleteSourceId = sourceId;
-      const deleteResourceKey = resourceKey;
-      try {
-        if (!(await annotationModel.actions.remove(annotationId))) return;
-        if (deleteResourceKey !== resourceKeyRef.current) return;
-        if (deleteSourceId) {
-          visualActivity.pdfHighlightRemoved({
-            sourceId: "web:pdf-annotations",
-            resource: { type: "pdf", id: deleteSourceId },
-            annotationId,
-            pageIndex: deletedAnnotation.page_index,
-          });
-        }
-        if (deleteResourceKey !== resourceKeyRef.current) return;
-        setPendingDeleteHighlightId((current) =>
-          current === annotationId ? null : current,
-        );
-        if (highlightSelection?.highlightId === annotationId) clearSelection();
-      } catch (error) {
-        if (deleteResourceKey !== resourceKeyRef.current) return;
-        setPendingDeleteHighlightId((current) =>
-          current === annotationId ? null : current,
-        );
-        setSelectionError(
-          annotationFailureMessage(
-            error,
-            message("content:pdf.highlightRemoveFailed"),
-          ),
-        );
-      }
+  const removeSavedHighlights = useCallback(
+    async (ids: PdfAnnotationId[], clearAfter: boolean) => {
+      if (ids.length === 0 || !documentRevision || !sourceId || writing.current)
+        return;
+      setPendingDeleteHighlightId(null);
+      let next = 0;
+      await beginWrite({
+        fallback: message("content:pdf.highlightRemoveFailed"),
+        async run(isCurrent) {
+          // If one of several removals fails, resume at that exact highlight.
+          for (; next < ids.length && isCurrent(); next++) {
+            const annotationId = ids[next];
+            if (
+              !(await annotationModel.actions.remove(annotationId)) ||
+              !isCurrent()
+            )
+              return;
+            visualActivity.pdfHighlightRemoved({
+              sourceId: "web:pdf-annotations",
+              resource: { type: "pdf", id: sourceId },
+              annotationId,
+              pageIndex: annotations.find((item) => item.id === annotationId)
+                ?.page_index,
+            });
+          }
+          if (clearAfter && isCurrent()) clearSelection();
+        },
+      });
     },
     [
       annotationModel.actions.remove,
       annotations,
+      beginWrite,
       clearSelection,
       documentRevision,
-      highlightSelection?.highlightId,
-      resourceKey,
       sourceId,
     ],
   );
 
-  const setPendingDeleteHighlight = useCallback(
-    (annotationId: PdfAnnotationId | null) =>
-      setPendingDeleteHighlightId(annotationId),
-    [],
-  );
+  const removeHighlights = () =>
+    removeSavedHighlights(overlappingHighlightIds, true);
+  const deleteHighlight = async (annotationId: PdfAnnotationId) => {
+    if (annotations.some((item) => item.id === annotationId))
+      await removeSavedHighlights(
+        [annotationId],
+        highlightSelection?.highlightId === annotationId,
+      );
+  };
+
+  const setPendingDeleteHighlight = (annotationId: PdfAnnotationId | null) => {
+    retireWrite();
+    setPendingDeleteHighlightId(annotationId);
+  };
 
   const selectionMenuAnchor =
     textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
@@ -408,7 +413,8 @@ export const usePdfAnnotations = ({
     data: {
       textSelection,
       highlightSelection,
-      selectionError: selectionError ? formatMessage(selectionError) : null,
+      selectionError: failure ? formatMessage(failure.message) : null,
+      writeFailure: failure?.kind === "write" ? failure : null,
       annotationReadError: annotationModel.data.error,
       annotationIssue: annotationModel.data.issue,
       pendingDeleteHighlightId,

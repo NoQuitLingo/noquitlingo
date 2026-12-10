@@ -44,9 +44,7 @@ from app.services.core.storage_read_cache import StorageReadCache
 from app.services.core.storage_materialization import StorageMaterializations
 from app.services.core.storage_workspace import StorageWorkspaces
 
-OwnerKind = Literal[
-    "content_publication", "user_avatar", "podcast_review_audio", "generated_image"
-]
+OwnerKind = Literal["content_publication", "user_avatar", "podcast_review_audio"]
 _GRACE = timedelta(days=30)
 
 
@@ -388,7 +386,6 @@ class ManagedFiles:
                 "content_publication",
                 "user_avatar",
                 "podcast_review_audio",
-                "generated_image",
             }
             or not 1 <= len(owner_id) <= 120
             or not 1 <= len(role) <= 120

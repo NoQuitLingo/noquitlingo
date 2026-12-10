@@ -82,7 +82,6 @@
     "showMoreCount": "Weitere {{formattedCount}} anzeigen",
     "showDetails": "Weitere Wörterbuchdetails anzeigen",
     "showDetailsFor": "Weitere Wörterbuchdetails zu {{term}} anzeigen",
-    "generateVisualization": "Visualisierung erstellen",
     "markKnown": "Als bekannt markieren",
     "unmarkKnown": "Markierung als bekannt aufheben",
     "addToReview": "Zur Wiederholung hinzufügen"
@@ -146,10 +145,7 @@
     "examplesHint_other": "{{formattedCount}} Beispiele"
   },
   "media": {
-    "imageFailed": "Dieses Bild konnte nicht erstellt werden. Deine Erklärung ist weiterhin verfügbar.",
-    "illustrationAlt": "Wörterbuchillustration",
-    "visualizationTitle": "KI-Visualisierung",
-    "visualizationAlt": "KI-Visualisierung für {{term}}"
+    "illustrationAlt": "Wörterbuchillustration"
   },
   "sources": {
     "online": "Online-Wörterbuch",
@@ -220,7 +216,6 @@
     "retrieving": "Daten werden abgerufen…",
     "preparing": "Suche wird vorbereitet…",
     "searching": "Suche läuft…",
-    "generatingImage": "Bild wird erstellt…",
     "connectionError": "Verbindungsfehler"
   },
   "unavailable": {

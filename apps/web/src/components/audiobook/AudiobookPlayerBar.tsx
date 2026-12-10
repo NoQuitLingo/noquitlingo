@@ -1,7 +1,9 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -25,6 +27,7 @@ import type {
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useAudiobookPlayback } from "../../context/AudiobookPlaybackContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { transcribeAudiobook } from "../../api/audiobook";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { usePlayerNoticeClearance } from "../../hooks/usePlayerNoticeClearance";
@@ -54,6 +57,8 @@ import { useToast } from "../ui/Toast";
 import { ConfirmDialog } from "../ui";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+const chapterActionClass =
+  "flex size-11 items-center justify-center rounded-full text-text-secondary transition-colors enabled:hover:bg-surface-raisedHover enabled:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-45";
 
 function formatClock(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -73,9 +78,11 @@ export default function AudiobookPlayerBar() {
     webAudioOwnership.getSnapshot,
     webAudioOwnership.getSnapshot,
   );
-  const { pathname } = useLocation();
+  const { pathname, search, key: locationKey } = useLocation();
   const navigate = useNavigate();
   const { formatMessage, formatter, t } = useI18n();
+  const canOpenIntensive =
+    useOptionalDesktopRuntime()?.desktopRuntimeMode !== "local-only";
 
   const { addToast } = useToast();
   const [chaptersOpen, setChaptersOpen] = useState(false);
@@ -84,7 +91,6 @@ export default function AudiobookPlayerBar() {
     title: string;
   } | null>(null);
   const [removingDownloads, setRemovingDownloads] = useState(false);
-  const [downloadingAll, setDownloadingAll] = useState(false);
   const [speedExpanded, setSpeedExpanded] = useState(false);
   const [downloads, setDownloads] = useState<AudioDownloadRecord[]>([]);
   const [tasks, setTasks] = useState<Record<string, AudioDownloadTaskState>>(
@@ -99,7 +105,17 @@ export default function AudiobookPlayerBar() {
     ownership.kind === "audiobook-normal" &&
     !pathname.startsWith("/player/"),
   );
-  const closeChapters = useCallback(() => setChaptersOpen(false), []);
+  const transcriptHandoff = useRef<object | null>(null);
+  const closeChapters = useCallback(() => {
+    transcriptHandoff.current = null;
+    setChaptersOpen(false);
+  }, []);
+  useLayoutEffect(
+    () => () => {
+      transcriptHandoff.current = null;
+    },
+    [locationKey, playerBarVisible, chapter?.track_id, book?.id],
+  );
   const chaptersDialogRef = useModalFocus<HTMLDivElement>({
     open: chaptersOpen && playerBarVisible,
     onClose: closeChapters,
@@ -196,31 +212,6 @@ export default function AudiobookPlayerBar() {
     [book, canDownload, refreshDownloads],
   );
 
-  const downloadAll = useCallback(async () => {
-    if (!book || downloadingAll) return;
-    setDownloadingAll(true);
-    try {
-      const pending = [...book.chapters]
-        .sort((left, right) => left.display_order - right.display_order)
-        .filter(
-          (item) =>
-            item.availability === "available" &&
-            !downloadedByTrack.has(item.track_id),
-        );
-      let cursor = 0;
-      await Promise.all(
-        Array.from({ length: Math.min(2, pending.length) }, async () => {
-          while (cursor < pending.length) {
-            const item = pending[cursor++];
-            await downloadChapter(item);
-          }
-        }),
-      );
-    } finally {
-      setDownloadingAll(false);
-    }
-  }, [book, downloadedByTrack, downloadChapter, downloadingAll]);
-
   const removeAllDownloads = useCallback(async () => {
     if (!removeDownloadsTarget || removingDownloads) return;
     setRemovingDownloads(true);
@@ -228,7 +219,7 @@ export default function AudiobookPlayerBar() {
       if (playback.book?.id === removeDownloadsTarget.id) playback.stop();
       await removeAudiobookBookDownloads(removeDownloadsTarget.id);
       setRemoveDownloadsTarget(null);
-      setChaptersOpen(false);
+      closeChapters();
     } catch (error) {
       reportWebActionFailure(error, {
         operation: "audiobook.downloads.remove",
@@ -237,21 +228,59 @@ export default function AudiobookPlayerBar() {
     } finally {
       setRemovingDownloads(false);
     }
-  }, [addToast, playback, removeDownloadsTarget, removingDownloads, t]);
+  }, [
+    addToast,
+    closeChapters,
+    playback,
+    removeDownloadsTarget,
+    removingDownloads,
+    t,
+  ]);
 
-  const openTranscript = useCallback(
+  const openStudyPlayer = useCallback(
     async (next: AudiobookChapter) => {
-      if (!book) return;
-      if (next.transcript_status === "ready") {
-        playback.pause();
-        setChaptersOpen(false);
+      if (
+        !book ||
+        !canOpenIntensive ||
+        next.transcript_status !== "ready" ||
+        transcriptHandoff.current
+      )
+        return;
+      const runtimeIsCurrent = authService.captureRuntimeGuard();
+      const handoff = {};
+      transcriptHandoff.current = handoff;
+      const isCurrent = () =>
+        runtimeIsCurrent() && transcriptHandoff.current === handoff;
+      try {
+        if (!(await playback.pauseForIntensive()) || !isCurrent()) return;
         navigate(
           `/player/audiobook/${encodeURIComponent(book.id)}?origin=${encodeURIComponent(playback.contentOrigin)}&track=${next.track_index}`,
-          { state: { from: `${pathname}${window.location.search}` } },
+          { state: { from: `${pathname}${search}` } },
         );
-        return;
+        closeChapters();
+      } catch {
+        if (isCurrent()) addToast(t("content:audiobook.openFailed"), "error");
+      } finally {
+        if (transcriptHandoff.current === handoff)
+          transcriptHandoff.current = null;
       }
+    },
+    [
+      addToast,
+      book,
+      canOpenIntensive,
+      closeChapters,
+      navigate,
+      pathname,
+      playback,
+      search,
+      t,
+    ],
+  );
 
+  const requestTranscript = useCallback(
+    async (next: AudiobookChapter) => {
+      if (!book) return;
       const runtimeIsCurrent = authService.captureRuntimeGuard();
       try {
         const taskOwnerScope = authService.getSessionScope();
@@ -295,7 +324,7 @@ export default function AudiobookPlayerBar() {
         );
       }
     },
-    [addToast, book, formatMessage, isRss, navigate, pathname, playback, t],
+    [addToast, book, formatMessage, isRss, playback.contentOrigin, t],
   );
 
   if (!book || !chapter || !playerBarVisible) {
@@ -306,12 +335,12 @@ export default function AudiobookPlayerBar() {
     resolveLargeCoverImageUrl(book) ??
     resolveCoverImageUrl(book.cover_image_url) ??
     null;
-  const errorMessage =
-    playback.errorCode === "next_chapter_offline"
-      ? t("content:audiobook.nextChapterOffline")
-      : playback.errorCode
-        ? t("content:audiobook.tryAudioAgain")
-        : null;
+  const nextChapterOffline = playback.errorCode === "next_chapter_offline";
+  const errorMessage = nextChapterOffline
+    ? t("content:audiobook.nextChapterOffline")
+    : playback.errorCode
+      ? t("content:audiobook.tryAudioAgain")
+      : null;
 
   const transport = {
     isPlaying: playback.isPlaying,
@@ -328,7 +357,11 @@ export default function AudiobookPlayerBar() {
     ),
     backLabel: t("content:audiobook.skipBack"),
     forwardLabel: t("content:audiobook.skipForward"),
-    onToggle: playback.errorCode ? playback.retry : playback.toggle,
+    onToggle: nextChapterOffline
+      ? playback.playNext
+      : playback.errorCode
+        ? playback.retry
+        : playback.toggle,
     onBack: () => playback.skip(-10),
     onForward: () => playback.skip(15),
   };
@@ -447,7 +480,7 @@ export default function AudiobookPlayerBar() {
           aria-modal="true"
           aria-label={chaptersLabel}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setChaptersOpen(false);
+            if (event.target === event.currentTarget) closeChapters();
           }}
         >
           <section className="flex h-full w-full max-w-2xl flex-col bg-surface-canvas shadow-float">
@@ -464,38 +497,23 @@ export default function AudiobookPlayerBar() {
               <button
                 type="button"
                 aria-label={t("content:audiobook.closeChapters")}
-                onClick={() => setChaptersOpen(false)}
+                onClick={closeChapters}
                 className="rounded-lg p-2 hover:bg-surface-raisedHover"
               >
                 <X className="h-5 w-5" />
               </button>
             </header>
-            {canDownload ? (
-              <div className="flex shrink-0 flex-wrap gap-2 border-b border-border-subtle px-4 py-2">
+            {canDownload && downloads.length > 0 ? (
+              <div className="flex shrink-0 border-b border-border-subtle px-4 py-2">
                 <button
                   type="button"
-                  disabled={
-                    downloadingAll || downloads.length >= book.chapters.length
+                  onClick={() =>
+                    setRemoveDownloadsTarget({ id: book.id, title: book.title })
                   }
-                  onClick={() => void downloadAll()}
-                  className="min-h-11 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-40"
+                  className="min-h-11 rounded-xl border border-border-default px-3 text-sm font-semibold"
                 >
-                  {t("content:audiobook.downloadBook")}
+                  {t("content:audiobook.removeDownloads")}
                 </button>
-                {downloads.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setRemoveDownloadsTarget({
-                        id: book.id,
-                        title: book.title,
-                      })
-                    }
-                    className="min-h-11 rounded-xl border border-border-default px-3 text-sm font-semibold"
-                  >
-                    {t("content:audiobook.removeDownloads")}
-                  </button>
-                ) : null}
               </div>
             ) : null}
             <div className="min-h-0 flex-1 overflow-y-auto pb-24">
@@ -507,15 +525,35 @@ export default function AudiobookPlayerBar() {
                   const pending =
                     task?.status === "preparing" ||
                     task?.status === "downloading";
+                  const transcriptReady = item.transcript_status === "ready";
+                  const transcriptFailed = item.transcript_status === "failed";
                   const transcriptPending = [
                     "preparing",
                     "queued",
                     "generating",
                   ].includes(item.transcript_status);
+                  const transcriptLabel = t(
+                    transcriptReady
+                      ? "content:audiobook.studyWithTranscript"
+                      : transcriptPending
+                        ? "content:audiobook.transcribing"
+                        : transcriptFailed
+                          ? "content:audiobook.retryTranscript"
+                          : "content:audiobook.generateTranscript",
+                  );
+                  const TranscriptIcon = transcriptReady
+                    ? Headphones
+                    : transcriptPending
+                      ? Loader2
+                      : transcriptFailed
+                        ? RefreshCw
+                        : FileText;
+                  const hasTranscriptAction =
+                    canOpenIntensive || !transcriptReady;
                   return (
                     <div
                       key={item.track_id}
-                      className={`grid gap-3 border-b border-border-subtle px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] ${
+                      className={`flex items-center gap-3 border-b border-border-subtle px-4 py-3 ${
                         item.track_id === chapter.track_id
                           ? "bg-surface-subtle"
                           : ""
@@ -525,9 +563,9 @@ export default function AudiobookPlayerBar() {
                         type="button"
                         disabled={item.availability !== "available"}
                         onClick={() => void playChapter(item)}
-                        className="min-h-11 min-w-0 text-start disabled:opacity-45"
+                        className="min-h-11 min-w-0 flex-1 text-start disabled:opacity-45"
                       >
-                        <span className="block truncate text-sm font-semibold">
+                        <span className="line-clamp-2 text-sm font-semibold sm:line-clamp-1">
                           {formatter.formatNumber(item.display_order + 1)} ·{" "}
                           {item.title}
                         </span>
@@ -537,7 +575,7 @@ export default function AudiobookPlayerBar() {
                           </span>
                         ) : null}
                       </button>
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex shrink-0 items-center gap-2 empty:hidden">
                         {canDownload ? (
                           downloaded ? (
                             <button
@@ -552,9 +590,12 @@ export default function AudiobookPlayerBar() {
                                   item.track_id,
                                 ).then(refreshDownloads)
                               }
-                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border-default"
+                              className={chapterActionClass}
                             >
-                              <Check className="h-5 w-5 text-status-success-fg" />
+                              <Check
+                                className="h-5 w-5 text-status-success-fg"
+                                aria-hidden="true"
+                              />
                             </button>
                           ) : (
                             <button
@@ -575,43 +616,47 @@ export default function AudiobookPlayerBar() {
                                     })
                               }
                               onClick={() => void downloadChapter(item)}
-                              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border-default disabled:opacity-40"
+                              className={chapterActionClass}
                             >
                               {pending ? (
-                                <Loader2 className="h-5 w-5 animate-spin" />
+                                <Loader2
+                                  className="h-5 w-5 motion-safe:animate-spin"
+                                  aria-hidden="true"
+                                />
                               ) : task?.status === "failed" ? (
-                                <RefreshCw className="h-5 w-5" />
+                                <RefreshCw
+                                  className="h-5 w-5"
+                                  aria-hidden="true"
+                                />
                               ) : (
-                                <Download className="h-5 w-5" />
+                                <Download
+                                  className="h-5 w-5"
+                                  aria-hidden="true"
+                                />
                               )}
                             </button>
                           )
                         ) : null}
-                        <button
-                          type="button"
-                          disabled={transcriptPending}
-                          onClick={() => void openTranscript(item)}
-                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border-default px-3 text-sm font-semibold disabled:opacity-50"
-                        >
-                          {item.transcript_status === "ready" ? (
-                            <Headphones className="h-4 w-4" />
-                          ) : transcriptPending ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : item.transcript_status === "failed" ? (
-                            <RefreshCw className="h-4 w-4" />
-                          ) : (
-                            <FileText className="h-4 w-4" />
-                          )}
-                          <span className="hidden sm:inline">
-                            {item.transcript_status === "ready"
-                              ? t("content:audiobook.intensiveListening")
-                              : transcriptPending
-                                ? t("content:audiobook.transcribing")
-                                : item.transcript_status === "failed"
-                                  ? t("content:audiobook.retryTranscript")
-                                  : t("content:audiobook.generateTranscript")}
+                        {hasTranscriptAction ? (
+                          <span title={transcriptLabel}>
+                            <button
+                              type="button"
+                              aria-label={transcriptLabel}
+                              disabled={transcriptPending}
+                              onClick={() =>
+                                void (transcriptReady
+                                  ? openStudyPlayer(item)
+                                  : requestTranscript(item))
+                              }
+                              className={chapterActionClass}
+                            >
+                              <TranscriptIcon
+                                className={`size-5 ${transcriptPending ? "motion-safe:animate-spin" : ""}`}
+                                aria-hidden="true"
+                              />
+                            </button>
                           </span>
-                        </button>
+                        ) : null}
                       </div>
                     </div>
                   );

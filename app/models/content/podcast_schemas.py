@@ -366,7 +366,8 @@ class TranscribeResponse(BaseModel):
 
 
 class PodcastTranscriptionCapability(BaseModel):
-    publisher_url: bool
+    mobile_input: Literal["publisher_url", "mobile_upload", "unavailable"]
+    desktop_executor: Literal["desktop_local", "server", "unavailable"]
 
 
 class StartTranscriptionRequest(BaseModel):

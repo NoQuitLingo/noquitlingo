@@ -20,16 +20,18 @@ export function RegistrationChallenge({
   settings,
   attempt,
   onToken,
+  origin,
   pauseSeconds = 0,
 }: {
   settings: RegistrationStatus;
   attempt: number;
   onToken: (token: string | null) => void;
+  origin?: string;
   pauseSeconds?: number;
 }) {
   const { t, formatter } = useI18n();
   const id = useId();
-  const security = useSecurityRetry(id, attempt);
+  const security = useSecurityRetry(id, attempt, origin);
   const { failure: markFailed, ready: securityReady } = security;
   const ready = securityReady && pauseSeconds === 0;
   const [retry, setRetry] = useState(0);

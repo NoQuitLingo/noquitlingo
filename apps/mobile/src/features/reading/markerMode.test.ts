@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  applyReadingMarkerTap,
   buildMarkerModeLookupInput,
   getNextReadingMarkerTapMode,
   openReadingDictionaryTap,
@@ -104,6 +105,59 @@ describe("buildMarkerModeLookupInput", () => {
         sentence: "Clarity matters.",
       }),
     ).toBeNull();
+  });
+});
+
+describe("applyReadingMarkerTap", () => {
+  it("pronounces the tap while saving its highlight and revealing its hint", async () => {
+    const lookup = {
+      key: "lookup",
+      text: "clarity",
+      sentence: "Clarity matters.",
+      sentenceIndex: 0,
+      sourceId: "epub:book:1",
+    };
+    const playPronunciation = vi.fn();
+    const reveal = vi.fn();
+    const saveLookup = vi.fn();
+
+    await applyReadingMarkerTap({
+      lookup,
+      wordWise: { reveal },
+      isCurrent: () => true,
+      saveLookup,
+      playPronunciation,
+    });
+
+    expect(playPronunciation).toHaveBeenCalledTimes(1);
+    expect(saveLookup).toHaveBeenCalledTimes(1);
+    expect(reveal).toHaveBeenCalledWith(lookup.text, lookup.sentence);
+  });
+
+  it("discards a restored mark when its chapter changes during the save", async () => {
+    const reveal = vi.fn();
+    const saveLookup = vi.fn();
+    let current = true;
+
+    await applyReadingMarkerTap({
+      lookup: {
+        key: "lookup",
+        text: "clarity",
+        sentence: "Clarity matters.",
+        sentenceIndex: 0,
+        sourceId: "epub:book:1",
+      },
+      wordWise: { reveal },
+      keepLearning: async () => {
+        current = false;
+        return true;
+      },
+      isCurrent: () => current,
+      saveLookup,
+    });
+
+    expect(saveLookup).not.toHaveBeenCalled();
+    expect(reveal).not.toHaveBeenCalled();
   });
 });
 

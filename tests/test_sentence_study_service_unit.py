@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import json
 from datetime import datetime
 from types import SimpleNamespace
@@ -8,7 +7,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.config import settings
 from app.services.learning import sentence_study_service as ss_mod
 
 
@@ -874,7 +872,6 @@ async def test_review_lookup_uses_canonical_context_and_the_mode_language():
 @pytest.mark.asyncio
 async def test_stream_word_explanation_reuses_memory_cache(monkeypatch):
     service = ss_mod.SentenceStudyService()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
     service.llm = SimpleNamespace(
         model_name="m",
         create_primary_chat_completion=AsyncMock(
@@ -922,7 +919,6 @@ async def test_stream_word_explanation_reuses_memory_cache(monkeypatch):
 @pytest.mark.asyncio
 async def test_stream_word_explanation_includes_lookup_origin(monkeypatch):
     service = ss_mod.SentenceStudyService()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
 
     captured_prompt = ""
 
@@ -1018,7 +1014,6 @@ def test_explain_cache_key_includes_adjacent_prompt_context():
 @pytest.mark.asyncio
 async def test_stream_word_explanation_db_cache_has_exactly_one_done(monkeypatch):
     service = ss_mod.SentenceStudyService()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
     service.llm = SimpleNamespace(model_name="m")
     db = _FakeDB(
         [_ExecResult(scalar_one_or_none=SimpleNamespace(explanation="from db"))]
@@ -1054,50 +1049,8 @@ async def test_stream_word_explanation_db_cache_has_exactly_one_done(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_stream_word_explanation_close_cancels_image_task(monkeypatch):
-    service = ss_mod.SentenceStudyService()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", True)
-    image_started = asyncio.Event()
-    image_finalized = asyncio.Event()
-    never = asyncio.Event()
-
-    async def detect_image(*_args, **_kwargs):
-        try:
-            image_started.set()
-            await never.wait()
-            return {"suitable": False, "image_prompt": None}
-        finally:
-            image_finalized.set()
-
-    async def upstream():
-        yield _chunk("first")
-        await never.wait()
-
-    service.detect_image_suitability = detect_image
-    service.llm = SimpleNamespace(
-        model_name="m",
-        create_primary_chat_completion=AsyncMock(return_value=upstream()),
-    )
-    stream = service.stream_word_explanation(
-        "run",
-        "I run daily.",
-        style="default",
-        learning_language=LEARNING_LANGUAGE,
-        explanation_locale=EXPLANATION_LOCALE,
-    )
-
-    first = json.loads(await anext(stream))
-    await image_started.wait()
-    await stream.aclose()
-    await asyncio.wait_for(image_finalized.wait(), timeout=1)
-
-    assert first == {"type": "chunk", "content": "first"}
-
-
-@pytest.mark.asyncio
 async def test_stream_word_explanation_retries_empty_stream_before_caching(monkeypatch):
     service = ss_mod.SentenceStudyService()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
 
     service.llm = SimpleNamespace(
         model_name="m",
@@ -1147,7 +1100,6 @@ async def test_stream_word_explanation_retries_empty_stream_before_caching(monke
 async def test_stream_word_explanation_terminal_failures_have_exactly_one_done(
     monkeypatch,
 ):
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
 
     error_service = ss_mod.SentenceStudyService()
     error_service.llm = SimpleNamespace(
@@ -1193,7 +1145,6 @@ async def test_stream_word_explanation_terminal_failures_have_exactly_one_done(
 @pytest.mark.asyncio
 async def test_stream_word_explanation_retries_upstream_error(monkeypatch):
     service = ss_mod.SentenceStudyService()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
 
     service.llm = SimpleNamespace(
         model_name="m",
@@ -1224,7 +1175,6 @@ async def test_stream_word_explanation_retries_upstream_error(monkeypatch):
 @pytest.mark.asyncio
 async def test_stream_word_explanation_db_cache_and_persist(monkeypatch):
     service = ss_mod.SentenceStudyService()
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
     service.llm = SimpleNamespace(
         model_name="m",
         create_primary_chat_completion=AsyncMock(
@@ -1318,24 +1268,6 @@ async def test_cleanup_stale_explain_cache_returns_deleted_count():
     assert deleted == 4
     assert db.commits == 1
     assert db.rollbacks == 0
-
-
-@pytest.mark.asyncio
-async def test_detect_image_suitability_success_and_parse_failure():
-    service = ss_mod.SentenceStudyService()
-    service.llm = SimpleNamespace(
-        model_name="m",
-        create_primary_json_completion=AsyncMock(
-            return_value='{"reasoning":"visual","suitable":true,"image_prompt":"A runner"}'
-        ),
-    )
-
-    ok = await service.detect_image_suitability("run", "I run.")
-    assert ok["suitable"] is True
-
-    service.llm.create_primary_json_completion = AsyncMock(return_value="not json")
-    bad = await service.detect_image_suitability("x", "y")
-    assert bad == {"suitable": False, "image_prompt": None}
 
 
 @pytest.mark.asyncio

@@ -49,11 +49,6 @@ def get_content_delivery(request: Request):
     return getattr(runtime, "delivery", None)
 
 
-def get_managed_generated_images(request: Request):
-    runtime = getattr(request.app.state, "content_runtime", None)
-    return getattr(runtime, "generated_images", None)
-
-
 async def get_content_read_stack():
     """Keep decoded-memory reservations until the response has actually completed."""
     async with AsyncExitStack() as stack:

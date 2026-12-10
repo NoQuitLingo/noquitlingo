@@ -207,7 +207,8 @@ export async function applyReadingDirectoryProgress(
             content_progress: progress,
             ...(value.reading_progress ? { reading_progress: progress } : {}),
             status:
-              Number(total) > 0 && current >= Number(total)
+              accepted.isCompleted ||
+              (Number(total) > 0 && current >= Number(total))
                 ? "completed"
                 : current > 0
                   ? "in_progress"

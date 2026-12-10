@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,8 +18,14 @@ import { SentenceHelpPanel } from "./SentenceHelpPanel";
 import { ContextualLookupConversation } from "./ContextualLookupConversation";
 import WordInspector from "./WordInspector";
 
-const toastMocks = vi.hoisted(() => ({ addToast: vi.fn() }));
+const toastMocks = vi.hoisted(() => ({
+  addToast: vi.fn(),
+  dismissToast: vi.fn(),
+}));
 const highlightMocks = vi.hoisted(() => ({ useHighlightState: vi.fn() }));
+const pronunciationMocks = vi.hoisted(() => ({
+  play: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("../../hooks/useHighlightState", () => highlightMocks);
 
@@ -29,7 +36,7 @@ vi.mock("../../services/NanoSpeechService", () => ({
     retry: vi.fn().mockResolvedValue(true),
   },
   NanoPlaybackSession: class {
-    play = vi.fn().mockResolvedValue(undefined);
+    play = pronunciationMocks.play;
     stop = vi.fn();
     unlock = vi.fn();
   },
@@ -40,9 +47,10 @@ vi.mock("../../api/client", () => ({
   getWordUsages: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("../ui/Toast", () => ({
-  useToast: () => ({ addToast: toastMocks.addToast }),
-  useOptionalToast: () => ({ addToast: toastMocks.addToast }),
+vi.mock(import("../ui/Toast"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useToast: () => toastMocks,
+  useOptionalToast: () => toastMocks,
 }));
 
 const emptyHighlights = {
@@ -203,6 +211,52 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
       ["full_meaning", expect.any(String)],
       ["full_meaning", expect.any(String)],
     ]);
+  } finally {
+    fetchExplanation.mockRestore();
+    permission.mockRestore();
+    settings.mockRestore();
+  }
+});
+
+it("dismisses empty Sentence Study help on a consent denial and directs the learner to Settings", async () => {
+  const settings = vi.spyOn(globalContext, "useGlobalState").mockReturnValue({
+    state: { settings: { learningLanguage: "en", explanationLocale: "en-US" } },
+  } as ReturnType<typeof globalContext.useGlobalState>);
+  const permission = vi
+    .spyOn(aiPermissions, "useAiFeaturePermission")
+    .mockReturnValue({
+      allowed: false,
+      canUse: () => false,
+      confirm: async () => false,
+    });
+  const fetchExplanation = vi
+    .spyOn(auth, "authFetch")
+    .mockResolvedValue(
+      new Response(
+        `data: ${JSON.stringify({ type: "error", code: "ai.consent.required", message: "AI permission required", retryable: false })}\n\n`,
+      ),
+    );
+  const onClose = vi.fn();
+  toastMocks.addToast.mockClear();
+  try {
+    render(
+      <SentenceHelpPanel
+        sceneKind="sentence_study"
+        target={{
+          key: "study:one",
+          text: "The lamps flickered in the corridor.",
+          sourceId: "epub:book:0",
+        }}
+        beforeReveal={async () => true}
+        onClose={onClose}
+      />,
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(toastMocks.addToast).toHaveBeenCalledExactlyOnceWith(
+      "Please turn on AI explanations in Settings.",
+      "info",
+    );
+    expect(screen.queryByRole("dialog", { name: "Sentence help" })).toBeNull();
   } finally {
     fetchExplanation.mockRestore();
     permission.mockRestore();
@@ -432,7 +486,10 @@ describe("WordInspector behavior", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders saved definitions while lookup logging delays history, then loads the new history", async () => {
+  it("shows History as pending from selection until the deferred request settles", async () => {
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof getWordContexts>>>();
+    vi.mocked(getWordContexts).mockReturnValueOnce(pending.promise);
     const inspectorData = {
       found: true,
       sources: makeDictionarySources(),
@@ -447,6 +504,8 @@ describe("WordInspector behavior", () => {
     expect(screen.getByText("the past")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /history/i }));
     expect(getWordContexts).not.toHaveBeenCalled();
+    expect(screen.getByText("Loading lookup history…")).toBeVisible();
+    expect(screen.queryByText(/No history yet/)).not.toBeInTheDocument();
     rerender(
       <WordInspector
         {...baseProps}
@@ -455,6 +514,12 @@ describe("WordInspector behavior", () => {
       />,
     );
     await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("Loading lookup history…")).toBeVisible();
+    await act(async () => pending.resolve([]));
+    expect(screen.getByText(/No history yet/)).toBeVisible();
+    expect(
+      screen.queryByText("Loading lookup history…"),
+    ).not.toBeInTheDocument();
   });
   it("shows loading instead of a read failure while unavailable definitions are still pending", () => {
     const retry = vi.fn();
@@ -518,21 +583,39 @@ describe("WordInspector behavior", () => {
         "Couldn't refresh definitions. Showing saved definitions.",
       ),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Try again" }),
-    ).not.toBeInTheDocument();
-    rerender(
-      <WordInspector
-        {...baseProps}
-        onRetryDictionary={retry}
-        inspectorData={{
-          found: false,
-          sources: [],
-          dictionaryState: "unavailable",
-        }}
-      />,
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const failedLookup = {
+      ...baseProps,
+      onRetryDictionary: retry,
+      inspectorData: {
+        found: false,
+        sources: [],
+        dictionaryState: "unavailable" as const,
+      },
+    };
+    rerender(<WordInspector {...failedLookup} />);
+    const dialog = screen.getByRole("dialog", { name: "Lookup tenacious" });
+    const notice = within(dialog).getByRole("alert");
+    expect(notice).toHaveTextContent("Couldn't load definitions.");
+    const retryButton = within(notice).getByRole("button", {
+      name: "Try again",
+    });
+    expect(retryButton).not.toHaveTextContent(/\S/);
+    await userEvent.click(retryButton);
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(dialog).toHaveFocus();
+    expect(notice).not.toBeInTheDocument();
+
+    rerender(<WordInspector {...failedLookup} isInspecting />);
+    rerender(<WordInspector {...failedLookup} />);
+    const repeatedNotice = within(dialog).getByRole("alert");
+    await userEvent.click(
+      within(repeatedNotice).getByRole("button", {
+        name: "Dismiss notification",
+      }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(repeatedNotice).not.toBeInTheDocument());
+    expect(dialog).toHaveFocus();
     expect(retry).toHaveBeenCalledTimes(1);
   });
   beforeEach(() => {
@@ -667,6 +750,27 @@ describe("WordInspector behavior", () => {
     });
   });
 
+  it("notifies once for a failed pronunciation without adding an inline alert", async () => {
+    toastMocks.addToast.mockClear();
+    pronunciationMocks.play.mockRejectedValueOnce(
+      new Error("Decoder unavailable"),
+    );
+    const user = userEvent.setup();
+    render(<WordInspector {...baseProps} />);
+    const play = screen.getByRole("button", { name: /play pronunciation/i });
+    await user.click(play);
+    await waitFor(() =>
+      expect(toastMocks.addToast).toHaveBeenCalledExactlyOnceWith(
+        "Pronunciation could not be played.",
+        "error",
+      ),
+    );
+    expect(
+      screen.queryByText("Pronunciation could not be played."),
+    ).not.toBeInTheDocument();
+    expect(play).toBeEnabled();
+  });
+
   it("toggles the same header button in both directions after successful writes", async () => {
     const user = userEvent.setup();
     let accept!: () => void;
@@ -691,9 +795,12 @@ describe("WordInspector behavior", () => {
     );
 
     const addButton = screen.getByRole("button", { name: "Add to Review" });
-    expect(
-      screen.getByRole("button", { name: "Close dictionary" }).parentElement,
-    ).toContainElement(addButton);
+    const closeButton = screen.getByRole("button", {
+      name: "Close dictionary",
+    });
+    expect(closeButton.textContent).toBe("");
+    expect(closeButton.querySelector("svg")).toBeInTheDocument();
+    expect(closeButton.parentElement).toContainElement(addButton);
     await user.click(addButton);
     expect(addButton).toHaveAttribute("aria-busy", "true");
     expect(addButton).toHaveFocus();
@@ -716,6 +823,8 @@ describe("WordInspector behavior", () => {
       screen.getByRole("dialog", { name: "Lookup tenacious" }),
     ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+    await user.click(closeButton);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("leaves Add to Review available after a rejected write", async () => {
@@ -824,6 +933,44 @@ describe("WordInspector behavior", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText("the past")).toBeVisible();
   });
+
+  it.each([false, true])(
+    "uses arriving usages after a definition miss unless the learner chose a source (selected: %s)",
+    async (selected) => {
+      const usages =
+        Promise.withResolvers<Awaited<ReturnType<typeof getWordUsages>>>();
+      vi.mocked(getWordUsages).mockReturnValueOnce(usages.promise);
+      render(
+        <WordInspector
+          {...baseProps}
+          inspectorData={{
+            lookupPolicy: "selected-online",
+            found: false,
+            sources: [
+              {
+                displayName: "Dictionary service",
+                sourceId: "service",
+                status: "unavailable",
+              },
+            ],
+          }}
+        />,
+      );
+      if (selected)
+        fireEvent.click(
+          screen.getByRole("button", { name: "Dictionary service" }),
+        );
+      await act(async () => usages.resolve([usageItem]));
+      const usagesTab = await screen.findByRole("button", {
+        name: /usages \(1\)/i,
+      });
+      if (selected) {
+        expect(screen.queryByText("Other Usages")).not.toBeInTheDocument();
+        fireEvent.click(usagesTab);
+      }
+      expect(screen.getByText("Other Usages")).toBeVisible();
+    },
+  );
 
   it("hides empty usages while keeping dictionary sources and history visible", async () => {
     const { container } = render(

@@ -36,7 +36,7 @@ and full Playbook Index in this file; do not delete or relocate them when trimmi
 
 ## Project Map
 
-LumoraLingo is an AI-powered English learning platform with hybrid dictionaries, Sentence Study, voice practice, scenario roleplay, podcast and audiobook playback, spaced review, weak-point tracking, content subscriptions, comics, and content OCR.
+LumoraLingo is an AI-powered English learning platform with hybrid dictionaries, Sentence Study, voice practice, scenario roleplay, podcast and audiobook playback, spaced review, content subscriptions, comics, and content OCR.
 
 - Backend: `app/` — FastAPI, SQLAlchemy 2.0 async, Alembic; production PostgreSQL. Read `app/AGENTS.md` before backend changes.
 - Clients: `apps/web/` (React/Vite), `apps/mobile/` (Expo/React Native), `apps/desktop/` (Electron).
@@ -101,7 +101,6 @@ not in this bootstrap file. Check scope/status before using historical examples.
 | Content review queues                     | `docs/playbooks/content-review-queues.md`                    |
 | Content source subscriptions              | `docs/playbooks/content-source-subscriptions-v1.md`          |
 | Content upload                            | `docs/playbooks/content-upload.md`                           |
-| Context-aware image generation            | `docs/playbooks/context-aware-image-generation.md`           |
 | Contextual dictionary lookup              | `docs/playbooks/contextual-lookup.md`                        |
 | DB performance analysis                   | `docs/playbooks/db-explain-analyze.md`                       |
 | Database management                       | `docs/playbooks/database-management.md`                      |

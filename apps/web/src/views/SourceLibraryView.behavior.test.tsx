@@ -40,9 +40,12 @@ const activityProbe = createCurrentActivityTestProbe();
 import SourceLibraryPage, { LocalShelfDetail } from "./SourceLibraryView";
 import { getWebI18nRuntime } from "../i18n/webI18n";
 import { ToastProvider } from "../components/ui/Toast";
+import { LibraryHubShell } from "../components/library/LibraryHubShell";
 const SourceLibraryView = () => (
   <ToastProvider>
-    <SourceLibraryPage />
+    <LibraryHubShell activeCategory="books">
+      <SourceLibraryPage />
+    </LibraryHubShell>
   </ToastProvider>
 );
 vi.mock(
@@ -67,6 +70,12 @@ const cacheFixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
   queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
   request: vi.fn(),
+}));
+vi.mock("../hooks/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    canUse: () => true,
+    confirm: async () => true,
+  }),
 }));
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({
@@ -704,7 +713,7 @@ describe("SourceLibraryView", () => {
     const header = screen
       .getByRole("heading", { name: "A Book" })
       .closest("header")!;
-    expect(within(header).getAllByRole("paragraph")).toHaveLength(1);
+    expect(within(header).queryByRole("paragraph")).not.toBeInTheDocument();
     expect(screen.queryByText("Select to start")).toBeNull();
     expect(screen.getByRole("button", { name: /Reading/i })).toBeVisible();
   });
@@ -750,6 +759,77 @@ describe("SourceLibraryView", () => {
 
     expect(await screen.findByRole("heading", { name: "Books" })).toBeVisible();
     expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["clear", "retry"] as const)(
+    "retires a failed search on %s",
+    async (action) => {
+      const user = userEvent.setup();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const shelfRead = business.storage.libraryPageSnapshot!.bind(
+        business.storage,
+      );
+      let searchUnavailable = true;
+      vi.spyOn(business.storage, "libraryPageSnapshot").mockImplementation(
+        async (scope, query, signal) => {
+          if (query.search && searchUnavailable)
+            throw new Error("Search read failed");
+          return shelfRead(scope, query, signal);
+        },
+      );
+      render(
+        <MemoryRouter initialEntries={["/library"]}>
+          <SourceLibraryView />
+        </MemoryRouter>,
+      );
+      expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(
+        0,
+      );
+      await user.type(screen.getByRole("searchbox"), "Local");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(
+        "We couldn't search your shelf. Try again.",
+      );
+      expect(screen.queryByText("No matching books")).toBeNull();
+      if (action === "retry") {
+        searchUnavailable = false;
+        await user.click(
+          within(alert).getByRole("button", { name: "Try again" }),
+        );
+      } else {
+        await user.click(
+          screen.getByRole("button", { name: "Clear library search" }),
+        );
+      }
+      expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(
+        0,
+      );
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
+  it("announces no matches and returns focus to the search when showing all books", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/library"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    const search = await screen.findByRole("searchbox", {
+      name: "Search books",
+    });
+    await user.type(search, "not a title on this shelf");
+    const showAll = await screen.findByRole("button", {
+      name: "Show all items",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("No matching books");
+    await user.click(showAll);
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(
+      await screen.findByRole("button", { name: "Open Local Book details" }),
+    ).toBeVisible();
   });
 
   it("shows only Books and requests the fixed local reading shelf", async () => {
@@ -920,6 +1000,48 @@ describe("SourceLibraryView", () => {
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       await screen.findByRole("button", { name: "Open Local Book details" });
       expect(screen.queryByText("No books yet")).toBeNull();
+    },
+  );
+
+  it.each(["success", "failure"])(
+    "ignores a retired book open (%s) after Back and reopening the same detail",
+    async (outcome) => {
+      const pending = Promise.withResolvers<{
+        path: string;
+        query: Record<string, string>;
+      }>();
+      sourcesApiMocks.openItem.mockReturnValueOnce(pending.promise);
+      render(
+        <MemoryRouter initialEntries={["/library"]}>
+          <SourceLibraryView />
+        </MemoryRouter>,
+      );
+      const openDetails = () =>
+        screen.findByRole("button", { name: "Open Local Book details" });
+      fireEvent.click(await openDetails());
+      fireEvent.click(screen.getByRole("button", { name: /Sentence Study/i }));
+      await waitFor(() =>
+        expect(sourcesApiMocks.openItem).toHaveBeenCalledOnce(),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /back to library/i }));
+      expect(screen.getByRole("heading", { name: "Books" })).toBeVisible();
+      fireEvent.click(await openDetails());
+      await act(async () => {
+        if (outcome === "success")
+          pending.resolve({
+            path: "/sentence-study",
+            query: { book_id: "local-book" },
+          });
+        else pending.reject(new Error("Retired request"));
+        await pending.promise.catch(() => undefined);
+      });
+
+      expect(screen.getByRole("heading", { name: "Local Book" })).toBeVisible();
+      expect(routerMocks.navigate).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText(/couldn't open this learning mode/i),
+      ).not.toBeInTheDocument();
     },
   );
 
@@ -2613,26 +2735,55 @@ describe("SourceLibraryView", () => {
     ]);
   });
 
-  it("does not expose local text import from the source library", async () => {
-    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
-      schema_version: "1.0",
-      sources: [],
-    });
+  it.each([false, true])(
+    "offers the reading picker from a confirmed empty directory before cards arrive (source retained: %s)",
+    async (hasSource) => {
+      const library = {
+        schema_version: "1.0",
+        sources: hasSource
+          ? [
+              {
+                source_id: "builtin:reading:local",
+                source_type: "reading",
+                title: "Local EPUB Library",
+                summary: "Local books",
+                item_count: 0,
+                items: [],
+              },
+            ]
+          : [],
+      };
+      const page = Promise.withResolvers<typeof library>();
+      sourcesApiMocks.getLocalSourceLibrary.mockImplementation(
+        async ({ itemsLimit }) => (itemsLimit === 0 ? library : page.promise),
+      );
 
-    render(
-      <MemoryRouter initialEntries={["/library"]}>
-        <SourceLibraryView />
-      </MemoryRouter>,
-    );
+      try {
+        render(
+          <MemoryRouter initialEntries={["/library"]}>
+            <SourceLibraryView />
+          </MemoryRouter>,
+        );
 
-    expect(
-      await screen.findByRole("heading", { name: "No books yet" }),
-    ).toBeVisible();
-
-    expect(
-      screen.queryByRole("button", { name: /import local text/i }),
-    ).toBeNull();
-  });
+        expect(
+          await screen.findByRole("heading", { name: "No books yet" }),
+        ).toBeVisible();
+        expect(
+          screen.getByText("Supported files: EPUB, PDF, MOBI, AZW, and AZW3"),
+        ).toBeVisible();
+        const shelf = within(screen.getByRole("main"));
+        const addBook = shelf.getByRole("button", { name: "Add a book" });
+        expect(shelf.getAllByRole("button")).toEqual([addBook]);
+        expect(shelf.queryByRole("searchbox")).toBeNull();
+        await userEvent.setup().click(addBook);
+        expect(
+          contentUploadMocks.openFilePicker,
+        ).toHaveBeenCalledExactlyOnceWith("reading");
+      } finally {
+        await act(async () => page.resolve(library));
+      }
+    },
+  );
 
   it("allows Reading but keeps Sentence Study disabled for too-large books", async () => {
     const user = userEvent.setup();

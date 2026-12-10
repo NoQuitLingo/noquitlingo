@@ -14,11 +14,23 @@ import {
   type PodcastCategory,
   type PodcastDiscoveryEntry,
   type PodcastFeed,
+  type ApiRequestInit,
 } from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
-import { unsubscribePodcastFeed } from "@lumoralingo/shared/local-data";
+import {
+  expirePodcastPositionPreviews,
+  getLocalDataRuntime,
+  refreshPodcastRecentlyPlayedAfterCompletion,
+  unsubscribePodcastFeed,
+} from "@lumoralingo/shared/local-data";
+import { isDesktopRuntime } from "../utils/desktopBridge";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";
+import {
+  loadPodcastDiscovery,
+  podcastCategorySnapshot,
+  podcastTrendingSnapshot,
+} from "../lib/podcastDiscoverySnapshots";
 
 const BASE_URL = "/api/podcast";
 const inFlightReadRequests = new Map<
@@ -277,19 +289,29 @@ export async function getTrendingPodcasts({
 }: SearchPodcastsOptions = {}): Promise<PodcastDiscoveryEntry[]> {
   const params = new URLSearchParams({ limit: String(limit), country });
   if (category) params.append("category", category);
-  return readPodcastPreview(
+  return readPodcastPreview<PodcastDiscoveryEntry[]>(
     ["trending", limit, country, category],
     "podcast-catalog",
-    (signal) => apiGet(`${BASE_URL}/trending?${params}`, { signal }),
+    (signal) =>
+      loadPodcastDiscovery(
+        `${BASE_URL}/trending?${params}`,
+        signal,
+        podcastTrendingSnapshot(category, limit, country),
+      ),
     5 * 60_000,
   );
 }
 
 export async function getCategories(): Promise<PodcastCategory[]> {
-  return readPodcastPreview(
+  return readPodcastPreview<PodcastCategory[]>(
     ["categories"],
     "podcast-catalog",
-    (signal) => apiGet(`${BASE_URL}/categories`, { signal }),
+    (signal) =>
+      loadPodcastDiscovery(
+        `${BASE_URL}/categories`,
+        signal,
+        podcastCategorySnapshot,
+      ),
     60 * 60_000,
   );
 }
@@ -550,16 +572,62 @@ export async function getEpisodePosition(
   return apiGet(`${BASE_URL}/episode/${episodeId}/position`, options);
 }
 
-export async function syncPosition(episodeId: number, data: PositionSyncData) {
-  return apiPost(`${BASE_URL}/episode/${episodeId}/position/sync`, {
-    position_seconds: data.position,
-    is_finished: data.isFinished || false,
-    duration: data.duration,
-    timestamp: data.timestamp,
-    device_id: data.deviceId,
-    device_type: data.deviceType,
-    playback_rate: data.playbackRate,
-  });
+export async function syncPosition(
+  episodeId: number,
+  data: PositionSyncData,
+  {
+    periodic = false,
+    completion = false,
+  }: { periodic?: boolean; completion?: boolean } = {},
+) {
+  const isCurrent = authService.captureRuntimeGuard();
+  // An already-finished marker on a pause or cursor tick isn't a completion.
+  const finishing = completion && !periodic && data.isFinished === true;
+  const runtime = periodic || finishing ? getLocalDataRuntime() : undefined;
+  const admission = runtime?.getAdmission();
+  const previewCurrent = () =>
+    !!admission &&
+    admission.scope === authService.getSessionScope() &&
+    runtime?.getAdmission()?.epoch === admission.epoch &&
+    isCurrent();
+  const request: ApiRequestInit = {
+    isCurrent,
+    ...(periodic && { mutationNotification: "none" }),
+  };
+  const result = await apiPost<{
+    success: boolean;
+    is_finished: boolean;
+    conflict_resolved: boolean;
+    position_seconds: number;
+    server_timestamp: number;
+  }>(
+    `${BASE_URL}/episode/${episodeId}/position/sync`,
+    {
+      position_seconds: data.position,
+      is_finished: data.isFinished || false,
+      duration: data.duration,
+      timestamp: data.timestamp,
+      device_id: data.deviceId,
+      device_type: data.deviceType,
+      playback_rate: data.playbackRate,
+    },
+    request,
+  );
+  if (runtime && previewCurrent()) {
+    if (periodic) expirePodcastPositionPreviews(runtime, isDesktopRuntime());
+    if (
+      finishing &&
+      result?.success === true &&
+      result.is_finished === true &&
+      result.conflict_resolved === false
+    )
+      void refreshPodcastRecentlyPlayedAfterCompletion(
+        runtime,
+        authFetch,
+        previewCurrent,
+      ).catch(() => undefined);
+  }
+  return result;
 }
 
 export async function saveTranscriptionResult(payload: {
@@ -587,7 +655,10 @@ export async function saveTranscriptionResult(payload: {
 
 export async function startPodcastTranscriptionJob(
   episodeId: number,
-  options: { force?: boolean; executor?: "server" | "desktop_local" } = {},
+  options: {
+    force?: boolean;
+    executor?: "server" | "desktop_local" | "publisher_url";
+  } = {},
 ): Promise<StartPodcastTranscriptionJobResponse> {
   return apiPost(`${BASE_URL}/episode/${episodeId}/transcription-job`, {
     force: options.force ?? false,
@@ -597,8 +668,11 @@ export async function startPodcastTranscriptionJob(
 
 export async function getPodcastTranscriptionJob(
   jobId: string,
+  signal?: AbortSignal,
 ): Promise<PodcastTranscriptionJob> {
-  return apiGet(`${BASE_URL}/transcription-jobs/${encodeURIComponent(jobId)}`);
+  return apiGet(`${BASE_URL}/transcription-jobs/${encodeURIComponent(jobId)}`, {
+    signal,
+  });
 }
 
 export async function getCurrentPodcastTranscriptionJob(
@@ -611,8 +685,10 @@ export async function getCurrentPodcastTranscriptionJob(
 
 export async function getPodcastTranscriptionJobsBatch(
   episodeIds: number[],
+  signal?: AbortSignal,
 ): Promise<PodcastTranscriptionJobsBatchResponse> {
   const url = `${BASE_URL}/transcription-jobs/batch`;
+  if (signal) return apiPost(url, { episode_ids: episodeIds }, { signal });
   return dedupeInFlightRead(`POST:${url}:${episodeIds.join(",")}`, () =>
     apiPost(url, { episode_ids: episodeIds }),
   );

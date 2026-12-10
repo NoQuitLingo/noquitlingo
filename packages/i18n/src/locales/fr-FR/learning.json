@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "Ce contenu ne peut pas être ouvert dans l’Étude de phrases.",
       "notSupportedMessage": "Ce contenu n’est pas disponible pour l’Étude de phrases. Ouvrez-le plutôt dans Lecture.",
       "articleUnavailableTitle": "Article indisponible",
-      "articleUnavailableMessage": "Impossible d’ouvrir cet article d’Étude de phrases. Réessayez.",
+      "articleUnavailableMessage": "Impossible d’ouvrir cet article.",
+      "progressNotSaved": "Progression de l’étude non enregistrée.",
       "audioUnavailableTitle": "Audio indisponible",
       "audioUnavailableMessage": "Impossible de lire cette prononciation. Réessayez.",
       "reviewItemNotSavedTitle": "Élément de révision non enregistré",
       "reviewItemNotSavedMessage": "Impossible d’enregistrer cet élément de révision. Réessayez.",
       "explanationUnavailableTitle": "Explication indisponible",
-      "explanationUnavailableMessage": "Impossible de générer cette explication. Réessayez.",
+      "explanationUnavailableMessage": "Impossible de générer cette explication.",
       "statusNotSavedTitle": "Statut non enregistré",
       "statusNotSavedMessage": "Impossible d’enregistrer ce mot comme connu. Réessayez.",
       "missingArticleTitle": "Identifiant d’article manquant",
@@ -297,7 +298,9 @@
     "empty": {
       "title": "Aucune activité d’apprentissage pour le moment",
       "description": "Ton temps d’étude et tes progrès apparaîtront ici après ta première séance.",
-      "period": "Aucune activité sur cette période."
+      "period": "Aucune activité sur cette période.",
+      "year": "Aucune activité d’apprentissage au cours de la dernière année",
+      "newSessions": "Le temps d’étude et la progression de vos nouvelles sessions s’afficheront ici."
     }
   },
   "practice": {
@@ -560,75 +563,6 @@
       "needSync_one": "{{formattedCount}} nécessite une synchronisation",
       "needSync_many": "{{formattedCount}} nécessitent une synchronisation",
       "needSync_other": "{{formattedCount}} nécessitent une synchronisation"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "Points faibles",
-    "eyebrow": "Centre de données personnelles",
-    "title": "Points faibles",
-    "search": "Rechercher dans les points faibles",
-    "searchMobile": "Rechercher dans les points faibles…",
-    "filterType": "Type",
-    "filterSort": "Trier",
-    "types": {
-      "all": "Tous les types",
-      "allShort": "Tous",
-      "word": "Mots",
-      "wordShort": "Mot",
-      "phrase": "Expressions",
-      "phraseShort": "Expression"
-    },
-    "sort": {
-      "recent": "Plus récents",
-      "recentShort": "Récents",
-      "count": "Plus vus"
-    },
-    "stats": {
-      "words": "Mots",
-      "phrases": "Expressions",
-      "inQueue": "Dans la file"
-    },
-    "loading": "Chargement…",
-    "building": "Création de votre carte des points faibles…",
-    "loadedSummary": "{{loaded}} chargés / {{total}} éléments inconnus au total",
-    "collapseAll": "Tout réduire",
-    "expandAll": "Tout développer",
-    "emptyFiltered": "Aucun élément trouvé avec les filtres actuels.",
-    "empty": "Aucun point faible trouvé",
-    "loadMore": "Charger plus",
-    "loadMoreProgress": "Charger plus ({{loaded}} / {{total}})",
-    "loadingMore": "Chargement…",
-    "showing_one": "{{formattedCount}} élément affiché",
-    "showing_many": "{{formattedCount}} éléments affichés",
-    "showing_other": "{{formattedCount}} éléments affichés",
-    "retry": "Réessayer",
-    "tryAgain": "Réessayer",
-    "errors": {
-      "title": "Points faibles indisponibles",
-      "message": "Impossible de charger vos points faibles. Réessayez.",
-      "moreTitle": "Points faibles supplémentaires indisponibles",
-      "moreMessage": "Impossible de charger plus de points faibles. Réessayez.",
-      "moreNotice": "Autres points faibles indisponibles",
-      "mobileMessage": "Échec du chargement des points faibles.",
-      "refreshNotice": "Impossible d’actualiser les points faibles"
-    },
-    "item": {
-      "inReviewQueue": "Dans la file de révision",
-      "inQueue": "Dans la file",
-      "encounters": "{{formattedCount}}×",
-      "seen_one": "Vu {{formattedCount}} fois",
-      "seen_many": "Vu {{formattedCount}} fois",
-      "seen_other": "Vu {{formattedCount}} fois",
-      "last": "Dernière : {{date}}",
-      "reviews": "Révisions : {{count}}",
-      "reviewsMobile": "Révisions {{count}}",
-      "next": "Suivante : {{date}}",
-      "nextMobile": "Suivante {{date}}",
-      "details": "Détails",
-      "noDate": "Aucune date",
-      "noContexts": "Aucun exemple de contexte disponible pour le moment.",
-      "showLess": "Afficher moins",
-      "showMore": "Afficher plus"
     }
   },
   "dictionary": {

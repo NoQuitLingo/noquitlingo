@@ -96,7 +96,7 @@ describe("PodcastHomeDownloadedEpisodeRow", () => {
 
     rerender(row(true));
     expect(screen.getByText(title)).toHaveStyle({
-      color: colorTokensByTheme.light.text.secondary,
+      color: colorTokensByTheme.light.text.muted,
     });
     expect(screen.queryByTestId("finished-check")).toBeNull();
     expect(screen.queryByText("Completed")).toBeNull();
@@ -111,7 +111,7 @@ describe("PodcastHomeDownloadedEpisodeRow", () => {
     expect(screen.getByTestId("pause-icon")).toBeOnTheScreen();
     expect(screen.queryByTestId("play-icon")).toBeNull();
     expect(screen.getByText(title)).toHaveStyle({
-      color: colorTokensByTheme.light.text.secondary,
+      color: colorTokensByTheme.light.text.muted,
     });
     fireEvent.press(
       screen.getByRole("button", { name: `Play downloaded episode ${title}` }),

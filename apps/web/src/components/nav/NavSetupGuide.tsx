@@ -15,6 +15,7 @@ export interface NavSetupGuideProps {
   hasContent: boolean;
   hasHistory: boolean;
   refreshing: boolean;
+  onChooseBookFile?: () => void;
   onFindPodcast: () => void;
   onOpenLibrary: () => void;
   onRefresh: () => void;
@@ -34,6 +35,7 @@ export default function NavSetupGuide({
   hasContent,
   hasHistory,
   refreshing,
+  onChooseBookFile,
   onFindPodcast,
   onOpenLibrary,
   onRefresh,
@@ -85,6 +87,16 @@ export default function NavSetupGuide({
       aria-label={t("navigation:dashboard.setup.addBook")}
       className="mt-5 rounded-lg border border-border-default bg-surface-card p-4"
     >
+      {onChooseBookFile && (
+        <Button
+          type="button"
+          size="sm"
+          className="mb-4"
+          onClick={onChooseBookFile}
+        >
+          {t("navigation:dashboard.setup.chooseBookFile")}
+        </Button>
+      )}
       <p className="text-sm leading-relaxed text-text-secondary">
         {t("navigation:dashboard.setup.bookHelp")}
       </p>
@@ -94,9 +106,11 @@ export default function NavSetupGuide({
       >
         library/books
       </code>
-      <p className="mt-2 text-xs leading-relaxed text-text-muted">
-        {t("navigation:dashboard.setup.hostHelp")}
-      </p>
+      {!onChooseBookFile && (
+        <p className="mt-2 text-xs leading-relaxed text-text-muted">
+          {t("navigation:dashboard.setup.hostHelp")}
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button
           type="button"

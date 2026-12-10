@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "Không thể mở nội dung này trong Học Câu.",
       "notSupportedMessage": "Nội dung này không khả dụng cho Học Câu. Hãy mở trong chế độ Đọc thay thế.",
       "articleUnavailableTitle": "Bài viết không khả dụng",
-      "articleUnavailableMessage": "Chúng tôi không thể mở bài viết Học Câu này. Hãy thử lại.",
+      "articleUnavailableMessage": "Không thể mở bài viết.",
+      "progressNotSaved": "Tiến độ học chưa được lưu.",
       "audioUnavailableTitle": "Âm thanh không khả dụng",
       "audioUnavailableMessage": "Chúng tôi không thể phát cách phát âm này. Hãy thử lại.",
       "reviewItemNotSavedTitle": "Chưa lưu mục ôn tập",
       "reviewItemNotSavedMessage": "Chúng tôi không thể lưu mục ôn tập này. Hãy thử lại.",
       "explanationUnavailableTitle": "Phần giải thích không khả dụng",
-      "explanationUnavailableMessage": "Chúng tôi không thể tạo phần giải thích này. Hãy thử lại.",
+      "explanationUnavailableMessage": "Không thể tạo phần giải thích này.",
       "statusNotSavedTitle": "Chưa lưu trạng thái",
       "statusNotSavedMessage": "Chúng tôi không thể lưu từ này là đã biết. Hãy thử lại.",
       "missingArticleTitle": "Thiếu ID bài viết",
@@ -293,7 +294,9 @@
     "empty": {
       "title": "Chưa có hoạt động học tập",
       "description": "Thời gian học và tiến độ sẽ xuất hiện ở đây sau buổi học đầu tiên.",
-      "period": "Không có hoạt động trong khoảng thời gian này."
+      "period": "Không có hoạt động trong khoảng thời gian này.",
+      "year": "Không có hoạt động học tập trong năm qua",
+      "newSessions": "Thời gian học và tiến độ từ các buổi học mới sẽ xuất hiện ở đây."
     }
   },
   "practice": {
@@ -542,71 +545,6 @@
       "uploadPending": "Clip đang chờ tải lên",
       "uploading": "Đang tải âm thanh Clip lên…",
       "needSync_other": "{{formattedCount}} mục cần đồng bộ"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "Điểm yếu",
-    "eyebrow": "Trung tâm Dữ liệu Cá nhân",
-    "title": "Điểm yếu",
-    "search": "Tìm điểm yếu",
-    "searchMobile": "Tìm điểm yếu…",
-    "filterType": "Loại",
-    "filterSort": "Sắp xếp",
-    "types": {
-      "all": "Tất cả Loại",
-      "allShort": "Tất cả",
-      "word": "Từ",
-      "wordShort": "Từ",
-      "phrase": "Cụm từ",
-      "phraseShort": "Cụm từ"
-    },
-    "sort": {
-      "recent": "Gần đây Nhất",
-      "recentShort": "Gần đây",
-      "count": "Gặp Nhiều nhất"
-    },
-    "stats": {
-      "words": "Từ",
-      "phrases": "Cụm từ",
-      "inQueue": "Trong Hàng đợi"
-    },
-    "loading": "Đang tải…",
-    "building": "Đang tạo bản đồ điểm yếu của bạn…",
-    "loadedSummary": "Đã tải {{loaded}} / tổng số {{total}} mục chưa quen",
-    "collapseAll": "Thu gọn Tất cả",
-    "expandAll": "Mở rộng Tất cả",
-    "emptyFiltered": "Không tìm thấy mục nào với bộ lọc hiện tại.",
-    "empty": "Không tìm thấy điểm yếu",
-    "loadMore": "Tải Thêm",
-    "loadMoreProgress": "Tải Thêm ({{loaded}} / {{total}})",
-    "loadingMore": "Đang tải thêm…",
-    "showing_other": "Đang hiển thị {{formattedCount}} mục",
-    "retry": "Thử lại",
-    "tryAgain": "Thử lại",
-    "errors": {
-      "title": "Điểm yếu không khả dụng",
-      "message": "Chúng tôi không thể tải các điểm yếu của bạn. Hãy thử lại.",
-      "moreTitle": "Các điểm yếu khác không khả dụng",
-      "moreMessage": "Chúng tôi không thể tải thêm điểm yếu. Hãy thử lại.",
-      "moreNotice": "Không tải thêm được điểm yếu",
-      "mobileMessage": "Không tải được điểm yếu.",
-      "refreshNotice": "Không làm mới được điểm yếu"
-    },
-    "item": {
-      "inReviewQueue": "Trong hàng đợi ôn tập",
-      "inQueue": "Trong hàng đợi",
-      "encounters": "{{formattedCount}}×",
-      "seen_other": "Đã gặp {{formattedCount}} lần",
-      "last": "Lần cuối: {{date}}",
-      "reviews": "Ôn tập: {{count}}",
-      "reviewsMobile": "Ôn tập {{count}}",
-      "next": "Tiếp theo: {{date}}",
-      "nextMobile": "Tiếp theo {{date}}",
-      "details": "Chi tiết",
-      "noDate": "Không có ngày",
-      "noContexts": "Chưa có ngữ cảnh mẫu.",
-      "showLess": "Hiện ít hơn",
-      "showMore": "Hiện thêm"
     }
   },
   "dictionary": {

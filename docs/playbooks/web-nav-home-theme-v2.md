@@ -27,7 +27,9 @@ description: Use when changing /nav information architecture, no-history onboard
   projection into a resolved empty Home. Reserve Continue's card geometry until
   its read settles; a silent retry without admitted Continue is loading too. Cold cover
   restoration should retain a cover skeleton until local bytes decode, with a
-  usable fallback on failure rather than an indefinitely hidden card.
+  usable fallback on failure rather than an indefinitely hidden card. A Desktop
+  remount of the same already-displayed native cover lease can skip that skeleton;
+  an eviction, denial, or account change also discards this display proof.
   Cache age controls eligibility for a new restoration, not the lifetime of the
   mounted Home. Keep admitted Continue cards, summaries, valid empty results, and
   current Desktop overlays through age and transient refresh failure. Do not
@@ -44,9 +46,10 @@ description: Use when changing /nav information architecture, no-history onboard
 
 ## No-History State Rules
 
-- Resolved no-history Home uses `NavSetupGuide`: optional inline checklist, actual inventory completes the first step, actual Continue activity retires the guide. Never infer setup from failed/unavailable data. Dismissal is a local preference scoped by backend and account; removing content must not reset it.
-- Hide empty collection rails for no-history users. A fully empty Home shows only the guide (or compact add-content actions after dismissal), with no empty library placeholder.
-- Book setup explains the existing managed `library/books` workflow and offers refresh; podcast setup opens `/podcast/search`. There is no `/sources` compatibility route.
+- Browser Web keeps the `NavSetupGuide` inline checklist and its server-folder instructions. Actual inventory completes the first step; actual Continue activity retires the guide. Hide empty collection rails on no-history Home. There is no `/sources` compatibility route.
+- Fresh Desktop setup offers Cloud and self-hosted server choices before authentication. This does not change startup or recovery for existing Local-Only profiles. After signup (and verification if required) or on a confirmed empty first Home, Desktop shows the four-slide welcome tour, then the individually skippable book, podcast, and AI permissions steps. Do not add a global defer action. Use the real Reading file picker in a full-width, two-row panel and keep podcast discovery in the guide. The subscribed checkmark is sufficient confirmation in setup; keep failure notices, not a duplicate success toast. Offer AI permissions only through the same scoped, versioned choices used in Settings; skipping never opts in. Do not show server-folder instructions in the Desktop guide.
+- Desktop setup progress is device-local and scoped to the admitted backend/account or Local-Only profile. Preserve existing checklist dismissals; failed or missing inventory is not proof of an empty Home, and removing content must not restart onboarding. Fully empty Home centers its borderless Setup guide heading/action and the uncropped showcase in a 38.2:61.8 split. Populated Desktop Home starts with collections when there is nothing to resume; do not add a redundant Home heading.
+- Desktop Welcome uses the same offline WebP screenshots as Mobile. Welcome and empty Home previews float gently up and down without lateral movement or changing their tilt. Stagger the Welcome pair so the screenshots don't move in lockstep. The orbit markers move on fixed rings. The previews are not controls, and reduced motion leaves the artwork static.
 - Mobile hero should avoid nested card stacks and extra chips; keep direct start actions primary.
 - `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--lumoralingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
 
@@ -66,7 +69,7 @@ description: Use when changing /nav information architecture, no-history onboard
 
 - `/api/content/continue` returns mode-aware entries: `reading`, `sentence_study`, `podcast_normal`, `podcast_intensive`, `audiobook_casual`, `audiobook_timeline`.
 - Continue items should use canonical `content_progress_cursors` (`last_mode` is entry hint; do not fork progress timelines by mode). Normal Audiobook Continue and Home previews start the app-lived player at the saved chapter and cursor, without opening book details; Intensive opens its transcript player.
-- EPUB mode entry should route by `book_id` (`/reading?book_id=...`, `/sentence-study?book_id=...`); only explicit resume uses `source_id` deep link.
+- EPUB mode entry, including a Home EPUB preview, routes by `book_id` (`/reading?book_id=...`, `/sentence-study?book_id=...`) to the selected book's chapter list; only explicit resume uses a `source_id` deep link.
 - Reading chapter cards should show cursor-driven progress from `content_progress_cursors` and EPUB bundle should provide `metadata.resume_sentence_index` for chapter-level resume scroll.
 
 ## Navigation and Session Lifecycle
@@ -105,9 +108,10 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Library Hub Chrome
 
 - `/library`, `/audiobook`, and `/comic` are peer Library category roots. They do not render a local Back action; history-dependent Back belongs only to item/detail, recovery, or immersive descendant states. `/podcast` is a separate top-level root and follows the same no-Back rule.
-- The active `LibraryCategoryNav` entry is the visible category title on Web/Desktop and mobile browsers. Root hubs retain exactly one screen-reader `h1` and start their visible content with a compact summary/action toolbar or a domain-owned secondary navigation. Do not repeat `Books`, `Audiobooks`, or `Comics` as a hero heading, and do not restore the `Visual Reading` / `Local comics` hero on the Comics root.
+- The active `LibraryCategoryNav` entry is the visible category title on Web/Desktop and mobile browsers. Root hubs retain exactly one screen-reader `h1`. Do not repeat `Books`, `Audiobooks`, or `Comics` as a hero heading, and do not restore the `Visual Reading` / `Local comics` hero on the Comics root.
 - `LibraryHubShell` owns shared App/Library chrome and the Web/Desktop viewport. `LibraryHubContent` owns the `max-w-7xl` rail and responsive gutters; `LibraryHubToolbar` owns summary, optional search, and action placement. Domain queries, caches, mutations, cards, and empty-state copy stay in their owning views.
-- Content acquisition is primary and uses `libraryHubPrimaryActionClass` so category actions keep identical responsive dimensions and focus treatment. Books and Audiobooks show a plus icon with the localized visible label `Add`, while retaining a domain-specific accessible name/title (`Add files` or `Add audiobook`). Refresh/import/export maintenance actions use compact secondary controls. Comics omit Add because the managed upload pipeline supports only Reading and Audiobook content; a domain must omit unsupported toolbar slots instead of adding fake feature parity.
+- Confirmed, unfiltered empty shelves use the centered `LibraryHubEmptyState` instead of the toolbar and collection filters. Show supported formats and one Add action when acquisition is available. Loading, catalog failure, and no-match states remain distinct.
+- Toolbar acquisition uses `libraryHubPrimaryActionClass` for consistent dimensions and focus treatment. Use the localized visible label `Add` with a plus icon and an accessible name such as `Add files` or `Add audiobook`. Comic acquisition uses the Comic destination of the shared upload picker and is omitted if the upload owner is unavailable. Refresh/import/export maintenance actions use compact secondary controls.
 - Category roots default to one uninterrupted collection grid. In particular, Comics must not split the catalog into Recently read, New, Completed, or Problem files sections. Keep progress as concise card metadata (`Page x/y` is sufficient; do not duplicate it with a progress bar or Start/Resume label), reserve consistent title/position/last-read rows so wrapped titles do not shift metadata baselines, and place translated, known file problems on the affected cover; never expose raw provider or backend errors.
 - Books, Audiobooks, and Comics reuse `LibraryHubSearchInput` and `LibraryCollectionFilter` for the same search/collection hierarchy. Audiobook and Comic views keep their domain-owned catalog read models and consume only account-scoped collection metadata; subscribed RSS audiobooks remain discoverable in All/search and do not appear in local collection chips.
 - Podcasts owns a top-level shell with `AppTopNav activeTab="podcast"` and no `LibraryCategoryNav`. It keeps its Library/Search/Downloads/Favorites/Playlists subnavigation because those are real domain subareas. Subtab labels use localized title/sentence case with normal tracking, not forced uppercase display. Its rail and gutters still align with the Library hubs.

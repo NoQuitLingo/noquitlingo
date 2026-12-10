@@ -39,6 +39,7 @@ COPY deploy/self-host/gateway/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/self-host/gateway/podcast-download.conf /etc/nginx/conf.d/podcast-download.conf
 COPY deploy/self-host/gateway/acme-challenge.conf /etc/nginx/includes/acme-challenge.conf
 COPY deploy/self-host/gateway/server-locations.conf /etc/nginx/includes/server-locations.conf
+COPY deploy/self-host/gateway/extension-sign-in.conf /etc/nginx/includes/extension-sign-in.conf
 COPY deploy/self-host/gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
 COPY deploy/self-host/gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template
 COPY --chmod=755 deploy/self-host/gateway/entrypoint.sh /usr/local/bin/lumoralingo-gateway
@@ -53,8 +54,8 @@ EXPOSE 80 443
 
 ENTRYPOINT ["/usr/local/bin/lumoralingo-gateway"]
 
-# Stage 2: Python Dependencies
-FROM python:3.13-slim-bookworm AS python-deps
+# Stage 2: Python Dependencies (same base as the runtime)
+FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS python-deps
 
 WORKDIR /app
 
@@ -141,7 +142,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     done
 
 # Stage 3: Python Backend (the default final target)
-FROM python:3.13-slim-bookworm AS app
+FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS app
 
 WORKDIR /app
 
@@ -155,8 +156,9 @@ ARG TARGETARCH
 ARG CALIBRE_VERSION=9.9.0
 ARG CALIBRE_URL=
 ARG PRUNE_CALIBRE_BUNDLE=true
-ARG SEVEN_ZIP_VERSION=2601
+ARG SEVEN_ZIP_VERSION=2606
 ARG SEVEN_ZIP_URL=
+ARG SEVEN_ZIP_SHA256=
 ARG APT_MIRROR=default
 ARG APT_FORCE_IPV4=true
 ARG HTTP_PROXY=
@@ -186,12 +188,16 @@ RUN set -eux; \
     apt_args="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
     apt-get $apt_args update; \
+    apt-get $apt_args upgrade -y --no-install-recommends; \
     pkgs="curl ca-certificates ffmpeg"; \
-    if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full xz-utils"; fi; \
+    if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
       pkgs="$pkgs fonts-liberation2 libegl1 libgl1 libjpeg-turbo-progs libjxr-tools libopengl0 libxkbcommon0 optipng poppler-utils xdg-utils xz-utils"; \
     fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
+    # DSA-6684-1: fail rather than build from a security mirror that still lacks the fix. \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ffmpeg)" ge 7:7.1.6-0+deb13u1 \
+      || { echo 'FFmpeg security update (DSA-6684-1) is missing from the selected APT mirror' >&2; exit 1; }; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
       case "${TARGETARCH:-amd64}" in \
         amd64) calibre_arch="x86_64" ;; \
@@ -230,25 +236,31 @@ RUN set -eux; \
     fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then \
       case "${TARGETARCH:-amd64}" in \
-        amd64) seven_zip_arch="x64" ;; \
-        arm64) seven_zip_arch="arm64" ;; \
+        amd64) seven_zip_arch=x64; seven_zip_default_sha256=2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e ;; \
+        arm64) seven_zip_arch=arm64; seven_zip_default_sha256=edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627 ;; \
         *) echo "Unsupported 7-Zip architecture: ${TARGETARCH:-unknown}"; exit 1 ;; \
       esac; \
-      official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/26.01/7z${SEVEN_ZIP_VERSION}-linux-${seven_zip_arch}.tar.xz}"; \
+      seven_zip_release="${SEVEN_ZIP_VERSION%??}.${SEVEN_ZIP_VERSION#??}"; \
+      official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/${seven_zip_release}/7z${SEVEN_ZIP_VERSION}-linux-${seven_zip_arch}.tar.xz}"; \
       curl -fsSL "$official_7z_url" -o /tmp/7z.tar.xz; \
+      printf '%s  %s\n' "${SEVEN_ZIP_SHA256:-$seven_zip_default_sha256}" /tmp/7z.tar.xz | sha256sum -c -; \
       mkdir -p /tmp/7z-install; \
-      tar -xJf /tmp/7z.tar.xz -C /tmp/7z-install; \
-      test -f /tmp/7z-install/7zz; \
-      cp /tmp/7z-install/7zz /usr/local/bin/7zz; \
-      chmod +x /usr/local/bin/7zz; \
-      rm -rf /tmp/7z-install /tmp/7z.tar.xz; \
+      tar -xJf /tmp/7z.tar.xz -C /tmp/7z-install 7zz; \
       archive_tool="/usr/local/bin/7zz"; \
+      install -m 0755 /tmp/7z-install/7zz "$archive_tool"; \
+      rm -rf /tmp/7z-install /tmp/7z.tar.xz; \
+      # Preserve configured distro paths without installing the older distro implementation. \
+      for alias in 7z 7za 7zr; do ln -s "$archive_tool" "/usr/bin/$alias"; done; \
       "$archive_tool" i > /tmp/comic-archive-tool-info.txt; \
       grep -qiE '(^|[[:space:]])Rar([[:space:]]|$)' /tmp/comic-archive-tool-info.txt; \
       grep -qiE '(^|[[:space:]])Rar5([[:space:]]|$)' /tmp/comic-archive-tool-info.txt; \
       rm -f /tmp/comic-archive-tool-info.txt; \
     fi; \
     rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+
+# The runtime uses the locked virtualenv below, not system pip or its vendored packages.
+RUN python -m pip uninstall --yes pip \
+    && rm -rf "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')/ensurepip"
 
 # Copy backend dependency files and resolved virtualenv.
 COPY pyproject.toml uv.lock .

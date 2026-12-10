@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -312,17 +313,53 @@ function compactFindings(findings) {
 }
 
 async function collectFindings() {
+  const staged = process.argv.includes("--staged");
   const files = [];
-  for (const sourceRoot of sourceRoots) {
-    files.push(
-      ...(await listSourceFiles(path.join(repositoryRoot, sourceRoot))),
+  if (staged) {
+    const paths = execFileSync(
+      "git",
+      [
+        "diff",
+        "--cached",
+        "--no-renames",
+        "--diff-filter=ACMT",
+        "--name-only",
+        "-z",
+        "--",
+        ...sourceRoots,
+      ],
+      { cwd: repositoryRoot, encoding: "utf8" },
     );
+    for (const file of paths.split("\0")) {
+      if (
+        sourceExtensions.has(path.extname(file)) &&
+        !excludedPathPattern.test(file)
+      )
+        files.push(path.join(repositoryRoot, file));
+    }
+  } else {
+    for (const sourceRoot of sourceRoots) {
+      files.push(
+        ...(await listSourceFiles(path.join(repositoryRoot, sourceRoot))),
+      );
+    }
   }
   files.sort();
 
   const findings = [];
   for (const file of files) {
-    findings.push(...scanSourceFile(file, await readFile(file, "utf8")));
+    const source = staged
+      ? execFileSync(
+          "git",
+          ["show", ":" + toPosix(path.relative(repositoryRoot, file))],
+          {
+            cwd: repositoryRoot,
+            encoding: "utf8",
+            maxBuffer: 16 * 1024 * 1024,
+          },
+        )
+      : await readFile(file, "utf8");
+    findings.push(...scanSourceFile(file, source));
   }
   return { files, findings, entries: compactFindings(findings) };
 }

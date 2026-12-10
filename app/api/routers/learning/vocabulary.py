@@ -19,11 +19,8 @@ from app.services.learning.vocabulary_usage_pipeline import (
     source_ids_share_epub_artifact,
     source_ids_share_epub_artifact_across_unit_models,
 )
-from app.services.learning.unfamiliar_items_service import fetch_unfamiliar_items
 from app.models.learning.vocabulary_schemas import (
     VocabularyDeleteResponse,
-    DifficultWordsResponse,
-    UnfamiliarItemsResponse,
     VocabularyContext,
     VocabularyLogItem,
     VocabularyLogRequest,
@@ -533,45 +530,3 @@ async def get_word_usages(
     payload = [item.model_dump(mode="json") for item in usages]
     await cache_service.set(key, payload, ttl_seconds=300)
     return payload
-
-
-@router.get("/difficult-words", response_model=DifficultWordsResponse)
-async def get_difficult_words(
-    db: AsyncSession = Depends(get_db), user_id: str = Depends(get_current_user_id)
-):
-    """
-    Compatibility wrapper for legacy clients that expect `{ words: string[] }`.
-
-    Canonical unfamiliar-item aggregation lives in `fetch_unfamiliar_items`.
-    """
-    unfamiliar = await fetch_unfamiliar_items(
-        db=db,
-        user_id=user_id,
-        limit=100,
-        offset=0,
-        item_type="all",
-        sort="recent",
-        q=None,
-    )
-    return DifficultWordsResponse(words=[item.text for item in unfamiliar.items])
-
-
-@router.get("/unfamiliar-items", response_model=UnfamiliarItemsResponse)
-async def get_unfamiliar_items(
-    limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
-    item_type: Literal["all", "word", "phrase"] = Query(default="all"),
-    sort: Literal["recent", "count"] = Query(default="recent"),
-    q: Optional[str] = Query(default=None, max_length=120),
-    db: AsyncSession = Depends(get_db),
-    user_id: str = Depends(get_current_user_id),
-):
-    return await fetch_unfamiliar_items(
-        db=db,
-        user_id=user_id,
-        limit=limit,
-        offset=offset,
-        item_type=item_type,
-        sort=sort,
-        q=q,
-    )

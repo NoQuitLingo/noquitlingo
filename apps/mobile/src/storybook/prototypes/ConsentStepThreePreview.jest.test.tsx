@@ -88,7 +88,8 @@ function renderPreview() {
 }
 
 const clipSwitch = () => screen.getByRole("switch", { name: /^Podcast Clips/ });
-const liveCcSwitch = () => screen.getByRole("switch", { name: /^Live CC/ });
+const liveCcSwitch = () =>
+  screen.getByRole("switch", { name: /^Podcast subtitles/ });
 const clipDisclosure = /We send a short piece of the podcast’s audio/;
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const clipDisclosureButton = (expanded: boolean) =>
@@ -151,7 +152,7 @@ it("reopens a hidden sharing disclosure instead of opting in or opening a demo",
   expect(clipSwitch()).toBeChecked();
 });
 
-it("offers Live CC in the iPhone welcome step and keeps Dictation in Settings", async () => {
+it("offers Podcast subtitles in the iPhone welcome step and keeps Dictation in Settings", async () => {
   jest.replaceProperty(Platform, "OS", "ios");
   await renderPreview();
 
@@ -160,7 +161,7 @@ it("offers Live CC in the iPhone welcome step and keeps Dictation in Settings", 
     /^Explain a phrase/,
     /^Organize your library/,
     /^Podcast Clips/,
-    /^Live CC/,
+    /^Podcast subtitles/,
   ]) {
     expect(screen.getByRole("switch", { name })).not.toBeChecked();
   }
@@ -212,7 +213,7 @@ it("shows the unavailable state instead of offering unsupported choices on iPhon
   expect(save).not.toHaveBeenCalled();
 });
 
-it("places Live CC after Podcast Clips in Step 3 and opts in to the disclosed choice only", async () => {
+it("places Podcast subtitles after Podcast Clips in Step 3 and opts in to the disclosed choice only", async () => {
   jest.replaceProperty(Platform, "OS", "android");
   const save = jest.fn();
   await render(

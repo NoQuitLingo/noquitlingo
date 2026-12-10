@@ -10,7 +10,7 @@ from app.services.core.ai_consent import read_ai_consent, update_ai_consent
 router = APIRouter(prefix="/api/settings/ai-consent", tags=["ai-consent"])
 
 
-@router.get("", response_model=AiConsentRead)
+@router.get("", response_model=AiConsentRead, response_model_exclude_none=True)
 async def get_ai_consent(
     response: Response,
     user_id: str = Depends(get_current_user_id),
@@ -20,7 +20,7 @@ async def get_ai_consent(
     return await read_ai_consent(session_factory, user_id)
 
 
-@router.patch("", response_model=AiConsentRead)
+@router.patch("", response_model=AiConsentRead, response_model_exclude_none=True)
 async def patch_ai_consent(
     payload: AiConsentUpdate,
     response: Response,

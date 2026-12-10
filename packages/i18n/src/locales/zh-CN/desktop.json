@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "桌面端设置",
     "title": "选择 LumoraLingo 保存学习数据的位置",
-    "description": "你可以使用托管服务、连接自己的服务器，或先在这台电脑上创建本地档案。AI、图像阅读、转写和语音功能会在“设置”中配置相应服务后可用。",
+    "description": "你可以使用托管服务，或连接自己的服务器。AI、图像阅读、转写和语音功能会在“设置”中配置相应服务后可用。",
     "recommended": "推荐",
     "cloud": {
       "title": "使用 LumoraLingo Cloud",
@@ -138,7 +138,7 @@
       "localMessage": "无法完成仅本机设置，请重试。",
       "invalidServer": "请输入以 http:// 或 https:// 开头的完整服务器地址。",
       "serverTitle": "未能连接服务器",
-      "serverMessage": "无法连接此服务器。请检查地址后重试。"
+      "serverMessage": "连接失败，请检查服务器地址。"
     }
   },
   "offline": {

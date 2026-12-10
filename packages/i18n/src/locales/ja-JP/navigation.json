@@ -111,8 +111,7 @@
       "allEmptyDescription": "次回はここから読書やリスニングを再開できます。",
       "firstSessionTitle": "最初の5分間セッションを始める",
       "firstSessionDescription": "項目を選ぶと、LumoraLingo が進捗をここに記録します。",
-      "oneTapDescription": "1回タップすると学習ワークスペースが開きます。",
-      "quickActions": "クイックアクション"
+      "oneTapDescription": "1回タップすると学習ワークスペースが開きます。"
     },
     "actions": {
       "findPodcasts": "ポッドキャストを探す",

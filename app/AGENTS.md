@@ -18,9 +18,7 @@ app/
 |   |   |-- ai_tools/
 |   |   |   |-- __init__.py
 |   |   |   |-- context_router.py
-|   |   |   |-- images.py
-|   |   |   |-- inspect.py
-|   |   |   `-- voice_practice.py
+|   |   |   `-- inspect.py
 |   |   |-- aui/
 |   |   |   |-- __init__.py
 |   |   |   |-- aui_debug.py
@@ -77,8 +75,7 @@ app/
 |   |   |   |-- realtime_caption.py
 |   |   |   |-- realtime_conversation.py
 |   |   |   |-- speech_synthesis.py
-|   |   |   |-- voice_lab.py
-|   |   |   `-- voice_session.py
+|   |   |   `-- voice_lab.py
 |   |   `-- __init__.py
 |   |-- security/
 |   |   |-- __init__.py
@@ -98,8 +95,7 @@ app/
 |   |-- ai_tools/
 |   |   |-- __init__.py
 |   |   |-- cache_orm.py
-|   |   |-- context_schemas.py
-|   |   `-- voice_practice_schemas.py
+|   |   `-- context_schemas.py
 |   |-- aui/
 |   |   |-- __init__.py
 |   |   `-- aui_orm.py
@@ -117,8 +113,7 @@ app/
 |   |   |-- content_schemas.py
 |   |   |-- podcast_orm.py
 |   |   |-- podcast_schemas.py
-|   |   |-- source_subscription_schemas.py
-|   |   `-- word_example_schemas.py
+|   |   `-- source_subscription_schemas.py
 |   |-- core/
 |   |   |-- __init__.py
 |   |   |-- preview_diagnostics_schemas.py
@@ -152,9 +147,7 @@ app/
 |   |-- ai_tools/
 |   |   |-- __init__.py
 |   |   |-- agent_functions.py
-|   |   |-- context_service.py
-|   |   |-- image_generation.py
-|   |   `-- voice_practice_service.py
+|   |   `-- context_service.py
 |   |-- aui/
 |   |   |-- demos/
 |   |   |   |-- dashboard.py
@@ -184,7 +177,6 @@ app/
 |   |   |   |-- content_note_locator_migration.py
 |   |   |   `-- epub_unit_migration.py
 |   |   |-- __init__.py
-|   |   |-- content_feeder.py
 |   |   |-- content_service.py
 |   |   |-- podcast_service.py
 |   |   `-- source_subscription_service.py
@@ -314,9 +306,7 @@ app/
 - `app/api/routers/__init__.py`: Declares the Python package and exports module entry points.
 - `app/api/routers/ai_tools/__init__.py`: Declares the Python package and exports module entry points.
 - `app/api/routers/ai_tools/context_router.py`: Handles API routes for this domain.
-- `app/api/routers/ai_tools/images.py`: Handles API routes for this domain.
 - `app/api/routers/ai_tools/inspect.py`: Handles API routes for this domain.
-- `app/api/routers/ai_tools/voice_practice.py`: Handles voice-practice API routes.
 - `app/api/routers/aui/__init__.py`: Declares the Python package and exports module entry points.
 - `app/api/routers/aui/aui_debug.py`: Handles API routes for this domain.
 - `app/api/routers/aui/aui_input.py`: Implements AUI input parsing.
@@ -368,7 +358,6 @@ app/
 - `app/api/routers/voice_interfaces/realtime_conversation.py`: Maps the Realtime Conversation V1 WebSocket with authentication and Origin checks.
 - `app/api/routers/voice_interfaces/speech_synthesis.py`: Maps production speech-synthesis capabilities to authenticated streaming HTTP endpoints.
 - `app/api/routers/voice_interfaces/voice_lab.py`: Handles Voice Lab logic.
-- `app/api/routers/voice_interfaces/voice_session.py`: Handles voice-session management.
 - `app/api/security/__init__.py`: Declares the Python package and exports module entry points.
 - `app/api/security/auth_deps.py`: Provides authentication dependencies and user resolution.
 - `app/app_factory.py`: Builds the FastAPI app and middleware, including the composed `api_router` from `app/api/router.py`.
@@ -385,7 +374,6 @@ app/
 - `app/models/ai_tools/__init__.py`: Declares the Python package and exports module entry points.
 - `app/models/ai_tools/cache_orm.py`: Defines cache database entities.
 - `app/models/ai_tools/context_schemas.py`: Defines data models for this subdomain.
-- `app/models/ai_tools/voice_practice_schemas.py`: Defines voice-practice data models.
 - `app/models/aui/__init__.py`: Declares the Python package and exports module entry points.
 - `app/models/aui/aui_orm.py`: Defines AUI database entities.
 - `app/models/auth/__init__.py`: Declares the Python package and exports module entry points.
@@ -401,7 +389,6 @@ app/
 - `app/models/content/podcast_orm.py`: Defines podcast database entities.
 - `app/models/content/podcast_schemas.py`: Defines data models for this subdomain.
 - `app/models/content/source_subscription_schemas.py`: Defines content-source subscription, shelf, and download API models.
-- `app/models/content/word_example_schemas.py`: Defines data models for this subdomain.
 - `app/models/core/__init__.py`: Declares the Python package and exports module entry points.
 - `app/models/core/preview_diagnostics_schemas.py`: Defines the strict general Preview diagnostic protocol, excluding body text and audio.
 - `app/models/core/schemas.py`: Defines data models for this subdomain.
@@ -430,8 +417,6 @@ app/
 - `app/services/ai_tools/__init__.py`: Declares the Python package and exports module entry points.
 - `app/services/ai_tools/agent_functions.py`: Provides tool functions callable by Agents.
 - `app/services/ai_tools/context_service.py`: Implements context-reasoning services.
-- `app/services/ai_tools/image_generation.py`: Implements AI image-generation services.
-- `app/services/ai_tools/voice_practice_service.py`: Implements voice-practice session services.
 - `app/services/aui/__init__.py`: Declares the Python package and exports module entry points.
 - `app/services/aui/aui_events.py`: Defines the AUI event protocol.
 - `app/services/aui/aui_input.py`: Implements AUI input parsing.
@@ -454,7 +439,6 @@ app/
 - `app/services/content/core/reading_bootstrap_service.py`: Projects bounded navigation, lookup counts, and version information for Reading's first screen.
 - `app/services/content/reading/content_note_locator_migration.py`: Safely migrates note locators during EPUB reindexing.
 - `app/services/content/reading/epub_unit_migration.py`: Migrates EPUB unit references and blocks activation when mappings are unsafe.
-- `app/services/content/content_feeder.py`: Organizes learning-scenario content and examples.
 - `app/services/content/content_service.py`: Orchestrates the main content-domain flow.
 - `app/services/content/podcast_service.py`: Implements the main podcast business flow.
 - `app/services/content/podcast/podcast_chapter_service.py`: Safely fetches, normalizes, and caches Podcasting 2.0 chapter documents.
@@ -551,5 +535,4 @@ app/
   - Favorites: `app/services/content/podcast_favorite_service.py`
   - `podcast_service.py` delegates to these subservices as a facade.
 - **Vocabulary usages aggregation pipeline**: `app/services/learning/vocabulary_usage_pipeline.py` owns row collection, deduplication, sorting, and schema mapping; `vocabulary_service.fetch_word_usages` retains its public signature.
-- **Unfamiliar items aggregation pipeline**: `app/services/learning/unfamiliar_items_pipeline.py` owns accumulation, finalization, and sorting; `unfamiliar_items_service` only orchestrates caching, versioning, and calls.
 - **Unified cache-invalidation entry point**: `app/services/core/cache_invalidation.py` provides `invalidate_vocab_review_content`, `invalidate_vocab_and_review`, and `invalidate_vocab_and_content`; Learning write paths should reuse this entry point rather than scattering multiple `bump_version` calls across routers/services.

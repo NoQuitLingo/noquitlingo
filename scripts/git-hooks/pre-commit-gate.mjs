@@ -8,6 +8,10 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  isCatalogCopyFile,
+  stagedCatalogContractChanged,
+} from "./staged-catalogs.mjs";
 
 const ROOT_JS_CONFIG_FILES = new Set([
   "package.json",
@@ -94,18 +98,21 @@ function toPackagePath(filePath, packageRoot) {
 function isCrossFrontendImpactFile(filePath) {
   return (
     isRootJsConfig(filePath) ||
-    startsWithAny(filePath, [
-      "packages/api/",
-      "packages/i18n/",
-      "packages/shared/",
-      "packages/store/",
-      "packages/ui-tokens/",
-    ])
+    (!isCatalogCopyFile(filePath) &&
+      !isTestFile(filePath) &&
+      !filePath.endsWith(".md") &&
+      startsWithAny(filePath, [
+        "packages/api/",
+        "packages/i18n/",
+        "packages/shared/",
+        "packages/store/",
+        "packages/ui-tokens/",
+      ]))
   );
 }
 
 function isI18nProductSurfaceFile(filePath) {
-  if (filePath.startsWith("packages/i18n/")) return true;
+  if (filePath.startsWith("packages/i18n/")) return false;
   if (!isCodeFile(filePath) || isTestFile(filePath)) return false;
   if (/\.(?:spec|stories)\.[cm]?[jt]sx?$/i.test(filePath)) return false;
   return startsWithAny(filePath, [
@@ -125,11 +132,11 @@ function isWebE2eSpecFile(filePath) {
 }
 
 function isWebBroadImpactFile(filePath) {
-  if (!filePath.startsWith("apps/web/")) {
-    return false;
-  }
-
-  if (isWebE2eSpecFile(filePath)) {
+  if (
+    !filePath.startsWith("apps/web/") ||
+    filePath.endsWith(".md") ||
+    isTestFile(filePath)
+  ) {
     return false;
   }
 
@@ -146,7 +153,11 @@ function isWebBroadImpactFile(filePath) {
 }
 
 function isMobileBroadImpactFile(filePath) {
-  if (!filePath.startsWith("apps/mobile/")) {
+  if (
+    !filePath.startsWith("apps/mobile/") ||
+    filePath.endsWith(".md") ||
+    isTestFile(filePath)
+  ) {
     return false;
   }
 
@@ -164,6 +175,7 @@ function isMobileBroadImpactFile(filePath) {
 }
 
 function isWebRelatedCodeFile(filePath) {
+  if (filePath.startsWith("apps/web/scripts/")) return isTestFile(filePath);
   return (
     filePath.startsWith("apps/web/src/") &&
     isCodeFile(filePath) &&
@@ -172,10 +184,18 @@ function isWebRelatedCodeFile(filePath) {
 }
 
 function isMobileRelatedCodeFile(filePath) {
+  if (filePath.startsWith("apps/mobile/scripts/")) return isTestFile(filePath);
   return (
     startsWithAny(filePath, ["apps/mobile/app/", "apps/mobile/src/"]) &&
     isCodeFile(filePath) &&
     !isMobileBroadImpactFile(filePath)
+  );
+}
+
+function isWebPwaSpecFile(filePath) {
+  return (
+    filePath.startsWith("apps/web/e2e-pwa/") &&
+    /\.spec\.[cm]?[jt]s$/i.test(filePath)
   );
 }
 
@@ -270,6 +290,7 @@ function isWebFullE2eScopeFile(filePath) {
 }
 
 function isWebBootstrapE2eScopeFile(filePath) {
+  if (isTestFile(filePath)) return false;
   return (
     isRootJsConfig(filePath) ||
     filePath.startsWith("apps/web/src/context/") ||
@@ -288,6 +309,12 @@ function isDesktopScopeFile(filePath) {
     "apps/desktop/electron-builder",
     "apps/desktop/electron.vite.config",
   ]);
+}
+
+function isTestToolingFile(filePath) {
+  return /^scripts\/(?:run-(?:test-ci|vitest|jest|playwright)|test-output|__tests__\/test-output\.test)\.mjs$/.test(
+    filePath,
+  );
 }
 
 function isHookFile(filePath) {
@@ -311,7 +338,10 @@ function isScopeFile(scope, filePath) {
     case "hook":
       return isHookFile(filePath);
     case "i18n":
-      return isI18nProductSurfaceFile(filePath);
+      return (
+        filePath.startsWith("packages/i18n/") ||
+        isI18nProductSurfaceFile(filePath)
+      );
     case "mobile":
       return isMobileScopeFile(filePath);
     case "python":
@@ -333,9 +363,87 @@ function command(id, command, scopes) {
   return { id, command, scopes };
 }
 
+function frontendImpact(stagedFiles, deletedFiles, catalogContractChanged) {
+  const cross =
+    catalogContractChanged || stagedFiles.some(isCrossFrontendImpactFile);
+  const deleted = new Set(deletedFiles);
+  const web =
+    cross ||
+    stagedFiles.some(
+      (file) =>
+        isWebBroadImpactFile(file) ||
+        (deleted.has(file) && isWebSourceFile(file) && isCodeFile(file)),
+    );
+  const mobile =
+    cross ||
+    stagedFiles.some(
+      (file) =>
+        isMobileBroadImpactFile(file) ||
+        (deleted.has(file) && isMobileRelatedCodeFile(file)),
+    );
+  const browser = stagedFiles.some(
+    (file) =>
+      isWebFullE2eScopeFile(file) ||
+      (deleted.has(file) && isWebE2eSpecFile(file)),
+  );
+  const pwa = stagedFiles.some(
+    (file) =>
+      file.startsWith("apps/web/playwright.pwa.config") ||
+      (file.startsWith("apps/web/e2e-pwa/") &&
+        (deleted.has(file) || !isWebPwaSpecFile(file))),
+  );
+  return { web, mobile, browser, pwa };
+}
+
+function typecheck(client) {
+  return command(
+    `${client}:typecheck`,
+    [
+      "pnpm",
+      "exec",
+      "turbo",
+      "run",
+      "typecheck",
+      `--filter=@lumoralingo/${client}`,
+      "--concurrency=1",
+    ],
+    [client],
+  );
+}
+
+function vitestCheck(id, owner, files, extra = []) {
+  const paths = files.map((file) =>
+    toPackagePath(
+      file,
+      `${["web", "mobile"].includes(owner) ? "apps" : "packages"}/${owner}`,
+    ),
+  );
+  const hasTest = files.some(isTestFile);
+  const args = files.every(isTestFile)
+    ? ["run", ...paths]
+    : ["related", ...paths, "--run", ...(hasTest ? [] : ["--passWithNoTests"])];
+  return command(
+    id,
+    [
+      "pnpm",
+      "--filter",
+      `@lumoralingo/${owner}`,
+      "exec",
+      "vitest",
+      ...args,
+      ...extra,
+    ],
+    [owner],
+  );
+}
+
 export function planPreCommitCommands(
   files,
-  { deletedFiles = [], runtimeSourceChanged = false } = {},
+  {
+    deletedFiles = [],
+    runtimeSourceChanged = false,
+    catalogContractChanged = false,
+  } = {},
 ) {
   const stagedFiles = normalizeFiles(files);
   const deletedFileSet = new Set(normalizeFiles(deletedFiles));
@@ -368,294 +476,156 @@ export function planPreCommitCommands(
     add(command("format:staged", ["pnpm", "format:staged:check"], []));
   }
 
-  const hasCrossFrontendImpact = stagedFiles.some(isCrossFrontendImpactFile);
-  const hasBroadWebImpact =
-    stagedFiles.some(isWebBroadImpactFile) ||
-    [...deletedFileSet].some(
-      (file) => file.startsWith("apps/web/src/") && isCodeFile(file),
-    );
-  const hasBroadMobileImpact =
-    stagedFiles.some(isMobileBroadImpactFile) ||
-    [...deletedFileSet].some(
-      (file) =>
-        startsWithAny(file, ["apps/mobile/app/", "apps/mobile/src/"]) &&
-        isCodeFile(file),
-    );
-  const useFrontendFullGate =
-    hasCrossFrontendImpact || (hasBroadWebImpact && hasBroadMobileImpact);
-
-  if (useFrontendFullGate) {
+  const impact = frontendImpact(
+    stagedFiles,
+    deletedFileSet,
+    catalogContractChanged,
+  );
+  const webFiles = activeFiles.filter(isWebRelatedCodeFile);
+  const webLint = activeFiles.filter(
+    (file) => file.startsWith("apps/web/") && isCodeFile(file),
+  );
+  if (webLint.length)
     add(
       command(
-        "frontend:full-gate",
-        ["pnpm", "test:ci"],
-        ["web", "mobile", "api", "shared", "store", "tokens"],
+        "web:lint-staged",
+        [
+          "pnpm",
+          "--filter",
+          "@lumoralingo/web",
+          "exec",
+          "eslint",
+          "--cache",
+          "--cache-strategy",
+          "content",
+          "--cache-location",
+          "../../node_modules/.cache/eslint/web",
+          ...webLint.map((f) => toPackagePath(f, "apps/web")),
+        ],
+        ["web"],
       ),
     );
-  } else {
-    if (hasBroadWebImpact) {
+  if (impact.web || webFiles.length) add(typecheck("web"));
+  const webNode = webFiles.filter((file) => !isWebBehaviorTestFile(file));
+  const webUi = webFiles.filter(
+    (file) => !isTestFile(file) || isWebBehaviorTestFile(file),
+  );
+  if (webNode.length) add(vitestCheck("web:test-related", "web", webNode));
+  if (webUi.length)
+    add(
+      vitestCheck("web:test-ui-related", "web", webUi, [
+        "--config",
+        "vitest.ui.config.ts",
+      ]),
+    );
+  if (activeFiles.some(isWebSourceFile)) {
+    for (const script of [
+      "lint:colors",
+      "lint:asset-url",
+      "lint:local-network",
+    ]) {
       add(
         command(
-          "web:full-gate",
-          [
-            "pnpm",
-            "exec",
-            "turbo",
-            "run",
-            "test",
-            "test:ui",
-            "typecheck",
-            "lint",
-            "--filter=@lumoralingo/web",
-            "--concurrency=1",
-          ],
-          ["web", "mobile", "desktop", "i18n", "shared", "tokens"],
-        ),
-      );
-    }
-
-    if (hasBroadMobileImpact) {
-      add(
-        command(
-          "mobile:full-gate",
-          [
-            "pnpm",
-            "exec",
-            "turbo",
-            "run",
-            "test",
-            "test:jest",
-            "typecheck",
-            "lint",
-            "--filter=@lumoralingo/mobile",
-            "--concurrency=1",
-          ],
-          ["mobile", "web", "desktop", "i18n", "shared", "tokens"],
+          "web:" + script.replace(":", "-"),
+          ["pnpm", "--filter", "@lumoralingo/web", "run", script],
+          script === "lint:local-network" ? ["web", "shared"] : ["web"],
         ),
       );
     }
   }
 
-  if (!useFrontendFullGate && !hasBroadWebImpact) {
-    const webRelatedFiles = activeFiles.filter(isWebRelatedCodeFile);
-    const webNodeRelatedFiles = webRelatedFiles.filter(
-      (file) => !isWebBehaviorTestFile(file),
-    );
-    const webUiRelatedFiles = webRelatedFiles.filter(
-      (file) => !isTestFile(file) || isWebBehaviorTestFile(file),
-    );
-    const webLintFiles = activeFiles.filter(
-      (file) => file.startsWith("apps/web/") && isCodeFile(file),
-    );
-
-    if (webLintFiles.length > 0) {
-      add(
-        command(
-          "web:lint-staged",
-          [
-            "pnpm",
-            "--filter",
-            "@lumoralingo/web",
-            "exec",
-            "eslint",
-            "--cache",
-            "--cache-strategy",
-            "content",
-            "--cache-location",
-            "../../node_modules/.cache/eslint/web",
-            ...webLintFiles.map((file) => toPackagePath(file, "apps/web")),
-          ],
-          ["web"],
-        ),
-      );
-    }
-
-    if (webRelatedFiles.length > 0) {
-      add(
-        command(
-          "web:typecheck",
-          [
-            "pnpm",
-            "exec",
-            "turbo",
-            "run",
-            "typecheck",
-            "--filter=@lumoralingo/web",
-            "--concurrency=1",
-          ],
-          ["web"],
-        ),
-      );
-    }
-
-    if (webNodeRelatedFiles.length > 0) {
-      add(
-        command(
-          "web:test-related",
-          [
-            "pnpm",
-            "--filter",
-            "@lumoralingo/web",
-            "exec",
-            "vitest",
-            "related",
-            ...webNodeRelatedFiles.map((file) =>
-              toPackagePath(file, "apps/web"),
-            ),
-            "--run",
-            "--passWithNoTests",
-          ],
-          ["web"],
-        ),
-      );
-    }
-
-    if (webUiRelatedFiles.length > 0) {
-      add(
-        command(
-          "web:test-ui-related",
-          [
-            "pnpm",
-            "--filter",
-            "@lumoralingo/web",
-            "exec",
-            "vitest",
-            "related",
-            ...webUiRelatedFiles.map((file) => toPackagePath(file, "apps/web")),
-            "--run",
-            "--passWithNoTests",
-            "--config",
-            "vitest.ui.config.ts",
-          ],
-          ["web"],
-        ),
-      );
-    }
-
-    if (activeFiles.some(isWebSourceFile)) {
-      add(
-        command(
-          "web:lint-colors",
-          ["pnpm", "--filter", "@lumoralingo/web", "run", "lint:colors"],
-          ["web"],
-        ),
-      );
-      add(
-        command(
-          "web:lint-asset-url",
-          ["pnpm", "--filter", "@lumoralingo/web", "run", "lint:asset-url"],
-          ["web"],
-        ),
-      );
-      add(
-        command(
-          "web:lint-local-network",
-          ["pnpm", "--filter", "@lumoralingo/web", "run", "lint:local-network"],
-          ["web", "shared"],
-        ),
-      );
-    }
-  }
-
-  if (!useFrontendFullGate && !hasBroadMobileImpact) {
-    const mobileRelatedFiles = activeFiles.filter(isMobileRelatedCodeFile);
-    const mobileVitestRelatedFiles = mobileRelatedFiles.filter(
-      (file) => !isMobileJestTestFile(file),
-    );
-    const mobileJestRelatedFiles = mobileRelatedFiles.filter(
-      (file) => !isTestFile(file) || isMobileJestTestFile(file),
-    );
-
-    if (mobileRelatedFiles.length > 0) {
-      add(
-        command(
-          "mobile:typecheck",
-          [
-            "pnpm",
-            "exec",
-            "turbo",
-            "run",
-            "typecheck",
-            "--filter=@lumoralingo/mobile",
-            "--concurrency=1",
-          ],
-          ["mobile"],
-        ),
-      );
-    }
-
-    if (mobileVitestRelatedFiles.length > 0) {
-      add(
-        command(
-          "mobile:test-related",
-          [
-            "pnpm",
-            "--filter",
-            "@lumoralingo/mobile",
-            "exec",
-            "vitest",
-            "related",
-            ...mobileVitestRelatedFiles.map((file) =>
-              toPackagePath(file, "apps/mobile"),
-            ),
-            "--run",
-            "--passWithNoTests",
-            "--dir",
-            "src",
-          ],
-          ["mobile"],
-        ),
-      );
-    }
-
-    if (mobileJestRelatedFiles.length > 0) {
-      add(
-        command(
-          "mobile:test-jest-related",
-          [
-            "pnpm",
-            "--filter",
-            "@lumoralingo/mobile",
-            "exec",
-            "jest",
-            "--config",
-            "jest.config.cjs",
-            "--findRelatedTests",
-            ...mobileJestRelatedFiles.map((file) =>
-              toPackagePath(file, "apps/mobile"),
-            ),
-            "--passWithNoTests",
-            "--maxWorkers=50%",
-            "--workerThreads",
-            "--no-watchman",
-          ],
-          ["mobile"],
-        ),
-      );
-    }
-
-    if (activeFiles.some(isMobileCodeFile)) {
-      add(
-        command(
-          "mobile:lint",
-          ["pnpm", "--filter", "@lumoralingo/mobile", "lint"],
-          ["mobile"],
-        ),
-      );
-    }
-  }
-
-  if (
-    !useFrontendFullGate &&
-    !hasBroadWebImpact &&
-    !hasBroadMobileImpact &&
-    activeFiles.some(isI18nProductSurfaceFile)
-  ) {
+  const mobileFiles = activeFiles.filter(isMobileRelatedCodeFile);
+  if (impact.mobile || mobileFiles.length) add(typecheck("mobile"));
+  const mobileVitest = mobileFiles.filter(
+    (file) => !isMobileJestTestFile(file),
+  );
+  const mobileJest = mobileFiles.filter(
+    (file) => !isTestFile(file) || isMobileJestTestFile(file),
+  );
+  if (mobileVitest.length)
+    add(vitestCheck("mobile:test-related", "mobile", mobileVitest));
+  if (mobileJest.length) {
+    const direct = mobileJest.every(isTestFile);
     add(
       command(
-        "i18n:lint",
-        ["pnpm", "lint:i18n"],
-        ["i18n", "web", "mobile", "desktop", "shared"],
+        "mobile:test-jest-related",
+        [
+          "pnpm",
+          "--filter",
+          "@lumoralingo/mobile",
+          "run",
+          "test:jest",
+          direct ? "--runTestsByPath" : "--findRelatedTests",
+          ...mobileJest.map((f) => toPackagePath(f, "apps/mobile")),
+          ...(mobileJest.some(isTestFile) ? [] : ["--passWithNoTests"]),
+        ],
+        ["mobile"],
+      ),
+    );
+  }
+  if (activeFiles.some(isMobileCodeFile))
+    add(
+      command(
+        "mobile:lint",
+        ["pnpm", "--filter", "@lumoralingo/mobile", "lint"],
+        ["mobile"],
+      ),
+    );
+
+  for (const owner of ["api", "shared", "i18n"]) {
+    const sources = activeFiles.filter(
+      (file) =>
+        file.startsWith(`packages/${owner}/src/`) &&
+        isCodeFile(file) &&
+        !file.includes("/generated/") &&
+        !file.endsWith(".d.ts") &&
+        file !== `packages/${owner}/src/index.ts` &&
+        !(owner === "i18n" && /\/catalog(?:s|Loaders)\.ts$/.test(file)),
+    );
+    if (sources.length)
+      add(vitestCheck(`${owner}:test-related`, owner, sources));
+  }
+  if (stagedFiles.some(isTokenFile)) {
+    for (const script of ["tokens:validate", "tokens:check-generated"])
+      add(
+        command(
+          script,
+          ["pnpm", "--filter", "@lumoralingo/ui-tokens", "run", script],
+          ["tokens"],
+        ),
+      );
+    const tests = activeFiles.filter(
+      (file) =>
+        file.startsWith("packages/ui-tokens/scripts/__tests__/") &&
+        isTestFile(file),
+    );
+    if (tests.length)
+      add(
+        command("tokens:test-staged", ["node", "--test", ...tests], ["tokens"]),
+      );
+  }
+  if (stagedFiles.some((file) => file.startsWith("packages/i18n/"))) {
+    add(
+      command(
+        "i18n:catalogs-staged",
+        ["node", "scripts/git-hooks/staged-catalogs.mjs"],
+        [],
+      ),
+    );
+  }
+  const copyGuardChanged = stagedFiles.includes(
+    "packages/i18n/scripts/check-product-copy.mjs",
+  );
+  if (copyGuardChanged || activeFiles.some(isI18nProductSurfaceFile)) {
+    add(
+      command(
+        "i18n:product-copy",
+        [
+          "node",
+          "packages/i18n/scripts/check-product-copy.mjs",
+          ...(copyGuardChanged ? [] : ["--staged"]),
+        ],
+        copyGuardChanged ? ["i18n"] : [],
       ),
     );
   }
@@ -720,19 +690,7 @@ export function planPreCommitCommands(
   }
 
   const stagedWebE2eSpecs = activeFiles.filter(isWebE2eSpecFile);
-  const needsFullWebE2e =
-    stagedFiles.some(isWebFullE2eScopeFile) ||
-    [...deletedFileSet].some((file) => file.startsWith("apps/web/e2e/"));
-
-  if (needsFullWebE2e) {
-    add(
-      command(
-        "web:test-e2e",
-        ["pnpm", "--filter", "@lumoralingo/web", "test:e2e"],
-        ["web"],
-      ),
-    );
-  } else if (stagedWebE2eSpecs.length > 0) {
+  if (stagedWebE2eSpecs.length > 0) {
     add(
       command(
         "web:test-e2e-related",
@@ -750,6 +708,35 @@ export function planPreCommitCommands(
     );
   }
 
+  const pwaSpecs = activeFiles.filter(isWebPwaSpecFile);
+  if (pwaSpecs.length) {
+    // The PWA spec server previews dist, not source. Never test a stale build.
+    add(
+      command(
+        "web:pwa-build",
+        ["pnpm", "--filter", "@lumoralingo/web", "build"],
+        ["web"],
+      ),
+    );
+    add(
+      command(
+        "web:test-e2e-pwa-related",
+        [
+          "pnpm",
+          "--filter",
+          "@lumoralingo/web",
+          "exec",
+          "playwright",
+          "test",
+          "--config",
+          "playwright.pwa.config.ts",
+          ...pwaSpecs.map((file) => toPackagePath(file, "apps/web")),
+        ],
+        ["web"],
+      ),
+    );
+  }
+
   if (stagedFiles.some(isWebBootstrapE2eScopeFile)) {
     add(
       command(
@@ -760,7 +747,14 @@ export function planPreCommitCommands(
     );
   }
 
-  if (stagedFiles.some(isDesktopScopeFile)) {
+  const desktopChanged = stagedFiles.some(isDesktopScopeFile);
+  if (
+    desktopChanged ||
+    catalogContractChanged ||
+    stagedFiles.some(
+      (f) => f.startsWith("packages/i18n/") && isCrossFrontendImpactFile(f),
+    )
+  ) {
     add(
       command(
         "desktop:typecheck",
@@ -768,25 +762,14 @@ export function planPreCommitCommands(
         ["desktop"],
       ),
     );
+  }
+
+  if (stagedFiles.some(isTestToolingFile)) {
     add(
       command(
-        "desktop:file-system-ipc",
-        ["node", "apps/desktop/scripts/file-system-ipc-bounds.test.mjs"],
-        ["desktop"],
-      ),
-    );
-    add(
-      command(
-        "desktop:renderer-polish",
-        ["node", "apps/desktop/scripts/renderer-polish-style.test.mjs"],
-        ["desktop"],
-      ),
-    );
-    add(
-      command(
-        "desktop:ipc-security",
-        ["node", "apps/desktop/scripts/ipc-security-guards.test.mjs"],
-        ["desktop"],
+        "tooling:test-output",
+        ["node", "--test", "scripts/__tests__/test-output.test.mjs"],
+        ["hook"],
       ),
     );
   }
@@ -801,6 +784,7 @@ export function planPreCommitCommands(
           "scripts/format-staged.test.mjs",
           "scripts/install-git-hooks.test.mjs",
           "scripts/git-hooks/pre-commit-gate.test.mjs",
+          "scripts/git-hooks/staged-catalogs.test.mjs",
         ],
         ["hook"],
       ),
@@ -810,9 +794,9 @@ export function planPreCommitCommands(
   return commands;
 }
 
-function getTriggeredScopes(stagedFiles) {
+function getTriggeredScopes(plannedCommands) {
   const scopes = new Set();
-  for (const plannedCommand of planPreCommitCommands(stagedFiles)) {
+  for (const plannedCommand of plannedCommands) {
     for (const scope of plannedCommand.scopes) {
       scopes.add(scope);
     }
@@ -824,8 +808,9 @@ export function getRelatedUnstagedChangesForStagedFiles({
   stagedFiles = [],
   unstagedFiles = [],
   untrackedFiles = [],
+  plannedCommands = planPreCommitCommands(stagedFiles),
 } = {}) {
-  const triggeredScopes = getTriggeredScopes(stagedFiles);
+  const triggeredScopes = getTriggeredScopes(plannedCommands);
   const seen = new Set();
 
   return normalizeFiles([...unstagedFiles, ...untrackedFiles]).filter(
@@ -878,7 +863,7 @@ function runGit(args, { cwd = process.cwd(), stdio = "pipe" } = {}) {
 }
 
 function splitGitOutput(output) {
-  return output.split(/\r?\n/).map(normalizeGitPath).filter(Boolean);
+  return output.split("\0").map(normalizeGitPath).filter(Boolean);
 }
 
 function getRepoRoot(cwd = process.cwd()) {
@@ -1024,10 +1009,7 @@ export async function runLoggedCommand(
 }
 
 function isExclusivePreCommitCommand(plannedCommand) {
-  return (
-    plannedCommand.id.endsWith(":full-gate") ||
-    plannedCommand.id.startsWith("web:test-e2e")
-  );
+  return plannedCommand.id.startsWith("web:test-e2e");
 }
 
 function isTestLaneCommand(plannedCommand) {
@@ -1093,48 +1075,76 @@ export async function runPlannedCommands(plannedCommands, runCommand) {
 
 export async function runPreCommitGate({ cwd = process.cwd() } = {}) {
   const repoRoot = getRepoRoot(cwd);
+  // Treat renames as a removal and an addition, including renames out of a gated directory.
   const stagedFiles = getChangedFiles(
-    ["diff", "--cached", "--name-only", "--diff-filter=ACDMRT"],
-    repoRoot,
-  );
-  const deletedFiles = getChangedFiles(
-    ["diff", "--cached", "--name-only", "--diff-filter=D"],
-    repoRoot,
-  );
-  // A rename out of this directory must still trigger the Runtime check.
-  const runtimeChanges = getChangedFiles(
     [
       "diff",
       "--cached",
-      "--name-only",
       "--no-renames",
-      "--",
-      RUNTIME_SOURCE_DIR,
+      "--name-only",
+      "--diff-filter=ACDMRT",
+      "-z",
     ],
     repoRoot,
   );
+  const deletedFiles = getChangedFiles(
+    [
+      "diff",
+      "--cached",
+      "--no-renames",
+      "--name-only",
+      "--diff-filter=D",
+      "-z",
+    ],
+    repoRoot,
+  );
+  const catalogContractChanged =
+    stagedFiles.some(isCatalogCopyFile) &&
+    stagedCatalogContractChanged(repoRoot);
+  const impact = frontendImpact(
+    stagedFiles,
+    deletedFiles,
+    catalogContractChanged,
+  );
+  const broaderChecks = [];
+  if (
+    impact.web ||
+    impact.mobile ||
+    stagedFiles.some((file) => isTestToolingFile(file) && !isTestFile(file))
+  )
+    broaderChecks.push("pnpm test:ci");
+  if (impact.browser)
+    broaderChecks.push("pnpm --filter @lumoralingo/web test:e2e");
+  if (impact.pwa)
+    broaderChecks.push(
+      "pnpm --filter @lumoralingo/web build && pnpm --filter @lumoralingo/web exec playwright test --config playwright.pwa.config.ts",
+    );
+  const followup = broaderChecks.length
+    ? `pre-commit: broad frontend change; only focused checks run here. Verify the final revision separately: ${broaderChecks.join("; ")}`
+    : null;
+  if (followup) console.log(followup);
   const plannedCommands = planPreCommitCommands(stagedFiles, {
     deletedFiles,
-    runtimeSourceChanged: runtimeChanges.length > 0,
+    catalogContractChanged,
   });
-
   if (plannedCommands.length === 0) {
     console.log("pre-commit: no staged files require local gates; skipping.");
     return 0;
   }
 
   const unstagedFiles = getChangedFiles(
-    ["diff", "--name-only", "--diff-filter=ACDMRT"],
+    ["diff", "--name-only", "--diff-filter=ACDMRT", "-z"],
     repoRoot,
   );
   const untrackedFiles = getChangedFiles(
-    ["ls-files", "--others", "--exclude-standard"],
+    ["ls-files", "--others", "--exclude-standard", "-z"],
     repoRoot,
   );
   const relatedUnstagedFiles = getRelatedUnstagedChangesForStagedFiles({
     stagedFiles,
     unstagedFiles,
     untrackedFiles,
+    plannedCommands,
   });
 
   const { logFd, logPath } = createPreCommitLog(repoRoot);
@@ -1142,6 +1152,7 @@ export async function runPreCommitGate({ cwd = process.cwd() } = {}) {
   const gateStartedAt = Date.now();
 
   try {
+    if (followup) appendHookLog(logFd, `${followup}\n`);
     if (relatedUnstagedFiles.length > 0) {
       const warning = formatBlockingChangesMessage(relatedUnstagedFiles);
       console.warn(warning);

@@ -134,6 +134,7 @@ vi.mock("../features/podcast/media3Audio", async (importOriginal) => ({
 }));
 
 import { audioService } from "./AudioService";
+import { mobileAudioOwnership } from "./MobileAudioOwnership";
 
 import {
   createMockPlayer,
@@ -258,7 +259,20 @@ describe("AudioService Media3 reconciliation", () => {
     }
   });
 
-  it("reconciles Media3 native queue transitions after background auto-advance", async () => {
+  it("reconciles Media3 native queue transitions after background auto-advance", async ({
+    onTestFinished,
+  }) => {
+    const lease = await mobileAudioOwnership.claim({
+      kind: "podcast-normal",
+      ownerId: "media3-auto-advance-test",
+      stop: vi.fn(),
+    });
+    (audioService as any).audioOwnershipLease = lease;
+    onTestFinished(() => {
+      lease.release();
+      (audioService as any).audioOwnershipLease = null;
+    });
+
     const currentEpisode = {
       id: 42,
       title: "Media3 queue current",

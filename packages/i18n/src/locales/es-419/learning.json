@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "Este contenido no se puede abrir en Estudio de oraciones.",
       "notSupportedMessage": "Este contenido no está disponible para Estudio de oraciones. Ábrelo en Lectura.",
       "articleUnavailableTitle": "Artículo no disponible",
-      "articleUnavailableMessage": "No pudimos abrir este artículo de Estudio de oraciones. Inténtalo de nuevo.",
+      "articleUnavailableMessage": "No se pudo abrir el artículo.",
+      "progressNotSaved": "No se guardó el progreso de estudio.",
       "audioUnavailableTitle": "Audio no disponible",
       "audioUnavailableMessage": "No pudimos reproducir esta pronunciación. Inténtalo de nuevo.",
       "reviewItemNotSavedTitle": "El elemento de repaso no se guardó",
       "reviewItemNotSavedMessage": "No pudimos guardar este elemento de repaso. Inténtalo de nuevo.",
       "explanationUnavailableTitle": "Explicación no disponible",
-      "explanationUnavailableMessage": "No pudimos generar esta explicación. Inténtalo de nuevo.",
+      "explanationUnavailableMessage": "No se pudo generar esta explicación.",
       "statusNotSavedTitle": "El estado no se guardó",
       "statusNotSavedMessage": "No pudimos guardar esta palabra como conocida. Inténtalo de nuevo.",
       "missingArticleTitle": "Falta el ID del artículo",
@@ -297,7 +298,9 @@
     "empty": {
       "title": "Aún no hay actividad de aprendizaje",
       "description": "Después de tu primera sesión, aquí verás tu tiempo de estudio y tu progreso.",
-      "period": "No hay actividad en este período."
+      "period": "No hay actividad en este período.",
+      "year": "No hay actividad de aprendizaje en el último año",
+      "newSessions": "El tiempo de estudio y el progreso de tus nuevas sesiones aparecerán aquí."
     }
   },
   "practice": {
@@ -560,75 +563,6 @@
       "needSync_one": "{{formattedCount}} necesita sincronización",
       "needSync_many": "{{formattedCount}} necesitan sincronización",
       "needSync_other": "{{formattedCount}} necesitan sincronización"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "Puntos débiles",
-    "eyebrow": "Centro de datos personales",
-    "title": "Puntos débiles",
-    "search": "Buscar puntos débiles",
-    "searchMobile": "Buscar puntos débiles…",
-    "filterType": "Tipo",
-    "filterSort": "Ordenar",
-    "types": {
-      "all": "Todos los tipos",
-      "allShort": "Todos",
-      "word": "Palabras",
-      "wordShort": "Palabra",
-      "phrase": "Frases",
-      "phraseShort": "Frase"
-    },
-    "sort": {
-      "recent": "Más recientes",
-      "recentShort": "Recientes",
-      "count": "Más vistos"
-    },
-    "stats": {
-      "words": "Palabras",
-      "phrases": "Frases",
-      "inQueue": "En cola"
-    },
-    "loading": "Cargando…",
-    "building": "Creando tu mapa de puntos débiles…",
-    "loadedSummary": "{{loaded}} cargados / {{total}} elementos desconocidos",
-    "collapseAll": "Contraer todo",
-    "expandAll": "Expandir todo",
-    "emptyFiltered": "No se encontraron elementos con los filtros actuales.",
-    "empty": "No se encontraron puntos débiles",
-    "loadMore": "Cargar más",
-    "loadMoreProgress": "Cargar más ({{loaded}} / {{total}})",
-    "loadingMore": "Cargando más…",
-    "showing_one": "Mostrando {{formattedCount}} elemento",
-    "showing_many": "Mostrando {{formattedCount}} elementos",
-    "showing_other": "Mostrando {{formattedCount}} elementos",
-    "retry": "Reintentar",
-    "tryAgain": "Intentar de nuevo",
-    "errors": {
-      "title": "Puntos débiles no disponibles",
-      "message": "No pudimos cargar tus puntos débiles. Inténtalo de nuevo.",
-      "moreTitle": "Más puntos débiles no disponibles",
-      "moreMessage": "No pudimos cargar más puntos débiles. Inténtalo de nuevo.",
-      "moreNotice": "Error al cargar más puntos débiles",
-      "mobileMessage": "No se pudieron cargar los puntos débiles.",
-      "refreshNotice": "No se pudieron actualizar los puntos débiles"
-    },
-    "item": {
-      "inReviewQueue": "En la cola de repaso",
-      "inQueue": "En cola",
-      "encounters": "{{formattedCount}}×",
-      "seen_one": "Visto {{formattedCount}} vez",
-      "seen_many": "Visto {{formattedCount}} veces",
-      "seen_other": "Visto {{formattedCount}} veces",
-      "last": "Última: {{date}}",
-      "reviews": "Repasos: {{count}}",
-      "reviewsMobile": "Repasos {{count}}",
-      "next": "Siguiente: {{date}}",
-      "nextMobile": "Siguiente {{date}}",
-      "details": "Detalles",
-      "noDate": "Sin fecha",
-      "noContexts": "Aún no hay contextos de ejemplo.",
-      "showLess": "Mostrar menos",
-      "showMore": "Mostrar más"
     }
   },
   "dictionary": {

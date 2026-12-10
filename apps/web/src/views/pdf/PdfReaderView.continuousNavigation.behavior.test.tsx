@@ -37,10 +37,6 @@ const highlightStateMocks = vi.hoisted(() => ({
   masteredPhraseSet: new Set<string>(),
 }));
 
-const apiClientMocks = vi.hoisted(() => ({
-  invalidateUnfamiliarItemsCache: vi.fn(),
-}));
-
 const authApiMocks = vi.hoisted(() => ({
   apiPut: vi.fn(),
 }));
@@ -82,8 +78,6 @@ vi.mock("../../utils/mediaUrl", async (importOriginal) => ({
   ...mediaUrlMocks,
 }));
 
-vi.mock("../../api/client", () => apiClientMocks);
-
 vi.mock("../../api/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/auth")>()),
   ...authApiMocks,
@@ -118,10 +112,6 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     conversation: undefined,
     closeInspector: sharedMocks.closeInspector,
     changeExplainStyle: vi.fn(),
-    generatedImage: null,
-    isGeneratingImage: false,
-    imagePrompt: null,
-    generateImage: vi.fn(),
   }),
 }));
 
@@ -223,7 +213,6 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
-    apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     authApiMocks.apiPut.mockReset();
     authApiMocks.apiPut.mockResolvedValue({});
     pdfDocumentLoaderMocks.loadPdfDocument.mockReset();

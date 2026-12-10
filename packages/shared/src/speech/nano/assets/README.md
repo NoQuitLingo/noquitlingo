@@ -11,10 +11,12 @@ authenticated speech service is used.
 
 ## Bundled frontend
 
-`english-frontend.json.gz` contains the complete Misaki gold/silver lexicons,
-spaCy tokenizer rules, CMU-to-Misaki dictionary, and the full `NOTICE.txt` text.
-The notices therefore travel with the data on native, web, and desktop builds.
-Do not filter CMU by lexicon keys: nullable lexicon entries can require fallback.
+`english-frontend.bin` contains gzipped JSON: the complete Misaki gold/silver
+lexicons, spaCy tokenizer rules, CMU-to-Misaki dictionary, and the full
+`NOTICE.txt` text. Keep the binary extension so Vite serves the pinned bytes
+without treating them as an HTTP gzip encoding. The notices travel with the
+data on native, web, and desktop builds. Do not filter CMU by lexicon keys:
+nullable lexicon entries can require fallback.
 
 Source inputs:
 
@@ -85,8 +87,10 @@ the WASM binary; native English data is bundled. Browser cache failures are
 labelled session-only rather than persisted downloads.
 
 File preparation is separate from inference. Playback reads prepared assets only
-and never silently downloads missing models. ORT/NLP initializes on an actual
-speech request; the BART sessions initialize only on the first dictionary miss.
+and never silently downloads missing models. An eligible, visible text reader
+can silently warm the Web worker or the native acoustic session after entry;
+elsewhere initialization waits for playback. Native English-table construction
+stays on demand. The BART sessions initialize only on the first dictionary miss.
 Automatic pronunciation skips incomplete preparation, and completing a download
 must not play an old selection. Closing/reopening rechecks actual files, not an
 account-synced or persisted readiness flag. OS-suspended/terminated continuation

@@ -1,7 +1,7 @@
 {
   "generic": {
     "title": "Chưa hoàn tất thao tác",
-    "message": "Không thể hoàn tất thao tác này. Hãy thử lại."
+    "message": "Không thể hoàn tất thao tác này."
   },
   "authentication": {
     "title": "Cần đăng nhập",
@@ -13,7 +13,7 @@
   },
   "connection": {
     "title": "Sự cố kết nối",
-    "message": "Hãy kiểm tra kết nối rồi thử lại."
+    "message": "Hãy kiểm tra kết nối."
   },
   "fileTooLarge": {
     "title": "Tệp quá lớn",
@@ -21,11 +21,11 @@
   },
   "rateLimited": {
     "title": "Vui lòng chờ",
-    "message": "Dịch vụ đang bận. Hãy chờ một lát rồi thử lại."
+    "message": "Dịch vụ đang bận. Hãy chờ một lát."
   },
   "service": {
     "title": "Dịch vụ không khả dụng",
-    "message": "Dịch vụ không thể hoàn tất thao tác này. Hãy thử lại sau."
+    "message": "Dịch vụ không thể hoàn tất thao tác này."
   },
   "transcription": {
     "mobileUnavailableTitle": "Không thể chép lời trên thiết bị di động",

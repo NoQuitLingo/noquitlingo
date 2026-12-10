@@ -176,17 +176,20 @@ vi.mock("./PodcastEpisodeListItem", () => ({
     onPlay,
     position,
     downloadButton,
+    intensiveListeningButton,
   }: {
     episode: { title: string };
     onPlay: () => void;
     position: number;
     downloadButton: ReactNode;
+    intensiveListeningButton: ReactNode;
   }) => (
     <div data-testid="episode-row">
       {episode.title}
       <span data-testid="episode-position">{position}</span>
       <button onClick={onPlay}>Play episode</button>
       {downloadButton}
+      {intensiveListeningButton}
     </div>
   ),
 }));
@@ -301,6 +304,22 @@ describe("PodcastFeedDetailView", () => {
     expect(mocks.getFeedDetail).toHaveBeenCalledWith(2, 50, 0, "", "all");
   });
 
+  it("links unavailable feeds back to the Listen tab", async () => {
+    cacheFixture.request.mockResolvedValue(new Response(null, { status: 404 }));
+    render(
+      <MemoryRouter initialEntries={["/podcast/feed/2"]}>
+        <Routes>
+          <Route
+            path="/podcast/feed/:feedId"
+            element={<PodcastFeedDetailView />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const listen = await screen.findByRole("link", { name: "Listen" });
+    expect(listen.getAttribute("href")).toBe("/podcast");
+  });
+
   it("renders publisher RSS descriptions as plain text instead of literal HTML", async () => {
     mocks.getFeedDetail.mockResolvedValue({
       ...feedDetailResponse,
@@ -330,6 +349,12 @@ describe("PodcastFeedDetailView", () => {
   it("retains the feed header without declaring an unacquired episode filter empty", async () => {
     renderDetail();
     expect(await screen.findByText("Episode 101")).toBeTruthy();
+    const feedHeading = screen.getByRole("heading", {
+      name: "6 Minute English",
+    });
+    const episodeSearch = screen.getByRole("searchbox");
+    const finished = screen.getByRole("button", { name: "Finished" });
+    const refresh = screen.getByRole("button", { name: "Refresh podcast" });
     const pending = createDeferred<typeof finishedFeedDetailResponse>();
     mocks.getFeedDetail.mockImplementation(
       (_id, _limit, _offset, _query, filter) =>
@@ -337,7 +362,19 @@ describe("PodcastFeedDetailView", () => {
           ? pending.promise
           : Promise.resolve(feedDetailResponse),
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "Finished" })[0]!);
+    finished.focus();
+    fireEvent.click(finished);
+    expect(screen.getByRole("heading", { name: "6 Minute English" })).toBe(
+      feedHeading,
+    );
+    expect(screen.getByRole("searchbox")).toBe(episodeSearch);
+    expect(document.activeElement).toBe(finished);
+    expect(finished.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Refresh podcast" })).toBe(
+      refresh,
+    );
+    expect(screen.queryByText("Episode 101")).toBeNull();
+    expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
     await waitFor(() =>
       expect(mocks.getFeedDetail).toHaveBeenCalledWith(
         2,
@@ -347,10 +384,10 @@ describe("PodcastFeedDetailView", () => {
         "finished",
       ),
     );
-    expect(
-      screen.getByRole("heading", { name: "6 Minute English" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(await screen.findByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "6 Minute English" })).toBe(
+      feedHeading,
+    );
     expect(screen.queryByText(/No .*episodes/i)).toBeNull();
     await act(async () =>
       pending.resolve({
@@ -431,6 +468,45 @@ describe("PodcastFeedDetailView", () => {
       </MemoryRouter>,
     );
   }
+
+  it("refreshes a subscribed feed from the publisher once and reloads the episode list", async () => {
+    const pending = createDeferred<{ new_episodes: number }>();
+    const refresh = vi
+      .spyOn(domainPodcastApi, "refreshFeed")
+      .mockReturnValue(pending.promise);
+    renderDetail();
+    const button = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Refresh podcast",
+    });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(2, {
+      signal: expect.any(AbortSignal),
+    });
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByRole("button", { name: /Subscribe to/ })).toBeNull();
+    expect(screen.getByText("Episode 101")).toBeTruthy();
+
+    const { episodes } = feedDetailResponse;
+    mocks.getFeedDetail.mockResolvedValue({
+      ...feedDetailResponse,
+      episodes: [
+        { ...episodes[0], id: 102, guid: "episode-102", title: "Episode 102" },
+        ...episodes,
+      ],
+      total_episodes: 2,
+    });
+    await act(async () => pending.resolve({ new_episodes: 1 }));
+    expect(await screen.findByText("Episode 102")).toBeTruthy();
+    expect(button.disabled).toBe(false);
+    expect(mocks.addToast).toHaveBeenCalledWith(
+      "Found 1 new episode",
+      "success",
+    );
+  });
 
   it("offers a neutral subscribe icon in the channel card rather than the page header", async () => {
     const unsubscribedFeed = { ...feedDetailResponse, is_subscribed: false };
@@ -548,21 +624,15 @@ describe("PodcastFeedDetailView", () => {
 
     expect(await screen.findByText("Couldn’t load episodes")).toBeTruthy();
     expect(
+      screen.queryByRole("button", { name: "Refresh podcast" }),
+    ).toBeNull();
+    expect(
       screen.queryByText("No episodes available in this feed."),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Loading episodes…")).toBeTruthy();
     expect(retry).toHaveBeenCalledWith(2, { signal: expect.any(AbortSignal) });
     expect(mocks.subscribeToPodcast).not.toHaveBeenCalled();
-  });
-
-  it("shows neither subscribe nor refresh actions for a subscribed feed", async () => {
-    renderDetail();
-    await screen.findByText("Episode 101");
-    expect(screen.queryByRole("button", { name: /Subscribe to/ })).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Refresh podcast" }),
-    ).toBeNull();
   });
 
   it("restores committed content and progress after SQLite reopen while all remote reads remain pending", async () => {
@@ -600,6 +670,29 @@ describe("PodcastFeedDetailView", () => {
       expect.stringContaining("/feed/2?"),
       expect.anything(),
     );
+  });
+
+  it("marks a transcript request busy immediately and clears it after a failed preflight", async () => {
+    const pending =
+      createDeferred<Awaited<ReturnType<typeof resolvePodcastReadAction>>>();
+    vi.mocked(resolvePodcastReadAction).mockReturnValue(pending.promise);
+    renderDetail();
+    const prepare = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Generate transcript for intensive listening",
+    });
+    act(() => {
+      prepare.click();
+      prepare.click();
+    });
+    expect(prepare.disabled).toBe(true);
+    expect(prepare.getAttribute("aria-busy")).toBe("true");
+    expect(resolvePodcastReadAction).toHaveBeenCalledTimes(1);
+    expect(mocks.addToast).not.toHaveBeenCalled();
+
+    await act(async () => pending.reject(new Error("offline")));
+    expect(prepare.disabled).toBe(false);
+    expect(prepare.hasAttribute("aria-busy")).toBe(false);
+    expect(mocks.addToast).toHaveBeenCalledWith(expect.any(String), "error");
   });
 
   it("passes authoritative playback metadata without a queue built from cached previews", async () => {
@@ -646,7 +739,8 @@ describe("PodcastFeedDetailView", () => {
       fireEvent.click(
         screen.getAllByRole("button", { name: "Unfinished" })[0]!,
       );
-      await waitFor(() => expect(screen.queryByText("Episode 101")).toBeNull());
+      await screen.findByRole("heading", { name: "Podcast unavailable" });
+      expect(screen.queryByText("Episode 101")).toBeNull();
       if (readmit) {
         cacheFixture.request.mockImplementation(async () =>
           businessJson(feedDetailResponse),

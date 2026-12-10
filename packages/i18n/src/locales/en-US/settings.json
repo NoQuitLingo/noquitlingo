@@ -24,6 +24,13 @@
     "saveFailed": "Couldn’t save your choice. Try again.",
     "disclosureChanged": "Sharing details changed. Review them before turning this on.",
     "permissionRequired": "Enable in Settings → AI permissions.",
+    "offlineSharing": {
+      "phrase": "If enabled, we send your selected text, its context, and your conversation to explain phrases and answer questions. Clip questions also share the transcript, time range, and episode title. We also send text to simplify sentences and find phrases automatically.",
+      "library": "If enabled, we send your instructions, book details (like titles, authors, and summaries), and existing collections to suggest groups. We don’t send book files.",
+      "clip": "If enabled, we send a short excerpt of the podcast audio you just played to make a transcript. We don’t use your microphone.",
+      "dictation": "Dictation uses your microphone. Depending on your device, audio may be sent to turn speech into text.",
+      "live_cc": "If enabled, Live CC sends podcast playback audio for captions. Subtitle alignment, where available, sends recent excerpts. We don’t use your microphone."
+    },
     "phrase": {
       "title": "Explain a phrase",
       "enableNotice": "Please turn on AI explanations in Settings.",
@@ -46,9 +53,11 @@
       "disclosure": "Dictation uses your microphone. Depending on your device, {{recipients}} may process your audio to turn speech into text."
     },
     "live_cc": {
-      "title": "Live CC",
+      "title": "Podcast subtitles",
       "summary": "Read captions while a podcast plays.",
-      "disclosure": "While Live CC is on, we send podcast playback audio to {{recipients}} for captions. We don’t use your microphone."
+      "disclosure": "While Live CC is on, we send podcast playback audio to {{recipients}} for captions. We don’t use your microphone.",
+      "subtitleDisclosure": "Live CC sends podcast audio to {{captionRecipients}}. Tapping Align subtitles sends recent excerpts to {{alignmentRecipients}}. We don’t use your microphone.",
+      "subtitleSharedRecipientDisclosure": "Podcast Live CC and subtitle alignment send podcast audio to {{recipients}}. We don’t use your microphone."
     }
   },
   "about": {
@@ -294,7 +303,7 @@
     "refresh": "Refresh wordbooks",
     "deleteMessage": "This removes the wordbook and its highlights from your account. This can't be undone.",
     "unavailableTitle": "Wordbooks unavailable",
-    "refreshError": "We couldn't refresh your wordbooks. Try again.",
+    "refreshError": "Wordbooks could not be refreshed.",
     "loadError": "We couldn't load your wordbooks. Try refreshing.",
     "importErrorTitle": "Wordbook not imported",
     "importErrorMessage": "We couldn't import this wordbook. Your existing wordbooks were not changed.",
@@ -409,7 +418,7 @@
       "transcriptOnDemandDescription": "Keep the transcript hidden by default in unclear-mark review and reveal it only when needed."
     },
     "wordbooks": {
-      "importErrorMessage": "We couldn't import this wordbook. Check the file and try again.",
+      "importErrorMessage": "Wordbook not imported. Check the file.",
       "updateErrorMessage": "We couldn't update your active wordbooks. Try again.",
       "deleteConfirmTitle": "Delete wordbook?",
       "deleteConfirmMessage": "{{name}} will be permanently deleted. This cannot be undone.",
@@ -429,7 +438,7 @@
       "folderLocalOnly": "A processed dictionary folder is available only when LumoraLingo Desktop uses its local dictionary service.",
       "folderSaved": "Dictionary folder saved. New lookups will use processed dictionaries from this folder.",
       "folderNotSaved": "Dictionary folder could not be saved.",
-      "folderSaveError": "We couldn't save the dictionary folder. Try again.",
+      "folderSaveError": "Dictionary folder could not be saved.",
       "source": {
         "reorder": "Reorder {{name}} dictionary source",
         "dragToReorder": "Drag to reorder",

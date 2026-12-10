@@ -1,13 +1,13 @@
 {
   "name": "@lumoralingo/web",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:https": "vite --mode https",
-    "build": "vite build && node ./scripts/check-pdf-worker-bundle.mjs",
+    "build": "vite build && node ./scripts/check-pdf-worker-bundle.mjs && vite build --config vite.extension-auth.config.js",
     "test": "node ../../scripts/run-vitest.mjs run",
     "test:ui": "node ../../scripts/run-vitest.mjs run --config vitest.ui.config.ts",
     "test:e2e": "node ../../scripts/run-playwright.mjs test",

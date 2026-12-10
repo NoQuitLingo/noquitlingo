@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "Этот материал нельзя открыть в режиме изучения предложений.",
       "notSupportedMessage": "Этот материал недоступен для изучения предложений. Откройте его в режиме чтения.",
       "articleUnavailableTitle": "Статья недоступна",
-      "articleUnavailableMessage": "Не удалось открыть эту статью для изучения предложений. Повторите попытку.",
+      "articleUnavailableMessage": "Не удалось открыть статью.",
+      "progressNotSaved": "Прогресс обучения не сохранён.",
       "audioUnavailableTitle": "Аудио недоступно",
       "audioUnavailableMessage": "Не удалось воспроизвести произношение. Повторите попытку.",
       "reviewItemNotSavedTitle": "Элемент повторения не сохранён",
       "reviewItemNotSavedMessage": "Не удалось сохранить этот элемент повторения. Повторите попытку.",
       "explanationUnavailableTitle": "Объяснение недоступно",
-      "explanationUnavailableMessage": "Не удалось создать это объяснение. Повторите попытку.",
+      "explanationUnavailableMessage": "Не удалось создать это объяснение.",
       "statusNotSavedTitle": "Статус не сохранён",
       "statusNotSavedMessage": "Не удалось сохранить это слово как знакомое. Повторите попытку.",
       "missingArticleTitle": "Отсутствует ID статьи",
@@ -299,7 +300,9 @@
     "empty": {
       "title": "Пока нет учебной активности",
       "description": "После первого занятия здесь появятся время обучения и ваш прогресс.",
-      "period": "За этот период активности нет."
+      "period": "За этот период активности нет.",
+      "year": "За последний год нет учебной активности",
+      "newSessions": "Здесь появятся время занятий и прогресс за новые сеансы."
     }
   },
   "practice": {
@@ -569,77 +572,6 @@
       "needSync_few": "{{formattedCount}} требуют синхронизации",
       "needSync_many": "{{formattedCount}} требуют синхронизации",
       "needSync_other": "{{formattedCount}} требуют синхронизации"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "Слабые места",
-    "eyebrow": "Центр личных данных",
-    "title": "Слабые места",
-    "search": "Искать слабые места",
-    "searchMobile": "Поиск слабых мест…",
-    "filterType": "Тип",
-    "filterSort": "Сортировка",
-    "types": {
-      "all": "Все типы",
-      "allShort": "Все",
-      "word": "Слова",
-      "wordShort": "Слово",
-      "phrase": "Выражения",
-      "phraseShort": "Выражение"
-    },
-    "sort": {
-      "recent": "Сначала недавние",
-      "recentShort": "Недавние",
-      "count": "Чаще встречались"
-    },
-    "stats": {
-      "words": "Слова",
-      "phrases": "Выражения",
-      "inQueue": "В очереди"
-    },
-    "loading": "Загрузка…",
-    "building": "Создание карты слабых мест…",
-    "loadedSummary": "загружено {{loaded}} из {{total}} незнакомых элементов",
-    "collapseAll": "Свернуть все",
-    "expandAll": "Развернуть все",
-    "emptyFiltered": "Нет элементов, соответствующих текущим фильтрам.",
-    "empty": "Слабые места не найдены",
-    "loadMore": "Загрузить ещё",
-    "loadMoreProgress": "Загрузить ещё ({{loaded}} / {{total}})",
-    "loadingMore": "Загрузка…",
-    "showing_one": "Показан {{formattedCount}} элемент",
-    "showing_few": "Показано {{formattedCount}} элемента",
-    "showing_many": "Показано {{formattedCount}} элементов",
-    "showing_other": "Показано {{formattedCount}} элемента",
-    "retry": "Повторить",
-    "tryAgain": "Повторить",
-    "errors": {
-      "title": "Слабые места недоступны",
-      "message": "Не удалось загрузить слабые места. Повторите попытку.",
-      "moreTitle": "Другие слабые места недоступны",
-      "moreMessage": "Не удалось загрузить другие слабые места. Повторите попытку.",
-      "moreNotice": "Другие слабые места не загружены",
-      "mobileMessage": "Не удалось загрузить слабые места.",
-      "refreshNotice": "Не удалось обновить слабые места"
-    },
-    "item": {
-      "inReviewQueue": "В очереди повторения",
-      "inQueue": "В очереди",
-      "encounters": "{{formattedCount}}×",
-      "seen_one": "Встречалось {{formattedCount}} раз",
-      "seen_few": "Встречалось {{formattedCount}} раза",
-      "seen_many": "Встречалось {{formattedCount}} раз",
-      "seen_other": "Встречалось {{formattedCount}} раза",
-      "last": "Последний раз: {{date}}",
-      "reviews": "Повторений: {{count}}",
-      "reviewsMobile": "Повторения: {{count}}",
-      "next": "Следующее: {{date}}",
-      "nextMobile": "Далее: {{date}}",
-      "details": "Подробнее",
-      "noDate": "Нет даты",
-      "noContexts": "Примеры контекста пока недоступны.",
-      "showLess": "Показать меньше",
-      "showMore": "Показать больше"
     }
   },
   "dictionary": {

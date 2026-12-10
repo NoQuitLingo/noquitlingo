@@ -25,6 +25,11 @@ export type DesktopAudioRepair = {
   repairedSizeBytes: number;
 };
 
+export type DesktopPodcastSubtitleAlignment = {
+  transcriptRevision: string;
+  offsetSeconds: number;
+};
+
 export type DesktopAudioRecord = {
   path: string;
   size: number;
@@ -34,7 +39,20 @@ export type DesktopAudioRecord = {
   /** Linked files are not owned by the app and must be retained on removal. */
   ownsFile?: boolean;
   repair?: DesktopAudioRepair;
+  subtitleAlignment?: DesktopPodcastSubtitleAlignment;
 };
+
+function sameAudioCopy(
+  current: DesktopAudioRecord,
+  target: DesktopAudioRecord,
+) {
+  return (
+    current.path === target.path &&
+    current.size === target.size &&
+    current.mtimeMs === target.mtimeMs &&
+    current.updatedAt === target.updatedAt
+  );
+}
 
 type DesktopAudioMap = Record<string, DesktopAudioRecord>;
 type DesktopAudioIndex = {
@@ -153,6 +171,23 @@ function normalizeRepair(value: unknown): DesktopAudioRepair | undefined {
   };
 }
 
+function normalizeSubtitleAlignment(
+  value: unknown,
+): DesktopPodcastSubtitleAlignment | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { transcriptRevision, offsetSeconds } =
+    value as Partial<DesktopPodcastSubtitleAlignment>;
+  if (
+    !transcriptRevision ||
+    typeof transcriptRevision !== "string" ||
+    transcriptRevision === "missing" ||
+    typeof offsetSeconds !== "number" ||
+    !Number.isFinite(offsetSeconds)
+  )
+    return undefined;
+  return { transcriptRevision, offsetSeconds };
+}
+
 function normalizeRecord(value: unknown): DesktopAudioRecord | null {
   if (!value || typeof value !== "object") {
     return null;
@@ -184,6 +219,7 @@ function normalizeRecord(value: unknown): DesktopAudioRecord | null {
         : undefined,
     ownsFile: raw.ownsFile === true,
     repair: normalizeRepair(raw.repair),
+    subtitleAlignment: normalizeSubtitleAlignment(raw.subtitleAlignment),
   };
 }
 
@@ -718,9 +754,9 @@ export async function restoreDesktopExportedAudioPathsFromSearchDirectories(
   return committedIds;
 }
 
-export async function getValidatedDesktopExportedAudioPath(
+async function getValidatedDesktopExportedAudio(
   episodeId: number,
-): Promise<string | null> {
+): Promise<DesktopAudioRecord | null> {
   const assertCurrent = captureIndexRuntime();
   const record = await getDesktopExportedAudioRecordAsync(episodeId);
   assertCurrent();
@@ -737,12 +773,7 @@ export async function getValidatedDesktopExportedAudioPath(
   const stat = await statDesktopPath(record.path);
   assertCurrent();
   const latest = getDesktopExportedAudioRecord(episodeId);
-  if (
-    latest?.path !== record.path ||
-    latest.size !== record.size ||
-    latest.mtimeMs !== record.mtimeMs
-  )
-    return null;
+  if (!latest || !sameAudioCopy(latest, record)) return null;
   // An unavailable bridge, denied root, or transient I/O error is not proof of
   // deletion. Playback may fall back, but the durable association must survive.
   if (!stat) return null;
@@ -771,19 +802,57 @@ export async function getValidatedDesktopExportedAudioPath(
       repair: record.repair,
       ownsFile: record.ownsFile,
     });
+    assertCurrent();
+    const updated = getDesktopExportedAudioRecord(episodeId);
+    return updated?.path === record.path &&
+      updated.size === statSize &&
+      updated.mtimeMs === statMtimeMs
+      ? updated
+      : null;
   }
 
-  assertCurrent();
-  return record.path;
+  return latest;
+}
+
+export async function getValidatedDesktopExportedAudioPath(
+  episodeId: number,
+): Promise<string | null> {
+  return (await getValidatedDesktopExportedAudio(episodeId))?.path ?? null;
+}
+
+export async function resolveDesktopExportedAudioForPlayback(
+  episodeId: number,
+): Promise<DesktopAudioRecord | null> {
+  if (!Number.isSafeInteger(episodeId) || episodeId <= 0) return null;
+  // Discovery/recovery has a separate owner that confirms current metadata.
+  // An arbitrary 42_*.mp3 in a shared directory is not account-scoped evidence.
+  return getValidatedDesktopExportedAudio(episodeId);
 }
 
 export async function resolveDesktopExportedAudioPathForPlayback(
   episodeId: number,
 ): Promise<string | null> {
-  if (!Number.isSafeInteger(episodeId) || episodeId <= 0) return null;
-  // Discovery/recovery has a separate owner that confirms current metadata.
-  // An arbitrary 42_*.mp3 in a shared directory is not account-scoped evidence.
-  return getValidatedDesktopExportedAudioPath(episodeId);
+  return (
+    (await resolveDesktopExportedAudioForPlayback(episodeId))?.path ?? null
+  );
+}
+
+export function updateDesktopPodcastSubtitleAlignment(
+  episodeId: number,
+  target: DesktopAudioRecord,
+  update: (
+    current: DesktopPodcastSubtitleAlignment | undefined,
+  ) => DesktopPodcastSubtitleAlignment | undefined,
+) {
+  const map = readMap();
+  const current = map[episodeId];
+  if (!current || !sameAudioCopy(current, target)) return null;
+
+  const subtitleAlignment = update(current.subtitleAlignment);
+  if (subtitleAlignment === current.subtitleAlignment) return null;
+  map[episodeId] = { ...current, subtitleAlignment };
+  writeMap(map);
+  return { subtitleAlignment, persisted: persistDesktopMap(map) };
 }
 
 export async function pruneInvalidDesktopExportedAudioRecords(): Promise<

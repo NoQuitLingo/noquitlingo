@@ -70,6 +70,29 @@ restart under the restored identity and access to notes/outbox/content, not just
 `quick_check`. Destructive confirmation names the replaced local profile/data
 and retained safety copy, original content and remote accounts.
 
+## Offline relocation of retained Podcast Clips
+
+For a Local-Only profile with old Clip files, make and verify a complete Local
+Recovery archive first. Rehearse on a disposable restored copy; then quit the app
+and confirm that its sidecar and every Clip writer have exited before conversion.
+
+The installed `resources/backend/lumoralingo-backend` (with `.exe` on Windows)
+accepts `--migrate-local-podcast-review-assets --dry-run`. Set
+`LUMORALINGO_LOCAL_DATABASE_PATH` to that profile's existing absolute
+`local/lumoralingo.sqlite`, `DATABASE_URL` to the `sqlite+aiosqlite` URL for the
+same file, and `CONTENT_ROOT` to the profile's configured absolute content root.
+Use local storage (`CONTENT_STORAGE_BACKEND=local`, no S3 bucket); the command
+does not start the app, open an HTTP listener, or upgrade its schema.
+
+Apply only the reviewed inventory: replace `--dry-run` with
+`--apply --expected-fingerprint <sha256> --acknowledge-offline`. The acknowledgement
+is an operator assertion, not a lock. This copies the verified audio into managed
+storage without reencoding, changing review history or deleting legacy files. A
+failed/incomplete report is not a completed migration. Reopen the same profile
+and play a saved Clip before accepting the conversion; keep the original archive
+and files until independently verified. Restore from the archive if recovery is
+needed; do not replace individual history or audio records by hand.
+
 ## Implementation and verification
 
 `scripts/desktop_sidecar_backend.py --local-recovery` is the frozen worker
@@ -133,7 +156,6 @@ Focused gates:
 
 ```powershell
 uv run pytest tests/test_local_recovery_archive.py tests/test_local_recovery_managed_files.py tests/test_local_recovery_install.py tests/test_sqlite_online_backup.py -q -o addopts=
-pnpm --filter @lumoralingo/desktop test:local-recovery
 pnpm --filter @lumoralingo/desktop test:e2e:local-recovery
 pnpm --filter @lumoralingo/desktop test:e2e:local-recovery --damaged-cache
 ```

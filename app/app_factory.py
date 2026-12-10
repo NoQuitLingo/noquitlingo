@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.convertors import PathConvertor, register_url_convertor
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect
 
@@ -1413,6 +1414,11 @@ def register_remote_log_route(app: FastAPI) -> None:
         return {"status": "ok"}
 
 
+class _FrontendPathConvertor(PathConvertor):
+    # An API path must not even be a partial match for the SPA fallback.
+    regex = r"(?!api/).*"
+
+
 def mount_frontend(app: FastAPI) -> None:
     frontend_dist = os.path.normpath(
         os.path.join(os.path.dirname(__file__), "..", "apps", "web", "dist")
@@ -1429,10 +1435,10 @@ def mount_frontend(app: FastAPI) -> None:
         name="assets",
     )
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    register_url_convertor("frontend_path", _FrontendPathConvertor())
+
+    @app.get("/{full_path:frontend_path}", include_in_schema=False)
     async def serve_spa(full_path: str):
-        if full_path.startswith("api/"):
-            raise HTTPException(status_code=404, detail="Not Found")
         file_path = os.path.join(frontend_dist, full_path)
         if os.path.isfile(file_path):
             return FileResponse(file_path)

@@ -183,8 +183,11 @@ page/image readers.
 
 ### Product Behavior
 
-- A marker tap keeps the existing highlight/save action and reveals a hint
-  without opening lookup. A normal click still opens lookup.
+- A marker tap saves a highlight and reveals a hint without opening lookup.
+  Quick-marking a mastered target commits Keep Learning before restoring its
+  highlight and hint. If the write fails, the term stays mastered. On Mobile,
+  a marker tap also plays the selected term when Auto-Pronunciation is enabled.
+  A normal click outside Marker Mode opens lookup.
 - Web/Desktop Ctrl/Command-click quick-marks while Marker Mode is off. Two short
   Ctrl/Command key taps toggle automatic hints; ignore editing, dialogs,
   held/repeated keys, unrelated shortcuts, pointer gestures, and window blur.
@@ -280,9 +283,11 @@ English glosses. Cache explicit `unavailable`, not malformed or missing error
 results. Ordinary transient failures may offer safe inline retry. A structured
 usage denial instead pauses automatic demand for this reader owner, removes
 failed/unstarted annotations and their empty lanes, and retains ready meanings.
-Report it once in a non-blocking top notice. Explicit reveals may request their
-own target again without restarting automatic demand. Never expose raw errors
-or retry indefinitely.
+Report it once in a non-blocking notice using the platform's default placement.
+On Web/Desktop a transient hint failure uses a brief notice and keeps the batch
+retry as an icon in the Reading toolbar after the notice disappears. Explicit
+reveals may request their own target again without restarting automatic demand.
+Never expose raw errors or retry indefinitely.
 
 ### Verification
 

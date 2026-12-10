@@ -6,6 +6,8 @@ import {
   Pressable,
   Text,
   View,
+  useWindowDimensions,
+  type TextLayoutEvent,
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from "react-native";
@@ -33,6 +35,10 @@ import {
   type NativeWordWiseFlow,
 } from "./NativeWordWiseTips";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
+import {
+  useCollocationUnderlineGeometry,
+  NativeCollocationUnderlines,
+} from "./NativeCollocationUnderlines";
 import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
 import {
   getNativeSourceRowStyle,
@@ -80,6 +86,7 @@ interface NativeSentenceProps {
   paragraphContinues?: boolean;
   /** Defined when these tokens flow directly in their source paragraph. */
   flowSeparator?: " " | "";
+  flowRowRef?: React.RefObject<View | null>;
   wordWiseFlow?: NativeWordWiseFlow;
   flowHintGap?: number;
   firstLineIndentEm?: number;
@@ -98,6 +105,8 @@ interface NativeSentenceProps {
     charEnd?: number;
   }) => string | null | undefined;
   showHighlights?: boolean;
+  /** An isolated practice sentence owns its highlights through props. */
+  useReaderMarkerHighlights?: boolean;
   interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
@@ -143,6 +152,13 @@ const baseInteractiveTokenStyle = {
   maxWidth: "100%" as const,
 };
 
+const bareWordBoxStyle = {
+  paddingHorizontal: 2,
+  flexShrink: 0,
+  maxWidth: "100%" as const,
+};
+
+const tokenBottomInset = 1.5;
 const richTokenLineHeight = 22;
 const proseLineHeight = 34;
 const richTokenLineGap = proseLineHeight - richTokenLineHeight;
@@ -234,10 +250,16 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
     sentenceTextStyle,
     studyPhraseHighlightStyle,
     studyWordHighlightStyle,
+    bareFlowTokenStyle: {
+      ...sentenceTextStyle,
+      lineHeight: richTokenLineHeight,
+      marginBottom: richTokenLineGap,
+      paddingBottom: tokenBottomInset,
+    },
     tokenTextStyle: {
       ...sentenceTextStyle,
       borderBottomColor: "transparent",
-      borderBottomWidth: 1.5,
+      borderBottomWidth: tokenBottomInset,
       borderStyle: "solid" as const,
       lineHeight: richTokenLineHeight,
       marginBottom: richTokenLineGap,
@@ -249,6 +271,80 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
     vocabularyHighlightBorderColor: rgbaToken(colors.action.primaryBgRgb, 0.7),
   };
 });
+
+type SpaceMetrics = { width: number; ascent: number; descent: number };
+const proseSpaceContext = React.createContext<SpaceMetrics | null>(null);
+
+// Calibrate from the same native font, not a guessed fraction of an em. Keep
+// the reader mounted on font-scale changes; regular Text is the fallback until
+// the new space has reported both its Yoga width and Android line metrics.
+export function AndroidProseSpaceProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  if (Platform.OS !== "android") return <>{children}</>;
+  return <MeasuredProseSpaces>{children}</MeasuredProseSpaces>;
+}
+
+function MeasuredProseSpaces({ children }: { children: React.ReactNode }) {
+  const { scale, fontScale } = useWindowDimensions();
+  const { themeId } = useMobileTheme();
+  const key = `${scale}:${fontScale}`;
+  const [measurement, setMeasurement] = React.useState<
+    (SpaceMetrics & { key: string }) | null
+  >(null);
+  const sample = React.useMemo(() => {
+    let width = 0,
+      ascent = 0,
+      descent = 0;
+    const publish = () => {
+      if (width > 0 && ascent > 0 && descent >= 0)
+        setMeasurement((old) =>
+          old?.key === key &&
+          old.width === width &&
+          old.ascent === ascent &&
+          old.descent === descent
+            ? old
+            : { key, width, ascent, descent },
+        );
+    };
+    return {
+      onLayout: (event: LayoutChangeEvent) => {
+        width = event.nativeEvent.layout.width;
+        publish();
+      },
+      onTextLayout: (event: TextLayoutEvent) => {
+        const [line] = event.nativeEvent.lines;
+        if (line?.text !== " ") return;
+        ascent = line.ascender;
+        descent = line.height - ascent + tokenBottomInset;
+        publish();
+      },
+    };
+  }, [key]);
+  return (
+    <proseSpaceContext.Provider
+      value={measurement?.key === key ? measurement : null}
+    >
+      <Text
+        {...disableCssInteropProps}
+        key={key}
+        {...sample}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        style={[
+          nativeSentenceThemeValuesByTheme[themeId].bareFlowTokenStyle,
+          { position: "absolute", top: 0, left: 0, opacity: 0 },
+        ]}
+      >
+        {" "}
+      </Text>
+      {children}
+    </proseSpaceContext.Provider>
+  );
+}
 
 export const nativeReadingTokenRowStyle = {
   alignItems: "baseline" as const,
@@ -686,11 +782,13 @@ export const NativeSentence = React.memo(function NativeSentence({
   compactSpacing = false,
   paragraphContinues = false,
   flowSeparator,
+  flowRowRef,
   wordWiseFlow,
   flowHintGap,
   firstLineIndentEm,
   textAlign,
   showHighlights = true,
+  useReaderMarkerHighlights = true,
   interactiveLookupScope = "all",
   emphasizedStudyWordSet,
   emphasizedStudyPhraseSet,
@@ -842,7 +940,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   }, [sentenceIndex, text]);
 
   React.useEffect(() => {
-    if (lightweight) {
+    if (lightweight || !useReaderMarkerHighlights) {
       return undefined;
     }
 
@@ -870,6 +968,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     removeLocalMarkerHighlight,
     sentenceIndex,
     text,
+    useReaderMarkerHighlights,
   ]);
 
   // The measured source span may include inert punctuation. Lookup/help must
@@ -1003,12 +1102,14 @@ export const NativeSentence = React.memo(function NativeSentence({
         );
       const single = () => {
         if (!isStillTap()) return;
-        addLocalMarkerHighlight(lookupText);
-        scheduleMarkerHighlightBroadcast({
-          kind: "add",
-          lookupText,
-          sourceSentenceIndex: sentenceIndex,
-        });
+        if (useReaderMarkerHighlights) {
+          addLocalMarkerHighlight(lookupText);
+          scheduleMarkerHighlightBroadcast({
+            kind: "add",
+            lookupText,
+            sourceSentenceIndex: sentenceIndex,
+          });
+        }
         const handlerStartedAt = getNow();
         const touchState = getScrollTouchState?.() || null;
         onBenchmarkEvent?.({
@@ -1072,6 +1173,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       resolveLookupText,
       sentenceIndex,
       text,
+      useReaderMarkerHighlights,
     ],
   );
 
@@ -1457,6 +1559,15 @@ export const NativeSentence = React.memo(function NativeSentence({
     [spans, useLookupScopedPlainText],
   );
 
+  const underlineGeometry = useCollocationUnderlineGeometry(layoutUnits);
+  const stackedRowRef = React.useRef<View>(null);
+  const setStackedRow = React.useCallback(
+    (row: View | null) => {
+      stackedRowRef.current = row;
+      wordWiseGeometry.row = row;
+    },
+    [wordWiseGeometry],
+  );
   const reviewTokens = React.useRef(new Map<string, Text>());
   const reviewMeasurementOwner = React.useRef(reviewGeometry);
   reviewMeasurementOwner.current = reviewGeometry;
@@ -1544,6 +1655,14 @@ export const NativeSentence = React.memo(function NativeSentence({
   // A flowing sentence has no native wrapper to measure. Its first and last
   // units report coordinates in the paragraph cell, including wrapped lines.
   const flowLineGap = Math.max(richTokenLineGap, flowHintGap ?? 0);
+  const space = React.useContext(proseSpaceContext);
+  const plainSpaceStyle = space
+    ? {
+        width: space.width,
+        height: space.ascent,
+        marginBottom: flowLineGap + space.descent,
+      }
+    : null;
   const sentenceLayoutReporter = React.useRef(onSentenceLayout);
   sentenceLayoutReporter.current = onSentenceLayout;
   const flowLayout = React.useMemo(() => {
@@ -1604,25 +1723,62 @@ export const NativeSentence = React.memo(function NativeSentence({
       (interactiveLookupScope === "all" || isHighlightedLookup);
     const shouldUseTokenBox =
       canPress || (span.variant !== "plain" && span.variant !== "word");
-    const tokenBoxStyle = shouldUseTokenBox
-      ? [
-          getNativeSentenceTokenStyle(
-            span.variant,
-            themeId,
-            isNativeSentenceStudyHighlightEmphasized(
-              span,
-              emphasizedStudyWordSet,
-              emphasizedStudyPhraseSet,
-            ),
-            Platform.OS === "android" && onReviewSelect && !inline
-              ? reviewSelected
-                ? "selected"
-                : "page"
-              : undefined,
-          ),
-          getNativeSentenceTokenJoinStyle(span),
-        ]
-      : undefined;
+    // A transparent Android border still allocates a drawable. Keep the
+    // same bottom inset on undecorated prose without installing the border.
+    const bareFlowToken =
+      Platform.OS === "android" &&
+      inline &&
+      (span.variant === "word" || span.variant === "plain") &&
+      !span.layoutContinuesFromPrevious &&
+      !span.layoutContinuesToNext &&
+      !span.inlineSemantics?.some(
+        (kind) => kind !== "emphasis" && kind !== "strong",
+      );
+    // A childless View's Yoga baseline is its bottom edge. Leave the descent
+    // below it so the empty flex item wraps and aligns like the measured space.
+    if (
+      bareFlowToken &&
+      plainSpaceStyle &&
+      !onUnitLayout &&
+      span.text === " " &&
+      !span.lookupText &&
+      !span.inlineSemantics?.length &&
+      span.variant === "plain"
+    )
+      return (
+        <View
+          {...disableCssInteropProps}
+          key={span.key}
+          style={plainSpaceStyle}
+        />
+      );
+    const tokenBoxStyle = bareFlowToken
+      ? canPress
+        ? [bareWordBoxStyle]
+        : undefined
+      : shouldUseTokenBox
+        ? [
+            // Keep the transparent bottom inset and original hit boxes. The
+            // reader paints detected phrases once per line, not once per token.
+            span.variant === "collocation"
+              ? baseInteractiveTokenStyle
+              : getNativeSentenceTokenStyle(
+                  span.variant,
+                  themeId,
+                  isNativeSentenceStudyHighlightEmphasized(
+                    span,
+                    emphasizedStudyWordSet,
+                    emphasizedStudyPhraseSet,
+                  ),
+                  Platform.OS === "android" && onReviewSelect && !inline
+                    ? reviewSelected
+                      ? "selected"
+                      : "page"
+                    : undefined,
+                ),
+            getNativeSentenceTokenJoinStyle(span),
+          ]
+        : undefined;
     // Root token Text hosts receive native View touch events. Preserve
     // movement/cancel tracking when there is no sentence row to bubble to.
     const inlineTouchProps =
@@ -1640,14 +1796,19 @@ export const NativeSentence = React.memo(function NativeSentence({
         ? wordWiseGeometry
         : undefined;
 
+    const ink = underlineGeometry?.targets.get(span.key);
+    const onTokenLayout =
+      onUnitLayout ??
+      (reviewSpanKeys.has(span.key) ? measureReviewTarget : undefined);
     return (
       <Text
         {...disableCssInteropProps}
         key={span.key}
         {...inlineTouchProps}
         ref={
-          hintGeometry || reviewSpanKeys.has(span.key)
+          ink || hintGeometry || reviewSpanKeys.has(span.key)
             ? (node) => {
+                if (ink) ink.node = node;
                 if (hintGeometry) {
                   const key = nativeWordWiseTokenKey(sentenceIndex, span.key);
                   if (node) hintGeometry.tokens.set(key, node);
@@ -1661,8 +1822,12 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
         onLayout={
-          onUnitLayout ??
-          (reviewSpanKeys.has(span.key) ? measureReviewTarget : undefined)
+          ink
+            ? (event) => {
+                onTokenLayout?.(event);
+                underlineGeometry?.invalidate?.();
+              }
+            : onTokenLayout
         }
         testID={
           canPress && span.lookupText
@@ -1670,7 +1835,9 @@ export const NativeSentence = React.memo(function NativeSentence({
             : undefined
         }
         style={[
-          themeValues.tokenTextStyle,
+          bareFlowToken
+            ? themeValues.bareFlowTokenStyle
+            : themeValues.tokenTextStyle,
           inline && flowLineGap > richTokenLineGap
             ? { marginBottom: flowLineGap }
             : !inline && wordWiseGap > 0
@@ -1744,13 +1911,19 @@ export const NativeSentence = React.memo(function NativeSentence({
         )
           ? wordWiseFlow?.geometry
           : undefined;
-      const onLayout = hintGeometry
-        ? (event: LayoutChangeEvent) => {
-            reportLayout?.(event);
-            hintGeometry.changed();
-          }
-        : reportLayout;
       const spaceAfter = inline && last ? flowSeparator : "";
+      const containsGroupedInk =
+        (unit.spans.length > 1 || spaceAfter) &&
+        underlineGeometry &&
+        unit.spans.some((span) => underlineGeometry.targets.has(span.key));
+      const onLayout =
+        hintGeometry || containsGroupedInk
+          ? (event: LayoutChangeEvent) => {
+              reportLayout?.(event);
+              hintGeometry?.changed();
+              if (containsGroupedInk) underlineGeometry?.invalidate?.();
+            }
+          : reportLayout;
       if (unit.spans.length === 1 && !spaceAfter) {
         return renderSpan(unit.spans[0], inline, onLayout, hintedTerms);
       }
@@ -1788,6 +1961,7 @@ export const NativeSentence = React.memo(function NativeSentence({
     sentence: text,
     sentenceIndex,
     spans,
+    knownWords,
     geometry: wordWiseGeometry,
     onGapChange: setWordWiseGap,
   };
@@ -1809,6 +1983,17 @@ export const NativeSentence = React.memo(function NativeSentence({
       ? continuingParagraphSentenceContainerStyle
       : sentenceContainerStyle;
 
+  const underlineLayer = underlineGeometry ? (
+    <NativeCollocationUnderlines
+      key={`${sentenceIndex}:${text}`}
+      geometry={underlineGeometry}
+      rowRef={flowRowRef ?? stackedRowRef}
+      sentenceIndex={sentenceIndex}
+      color={colors.learning.collocationUnderline}
+      thickness={tokenBottomInset}
+    />
+  ) : null;
+
   if (flowSeparator !== undefined) {
     const renderFlowTokens = (hintedTerms?: ReadonlySet<string>) => (
       <>
@@ -1817,6 +2002,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           testID={`native-first-line-indent-${sentenceIndex}`}
         />
         {renderUnits(true, hintedTerms)}
+        {underlineLayer}
       </>
     );
     return wordWiseFlow ? (
@@ -1888,18 +2074,12 @@ export const NativeSentence = React.memo(function NativeSentence({
         style={[nativeReadingTokenRowStyle, getNativeSourceRowStyle(textAlign)]}
         onTouchMove={handleTokenTouchMove}
         onTouchCancel={handleTokenTouchCancel}
-        ref={
-          wordWise
-            ? (node) => {
-                wordWiseGeometry.row = node;
-              }
-            : undefined
-        }
+        ref={wordWise || underlineGeometry ? setStackedRow : undefined}
         onLayout={
           wordWise || reviewGeometry
             ? (event) => {
                 if (wordWise) {
-                  wordWiseGeometry.width = event.nativeEvent.layout.width;
+                  wordWiseGeometry.rowWidth = event.nativeEvent.layout.width;
                   wordWiseGeometry.changed();
                 }
                 measureReviewTarget();
@@ -1914,6 +2094,7 @@ export const NativeSentence = React.memo(function NativeSentence({
           />
         ) : null}
         {renderUnits(false)}
+        {underlineLayer}
         {reviewSelected ? (
           <Pressable
             accessibilityRole="button"

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
 import pytest
 from sqlalchemy import func, select
 
-from app.models.orm import UserMasteredLexicalItem
+from app.models.orm import ReadingReviewTarget, ReviewSchedule, UserMasteredLexicalItem
+from app.services.learning import reading_target_review_service as targets
+from tests.review_test_factory import readable_review_source
 
 pytestmark = pytest.mark.integration
 
@@ -60,6 +65,84 @@ async def test_lexical_mastery_http_api_is_canonical_and_idempotent(
         select(func.count()).select_from(UserMasteredLexicalItem)
     )
     assert remaining_count == 0
+
+
+@pytest.mark.asyncio
+async def test_add_to_review_restores_only_the_exact_reading_target(
+    client, db_session, monkeypatch
+):
+    source_id = "epub:fixture:0"
+    await readable_review_source(db_session, source_id=source_id)
+    enrolled = datetime(2026, 1, 1, tzinfo=UTC)
+    history = enrolled + timedelta(days=2)
+    sentence = "The lantern stands on the terrace."
+    first, second = [
+        await targets.enroll_target(
+            db=db_session,
+            user_id="default_user",
+            source_id=source_id,
+            sentence_index=index,
+            sentence_text=text,
+            kind="word",
+            text="terrace",
+            enrolled_at=enrolled,
+        )
+        for index, text in ((4, sentence), (5, "The terrace is quiet."))
+    ]
+    selected = await db_session.get(ReviewSchedule, first.schedule_id)
+    other = await db_session.get(ReviewSchedule, second.schedule_id)
+    selected.fsrs_state = "review"
+    selected.fsrs_step = None
+    selected.fsrs_stability = 8.25
+    selected.last_review_at = history
+    await db_session.commit()
+    path = "/api/vocabulary/mastery"
+    assert (
+        await client.put(path, json={"text": "terrace", "mastered": True})
+    ).status_code == 200
+    reading_target = {
+        "source_id": source_id,
+        "content_revision": "a" * 64,
+        "sentence_index": 4,
+        "sentence_text": sentence,
+    }
+    payload = {"text": "Terrace", "mastered": False, "reading_target": reading_target}
+    for stale in (
+        {"content_revision": "z" * 64},
+        {"sentence_text": "A different terrace."},
+    ):
+        response = await client.put(
+            path, json={**payload, "reading_target": {**reading_target, **stale}}
+        )
+        assert response.status_code == 200
+        await db_session.refresh(selected)
+        assert selected.status == "paused"
+
+    now = enrolled + timedelta(days=5)
+    monkeypatch.setattr(targets, "utc_now", lambda: now)
+    operation = {**payload, "operation_id": str(uuid4())}
+    response = await client.put(path, json=operation)
+    assert response.status_code == 200
+    assert response.json()["mastered"] is False
+    await db_session.refresh(selected)
+    await db_session.refresh(other)
+    assert (selected.status, selected.due_at) == ("active", now + timedelta(days=1))
+    assert (selected.fsrs_state, selected.fsrs_stability, selected.last_review_at) == (
+        "review",
+        8.25,
+        history,
+    )
+    assert (other.status, other.due_at) == ("paused", enrolled + timedelta(days=1))
+    assert (
+        await db_session.scalar(select(func.count()).select_from(ReadingReviewTarget))
+        == 2
+    )
+
+    monkeypatch.setattr(targets, "utc_now", lambda: now + timedelta(hours=1))
+    assert (await client.put(path, json=operation)).json() == response.json()
+    assert (await client.put(path, json=payload)).json() == response.json()
+    await db_session.refresh(selected)
+    assert selected.due_at == now + timedelta(days=1)
 
 
 @pytest.mark.asyncio

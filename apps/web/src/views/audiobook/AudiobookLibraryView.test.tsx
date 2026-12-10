@@ -18,6 +18,7 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { QueryClient } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
+import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
 import { getWebI18nRuntime } from "../../i18n/webI18n";
 import { authFetch } from "../../api/auth";
 import { registerLibraryPreparation } from "@lumoralingo/shared/local-data";
@@ -31,6 +32,7 @@ let unregisterLibrary: () => void;
 
 const mocks = vi.hoisted(() => ({
   listAudiobooks: vi.fn(),
+  renderCover: vi.fn(),
   collectionSource: null as Record<string, unknown> | null,
   localCatalog: vi.fn(),
   cache: null as unknown as ClientReadCache,
@@ -77,7 +79,10 @@ vi.mock("../../components/CachedImage", () => ({
     alt?: string;
     className?: string;
     src: string;
-  }) => <img alt={alt} className={className} src={src} />,
+  }) => {
+    mocks.renderCover(src);
+    return <img alt={alt} className={className} src={src} />;
+  },
 }));
 vi.mock("../../api/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/auth")>()),
@@ -287,6 +292,36 @@ describe("AudiobookLibraryView card actions", () => {
     );
   });
 
+  it("defers the cold skeleton and keeps library controls out of an empty load", async () => {
+    let finish!: () => void;
+    mocks.listAudiobooks.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve([]);
+        }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/audiobook"]}>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
+    expect(
+      screen.queryByRole("searchbox", { name: "Search audiobooks" }),
+    ).toBeNull();
+    expect(await screen.findByRole("status", { name: /Loading/ })).toBeTruthy();
+    expect(
+      screen.queryByRole("searchbox", { name: "Search audiobooks" }),
+    ).toBeNull();
+
+    await act(async () => finish());
+    expect(
+      await screen.findByRole("heading", { name: "No audiobooks yet" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("status", { name: /Loading/ })).toBeNull();
+  });
+
   it("filters local audiobooks by collection while keeping RSS books in All and search", async () => {
     mocks.collectionSource = {
       source_db_id: 101,
@@ -436,9 +471,9 @@ describe("AudiobookLibraryView card actions", () => {
       },
     );
     expect(
-      screen
-        .getByRole("status", { name: /Loading/ })
-        .querySelector(".cover-reveal-points"),
+      (await screen.findByRole("status", { name: /Loading/ })).querySelector(
+        ".cover-reveal-points",
+      ),
     ).not.toBeNull();
     expect(screen.queryByText("No matching audiobooks")).toBeNull();
     expect(
@@ -562,6 +597,41 @@ describe("AudiobookLibraryView card actions", () => {
     });
   });
 
+  it("keeps sibling artwork idle when an audiobook menu opens and closes", async () => {
+    mocks.listAudiobooks.mockResolvedValue(
+      ["North", "South"].map((title, index) => ({
+        id: `book-${index}`,
+        title,
+        source_kind: "rss",
+        subscribed: true,
+        feed_id: index + 1,
+        cover_image_url: `/api/content/audiobook/books/book-${index}/cover`,
+      })),
+    );
+    render(
+      <MemoryRouter>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+    const north = await screen.findByRole("button", {
+      name: "More options for North",
+    });
+    expect(
+      screen.getByRole("button", { name: "More options for South" }),
+    ).not.toBeNull();
+    const southCoverRenders = () =>
+      mocks.renderCover.mock.calls.filter(([src]) =>
+        src.includes("/book-1/cover"),
+      ).length;
+    const before = southCoverRenders();
+    expect(before).toBeGreaterThan(0);
+
+    fireEvent.click(north);
+    fireEvent.click(north);
+    expect(north.getAttribute("aria-expanded")).toBe("false");
+    expect(southCoverRenders()).toBe(before);
+  });
+
   it("keeps the primary card action and desktop controls as sibling buttons", async () => {
     const { container } = render(
       <MemoryRouter>
@@ -577,7 +647,7 @@ describe("AudiobookLibraryView card actions", () => {
         name: "More options for Alice's Adventures",
       }),
     );
-    const favoriteButton = screen.getByRole("menuitem", {
+    const favoriteButton = screen.getByRole("button", {
       name: "Add Alice's Adventures to favorites",
     });
 
@@ -603,13 +673,13 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     );
     expect(
-      screen.getByRole("menuitem", {
+      screen.getByRole("button", {
         name: "Remove Alice's Adventures from favorites",
       }),
     ).not.toBeNull();
     fireEvent.click(
-      screen.getByRole("menuitem", {
-        name: "Close options for Alice's Adventures",
+      screen.getByRole("button", {
+        name: "More options for Alice's Adventures",
       }),
     );
 
@@ -627,6 +697,103 @@ describe("AudiobookLibraryView card actions", () => {
     });
   });
 
+  it.each([
+    {
+      state: "timestamped legacy cursor",
+      trackId: null,
+      timed: true,
+      conflicted: false,
+      rss: false,
+      expected: ["alice-2", 27],
+    },
+    {
+      state: "conflicted cursor",
+      trackId: "alice-2",
+      timed: true,
+      conflicted: true,
+      rss: false,
+      expected: ["alice-2", 0],
+    },
+    {
+      state: "untimestamped server default",
+      trackId: null,
+      timed: false,
+      conflicted: false,
+      rss: false,
+      expected: ["alice-1", 0],
+    },
+    {
+      state: "index-only RSS cursor",
+      trackId: null,
+      timed: true,
+      conflicted: false,
+      rss: true,
+      expected: ["alice-1", 0],
+    },
+  ])(
+    "starts the playable chapter and position for a $state",
+    async ({ trackId, timed, conflicted, rss, expected }) => {
+      const chapters = [
+        {
+          track_id: "alice-1",
+          track_index: 1,
+          display_order: 0,
+          availability: "available",
+        },
+        {
+          track_id: "alice-2",
+          track_index: 0,
+          display_order: 1,
+          availability: "available",
+        },
+      ];
+      mocks.getAudiobookBookDetails.mockResolvedValue({
+        id: "alice",
+        source_kind: rss ? "rss" : "managed",
+        chapters,
+      });
+      const saved = {
+        bookId: "alice",
+        origin: "remote",
+        trackIndex: 0,
+        trackId,
+        mediaRevision: null,
+        positionSeconds: 27,
+        durationSeconds: 300,
+        isFinished: false,
+        lastMode: "listen",
+        updatedAt: timed ? "2026-01-04T00:00:00Z" : null,
+      } as const;
+      mocks.loadAudiobookProgress.mockResolvedValue({
+        ...saved,
+        schema: 1,
+        ownerScope: scope,
+        localUpdatedAt: 1,
+        localSequence: 1,
+        pending: null,
+        conflict: conflicted
+          ? { server: { ...saved, positionSeconds: 11 }, detectedAt: 2 }
+          : null,
+      } satisfies LocalAudiobookProgressRecord);
+      render(
+        <MemoryRouter>
+          <AudiobookLibraryView />
+        </MemoryRouter>,
+      );
+      const [playButton] = await screen.findAllByRole("button", {
+        name: "Play Remote server audiobook Alice's Adventures",
+      });
+      fireEvent.click(playButton);
+      await waitFor(() =>
+        expect(mocks.playback.playChapter).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "alice" }),
+          expect.objectContaining({ track_id: expected[0] }),
+          { contentOrigin: "remote", startPositionSeconds: expected[1] },
+        ),
+      );
+    },
+  );
+
   it("unsubscribes a subscribed RSS audiobook from its cover menu", async () => {
     const removalRequest = vi.spyOn(authService, "authFetch");
     render(
@@ -641,7 +808,7 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     );
     fireEvent.click(
-      screen.getByRole("menuitem", {
+      screen.getByRole("button", {
         name: "Unsubscribe from Alice's Adventures",
       }),
     );
@@ -698,7 +865,7 @@ describe("AudiobookLibraryView card actions", () => {
           name: "More options for Account Book",
         }),
       );
-      const remove = screen.getByRole("menuitem", {
+      const remove = screen.getByRole("button", {
         name: "Remove Account Book from your library",
       });
       expect(container.querySelector("button button")).toBeNull();
@@ -714,7 +881,7 @@ describe("AudiobookLibraryView card actions", () => {
         screen.getByRole("button", { name: "More options for Account Book" }),
       );
       fireEvent.click(
-        screen.getByRole("menuitem", {
+        screen.getByRole("button", {
           name: "Remove Account Book from your library",
         }),
       );
@@ -772,7 +939,7 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     );
     fireEvent.click(
-      screen.getByRole("menuitem", {
+      screen.getByRole("button", {
         name: "Remove Managed Book from your library",
       }),
     );
@@ -841,12 +1008,19 @@ describe("AudiobookLibraryView card actions", () => {
     expect(
       await screen.findByRole("heading", { name: "Retained Book" }),
     ).not.toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /More options for/ }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /from your library/ }),
-    ).toBeNull();
+    for (const title of ["Device Book", "Retained Book"]) {
+      const options = screen.getByRole("button", {
+        name: `More options for ${title}`,
+      });
+      fireEvent.click(options);
+      expect(
+        screen.getByRole("button", { name: `Add ${title} to favorites` }),
+      ).not.toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /from your library/ }),
+      ).toBeNull();
+      fireEvent.click(options);
+    }
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -868,7 +1042,7 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     );
     fireEvent.click(
-      screen.getByRole("menuitem", {
+      screen.getByRole("button", {
         name: "Unsubscribe from Alice's Adventures",
       }),
     );
@@ -881,7 +1055,7 @@ describe("AudiobookLibraryView card actions", () => {
 
     expect(
       await screen.findByText(
-        "We couldn't unsubscribe. This audiobook is still in your library. Try again.",
+        "Subscription not removed. The audiobook is still in your library.",
       ),
     ).not.toBeNull();
     expect(screen.getByRole("dialog", { name: "Unsubscribe" })).not.toBeNull();
@@ -918,6 +1092,11 @@ describe("AudiobookLibraryView card actions", () => {
     expect(
       await screen.findByRole("heading", { name: "No audiobooks yet" }),
     ).not.toBeNull();
+    const shelf = within(screen.getByRole("main"));
+    expect(shelf.getAllByRole("button")).toEqual([
+      shelf.getByRole("button", { name: "Add audiobook" }),
+    ]);
+    expect(shelf.queryByRole("searchbox")).toBeNull();
   });
 
   it("shows colliding local and remote books and retains the selected origin", async () => {
@@ -963,8 +1142,13 @@ describe("AudiobookLibraryView card actions", () => {
       }),
     ).toHaveLength(2);
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "More options for Device edition" }),
+    );
     expect(
-      screen.queryByRole("button", { name: "More options for Device edition" }),
+      screen.queryByRole("button", {
+        name: "Remove Device edition from your library",
+      }),
     ).toBeNull();
     expect(
       screen.getByRole("button", { name: "More options for Cloud edition" }),

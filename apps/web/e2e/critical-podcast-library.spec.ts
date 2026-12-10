@@ -1015,8 +1015,9 @@ test("podcast playlists can delete an existing playlist and create a new one", a
 
   await expect(page.getByText("Focused Listening")).toBeVisible();
   await expect(page.getByText("1 playlist")).toBeVisible();
-  await page.getByText("Focused Listening", { exact: true }).hover();
-
+  await page
+    .getByRole("button", { name: "More options for Focused Listening" })
+    .click();
   await page
     .getByRole("button", { name: "Delete playlist Focused Listening" })
     .click();

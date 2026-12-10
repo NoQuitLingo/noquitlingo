@@ -1,6 +1,6 @@
 """Separate persisted Reading content from live, user-owned decorations."""
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -51,6 +51,10 @@ class ReadingStateResponse(BaseModel):
     source_type: Literal["epub", "plain_text"]
     core_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
     study_highlights: list[str]
+    lookup_highlight_indices: list[Annotated[int, Field(ge=0)]] | None = Field(
+        default=None,
+        description="Ordered positions of active study highlights backed by chapter lookups.",
+    )
     unclear_sentences: list[ReadingUnclearSentence]
     metadata: ReadingStateMetadata
     reader_bootstrap: ReaderBootstrap

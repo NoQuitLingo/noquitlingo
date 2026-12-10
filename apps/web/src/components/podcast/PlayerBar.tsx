@@ -35,7 +35,10 @@ import {
   shouldRenderPlayerBar,
   shouldReservePlayerNoticeClearance,
 } from "./playerBarVisibility";
-import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import {
+  resolveListCoverImageUrl,
+  resolvePodcastEpisodeListCover,
+} from "../../utils/coverResource";
 import { getAdjacentPlayerPlaybackRate } from "../../utils/playbackRate";
 import * as podcastApi from "../../api/podcast";
 import type {
@@ -171,7 +174,7 @@ export interface PlayerBarSurfaceProps {
   duration: number;
   playbackRate: number;
   liveCaptions: PlayerBarLiveCaptions;
-  recentTranscription?: PodcastRecentTranscription;
+  recentTranscription?: PodcastRecentTranscription & { close?: () => void };
   togglePlayPause: () => void;
   skip: (seconds: number) => void;
   seek: (seconds: number) => void;
@@ -653,8 +656,11 @@ export function PlayerBarSurface({
             ? "podcast:player.pause"
             : "podcast:player.play",
   );
-  const coverImage =
-    resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(currentFeed);
+  const coverImage = resolvePodcastEpisodeListCover(
+    episode,
+    resolveListCoverImageUrl(currentFeed),
+    currentFeed?.image_url,
+  );
   const hasEpisode = Boolean(episode);
   const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");
@@ -1005,6 +1011,7 @@ export function PlayerBarSurface({
         <PodcastRecentClipPanel
           controller={recentTranscription}
           title={episode.title}
+          onClose={recentTranscription.close}
         />
       ) : null}
       <LiveCaptionPanel

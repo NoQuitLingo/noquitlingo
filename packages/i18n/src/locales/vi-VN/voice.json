@@ -34,8 +34,6 @@
     "connectionInterrupted": "Kết nối bị gián đoạn",
     "connectionError": "Dịch vụ giọng nói đã ngắt kết nối trước khi buổi học sẵn sàng. Hãy kiểm tra quyền micrô hoặc cài đặt dịch vụ giọng nói.",
     "emptyTranscript": "Bắt đầu buổi học để luyện nói.",
-    "nextContentError": "Chúng tôi không thể tải ví dụ luyện tập khác. Hãy thử lại.",
-    "continueError": "Chúng tôi không thể tiếp tục buổi luyện tập này. Hãy thử lại.",
     "startReadingMode": "Bắt đầu chế độ đọc",
     "listening": "Đang nghe…",
     "holdToSpeak": "Nhấn giữ để nói",
@@ -176,71 +174,6 @@
       "speechFailedTitle": "Chưa tạo giọng đọc",
       "speechFailedMessage": "Văn bản chưa được đọc. Hãy thử truyền lại."
     }
-  },
-  "legacyPractice": {
-    "modeTitle": "Chế độ Học bằng Giọng nói",
-    "startHint": "Nhấn Bắt đầu để nghe. Hãy thử hiểu mà không nhìn văn bản.",
-    "startSession": "Bắt đầu buổi",
-    "tryAudioAgain": "Thử lại âm thanh",
-    "dismiss": "Đóng",
-    "sentencePosition": "Câu {{current}} / {{total}}",
-    "scenarioLoading": "Đang nghĩ ra một tình huống…",
-    "revealText": "Chạm để hiện văn bản",
-    "previousStep": "Bước trước",
-    "nextStep": "Bước tiếp theo",
-    "playing": "Đang phát…",
-    "loading": "Đang tải…",
-    "play": "Phát",
-    "speedTitle": "Tốc độ: {{speed}}×",
-    "speedA11y": "Tốc độ phát: {{speed}}×",
-    "senseCount_other": "{{formattedCount}} nghĩa",
-    "previousExample": "Ví dụ trước",
-    "examplePosition": "Ví dụ {{current}} / {{total}}",
-    "nextExample": "Ví dụ tiếp theo",
-    "huh": "Tôi không hiểu",
-    "next": "Tiếp theo",
-    "skip": "Bỏ qua",
-    "gotIt": "Đã hiểu",
-    "scaffoldsActive": "Trợ giúp theo bước đang bật",
-    "audioFocus": "Tập trung nghe",
-    "stepCount_other": "{{formattedCount}} bước",
-    "steps": {
-      "original": "Bản gốc",
-      "target": "Trợ giúp bằng ngôn ngữ mục tiêu",
-      "support": "Trợ giúp bằng ngôn ngữ hỗ trợ",
-      "verify": "Kiểm tra mức độ hiểu"
-    },
-    "feedback": {
-      "offlineExample": "Không có nội dung luyện tập mới nên một ví dụ ngoại tuyến đã được mở thay thế.",
-      "startFailed": "Không thể bắt đầu luyện nói. Hãy kiểm tra kết nối rồi thử lại.",
-      "responseNotUpdated": "Câu trả lời của bạn chưa được cập nhật. Bước luyện tập hiện tại vẫn còn; hãy thử lại thao tác.",
-      "nextItemFailed": "Không thể tải mục luyện tập tiếp theo. Mục hiện tại vẫn còn; hãy dùng Tiếp theo để thử lại.",
-      "definitionFailed": "Không thể tải định nghĩa. Hãy đóng Định nghĩa và mở lại để thử lại."
-    },
-    "playback": {
-      "permission": "Không thể phát âm thanh. Hãy kiểm tra quyền âm thanh của trình duyệt rồi thử lại.",
-      "unavailable": "Hiện không có âm thanh. Hãy kiểm tra kết nối rồi thử lại."
-    },
-    "source": {
-      "contentSource": "Nguồn Nội dung",
-      "dictionary": "Từ điển",
-      "epub": "EPUB",
-      "feedLink": "Liên kết nguồn cấp",
-      "economistEpub": "EPUB Economist",
-      "articleCountFull": "{{count}} bài viết · Nội dung đầy đủ",
-      "economistFull": "Economist (toàn văn)",
-      "nytFull": "NYT (toàn văn)",
-      "backupEconomist": "Dự phòng: Economist",
-      "legacyEconomist": "Cũ: Economist",
-      "identifyVocabulary": "Xác định từ vựng từ",
-      "vocabularySource": "Nguồn từ vựng",
-      "randomMix": "Trộn ngẫu nhiên"
-    },
-    "scaffold": {
-      "definition": "Định nghĩa",
-      "translation": "Bản dịch"
-    },
-    "backToDashboard": "Quay lại bảng điều khiển"
   },
   "lab": {
     "title": "Phòng thí nghiệm Dịch vụ Giọng nói",
@@ -391,9 +324,9 @@
     },
     "failure": {
       "title": "Tính năng giọng nói không khả dụng",
-      "microphoneBrowser": "Quyền truy cập micrô không khả dụng. Hãy kiểm tra quyền của trình duyệt rồi thử lại.",
+      "microphoneBrowser": "Quyền truy cập micrô không khả dụng. Hãy kiểm tra quyền của trình duyệt.",
       "microphoneRecording": "Quyền truy cập micrô không khả dụng. Hãy kiểm tra quyền của trình duyệt rồi thử ghi lại.",
-      "transcriptionCreate": "Không thể phiên âm bản ghi. Bản ghi của bạn vẫn còn; hãy thử lại.",
+      "transcriptionCreate": "Không thể phiên âm bản ghi. Bản ghi của bạn vẫn còn.",
       "liveTranscriptionInterrupted": "Phiên âm trực tiếp đã bị gián đoạn. Hãy bắt đầu lại để thử lại.",
       "liveTranscriptionConnect": "Phiên âm trực tiếp không thể kết nối. Hãy kiểm tra kết nối rồi thử lại.",
       "liveTranscriptionStart": "Phiên âm trực tiếp không thể bắt đầu. Hãy kiểm tra quyền micrô rồi thử lại.",
@@ -409,7 +342,7 @@
       "audioGenerationInterrupted": "Quá trình tạo âm thanh đã bị gián đoạn. Hãy thử đọc lại văn bản.",
       "audioGenerationReconnect": "Quá trình tạo âm thanh đã bị gián đoạn. Hãy ngắt kết nối rồi thử lại.",
       "audioGenerationConnect": "Quá trình tạo âm thanh không thể kết nối. Hãy kiểm tra kết nối rồi thử lại.",
-      "audioGenerate": "Không thể tạo âm thanh. Hãy kiểm tra kết nối rồi thử lại.",
+      "audioGenerate": "Không thể tạo âm thanh. Hãy kiểm tra kết nối.",
       "audioPlay": "Không thể phát âm thanh. Hãy kiểm tra quyền âm thanh của trình duyệt rồi thử lại.",
       "autoplayBlocked": "Trình duyệt đã chặn âm thanh. Hãy dùng nút phát để tiếp tục.",
       "interactiveInterrupted": "Giọng nói đã bị gián đoạn. Hãy ngắt kết nối rồi thử lại.",

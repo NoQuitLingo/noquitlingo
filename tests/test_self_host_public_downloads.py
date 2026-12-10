@@ -1,0 +1,266 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tarfile
+
+import pytest
+
+from scripts.build_self_host_downloads import build_release, build_runtime
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNTIME = ROOT / "deploy" / "self-host"
+ORIGIN = "https://downloads.example.test/host"
+
+
+@pytest.fixture
+def release_keys(tmp_path):
+    if shutil.which("openssl") is None:
+        pytest.skip("OpenSSL is required for release signing")
+    private = tmp_path / "release.key"
+    public = tmp_path / "release.pub"
+    subprocess.run(
+        ["openssl", "genpkey", "-algorithm", "ED25519", "-out", private], check=True
+    )
+    subprocess.run(
+        ["openssl", "pkey", "-in", private, "-pubout", "-out", public], check=True
+    )
+    return private, public
+
+
+def descriptor(directory: Path, arch: str, *, version="v1.2.3", pinned=True) -> Path:
+    directory.mkdir()
+    images = {
+        name: {
+            "ref": f"docker.io/example/{name}:{version}-{arch}"
+            + ("@sha256:" + letter * 64 if pinned else ""),
+            "image_id": "sha256:" + letter * 63 + "f",
+        }
+        for name, letter in zip(("app", "gateway", "postgres"), "abc", strict=True)
+    }
+    images["postgres"]["major"] = 17
+    manifest = {
+        "manifest_version": 2,
+        "runtime_contract": "single-host-v1",
+        "release": {
+            "version": version,
+            "source_commit": "1" * 40,
+            "source_dirty": False,
+            "created_at": "2026-01-01T00:00:00Z",
+            "platform": f"linux/{arch}",
+        },
+        "runtime": {"minimum_lumora_version": "1.0.0"},
+        "images": images,
+        "database": {"alembic_revision": "0123456789ab"},
+    }
+    (directory / "release-manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    bootstrap = {
+        "RELEASE_VERSION": version,
+        "RELEASE_PLATFORM": f"linux/{arch}",
+        "RUNTIME_CONTRACT": "single-host-v1",
+        "MINIMUM_LUMORA_VERSION": "1.0.0",
+        "APP_IMAGE_REF": images["app"]["ref"],
+        "APP_IMAGE_ID": images["app"]["image_id"],
+        "GATEWAY_IMAGE_REF": images["gateway"]["ref"],
+        "GATEWAY_IMAGE_ID": images["gateway"]["image_id"],
+        "DEFAULT_POSTGRES_IMAGE": images["postgres"]["ref"],
+        "DEFAULT_POSTGRES_IMAGE_ID": images["postgres"]["image_id"],
+        "POSTGRES_MAJOR": "17",
+        "ALEMBIC_REVISION": "0123456789ab",
+    }
+    (directory / "release-bootstrap.env").write_text(
+        "".join(f"{key}={value}\n" for key, value in bootstrap.items()),
+        encoding="utf-8",
+    )
+    return directory
+
+
+@pytest.fixture
+def assets(tmp_path, release_keys):
+    output = tmp_path / "assets"
+    build_release(
+        output,
+        release_keys[0],
+        [descriptor(tmp_path / arch, arch) for arch in ("amd64", "arm64")],
+    )
+    return output
+
+
+def test_public_installer_pins_a_repeatable_runtime_archive(tmp_path, release_keys):
+    output = tmp_path / "assets"
+    build_runtime(RUNTIME, output, ORIGIN, release_keys[1])
+    (archive,) = output.glob("runtime/*.tar.gz")
+    script = (output / "install.sh").read_text(encoding="utf-8")
+    original = archive.read_bytes()
+    assert f"{ORIGIN}/runtime/{archive.name}" in script
+    assert hashlib.sha256(original).hexdigest() in script
+    with tarfile.open(archive, "r:gz") as bundle:
+        assert all(member.isfile() for member in bundle)
+        trust = bundle.extractfile("release-source").read()
+        assert trust.splitlines()[0] == ORIGIN.encode("ascii")
+        assert b"BEGIN PUBLIC KEY" in trust
+        assert {
+            "install-runtime.sh",
+            "compose.guided.yml",
+            "scripts/guided-install.sh",
+            "scripts/guided-gateway.sh",
+        } <= set(bundle.getnames())
+        assert b"PRIVATE KEY" not in trust
+    build_runtime(RUNTIME, output, ORIGIN, release_keys[1])
+    assert archive.read_bytes() == original
+
+
+def test_public_channel_requires_two_matching_digest_pinned_descriptors(
+    tmp_path, release_keys
+):
+    amd = descriptor(tmp_path / "amd64", "amd64")
+    arm_other_version = descriptor(tmp_path / "arm-other", "arm64", version="v1.2.4")
+    arm_tag_only = descriptor(tmp_path / "arm-tag", "arm64", pinned=False)
+    output = tmp_path / "assets"
+    with pytest.raises(ValueError, match="same Release"):
+        build_release(output, release_keys[0], [amd, arm_other_version])
+    with pytest.raises(ValueError, match="immutable SHA-256"):
+        build_release(output, release_keys[0], [amd, arm_tag_only])
+    assert not (output / "stable").exists()
+
+
+@pytest.fixture
+def shell(tmp_path):
+    if os.name == "nt" or shutil.which("bash") is None:
+        pytest.skip("The Runtime targets Linux")
+    driver = tmp_path / "lumora-library"
+    code, entrypoint = (
+        (RUNTIME / "lumora").read_text(encoding="utf-8").rsplit('\nmain "$@"', 1)
+    )
+    assert not entrypoint.strip()
+    driver.write_text(code + "\n", encoding="utf-8")
+    host = tmp_path / "host"
+    host.mkdir()
+
+    def run(script, **extra):
+        return subprocess.run(
+            ["bash", "-c", 'source "$1"\n' + script, "bash", str(driver)],
+            env=os.environ
+            | {"LUMORA_ROOT": str(host), "LUMORA_RUNTIME_ROOT": str(RUNTIME)}
+            | extra,
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+    return run, host
+
+
+@pytest.fixture
+def online(assets, release_keys, shell):
+    run, host = shell
+    (host / "release-source").write_bytes(
+        ORIGIN.encode("ascii") + b"\n" + release_keys[1].read_bytes()
+    )
+
+    # Substitute only transport and architecture; index verification uses real OpenSSL.
+    def discover(arch):
+        return run(
+            """
+            uname() { [[ "$1" == -m ]]; printf '%s\\n' "$ARCH"; }
+            curl() {
+              local destination
+              while [[ "$1" != --output ]]; do shift; done
+              destination=$2
+              [[ "$3" == "$ORIGIN"/* ]] || return 1
+              cp -- "$ASSETS/${3#"$ORIGIN"/}" "$destination"
+            }
+            stage_release_descriptor '' "$LUMORA_ROOT"
+            bootstrap_value "$STAGED_RELEASE" RELEASE_PLATFORM
+            bootstrap_value "$STAGED_RELEASE" APP_IMAGE_REF
+            """,
+            ARCH=arch,
+            ASSETS=str(assets),
+            ORIGIN=ORIGIN,
+        )
+
+    return discover, assets, host
+
+
+@pytest.mark.parametrize(
+    ("machine", "platform"), [("x86_64", "amd64"), ("aarch64", "arm64")]
+)
+def test_cli_selects_the_signed_descriptor_for_its_host(online, machine, platform):
+    discover, _, host = online
+    result = discover(machine)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0] == f"linux/{platform}"
+    assert f"app:v1.2.3-{platform}@sha256:" in result.stdout
+    assert not list(host.glob(".release.*"))
+
+
+@pytest.mark.parametrize(
+    ("asset", "message"),
+    [
+        ("stable", "Could not verify the release index"),
+        (
+            "releases/v1.2.3/linux-amd64/release-bootstrap.env",
+            "did not match the signed index",
+        ),
+    ],
+)
+def test_tampered_downloads_do_not_become_a_release(online, asset, message):
+    discover, assets, host = online
+    path = assets / asset
+    path.write_bytes(path.read_bytes() + b"\n")
+    result = discover("x86_64")
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not (host / "current").exists()
+    assert not list(host.glob(".release.*"))
+
+
+def test_generated_install_settings_survive_release_staging(shell, assets):
+    run, host = shell
+    result = run(
+        """
+        uname() { echo x86_64; }
+        stage_release_descriptor "$DESCRIPTOR" "$LUMORA_ROOT"
+        settings="$STAGE_PARENT/lumora.env"
+        generate_install_env "$settings"
+        install_staged_release
+        mv -- "$settings" "$LUMORA_ROOT/generated.env"
+        """,
+        DESCRIPTOR=str(assets / "releases" / "v1.2.3" / "linux-amd64"),
+    )
+    assert result.returncode == 0, result.stderr
+    path = host / "generated.env"
+    values = path.read_text(encoding="utf-8")
+    password = re.search(r"^DB_PASSWORD='([0-9a-f]{64})'$", values, flags=re.M)
+    secret = re.search(r"^SECRET_KEY='([0-9a-f]{64})'$", values, flags=re.M)
+    assert password and secret and password.group(1) != secret.group(1)
+    assert not result.stdout and not result.stderr
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert "HTTP_BIND_ADDRESS=127.0.0.1\n" in values
+    assert f"DATA_ROOT={host}/shared/data\n" in values
+    assert (host / "releases" / "v1.2.3" / "release-manifest.json").is_file()
+    assert not list(host.glob(".release.*"))
+
+
+def test_image_identity_does_not_accept_an_unpinned_store_digest(shell):
+    run, _ = shell
+    result = run("""
+        expected="sha256:$(printf '%064d' 1)"
+        pinned="sha256:$(printf '%064d' 2)"
+        different="sha256:$(printf '%064d' 3)"
+        image_identity_matches 'example/app:local' "$expected" "$expected"
+        image_identity_matches "example/app@$pinned" "$expected" "$pinned"
+        if image_identity_matches 'example/app:local' "$expected" "$pinned" ||
+           image_identity_matches "example/app@$pinned" "$expected" "$different"; then
+          exit 1
+        fi
+        """)
+    assert result.returncode == 0, result.stderr

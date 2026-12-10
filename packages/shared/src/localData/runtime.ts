@@ -349,6 +349,11 @@ export class LocalDataRuntime {
     }
     this.wakeSoon();
   }
+  /** Let the next ordinary read revalidate an idle snapshot, without scheduling work. */
+  expireResourceOnNextRead(resource: Pick<LocalResource<unknown>, "id">) {
+    if (this.refreshes.get(resource.id)?.status === "idle")
+      this.refreshes.delete(resource.id);
+  }
   /** Refresh an exact retained reader without waking its feature's other readers. */
   requestResourceRefresh(resource: Pick<LocalResource<unknown>, "id">) {
     const previousRead = this.flights.get(resource.id)?.work;

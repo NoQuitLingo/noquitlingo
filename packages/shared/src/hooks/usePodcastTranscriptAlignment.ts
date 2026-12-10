@@ -1,11 +1,6 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import {
+  ApiError,
   authService,
   podcastApi,
   runWithRequestDeadline,
@@ -14,6 +9,7 @@ import {
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 import type { PodcastAlignmentWindow } from "../utils/podcastTranscriptAlignment";
+import type { AiFeaturePermission } from "./useAiPermissions";
 
 export type PodcastAlignmentFeedback =
   | "aligned"
@@ -27,6 +23,7 @@ type Options = {
   identity: string | null;
   transcriptRevision: string | null;
   currentOffset: number;
+  permission: AiFeaturePermission;
   snapshot: (seconds: 15 | 30) => Promise<PodcastAlignmentWindow | null>;
   onAligned: (seconds: number, window: PodcastAlignmentWindow) => void;
 };
@@ -39,47 +36,30 @@ export function usePodcastTranscriptAlignment(options: Options) {
   }, [options]);
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
-  const [available, setAvailable] = useState(false);
+  const { episodeId, identity, transcriptRevision } = options;
+  const available = Boolean(
+    options.permission.allowed &&
+    episodeId &&
+    identity &&
+    transcriptRevision &&
+    transcriptRevision !== "missing",
+  );
   const cancel = useCallback(() => {
     active.current?.abort();
     active.current = null;
     setBusy(false);
   }, []);
 
-  useEffect(() => {
-    cancel();
-    setAvailable(false);
-    if (!options.episodeId || !options.identity) return;
-    const controller = new AbortController();
-    const isCurrent = authService.captureRuntimeGuard();
-    void runWithRequestDeadline(
-      (signal) => podcastApi.alignmentCapability({ signal }),
-      10_000,
-      controller.signal,
-    )
-      .then((capability) => {
-        if (!controller.signal.aborted && isCurrent())
-          setAvailable(capability.available);
-      })
-      .catch(() => undefined);
-    return () => {
-      controller.abort();
-      cancel();
-    };
-  }, [options.episodeId, options.identity, cancel]);
+  useLayoutEffect(
+    () => cancel,
+    [available, episodeId, identity, transcriptRevision, cancel],
+  );
 
   const align =
     useCallback(async (): Promise<PodcastAlignmentFeedback | null> => {
       if (active.current) return null;
       const captured = latest.current;
-      if (
-        !available ||
-        !captured.episodeId ||
-        !captured.identity ||
-        !captured.transcriptRevision ||
-        captured.transcriptRevision === "missing"
-      )
-        return "unavailable";
+      if (!available) return null;
       const controller = new AbortController();
       const runtimeIsCurrent = authService.captureRuntimeGuard();
       active.current = controller;
@@ -90,14 +70,16 @@ export function usePodcastTranscriptAlignment(options: Options) {
         latest.current.identity === captured.identity &&
         latest.current.transcriptRevision === captured.transcriptRevision &&
         latest.current.currentOffset === captured.currentOffset;
+      const canSend = () => current() && latest.current.permission.canUse();
       try {
+        if (!(await captured.permission.confirm()) || !canSend()) return null;
         // Freeze both windows before ASR, rather than collecting a different
         // variant or a much later playhead for the longer-window fallback.
         const [short, long] = await Promise.all([
           captured.snapshot(15),
           captured.snapshot(30),
         ]);
-        if (!current()) return null;
+        if (!canSend()) return null;
         if (!short || !short.isCurrent()) return "notReady";
         const windows = [short];
         if (
@@ -107,7 +89,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
         )
           windows.push(long);
         for (const window of windows) {
-          if (!current() || !window.isCurrent()) return null;
+          if (!canSend() || !window.isCurrent()) return null;
           const result = await runWithRequestDeadline(
             (signal) =>
               podcastApi.alignTranscript(
@@ -123,7 +105,7 @@ export function usePodcastTranscriptAlignment(options: Options) {
             75_000,
             controller.signal,
           );
-          if (!current() || !window.isCurrent()) return null;
+          if (!canSend() || !window.isCurrent()) return null;
           if (result.transcript_revision !== captured.transcriptRevision)
             return "noMatch";
           if (
@@ -146,7 +128,9 @@ export function usePodcastTranscriptAlignment(options: Options) {
         }
         return "noMatch";
       } catch (error) {
-        if (!current()) return null;
+        if (!canSend()) return null;
+        if (error instanceof ApiError && error.code === "ai.consent.required")
+          return null;
         return usageFailureFromPayload(error)
           ? { message: getActionFailureFeedback(error).messageDescriptor }
           : "unavailable";

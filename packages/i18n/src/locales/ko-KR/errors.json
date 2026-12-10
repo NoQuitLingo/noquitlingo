@@ -1,7 +1,7 @@
 {
   "generic": {
     "title": "작업을 완료하지 못했습니다",
-    "message": "이 작업을 완료할 수 없습니다. 다시 시도하세요."
+    "message": "이 작업을 완료할 수 없습니다."
   },
   "authentication": {
     "title": "로그인이 필요합니다",
@@ -13,7 +13,7 @@
   },
   "connection": {
     "title": "연결 문제",
-    "message": "연결 상태를 확인하고 다시 시도하세요."
+    "message": "연결 상태를 확인하세요."
   },
   "fileTooLarge": {
     "title": "파일이 너무 큽니다",
@@ -21,11 +21,11 @@
   },
   "rateLimited": {
     "title": "잠시 기다려 주세요",
-    "message": "서비스가 사용 중입니다. 잠시 후 다시 시도하세요."
+    "message": "서비스가 사용 중입니다. 잠시 기다려 주세요."
   },
   "service": {
     "title": "서비스를 사용할 수 없습니다",
-    "message": "서비스에서 이 작업을 완료하지 못했습니다. 나중에 다시 시도하세요."
+    "message": "서비스에서 이 작업을 완료하지 못했습니다."
   },
   "transcription": {
     "mobileUnavailableTitle": "모바일 전사를 사용할 수 없습니다",

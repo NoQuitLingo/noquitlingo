@@ -117,6 +117,61 @@ describe("PodcastChannelDiscovery network behavior", () => {
     expect(screen.getByText("No channels found")).toBeInTheDocument();
   });
 
+  it("retries the category rail without submitting the draft or replacing results", async () => {
+    const api = createApi();
+    const retrying =
+      Promise.withResolvers<{ id: string; slug: string; name: string }[]>();
+    api.getCategories
+      .mockRejectedValueOnce(new Error("category read failed"))
+      .mockReturnValueOnce(retrying.promise);
+    render(<PodcastChannelDiscovery api={api} initialQuery="science" />);
+    const result = await screen.findByText("Science English");
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(retry).toHaveAccessibleDescription(
+      "We couldn't load podcast categories. Try again.",
+    );
+    const search = screen.getByPlaceholderText(SEARCH_PLACEHOLDER);
+    fireEvent.change(search, { target: { value: "new draft" } });
+    fireEvent.click(retry);
+    expect(retry).toBeDisabled();
+    await waitFor(() => expect(api.getCategories).toHaveBeenCalledTimes(2));
+    await act(async () =>
+      retrying.resolve([{ id: "edu", slug: "education", name: "Education" }]),
+    );
+    expect(screen.getByRole("button", { name: "Education" })).toBeVisible();
+    expect(retry).not.toBeInTheDocument();
+    expect(screen.getByText("Science English")).toBe(result);
+    expect(search).toHaveValue("new draft");
+    expect(api.searchPodcasts).toHaveBeenCalledOnce();
+  });
+
+  it("shows only known episode counts and keeps explicit tags in discovery cards", async () => {
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue([
+      {
+        title: "Counted",
+        episode_count: 12,
+        rss_url: "https://example.test/counted",
+      },
+      {
+        title: "Unknown count",
+        explicit: true,
+        rss_url: "https://example.test/uncounted",
+      },
+      {
+        title: "Zero count",
+        episode_count: 0,
+        rss_url: "https://example.test/zero",
+      },
+    ]);
+    render(<PodcastChannelDiscovery api={api} />);
+
+    expect(await screen.findByText("12 EPS")).toBeInTheDocument();
+    expect(screen.getByText("EXPLICIT")).toBeInTheDocument();
+    expect(screen.queryByText("NEW")).not.toBeInTheDocument();
+    expect(screen.queryByText("0 EPS")).not.toBeInTheDocument();
+  });
+
   it("uses the discovery API when the device is online", async () => {
     setOnline(true);
     const api = createApi();
@@ -199,6 +254,9 @@ describe("PodcastChannelDiscovery network behavior", () => {
     );
     expect(onFeedUrlSubmit).not.toHaveBeenCalled();
     expect(api.searchPodcasts).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
   });
 
   it("prefers the active-backend Trending thumbnail over direct artwork", async () => {
@@ -333,9 +391,9 @@ describe("PodcastChannelDiscovery network behavior", () => {
     expect(screen.getByText("Trending in Education")).toBeInTheDocument();
   });
 
-  it("maps discovery rate limits to a user-facing alert", async () => {
+  it("retries Trending from its rate-limit alert instead of showing false emptiness", async () => {
     const api = createApi();
-    api.getTrendingPodcasts.mockRejectedValue({
+    api.getTrendingPodcasts.mockRejectedValueOnce({
       status: 429,
       details: { code: "discovery_rate_limited", retry_after: 10 },
     });
@@ -343,8 +401,45 @@ describe("PodcastChannelDiscovery network behavior", () => {
     render(<PodcastChannelDiscovery api={api} />);
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(
-      "The service is busy. Wait a moment, then try again.",
+    expect(alert).toHaveTextContent("The service is busy. Wait a moment.");
+    expect(screen.queryByText("No channels found")).not.toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry.textContent).toBe("");
+    expect(retry).toHaveAccessibleDescription(
+      "The service is busy. Wait a moment.",
     );
+    fireEvent.click(retry);
+    expect(screen.getByPlaceholderText(SEARCH_PLACEHOLDER)).toHaveFocus();
+    expect(await screen.findByText("No channels found")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps admitted search results and retries the failed query and category, not draft edits", async () => {
+    const api = createApi();
+    render(<PodcastChannelDiscovery api={api} initialQuery="science" />);
+    expect(await screen.findByText("Science English")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Education" }));
+    expect(await screen.findByText("Science English")).toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText(SEARCH_PLACEHOLDER);
+    api.searchPodcasts.mockRejectedValueOnce(new Error("Unavailable"));
+    fireEvent.submit(input.closest("form")!);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText("Science English")).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "history" } });
+    api.searchPodcasts.mockResolvedValueOnce([]);
+    fireEvent.click(retry);
+
+    await waitFor(() =>
+      expect(api.searchPodcasts).toHaveBeenLastCalledWith("science", {
+        category: "education",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Science English")).not.toBeInTheDocument(),
+    );
+    expect(input).toHaveValue("history");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

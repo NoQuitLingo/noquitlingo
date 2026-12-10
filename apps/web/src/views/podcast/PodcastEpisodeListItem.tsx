@@ -9,10 +9,9 @@ import {
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
-  PODCAST_EPISODE_CURRENT_CARD_CLASS,
-  PODCAST_EPISODE_FINISHED_CARD_CLASS,
-  PODCAST_EPISODE_IDLE_CARD_CLASS,
   PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
+  getPodcastEpisodeTitleColorClass,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import type { SwipeAction } from "../../components/podcast/episodeSwipeShared";
 import {
@@ -20,13 +19,7 @@ import {
   formatDuration,
   formatFileSize,
 } from "./podcastFeedFormat";
-import { resolveListCoverImageUrl } from "../../utils/coverResource";
-
-const cleanOptionalString = (value: unknown): string | undefined => {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed || undefined;
-};
+import { resolvePodcastEpisodeListCover } from "../../utils/coverResource";
 
 export interface PodcastEpisodeListItemEpisode {
   id: number;
@@ -64,11 +57,11 @@ interface PodcastEpisodeListItemProps {
   swipedEpisodeId: number | string | null;
   onSwipedEpisodeChange: (id: number | string | null) => void;
   showSwipeHint: boolean;
-  showTranscriptActionHint: boolean;
   onPlay: () => void;
   onToggleFavorite: () => void;
   onOpenPlaylist: () => void;
   intensiveListeningButton: ReactNode;
+  downloadFailureMessage?: string;
   downloadButton: ReactNode;
 }
 
@@ -93,31 +86,19 @@ export default function PodcastEpisodeListItem({
   swipedEpisodeId,
   onSwipedEpisodeChange,
   showSwipeHint,
-  showTranscriptActionHint,
   onPlay,
   onToggleFavorite,
   onOpenPlaylist,
   intensiveListeningButton,
+  downloadFailureMessage,
   downloadButton,
 }: PodcastEpisodeListItemProps) {
   const { formatter, t } = useI18n();
-  const episodeImageSource =
-    cleanOptionalString(episode.artwork?.image_url) ||
-    cleanOptionalString(episode.image_url);
-  const feedImageSource =
-    cleanOptionalString(feedImageSourceUrl) ||
-    cleanOptionalString(feedImageUrl);
-  const usesFeedImage = Boolean(
-    episodeImageSource &&
-    feedImageSource &&
-    episodeImageSource === feedImageSource,
+  const imageUrl = resolvePodcastEpisodeListCover(
+    episode,
+    feedImageUrl ?? undefined,
+    feedImageSourceUrl,
   );
-  const imageUrl =
-    (usesFeedImage
-      ? resolveListCoverImageUrl({ image_url: feedImageUrl })
-      : undefined) ||
-    resolveListCoverImageUrl(episode) ||
-    resolveListCoverImageUrl({ image_url: feedImageUrl });
 
   return (
     <div ref={itemRef}>
@@ -128,13 +109,7 @@ export default function PodcastEpisodeListItem({
         onExpandedChange={onSwipedEpisodeChange}
         showSwipeHint={showSwipeHint}
         swipeHintText={t("podcast:actions.swipeForActions")}
-        className={`${
-          isCurrentEpisode
-            ? PODCAST_EPISODE_CURRENT_CARD_CLASS
-            : isFinished
-              ? PODCAST_EPISODE_FINISHED_CARD_CLASS
-              : PODCAST_EPISODE_IDLE_CARD_CLASS
-        } border sm:rounded-lg`}
+        className={getPodcastEpisodeRowClass(isCurrentEpisode)}
       >
         <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
           <PodcastCoverPlayButton
@@ -142,7 +117,9 @@ export default function PodcastEpisodeListItem({
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisode && isPlaying}
             isLoading={isResolving || (isCurrentEpisode && isLoading)}
-            isFinished={isFinished}
+            aria-description={
+              isFinished ? t("podcast:status.completed") : undefined
+            }
             onClick={onPlay}
             sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
             iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
@@ -151,13 +128,13 @@ export default function PodcastEpisodeListItem({
 
           <div className="flex-1 min-w-0 py-1">
             <h3
-              className={`mb-1.5 line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${
-                isCurrentEpisode
-                  ? "text-action-primary-bg"
-                  : isFinished
-                    ? "text-text-muted line-through decoration-status-success-fg/40"
-                    : "text-text-primary group-hover:text-action-primary-bg/80"
-              }`}
+              className={`mb-1.5 line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${getPodcastEpisodeTitleColorClass(
+                {
+                  isFinished,
+                  isCurrent: isCurrentEpisode,
+                  highlightOnHover: true,
+                },
+              )}`}
               title={episode.title}
             >
               {episode.title}
@@ -196,11 +173,6 @@ export default function PodcastEpisodeListItem({
                   })}
                 </span>
               )}
-              {showTranscriptActionHint && (
-                <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
-                  {t("podcast:feed.transcript.readyLongPressHint")}
-                </span>
-              )}
               {(() => {
                 if (isFinished) {
                   return null;
@@ -223,6 +195,14 @@ export default function PodcastEpisodeListItem({
                 return null;
               })()}
             </div>
+            {downloadFailureMessage ? (
+              <p
+                role="status"
+                className="mt-1 text-[11px] leading-4 text-status-error-fg"
+              >
+                {downloadFailureMessage}
+              </p>
+            ) : null}
           </div>
 
           <div className="hidden items-center gap-1 sm:flex">

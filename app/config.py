@@ -52,7 +52,6 @@ class Settings(BaseSettings):
     USAGE_MONETIZATION_ENABLED: bool = False
     USAGE_PAID_PROVIDER_CALLS_ENABLED: bool = False
     USAGE_TEXT_AI_ENABLED: bool = False
-    USAGE_IMAGE_GENERATION_ENABLED: bool = False
     USAGE_AUDIO_TRANSCRIPTION_ENABLED: bool = False
     USAGE_REALTIME_CONVERSATION_ENABLED: bool = False
     USAGE_OCR_ENABLED: bool = False
@@ -82,6 +81,9 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "console"
     LOG_LEVEL: str = "INFO"
     DEBUG: bool = False
+    # Local, explicitly opted-in development only. Never opens hosted admission.
+    LIVE_ASSISTANT_DEV_ENABLED: bool = False
+    LIVE_ASSISTANT_CAMERA_DEV_ENABLED: bool = False
     # Server error reports are operator opt-in, never client analytics consent.
     # The environment currently named "prd" is staging; label it explicitly.
     SENTRY_ENABLED: bool = False
@@ -356,7 +358,7 @@ class Settings(BaseSettings):
 
     # Voice / Gemini Settings
     GEMINI_API_KEY: str = ""  # Can also be set via GOOGLE_API_KEY in env if pydantic picks it up, but explicit is better
-    GEMINI_VOICE_MODEL_NAME: str = "gemini-3.1-flash-live-preview"
+    GEMINI_VOICE_MODEL_NAME: str = "gemini-4-live"
     GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME: str = "gemini-3.7-flash"
     GEMINI_CONVERSATION_VOICE_NAME: str = "Puck"
 
@@ -367,13 +369,13 @@ class Settings(BaseSettings):
     SENSEVOICE_PRELOAD: bool = False
 
     # Local Transcription Engine Selection
-    # Supported: sensevoice, faster_whisper, qwen3_asr, cohere_transcribe.
-    # The aligned engines require CUDA and choose BF16/FP16 automatically.
+    # Supported: sensevoice, faster_whisper, qwen3_asr, cohere_transcribe,
+    # cohere_transcribe_2_nano. Aligned engines require CUDA and choose BF16/FP16.
     TRANSCRIPTION_LOCAL_ENGINE: str = "sensevoice"
-    # Number of Cohere processor-expanded audio-window rows generated together.
-    # This does not change job concurrency or the 240-second engine chunk size.
+    # cohere_transcribe only: processor-expanded audio-window rows generated
+    # together. This does not change job concurrency or the engine chunk size.
     TRANSCRIPTION_COHERE_BATCH_SIZE: int = Field(default=1, ge=1, le=8)
-    # Opt-in GPU residency for both aligned-ASR models between episodes.
+    # Opt-in GPU residency for aligned-ASR models between episodes.
     TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED: bool = False
     TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS: int = Field(default=600, ge=1)
     # Worker-only access token for the gated official Cohere model repository.
@@ -429,6 +431,13 @@ class Settings(BaseSettings):
     TRANSCRIPTION_REMOTE_API_KEY: str = ""
     TRANSCRIPTION_REMOTE_MODEL: str = ""
     TRANSCRIPTION_ALIYUN_BASE_URL: str = ""
+    # Podcast input and Desktop execution are deployment choices, not usage gates.
+    PODCAST_MOBILE_TRANSCRIPTION_INPUT: Literal[
+        "disabled", "publisher_url", "mobile_upload"
+    ] = "publisher_url"
+    PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR: Literal[
+        "desktop_local", "server"
+    ] = "desktop_local"
     TRANSCRIPTION_STAGING_DIR: str = ""
     TRANSCRIPTION_STAGING_PUBLIC_BASE_URL: str = ""
     TRANSCRIPTION_STAGING_TTL_SECONDS: int = 6 * 60 * 60
@@ -587,10 +596,6 @@ class Settings(BaseSettings):
     DEEPGRAM_FLUX_TTS_EXPRESSIVITY: int = 0
 
     DASHSCOPE_API_KEY: str = ""
-    ZHIPU_API_KEY: str = ""
-    ENABLE_IMAGE_GENERATION: bool = (
-        False  # Feature flag: set to True to enable AI image generation
-    )
     AUI_ENABLED: bool = False
     # For Google Cloud Speech/TTS (Unified with Gemini usually, but separate if using standard Google Cloud APIs)
     GOOGLE_APPLICATION_CREDENTIALS: str = ""

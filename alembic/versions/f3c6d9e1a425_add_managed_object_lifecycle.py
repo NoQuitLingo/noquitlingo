@@ -106,7 +106,7 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
         sa.CheckConstraint(
-            "owner_kind IN ('content_publication', 'user_avatar', 'podcast_review_audio', 'generated_image')",
+            "owner_kind IN ('content_publication', 'user_avatar', 'podcast_review_audio')",
             name="ck_managed_object_references_owner",
         ),
     )

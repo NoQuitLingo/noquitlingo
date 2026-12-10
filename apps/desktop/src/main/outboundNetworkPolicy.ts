@@ -70,6 +70,32 @@ export function isPublicOutboundAddress(address: string): boolean {
   );
 }
 
+/** Only a single, network-aligned /64 in the IPv6 benchmarking block is supported. */
+function compilePublisherFakeIpv6Pool(cidr: string) {
+  const address = /^([^/]+)\/64$/.exec(cidr.trim())?.[1];
+  if (!address || address.includes("%") || isIP(address) !== 6) return;
+
+  const network = new URL(`http://[${address}]/`).hostname.slice(1, -1);
+  // The first 48 bits must be 2001:2:0; the last 64 bits must all be zero.
+  if (!/^2001:2:(?::|0:[0-9a-f]{1,4}::)$/.test(network)) return;
+  const pool = new BlockList();
+  pool.addSubnet(network, 64, "ipv6");
+  return pool;
+}
+
+/** Use Clash Verge's TUN default for DNS only; fake IP literals stay blocked. */
+export function createPublisherDnsCheck(fakeIpv6Cidr = "2001:2::/64") {
+  const fakeIpv6Pool = compilePublisherFakeIpv6Pool(fakeIpv6Cidr);
+  return (address: string): boolean => {
+    const family = isIP(address);
+    return (
+      isPublicOutboundAddress(address) ||
+      (family === 4 && /^198\.(?:18|19)\./.test(address)) ||
+      (family === 6 && (fakeIpv6Pool?.check(address, "ipv6") ?? false))
+    );
+  };
+}
+
 /** Compile a frozen transfer policy. Invalid settings never admit a request. */
 export function createOutboundDnsPolicy(settings?: DesktopNetworkSettings) {
   const { trustedDnsCidrs } = normalizeDesktopNetworkSettings(

@@ -16,13 +16,7 @@ import {
 } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  resolve,
-} from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -259,11 +253,17 @@ export function verifyExtractedLinuxPackage({
     postinst,
     /cp -f "\$APPARMOR_PROFILE_SOURCE" "\$APPARMOR_PROFILE_TARGET"/,
   );
-  assert.match(postinst, /APPARMOR_PROFILE_TARGET='\/etc\/apparmor\.d\/lumoralingo'/);
+  assert.match(
+    postinst,
+    /APPARMOR_PROFILE_TARGET='\/etc\/apparmor\.d\/lumoralingo'/,
+  );
   assert.match(postinst, /apparmor_parser --replace/);
 
   const postrm = readFileSync(join(controlRoot, "postrm"), "utf8");
-  assert.match(postrm, /APPARMOR_PROFILE_DEST='\/etc\/apparmor\.d\/lumoralingo'/);
+  assert.match(
+    postrm,
+    /APPARMOR_PROFILE_DEST='\/etc\/apparmor\.d\/lumoralingo'/,
+  );
   assert.match(postrm, /apparmor_parser --remove "\$APPARMOR_PROFILE_DEST"/);
 
   const desktopEntry = readFileSync(
@@ -372,7 +372,9 @@ async function probeUntilReady(url, child, timeoutMs, getSpawnError) {
         try {
           body = JSON.parse(text);
         } catch {
-          throw new Error(`readiness endpoint returned non-JSON: ${text.slice(0, 200)}`);
+          throw new Error(
+            `readiness endpoint returned non-JSON: ${text.slice(0, 200)}`,
+          );
         }
         return body;
       }
@@ -444,8 +446,14 @@ export async function verifyPackagedSidecars({
   backendSidecar,
   dictionarySidecar,
 }) {
-  assert.equal(process.platform, "linux", "Linux sidecars can only be run on Linux");
-  const runtimeRoot = mkdtempSync(join(tmpdir(), "lumoralingo-sidecar-verify-"));
+  assert.equal(
+    process.platform,
+    "linux",
+    "Linux sidecars can only be run on Linux",
+  );
+  const runtimeRoot = mkdtempSync(
+    join(tmpdir(), "lumoralingo-sidecar-verify-"),
+  );
   try {
     const contentRoot = join(runtimeRoot, "content");
     const dictionaryArtifacts = join(runtimeRoot, "dictionary-artifacts");
@@ -475,7 +483,6 @@ export async function verifyPackagedSidecars({
         DICTIONARY_SERVICE_MANAGED: "false",
         CONTENT_INDEX_STARTUP_PREWARM_ENABLED: "false",
         PODCAST_AUTO_REFRESH_ENABLED: "false",
-        ENABLE_IMAGE_GENERATION: "false",
         SPEECH_SYNTHESIS_PROVIDER: "disabled",
         CONTENT_OCR_PROVIDER: "disabled",
         TRANSCRIPTION_LOCAL_ENGINE: "disabled",
@@ -525,7 +532,10 @@ export function findNewestDebPath(
   directory = releaseDir,
   { notOlderThanMs = 0 } = {},
 ) {
-  assert(existsSync(directory), `Linux release directory not found: ${directory}`);
+  assert(
+    existsSync(directory),
+    `Linux release directory not found: ${directory}`,
+  );
   const candidates = readdirSync(directory)
     .filter((name) => name.endsWith(".deb"))
     .map((name) => {
@@ -568,7 +578,11 @@ export async function verifyLinuxPackage({
   verifyRuntime = false,
   writeChecksum = true,
 }) {
-  assert.equal(process.platform, "linux", ".deb verification must run on Linux");
+  assert.equal(
+    process.platform,
+    "linux",
+    ".deb verification must run on Linux",
+  );
   const resolvedDebPath = resolveDebPath(debPath);
   const extractionRoot = mkdtempSync(join(tmpdir(), "lumoralingo-deb-verify-"));
   const controlRoot = join(extractionRoot, "control");
@@ -578,7 +592,10 @@ export async function verifyLinuxPackage({
 
   try {
     const controlText = runCommand("dpkg-deb", ["--field", resolvedDebPath]);
-    const contentsText = runCommand("dpkg-deb", ["--contents", resolvedDebPath]);
+    const contentsText = runCommand("dpkg-deb", [
+      "--contents",
+      resolvedDebPath,
+    ]);
     runCommand("dpkg-deb", ["--control", resolvedDebPath, controlRoot]);
     runCommand("dpkg-deb", ["--extract", resolvedDebPath, dataRoot]);
 
@@ -684,7 +701,9 @@ async function main() {
 
 if (fileURLToPath(import.meta.url) === resolve(process.argv[1] || "")) {
   main().catch((error) => {
-    console.error(error instanceof Error ? error.stack || error.message : String(error));
+    console.error(
+      error instanceof Error ? error.stack || error.message : String(error),
+    );
     process.exitCode = 1;
   });
 }

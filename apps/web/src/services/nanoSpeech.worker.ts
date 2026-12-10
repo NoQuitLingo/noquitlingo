@@ -1,5 +1,5 @@
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
-import frontendUrl from "../../../../packages/shared/src/speech/nano/assets/english-frontend.json.gz?url";
+import frontendUrl from "../../../../packages/shared/src/speech/nano/assets/english-frontend.bin?url";
 import { verifyNanoArtifact } from "@lumoralingo/shared/speech/nano/integrity";
 import {
   createNanoProgressTracker,
@@ -181,8 +181,13 @@ function getOrt(): Promise<typeof import("onnxruntime-web/wasm")> {
 }
 const sessions = new Map<NanoModelId, Promise<NanoInferenceSession>>();
 const runtime: NanoRuntime = {
-  loadFrontend: () =>
-    requireAsset({ url: frontendUrl, ...NANO_ENGLISH_FRONTEND }),
+  async loadEnglish() {
+    const [{ NanoEnglishLexicon }, bytes] = await Promise.all([
+      import("@lumoralingo/shared/speech/nano/english-lexicon"),
+      requireAsset({ url: frontendUrl, ...NANO_ENGLISH_FRONTEND }),
+    ]);
+    return new NanoEnglishLexicon(bytes);
+  },
   loadVoices: () => requireAsset(NANO_ARTIFACTS.voices),
   loadSession(id) {
     const existing = sessions.get(id);
@@ -233,10 +238,18 @@ const runtime: NanoRuntime = {
   },
 };
 let engineJob: Promise<NanoSpeechEngine> | null = null;
-const getEngine = () =>
-  (engineJob ??= import("@lumoralingo/shared/speech/nano").then(
-    ({ NanoSpeechEngine }) => new NanoSpeechEngine(runtime),
-  ));
+// A tap during reader warm-up joins this same initialization.
+const getPreparedEngine = () =>
+  (engineJob ??= import("@lumoralingo/shared/speech/nano")
+    .then(async ({ NanoSpeechEngine }) => {
+      const engine = new NanoSpeechEngine(runtime);
+      await engine.prepare();
+      return engine;
+    })
+    .catch((error) => {
+      engineJob = null;
+      throw error;
+    }));
 const scope = self as unknown as {
   addEventListener(
     type: "message",
@@ -245,7 +258,6 @@ const scope = self as unknown as {
   postMessage(message: NanoSpeechResponse, transfer?: Transferable[]): void;
 };
 const controllers = new Map<number, AbortController>();
-let enginePrepared = false;
 scope.addEventListener("message", ({ data }) => {
   if (data.type === "cancel") {
     controllers.get(data.id)?.abort();
@@ -268,13 +280,20 @@ scope.addEventListener("message", ({ data }) => {
       );
     return;
   }
+  if (data.type === "warmup") {
+    void getPreparedEngine().catch(() =>
+      scope.postMessage({
+        type: "warmup-error",
+        assetUnavailable: assetsUnavailable,
+      }),
+    );
+    return;
+  }
   const controller = new AbortController();
   controllers.set(data.id, controller);
   void (async () => {
     try {
-      const engine = await getEngine();
-      await engine.prepare();
-      enginePrepared = true;
+      const engine = await getPreparedEngine();
       const result = await engine.synthesize(
         data.text,
         data.voice,
@@ -290,7 +309,7 @@ scope.addEventListener("message", ({ data }) => {
         aborted:
           controller.signal.aborted ||
           (error instanceof Error && error.name === "AbortError"),
-        fatal: !enginePrepared,
+        fatal: engineJob === null, // bootstrap failed, not just this utterance
         assetUnavailable: assetsUnavailable,
       });
     } finally {

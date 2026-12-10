@@ -106,6 +106,8 @@ export type DeviceResourceConfiguration = {
   installationId: string;
   grantRevision: string;
   assignments: DictionaryResourceAssignment[];
+  /** Setup defaults only. Resource access still requires explicit Save. */
+  suggestedAssignments?: DictionaryResourceAssignment[];
   directory: string;
   entries: DictionaryResourceAssignment[];
   nextOffset?: number;

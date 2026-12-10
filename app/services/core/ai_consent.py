@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 import json
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
@@ -33,14 +33,18 @@ from app.services.voice.realtime_caption.models import (
     XfyunCaptionSettings,
 )
 
+# Alignment is a distinct use at the provider boundary, not a second choice.
+ConsentUse = AiConsentFeature | Literal["podcast_alignment"]
+
 _NAMESPACE = "ai_consent"
 # Versions protect the initial opt-in; they never expire a saved choice.
-_NOTICE_REVISIONS: dict[AiConsentFeature, int] = {
+_NOTICE_REVISIONS: dict[ConsentUse, int] = {
     "phrase": 2,
     "library": 1,
     "clip": 1,
     "dictation": 2,
     "live_cc": 1,
+    "podcast_alignment": 1,
 }
 
 
@@ -51,7 +55,7 @@ class Disclosure:
     routes: tuple[tuple[str, str], ...]
 
 
-def _disclosure(feature: AiConsentFeature, names, routes) -> Disclosure:
+def _disclosure(feature: ConsentUse, names, routes) -> Disclosure:
     canonical = json.dumps([feature, _NOTICE_REVISIONS[feature], names, routes])
     return Disclosure(
         sha256(canonical.encode()).hexdigest(), tuple(names), tuple(routes)
@@ -119,7 +123,7 @@ def caption_recipient(
     return None
 
 
-def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
+def current_disclosures() -> dict[ConsentUse, Disclosure]:
     from app.services.content.podcast.alignment_service import podcast_alignment_service
     from app.services.core.llm import llm_service
     from app.services.voice.realtime_caption.configured import (
@@ -127,7 +131,7 @@ def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
     )
     from app.services.voice.shared.errors import VoiceError
 
-    result: dict[AiConsentFeature, Disclosure] = {}
+    result: dict[ConsentUse, Disclosure] = {}
     if llm_service.get_async_client() is not None:
         routes = tuple(
             (item.base_url.rstrip("/"), item.model)
@@ -161,7 +165,20 @@ def current_disclosures() -> dict[AiConsentFeature, Disclosure]:
     continuous = resolved_recipient("continuous")
     if continuous:
         name, destination = continuous
-        result["live_cc"] = _disclosure("live_cc", (name,), (destination,))
+        live_cc = _disclosure("live_cc", (name,), (destination,))
+        if (alignment := podcast_alignment_service.alignment_destination()) is not None:
+            alignment_disclosure = _disclosure(
+                "podcast_alignment", ("Alibaba Cloud",), (alignment,)
+            )
+            result["podcast_alignment"] = alignment_disclosure
+            # New opt-ins must use the disclosure that names both recipients.
+            live_cc = replace(
+                live_cc,
+                version=sha256(
+                    f"{live_cc.version}:{alignment_disclosure.version}".encode()
+                ).hexdigest(),
+            )
+        result["live_cc"] = live_cc
     return result
 
 
@@ -197,8 +214,8 @@ async def _read_choices(
         return dict(row.preferences_json or {}) if row is not None else {}
 
 
-def _grant(choices: dict[str, Any], feature: AiConsentFeature) -> str | None:
-    choice = choices.get(feature)
+def _grant(choices: dict[str, Any], feature: ConsentUse) -> str | None:
+    choice = choices.get("live_cc" if feature == "podcast_alignment" else feature)
     if (
         isinstance(choice, dict)
         and choice.get("enabled") is True
@@ -209,8 +226,9 @@ def _grant(choices: dict[str, Any], feature: AiConsentFeature) -> str | None:
 
 
 def _snapshot(
-    choices: dict[str, Any], disclosures: dict[AiConsentFeature, Disclosure]
+    choices: dict[str, Any], disclosures: dict[ConsentUse, Disclosure]
 ) -> AiConsentRead:
+    alignment = disclosures.get("podcast_alignment")
     return AiConsentRead(
         choices=[
             AiConsentChoice(
@@ -218,9 +236,13 @@ def _snapshot(
                 enabled=_grant(choices, feature) is not None,
                 disclosure_version=disclosure.version,
                 recipients=list(disclosure.recipients),
+                alignment_recipients=list(alignment.recipients)
+                if feature == "live_cc" and alignment
+                else None,
             )
             for feature, disclosure in disclosures.items()
-        ],
+            if feature != "podcast_alignment"
+        ]
     )
 
 
@@ -267,7 +289,7 @@ async def update_ai_consent(
 
 @dataclass(frozen=True)
 class ConsentRequest:
-    feature: AiConsentFeature
+    feature: ConsentUse
     user_id: str
     session_factory: AsyncSessionFactory
     grant: str
@@ -279,7 +301,7 @@ _request: ContextVar[ConsentRequest | None] = ContextVar(
 
 
 async def capture_consent(
-    feature: AiConsentFeature,
+    feature: ConsentUse,
     user_id: str,
     session_factory: AsyncSessionFactory,
 ) -> ConsentRequest:
@@ -306,7 +328,7 @@ def has_bound_consent() -> bool:
 
 
 async def require_live_consent(
-    features: tuple[AiConsentFeature, ...],
+    features: tuple[ConsentUse, ...],
     *,
     destination: tuple[str, str] | None = None,
 ) -> None:

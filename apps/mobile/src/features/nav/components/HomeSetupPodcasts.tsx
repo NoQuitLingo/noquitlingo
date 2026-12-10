@@ -1,7 +1,9 @@
 import {
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -174,12 +176,16 @@ export function HomeSetupPodcasts({
   active,
   keyboardVisible,
   canFinish,
+  controlsRef,
+  onImportPendingChange,
   uploadFeedback,
   onFinish,
 }: {
   active: boolean;
   keyboardVisible: boolean;
   canFinish: boolean;
+  controlsRef?: Ref<View>;
+  onImportPendingChange?: (pending: boolean) => void;
   uploadFeedback: ReactNode;
   onFinish: () => void;
 }) {
@@ -355,55 +361,61 @@ export function HomeSetupPodcasts({
     Array.from(requests.values()).some((receipt) => receipt !== null) ||
     subscriptions.feeds.length > 0;
   const importPending = importer.pending || importer.result !== null;
-  const finishDisabled = importPending;
+  useLayoutEffect(() => {
+    onImportPendingChange?.(importPending);
+  }, [importPending, onImportPendingChange]);
 
   return (
     <View style={style.list}>
-      <View style={style.searchRow}>
-        <View style={style.searchField}>
-          <Search size={18} color={colors.text.secondary} />
-          <TextInput
-            value={searchInput}
-            onChangeText={(value) => {
-              setSearchInput(value);
-              if (query && !value.trim()) changeQuery("");
-            }}
-            onSubmitEditing={() => changeQuery(searchInput.trim())}
-            accessibilityLabel={t("navigation:dashboard.setup.searchPodcasts")}
-            placeholder={t("navigation:dashboard.setup.searchPodcasts")}
-            placeholderTextColor={colors.text.secondary}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            testID="mobile-home-setup-podcast-search"
-            style={style.searchInput}
-          />
-          {searchInput ? (
-            <TouchableOpacity
-              accessibilityLabel={t("common:actions.clear")}
-              accessibilityRole="button"
-              style={style.smallAction}
-              onPress={() => {
-                setSearchInput("");
-                changeQuery("");
+      <View ref={controlsRef} collapsable={false}>
+        <View style={style.searchRow}>
+          <View style={style.searchField}>
+            <Search size={18} color={colors.text.secondary} />
+            <TextInput
+              value={searchInput}
+              onChangeText={(value) => {
+                setSearchInput(value);
+                if (query && !value.trim()) changeQuery("");
               }}
-            >
-              <X size={18} color={colors.text.secondary} />
-            </TouchableOpacity>
-          ) : null}
+              onSubmitEditing={() => changeQuery(searchInput.trim())}
+              accessibilityLabel={t(
+                "navigation:dashboard.setup.searchPodcasts",
+              )}
+              placeholder={t("navigation:dashboard.setup.searchPodcasts")}
+              placeholderTextColor={colors.text.secondary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              testID="mobile-home-setup-podcast-search"
+              style={style.searchInput}
+            />
+            {searchInput ? (
+              <TouchableOpacity
+                accessibilityLabel={t("common:actions.clear")}
+                accessibilityRole="button"
+                style={style.smallAction}
+                onPress={() => {
+                  setSearchInput("");
+                  changeQuery("");
+                }}
+              >
+                <X size={18} color={colors.text.secondary} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <PodcastSubscriptionImportButton
+            busy={importer.pending}
+            disabled={!options.enabled || importPending}
+            onPress={importer.start}
+          />
         </View>
-        <PodcastSubscriptionImportButton
-          busy={importer.pending}
-          disabled={!options.enabled || importPending}
-          onPress={importer.start}
+        <PodcastDiscoveryCategories
+          categories={catalog.categories}
+          selectedSlug={selectedCategory}
+          onSelect={selectCategory}
+          style={style.categories}
         />
       </View>
-      <PodcastDiscoveryCategories
-        categories={catalog.categories}
-        selectedSlug={selectedCategory}
-        onSelect={selectCategory}
-        style={style.categories}
-      />
       <FlatList
         key={`${selectedCategory ?? ""}:${query}`}
         style={style.list}
@@ -459,12 +471,12 @@ export function HomeSetupPodcasts({
           {uploadFeedback}
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityState={{ disabled: finishDisabled }}
-            disabled={finishDisabled}
+            accessibilityState={{ disabled: importPending }}
+            disabled={importPending}
             style={[
               style.finish,
               !mayFinish && style.finishLater,
-              finishDisabled && style.muted,
+              importPending && style.muted,
             ]}
             testID="mobile-home-setup-finish"
             onPress={onFinish}

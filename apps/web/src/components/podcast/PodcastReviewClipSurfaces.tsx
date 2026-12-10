@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type { PodcastClipPlanResponse } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -334,17 +334,12 @@ export function PodcastClipPlan({
       ) : null}
 
       <div className="mt-4">
-        <div className="flex items-center justify-between gap-3">
-          <label
-            htmlFor={rangeId}
-            className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-secondary"
-          >
-            {t("podcast:clip.coverage")}
-          </label>
-          <span className="text-xs font-semibold text-text-primary">
-            {coverageLabel}
-          </span>
-        </div>
+        <label
+          htmlFor={rangeId}
+          className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-text-secondary"
+        >
+          {t("podcast:clip.coverage")}
+        </label>
         <input
           id={rangeId}
           type="range"
@@ -364,9 +359,19 @@ export function PodcastClipPlan({
             count: formatter.formatNumber(snapshot.clipCount),
           })}
         />
-        <div className="mt-1 grid grid-cols-4 text-center text-[9px] text-text-secondary">
+        <div
+          aria-hidden="true"
+          className="mt-1 grid grid-cols-4 text-center text-[9px] text-text-secondary"
+        >
           {PODCAST_CLIP_COVERAGE_STEPS.map((step) => (
-            <span key={step.key}>
+            <span
+              key={step.key}
+              className={
+                step.key === snapshot.coverageKey
+                  ? "font-semibold text-text-primary"
+                  : undefined
+              }
+            >
               {t(`podcast:clip.coverageLevels.${step.key}`)}
             </span>
           ))}
@@ -741,6 +746,7 @@ export function PodcastClipReviewCard({
   transcript,
   previousContext,
   nextContext,
+  seekControls,
   onTogglePlay,
   onReplay,
   onToggleSpeed,
@@ -761,6 +767,7 @@ export function PodcastClipReviewCard({
   transcript: string;
   previousContext?: string;
   nextContext?: string;
+  seekControls?: ReactNode;
   onTogglePlay: () => void;
   onReplay: () => void;
   onToggleSpeed: () => void;
@@ -794,7 +801,7 @@ export function PodcastClipReviewCard({
               : "podcast:clip.listenFirst",
           )}
         </p>
-        <Waveform playing={playing} />
+        {seekControls ?? <Waveform playing={playing} />}
         <button
           type="button"
           onClick={onTogglePlay}

@@ -6,9 +6,6 @@ type RuntimeSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode?: string;
 };
 
-export type UnfamiliarItemType = "all" | "word" | "phrase";
-export type UnfamiliarSortType = "recent" | "count";
-
 export interface VocabularyLookupLogItem {
   id: number;
   word: string;
@@ -25,32 +22,6 @@ export interface VocabularyDeleteResponse {
   deleted_log_id: number;
   review_item_updated: boolean;
   review_item_deleted: boolean;
-}
-
-export interface UnfamiliarItemContext {
-  source_type: string;
-  source_id?: string | null;
-  context_sentence: string;
-  seen_at: string;
-}
-
-export interface UnfamiliarItem {
-  text: string;
-  item_type: "word" | "phrase";
-  encounter_count: number;
-  last_seen_at?: string | null;
-  source_types: string[];
-  in_review_queue: boolean;
-  next_due_at?: string | null;
-  review_count: number;
-  sample_contexts: UnfamiliarItemContext[];
-}
-
-export interface UnfamiliarItemsResponse {
-  items: UnfamiliarItem[];
-  total: number;
-  limit: number;
-  offset: number;
 }
 
 export interface ReviewQueueItem {
@@ -111,31 +82,6 @@ export async function setLexicalMastery(
 ): Promise<unknown> {
   void settings;
   return requestLexicalMastery(payload);
-}
-
-export async function getUnfamiliarItems(
-  type: UnfamiliarItemType = "all",
-  sort: UnfamiliarSortType = "recent",
-  limit = 100,
-  offset = 0,
-  query?: string,
-  settings?: RuntimeSettingsSnapshot | null,
-): Promise<UnfamiliarItemsResponse> {
-  void settings;
-
-  const params = new URLSearchParams({
-    item_type: type,
-    sort,
-    limit: String(limit),
-    offset: String(offset),
-  });
-  const normalizedQuery = query?.trim() ?? "";
-  if (normalizedQuery) {
-    params.set("q", normalizedQuery);
-  }
-  return apiGet(
-    `/api/vocabulary/unfamiliar-items?${params.toString()}`,
-  ) as Promise<UnfamiliarItemsResponse>;
 }
 
 export async function getReviewQueue(

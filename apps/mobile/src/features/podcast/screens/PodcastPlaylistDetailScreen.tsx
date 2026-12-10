@@ -46,7 +46,11 @@ import {
   type PodcastPlaylist,
 } from "../../../utils/podcastPlaylists";
 import { audioService } from "../../../services/AudioService";
-import { usePodcastStyles } from "../../../components/podcast/podcastStyles";
+import {
+  usePodcastEpisodeTitleStyle,
+  usePodcastStyles,
+} from "../../../components/podcast/podcastStyles";
+import { usePodcastEpisodeFinished } from "../usePodcastEpisodeFinished";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import {
   PodcastContentState,
@@ -773,6 +777,11 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
   const { colors } = useMobileTheme();
   const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
+  const isFinished = usePodcastEpisodeFinished(
+    item.episode.id,
+    item.episode.is_finished,
+  );
+  const titleStyle = usePodcastEpisodeTitleStyle(isFinished, isCurrent);
   const artworkUris = resolvePodcastEpisodeArtworkImageUrls(
     item.episode,
     item.feed,
@@ -839,6 +848,9 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
           title: item.episode.title,
         })}
         accessibilityRole="button"
+        accessibilityValue={
+          isFinished ? { text: t("podcast:status.completed") } : undefined
+        }
         onPress={() => void onPlay(item, 0)}
         style={themedStyles.episodeMain}
       >
@@ -861,14 +873,7 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
           </View>
         </View>
         <View style={themedStyles.episodeCopy}>
-          <Text
-            className={
-              isCurrent
-                ? "text-action-primary-bg text-sm"
-                : "text-text-primary text-sm"
-            }
-            numberOfLines={2}
-          >
+          <Text className="text-sm" numberOfLines={2} style={titleStyle}>
             {item.episode.title}
           </Text>
           <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>

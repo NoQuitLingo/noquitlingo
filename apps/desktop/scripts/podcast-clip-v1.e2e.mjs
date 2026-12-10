@@ -270,10 +270,6 @@ function installApiRoutes(page, sourceAudioBytes, state) {
       });
       return;
     }
-    if (url.pathname === "/api/vocabulary/unfamiliar-items") {
-      await json(route, { items: [], total: 0, limit: 500, offset: 0 });
-      return;
-    }
     if (url.pathname === "/api/vocabulary/contexts") {
       await json(route, { contexts: [] });
       return;
@@ -849,7 +845,7 @@ async function run() {
       state: "visible",
       timeout: 20_000,
     });
-    await page.getByTitle("Expand study basket").click();
+    await page.getByTitle("Expand Study Log").click();
     const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
     await planTrigger.waitFor({ state: "visible", timeout: 20_000 });
     assert.equal(

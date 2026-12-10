@@ -1,0 +1,382 @@
+"""An admitted conversation outlives a transport, not its account, grant or journal."""
+
+import asyncio
+import logging
+import time
+from collections import deque
+from contextlib import suppress
+from dataclasses import dataclass
+from uuid import uuid4
+
+from pydantic import ValidationError
+from starlette.websockets import WebSocketDisconnect
+from app.models import assistant as m
+from app.services.voice.realtime_conversation.models import (
+    ConversationAudioChunk, ConversationResponseTerminal, ConversationTranscriptDelta, ConversationUsage,
+)
+from app.services.voice.shared.errors import ProviderProtocolError
+from .camera import prepare_jpeg
+from .catalog import SERVER, admitted, execute_server, failure
+from .provider import Cancelled, LiveSession, Requested, SpeechDone, UserSpeech
+
+
+def uid():
+    return uuid4().hex
+
+
+@dataclass
+class Entry:
+    request: Requested
+    call: m.ToolCall
+    receipt: asyncio.Future
+    task: asyncio.Task | None = None
+    dispatched: bool = False
+    cancelled: bool = False
+    result: m.Success | m.Failure | None = None
+
+
+def confirms(action, result):
+    if isinstance(result, m.Failure):
+        return True
+    data = result.data
+    if data.name != action.name:
+        return False
+    if isinstance(action, m.LessonCommand):
+        if isinstance(data, m.PlaybackState):
+            return data.source_id == action.source_id and data.playing == (action.name == "play")
+        return data.target.source_id == action.source_id
+    if isinstance(action, m.WordCommand):
+        return data.source_id == action.source_id and data.word.casefold() == action.word.strip().casefold()
+    if isinstance(action, m.SetSpeed):
+        return data.source_id == action.source_id and abs(data.applied_speed-action.speed) < 0.001
+    if isinstance(action, m.Seek):
+        return data.source_id == action.source_id and abs(data.position_sec-action.position_sec) <= 0.35
+    if isinstance(action, m.RepeatSegment):
+        return data.segment == action.segment and abs(data.stopped_at_sec-action.segment.end_sec) <= 0.4
+    if isinstance(action, m.OpenDestination):
+        return data.target == action.target
+    return True
+
+
+def provider_close(exc):
+    # Return only our own codes. SDK messages can contain media, input or credentials.
+    if getattr(exc, "code", None) in (429, 1013):
+        return 1013, "provider_busy"
+    if isinstance(exc, (ProviderProtocolError, ValueError)):
+        return 1011, "provider_response"
+    return 1011, "provider_ended"
+
+
+class Conversation:
+    def __init__(self, user_id: str, start: m.Start, provider: LiveSession, *, server_executor=execute_server, camera_enabled=False, audio_enabled=True, scope="product"):
+        self.scope = scope
+        self.audio_enabled = audio_enabled
+        self.user = user_id
+        self.start = start
+        self.provider = provider
+        self.execute_server = server_executor
+        self.policy = admitted(start.capabilities)
+        self.tools = dict(self.policy)
+        self.tool_revision = 0
+        self.context_revision = -1
+        self.segments = []
+        self.targets = deque(maxlen=64)
+        self.by_provider: dict[str, Entry] = {}
+        self.by_call: dict[str, Entry] = {}
+        self.seen = deque(maxlen=512)
+        self.turn = uid()
+        self.active_turn = False
+        self.last_turn_activity = time.monotonic()
+        self.muted = False
+        self.waiting_text: deque[str] = deque()
+        self.closed = False
+        self.socket = None
+        self.transport_owner = None  # retained during grace; an older handler cannot retire a reattachment
+        self.attached = asyncio.Event()
+        self.trace_server_calls = False
+        self.writer = asyncio.Lock()
+        self.output_task = None
+        self.usage = {}
+        self.camera_limits = None
+        if camera_enabled and callable(getattr(provider, "send_image", None)):
+            if start.camera_version == 1:
+                self.camera_limits = m.CAMERA_LIMITS
+            elif start.camera_version == 2 and scope == "lab-live":
+                self.camera_limits = m.SPEECH_CAMERA_LIMITS
+        self.camera_active = False
+        self.last_frame = float("-inf")
+        self.camera_frames = self.camera_bytes = 0
+
+    def envelope(self):
+        return dict(protocol_version=2, session_id=self.start.session_id, generation=self.start.generation, event_id=uid())
+
+    async def emit(self, value):
+        async with self.writer:
+            ws = self.socket
+            if self.closed or ws is None:
+                return False
+            try:
+                if isinstance(value, bytes):
+                    await ws.send_bytes(value)
+                else:
+                    await ws.send_text(value.model_dump_json(exclude_unset=True))
+                return True
+            except (WebSocketDisconnect, RuntimeError, OSError):
+                self.detach(ws)
+                return False
+
+    def detach(self, ws):
+        if self.socket is ws:
+            self.socket = None
+            self.camera_active = False  # reattachment never restores a camera grant
+            self.attached.clear()
+
+    async def send_waiting_text(self):
+        # This is unsent input, never a replay. A reconnect may only release it
+        # to this same admitted provider after the muted turn has ended.
+        if self.waiting_text and not self.closed and self.attached.is_set() and not self.active_turn:
+            self.active_turn = True
+            await self.provider.send_text(self.waiting_text.popleft())
+
+    async def attach(self, ws, *, trace_server_calls=False):
+        if self.socket is not None or self.closed:
+            raise ValueError("session_busy")
+        self.trace_server_calls = trace_server_calls
+        self.socket = self.transport_owner = ws
+        ids = [key for key, e in self.by_call.items() if e.dispatched and not e.receipt.done() and e.result is None]
+        offer = {"camera": self.camera_limits} if self.camera_limits else {}
+        if not await self.emit(m.Ready(**self.envelope(), type="session.ready", reconcile=ids, **offer)):
+            raise WebSocketDisconnect(code=1006)
+        self.attached.set()
+        if self.output_task is None:
+            self.output_task = asyncio.create_task(self.pump())
+        await self.send_waiting_text()
+
+    def remember(self, result):
+        if not isinstance(result, m.Success): return
+        data = result.data
+        if isinstance(data, m.ContextWindow): self.segments = data.segments
+        elif isinstance(data, m.SearchResult): self.targets.extend(e.target for e in data.entries)
+        elif isinstance(data, m.RecordedTime): self.targets.append(data.target)
+
+    async def request(self, request):
+        existing = self.by_provider.get(request.id)
+        if existing:
+            if existing.request != request: raise ValueError("provider_id_reused")
+            if existing.result is not None and not existing.cancelled and self.attached.is_set():
+                await self.provider.submit(request, existing.result)
+            return
+        if not self.attached.is_set() or self.muted:
+            await self.provider.submit(request, failure("denied", "not_admitted")); return
+        if len(self.by_call) >= 128 or sum(not e.task.done() for e in self.by_call.values() if e.task) >= 8:
+            await self.provider.submit(request, failure("denied", "capacity")); return
+        tool = self.tools.get(request.name)
+        if tool is None:
+            await self.provider.submit(request, failure("unsupported", "not_available")); return
+        try:
+            if "name" in request.arguments: raise ValueError
+            action = tool.model.model_validate({"name": request.name, **request.arguments})
+        except (ValidationError, ValueError):
+            await self.provider.submit(request, failure("failed", "invalid_arguments")); return
+        if (isinstance(action, m.OpenDestination) and action.target not in self.targets) or (isinstance(action, m.RepeatSegment) and action.segment not in self.segments):
+            await self.provider.submit(request, failure("stale", "target_changed")); return
+        deadline = 70 if isinstance(action, m.RepeatSegment) else 12
+        call = m.ToolCall(**self.envelope(), type="tool.call", call_id=uid(), turn_id=self.turn, tool_version=1, deadline_ms=int((time.time()+deadline)*1000), action=action)
+        e = Entry(request, call, asyncio.get_running_loop().create_future())
+        self.by_provider[request.id] = self.by_call[call.call_id] = e
+        e.task = asyncio.create_task(self.run_tool(e, deadline))
+
+    async def run_tool(self, e, deadline):
+        try:
+            async with asyncio.timeout(deadline):
+                if e.call.action.name in SERVER:
+                    result = await self.execute_server(e.call.action, self.user)
+                elif self.socket is None or e.cancelled:
+                    result = failure("cancelled", "cancelled")
+                else:
+                    # Once offered to the socket we cannot infer whether execution happened.
+                    e.dispatched = True
+                    await self.emit(e.call)
+                    result = await asyncio.shield(e.receipt)
+        except asyncio.CancelledError:
+            return
+        except TimeoutError:
+            result = failure("outcome_unknown", "unconfirmed") if e.dispatched else failure("timed_out", "deadline")
+            if e.dispatched:
+                await self.cancel(e, "deadline", suppress_result=False)
+        except Exception:
+            result = failure("outcome_unknown", "unconfirmed") if e.dispatched else failure("failed", "not_available")
+        e.result = result
+        if self.closed: return
+        if not e.cancelled: self.remember(result)
+        # A failed server-result send can itself detach the transport. Preserve
+        # the computed result; don't rerun its query or publish it while absent.
+        try:
+            while not self.closed and not e.cancelled:
+                await self.attached.wait()
+                if self.closed or e.cancelled: return
+                if e.call.action.name in SERVER:
+                    # For lab inspectors, pair the validated request with its receipt, even after
+                    # reattachment. It is not dispatched: a client cannot complete a server tool.
+                    if self.trace_server_calls and not await self.emit(e.call):
+                        continue
+                    if not await self.emit(m.ToolResult(**self.envelope(), type="tool.result", call_id=e.call.call_id, result=result)):
+                        continue
+                if self.socket is not None:
+                    await self.provider.submit(e.request, result)
+                    return
+        except Exception as exc:
+            if self.scope == "lab-live": await self.close(*provider_close(exc))
+            else: await self.close()
+
+    async def cancel(self, e, reason, *, suppress_result=True):
+        if suppress_result:
+            # A provider cancellation retires publication, not an already committed receipt.
+            e.cancelled = True
+        if e.result is not None or (e.dispatched and e.receipt.done()): return
+        if e.dispatched:
+            await self.emit(m.Cancel(**self.envelope(), type="tool.cancel", call_id=e.call.call_id, reason=reason))
+        elif e.task:
+            e.task.cancel()
+            e.result = failure("cancelled", "cancelled")
+            if not e.cancelled and not self.closed and self.attached.is_set():
+                await self.provider.submit(e.request, e.result)
+
+    async def receive(self, msg):
+        if self.closed or not self.attached.is_set(): raise ValueError("retired")
+        if msg.session_id != self.start.session_id or msg.generation != self.start.generation: raise ValueError("retired")
+        if msg.event_id in self.seen: return
+        self.seen.append(msg.event_id)
+        if isinstance(msg, m.ToolResult):
+            e = self.by_call.get(msg.call_id)
+            if not e or not e.dispatched: raise ValueError("unexpected_result")
+            if not e.receipt.done():
+                e.receipt.set_result(msg.result if confirms(e.call.action, msg.result) else failure("outcome_unknown", "unconfirmed"))
+        elif isinstance(msg, m.Context):
+            if msg.snapshot.revision <= self.context_revision: return
+            self.context_revision = msg.snapshot.revision
+            p = msg.snapshot.player
+            self.segments = [p.segment] if p and p.segment else []
+            tools = {n:t for n,t in self.policy.items() if n in msg.snapshot.actions}
+            if tools.keys() != self.tools.keys():
+                self.tool_revision += 1
+                await self.provider.replace_tools(self.tool_revision, tools)
+                self.tools = tools
+            # The snapshot cannot reintroduce a tool the learner turned off.
+            await self.provider.append_context(msg.snapshot.model_copy(update={"actions": list(tools)}))
+        elif isinstance(msg, m.CameraStart):
+            if self.camera_limits is None or self.camera_active:
+                raise ValueError("camera_not_admitted")
+            self.camera_active = True
+        elif isinstance(msg, m.Control) and msg.type == "camera.stop":
+            self.camera_active = False
+        elif isinstance(msg, m.CameraFrame):
+            if not self.camera_active or self.camera_limits is None:
+                raise ValueError("camera_not_admitted")
+            now = time.monotonic()
+            status = "rate_limited"
+            if (now - self.last_frame) * 1000 >= self.camera_limits.min_interval_ms:
+                self.last_frame = now
+                jpeg = prepare_jpeg(msg.data)
+                await asyncio.wait_for(self.provider.send_image(jpeg), timeout=4)
+                self.camera_frames += 1
+                self.camera_bytes += len(jpeg)
+                status = "accepted"
+            await self.emit(m.FrameReceipt(**self.envelope(), type="camera.receipt", frame_id=msg.event_id, status=status))
+        elif isinstance(msg, m.Input):
+            self.last_turn_activity = time.monotonic()
+            if self.muted or self.waiting_text:
+                if len(self.waiting_text) >= 4:
+                    raise ValueError("input_capacity")
+                self.waiting_text.append(msg.text)
+                await self.send_waiting_text()
+            else:
+                self.active_turn = True
+                await self.provider.send_text(msg.text)
+        elif isinstance(msg, m.Control) and msg.type == "input.end":
+            if not self.audio_enabled: raise ValueError("audio_not_admitted")
+            await self.provider.finish_input()
+        elif isinstance(msg, m.Control) and msg.type == "response.interrupt":
+            self.waiting_text.clear()
+            self.muted = self.active_turn
+            for e in list(self.by_call.values()):
+                if e.result is None:
+                    # An explicit local interrupt does not cancel a Google BLOCKING call.
+                    # Give Google the actual terminal outcome so the muted turn can finish.
+                    await self.cancel(e, "interrupted", suppress_result=False)
+            await self.emit(m.State(**self.envelope(), type="response.interrupted"))
+        elif isinstance(msg, m.Control) and msg.type == "session.stop":
+            await self.close()
+        else: raise ValueError("invalid_direction")
+
+    async def pump(self):
+        disposition = (1011, "provider_ended")
+        try:
+            async for e in self.provider.events():
+                if self.closed: return
+                if isinstance(e, (Requested, ConversationTranscriptDelta, ConversationAudioChunk, ConversationResponseTerminal)):
+                    self.last_turn_activity = time.monotonic()
+                if isinstance(e, UserSpeech):
+                    # Inform the negotiated lab client about its mic, even without a
+                    # camera grant. This event cannot start a sensor or authorize video.
+                    if self.scope == "lab-live" and self.start.camera_version == 2:
+                        await self.emit(m.UserSpeech(**self.envelope(), type="user.speech",
+                                                     active=e.active, audio_offset_ms=e.audio_offset_ms))
+                elif isinstance(e, Requested):
+                    self.active_turn = True; await self.request(e)
+                elif isinstance(e, Cancelled):
+                    for id_ in e.ids:
+                        entry = self.by_provider.get(id_)
+                        if entry: await self.cancel(entry, "provider_cancelled")
+                elif isinstance(e, ConversationUsage):
+                    for meter, quantity in e.quantities.items():
+                        self.usage[meter] = self.usage.get(meter, 0) + quantity
+                elif isinstance(e, ConversationResponseTerminal):
+                    self.muted = False; self.active_turn = False; self.turn = uid()
+                    kind = "response.interrupted" if e.status == "interrupted" else "response.done"
+                    await self.emit(m.State(**self.envelope(), type=kind))
+                    await self.send_waiting_text()
+                elif not self.muted:
+                    self.active_turn = True
+                    if isinstance(e, ConversationAudioChunk):
+                        if self.audio_enabled: await self.emit(e.pcm16_24khz_mono)
+                    elif isinstance(e, ConversationTranscriptDelta):
+                        await self.emit(m.Output(**self.envelope(), type="transcript.delta", role=e.role, text=e.text[:4096]))
+                    elif isinstance(e, SpeechDone): await self.emit(m.State(**self.envelope(), type="speech.done"))
+        except Exception as exc:
+            # An SDK exception may carry the original wire message. Don't leak
+            # inputs through an unobserved background-task traceback.
+            logging.getLogger(__name__).warning("assistant.provider_stream_ended error_type=%s", type(exc).__name__)
+            disposition = provider_close(exc)
+        finally:
+            if not self.closed:
+                if self.scope == "lab-live":
+                    await self.close(*disposition)
+                else:
+                    with suppress(Exception): await self.emit(m.State(**self.envelope(), type="session.lost"))
+                    await self.close()
+
+    async def close(self, code=1000, reason=""):
+        if self.closed: return
+        self.closed = True
+        self.camera_active = False
+        if self.camera_frames:
+            logging.getLogger(__name__).info(
+                "assistant.camera.closed frames=%d jpeg_bytes=%d image_input_tokens=%s video_input_tokens=%s",
+                self.camera_frames, self.camera_bytes,
+                self.usage.get("image_input_tokens"), self.usage.get("video_input_tokens"),
+            )
+        self.waiting_text.clear()
+        self.attached.set()
+        ws, self.socket = self.socket, None
+        self.transport_owner = None
+        tasks = [task for task in [self.output_task, *(e.task for e in self.by_call.values())] if task and task is not asyncio.current_task()]
+        for task in tasks: task.cancel()
+        # Deliver the terminal reason before provider teardown can close the ASGI handler.
+        if ws:
+            with suppress(Exception): await ws.close(code=code, reason=reason)
+        await asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            await self.provider.close()
+        finally:
+            self.by_call.clear(); self.by_provider.clear(); self.targets.clear(); self.segments.clear()

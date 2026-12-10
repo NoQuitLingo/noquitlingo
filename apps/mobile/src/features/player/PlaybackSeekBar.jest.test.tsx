@@ -6,6 +6,7 @@ import { act, render, screen } from "@testing-library/react-native";
 import { PlaybackSeekBar } from "./PlaybackSeekBar";
 
 const mockHaptic = jest.fn();
+const mockWithTiming = jest.fn((value: number) => value);
 jest.mock("../../lib/mobileHaptics", () => ({
   playMobileHaptic: (...args: unknown[]) => mockHaptic(...args),
 }));
@@ -57,7 +58,7 @@ jest.mock("react-native-reanimated", () => {
     }),
     useSharedValue: <T,>(initialValue: T) =>
       ReactRuntime.useRef({ value: initialValue }).current,
-    withTiming: <T,>(value: T) => value,
+    withTiming: (value: number) => mockWithTiming(value),
   };
 });
 
@@ -238,36 +239,57 @@ describe("PlaybackSeekBar under Jest", () => {
     });
   });
 
-  it("accepts restored podcast progress during startup buffering", () => {
-    const view = render(
-      <PlaybackSeekBar
-        accessibilityLabel="Seek test audio"
-        durationMillis={1}
-        onSeek={jest.fn()}
-        positionMillis={0}
-        syncBlocked
-        testIDPrefix="test-seek-bar"
-      />,
-    );
-    const target = screen.getByTestId("test-seek-bar-touch-target");
-
-    act(() => {
-      target.props.onLayout(layoutEvent(200));
-    });
-    expect(readFillTranslateX()).toBeCloseTo(-200);
-
-    view.rerender(
+  it("does not paint a resumed thumb at zero before measuring the track", () => {
+    render(
       <PlaybackSeekBar
         accessibilityLabel="Seek test audio"
         durationMillis={120_000}
         onSeek={jest.fn()}
         positionMillis={90_000}
-        syncBlocked
         testIDPrefix="test-seek-bar"
       />,
     );
+    expect(readAnimatedStyle("test-seek-bar-thumb").opacity).toBe(0);
+    act(() => {
+      screen
+        .getByTestId("test-seek-bar-touch-target")
+        .props.onLayout(layoutEvent(200));
+    });
+    expect(readAnimatedStyle("test-seek-bar-thumb")).toMatchObject({
+      opacity: 1,
+      transform: [{ translateX: 144 }, { scale: 1 }],
+    });
+  });
 
-    expect(readFillTranslateX()).toBeCloseTo(-50);
+  it("keeps restored podcast progress neutral until its duration is known", () => {
+    const onSeek = jest.fn();
+    const seekBar = (positionMillis: number, durationMillis: number) => (
+      <PlaybackSeekBar
+        accessibilityLabel="Seek test audio"
+        durationMillis={durationMillis}
+        onSeek={onSeek}
+        positionMillis={positionMillis}
+        syncBlocked
+        testIDPrefix="test-seek-bar"
+      />
+    );
+    const view = render(seekBar(0, 1));
+    const target = screen.getByTestId("test-seek-bar-touch-target");
+
+    act(() => {
+      target.props.onLayout(layoutEvent(200));
+    });
+    view.rerender(seekBar(30_000, 1));
+
+    expect(target).toBeDisabled();
+    expect(readFillTranslateX()).toBeCloseTo(-200);
+
+    mockWithTiming.mockClear();
+    view.rerender(seekBar(30_000, 120_000));
+
+    // A 30-second resume in a 2-minute episode fills one quarter of the rail.
+    expect(readFillTranslateX()).toBeCloseTo(-150);
+    expect(mockWithTiming).not.toHaveBeenCalled();
   });
 
   it("restores the playhead without seeking when a drag is canceled", () => {

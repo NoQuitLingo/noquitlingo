@@ -9,10 +9,14 @@ type DailyStudyItem = ComponentProps<
 >["dailyData"][number];
 
 describe("StudyTimeChart", () => {
-  it("shows eight series labels, swatches, and zero-minute values when empty", () => {
+  it("keeps the chart frame and zero legend when the returned range is empty", () => {
     const { container } = render(<StudyTimeChart dailyData={[]} />);
 
-    expect(screen.getByText("No time details available")).toBeVisible();
+    const message = screen.getByText("No time details available");
+    expect(message).toBeVisible();
+    expect(container.querySelector("[data-stats-chart]")).toContainElement(
+      message,
+    );
     for (const label of [
       "Reading",
       "Sentence",
@@ -25,7 +29,7 @@ describe("StudyTimeChart", () => {
     ]) {
       expect(screen.getByText(label)).toBeVisible();
     }
-    expect(screen.getAllByText("0m")).toHaveLength(8);
+    expect(screen.getAllByText("0m")).toHaveLength(9);
     expect(
       container.querySelectorAll('[class*="bg-data-studyTime-"]'),
     ).toHaveLength(8);
@@ -87,6 +91,31 @@ describe("StudyTimeChart", () => {
     expect(screen.getAllByText("Review").length).toBeGreaterThan(0);
     expect(screen.queryByText("Sentence Review")).toBeNull();
     expect(screen.queryByText("Article Review")).toBeNull();
+  });
+
+  it("keeps the shorter compact label next to a multi-unit listening duration", () => {
+    const seconds = 123 * 3600 + 45 * 60;
+    render(
+      <StudyTimeChart
+        dailyData={[
+          {
+            date: "2026-06-07",
+            total: seconds,
+            podcast_intensive: seconds,
+            reading: 0,
+            voice: 0,
+            sentence_study: 0,
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText("Podcast Intensive").parentElement,
+    ).toHaveTextContent("123h 45m");
+    expect(
+      screen.getByRole("button", { name: "Hide Podcast Intensive Listening" }),
+    ).toBeVisible();
   });
 
   it("keeps long tooltip labels separated from values", () => {
@@ -159,6 +188,49 @@ describe("StudyTimeChart", () => {
     expect(screen.getByRole("button", { name: "Show Reading" })).toHaveClass(
       "opacity-45",
     );
+  });
+
+  it("keeps manual horizontal scroll on updates until the chart visit changes", async () => {
+    const days = (count: number): DailyStudyItem[] =>
+      Array.from({ length: count }, (_, index) => ({
+        date: `2026-05-${String(index + 1).padStart(2, "0")}`,
+        total: 60,
+        reading: 60,
+        voice: 0,
+        sentence_study: 0,
+      }));
+    const { container, rerender } = render(
+      <StudyTimeChart dailyData={days(1)} visitKey="day" />,
+    );
+    const scroller =
+      container.querySelector<HTMLDivElement>(".overflow-x-auto")!;
+    let width = 640;
+    Object.defineProperties(scroller, {
+      clientWidth: { value: 320 },
+      scrollWidth: { get: () => width },
+    });
+    const nextFrame = () =>
+      new Promise<void>((resolve) =>
+        window.requestAnimationFrame(() => resolve()),
+      );
+    await nextFrame();
+    expect(scroller.scrollLeft).toBe(320);
+    fireEvent.scroll(scroller); // the initial programmatic alignment
+    width = 704;
+    rerender(<StudyTimeChart dailyData={days(2)} visitKey="day" />);
+    await nextFrame();
+    expect(scroller.scrollLeft).toBe(384);
+
+    scroller.scrollLeft = 100;
+    fireEvent.scroll(scroller);
+    width = 768;
+    rerender(<StudyTimeChart dailyData={days(3)} visitKey="day" />);
+    await nextFrame();
+    expect(scroller.scrollLeft).toBe(100);
+
+    rerender(<StudyTimeChart dailyData={days(3)} visitKey="week" />);
+    await nextFrame();
+    expect(scroller.scrollLeft).toBe(448);
   });
 
   it("switches Week and Month scale values from thousands of minutes to hours", () => {

@@ -15,7 +15,7 @@ class UnprintableFailure(RuntimeError):
 def test_safe_chain_preserves_codes_but_never_formats_private_data():
     driver = OSError(5, "private provider message", "/private/account/file")
     driver.sqlstate = "23505"
-    driver.diag = SimpleNamespace(constraint_name="ux_generated_images_word_context")
+    driver.diag = SimpleNamespace(constraint_name="private_constraint_name")
     wrapped = UnprintableFailure()
     wrapped.orig = driver
     error = StorageError("storage.local_io_failed")
@@ -30,7 +30,6 @@ def test_safe_chain_preserves_codes_but_never_formats_private_data():
                 "type": "OSError",
                 "errno": 5,
                 "sqlstate": "23505",
-                "constraint": "ux_generated_images_word_context",
             },
         ]
     }

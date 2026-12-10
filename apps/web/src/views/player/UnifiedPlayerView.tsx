@@ -14,7 +14,12 @@ import {
   useCallback,
   useRef,
 } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { Loader2, AlertCircle } from "lucide-react";
 import { authService, podcastReviewApi } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -23,9 +28,11 @@ import { setLexicalMastery } from "../../api/client";
 import {
   getAudiobookScopedContentId,
   normalizeAudiobookContentOrigin,
+  type AudiobookContentOrigin,
 } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
+import { usePodcastArtworkPreview } from "../../lib/podcastArtworkPreview";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
@@ -36,18 +43,12 @@ import {
   findActiveSegmentIndex,
   getPodcastClipPlanScopeKey,
   useAudioPlayer,
-  getActionFailureFeedback,
   useCollocationLoader,
   usePodcastClipPlan,
   usePodcastClipPractice,
-  usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
 } from "@lumoralingo/shared";
-import type {
-  AudioLoopReplayEvent,
-  LocalAudiobookProgressRecord,
-  LookupOrigin,
-} from "@lumoralingo/shared";
+import type { AudioLoopReplayEvent, LookupOrigin } from "@lumoralingo/shared";
 import {
   mediaActivity,
   type LookupSelectionActivityState,
@@ -76,6 +77,7 @@ import {
 import WordInspector from "../../components/reading/WordInspector";
 import { useToast } from "../../components/ui/Toast";
 import { useStudyBasket } from "./useStudyBasket";
+import { studyBasketPresentationKey } from "./studyBasketPresentation";
 import { useRecentPodcastAudio } from "./useRecentPodcastAudio";
 import {
   formatSubtitleOffset,
@@ -132,6 +134,7 @@ import {
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 import { resolveAdjacentSentenceContext } from "./playerSentenceContext";
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
+import { useDesktopPodcastAlignmentOffset } from "./useDesktopPodcastAlignmentOffset";
 import { AudiobookTranscriptPicker } from "../../components/audiobook/AudiobookTranscriptPicker";
 import { buildMediaActivityContribution } from "../../currentActivity/buildMediaActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
@@ -149,17 +152,11 @@ import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
-import { getLocalAudiobookProgress } from "../../utils/audiobookDownloads";
+import { useAudiobookIntensiveProgress } from "./useAudiobookIntensiveProgress";
 import type { WebAudioOwnershipLease } from "../../services/WebAudioOwnership";
 import { claimAudioWithActivity } from "../../telemetry/claimAudioWithActivity";
 import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { useActiveLearning } from "../../telemetry/useActiveLearning";
-import {
-  loadAudiobookProgress,
-  resolveAudiobookProgressConflict,
-  stageAudiobookProgress,
-  syncLocalAudiobookProgress,
-} from "../../utils/audiobookProgressPersistence";
 
 interface AudioSegment {
   index: number;
@@ -331,16 +328,150 @@ export function resolveSentenceNavigationAnchorIndex(
   return 0;
 }
 
-export default function UnifiedPlayerView() {
-  const { formatMessage, formatter, t } = useI18n();
-
-  const { sourceType, contentId } = useParams();
+function PlayerEntryState({
+  loading,
+  error,
+  onRetry,
+  audiobook = false,
+}: {
+  loading: boolean;
+  error: string | null;
+  onRetry?: () => void;
+  audiobook?: boolean;
+}) {
+  const { t } = useI18n();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const audiobookOrigin = useMemo(
-    () => normalizeAudiobookContentOrigin(searchParams.get("origin")),
-    [searchParams],
+  if (loading) {
+    return (
+      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
+        <div className="text-center space-y-4">
+          <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg mx-auto" />
+          <p className="text-text-muted text-sm">
+            {t("player:status.loadingContent")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
+      <div className="max-w-md space-y-4 px-6 text-center">
+        {error ? (
+          <AlertCircle className="mx-auto h-12 w-12 text-status-error-fg" />
+        ) : null}
+        <div>
+          <h1 className="text-lg font-semibold text-text-primary">
+            {error
+              ? t("player:status.contentUnavailable")
+              : t("content:audiobook.noSubtitles")}
+          </h1>
+          {error ? (
+            <p className="mt-2 text-sm text-text-secondary">{error}</p>
+          ) : null}
+        </div>
+        <div className="flex justify-center gap-3">
+          {onRetry ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              {t("player:actions.tryAgain")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() =>
+              audiobook
+                ? navigate("/audiobook", { replace: true })
+                : navigate(-1)
+            }
+            className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+          >
+            {audiobook
+              ? t("content:audiobook.backToAudiobooks")
+              : t("player:actions.goBack")}
+          </button>
+        </div>
+      </div>
+    </div>
   );
+}
+
+export default function UnifiedPlayerView() {
+  const { sourceType, contentId } = useParams();
+  const [searchParams] = useSearchParams();
+  const audiobookOrigin = normalizeAudiobookContentOrigin(
+    searchParams.get("origin"),
+  );
+  const track = Number(searchParams.get("track") || 0);
+  const audiobookTrackIndex =
+    sourceType === "audiobook" && Number.isFinite(track)
+      ? Math.max(0, Math.floor(track))
+      : 0;
+  const {
+    state: { settings },
+  } = useGlobalState();
+  const desktopRuntime = useOptionalDesktopRuntime();
+  const player = useUnifiedPlayerBundle({
+    sourceType,
+    contentId,
+    audiobookTrackIndex,
+    audiobookOrigin,
+    podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
+    desktopLocal: desktopRuntime?.desktopRuntimeMode === "local-only",
+    recoverPodcastAudioSeparately:
+      sourceType === "podcast" && desktopRuntime?.isDesktop === true,
+  });
+
+  // Landing on or restoring a study URL is not a playback handoff. Mount the
+  // Intensive session, which pauses normal audio, only for a ready chapter.
+  if (
+    sourceType === "audiobook" &&
+    (player.loading || player.error || !player.audiobookTranscriptReady)
+  ) {
+    return (
+      <PlayerEntryState
+        audiobook
+        loading={player.loading}
+        error={player.error}
+        onRetry={player.error && player.retryable ? player.retry : undefined}
+      />
+    );
+  }
+
+  return (
+    <UnifiedPlayerSession
+      sourceType={sourceType}
+      contentId={contentId}
+      audiobookTrackIndex={audiobookTrackIndex}
+      audiobookOrigin={audiobookOrigin}
+      player={player}
+    />
+  );
+}
+
+function UnifiedPlayerSession({
+  sourceType,
+  contentId,
+  audiobookTrackIndex,
+  audiobookOrigin,
+  player,
+}: {
+  sourceType?: string;
+  contentId?: string;
+  audiobookTrackIndex: number;
+  audiobookOrigin: AudiobookContentOrigin;
+  player: ReturnType<typeof useUnifiedPlayerBundle>;
+}) {
+  const { formatMessage, formatter, t } = useI18n();
+  const navigate = useNavigate();
+  const { state: navigationState } = useLocation();
+  const podcastArtworkPreview = usePodcastArtworkPreview(
+    sourceType === "podcast" ? Number(contentId) : 0,
+    navigationState?.podcastArtworkPreview,
+  );
+  const [searchParams] = useSearchParams();
   const scopedContentId = useMemo(
     () =>
       sourceType === "audiobook" && contentId
@@ -360,6 +491,8 @@ export default function UnifiedPlayerView() {
   } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
   const localOnlyMode = desktopRuntime?.desktopRuntimeMode === "local-only";
+  const recoverPodcastAudioSeparately =
+    sourceType === "podcast" && desktopRuntime?.isDesktop === true;
   const {
     isPlaying: normalPodcastIsPlaying,
     isLoading: normalPodcastIsLoading,
@@ -385,13 +518,9 @@ export default function UnifiedPlayerView() {
   const prevSelectedWordRef = useRef<string | null>(null);
   const lastCollocationRangeKeyRef = useRef<string | null>(null);
   const lastFocusPrefetchBucketRef = useRef<number | null>(null);
-  const audiobookInitialSeekAppliedRef = useRef<string | null>(null);
-  const audiobookProgressIdentityRef = useRef<string | null>(null);
-  const audiobookProgressSaveChainRef = useRef<Promise<void>>(
-    Promise.resolve(),
-  );
-  const [audiobookProgressRecord, setAudiobookProgressRecord] =
-    useState<LocalAudiobookProgressRecord | null>(null);
+  const takeAudiobookTransportIntent = useRef<
+    ((intent: "play" | "seek") => void) | null
+  >(null);
 
   const phrasePermission = useAiFeaturePermission("phrase");
   const { getCollocations, loadCollocations, prefetchCollocations } =
@@ -418,39 +547,25 @@ export default function UnifiedPlayerView() {
     closeInspector,
     changeExplainStyle,
     setExtraContext,
-    generatedImage,
-    isGeneratingImage,
-    generateImage,
     recordLookupInteraction,
     addToReview,
   } = useWordExplainer();
-  const { addToast } = useToast();
-  const audiobookTrackIndex = useMemo(() => {
-    if (sourceType !== "audiobook") return 0;
-    const raw = Number(searchParams.get("track") || 0);
-    return Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
-  }, [sourceType, searchParams]);
+  const { addToast, dismissToast } = useToast();
   const {
     bundle,
     loading,
     error,
     restrictionError,
     audioUrl,
+    audioRecoveryMessage: sourceAudioRecoveryMessage,
+    retryPodcastAudio,
     audioSourcePending,
     podcastAudioSource,
-    transcriptionStatus,
-    transcribeAudiobook,
+    podcastDesktopDownload,
     transcriptChoices,
     retry: retryBundleLoad,
-    retryable: bundleRetryable = true,
-  } = useUnifiedPlayerBundle({
-    sourceType,
-    contentId,
-    audiobookTrackIndex,
-    audiobookOrigin,
-    podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
-    desktopLocal: localOnlyMode,
-  });
+    retryable: bundleRetryable,
+  } = player;
   const chapterId = bundle?.metadata?.track_id;
   const mediaRevision = bundle?.metadata?.media_revision;
   const transcriptRevision = bundle?.metadata?.subtitle_revision;
@@ -498,6 +613,8 @@ export default function UnifiedPlayerView() {
     setGlobalStudyPhraseSet,
   } = useStudyHighlightSets(sourceType, studyHighlightScope);
   const {
+    studyBasketScope,
+    studyBasketHydrated,
     lookupItems,
     bookmarkedSentences,
     unclearMarks,
@@ -513,6 +630,10 @@ export default function UnifiedPlayerView() {
     contentId: scopedContentId,
     audiobookIdentity: audiobookStudyIdentity,
   });
+  const studyBasketViewKey = studyBasketPresentationKey(
+    desktopRuntime?.isDesktop ? authService.getSessionScope() : null,
+    studyBasketScope,
+  );
   const [showStudySidebarDesktop, setShowStudySidebarDesktop] = useState(false);
   const [showStudySidebarMobile, setShowStudySidebarMobile] = useState(false);
   const [selectedStudyBasketItemKey, setSelectedStudyBasketItemKey] = useState<
@@ -567,10 +688,13 @@ export default function UnifiedPlayerView() {
     sourceType === "podcast" && audioUrl && podcastTranscriptRevision
       ? JSON.stringify([scopedContentId, audioUrl, podcastTranscriptRevision])
       : null;
-  const alignedOffset = usePodcastAlignmentOffset(
-    alignmentIdentity,
-    manualSubtitleOffset,
-  );
+  const alignedOffset = useDesktopPodcastAlignmentOffset({
+    identity: alignmentIdentity,
+    manualOffset: manualSubtitleOffset,
+    episodeId: Number(contentId),
+    download: podcastDesktopDownload,
+    transcriptRevision: podcastTranscriptRevision,
+  });
   const subtitleOffsetSeconds = alignedOffset.seconds;
   const {
     isAutomatic,
@@ -618,31 +742,6 @@ export default function UnifiedPlayerView() {
   const [lastEnabledReplayCount, setLastEnabledReplayCount] = useState(
     unclearAutoReplayCount > 0 ? unclearAutoReplayCount : 2,
   );
-
-  const handleAudiobookTranscribe = useCallback(async () => {
-    const current = authService.captureRuntimeGuard();
-    try {
-      await transcribeAudiobook();
-      if (!current()) return;
-      addToast(t("content:audiobook.transcriptionBackground"), "success");
-    } catch (transcriptionError) {
-      if (!current()) return;
-
-      reportWebActionFailure(transcriptionError, {
-        operation: "unified_player.audiobook_transcription.start",
-      });
-      addToast(
-        formatMessage(
-          getActionFailureFeedback(transcriptionError, {
-            messageDescriptor: describeMessage(
-              "content:audiobook.transcriptionFailedMessage",
-            ),
-          }).messageDescriptor,
-        ),
-        "error",
-      );
-    }
-  }, [addToast, formatMessage, t, transcribeAudiobook]);
 
   const sortedUnclearMarks = useMemo(
     () => sortUnclearMarks(unclearMarks),
@@ -910,6 +1009,7 @@ export default function UnifiedPlayerView() {
   );
   const recordPracticeSeek = useCallback(
     ({ fromTime, toTime }: { fromTime: number; toTime: number }) => {
+      takeAudiobookTransportIntent.current?.("seek");
       if (podcastReviewEpisodeId == null || toTime >= fromTime - 0.05) return;
       const index = findActiveSegmentIndex(toTime, practiceSegmentLookup, 0.05);
       const segment = subtitleSyncedSegments[index];
@@ -1038,6 +1138,7 @@ export default function UnifiedPlayerView() {
   > | null>(null);
   const claimIntensiveOwnership = useCallback(
     (audio: HTMLAudioElement) => {
+      takeAudiobookTransportIntent.current?.("play");
       if (
         intensiveOwnershipRef.current?.isCurrent() &&
         intensiveOwnedAudioRef.current === audio
@@ -1082,15 +1183,15 @@ export default function UnifiedPlayerView() {
     Boolean(audioUrl) &&
     Boolean(podcastAudioSource) &&
     podcastAudioSource !== "remote";
-  // Audio Player Hook
+  const playerAudioUrl = resolveBackendResourceUrl(audioUrl, {
+    accessTokenFallback: "never",
+  });
   const {
     state: audioState,
     actions: audioActions,
     audioRef,
   } = useAudioPlayer({
-    audioUrl: resolveBackendResourceUrl(audioUrl, {
-      accessTokenFallback: "never",
-    }),
+    audioUrl: playerAudioUrl,
     segments: subtitleSyncedSegments,
     crossOrigin: canCapturePodcastAudio ? "anonymous" : undefined,
     initialPlaybackRate: settings.podcastSpeed || 1,
@@ -1100,17 +1201,69 @@ export default function UnifiedPlayerView() {
     onLoopReplay: handleAudioLoopReplay,
     onSeekApplied: recordPracticeSeek,
   });
+  const mediaError =
+    recoverPodcastAudioSeparately &&
+    bundle &&
+    playerAudioUrl &&
+    !restrictionError
+      ? audioState.error
+      : null;
+  const audioRecoveryMessage =
+    sourceAudioRecoveryMessage ??
+    (mediaError
+      ? t(
+          mediaError === "play_blocked"
+            ? "content:audio.playBlocked"
+            : "content:audio.playFailed",
+        )
+      : null);
+  useEffect(() => {
+    if (!audioRecoveryMessage) return;
+    const notice = addToast(audioRecoveryMessage, "warning");
+    return () => dismissToast(notice);
+  }, [addToast, audioRecoveryMessage, contentId, dismissToast]);
+  const {
+    record: audiobookProgressRecord,
+    chooseConflict: chooseAudiobookProgressConflict,
+  } = useAudiobookIntensiveProgress({
+    bookId: sourceType === "audiobook" ? contentId : undefined,
+    origin: audiobookOrigin === "local" ? "local" : "remote",
+    trackIndex: audiobookTrackIndex,
+    trackId:
+      typeof bundle?.metadata?.track_id === "string"
+        ? bundle.metadata.track_id
+        : null,
+    mediaRevision:
+      typeof bundle?.metadata?.media_revision === "string"
+        ? bundle.metadata.media_revision
+        : null,
+    fallbackPosition:
+      typeof bundle?.metadata?.current_position === "number"
+        ? bundle.metadata.current_position
+        : undefined,
+    audioUrl: playerAudioUrl,
+    audioRef,
+    duration: audioState.duration,
+    loading: audioState.isLoading,
+    seekTo: audioActions.seekTo,
+    takeTransportIntent: takeAudiobookTransportIntent,
+  });
 
-  const snapshotAlignmentAudio = useRecentPodcastAudio(
+  const alignmentCapture = useRecentPodcastAudio(
     audioRef,
     canCapturePodcastAudio,
   );
+  const alignmentPermission = useAiFeaturePermission(
+    "podcast_alignment",
+    alignmentCapture.available,
+  );
   const transcriptAlignment = usePodcastTranscriptAlignment({
-    episodeId: canCapturePodcastAudio ? Number(contentId) : null,
+    episodeId: alignmentCapture.available ? Number(contentId) : null,
     identity: alignmentIdentity,
     transcriptRevision: podcastTranscriptRevision,
     currentOffset: subtitleOffsetSeconds,
-    snapshot: snapshotAlignmentAudio,
+    permission: alignmentPermission,
+    snapshot: alignmentCapture.snapshot,
     onAligned: (seconds, window) =>
       alignedOffset.apply(seconds, window.isSameSource),
   });
@@ -1141,6 +1294,7 @@ export default function UnifiedPlayerView() {
       audioState,
       audioActions,
       audioRef,
+      podcastAudioSource,
       desktopLocal: localOnlyMode,
     });
   const audioActionsRef = useRef(audioActions);
@@ -1247,6 +1401,46 @@ export default function UnifiedPlayerView() {
       }
     },
   });
+  const clipCandidateCount =
+    podcastClipPlanController.data.plan?.candidate_count ?? 0;
+  const loadClipPlan = podcastClipPlanController.actions.load;
+  const basketClipTrigger = useMemo(
+    () =>
+      sourceType === "podcast" && podcastClipAvailable ? (
+        <PodcastClipPlanTrigger
+          active={podcastClipPlanEnabled}
+          candidateCount={clipCandidateCount}
+          onClick={() => {
+            const nextOpen = !podcastClipPlanEnabled;
+            setClipPlanOpenEpisodeId(nextOpen ? podcastReviewEpisodeId : null);
+            if (nextOpen) void loadClipPlan();
+          }}
+        />
+      ) : undefined,
+    [
+      clipCandidateCount,
+      loadClipPlan,
+      podcastClipAvailable,
+      podcastClipPlanEnabled,
+      podcastReviewEpisodeId,
+      sourceType,
+    ],
+  );
+  const basketClipPlan = useMemo(
+    () =>
+      sourceType === "podcast" && podcastClipPlanEnabled ? (
+        <PodcastClipPlanControllerView
+          controller={podcastClipPlanController}
+          materializationProgress={podcastClipUploadProgress}
+        />
+      ) : undefined,
+    [
+      podcastClipPlanController,
+      podcastClipPlanEnabled,
+      podcastClipUploadProgress,
+      sourceType,
+    ],
+  );
   useEffect(() => {
     const flush = () => {
       void flushPendingPodcastClipUploads({
@@ -1760,204 +1954,6 @@ export default function UnifiedPlayerView() {
     bundle?.id,
     bundle?.metadata?.image_url,
     audioState.isPlaying,
-  ]);
-
-  const audiobookProgressOrigin =
-    audiobookOrigin === "local" ? "local" : "remote";
-  const audiobookProgressIdentity = `${contentId ?? ""}:${audiobookProgressOrigin}:${audiobookTrackIndex}`;
-  useEffect(() => {
-    if (sourceType !== "audiobook" || !contentId) {
-      setAudiobookProgressRecord(null);
-      return;
-    }
-    audiobookProgressIdentityRef.current = audiobookProgressIdentity;
-    const ownerScope = authService.getSessionScope();
-    if (!ownerScope) return;
-    const identity = audiobookProgressIdentity;
-    const controller = new AbortController();
-    void loadAudiobookProgress({
-      ownerScope,
-      bookId: contentId,
-      origin: audiobookProgressOrigin,
-      signal: controller.signal,
-    })
-      .then((progress) => {
-        if (audiobookProgressIdentityRef.current === identity) {
-          setAudiobookProgressRecord(progress);
-        }
-      })
-      .catch((progressError) => {
-        if (!controller.signal.aborted) {
-          reportWebActionFailure(progressError, {
-            operation: "unified_player.audiobook_progress.load",
-            severity: "warning",
-          });
-        }
-      });
-    return () => controller.abort();
-  }, [
-    audiobookProgressIdentity,
-    audiobookProgressOrigin,
-    contentId,
-    sourceType,
-  ]);
-
-  const queueAudiobookProgressSave = useCallback(
-    (positionSeconds: number, durationSeconds: number, operation: string) => {
-      if (sourceType !== "audiobook" || !contentId) return;
-      const trackId = bundle?.metadata?.track_id;
-      const mediaRevision = bundle?.metadata?.media_revision;
-      if (
-        contentId.startsWith("rss-") &&
-        (typeof trackId !== "string" || typeof mediaRevision !== "string")
-      )
-        return;
-      const ownerScope = authService.getSessionScope();
-      if (!ownerScope) return;
-      const identity = audiobookProgressIdentity;
-      const isCurrentRuntime = authService.captureRuntimeGuard();
-      const staged = stageAudiobookProgress({
-        ownerScope,
-        snapshot: {
-          bookId: contentId,
-          origin: audiobookProgressOrigin,
-          trackIndex: audiobookTrackIndex,
-          positionSeconds: Math.max(0, positionSeconds),
-          durationSeconds: Math.max(0, durationSeconds),
-          isFinished: false,
-          lastMode: "intensive",
-          trackId: typeof trackId === "string" ? trackId : null,
-          mediaRevision:
-            typeof mediaRevision === "string" ? mediaRevision : null,
-        },
-      });
-      void staged.then((local) => {
-        if (
-          audiobookProgressIdentityRef.current === identity &&
-          isCurrentRuntime() &&
-          authService.getSessionScope() === ownerScope
-        ) {
-          setAudiobookProgressRecord(local);
-        }
-      });
-      audiobookProgressSaveChainRef.current =
-        audiobookProgressSaveChainRef.current
-          .catch(() => undefined)
-          .then(async () => {
-            await staged;
-            if (
-              audiobookProgressIdentityRef.current !== identity ||
-              !isCurrentRuntime() ||
-              authService.getSessionScope() !== ownerScope
-            ) {
-              return;
-            }
-            const latest = await getLocalAudiobookProgress(
-              contentId,
-              audiobookProgressOrigin,
-              ownerScope,
-            );
-            if (!latest) return;
-            const synced = await syncLocalAudiobookProgress(
-              latest,
-              isCurrentRuntime,
-            );
-            if (
-              audiobookProgressIdentityRef.current === identity &&
-              isCurrentRuntime() &&
-              authService.getSessionScope() === ownerScope
-            ) {
-              setAudiobookProgressRecord(synced);
-            }
-          })
-          .catch((progressError: unknown) => {
-            reportWebActionFailure(progressError, {
-              operation,
-              severity: "warning",
-            });
-          });
-    },
-    [
-      audiobookProgressIdentity,
-      audiobookProgressOrigin,
-      audiobookTrackIndex,
-      bundle?.metadata?.media_revision,
-      bundle?.metadata?.track_id,
-      contentId,
-      sourceType,
-    ],
-  );
-
-  const chooseAudiobookProgressConflict = useCallback(
-    async (choice: "device" | "server") => {
-      if (!audiobookProgressRecord?.conflict) return;
-      const resolved = await resolveAudiobookProgressConflict({
-        record: audiobookProgressRecord,
-        choice,
-      });
-      setAudiobookProgressRecord(resolved);
-      const selected =
-        choice === "server"
-          ? audiobookProgressRecord.conflict.server
-          : resolved;
-      const bundleTrackId = bundle?.metadata?.track_id;
-      const matchesTrack =
-        typeof bundleTrackId === "string"
-          ? selected.trackId === bundleTrackId
-          : selected.trackIndex === audiobookTrackIndex;
-      if (matchesTrack && !audioState.isPlaying) {
-        audioActions.seekTo(selected.positionSeconds);
-        if (bundle?.id) {
-          audiobookInitialSeekAppliedRef.current = `${audiobookOrigin}:${bundle.id}`;
-        }
-      }
-    },
-    [
-      audioActions,
-      audioState.isPlaying,
-      audiobookOrigin,
-      audiobookProgressRecord,
-      audiobookTrackIndex,
-      bundle?.id,
-      bundle?.metadata?.track_id,
-    ],
-  );
-
-  useEffect(() => {
-    if (sourceType !== "audiobook" || !contentId || !audioState.isPlaying) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      const snapshot = audioSnapshotRef.current;
-      queueAudiobookProgressSave(
-        snapshot.currentTime || 0,
-        Number(snapshot.duration || 0),
-        "unified_player.audiobook_progress.sync",
-      );
-    }, 5000);
-
-    return () => window.clearInterval(timer);
-  }, [sourceType, contentId, audioState.isPlaying, queueAudiobookProgressSave]);
-
-  useEffect(() => {
-    if (sourceType !== "audiobook" || !contentId || audioState.isPlaying) {
-      return;
-    }
-    const position = Math.max(0, audioState.currentTime || 0);
-    if (position <= 0) return;
-    queueAudiobookProgressSave(
-      position,
-      Number(audioState.duration || 0),
-      "unified_player.audiobook_progress.pause_sync",
-    );
-  }, [
-    sourceType,
-    contentId,
-    audioState.isPlaying,
-    audioState.currentTime,
-    audioState.duration,
-    queueAudiobookProgressSave,
   ]);
 
   // Handle word click
@@ -2947,44 +2943,7 @@ export default function UnifiedPlayerView() {
 
   useEffect(() => {
     sentenceNavIndexRef.current = null;
-    audiobookInitialSeekAppliedRef.current = null;
   }, [sourceType, bundle?.id, audiobookOrigin]);
-
-  useEffect(() => {
-    if (sourceType !== "audiobook" || !bundle?.id) return;
-    const bundleIdentity = `${audiobookOrigin}:${bundle.id}`;
-    if (audiobookInitialSeekAppliedRef.current === bundleIdentity) return;
-    if (!audioState.duration || audioState.duration <= 0) return;
-    if (audioState.isPlaying) return;
-
-    const bundleTrackId = bundle.metadata?.track_id;
-    const localMatchesTrack = Boolean(
-      audiobookProgressRecord &&
-      !audiobookProgressRecord.conflict &&
-      (typeof bundleTrackId === "string"
-        ? audiobookProgressRecord.trackId === bundleTrackId
-        : audiobookProgressRecord.trackIndex === audiobookTrackIndex),
-    );
-    const currentPosition = localMatchesTrack
-      ? (audiobookProgressRecord?.positionSeconds ?? 0)
-      : typeof bundle.metadata?.current_position === "number"
-        ? Number(bundle.metadata.current_position || 0)
-        : 0;
-    if (currentPosition > 1 && currentPosition < audioState.duration - 1) {
-      audioActions.seekTo(currentPosition);
-    }
-
-    audiobookInitialSeekAppliedRef.current = bundleIdentity;
-  }, [
-    audioActions,
-    audioState.duration,
-    audioState.isPlaying,
-    audiobookOrigin,
-    audiobookProgressRecord,
-    audiobookTrackIndex,
-    bundle,
-    sourceType,
-  ]);
 
   useEffect(() => {
     if (audioState.activeSegmentIndex < 0) return;
@@ -3251,50 +3210,13 @@ export default function UnifiedPlayerView() {
     seekPrevSentence,
   });
 
-  if (loading) {
+  if (loading || error) {
     return (
-      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
-        <div className="text-center space-y-4">
-          <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg mx-auto" />
-          <p className="text-text-muted text-sm">
-            {t("player:status.loadingContent")}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
-        <div className="max-w-md space-y-4 px-6 text-center">
-          <AlertCircle className="mx-auto h-12 w-12 text-status-error-fg" />
-          <div>
-            <h1 className="text-lg font-semibold text-text-primary">
-              {t("player:status.contentUnavailable")}
-            </h1>
-            <p className="mt-2 text-sm text-text-secondary">{error}</p>
-          </div>
-          <div className="flex justify-center gap-3">
-            {bundleRetryable ? (
-              <button
-                type="button"
-                onClick={retryBundleLoad}
-                className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
-              >
-                {t("player:actions.tryAgain")}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
-            >
-              {t("player:actions.goBack")}
-            </button>
-          </div>
-        </div>
-      </div>
+      <PlayerEntryState
+        loading={loading}
+        error={error}
+        onRetry={error && bundleRetryable ? retryBundleLoad : undefined}
+      />
     );
   }
 
@@ -3307,7 +3229,8 @@ export default function UnifiedPlayerView() {
   );
   const podcastArtworkUrl =
     sourceType === "podcast"
-      ? resolveLargeCoverImageUrl({
+      ? (podcastArtworkPreview ??
+        resolveLargeCoverImageUrl({
           image_url:
             Number.isFinite(podcastArtworkEpisodeId) &&
             podcastArtworkEpisodeId > 0
@@ -3324,7 +3247,7 @@ export default function UnifiedPlayerView() {
               ? bundle.metadata.cover_url
               : undefined,
           thumbnail_url: bundle?.thumbnail_url,
-        })
+        }))
       : undefined;
 
   return (
@@ -3401,7 +3324,9 @@ export default function UnifiedPlayerView() {
           replayCount={unclearAutoReplayCount || lastEnabledReplayCount}
           revealContextOnFinalReplay={revealContextOnFinalReplay}
           subtitleOffsetLabel={formatSubtitleOffset(subtitleOffsetSeconds)}
-          onAlignSubtitles={alignSubtitles}
+          onAlignSubtitles={
+            transcriptAlignment.available ? alignSubtitles : undefined
+          }
           alignmentBusy={transcriptAlignment.busy}
           keymapMode={settings.podcastKeymapMode || "vim"}
           onSetReplayEnabled={(enabled) => {
@@ -3454,7 +3379,7 @@ export default function UnifiedPlayerView() {
         </header>
       )}
 
-      {sourceType !== "podcast" ? (
+      {sourceType !== "podcast" && subtitleSyncedSegments.length > 0 ? (
         <PlayerToolbar
           sourceType={sourceType}
           focusListening={false}
@@ -3489,14 +3414,6 @@ export default function UnifiedPlayerView() {
               showHighlights
               getCollocations={getFilteredCollocations}
               onWordClick={handleWordClick}
-              onTranscribe={
-                sourceType === "audiobook"
-                  ? handleAudiobookTranscribe
-                  : undefined
-              }
-              isTranscribing={["queued", "running", "generating"].includes(
-                transcriptionStatus ?? "",
-              )}
               transcriptVisibility={
                 sourceType === "podcast" ? transcriptVisibility : "show"
               }
@@ -3519,6 +3436,19 @@ export default function UnifiedPlayerView() {
               onToggleSentenceBookmark={handleToggleSentenceBookmark}
               state={audioState}
               actions={rendererAudioActions}
+              audioRecovery={
+                recoverPodcastAudioSeparately
+                  ? {
+                      onRetry:
+                        sourceAudioRecoveryMessage ||
+                        mediaError === "source_unavailable"
+                          ? retryPodcastAudio
+                          : mediaError
+                            ? audioActions.retry
+                            : undefined,
+                    }
+                  : undefined
+              }
               isCurrentMomentClipped={isCurrentMomentClipped}
               clippedSegmentIndexes={clippedSegmentIndexes}
               onClipCurrentMoment={
@@ -3531,6 +3461,9 @@ export default function UnifiedPlayerView() {
         </main>
 
         <StudyBasketPanel
+          key={studyBasketViewKey}
+          presentationKey={studyBasketViewKey}
+          presentationReady={studyBasketHydrated}
           showStudySidebarDesktop={showStudySidebarDesktop}
           showStudySidebarMobile={showStudySidebarMobile}
           openStudySidebarMobile={openStudySidebarMobile}
@@ -3552,46 +3485,13 @@ export default function UnifiedPlayerView() {
           jumpToSentence={jumpToSentence}
           defaultUnclearMarkRewindSeconds={DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}
           showPodcastReviewAction={false}
-          podcastReviewActionSlot={
-            sourceType === "podcast" &&
-            podcastClipPlanEnabled &&
-            podcastReviewEpisodeId != null ? (
-              <PodcastClipPlanControllerView
-                controller={podcastClipPlanController}
-                materializationProgress={podcastClipUploadProgress}
-              />
-            ) : undefined
-          }
-          podcastClipTrigger={
-            sourceType === "podcast" && podcastClipAvailable ? (
-              <PodcastClipPlanTrigger
-                active={podcastClipPlanEnabled}
-                candidateCount={
-                  podcastClipPlanController.data.plan?.candidate_count ?? 0
-                }
-                onClick={() => {
-                  const nextOpen = !podcastClipPlanEnabled;
-                  setClipPlanOpenEpisodeId(
-                    nextOpen ? podcastReviewEpisodeId : null,
-                  );
-                  if (nextOpen) void podcastClipPlanController.actions.load();
-                }}
-              />
-            ) : undefined
-          }
+          podcastReviewActionSlot={basketClipPlan}
+          podcastClipTrigger={basketClipTrigger}
           selectedStudyBasketItemKey={selectedStudyBasketItemKey}
           selectStudyBasketItem={setSelectedStudyBasketItemKey}
           activeSegmentIndex={audioState.activeSegmentIndex}
           currentTime={audioState.currentTime}
         />
-
-        {selectedWord && (
-          <button
-            onClick={closeInspector}
-            className="md:hidden absolute inset-0 z-20 bg-text-primary/20"
-            aria-label={t("player:actions.closeWordInspector")}
-          />
-        )}
 
         <QuickJumpOverlay
           quickJumpActive={quickJumpActive}
@@ -3630,9 +3530,6 @@ export default function UnifiedPlayerView() {
             onExplainStyle={changeExplainStyle}
             onClose={closeInspector}
             onUserActivity={markPodcastInteraction}
-            generatedImage={generatedImage}
-            isGeneratingImage={isGeneratingImage}
-            onGenerateImage={generateImage}
             contextualLookupSessionKey={contextualLookupSession?.key}
             conversation={contextualLookupSession ? conversation : undefined}
           />

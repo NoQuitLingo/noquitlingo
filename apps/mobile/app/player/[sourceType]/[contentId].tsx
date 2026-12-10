@@ -53,7 +53,6 @@ import {
   useCollocationLoader,
   usePodcastClipPlan,
   usePodcastClipPractice,
-  usePodcastAlignmentOffset,
   usePodcastTranscriptAlignment,
   type LookupOrigin,
 } from "@lumoralingo/shared";
@@ -90,6 +89,7 @@ import {
 import { HeaderBackButton } from "../../../src/components/ui/HeaderBackButton";
 import { ReadFailureRow } from "../../../src/components/ui/ReadFailureRow";
 import { RetryIconButton } from "../../../src/components/ui/RetryIconButton";
+import { StyledPressable } from "../../../src/components/ui/StyledPressable";
 import { ToolsToggleButton } from "../../../src/components/ui/ToolsToggleButton";
 import {
   getMobileActionFailureFeedback,
@@ -119,6 +119,7 @@ import {
   findActiveSegmentIndexByTime,
   getReusableActiveSegmentPreviousIndex,
 } from "../../../src/features/player/activeSegmentLookup";
+import { useMobilePodcastAlignmentOffset } from "../../../src/features/player/useMobilePodcastAlignmentOffset";
 import { usePodcastDownloadPosition } from "../../../src/features/player/usePodcastDownloadPosition";
 import { usePodcastIntensiveSessionTracking } from "../../../src/features/player/usePodcastIntensiveSessionTracking";
 import {
@@ -190,6 +191,7 @@ const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
 const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
 const TRANSCRIPT_INITIAL_PREVIEW_ROWS = 8;
+const TRANSCRIPT_LOCATE_BUTTON_SIZE = 44;
 
 type TranscriptVisibleWindow = {
   visibleStartIndex: number;
@@ -205,6 +207,21 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
   },
   transcriptViewport: { flex: 1, minHeight: 0 },
   transcriptList: { flex: 1 },
+  transcriptLocateButton: {
+    position: "absolute",
+    end: 16,
+    bottom: 12,
+    zIndex: 1,
+    width: TRANSCRIPT_LOCATE_BUTTON_SIZE,
+    height: TRANSCRIPT_LOCATE_BUTTON_SIZE,
+    borderRadius: TRANSCRIPT_LOCATE_BUTTON_SIZE / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  transcriptLocateButtonPressed: { backgroundColor: colors.surface.raised },
   unavailableHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -598,16 +615,12 @@ export default function UnifiedPlayerRoute() {
     explanationStore,
     currentSentenceContext,
     explainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
     contextualLookupSession,
     aiConversation,
     openLookup,
     setExtraContext,
     closeInspector,
     changeExplainStyle,
-    generateImage,
     recordLookupInteraction,
   } = useWordExplainer();
 
@@ -676,10 +689,19 @@ export default function UnifiedPlayerRoute() {
           podcastTranscriptRevision,
         ])
       : null;
-  const alignedOffset = usePodcastAlignmentOffset(
-    alignmentIdentity,
-    manualSubtitleOffsetSeconds,
-  );
+  const playingPodcastDownloadPath =
+    normalizedSourceType === "podcast" &&
+    playbackUrl === downloadedPodcastAudioPath
+      ? downloadedPodcastAudioPath
+      : null;
+  const alignedOffset = useMobilePodcastAlignmentOffset({
+    identity: alignmentIdentity,
+    manualOffset: manualSubtitleOffsetSeconds,
+    episodeId: podcastEpisodeId,
+    scopeKey: podcastAccountScopeKey,
+    localPath: playingPodcastDownloadPath,
+    transcriptRevision: podcastTranscriptRevision,
+  });
   const subtitleOffsetSeconds = alignedOffset.seconds;
   const cancelAlignmentRef = useRef<() => void>(() => undefined);
   const adjustedSegments = useMemo(() => {
@@ -942,15 +964,12 @@ export default function UnifiedPlayerRoute() {
 
   const {
     initialPositionSeconds: podcastDownloadPosition,
+    savedDurationSeconds: podcastDownloadDuration,
     savePosition: savePodcastDownloadPosition,
   } = usePodcastDownloadPosition({
     episodeId: podcastEpisodeId,
     scopeKey: podcastAccountScopeKey,
-    localPath:
-      normalizedSourceType === "podcast" &&
-      playbackUrl === downloadedPodcastAudioPath
-        ? downloadedPodcastAudioPath
-        : null,
+    localPath: playingPodcastDownloadPath,
     sessionKey: playbackSessionKey,
   });
 
@@ -970,6 +989,7 @@ export default function UnifiedPlayerRoute() {
     seekAudio,
     setAudioPlaybackRate,
     retryAudioLoad,
+    canCaptureRecentAudio,
     snapshotRecentAudio,
     toggleAudioPlay,
   } = useInlineExpoAudioPlayer({
@@ -991,6 +1011,7 @@ export default function UnifiedPlayerRoute() {
             audiobookProgress,
           )
         : podcastDownloadPosition,
+    savedPodcastDurationSeconds: podcastDownloadDuration,
     onResetReplay: resetReplay,
   });
 
@@ -1001,11 +1022,20 @@ export default function UnifiedPlayerRoute() {
     return () => savePodcastDownloadPosition(audioObservationRef.current);
   }, [audioObservationRef, isAudioPlaying, savePodcastDownloadPosition]);
 
+  const alignmentEpisodeId =
+    normalizedSourceType === "podcast" && canCaptureRecentAudio
+      ? podcastEpisodeId
+      : null;
+  const alignmentPermission = useAiFeaturePermission(
+    "podcast_alignment",
+    alignmentEpisodeId !== null,
+  );
   const transcriptAlignment = usePodcastTranscriptAlignment({
-    episodeId: normalizedSourceType === "podcast" ? podcastEpisodeId : null,
+    episodeId: alignmentEpisodeId,
     identity: alignmentIdentity,
     transcriptRevision: podcastTranscriptRevision,
     currentOffset: subtitleOffsetSeconds,
+    permission: alignmentPermission,
     snapshot: snapshotRecentAudio,
     onAligned: (seconds, window) =>
       alignedOffset.apply(seconds, window.isSameSource),
@@ -1278,6 +1308,8 @@ export default function UnifiedPlayerRoute() {
     selectedSegmentId ?? activeSegment?.id ?? visualActiveSegment?.id ?? null;
   const activeTranscriptSegmentIndex =
     visualActiveSegment?.segmentIndex ?? null;
+  const showTranscriptLocator =
+    normalizedSourceType === "podcast" && visualActiveSegmentIndex !== null;
 
   const clearManualPeek = useCallback(() => {
     setManuallyRevealedSegmentIds(new Set());
@@ -2297,7 +2329,7 @@ export default function UnifiedPlayerRoute() {
         setActiveReplayInfo(null);
         return;
       }
-      const playbackResumed = await resumeAudio();
+      const playbackResumed = await resumeAudio("play");
       if (!playbackResumed) {
         setActiveReplayInfo(null);
         return;
@@ -3207,7 +3239,9 @@ export default function UnifiedPlayerRoute() {
                   onRevealOnFinalChange: setRevealContextOnFinalReplay,
                 },
                 alignmentBusy: transcriptAlignment.busy,
-                onAlign: alignSubtitles,
+                onAlign: transcriptAlignment.available
+                  ? alignSubtitles
+                  : undefined,
               }
             : undefined
         }
@@ -3232,7 +3266,9 @@ export default function UnifiedPlayerRoute() {
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 12,
-            paddingBottom: 24,
+            paddingBottom: showTranscriptLocator
+              ? 24 + TRANSCRIPT_LOCATE_BUTTON_SIZE
+              : 24,
           }}
           onLayout={flushPendingTranscriptJump}
           onLoad={flushPendingTranscriptJump}
@@ -3297,6 +3333,20 @@ export default function UnifiedPlayerRoute() {
           onViewableItemsChanged={handleTranscriptViewableItemsChanged}
           viewabilityConfig={transcriptViewabilityConfigRef.current}
         />
+        {showTranscriptLocator ? (
+          <StyledPressable
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t("player:actions.backToPlaying")}
+            onPress={returnToPlayingTranscript}
+            style={({ pressed }) => [
+              themedPlayerRouteStyles.transcriptLocateButton,
+              pressed && themedPlayerRouteStyles.transcriptLocateButtonPressed,
+            ]}
+          >
+            <LocateFixed size={18} color={colors.text.secondary} />
+          </StyledPressable>
+        ) : null}
       </View>
 
       <View
@@ -3379,15 +3429,6 @@ export default function UnifiedPlayerRoute() {
                 </Text>
               </Pressable>
             ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("player:actions.backToPlaying")}
-              onPress={returnToPlayingTranscript}
-              hitSlop={4}
-              className="h-9 w-9 rounded-lg items-center justify-center"
-            >
-              <LocateFixed size={16} color={colors.text.secondary} />
-            </Pressable>
           </View>
         ) : null}
 
@@ -3425,7 +3466,7 @@ export default function UnifiedPlayerRoute() {
             {formatSeconds(currentAudioSeconds)}
           </Text>
           <Text className="text-text-muted text-[10px]">
-            {formatSeconds(totalAudioSeconds)}
+            {totalAudioSeconds > 0 ? formatSeconds(totalAudioSeconds) : "—"}
           </Text>
         </View>
 
@@ -3784,11 +3825,7 @@ export default function UnifiedPlayerRoute() {
         isExplaining={isExplaining}
         selectedWord={selectedWord}
         explainStyle={explainStyle}
-        generatedImage={generatedImage}
-        isGeneratingImage={isGeneratingImage}
-        imagePrompt={imagePrompt}
         onExplainStyle={changeExplainStyle}
-        onGenerateImage={generateImage}
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddWordToReview}
         onLookupInteraction={recordLookupInteraction}

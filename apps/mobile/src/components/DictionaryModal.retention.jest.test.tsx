@@ -81,11 +81,7 @@ const props = {
   isExplaining: false,
   selectedWord: "tenacious",
   explainStyle: "default",
-  generatedImage: null,
-  isGeneratingImage: false,
-  imagePrompt: null,
   onExplainStyle: jest.fn(),
-  onGenerateImage: jest.fn(),
   onMarkAsKnown: jest.fn(),
   currentSentenceContext: "A tenacious learner.",
 };

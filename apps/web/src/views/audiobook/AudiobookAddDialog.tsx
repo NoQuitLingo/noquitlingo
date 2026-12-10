@@ -5,7 +5,6 @@ import {
   Eye,
   FileUp,
   FolderOpen,
-  Info,
   Loader2,
   Rss,
 } from "lucide-react";
@@ -333,20 +332,11 @@ export default function AudiobookAddDialog({
               </div>
 
               <div className="border-t border-border-subtle pt-4">
-                <div className="flex items-start gap-3 text-text-muted">
-                  <Info
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <p className="text-xs leading-5">
-                    {t("content:audiobook.rss.noAutomaticDownload")}
-                  </p>
-                </div>
                 <button
                   type="button"
                   disabled={Boolean(operation)}
                   onClick={() => void subscribe()}
-                  className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-4 text-sm font-semibold text-action-primary-fg transition-colors hover:bg-action-primary-bgHover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-4 text-sm font-semibold text-action-primary-fg transition-colors hover:bg-action-primary-bgHover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {operation === "subscribe" ? (
                     <Loader2

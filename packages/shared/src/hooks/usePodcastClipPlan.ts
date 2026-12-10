@@ -357,21 +357,13 @@ export function usePodcastClipPlan({
     }
   }, [coverage, load, plan, preparePendingClips, saveState, snapshot]);
 
-  return {
-    data: {
-      coverage,
-      plan,
-      snapshot,
-      loading,
-      saveState,
-      error,
-    },
-    actions: {
-      setCoverage: updateCoverage,
-      load,
-      save,
-    },
-  };
+  return useMemo(
+    () => ({
+      data: { coverage, plan, snapshot, loading, saveState, error },
+      actions: { setCoverage: updateCoverage, load, save },
+    }),
+    [coverage, plan, snapshot, loading, saveState, error, updateCoverage, load, save],
+  );
 }
 
 export type UsePodcastClipPlanResult = ReturnType<typeof usePodcastClipPlan>;

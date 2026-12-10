@@ -40,6 +40,8 @@ export class Pcm16StreamPlayer implements InteractivePcmPlayer {
     if (context.state === "suspended") await context.resume();
   }
 
+  get playing(): boolean { return this.sources.size > 0; }
+
   enqueue(chunk: ArrayBuffer): void {
     if (!chunk.byteLength || chunk.byteLength % 2 !== 0) return;
     const context = this.ensureContext();

@@ -3,6 +3,7 @@ import type { NanoPreparationPhase } from "@lumoralingo/shared/speech/nano/prepa
 
 export type NanoSpeechRequest =
   | { type: "prepare"; id: number }
+  | { type: "warmup" }
   | { type: "synthesize"; id: number; text: string; voice: NanoVoiceId }
   | { type: "cancel"; id: number };
 export type NanoSpeechResponse =
@@ -14,6 +15,7 @@ export type NanoSpeechResponse =
     }
   | { type: "prepared"; id: number; persistent: boolean }
   | { type: "preparation-error"; id: number }
+  | { type: "warmup-error"; assetUnavailable: boolean }
   | { type: "result"; id: number; wav: ArrayBuffer }
   | {
       type: "error";

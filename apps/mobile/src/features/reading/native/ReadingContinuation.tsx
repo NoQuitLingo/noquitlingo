@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   Text,
   View,
@@ -52,6 +53,7 @@ type UseReadingContinuationOptions = {
 };
 
 const BOTTOM_TOLERANCE = 4;
+const androidPullAdmission = Platform.OS === "android";
 
 export const useReadingContinuation = ({
   contentKey,
@@ -63,9 +65,50 @@ export const useReadingContinuation = ({
   const finale = !nextSection && allowFinale ? finaleContext : null;
   const requestedNextSectionRef = useRef<string | null>(null);
   const continuationStatusRef = useRef<ContinuationStatus>("idle");
-  const scrollOffsetValue = useSharedValue(0);
-  const viewportHeightValue = useSharedValue(0);
-  const contentHeightValue = useSharedValue(0);
+  // Native scroll, layout and content-size events already arrive on JS. The
+  // pull gesture needs their edge classification, not every offset on the UI
+  // thread. Unknown geometry leaves the pan eligible, but cannot arm a pull.
+  type PullEdge = "far" | "near" | "bottom";
+  const geometryRef = useRef({
+    offsetY: 0,
+    viewportHeight: 0,
+    contentHeight: 0,
+    edge: "near" as PullEdge,
+  });
+  const pullEdge = useSharedValue<PullEdge>("near");
+  const updateScrollGeometry = useCallback(
+    (next: {
+      offsetY?: number;
+      viewportHeight?: number;
+      contentHeight?: number;
+    }) => {
+      const g = geometryRef.current;
+      if (typeof next.offsetY === "number")
+        g.offsetY = Math.max(0, next.offsetY);
+      if (
+        typeof next.viewportHeight === "number" &&
+        Number.isFinite(next.viewportHeight)
+      )
+        g.viewportHeight = next.viewportHeight;
+      if (
+        typeof next.contentHeight === "number" &&
+        Number.isFinite(next.contentHeight)
+      )
+        g.contentHeight = next.contentHeight;
+      let edge: PullEdge = "near";
+      if (g.viewportHeight > 0 && g.contentHeight > 0) {
+        const remaining = g.contentHeight - g.offsetY - g.viewportHeight;
+        if (remaining <= BOTTOM_TOLERANCE) edge = "bottom";
+        else if (androidPullAdmission && remaining > 2 * g.viewportHeight)
+          edge = "far";
+      }
+      if (edge !== g.edge) {
+        g.edge = edge;
+        pullEdge.value = edge;
+      }
+    },
+    [pullEdge],
+  );
   const pullStartTranslationY = useSharedValue(Number.NaN);
   const localPullProgress = useSharedValue(0);
   const pullProgress = finale?.pullProgress ?? localPullProgress;
@@ -97,8 +140,8 @@ export const useReadingContinuation = ({
   ]);
 
   useEffect(() => {
-    contentHeightValue.value = 0;
-  }, [contentHeightValue, contentKey]);
+    updateScrollGeometry({ contentHeight: 0 });
+  }, [contentKey, updateScrollGeometry]);
 
   const requestNextSection = useCallback(async () => {
     // Start the terminal celebration, never a synthetic next chapter.
@@ -147,14 +190,7 @@ export const useReadingContinuation = ({
       .activeOffsetY([-6, 6])
       .failOffsetX([-32, 32])
       .onBegin(() => {
-        const viewportHeight = viewportHeightValue.value;
-        const contentHeight = contentHeightValue.value;
-        const scrollOffset = Math.max(scrollOffsetValue.value, 0);
-        const hasGeometry = viewportHeight > 0 && contentHeight > 0;
-        const atBottom =
-          hasGeometry &&
-          (contentHeight <= viewportHeight + BOTTOM_TOLERANCE ||
-            scrollOffset + viewportHeight >= contentHeight - BOTTOM_TOLERANCE);
+        const atBottom = pullEdge.value === "bottom";
 
         pullCommitted.value = false;
         pullReady.value = false;
@@ -165,16 +201,7 @@ export const useReadingContinuation = ({
         }
       })
       .onUpdate((event) => {
-        const viewportHeight = viewportHeightValue.value;
-        const contentHeight = contentHeightValue.value;
-        const scrollOffset = Math.max(scrollOffsetValue.value, 0);
-        const hasGeometry = viewportHeight > 0 && contentHeight > 0;
-        const atBottom =
-          hasGeometry &&
-          (contentHeight <= viewportHeight + BOTTOM_TOLERANCE ||
-            scrollOffset + viewportHeight >= contentHeight - BOTTOM_TOLERANCE);
-
-        if (!atBottom) {
+        if (pullEdge.value !== "bottom") {
           pullStartTranslationY.value = Number.NaN;
           pullProgress.value = 0;
           pullReady.value = false;
@@ -225,13 +252,29 @@ export const useReadingContinuation = ({
       .onFinalize(() => {
         pullStartTranslationY.value = Number.NaN;
         pullReady.value = false;
-        if (!pullCommitted.value) {
+        if (
+          !pullCommitted.value &&
+          (!androidPullAdmission || pullProgress.value !== 0)
+        ) {
           pullProgress.value = withTiming(0, {
             duration: PULL_RESET_DURATION,
           });
         }
         pullCommitted.value = false;
       });
+
+    // Registering onTouchesDown itself opts into native pointer data. Keep
+    // iOS on its existing gesture path. A finger several screens from the
+    // footer cannot pull it before release; leave two viewports of slack for
+    // a drag that reaches the edge or catches a decelerating list.
+    if (androidPullAdmission) {
+      panGesture.onTouchesDown((event, manager) => {
+        "worklet";
+        if (event.numberOfTouches === 1 && pullEdge.value === "far") {
+          manager.fail();
+        }
+      });
+    }
 
     const nativeGesture = Gesture.Native();
     if (finale) {
@@ -245,7 +288,7 @@ export const useReadingContinuation = ({
       finalePan: null,
     };
   }, [
-    contentHeightValue,
+    pullEdge,
     finale,
     nextSectionSourceId,
     onNavigateToSection,
@@ -255,9 +298,7 @@ export const useReadingContinuation = ({
     pullReady,
     pullStartTranslationY,
     requestNextSection,
-    scrollOffsetValue,
     status,
-    viewportHeightValue,
   ]);
 
   const registerFinalePan = finale?.registerPanGesture;
@@ -266,46 +307,13 @@ export const useReadingContinuation = ({
     return () => registerFinalePan?.(null);
   }, [finalePan, registerFinalePan]);
 
-  const updateScrollGeometry = useCallback(
-    ({
-      contentHeight,
-      offsetY,
-      viewportHeight,
-    }: {
-      contentHeight?: number;
-      offsetY: number;
-      viewportHeight?: number;
-    }) => {
-      scrollOffsetValue.value = offsetY;
-      if (
-        typeof viewportHeight === "number" &&
-        Number.isFinite(viewportHeight)
-      ) {
-        viewportHeightValue.value = viewportHeight;
-      }
-      if (typeof contentHeight === "number" && Number.isFinite(contentHeight)) {
-        contentHeightValue.value = contentHeight;
-      }
-    },
-    [contentHeightValue, scrollOffsetValue, viewportHeightValue],
-  );
-
   const setContentHeight = useCallback(
-    (height: number) => {
-      if (Number.isFinite(height)) {
-        contentHeightValue.value = height;
-      }
-    },
-    [contentHeightValue],
+    (contentHeight: number) => updateScrollGeometry({ contentHeight }),
+    [updateScrollGeometry],
   );
-
   const setViewportHeight = useCallback(
-    (height: number) => {
-      if (Number.isFinite(height)) {
-        viewportHeightValue.value = height;
-      }
-    },
-    [viewportHeightValue],
+    (viewportHeight: number) => updateScrollGeometry({ viewportHeight }),
+    [updateScrollGeometry],
   );
 
   return {

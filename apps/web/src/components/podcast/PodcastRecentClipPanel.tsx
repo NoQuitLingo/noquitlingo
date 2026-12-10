@@ -17,6 +17,8 @@ import {
   type PodcastRecentTranscription,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
+import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { createWebFollowUpStreamClient } from "../../contextualLookup/webContextualLookupStreamClient";
@@ -32,9 +34,11 @@ import { useOptionalToast } from "../ui/Toast";
 export function PodcastRecentClipPanel({
   controller,
   title,
+  onClose = controller.clear,
 }: {
   controller: PodcastRecentTranscription;
   title: string;
+  onClose?: () => void;
 }) {
   const { t, formatMessage } = useI18n();
   const {
@@ -42,8 +46,20 @@ export function PodcastRecentClipPanel({
   } = useGlobalState();
   const toast = useOptionalToast();
   const segment = controller.state.segment ?? null;
+  const highlights = useHighlightState();
+  const transcript = segment?.transcript ?? "";
+  const words = useMemo(
+    () => recentPodcastWords(transcript, highlights),
+    [transcript, highlights],
+  );
+  const { allowed: dictationAllowed } = useAiFeaturePermission(
+    "dictation",
+    Boolean(segment),
+  );
+  const { allowed: phraseAllowed, confirm: confirmPhrase } =
+    useAiFeaturePermission("phrase", Boolean(segment));
   const save = useRecentPodcastClipSave(segment, saveRecentPodcastClip);
-  const replay = useRecentClipReplay(save.prepared);
+  const replay = useRecentClipReplay(save.prepared, segment?.replayAudio);
   const client = useMemo(
     () =>
       createWebFollowUpStreamClient<PodcastRecentQuestionRequest>(
@@ -53,11 +69,12 @@ export function PodcastRecentClipPanel({
             request,
             signal,
           ),
+        confirmPhrase,
       ),
-    [segment?.episodeId],
+    [confirmPhrase, segment?.episodeId],
   );
   const conversation = useRecentPodcastQuestions({
-    segment,
+    segment: phraseAllowed ? segment : null,
     client,
     learningLanguage: settings.learningLanguage,
     explanationLocale: settings.explanationLocale,
@@ -160,7 +177,7 @@ export function PodcastRecentClipPanel({
           <button
             type="button"
             aria-label={t("common:actions.close")}
-            onClick={controller.clear}
+            onClick={onClose}
             className="flex h-9 w-8 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raisedHover"
           >
             <X className="h-4 w-4" />
@@ -216,13 +233,22 @@ export function PodcastRecentClipPanel({
                 className="whitespace-pre-wrap text-base leading-8 text-text-primary"
                 data-testid="podcast-recent-clip-transcript"
               >
-                {recentPodcastWords(segment.transcript).map((token) =>
+                {words.map((token) =>
                   token.isWord ? (
                     <button
                       key={token.offset}
                       type="button"
                       onClick={() => lookup(token.text, token.offset)}
-                      className="inline rounded-sm text-start hover:bg-action-primary-bg/10 hover:text-action-primary-bg focus-visible:outline focus-visible:outline-2"
+                      data-lexical-highlight={
+                        token.highlight ? "true" : undefined
+                      }
+                      className={`inline rounded-sm text-start focus-visible:outline focus-visible:outline-2 ${
+                        token.highlight === "study"
+                          ? "study-highlight-warm text-text-primary"
+                          : token.highlight === "wordbook"
+                            ? "border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5 text-text-primary"
+                            : "hover:bg-action-primary-bg/10 hover:text-action-primary-bg"
+                      }`}
                     >
                       {token.text}
                     </button>
@@ -240,16 +266,18 @@ export function PodcastRecentClipPanel({
                   )}
                 </p>
               ) : null}
-              <ContextualLookupConversation conversation={conversation} />
+              {phraseAllowed ? (
+                <ContextualLookupConversation conversation={conversation} />
+              ) : null}
             </>
           )}
         </div>
-        {segment ? (
+        {segment && phraseAllowed ? (
           <ContextualLookupComposer
             conversation={conversation}
             sessionKey={segment.captureId}
             placeholder={t("player:recentTranscription.askPlaceholder")}
-            enableDictation={false}
+            enableDictation={dictationAllowed}
           />
         ) : null}
       </div>
@@ -263,9 +291,6 @@ export function PodcastRecentClipPanel({
         isExplaining={dictionary.isExplaining}
         currentStyle={dictionary.explainStyle}
         onExplainStyle={dictionary.changeExplainStyle}
-        generatedImage={dictionary.generatedImage}
-        isGeneratingImage={dictionary.isGeneratingImage}
-        onGenerateImage={dictionary.generateImage}
         onMarkAsKnown={markKnown}
         onAddToReview={dictionary.addToReview}
         onLookupInteraction={dictionary.recordLookupInteraction}

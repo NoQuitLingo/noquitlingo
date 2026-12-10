@@ -34,6 +34,11 @@ jobs:
           pnpm --filter @lumoralingo/shared test
           pnpm --filter @lumoralingo/i18n test
           pnpm --filter @lumoralingo/ui-tokens test
+      - name: Check catalogs, generated artifacts and test tooling
+        run: |
+          pnpm lint:i18n
+          pnpm --filter @lumoralingo/ui-tokens lint
+          node --test scripts/__tests__/test-output.test.mjs scripts/format-staged.test.mjs scripts/install-git-hooks.test.mjs scripts/git-hooks/*.test.mjs
       - name: Typecheck shared packages
         run: |
           pnpm --filter @lumoralingo/api typecheck

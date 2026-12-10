@@ -49,7 +49,6 @@ Generated learning stages use explicit language contracts:
 - Reading contextual word or phrase lookup: initial `default` and `simple` use `learningLanguage`; initial `deep` uses `explanationLocale`. Follow-up answers use the current question's language (or an explicitly requested language), with `explanationLocale` only as a fallback when the question's language is unclear.
 - Sentence Study and Reading Review whole-sentence lookup: regular and Simplify use `learningLanguage`; Deep dive uses `explanationLocale`.
 - Legacy standalone Sentence Review stages 1–3 use `learningLanguage`; stage 4 uses `explanationLocale`.
-- Voice Practice support-language fallback uses `explanationLocale`.
 
 Backend prompts must obtain a prompt-safe language name from `app/models/core/language_schemas.py` instead of embedding Chinese- or English-specific branches. Prompt and cache inputs that vary by generated language must include `learningLanguage`, `explanationLocale`, and `feedbackMode` as applicable.
 
@@ -193,7 +192,7 @@ pnpm --filter @lumoralingo/i18n lint
 pnpm --filter @lumoralingo/i18n typecheck
 pnpm --filter @lumoralingo/i18n test
 pnpm check:api-types
-uv run pytest tests/test_language_schemas.py tests/test_practice_ai_service.py tests/test_voice_practice_service.py tests/integration/test_preferences_api.py
+uv run pytest tests/test_language_schemas.py tests/test_practice_ai_service.py tests/integration/test_preferences_api.py
 ```
 
 Web, Mobile, and Desktop:
@@ -208,7 +207,6 @@ pnpm --filter @lumoralingo/mobile typecheck
 pnpm --filter @lumoralingo/mobile lint
 pnpm --filter @lumoralingo/mobile test
 pnpm --filter @lumoralingo/mobile test:jest
-pnpm --filter @lumoralingo/desktop test:runtime-settings
 ```
 
 Before final cross-frontend handoff, run `pnpm test:ci`. Run Web Playwright, Mobile Maestro, Desktop smoke/E2E, and native-device checks according to the changed behavior and the frontend/mobile testing playbook.

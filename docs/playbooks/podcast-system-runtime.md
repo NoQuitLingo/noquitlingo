@@ -206,6 +206,10 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 - Authoritative podcast progress lives in `podcast_episode_progress` (`PodcastEpisodeProgress`), keyed by `(user_id, episode_id)`.
 - `position_seconds` is the only saved playback position. It controls resume and visible progress bars and may move backward when the learner rewinds, restarts, or replays a completed episode.
 - iOS normal playback journals the native cursor separately from v3 listening time. Replays use the observation timestamp, including paused seeks; they must not overwrite a newer action from another device. Home Resume reuses a matching paused player. A cold Home Resume still requires fresh metadata (or a scoped download); only a pending timestamped cursor can supersede a server observation, never a legacy scalar or the furthest position.
+- Periodic iOS cursor writes do not fan out into Library or statistics refreshes.
+  After acknowledgement, the next ordinary Home Continue or Podcast Recently
+  Played read revalidates its own snapshot. Pause, seek and finish keep the
+  existing mutation notifications; listening-time reporting is independent.
 - `is_finished` is independent and sticky after completion; a completed episode can later show a low `position_seconds` replay progress bar while still displaying completed status.
 - Completion must be explicit from native playback completion or an active-playing fallback once no more than five seconds remain; ordinary pause/error position sync must not infer `is_finished` solely from being within that threshold.
 - Mobile v2 session snapshots should include native `duration_seconds` when known; backend progress duration may increase from client-observed duration so stale RSS/enclosure durations do not make progress look complete too early.
@@ -308,6 +312,11 @@ flowchart LR
   physical owner rotates generation without stopping it. Account/runtime change
   withdraws playback synchronously. Leaving Intensive may restore displaced
   owner visibility, but never restarts it without current domain play intent.
+- Mobile Podcast Intensive prepares its paused audio without claiming playback.
+  Opening, seeking, or closing it without Play does not retire the current
+  owner. Play and explicit segment replay claim ownership and wait for the
+  previous owner to stop before starting audio. This does not change the Web
+  handoff or Mobile audiobook Intensive entry behavior.
 - This shares playback mechanics only. Podcast retains
   `podcast_episode_progress`, ordered session-v2 ingest, Podcast cache keys,
   downloads, Clip Plans, and Live CC. Audiobook routes typed
@@ -492,22 +501,22 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   - `remote.py` (remote GPU worker HTTP client)
   - `sensevoice.py` (local SenseVoice GPU)
   - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper` or per-request `remote_provider=faster_whisper`)
-  - `aligned_asr_engine.py` (CUDA-only Qwen3 ASR or Cohere Transcribe, then the pinned Qwen3 Forced Aligner; `TRANSCRIPTION_LOCAL_ENGINE=qwen3_asr|cohere_transcribe`)
-- Aligned ASR owns native-BF16-or-FP16 selection (never emulated BF16), non-overlapping 240-second canonical chunks, and fail-closed result validation. Default low-memory mode unloads the recognizer before loading the aligner. Opt-in `TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED=true` retains both GPU models across jobs, with `TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS=600` by default; idle cleanup waits for active/queued jobs, and failures reset both models. See the deployment playbook for memory qualification. Routers and Podcast persistence continue to consume only `TranscriptionResult`.
-- Qwen generation remains batch 1. Cohere's processor can expand one four-minute engine chunk into as many as eight model rows; `TRANSCRIPTION_COHERE_BATCH_SIZE=1..8` controls micro-batching of only those rows, not files, chunks, or concurrent jobs. Keep the default `1` for maximum compatibility; the tested RTX 2080 Ti can use `8`. Preserve integer/bool input dtypes and the processor's reconstruction metadata. On Turing FP16, the first real row is generated alone before subsequent rows are batched, avoiding first-call corruption without duplicate inference.
+  - `aligned_asr_engine.py` (CUDA-only: `qwen3_asr` and `cohere_transcribe` use the pinned Qwen3 Forced Aligner; `cohere_transcribe_2_nano` uses Nano's native English word timestamps without Qwen)
+- Aligned ASR owns native-BF16-or-FP16 selection (never emulated BF16), non-overlapping 240-second canonical chunks, and fail-closed result validation. Default low-memory mode releases GPU models after use and unloads the recognizer before loading a separate aligner. Opt-in `TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED=true` retains the configured engine's models across jobs, with `TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS=600` by default; idle cleanup waits for active/queued jobs, and failures reset retained models. See the deployment playbook for memory qualification. Routers and Podcast persistence continue to consume only `TranscriptionResult`.
+- For `cohere_transcribe`, `TRANSCRIPTION_COHERE_BATCH_SIZE=1..8` controls only processor-row micro-batching, not files, chunks, or concurrent jobs. Keep the default `1` for maximum compatibility; the tested RTX 2080 Ti can use `8`. Qwen remains batch 1. Both Cohere engines generate the first real FP16 row alone before batching others, preserving the processor's row order without duplicate inference.
 - Forced-alignment tokens are timing anchors, not display text. Restore their original transcript spans, including hyphens, curly apostrophes, and quotes; fail on lexical mismatch rather than silently returning punctuation-free tokens. Validate that published segments retain the recognizer text (apart from whitespace).
 - Validate every raw word timestamp before grouping tokens. A final word that starts inside a hard-cut chunk may overhang its end by at most one second and is clipped to the decoded boundary; larger overhangs or words starting outside the chunk still fail closed.
 - Existing transcripts that lost punctuation require regeneration after restarting the worker with the fix. Do not try to invent punctuation from stored alignment tokens or silently rewrite published transcripts.
 
 ### Transcription APIs
 
-- Trigger: `POST /api/podcast/episode/{id}/transcribe`.
-- Supported request modes:
-  - self-hosted remote: `remote_url` + `api_key`
-  - Aliyun official: `remote_provider=aliyun_official` + `api_key` + optional `remote_model`
-  - local faster-whisper override: `remote_provider=faster_whisper`
-  - desktop-local media reuse: optional `local_file_path`
-- Probe API: `POST /api/podcast/transcription/probe`.
+- Capability: `GET /api/podcast/transcription/capability` advertises Mobile input
+  and Connected Desktop execution separately from usage policy. For a new
+  publisher job, `POST /api/podcast/episode/{id}/transcription-job` accepts the
+  episode ID in the route and `executor=publisher_url` in JSON, with no audio.
+  Desktop-local registration uses the same route with `executor=desktop_local`.
+- Exact downloaded audio: `POST /api/podcast/episode/{id}/mobile-transcription-job`
+  accepts a multipart file only under the explicit `mobile_upload` policy.
 - Remote worker job pattern: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}`.
 - App task batch reads return each accessible episode's owning user's active task, or latest terminal attempt when no task is active. `/transcription-jobs/current` and queue admission remain active-only. A stale task is returned as `interrupted`, not silently dropped from the batch; clients map interrupted/cancelled tasks to a retryable failure. Other users' jobs and unsubscribed episodes are not substitutes for the requesting user's task.
 - The same batch response includes `transcripts` with lightweight published `revision`/`available` pairs. This content read follows `/content/player/podcast`'s authenticated shared-episode access, independently of per-user task/subscription access; an unsubscribed saved episode can still validate its public content without exposing another user's job.
@@ -521,7 +530,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - The static podcast player bundle cache uses a short TTL; the app-wide cache sweep must remain periodic so expired transcript payloads do not accumulate in a long-running Uvicorn process.
 - Web intensive flow: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`.
 - Web intensive bundle loads must pass an `AbortSignal` so route disposal and development StrictMode remounts do not leave duplicate transcript responses running.
-- `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue.
+- `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue. Keep the Clip Plan element identities stable across playback clock ticks; update them for actual plan, availability, or materialization changes.
 - Podcast Clip Plans use the stable `podcast-episode:{episode_id}` scope, independent of analytics listening-session IDs. This keeps unmaterialized Study Basket and structured behavior signals eligible across visits. Coverage is a cumulative target: keep the highest-ranked representative of windows with at least 80% overlap of the shorter window, assign each candidate its minimum coverage on that full current pool, then exclude actual saved Clip windows. Confirmed-plan snapshots do not exclude unselected candidates. Same evidence and coverage produce no further Clips after saving; raising coverage or changing evidence can add material. When local Clip-capable audio is available, the Study Basket Clip affordance must not require playback to start first.
 - Plan confirmation locks the episode before the plan, reuses exact Clip keys and rechecks the 80%-of-shorter-window overlap rule against current saved Clips and the current selection. An overlapping different key requires a plan refresh, preserving old Clip identity, assets and scheduling. After confirmation clients refresh the draft and keep coverage adjustable. Draft responses include unfinished Clips separately so continuing creation cannot abandon pending audio preparation; ready/scheduled Clips must not be reannounced on reload. Concurrent loads share in-flight audio recovery by Clip ID, and audio-duration discovery must not invalidate an active confirmation.
 - Intensive keyboard mode supports `podcastKeymapMode` (`standard` / `vim`), with vim navigation and quick-jump interactions.
@@ -529,23 +538,32 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - Subtitle sync supports per-content offset via `subtitle-offset:{sourceType}:{contentId}` and shortcuts (`[`, `]`, `\`).
 - Native mobile intensive flow should use `/player/podcast/{episodeId}` (`apps/mobile/app/player/[sourceType]/[contentId].tsx`) as the canonical Intensive Listening route.
 - The old native `/podcast/intensive` page is not a product surface; visible mobile entries should go through transcript status and open `/player/podcast/{episodeId}` only when transcript status is `completed`.
-- Mobile entries from feed detail, normal player, downloads, favorites, and continue surfaces should share one transcript-action path: generate/download/upload when missing, wait while pending/processing, retry on failed, and open Intensive Listening when completed.
+- Mobile entries from feed detail, normal player, downloads, favorites, and continue surfaces share one transcript-action path: follow pending jobs, open completed transcripts, and consult the capability for new jobs or retries. Only explicit `mobile_upload` downloads and sends audio. Missing/invalid capability, unavailable publisher input, or publisher job failure never falls back to upload.
 - For exact-audio transcription, stream the downloaded file as a native URI multipart part through `nativeMultipartFetch` and the shared authenticated API client. Expo's default fetch can materialize the entire multipart body in memory before sending; do not use it for full-episode audio uploads.
 
 ## Played-audio Transcript Alignment
 
-- Automatic alignment is not offered over HTTP: `GET /api/podcast/alignment/capability`
-  reports unavailable and `POST /api/podcast/episode/{id}/align-transcript` is
-  denied. The retained internal alignment path is read-only and separate from
-  Clip and full-episode transcription jobs.
+- **Settings → AI permissions → Podcast subtitles** is one default-off choice
+  (stored as `live_cc`) for Live CC and tap-to-align. Disclose the audio and
+  actual recipient for each configured use. A saved Live CC grant also allows
+  Alignment; there is no second prompt or stored choice. Alignment runs only
+  on tap and does not turn on Live CC. Clips, Dictation, and full-episode
+  transcription remain separate.
+- Settings includes `alignment_recipients` on the `live_cc` choice when the
+  route is configured. The private capability endpoint and player require an
+  enabled grant. `POST /api/podcast/episode/{id}/align-transcript` checks the
+  initiating grant before reading PCM, before the provider opens, and at each
+  provider audio send.
 - Input is a bounded 15/30-media-second window of actual playback PCM16 mono
   16 kHz, its media start/end, and the displayed transcript revision. No publisher
   URL or local file path is accepted. Post-speed PCM timestamps are mapped through
   the supplied media interval; native pre-speed PCM retains a 1:1 mapping.
-- Alignment uses Fun-ASR explicitly, independently of the Live CC default.
-  It requires `PODCAST_ALIGNMENT_ENABLED` (default true), `fun_asr` in
-  `REALTIME_CAPTION_ENABLED_PROVIDERS`, and valid existing Fun-ASR configuration.
-  Missing configuration is unavailable; there is no provider fallback.
+- Alignment uses a named Fun-ASR profile selected for `podcast_alignment` in
+  [`REALTIME_ASR.use_profiles_for`](environment-configuration.md#realtime-asr-profiles)
+  and requires `PODCAST_ALIGNMENT_ENABLED` (default true). It does not use a
+  legacy key or fall back to the Live CC route. Disclose Alibaba Cloud as the
+  recipient of up to 30 seconds of played audio per window; playback does not
+  send alignment PCM until the opted-in learner taps the action.
 - Preserve native word timing through text normalization and confidence checks.
   Ambiguous/repeated text, unrelated speech and contradictory timing anchors
   return no offset. Only `matched` contains a correction; positive offsets delay
@@ -555,15 +573,23 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   Upload size/time and provider execution are bounded. SQL sessions close before
   ASR; transcript revision is rechecked afterward. Disconnect cancels the owned
   request. PCM, recognized text and provider errors are not logged or persisted.
-- Intensive players expose an icon beside manual offset controls. Capture is
-  bounded rolling history, not microphone input or whole-file decoding. Upload
-  occurs only on the user's action: try 15 seconds first, with a same-session
-  30-second fallback only for eligible insufficient-match results.
-- Automatic corrections are transient and scoped to audio source/session and
-  transcript revision. They do not overwrite manual preferences or share state
-  between clients. Source retirement, account changes, manual edits and seeks
-  fence in-flight results; an ordinary seek does not itself erase an applied
-  correction. A later ad can require another user-triggered alignment.
+- Intensive players show the alignment icon beside manual offset controls
+  only when the route, transcript, and playback capture are available and
+  Podcast subtitles is on. Manual adjustments remain available without consent
+  or a configured profile. Capture is bounded rolling history, not microphone
+  input or whole-file decoding. Upload occurs only on the user's action: try
+  15 seconds first, with a same-session 30-second fallback only for eligible
+  insufficient-match results.
+- Automatic corrections normally last only for the current audio source/session
+  and transcript revision. Mobile Intensive Listening retains a successful
+  correction (and later timing nudges) in the account-scoped download record
+  when playing that exact copy. Restore only the numeric offset for a matching
+  transcript revision, including offline and after relaunch. Reset removes it;
+  deleting or replacing the download discards the old correction. Do not store
+  provider output, overwrite manual preferences, or sync this record.
+  Source retirement, account changes, manual edits and seeks fence in-flight
+  results. An ordinary seek does not erase the correction; a later ad can
+  require another explicit alignment.
 - Intensive and normal Expo Audio playback opt into the `expo-audio` recent-PCM
   patch. The installed binary must contain that patch; shipping only JavaScript
   cannot add the native snapshot method. Normal Android Media3 playback uses its

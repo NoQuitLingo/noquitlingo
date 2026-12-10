@@ -240,9 +240,7 @@ describe("usePdfAnnotations", () => {
       await creating;
     });
     expect(result.current.data.savedHighlights).toEqual([]);
-    expect(result.current.data.selectionError).toBe(
-      "We couldn't save this highlight. Try again.",
-    );
+    expect(result.current.data.selectionError).toBe("Highlight not saved.");
     await act(async () => {
       await result.current.actions.createHighlight("yellow");
     });

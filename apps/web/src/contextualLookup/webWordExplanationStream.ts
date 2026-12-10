@@ -44,6 +44,7 @@ export const streamWebExplanation: WordExplanationStreamer = (
         },
         body: JSON.stringify(payload),
         signal: controller.signal,
+        isCurrent: handlers.isCurrent,
       });
       if (cancelled || !handlers.isCurrent()) return;
       if (!response.ok) {
@@ -66,15 +67,6 @@ export const streamWebExplanation: WordExplanationStreamer = (
           }
           if (value.type === "chunk" && typeof value.content === "string") {
             handlers.onChunk(value.content);
-            return true;
-          }
-          if (value.type === "image_check") {
-            if (
-              value.suitable === true &&
-              typeof value.image_prompt === "string"
-            ) {
-              handlers.onImagePrompt(value.image_prompt);
-            }
             return true;
           }
           if (value.type === "error") {

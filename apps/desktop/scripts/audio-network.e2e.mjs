@@ -886,6 +886,62 @@ async function run() {
     false,
   );
 
+  // Supply DIRECT screening inputs in JS while the real Chromium request still
+  // uses the existing isolated HTTPS fixture proxy, never an external network.
+  const setPublisherDnsFixture = (cidr, ipv6) =>
+    evaluate(
+      electronApp,
+      ({ session }, { partition, cidr, ipv6 }) => {
+        const audio = session.fromPartition(partition, { cache: false });
+        audio.resolveProxy = async () => "DIRECT";
+        audio.resolveHost = async () => ({
+          endpoints: [{ address: "198.18.1.134" }, { address: ipv6 }],
+        });
+        const key = "LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR";
+        if (cidr === null) delete process.env[key];
+        else process.env[key] = cidr;
+      },
+      { partition: PUBLIC_AUDIO_SESSION_PARTITION, cidr, ipv6 },
+    );
+  for (const [id, cidr, ipv6] of [
+    ["outside-default-fake-ipv6-pool", null, "2001:2:0:1::17f"],
+    ["wide-fake-ipv6-override", "2001:2::/48", "2001:2::17f"],
+    ["fake-ipv6-override-replaces-default", "2001:2:0:1::/64", "2001:2::17f"],
+  ]) {
+    stage = id;
+    await setPublisherDnsFixture(cidr, ipv6);
+    const before = requests.length;
+    const { result } = await download(
+      page,
+      request(id, `${publisher}/download.wav`),
+    );
+    assert.equal(result.ok, false);
+    assert.equal(requests.length, before, "must reject before publisher HTTP");
+    assertUnpublished(id);
+  }
+
+  for (const [id, cidr, ipv6] of [
+    ["overridden-fake-ipv6-pool", "2001:2:0:1::/64", "2001:2:0:1::17f"],
+    ["default-mixed-fake-dns", null, "2001:2::17f"],
+  ]) {
+    stage = id;
+    await setPublisherDnsFixture(cidr, ipv6);
+    assertSaved(
+      await download(page, request(id, `${publisher}/download.wav`)),
+      id,
+    );
+  }
+
+  stage = "fake IPv6 trust does not apply to literal URLs";
+  const beforeFakeLiteral = requests.length;
+  const fakeLiteral = await download(
+    page,
+    request("literal-fake-ipv6", "https://[2001:2::17f]/download.wav"),
+  );
+  assert.equal(fakeLiteral.result.ok, false);
+  assert.equal(requests.length, beforeFakeLiteral);
+  assertUnpublished("literal-fake-ipv6");
+
   stage = "all publisher requests omit application credentials";
   const publisherRequests = requests.filter((r) => r.kind === "publisher");
   assert(publisherRequests.length > 0);
@@ -1017,6 +1073,6 @@ if (failure) {
   process.exitCode = 1;
 } else {
   console.log(
-    "audio-network: PASS HTTPS proxy-side DNS; isolated credentials; HTMLAudio decode/play/seek; final URL/range; initial HTTP rejection; downgrade policy IPC; exact download/progress; cancel/connection close; truncated cleanup; backend policy/authorization/redirect refusal",
+    "audio-network: PASS HTTPS proxy-side DNS; default and overridden fake-IPv6 DNS; isolated credentials; HTMLAudio decode/play/seek; final URL/range; initial HTTP rejection; downgrade policy IPC; exact download/progress; cancel/connection close; truncated cleanup; backend policy/authorization/redirect refusal",
   );
 }

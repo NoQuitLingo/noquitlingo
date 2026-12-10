@@ -166,6 +166,26 @@ describe("ProtectedRoute Local-Only behavior", () => {
     }
   });
 
+  it("does not mount the audiobook study route for a Local-Only profile", () => {
+    render(
+      <MemoryRouter
+        initialEntries={["/player/audiobook/book?origin=local&track=1"]}
+      >
+        <ProtectedRoute>
+          <main>Audiobook study session</main>
+        </ProtectedRoute>
+      </MemoryRouter>,
+    );
+    expect(
+      screen.queryByText("Audiobook study session"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /This content source isn\x27t available with device-only storage/,
+      ),
+    ).toBeVisible();
+  });
+
   it("renders the Stats route for a valid Local-Only profile", () => {
     render(
       <MemoryRouter initialEntries={["/performance"]}>

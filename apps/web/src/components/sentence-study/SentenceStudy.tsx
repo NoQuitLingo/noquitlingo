@@ -10,6 +10,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { X } from "lucide-react";
 import {
   useActiveLearning,
   useLearningAttempt,
@@ -25,6 +26,7 @@ import React, {
 } from "react";
 import {
   authService,
+  isUsageErrorCode,
   runWithRequestDeadline,
   subscribeApiMutations,
 } from "@lumoralingo/api";
@@ -42,16 +44,14 @@ import type { Collocation } from "../content/types";
 import { useNavigate } from "react-router-dom";
 
 // Local imports
-import sentenceStudyApi, {
-  getSentenceStudyItemId,
-  getSentenceStudySourceType,
-} from "./api";
+import sentenceStudyApi, { getSentenceStudySourceType } from "./api";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
 import { useWebSentenceHelp } from "../reading/SentenceHelpPanel";
 import {
   ContentActivityBuffer,
   getSentenceStudySentenceCount,
+  isPreparedSentenceStudyComplete,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
   type LookupOrigin,
@@ -78,8 +78,10 @@ import {
   snapshotLocalResource,
 } from "@lumoralingo/shared/local-data";
 import { useToast } from "../../components/ui/Toast";
+import { RetryIconButton } from "../ui/RetryIconButton";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { navigateBackOr } from "../../utils/navigation";
+import { parseEpubItemIdFromSourceId } from "../../utils/epubSourceId";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
 import {
   reportWebActionFailure,
@@ -283,10 +285,6 @@ const ScopedSentenceStudy = () => {
     contextExplanation,
     isExplaining,
     explainStyle,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
-    generateImage,
     contextualLookupSession,
     conversation,
     openLookup: baseOpenLookup,
@@ -378,6 +376,9 @@ const ScopedSentenceStudy = () => {
   const isUnmountedRef = useRef(false);
   const sessionEpochRef = useRef(0);
   const collocationEpochRef = useRef(0);
+  const collocationOwner = useRef<{ sourceId: string; paused: boolean } | null>(
+    null,
+  );
   const startStudyingRef = useRef<
     (
       sourceId: string,
@@ -459,8 +460,9 @@ const ScopedSentenceStudy = () => {
     const feedback = resolveWebActionFailure(
       error,
       {
-        titleDescriptor: describeMessage("errors:generic.title"),
-        messageDescriptor: describeMessage("errors:generic.message"),
+        messageDescriptor: describeMessage(
+          "learning:sentenceStudy.errors.progressNotSaved",
+        ),
       },
       { operation: "sentence_study.progress.save" },
     );
@@ -604,7 +606,7 @@ const ScopedSentenceStudy = () => {
     onModeRequested: onHelpModeRequested,
     onClose: studyHelp.close,
   });
-  const helpActive = Boolean(studyHelp.popup);
+  const helpActive = Boolean(studyHelp.popup && !help.hideForPermission);
   const helpMode = helpActive ? help.mode : undefined;
   const helpLoading = helpActive && (help.gating || help.loading);
   const sentenceStudyActivityContribution = useMemo(
@@ -917,95 +919,52 @@ const ScopedSentenceStudy = () => {
         const booksList = (booksData.items || []) as BookItem[];
         setBooks(booksList);
 
+        const lastSourceId = lastSession?.source_id;
         if (
-          !urlSourceId &&
           !preferredBookId &&
-          lastSession?.source_id &&
-          getSentenceStudySourceType(lastSession.source_id) === "plain_text"
+          lastSourceId &&
+          getSentenceStudySourceType(lastSourceId) === "plain_text"
         ) {
-          await startStudyingRef.current(lastSession.source_id);
+          await startStudyingRef.current(lastSourceId);
           return;
         }
 
-        if (preferredBookId && !urlSourceId) {
-          const selected = booksList.find(
-            (book) =>
-              book.id === preferredBookId || book.filename === preferredBookId,
-          );
-          setSelectedBook(
-            selected || {
+        const findBook = (reference: string) =>
+          booksList.find((book) => book.id === reference) ??
+          booksList.find((book) => book.filename === reference);
+        // Standalone entry may have a stale saved source. Only use it to pick
+        // an owned catalog book, and resume only an exact unit match below.
+        const resumeItemId =
+          !preferredBookId && lastSourceId
+            ? parseEpubItemIdFromSourceId(lastSourceId)
+            : null;
+        const resumeBook = resumeItemId ? findBook(resumeItemId) : undefined;
+        const book = preferredBookId
+          ? (findBook(preferredBookId) ?? {
               id: preferredBookId,
               title: preferredBookId,
               size_bytes: 0,
-            },
-          );
-          const selectedBookId =
-            selected?.id || selected?.filename || preferredBookId;
-          const selectedArticles =
-            await sentenceStudyApi.getArticles(selectedBookId);
-          if (cancelled) return;
-          const filtered = (
-            (selectedArticles.units || []) as ArticleItem[]
-          ).filter(isSentenceStudyCapableArticle);
-          const sorted = sortArticlesByActivity(filtered);
-          setArticles(sorted);
-          setView(VIEW_STATES.ARTICLE_LIST);
-          return;
-        }
+            })
+          : (resumeBook ?? booksList[0]);
+        if (!book) return;
 
-        // Auto-select first book if available and no URL params
+        setSelectedBook(book);
+        const articlesData = await sentenceStudyApi.getArticles(
+          book.id || book.filename || "",
+        );
+        if (cancelled) return;
+        const filtered = ((articlesData.units || []) as ArticleItem[]).filter(
+          isSentenceStudyCapableArticle,
+        );
+        const sorted = sortArticlesByActivity(filtered);
+        setArticles(sorted);
+        setView(VIEW_STATES.ARTICLE_LIST);
         if (
-          !urlSourceId &&
-          booksList.length > 0 &&
-          (!preferredBookId ||
-            !booksList.some(
-              (book) =>
-                book.id === preferredBookId ||
-                book.filename === preferredBookId,
-            ))
+          resumeBook &&
+          lastSourceId &&
+          sorted.some((article) => article.source_id === lastSourceId)
         ) {
-          // We need to call selectBook, but we're inside useEffect.
-          // We can set selectedBook directly and load articles, OR just call selectBook logic.
-          const defaultBook = booksList[0];
-          setSelectedBook(defaultBook);
-          // Load articles for default book immediately
-          const defaultBookId = defaultBook.id || defaultBook.filename || "";
-          const articlesData =
-            await sentenceStudyApi.getArticles(defaultBookId);
-          if (cancelled) return;
-          const filtered = ((articlesData.units || []) as ArticleItem[]).filter(
-            isSentenceStudyCapableArticle,
-          );
-          const sorted = sortArticlesByActivity(filtered);
-          setArticles(sorted);
-          setView(VIEW_STATES.ARTICLE_LIST);
-        }
-
-        // Restore last session
-        if (lastSession?.source_id) {
-          const itemId = getSentenceStudyItemId(lastSession.source_id);
-          if (itemId) {
-            const book = booksList.find(
-              (b) => b.id === itemId || b.filename === itemId,
-            );
-            setSelectedBook(
-              book || { id: itemId, title: itemId, size_bytes: 0 },
-            );
-
-            const articlesData = await sentenceStudyApi.getArticles(itemId);
-            if (cancelled) return;
-            const filtered = (
-              (articlesData.units || []) as ArticleItem[]
-            ).filter(isSentenceStudyCapableArticle);
-            const sorted = sortArticlesByActivity(filtered);
-            setArticles(sorted);
-
-            if (sorted.find((a) => a.source_id === lastSession.source_id)) {
-              await startStudyingRef.current(lastSession.source_id);
-            } else {
-              setView(VIEW_STATES.ARTICLE_LIST);
-            }
-          }
+          await startStudyingRef.current(lastSourceId);
         }
       } catch (e) {
         if (cancelled) return;
@@ -1129,40 +1088,56 @@ const ScopedSentenceStudy = () => {
   }, [flushContentProgress, flushStudyActivity]);
 
   useEffect(() => {
+    const sourceId = currentArticle?.id;
     const currentSentenceText = flatSentences[currentIndex]?.text;
-    if (!currentSentenceText || view !== VIEW_STATES.STUDYING) {
+    if (!sourceId || !currentSentenceText || view !== VIEW_STATES.STUDYING) {
       collocationSentence.current = null;
       setCollocations([]);
       return;
     }
 
+    // The parent is keyed by account admission. Keep the pause across cursor
+    // changes and same-source refreshes, but not across another study source.
+    const owner =
+      collocationOwner.current?.sourceId === sourceId
+        ? collocationOwner.current
+        : { sourceId, paused: false };
+    collocationOwner.current = owner;
     const collocationEpoch = ++collocationEpochRef.current;
     const controller = new AbortController();
+    const stillAdmitted = authService.captureLocalAdmissionGuard();
+    const isCurrent = () =>
+      !controller.signal.aborted &&
+      !isUnmountedRef.current &&
+      collocationEpoch === collocationEpochRef.current &&
+      stillAdmitted();
     if (collocationSentence.current !== currentSentenceText) {
       collocationSentence.current = currentSentenceText;
       setCollocations([]);
     }
 
-    const cacheOnly = !phraseAllowed || !canGeneratePhrases();
+    const cacheOnly = owner.paused || !phraseAllowed || !canGeneratePhrases();
     void (async () => {
       try {
         const data = (await sentenceStudyApi.detectCollocations(
           currentSentenceText,
           { cacheOnly, signal: controller.signal },
         )) as CollocationResponse;
-        if (
-          !controller.signal.aborted &&
-          !isUnmountedRef.current &&
-          collocationEpoch === collocationEpochRef.current
-        ) {
-          setCollocations(data.collocations || []);
+        if (!isCurrent()) return;
+        setCollocations(data.collocations || []);
+        // Do not launch speculative work until the visible sentence is admitted.
+        if (!cacheOnly && canGeneratePhrases()) {
+          const upcoming = flatSentences
+            .slice(currentIndex + 1, currentIndex + 4)
+            .map((sentence) => sentence?.text)
+            .filter((text): text is string => Boolean(text));
+          sentenceStudyApi.prefetchCollocations(upcoming, controller.signal);
         }
       } catch (error) {
-        if (
-          !controller.signal.aborted &&
-          !cacheOnly &&
-          (error as { code?: string })?.code !== "ai.consent.required"
-        ) {
+        if (!isCurrent() || cacheOnly) return;
+        const code = (error as { code?: unknown } | null)?.code;
+        if (isUsageErrorCode(code)) owner.paused = true;
+        if (code !== "ai.consent.required") {
           reportWebActionFailure(error, {
             operation: "sentence_study.collocations.detect",
             severity: "warning",
@@ -1171,23 +1146,20 @@ const ScopedSentenceStudy = () => {
       }
     })();
 
-    if (!cacheOnly && canGeneratePhrases()) {
-      const upcoming = flatSentences
-        .slice(currentIndex + 1, currentIndex + 4)
-        .map((s) => s?.text)
-        .filter((text): text is string => Boolean(text));
-      if (upcoming.length > 0) {
-        sentenceStudyApi.prefetchCollocations(upcoming, controller.signal);
-      }
-    }
-
     return () => {
       controller.abort();
       if (collocationEpoch === collocationEpochRef.current) {
         collocationEpochRef.current += 1;
       }
     };
-  }, [currentIndex, view, flatSentences, canGeneratePhrases, phraseAllowed]);
+  }, [
+    currentArticle?.id,
+    currentIndex,
+    view,
+    flatSentences,
+    canGeneratePhrases,
+    phraseAllowed,
+  ]);
 
   async function startStudying(
     sourceId: string,
@@ -1387,14 +1359,6 @@ const ScopedSentenceStudy = () => {
               learningProgressIndex: progressData.current_index ?? 0,
               contentProgress,
             });
-      const hasSentenceContentAnchor =
-        contentProgress?.anchor?.kind === "sentence";
-      const isLearningHistoryComplete =
-        (progressData.current_index ?? 0) >= totalSentences &&
-        totalSentences > 0;
-      const isContentProgressComplete =
-        hasSentenceContentAnchor && initialIndex >= totalSentences - 1;
-
       const owner = {
         id: loaded.core.id,
         sourceType: loaded.core.source_type,
@@ -1450,8 +1414,11 @@ const ScopedSentenceStudy = () => {
       setCachedPreview(null);
 
       if (
-        (!hasSentenceContentAnchor && isLearningHistoryComplete) ||
-        (isContentProgressComplete && isLearningHistoryComplete)
+        isPreparedSentenceStudyComplete(
+          progressData,
+          article.id,
+          totalSentences,
+        )
       ) {
         setCurrentIndex(0);
         setView(VIEW_STATES.COMPLETED);
@@ -2313,59 +2280,59 @@ const ScopedSentenceStudy = () => {
     }
   };
 
+  const progressNotice = view === VIEW_STATES.STUDYING ? progressError : null;
+  const loadNotice =
+    !cachedPreview &&
+    view !== VIEW_STATES.BOOK_SHELF &&
+    (view !== VIEW_STATES.ARTICLE_LIST || articles.length > 0)
+      ? loadError
+      : null;
+  const recoveryNoticeClass =
+    "pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-3xl border border-border-default bg-surface-raised ps-4 pe-1 py-1 text-sm shadow-soft";
+  const retryLabel = t("learning:sentenceStudy.actions.tryAgain");
+
   return (
     <>
       {renderView()}
 
-      {progressError && view === VIEW_STATES.STUDYING ? (
-        <div
-          role="alert"
-          className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"
-        >
-          <span className="min-w-0 flex-1 text-text-secondary">
-            {formatMessage(progressError)}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              void progressRetryRef.current?.();
-            }}
-            className="shrink-0 font-semibold text-action-primary-bg hover:underline"
-          >
-            {t("learning:sentenceStudy.actions.tryAgain")}
-          </button>
+      {progressNotice || loadNotice ? (
+        <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] z-[70] mx-auto flex max-w-xl flex-col items-center gap-2">
+          {progressNotice ? (
+            <div role="alert" className={recoveryNoticeClass}>
+              <span className="min-w-0 text-text-primary [overflow-wrap:anywhere] [text-wrap:pretty]">
+                {formatMessage(progressNotice)}
+              </span>
+              <RetryIconButton
+                label={retryLabel}
+                description={formatMessage(progressNotice)}
+                onClick={() => void progressRetryRef.current?.()}
+              />
+            </div>
+          ) : null}
+          {loadNotice ? (
+            <div role="alert" className={recoveryNoticeClass}>
+              <span className="min-w-0 text-text-primary [overflow-wrap:anywhere] [text-wrap:pretty]">
+                {formatMessage(loadNotice)}
+              </span>
+              <RetryIconButton
+                label={retryLabel}
+                description={formatMessage(loadNotice)}
+                onClick={retryLoad}
+              />
+              <button
+                type="button"
+                onClick={() => setLoadError(null)}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                aria-label={t("learning:sentenceStudy.actions.dismiss")}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
-      {loadError &&
-      !cachedPreview &&
-      view !== VIEW_STATES.BOOK_SHELF &&
-      (view !== VIEW_STATES.ARTICLE_LIST || articles.length > 0) ? (
-        <div
-          role="alert"
-          className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"
-        >
-          <span className="min-w-0 flex-1 text-text-secondary">
-            {formatMessage(loadError)}
-          </span>
-          <button
-            type="button"
-            onClick={retryLoad}
-            className="shrink-0 font-semibold text-action-primary-bg hover:underline"
-          >
-            {t("learning:sentenceStudy.actions.tryAgain")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setLoadError(null)}
-            className="shrink-0 text-text-muted hover:text-text-primary"
-          >
-            {t("learning:sentenceStudy.actions.dismiss")}
-          </button>
-        </div>
-      ) : null}
-
-      {studyHelp.popup && (
+      {studyHelp.popup && !help.hideForPermission && (
         <WordInspector
           sentence={studyHelp.popup.target.text}
           sentenceHelp={help}
@@ -2396,10 +2363,6 @@ const ScopedSentenceStudy = () => {
           isExplaining={isExplaining}
           onExplainStyle={changeExplainStyle}
           currentStyle={explainStyle}
-          generatedImage={generatedImage}
-          isGeneratingImage={isGeneratingImage}
-          canGenerateImage={!!imagePrompt}
-          onGenerateImage={generateImage}
           contextualLookupSessionKey={contextualLookupSession?.key}
           conversation={contextualLookupSession ? conversation : undefined}
         />

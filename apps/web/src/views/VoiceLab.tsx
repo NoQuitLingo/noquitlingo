@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Card } from "../components/ui";
 import {
   message as describeMessage,
@@ -225,6 +225,7 @@ const VoiceLab = () => {
               {t("voice:lab.descriptionWeb")}
             </p>
           </div>
+          {import.meta.env.DEV && <Link className="rounded-lg border border-border px-3 py-2 text-sm text-text-primary" to="/debug/assistant-lab">Assistant Lab</Link>}
         </div>
 
         {/* Tabs */}

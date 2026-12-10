@@ -1,11 +1,5 @@
 import React from "react";
-import {
-  FlatList,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-} from "react-native";
+import { FlatList, Modal, Platform, StyleSheet } from "react-native";
 import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import {
   QueryClient,
@@ -273,12 +267,20 @@ jest.mock("expo-document-picker", () => ({
 jest.mock("expo-sharing", () => ({}));
 
 let client: QueryClient;
+function layoutLibraryGrid() {
+  // The native viewport reports layout on mount; Jest has no Yoga pass.
+  fireEvent(screen.getByTestId("podcast-library-grid"), "layout", {
+    nativeEvent: { layout: { height: 800, width: 390, x: 0, y: 0 } },
+  });
+}
 function renderHome() {
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <PodcastHomeScreen />
     </QueryClientProvider>,
   );
+  if (mockParams.tab === "library") layoutLibraryGrid();
+  return view;
 }
 function rerenderHome(view: ReturnType<typeof renderHome>) {
   view.rerender(
@@ -1352,6 +1354,7 @@ it("never paints an empty library before account admission or subscription resto
   expect(screen.queryByText("No subscriptions yet")).toBeNull();
   mockScope = "account-a";
   rerender();
+  layoutLibraryGrid(); // Account admission mounts a new pager and viewport.
   expect(screen.queryByText("No subscriptions yet")).toBeNull();
   mockSubscriptionFeeds = [{ id: 7, title: "Restored podcast" }];
   mockSubscriptionsLoaded = true;
@@ -1417,50 +1420,82 @@ it.each(["subscriptions", "recent"])(
   },
 );
 
-it("bounds mounted subscription rows and makes later feeds reachable with the real native list", async () => {
+it("bounds the Listen grid and keeps a settled card in place when an offscreen feed loses its measurement", async () => {
   mockParams.tab = "library";
   mockSubscriptionsLoaded = true;
   mockSubscriptionFeeds = Array.from({ length: 200 }, (_, id) => ({
     id,
     title: `Bounded feed ${id}`,
   }));
-  renderHome();
-  const list = screen
-    .UNSAFE_getAllByType(FlatList)
-    .find(
-      (node) =>
-        node.props.data === mockSubscriptionFeeds ||
-        node.props.data?.length === 200,
-    );
-  expect(list).toBeDefined();
-  expect(screen.getByText("Bounded feed 0")).toBeTruthy();
-  expect(screen.queryByText("Bounded feed 100")).toBeNull();
-  // Two-column FlatList seeds four covers; all later rows stay in its data.
-  expect(screen.queryAllByText(/^Bounded feed /)).toHaveLength(4);
-  const scroll = within(list!).UNSAFE_getByType(ScrollView);
-  expect(scroll).toBeDefined();
-  fireEvent(scroll!, "layout", {
-    nativeEvent: { layout: { height: 800, width: 390, x: 0, y: 0 } },
+  const view = renderHome();
+  const grid = screen.getByTestId("podcast-library-grid");
+  const layout = (height: number, width: number) => ({
+    nativeEvent: { layout: { height, width, x: 0, y: 0 } },
   });
-  for (let id = 0; id < 4; id += 2) {
-    fireEvent(screen.getByText(`Bounded feed ${id}`), "layout", {
-      nativeEvent: {
-        layout: { height: 200, width: 390, x: 0, y: (id / 2) * 200 },
-      },
-    });
-  }
-  fireEvent(scroll!, "contentSizeChange", 390, 20000);
-  fireEvent.scroll(scroll!, {
+  const headerHeight = 310;
+  const rowHeight = 200;
+  fireEvent(
+    screen.getByText("200 subscriptions"),
+    "layout",
+    layout(headerHeight, 390),
+  );
+  expect(screen.queryAllByText(/^Bounded feed /)).toHaveLength(4);
+  const measureMountedCards = () => {
+    for (const card of screen.getAllByText(/^Bounded feed /)) {
+      fireEvent(card, "layout", layout(rowHeight, 175));
+    }
+  };
+  measureMountedCards();
+  await screen.findByText("Bounded feed 4");
+  measureMountedCards();
+  expect(screen.queryByText("Bounded feed 100")).toBeNull();
+  const offset = headerHeight + 50 * rowHeight;
+  fireEvent.scroll(grid, {
     nativeEvent: {
-      contentOffset: { x: 0, y: 10000 },
-      contentSize: { width: 390, height: 20000 },
+      contentOffset: { x: 0, y: offset },
+      contentSize: { width: 390, height: headerHeight + 100 * rowHeight },
       layoutMeasurement: { width: 390, height: 800 },
     },
   });
-  await waitFor(() =>
-    expect(screen.getByText("Bounded feed 100")).toBeTruthy(),
-  );
+  const anchor = "Bounded feed 100";
+  await screen.findByText(anchor);
   expect(screen.queryAllByText(/^Bounded feed /).length).toBeLessThan(80);
+  expect(screen.queryByText("Bounded feed 4")).toBeNull();
+  // Inspect the actual positioned host below the separately measured header.
+  // No second scroll event is sent.
+  const positionedCell = (title: string) => {
+    let cell = screen.getByText(title).parent;
+    while (
+      cell &&
+      !(
+        typeof cell.type === "string" &&
+        StyleSheet.flatten(cell.props.style)?.position === "absolute"
+      )
+    )
+      cell = cell.parent;
+    return cell;
+  };
+  const expectAnchorAtViewportTop = () =>
+    expect(positionedCell(anchor)).toHaveStyle({ top: offset - headerHeight });
+  measureMountedCards();
+  expectAnchorAtViewportTop();
+  // Replace both keys in the previously measured offscreen row. The visible
+  // card must not move on the data commit or on subsequent layout callbacks.
+  mockSubscriptionFeeds = mockSubscriptionFeeds.map((feed) =>
+    feed.id === 4 || feed.id === 5 ? { ...feed, id: 1000 + feed.id } : feed,
+  );
+  rerenderHome(view);
+  expectAnchorAtViewportTop();
+  measureMountedCards();
+  expectAnchorAtViewportTop();
+
+  // Taller metadata in one column must advance both cards in the next row.
+  fireEvent(screen.getByText(anchor), "layout", layout(rowHeight + 44, 175));
+  for (const id of [102, 103]) {
+    expect(positionedCell(`Bounded feed ${id}`)).toHaveStyle({
+      top: offset - headerHeight + rowHeight + 44,
+    });
+  }
 });
 
 it("does not rebuild the retained library for tab selections, but still admits updated data", async () => {
@@ -1794,8 +1829,8 @@ it("keeps active tasks and finished downloads together without a completion text
     ),
   ).toBeNull();
   expect(screen.getAllByText("Waiting to download")).toHaveLength(12);
-  // Real React Native FlatList enforces its own column invariant: no copied throw.
-  expect(() => selectTab("library")).not.toThrow();
+  selectTab("library");
+  layoutLibraryGrid();
   expect(screen.getByText("Library after downloads")).toBeTruthy();
 });
 

@@ -19,38 +19,48 @@ byte-verified worker inputs. Hosted Fun-ASR publisher URLs use the separate
 contract below. The main backend does not need a local inference extra for
 either path.
 
-Mobile never contacts a worker directly or holds provider keys. Installations
-using the upload flow still send files to the main backend:
+Mobile never contacts a worker directly or holds provider keys. The authenticated
+`GET /api/podcast/transcription/capability` advertises the independently configured
+`mobile_input` and `desktop_executor`; it does not approve provider spending.
 
-```text
-POST /api/podcast/episode/{episode_id}/mobile-transcription-job
-```
+- `PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url` (default) sends a JSON job
+  request, not audio. It is unavailable unless Aliyun `fun-asr` and a provider
+  key are configured; Mobile never falls back to uploading.
+- `mobile_upload` explicitly allows the downloaded file to be sent via
+  `POST /api/podcast/episode/{episode_id}/mobile-transcription-job`.
+- `disabled` leaves existing transcripts readable but does not offer new
+  Mobile jobs.
+- `PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local` (default)
+  keeps Connected Desktop on its own machine. `server` explicitly selects the
+  publisher job. Neither setting affects Desktop Local-Only.
 
-The main backend then either runs ASR locally or delegates to a worker/provider.
+`USAGE_ENFORCEMENT` controls how the chosen job is admitted and metered, not
+which input Mobile sends or whether Desktop uses its own ASR.
 
 ## Key Environment Variables
 
-| Variable                                           | Meaning                                                                                                                                                  |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRANSCRIPTION_LOCAL_ENGINE`                       | Local ASR engine for the process that actually transcribes. Use `faster_whisper`, `sensevoice`, `qwen3_asr`, or `cohere_transcribe`.                     |
-| `TRANSCRIPTION_COHERE_BATCH_SIZE`                  | Cohere-only processor-row micro-batch size, `1..8`; default `1`. It does not change file/job concurrency or the engine chunk size.                       |
-| `TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED`         | Opt-in GPU model reuse for Qwen3/Cohere aligned ASR; default `false`. Keeps both recognition and alignment models loaded between jobs.                   |
-| `TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS` | Positive idle timeout for retained models; default `600` (10 minutes). Applies only when keep-loaded mode is enabled.                                    |
-| `TRANSCRIPTION_FFMPEG_PATH`                        | Optional explicit FFmpeg executable. Aligned ASR requires it for bounded canonical chunks; faster-whisper uses it to recover malformed compressed audio. |
-| `HF_TOKEN`                                         | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                      |
-| `HF_HOME`                                          | Optional standard Hugging Face cache root.                                                                                                               |
-| `TRANSCRIPTION_REMOTE_URL`                         | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
-| `TRANSCRIPTION_REMOTE_API_KEY`                     | API key for the selected remote executor. For a self-hosted worker it must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                   |
-| `TRANSCRIPTION_REMOTE_PROVIDER`                    | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
-| `TRANSCRIPTION_REMOTE_MODEL`                       | Optional provider-specific model name.                                                                                                                   |
-| `TRANSCRIPTION_ALIYUN_BASE_URL`                    | Native HTTPS `/api/v1` base for `aliyun_official` file transcription only. Blank uses the legacy Beijing endpoint.                                       |
-| `TRANSCRIPTION_SERVICE_API_KEYS`                   | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
-| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`            | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.              |
-| `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES`            | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
+| Variable                                           | Meaning                                                                                                                                                          |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRANSCRIPTION_LOCAL_ENGINE`                       | Local ASR engine for the process that actually transcribes. Use `faster_whisper`, `sensevoice`, `qwen3_asr`, `cohere_transcribe`, or `cohere_transcribe_2_nano`. |
+| `TRANSCRIPTION_COHERE_BATCH_SIZE`                  | `cohere_transcribe` processor-row micro-batch size, `1..8`; default `1`. It does not change file/job concurrency or the engine chunk size.                       |
+| `TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED`         | Opt-in GPU model reuse for aligned ASR; default `false`. Keeps the selected engine's models loaded between jobs.                                                 |
+| `TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS` | Positive idle timeout for retained models; default `600` (10 minutes). Applies only when keep-loaded mode is enabled.                                            |
+| `TRANSCRIPTION_FFMPEG_PATH`                        | Optional explicit FFmpeg executable. Aligned ASR requires it for bounded canonical chunks; faster-whisper uses it to recover malformed compressed audio.         |
+| `HF_TOKEN`                                         | Worker-only Hugging Face token required by `cohere_transcribe` after accepting the official gated repository terms.                                              |
+| `HF_HOME`                                          | Optional standard Hugging Face cache root.                                                                                                                       |
+| `TRANSCRIPTION_REMOTE_URL`                         | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                                |
+| `TRANSCRIPTION_REMOTE_API_KEY`                     | API key for the selected remote executor. For a self-hosted worker it must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                           |
+| `TRANSCRIPTION_REMOTE_PROVIDER`                    | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                         |
+| `TRANSCRIPTION_REMOTE_MODEL`                       | Optional provider-specific model name.                                                                                                                           |
+| `TRANSCRIPTION_ALIYUN_BASE_URL`                    | Native HTTPS `/api/v1` base for `aliyun_official` file transcription only. Blank uses the legacy Beijing endpoint.                                               |
+| `TRANSCRIPTION_SERVICE_API_KEYS`                   | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                         |
+| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`            | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.                      |
+| `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES`            | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                                       |
 
-Critical rule: when ASR runs in a remote worker/provider, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by that executor, not necessarily by the mobile app.
-
-Default rule: when no remote transcription worker/provider is configured, the local executor consumes the staged mobile upload by its owned local file path; it must not fetch the loopback artifact URL through the upstream-audio downloader. When `TRANSCRIPTION_REMOTE_URL` or a non-local provider such as `aliyun_official` is configured, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly.
+For `mobile_upload` with a remote worker/provider,
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly and be reachable
+by that executor, not necessarily by Mobile. A local executor consumes the owned
+staged file directly; it does not fetch a loopback artifact URL.
 
 ## Aligned GPU Worker Profile
 
@@ -109,9 +119,49 @@ job, so longer episodes benefit more. If a different host OOMs or fails its smok
 request, reduce `8` to `4`, `2`, or `1`; do not compensate by increasing concurrent
 jobs.
 
+### Opt In to Cohere Transcribe 2 Nano
+
+On the process that runs ASR, install the separate, locked worker runtime:
+
+```bash
+uv sync --locked --extra local-asr-cohere-nano
+```
+
+Set the following in that worker's `.env` and restart it:
+
+```env
+TRANSCRIPTION_LOCAL_ENGINE=cohere_transcribe_2_nano
+```
+
+Prefer a separate CUDA worker (Mode C). This selects Nano for local batch
+transcription in that process; it does not change hosted-provider routing, add a
+client setting, or enable Live CC. Do not add the GPU extra to an ordinary main
+backend or packaged Desktop sidecar using a remote worker. The other engine
+values and default selection are unchanged. Reinstall the corresponding extra
+and restart with the previous value to switch back.
+
+Nano uses the public pinned `CohereLabs/cohere-transcribe-2.0-nano` snapshot, so
+no `HF_TOKEN` is required. For an offline worker, pre-cache the entire snapshot
+under `HF_HOME`, including both files in `alignment_tokenizer/`, before setting
+`HF_HUB_OFFLINE=1`. The engine rejects an incompatible alignment tokenizer.
+
+Nano needs CUDA, FFmpeg, one worker process per GPU, and one concurrent job.
+The Transformers 5.27.0/TorchAudio extra is mutually exclusive with the other
+local ASR extras. Nano supplies English word times natively and projects them
+to the existing `TranscriptionResult` segments without Qwen.
+`TRANSCRIPTION_COHERE_BATCH_SIZE` does not apply to Nano.
+
+Run an actual known-speech, multi-row first request from a fresh process on the
+intended GPU, then a warm request. On FP16 the first real row runs alone before
+batching the rest to avoid a known blank first-call result. All-zero chunks may
+be skipped, but a blank result for a nonzero chunk or incomplete native timing
+fails the request rather than publishing a partial transcript. A whole audio
+file without any transcribed speech fails. Native BF16 needs qualification on
+the chosen worker; `is_available()` alone does not check the weights or inference.
+
 ### Reuse Models Between Episodes
 
-On a worker with enough free VRAM, opt in to keeping both models ready:
+On a worker with enough free VRAM, opt in to keeping the configured engine's models ready:
 
 ```env
 TRANSCRIPTION_ALIGNED_KEEP_MODELS_LOADED=true
@@ -120,25 +170,26 @@ TRANSCRIPTION_ALIGNED_MODEL_IDLE_TIMEOUT_SECONDS=600
 TRANSCRIPTION_MAX_CONCURRENT_JOBS=1
 ```
 
-Set these on the process that actually runs ASR, then restart it. The first
-successful episode loads Cohere/Qwen recognition and Qwen forced alignment;
-subsequent episodes reuse those instances, including Cohere's generation warm-up.
-Models remain loaded while a job is active or queued, including audio preparation.
-Once both the queue and inference are idle, a background check releases both
-models after the configured timeout (checked at most every 30 seconds). A later
-job loads them again. Failures discard both cached models, and application
-shutdown closes the engine after content jobs have drained.
+Set these on the process that actually runs ASR, then restart it. Cohere and Qwen
+retain their recognizer and Qwen forced aligner together; Nano retains only its
+recognizer. Subsequent episodes reuse the loaded instances and generation
+warm-up state. Models remain loaded while a job is active or queued, including
+audio preparation. Once both the queue and inference are idle, a background
+check releases the models after the configured timeout (checked at most every
+30 seconds). Failures discard cached models, and application shutdown closes
+the engine after content jobs have drained.
 
-This does not change batching, chunking, or job concurrency. Both models now
-occupy VRAM together, so the sequential-mode memory measurements above do not
-qualify this mode. Validate two real episodes and GPU memory on the actual worker;
-if it OOMs, disable keep-loaded mode rather than increasing concurrency. There
-is no automatic CPU, alternate-model, or low-memory-mode fallback.
+This does not change batching, chunking, or job concurrency. When there is a
+separate aligner, both models now occupy VRAM together, so sequential-mode
+measurements do not qualify this mode. Validate two real episodes and GPU
+memory on the actual worker. If it OOMs, disable keep-loaded mode rather than
+increasing concurrency. There is no automatic CPU or alternate-model fallback.
 
 Backend logs distinguish `Aligned ASR model loaded` from `Aligned ASR model reused`
-for each `component=recognizer|aligner`. For two successful jobs within the idle
-window, expect one load and one reuse of each component. Automatic cleanup logs
-`Aligned ASR models unloaded` with `reason=idle` and the measured `idle_seconds`.
+for each component (`recognizer`, and `aligner` where applicable). For two
+successful jobs within the idle window, expect one load and one reuse of each.
+Automatic cleanup logs `Aligned ASR models unloaded` with `reason=idle` and the
+measured `idle_seconds`.
 
 ## Mode A: All-Local Single Backend
 
@@ -162,6 +213,7 @@ TRANSCRIPTION_REMOTE_URL=
 TRANSCRIPTION_REMOTE_PROVIDER=
 TRANSCRIPTION_REMOTE_API_KEY=
 
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
 # Optional in this mode; the local executor consumes the staged file directly.
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
@@ -194,6 +246,7 @@ TRANSCRIPTION_REMOTE_URL=https://<local-worker-tunnel-domain>/api/transcribe
 TRANSCRIPTION_REMOTE_API_KEY=<worker-api-key>
 TRANSCRIPTION_REMOTE_PROVIDER=
 
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<production-artifact-domain>
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
@@ -239,6 +292,7 @@ TRANSCRIPTION_REMOTE_URL=https://<worker-domain-or-lan-ip>/api/transcribe
 TRANSCRIPTION_REMOTE_API_KEY=<shared-worker-api-key>
 TRANSCRIPTION_REMOTE_PROVIDER=
 
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<main-backend-domain-or-lan-ip>
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
@@ -267,8 +321,9 @@ Choose URLs by reachability:
 Use this when the main backend delegates directly to a supported provider adapter such as Aliyun/DashScope.
 
 ```text
-Mobile/Web -> main backend -> official provider
-official provider -> staged artifact URL on main backend
+Mobile -> main backend (episode ID; no file)
+main backend -> official provider (stored publisher URL)
+official provider -> publisher's public audio
 ```
 
 Main backend `.env`:
@@ -281,8 +336,8 @@ TRANSCRIPTION_REMOTE_MODEL=fun-asr
 # Example: use the Singapore workspace's native API base. Omit for legacy Beijing.
 TRANSCRIPTION_ALIYUN_BASE_URL=https://<workspace-id>.ap-southeast-1.maas.aliyuncs.com/api/v1
 
-TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://<main-backend-public-domain>
-TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
+PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url
+PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local
 ```
 
 The base URL controls both submission and task polling. Do not use an OpenAI-compatible
@@ -298,28 +353,29 @@ Recovery skips attempts whose saved endpoint or account reference no longer
 matches the current configuration. Use a new account reference when changing
 provider accounts; do not edit historical attempts.
 
-The provider must be able to fetch staged artifact URLs. Use a public HTTPS domain unless the provider explicitly supports HTTP or private networking.
+If provider submission fails with `InvalidApiKey`, check that the key belongs
+to the configured workspace and region. The capability selects transport; job
+admission still determines whether an attempt can start.
 
-If provider submission fails with `InvalidApiKey`, check that the key belongs to the configured workspace and region. The main backend may still successfully accept the mobile upload and set the episode to `processing`, but the provider job will fail.
+### Fun-ASR for public publisher episodes
 
-### Hosted Fun-ASR for public publisher episodes
+With `publisher_url`, Mobile posts an authenticated job for the episode ID.
+The server checks episode access and resolves the stored enclosure. With
+`USAGE_ENFORCEMENT=self_hosted` the operator's configured Aliyun account funds
+the job. With `on` the hosted publisher quota and billing contract applies.
+Publisher jobs never accept a supplied URL or switch to a file upload.
 
-When usage enforcement is on and the configured provider is `aliyun_official`
-with model `fun-asr`, `GET /api/podcast/transcription/capability` tells updated
-Mobile clients to start a publisher job instead of uploading. This indicates
-transport, not offer readiness. Deploy the App before distributing the client
-change; older clients and self-hosted upload flows remain on the upload API.
-Desktop-local execution is unchanged.
-
-The job reads its stored HTTPS enclosure from RSS. A publisher-provided duration
-is preferred; playback-reported timing is not used. Older rows have no RSS-only
-duration until a feed refresh yields one. When RSS lacks a duration, the App can
+The job validates the stored enclosure as public HTTPS. Operator-funded jobs
+submit that URL without reading any audio. For hosted usage admission, a
+publisher-provided duration is preferred; playback-reported timing is not
+used. Older rows have no RSS-only duration until a feed refresh yields one.
+When RSS lacks a duration, the App can
 estimate MP3 length with at most four bounded Range reads (128 KiB total) in a
 15-second probe. It never reads an ignored Range body, downloads the full
 episode, or stages a copy. If duration remains unknown, the job stops before
 submission; the episode ID and reason go to operations logs, not the notice.
 
-Only the approved `publisher_url_transcription` /
+When usage enforcement is `on`, only the approved `publisher_url_transcription` /
 `fun_asr_publisher_duration_v1` profile can fund this path. The estimate
 checks episode and per-user audio allowance; it is **not** a hard maximum for
 publisher bytes. Fun-ASR fetches the original URL independently. The request
@@ -336,8 +392,13 @@ expires after 24 hours.
 
 This implementation does not approve an offer. Confirm the actual account and
 bound, tariff/FX, rounding/minimum, budget and per-user limits, privacy and
-consent before enabling paid calls. The staging URL is not needed for publisher
-jobs, but remains necessary for any separately supported upload path.
+consent before enabling hosted paid calls.
+
+The staging URL is not needed for publisher jobs. To transcribe the exact
+downloaded variant instead (for example, when publisher ads vary), deliberately
+set `PODCAST_MOBILE_TRANSCRIPTION_INPUT=mobile_upload` and a
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` reachable by Aliyun. An unavailable
+publisher job never triggers that transfer on its own.
 
 ## Configuration Decision Table
 
@@ -346,7 +407,7 @@ jobs, but remains necessary for any separately supported upload path.
 | User all-local, one backend does everything          | empty                               | empty                                      | Not required; local executor receives the staged file path |
 | Production main backend calls developer local worker | worker tunnel `/api/transcribe`     | empty                                      | production URL/IP reachable from worker                    |
 | Main backend and GPU worker are separate machines    | worker LAN/public `/api/transcribe` | empty                                      | main backend LAN/public URL reachable from worker          |
-| Official provider                                    | empty                               | provider id, for example `aliyun_official` | public URL reachable by provider                           |
+| Official provider                                    | empty                               | provider id, for example `aliyun_official` | Not required with publisher URL; public for upload         |
 
 ## Verification Commands
 
@@ -374,6 +435,9 @@ uv sync --extra local-asr-sensevoice
 
 # Qwen3 ASR or Cohere Transcribe plus Qwen3 Forced Aligner
 uv sync --extra local-asr-aligned
+
+# Cohere Transcribe 2 Nano with native word times
+uv sync --locked --extra local-asr-cohere-nano
 ```
 
 Probe worker authentication from the main backend host/container:
@@ -420,8 +484,8 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 - The worker accepted the request, but its configured local ASR engine is not available in that worker process.
 - Desktop clients show this as a missing local transcription runtime instead of a generic audio failure.
 - Run the local ASR verification command on the worker host/container.
-- Install the engine-specific worker extra (`local-asr-faster-whisper`, `local-asr-sensevoice`, or `local-asr-aligned`), or configure a reachable remote transcription worker.
-- For aligned ASR, verify CUDA, FFmpeg, one-process deployment, and the CUDA PyTorch build. On Windows, `local-asr-aligned` resolves the pinned CUDA 13.0 wheel instead of PyPI's CPU-only wheel. For Cohere, also verify accepted repository access and a worker-only `HF_TOKEN`.
+- Install the engine-specific worker extra (`local-asr-faster-whisper`, `local-asr-sensevoice`, `local-asr-aligned`, or `local-asr-cohere-nano`), or configure a reachable remote transcription worker.
+- For aligned ASR, verify CUDA, FFmpeg, one-process deployment, and the CUDA PyTorch build. On Windows, the aligned and Nano extras resolve CUDA 13.0 wheels instead of PyPI's CPU-only wheels. For `cohere_transcribe`, also verify accepted repository access and a worker-only `HF_TOKEN`.
 - Restart the worker after installing `faster-whisper`, `funasr`, GPU libraries, or model dependencies.
 
 ### Desktop/worker requires FFmpeg audio repair

@@ -352,11 +352,6 @@ def test_hosted_usage_process_acceptance(tmp_path):
         case.tokens = case.command("init")["tokens"]
         initialized = True
         with case.process("upstream"):
-            image = {
-                "word": "synthetic",
-                "sentence": "A synthetic fixture.",
-                "image_prompt": "Draw a synthetic fixture.",
-            }
             ocr = {
                 "source_id": "comic:process-fixture:0",
                 "target": {"kind": "page", "id": "0"},
@@ -441,21 +436,6 @@ def test_hosted_usage_process_acceptance(tmp_path):
                     "HTTP speech Unicode meter, idempotent replay has one actual submission, cross-account operation is 404"
                 )
 
-                generated = case.request(
-                    "POST", "/api/generated-images/generate", json=image
-                )
-                assert generated.status_code == 200, generated.text
-                assert (
-                    case.request(
-                        "POST", "/api/generated-images/generate", json=image
-                    ).status_code
-                    == 200
-                )
-                assert case.calls()["image_generation"] == 1
-                assert (
-                    case.request("GET", generated.json()["image_url"]).status_code
-                    == 200
-                )
                 scan = case.request("POST", "/api/content/ocr/scan", json=ocr)
                 assert scan.status_code == 200, scan.text
                 assert scan.json()["status"] == "ready", scan.text
@@ -465,7 +445,7 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 )
                 assert case.calls()["ocr"] == 1
                 case.record(
-                    "Generated image and official OCR wire protocols publish durable results; second read is free"
+                    "The official OCR wire protocol publishes durable results; a second read is free"
                 )
 
                 job = case.request(
@@ -609,18 +589,6 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 assert (
                     case.request(
                         "POST",
-                        "/api/generated-images/generate",
-                        json={
-                            **image,
-                            "word": "disabled-new",
-                            "sentence": "New disabled image.",
-                        },
-                    ).status_code
-                    == 503
-                )
-                assert (
-                    case.request(
-                        "POST",
                         "/api/content/ocr/scan",
                         json={**ocr, "target": {"kind": "page", "id": "1"}},
                     ).status_code
@@ -633,12 +601,6 @@ def test_hosted_usage_process_acceptance(tmp_path):
                 )
                 assert blocked_job.status_code == 200, blocked_job.text
                 assert case.wait_job(blocked_job.json()["job_id"])["status"] == "failed"
-                assert (
-                    case.request(
-                        "POST", "/api/generated-images/generate", json=image
-                    ).status_code
-                    == 200
-                )
                 assert (
                     case.request("POST", "/api/content/ocr/scan", json=ocr).status_code
                     == 200

@@ -3,6 +3,7 @@ import {
   apiErrorFromResponse,
   authService,
   lexicalMasteryApi,
+  type ReadingMasteryTarget,
   ApiError,
   isUsageErrorCode,
   safeUsageParams,
@@ -157,13 +158,6 @@ const streamMobileExplanation: WordExplanationStreamer = (
         const parsed = JSON.parse(event.data) as Record<string, unknown>;
         if (parsed.type === "chunk" && typeof parsed.content === "string") {
           chunkDispatcher.push(parsed.content);
-        } else if (parsed.type === "image_check") {
-          if (
-            parsed.suitable === true &&
-            typeof parsed.image_prompt === "string"
-          ) {
-            handlers.onImagePrompt(parsed.image_prompt);
-          }
         } else if (parsed.type === "error") {
           fail(
             isUsageErrorCode(parsed.code) ||
@@ -310,19 +304,16 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [canUse],
   );
   const onActionFailure = useCallback(
-    (error: unknown, operation: "explanation" | "image") => {
-      if (options.onActionFailure)
-        return options.onActionFailure(error, operation);
+    (error: unknown) => {
+      if (options.onActionFailure) return options.onActionFailure(error);
       showNativeNotice({
         message: getActionFailureFeedback(error, {
           messageDescriptor: describeMessage(
-            operation === "image"
-              ? "dictionary:media.imageFailed"
-              : "learning:sentenceStudy.errors.explanationUnavailableMessage",
+            "learning:sentenceStudy.errors.explanationUnavailableMessage",
           ),
         }).messageDescriptor,
         tone: "warning",
-        dedupeKey: `dictionary-${operation}-failed`,
+        dedupeKey: "dictionary-explanation-failed",
       });
     },
     [options.onActionFailure],
@@ -418,11 +409,15 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   });
 
   const addToReview = useCallback(
-    async (word: string) => {
+    async (word: string, readingTarget?: ReadingMasteryTarget) => {
       const term = word.trim();
       if (!term) return;
       const current = authService.captureRuntimeGuard();
-      await lexicalMasteryApi.set({ text: term, mastered: false });
+      await lexicalMasteryApi.set({
+        text: term,
+        mastered: false,
+        ...(readingTarget ? { reading_target: readingTarget } : {}),
+      });
       playMobileHaptic("confirm", current);
       explainer.recordLookupInteraction({
         type: "vocabulary_review_enrolled",
@@ -463,11 +458,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           activeSection: explainer.activeInspectorSection,
           explanationStyle: explainer.explainStyle,
           explanationStatus: explainer.isExplaining ? "loading" : "ready",
-          visualizationStatus: explainer.isGeneratingImage
-            ? "loading"
-            : explainer.generatedImage
-              ? "ready"
-              : "idle",
           conversationStatus: explainer.conversation.data.status,
           turnCount,
         },
@@ -478,9 +468,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     explainer.conversation.data.messages,
     explainer.conversation.data.status,
     explainer.explainStyle,
-    explainer.generatedImage,
     explainer.isExplaining,
-    explainer.isGeneratingImage,
     explainer.lookupObservationContext,
     explainer.lookupPolicy,
     explainer.selectedWord,

@@ -7,12 +7,12 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import PodcastLibraryView from "./PodcastLibraryView";
 import {
   ClientReadCache,
@@ -25,6 +25,7 @@ import { authService } from "@lumoralingo/api";
 import {
   podcastSubscriptionsLocalResource,
   registerPodcastPreparation,
+  unsubscribePodcastFeed,
 } from "@lumoralingo/shared/local-data";
 import {
   createWebLocalFixture,
@@ -57,8 +58,10 @@ vi.mock("../../lib/webClientCache", () => ({
 vi.mock("../../api/auth", async (importActual) => ({
   ...(await importActual<typeof import("../../api/auth")>()),
   authFetch: vi.fn(async (path: string) => {
-    if (path === "/api/podcast/feeds")
-      return businessJson(await mocks.getSubscriptions());
+    if (path === "/api/podcast/feeds") {
+      const result = await mocks.getSubscriptions();
+      return result instanceof Response ? result : businessJson(result);
+    }
     if (path === "/api/podcast/recently-played")
       return businessJson(await mocks.getRecentlyPlayed());
     throw new Error(`Unexpected Library request: ${path}`);
@@ -134,6 +137,30 @@ describe("PodcastLibraryView cover actions", () => {
     mocks.addToast.mockReset();
     mocks.resolveEpisode.mockReset();
     window.localStorage.clear();
+  });
+
+  it("gives an empty subscription library discovery and OPML import without empty-count controls", async () => {
+    mocks.getSubscriptions.mockResolvedValue([]);
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+
+    const empty = await screen.findByRole("region", {
+      name: "No subscriptions yet",
+    });
+    expect(
+      within(empty).getByRole("button", { name: "Find podcasts" }),
+    ).toBeTruthy();
+    expect(
+      within(empty)
+        .getByLabelText("Choose a podcast subscription file")
+        .getAttribute("accept"),
+    ).toBe(".opml,.xml");
+    expect(
+      screen.queryByRole("button", { name: "Export podcast subscriptions" }),
+    ).toBeNull();
   });
 
   const recentItem = {
@@ -253,6 +280,59 @@ describe("PodcastLibraryView cover actions", () => {
     mocks.getRecentlyPlayed.mockResolvedValueOnce([recentItem]);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("button", { name: /Continue Episode/ });
+  });
+
+  it("withdraws retained cards after a background denial until a valid subscription refresh", async () => {
+    const renderLibrary = () =>
+      render(
+        <MemoryRouter>
+          <PodcastLibraryView />
+        </MemoryRouter>,
+      );
+    const view = renderLibrary();
+    await screen.findByRole("link", { name: /Library Podcast/ });
+    const subscriptions = podcastSubscriptionsLocalResource(
+      authFetch,
+      business.runtime,
+    );
+    mocks.getSubscriptions.mockResolvedValueOnce(
+      new Response(null, { status: 403 }),
+    );
+    await act(async () => {
+      await expect(
+        business.runtime.synchronize(subscriptions, true),
+      ).rejects.toMatchObject({ code: "forbidden" });
+    });
+    expect(screen.queryByRole("link", { name: /Library Podcast/ })).toBeNull();
+    expect(
+      (await subscriptions.read(await business.runtime.context())).data,
+    ).toEqual([expect.objectContaining({ title: "Library Podcast" })]);
+
+    view.unmount();
+    renderLibrary();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Podcast library unavailable",
+      }),
+    ).not.toBeNull();
+    const refresh = screen.getByRole("button", {
+      name: "Refresh podcast library",
+    });
+    mocks.getSubscriptions.mockResolvedValueOnce({ invalid: true });
+    fireEvent.click(refresh);
+    await waitFor(() => expect(mocks.addToast).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("link", { name: /Library Podcast/ })).toBeNull();
+
+    mocks.getSubscriptions.mockResolvedValueOnce([
+      { id: 7, title: "Reauthorized Podcast" },
+    ]);
+    fireEvent.click(refresh);
+    expect(
+      await screen.findByRole("link", { name: /Reauthorized Podcast/ }),
+    ).not.toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Podcast library unavailable" }),
+    ).toBeNull();
   });
 
   it("keeps the subscription layout and gives an info notice for an explicit refresh failure", async () => {
@@ -419,7 +499,7 @@ describe("PodcastLibraryView cover actions", () => {
     expect(mocks.resolveEpisode.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
-  it("uses the shared translucent cover overlay style for podcast options", async () => {
+  it("reveals podcast cover actions separately from the feed link", async () => {
     render(
       <MemoryRouter>
         <PodcastLibraryView />
@@ -434,24 +514,109 @@ describe("PodcastLibraryView cover actions", () => {
     ).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
 
-    for (const className of coverOverlayActionMenuButtonClass.split(" ")) {
-      expect(optionsButton.className).toContain(className);
-    }
-
+    const action = { name: "Unsubscribe from Library Podcast" };
+    expect(screen.queryByRole("button", action)).toBeNull();
     fireEvent.click(optionsButton);
 
-    expect(screen.getByRole("menu").className).toContain("bg-transparent");
-    const closeButton = screen.getByLabelText(
-      "Close podcast options for Library Podcast",
-    );
-    const unsubscribeButton = screen.getByLabelText(
-      "Unsubscribe from Library Podcast",
+    expect(optionsButton.getAttribute("aria-expanded")).toBe("true");
+    const unsubscribeButton = screen.getByRole("button", action);
+    const feedLink = screen.getByRole("link", { name: /Library Podcast/ });
+    expect(feedLink.contains(unsubscribeButton)).toBe(false);
+
+    fireEvent.keyDown(unsubscribeButton, { key: "Escape" });
+    expect(optionsButton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", action)).toBeNull();
+  });
+
+  it("hides a removed channel's saved Continue episode before history refresh", async () => {
+    const remainingFeed = { id: 8, title: "Another Podcast" };
+    mocks.getSubscriptions.mockResolvedValue([recentItem.feed, remainingFeed]);
+    mocks.getRecentlyPlayed.mockResolvedValue([
+      recentItem,
+      {
+        feed: remainingFeed,
+        episode: { ...recentItem.episode, id: 801, title: "Remaining episode" },
+      },
+    ]);
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
     );
 
-    for (const className of coverOverlayActionMenuButtonClass.split(" ")) {
-      expect(closeButton.className).toContain(className);
-      expect(unsubscribeButton.className).toContain(className);
-    }
+    await screen.findByText("Continue Episode");
+    mocks.getSubscriptions.mockResolvedValue([remainingFeed]);
+    await act(async () => {
+      await unsubscribePodcastFeed(7, async () => undefined, authFetch);
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("Continue Episode")).toBeNull(),
+    );
+    expect(screen.getByText("Remaining episode")).not.toBeNull();
+    expect(mocks.getRecentlyPlayed).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses the feed thumbnail only for matching original Continue artwork", async () => {
+    const sharedOriginal = "https://example.com/show.jpg";
+    const coverFeed = {
+      ...recentItem.feed,
+      artwork: {
+        image_url: sharedOriginal,
+        thumbnail_url: "https://example.com/feed-thumb.jpg",
+      },
+    };
+    const duplicateThumb = "https://example.com/shared-episode-thumb.jpg";
+    const uniqueThumb = "https://example.com/different-episode-thumb.jpg";
+    mocks.getRecentlyPlayed.mockResolvedValue([
+      {
+        feed: coverFeed,
+        episode: {
+          ...recentItem.episode,
+          artwork: { image_url: sharedOriginal, thumbnail_url: duplicateThumb },
+        },
+      },
+      {
+        feed: coverFeed,
+        episode: {
+          ...recentItem.episode,
+          id: 702,
+          title: "Distinct artwork episode",
+          artwork: {
+            image_url: "https://example.com/different.jpg",
+            thumbnail_url: uniqueThumb,
+          },
+        },
+      },
+    ]);
+    mocks.getSubscriptions.mockResolvedValue([
+      { ...recentItem.feed, episode_count: 2 },
+    ]);
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+
+    const shared = await screen.findByRole("button", {
+      name: /Continue Episode/,
+    });
+    const distinct = await screen.findByRole("button", {
+      name: /Distinct artwork episode/,
+    });
+    await waitFor(() => {
+      expect(shared.querySelector("img")?.getAttribute("src")).toBe(
+        "https://example.com/feed-thumb.jpg",
+      );
+      expect(distinct.querySelector("img")?.getAttribute("src")).toBe(
+        uniqueThumb,
+      );
+    });
+    fireEvent.error(shared.querySelector("img")!);
+    await waitFor(() =>
+      expect(shared.querySelector("img")?.getAttribute("src")).toBe(
+        duplicateThumb,
+      ),
+    );
   });
 
   it("limits concurrent artwork requests so podcast navigation stays responsive", async () => {

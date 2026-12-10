@@ -87,7 +87,7 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      /save your place on this device/,
+      "Reading position not saved.",
     );
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetryLoad).toHaveBeenCalledOnce();
@@ -116,7 +116,11 @@ describe("ComicReaderView OCR behavior", () => {
     const header = backButton.closest("header");
 
     expect(header).not.toBeNull();
-    expect(within(header as HTMLElement).getByText("Demo Comic")).toBeVisible();
+    expect(
+      within(header as HTMLElement).getByRole("heading", {
+        name: "Demo Comic",
+      }),
+    ).toBeVisible();
     expect(screen.queryByText(/^Back$/)).not.toBeInTheDocument();
 
     await user.click(backButton);
@@ -163,7 +167,51 @@ describe("ComicReaderView OCR behavior", () => {
     expect(onBack).not.toHaveBeenCalled();
   });
 
-  it("starts an OCR scan when no overlay result is available", async () => {
+  it("keeps mode and fit controls in the reader settings disclosure", async () => {
+    const user = userEvent.setup();
+    const onChangeReaderMode = vi.fn();
+    const onChangeFitMode = vi.fn();
+    const props = { ...baseProps, onChangeReaderMode, onChangeFitMode };
+    const view = render(<ComicReaderShell {...props} />);
+
+    const trigger = screen.getByRole("button", { name: "Reader tools" });
+    expect(
+      screen.queryByRole("button", { name: "Paged" }),
+    ).not.toBeInTheDocument();
+    await user.click(trigger);
+    const settings = within(
+      screen.getByRole("group", { name: "Reader tools" }),
+    );
+    expect(
+      settings.getByRole("button", { name: "Paged", pressed: true }),
+    ).toBeVisible();
+    expect(
+      settings.getByRole("button", { name: "Fit page", pressed: true }),
+    ).toBeVisible();
+
+    await user.click(settings.getByRole("button", { name: "Fit width" }));
+    expect(onChangeFitMode).toHaveBeenCalledWith("width");
+    await user.click(settings.getByRole("button", { name: "Scroll" }));
+    expect(onChangeReaderMode).toHaveBeenCalledWith("scroll");
+    view.rerender(
+      <ComicReaderShell {...props} readerMode="scroll" fitMode="width" />,
+    );
+    expect(
+      settings.getByRole("button", { name: "Scroll", pressed: true }),
+    ).toBeVisible();
+    expect(
+      settings.queryByRole("button", { name: /^Fit/ }),
+    ).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+    await user.click(trigger);
+    await user.click(screen.getByRole("heading", { name: "Demo Comic" }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("starts an OCR scan from reader settings when no overlay result is available", async () => {
     const user = userEvent.setup();
     const onRequestOcrScan = vi.fn();
 
@@ -175,12 +223,18 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /ocr scan/i }));
+    expect(
+      screen.queryByRole("button", { name: "OCR Scan" }),
+    ).not.toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "Reader tools" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: "OCR Scan" }));
 
     expect(onRequestOcrScan).toHaveBeenCalledTimes(1);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("shows OCR scan progress without allowing duplicate requests", async () => {
+  it("reports scan progress only in the notice and disables the OCR action", async () => {
     const user = userEvent.setup();
     const onRequestOcrScan = vi.fn();
 
@@ -193,12 +247,11 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
-    const button = screen.getByRole("button", {
-      name: /scanning current page with ocr/i,
-    });
+    await user.click(screen.getByRole("button", { name: "Reader tools" }));
+    const button = screen.getByRole("button", { name: "OCR Scan" });
     expect(button).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Scanning current page with OCR…",
+    expect(screen.getByText("Scanning current page with OCR…")).toBe(
+      screen.getByRole("status"),
     );
 
     await user.click(button);
@@ -222,6 +275,7 @@ describe("ComicReaderView OCR behavior", () => {
       screen.queryByRole("button", { name: /ocr region hello from ocr/i }),
     ).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Reader tools" }));
     await user.click(screen.getByRole("button", { name: /ocr off/i }));
 
     await user.click(
@@ -238,7 +292,8 @@ describe("ComicReaderView OCR behavior", () => {
     expect(screen.queryByTestId("comic-ocr-text-panel")).toBeInTheDocument();
   });
 
-  it("does not render stale OCR regions from a different page", () => {
+  it("does not render stale OCR regions from a different page", async () => {
+    const user = userEvent.setup();
     render(
       <ComicReaderShell
         {...baseProps}
@@ -251,6 +306,7 @@ describe("ComicReaderView OCR behavior", () => {
     expect(
       screen.queryByRole("button", { name: /ocr region hello from ocr/i }),
     ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reader tools" }));
     expect(
       screen.queryByRole("button", { name: /ocr on/i }),
     ).not.toBeInTheDocument();
@@ -467,6 +523,7 @@ describe("ComicReaderView OCR behavior", () => {
       />,
     );
 
+    await user.click(screen.getByRole("button", { name: "Reader tools" }));
     await user.click(screen.getByRole("button", { name: /ocr off/i }));
     await user.click(
       screen.getByRole("button", { name: /ocr region hello from ocr/i }),

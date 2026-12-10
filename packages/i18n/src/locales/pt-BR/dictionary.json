@@ -82,7 +82,6 @@
     "showMoreCount": "Mostrar mais {{formattedCount}}",
     "showDetails": "Mostrar mais detalhes do dicionário",
     "showDetailsFor": "Mostrar mais detalhes do dicionário para {{term}}",
-    "generateVisualization": "Gerar visualização",
     "markKnown": "Marcar como conhecida",
     "unmarkKnown": "Desmarcar como conhecida",
     "addToReview": "Adicionar à revisão"
@@ -152,10 +151,7 @@
     "examplesHint_other": "{{formattedCount}} exemplos"
   },
   "media": {
-    "imageFailed": "Não foi possível gerar esta imagem. Sua explicação continua disponível.",
-    "illustrationAlt": "Ilustração do dicionário",
-    "visualizationTitle": "Visualização por IA",
-    "visualizationAlt": "Visualização por IA de {{term}}"
+    "illustrationAlt": "Ilustração do dicionário"
   },
   "sources": {
     "online": "Dicionário online",
@@ -230,7 +226,6 @@
     "retrieving": "Recuperando dados…",
     "preparing": "Preparando consulta…",
     "searching": "Pesquisando…",
-    "generatingImage": "Gerando imagem…",
     "connectionError": "Erro de conexão"
   },
   "unavailable": {

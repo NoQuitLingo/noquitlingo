@@ -350,22 +350,41 @@ describe("podcast feed read model", () => {
     ]);
   });
 
-  it("does not carry another filter or account's pages while replacement reads wait", async () => {
+  it("keeps only the same feed's header while replacement filters wait for local data", async () => {
     await mount();
     request.mockReturnValue(new Promise(() => undefined));
-    filter = "finished";
-    await act(async () => {
-      renderer!.update(<View />);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
     });
-    await flush();
-    expect(model.data.episodes).toEqual([]);
-    expect(model.data.isSubscribed).toBeUndefined();
-    await act(async () => {
-      cache.setScope(createCacheScope("https://backend.test", "account-b"));
-    });
-    await flush();
-    expect(model.data.feed).toBeUndefined();
-    expect(model.data.episodes).toEqual([]);
+    const query = local.storage.query.bind(local.storage);
+    const storageRead = vi
+      .spyOn(local.storage, "query")
+      .mockImplementation(async (...args) => {
+        await pending;
+        return query(...args);
+      });
+    try {
+      filter = "finished";
+      await act(async () => renderer!.update(<View />));
+      await flush();
+      expect(model.data.isLoading).toBe(true);
+      expect(model.data.feed?.title).toBe("Feed");
+      expect(model.data.isSubscribed).toBe(true);
+      expect(model.data.episodes).toEqual([]);
+
+      await act(async () =>
+        cache.setScope(createCacheScope("https://backend.test", "account-b")),
+      );
+      await flush();
+      expect(model.data.feed).toBeUndefined();
+      expect(model.data.isSubscribed).toBeUndefined();
+      expect(model.data.episodes).toEqual([]);
+    } finally {
+      storageRead.mockRestore();
+      await act(async () => release());
+      await flush();
+    }
   });
 
   it("does not publish a same-account retired filter failure into the current window", async () => {

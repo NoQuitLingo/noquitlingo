@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -38,7 +39,9 @@ interface DailyStudyItem {
 
 interface StudyTimeChartProps {
   dailyData: DailyStudyItem[];
+  emptyMessage?: string;
   visitKey?: string;
+  active?: boolean;
 }
 
 interface StudyTimeTooltipState {
@@ -237,9 +240,19 @@ const StudyTimeTooltip = ({
   );
 };
 
-const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
+const StudyTimeChart = ({
+  dailyData,
+  emptyMessage,
+  visitKey,
+  active = true,
+}: StudyTimeChartProps) => {
   const { formatter, t } = useI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const scrollAlignment = useRef<{
+    visitKey?: string;
+    alignedOffset: number;
+    userMoved: boolean;
+  } | null>(null);
   const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
   const [hoverTooltip, setHoverTooltip] =
     useState<StudyTimeTooltipState | null>(null);
@@ -256,18 +269,30 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
     const container = scrollContainerRef.current;
     if (!container) return;
 
+    if (
+      !scrollAlignment.current ||
+      scrollAlignment.current.visitKey !== visitKey
+    ) {
+      scrollAlignment.current = {
+        visitKey,
+        alignedOffset: container.scrollLeft,
+        userMoved: false,
+      };
+    }
+    const alignment = scrollAlignment.current;
     const frame = window.requestAnimationFrame(() => {
-      if (container.scrollWidth <= container.clientWidth) {
-        container.scrollLeft = 0;
-        return;
-      }
-      container.scrollLeft = container.scrollWidth;
+      if (alignment.userMoved) return;
+      const end = Math.max(0, container.scrollWidth - container.clientWidth);
+      container.scrollLeft =
+        getComputedStyle(container).direction === "rtl" ? -end : end;
+      // The scroll event from this assignment is not user movement.
+      alignment.alignedOffset = container.scrollLeft;
     });
 
     return () => {
       window.cancelAnimationFrame(frame);
     };
-  }, [dailyData.length]);
+  }, [dailyData.length, visitKey]);
 
   useEffect(() => {
     if (!dailyData || dailyData.length === 0) {
@@ -282,6 +307,10 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
       return prevIndex >= dailyData.length ? dailyData.length - 1 : prevIndex;
     });
   }, [dailyData]);
+
+  useEffect(() => {
+    if (!active) setHoverTooltip(null);
+  }, [active]);
 
   const activeDay =
     activeBarIndex !== null && activeBarIndex < dailyData.length
@@ -325,25 +354,37 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
     });
   };
 
-  const plot = hasData ? (
-    <div className="relative pl-10">
-      <div className="pointer-events-none absolute left-0 top-0 text-[10px] font-mono text-text-muted">
-        {formatStudyDuration(formatter, maxTime)}
-      </div>
-      <div className="pointer-events-none absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
-        {zeroDuration}
+  const plot = (
+    <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-2">
+      <div className="flex h-40 flex-col justify-between whitespace-nowrap font-mono text-[10px] text-text-muted tabular-nums">
+        <span>{hasData ? formatStudyDuration(formatter, maxTime) : null}</span>
+        <span>{zeroDuration}</span>
       </div>
 
-      <StatsChartReveal visitKey={visitKey}>
+      <StatsChartReveal visitKey={hasData ? visitKey : undefined}>
         <div
           ref={scrollContainerRef}
           className="no-scrollbar overflow-x-auto overscroll-x-contain pb-1"
-          onScroll={() => setHoverTooltip(null)}
+          onScroll={(event) => {
+            const alignment = scrollAlignment.current;
+            if (
+              alignment &&
+              alignment.visitKey === visitKey &&
+              event.currentTarget.scrollLeft !== alignment.alignedOffset
+            )
+              alignment.userMoved = true;
+            setHoverTooltip(null);
+          }}
         >
           <div
-            className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
-            style={{ width: `${minChartWidth}px` }}
+            className="relative flex h-40 min-w-full items-end gap-1 overflow-x-clip border-b border-s border-border px-2"
+            style={hasData ? { width: `${minChartWidth}px` } : undefined}
           >
+            {!hasData ? (
+              <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-text-secondary">
+                {emptyMessage ?? t("learning:performance.chart.noData")}
+              </p>
+            ) : null}
             {/* Bars */}
             {dailyData.map((d, i) => {
               const safeTotal = d.total > 0 ? d.total : 1;
@@ -365,9 +406,9 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
                     period: formatStudyPeriod(formatter, d),
                   })}
                 >
-                  {/* Stacked Bar */}
+                  {/* Match Mobile's bar width without shrinking the hit area. */}
                   <div
-                    className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
+                    className={`relative z-10 w-full max-w-[32px] self-center flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-action-primary-bg/60" : ""}`}
                     style={{ height: `${barHeight}%` }}
                   >
                     {STUDY_TIME_SERIES.map((series) => (
@@ -391,7 +432,7 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
           </div>
         </div>
       </StatsChartReveal>
-      {hoverDay && hoverTooltip && typeof document !== "undefined"
+      {active && hoverDay && hoverTooltip && typeof document !== "undefined"
         ? createPortal(
             <StudyTimeTooltip
               day={hoverDay}
@@ -402,10 +443,6 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
           )
         : null}
     </div>
-  ) : (
-    <div className="text-text-muted font-mono text-sm italic">
-      {t("learning:performance.chart.noData")}
-    </div>
   );
 
   return (
@@ -414,26 +451,32 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
 
       {activeDay ? (
         <div className="md:hidden border-t border-border/70 pt-3 text-[11px]">
-          <div className="mb-2 flex items-center justify-between font-mono">
-            <span className="font-bold tracking-wider text-text-primary">
+          <div className={`mb-2 ${TOOLTIP_ROW_CLASS} font-mono`}>
+            <span className="min-w-0 break-words font-bold tracking-wider text-text-primary">
               {formatStudyPeriod(formatter, activeDay)}
             </span>
-            <span className="font-bold text-text-primary">
+            <span className="whitespace-nowrap text-end font-bold text-text-primary">
               {t("learning:performance.chart.total", {
                 duration: formatStudyDuration(formatter, activeDay.total),
               })}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-1 font-mono min-[480px]:grid-cols-2">
             {STUDY_TIME_SERIES.filter(
               (series) => !hiddenSeries.has(series.key),
             ).map((series) => (
               <div
                 key={series.key}
-                className={`flex items-center justify-between ${series.textClassName}`}
+                className={`${TOOLTIP_ROW_CLASS} min-w-0 ${series.textClassName}`}
               >
-                <span>{t(series.labelKey)}</span>
-                <span>
+                <span className="min-w-0 break-words">
+                  {t(
+                    series.key === "podcastIntensive"
+                      ? "learning:performance.series.podcastIntensiveShort"
+                      : series.labelKey,
+                  )}
+                </span>
+                <span className="whitespace-nowrap text-end tabular-nums">
                   {formatStudyDuration(formatter, series.getSeconds(activeDay))}
                 </span>
               </div>
@@ -493,4 +536,4 @@ const StudyTimeChart = ({ dailyData, visitKey }: StudyTimeChartProps) => {
   );
 };
 
-export default StudyTimeChart;
+export default memo(StudyTimeChart);

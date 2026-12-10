@@ -179,16 +179,12 @@ export function ConsentPhraseDemo({
                 explanationStore={explanationStore}
                 revealKey={response.id}
                 isExplaining={lookup && !result}
-                generatedImage={null}
-                isGeneratingImage={false}
-                imagePrompt={null}
                 explainStyle={response.style}
                 onExplainStyle={(nextStyle) => {
                   if (nextStyle === "simple" || nextStyle === "deep") {
                     startExplanation(nextStyle);
                   }
                 }}
-                onGenerateImage={ignore}
                 onScrollToTop={() =>
                   explanationScroll.current?.scrollTo({ y: 0, animated: false })
                 }

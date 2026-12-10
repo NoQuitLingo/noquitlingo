@@ -20,12 +20,10 @@ import {
 } from "../../utils/mediaUrl";
 import OriginalReaderImage from "../OriginalReaderImage";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
-import { getReaderSourceLabel } from "./readerSourceLabel";
 
 interface PageReadingRendererProps {
   articleId: string;
   title: string;
-  filename?: string;
   documentRevision?: string;
   imageDeliveryUrls?: unknown;
   blocks: ContentBlock[];
@@ -51,7 +49,6 @@ interface PageReadingSectionLink {
 export interface PageReadingLoadedSection {
   sourceId: string;
   title: string;
-  filename?: string;
   documentRevision?: string;
   imageDeliveryUrls?: unknown;
   blocks: ContentBlock[];
@@ -333,7 +330,6 @@ const PageReadingRenderer = forwardRef<
   {
     articleId,
     title,
-    filename,
     documentRevision,
     imageDeliveryUrls,
     blocks,
@@ -372,21 +368,12 @@ const PageReadingRenderer = forwardRef<
             {
               sourceId: articleId,
               title,
-              filename,
               blocks,
               documentRevision,
               imageDeliveryUrls,
             },
           ],
-    [
-      articleId,
-      blocks,
-      filename,
-      sections,
-      title,
-      documentRevision,
-      imageDeliveryUrls,
-    ],
+    [articleId, blocks, sections, title, documentRevision, imageDeliveryUrls],
   );
   const imageEntries = useMemo<PageImageEntry[]>(() => {
     let globalDenseIndex = 0;
@@ -825,7 +812,6 @@ const PageReadingRenderer = forwardRef<
             const sectionEntries = imageEntries.filter(
               (entry) => entry.section.sourceId === section.sourceId,
             );
-            const sourceLabel = getReaderSourceLabel(section.filename);
             if (sectionEntries.length === 0) {
               return null;
             }
@@ -836,21 +822,9 @@ const PageReadingRenderer = forwardRef<
                 data-page-section-id={section.sourceId}
                 className="contents"
               >
-                <header className="mx-auto mb-5 w-full max-w-4xl rounded-2xl border border-border/70 bg-surface-card/75 px-4 py-4 shadow-sm backdrop-blur-sm md:px-6">
-                  <div className="mb-3 flex flex-wrap items-center gap-3">
-                    <span className="rounded bg-action-primary-bg/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-action-primary-bg ring-1 ring-action-primary-bg/30">
-                      {t("reading:imagePages")}
-                    </span>
-                    {sourceLabel && (
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                        {sourceLabel}
-                      </span>
-                    )}
-                  </div>
-                  <h1 className="font-serif text-2xl leading-snug text-text-primary md:text-3xl">
-                    {section.title}
-                  </h1>
-                </header>
+                <h1 className="mx-auto mb-4 w-full max-w-4xl px-2 font-serif text-2xl leading-snug text-text-primary md:px-3 md:text-3xl">
+                  {section.title}
+                </h1>
 
                 <div className="mb-8 flex flex-col gap-6 md:gap-8">
                   {sectionEntries.map((entry) => {

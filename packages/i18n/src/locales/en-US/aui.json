@@ -172,7 +172,7 @@
       "dictionary": "Dictionary",
       "gotIt": "Got it",
       "audioUnavailableTitle": "Audio unavailable",
-      "audioFailed": "We couldn't play this audio. Try again.",
+      "audioFailed": "Audio could not be played.",
       "audioBlocked": "Your browser blocked audio. Check audio permissions and try again.",
       "selectWord": "Select a word to view contexts",
       "noneForWord": "No contexts available for “{{word}}”",

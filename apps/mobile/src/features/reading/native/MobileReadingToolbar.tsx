@@ -12,6 +12,10 @@ import {
 } from "../../../components/ui/CompactHeaderButton";
 import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 import { ReadingMoreMenu } from "./ReadingMoreMenu";
+import {
+  ReadingToolbarSpotlight,
+  type ReadingToolbarTarget,
+} from "./ReadingToolbarSpotlight";
 
 type MobileReadingToolbarProps = {
   effectiveMarkerModeEnabled: boolean;
@@ -25,6 +29,9 @@ type MobileReadingToolbarProps = {
   onBack: () => void;
   onOpenSentenceStudy: () => void;
   onOpenToc: () => void;
+  onOpenGuide?: () => void;
+  guideTarget?: ReadingToolbarTarget | null;
+  onDismissMore?: () => void;
   onToggleHighlights: () => void;
   onToggleMarkerMode: () => void;
   wordWiseEnabled?: boolean;
@@ -43,6 +50,9 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   onBack,
   onOpenSentenceStudy,
   onOpenToc,
+  onOpenGuide,
+  guideTarget,
+  onDismissMore,
   onToggleHighlights,
   onToggleMarkerMode,
   wordWiseEnabled = false,
@@ -50,20 +60,24 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
 }: MobileReadingToolbarProps) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
   const { t, formatter } = useI18n();
+  const spotlight = (target?: ReadingToolbarTarget) =>
+    guideTarget === undefined ? undefined : guideTarget === target;
   return (
     <>
       <View
         className="min-h-14 flex-row items-center justify-between px-3 border-b border-border-default bg-surface-canvas z-10"
         style={nativeWindFallbacks.borderBottomDefault}
       >
-        <CompactHeaderButton
-          accessibilityLabel={t("reading:actions.back")}
-          onPress={onBack}
-          outlined={!isContentReviewMode}
-          variant="icon"
-        >
-          <BackChevronIcon color={colors.text.secondary} size={21} />
-        </CompactHeaderButton>
+        <ReadingToolbarSpotlight focused={spotlight()}>
+          <CompactHeaderButton
+            accessibilityLabel={t("reading:actions.back")}
+            onPress={onBack}
+            outlined={!isContentReviewMode}
+            variant="icon"
+          >
+            <BackChevronIcon color={colors.text.secondary} size={21} />
+          </CompactHeaderButton>
+        </ReadingToolbarSpotlight>
 
         <View className="mx-2 flex-1 flex-row items-center justify-center">
           {isContentReviewMode ? (
@@ -98,114 +112,137 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               className="flex-row items-center rounded-xl border border-border-default px-1"
               style={[styles.shortcutGroup, nativeWindFallbacks.borderDefault]}
             >
-              <TouchableOpacity
-                accessibilityLabel={t(
-                  "reading:actions.toggleWordbookHighlights",
-                )}
-                accessibilityRole="button"
-                accessibilityState={{ checked: showHighlights }}
-                className="rounded-lg p-1.5"
-                style={
-                  showHighlights
-                    ? {
-                        backgroundColor: rgbaToken(
-                          colors.status.warningRgb,
-                          0.14,
-                        ),
-                      }
-                    : undefined
-                }
-                onPress={onToggleHighlights}
+              <ReadingToolbarSpotlight
+                focused={spotlight("highlights")}
+                alwaysInteractive
               >
-                <Zap
-                  color={
-                    showHighlights ? colors.status.warning : colors.text.muted
+                <TouchableOpacity
+                  accessibilityLabel={t(
+                    "reading:actions.toggleWordbookHighlights",
+                  )}
+                  accessibilityRole="button"
+                  accessibilityState={{ checked: showHighlights }}
+                  className="rounded-lg p-1.5"
+                  style={
+                    showHighlights
+                      ? {
+                          backgroundColor: rgbaToken(
+                            colors.status.warningRgb,
+                            0.14,
+                          ),
+                        }
+                      : undefined
                   }
-                  size={15}
-                />
-              </TouchableOpacity>
+                  onPress={onToggleHighlights}
+                >
+                  <Zap
+                    color={
+                      showHighlights ? colors.status.warning : colors.text.muted
+                    }
+                    size={15}
+                  />
+                </TouchableOpacity>
+              </ReadingToolbarSpotlight>
 
-              <TouchableOpacity
-                accessibilityLabel={
-                  effectiveMarkerModeEnabled
-                    ? t("reading:actions.markerModeOn")
-                    : t("reading:actions.markerModeOff")
-                }
-                accessibilityRole="button"
-                accessibilityState={{ selected: effectiveMarkerModeEnabled }}
-                className="rounded-lg p-1.5"
-                style={
-                  effectiveMarkerModeEnabled
-                    ? {
-                        backgroundColor: rgbaToken(
-                          colors.status.warningRgb,
-                          0.12,
-                        ),
-                      }
-                    : undefined
-                }
-                onPress={onToggleMarkerMode}
+              <ReadingToolbarSpotlight
+                focused={spotlight("marker")}
+                alwaysInteractive
               >
-                <Highlighter
-                  color={
+                <TouchableOpacity
+                  accessibilityLabel={
                     effectiveMarkerModeEnabled
-                      ? colors.status.warning
-                      : colors.text.muted
+                      ? t("reading:actions.markerModeOn")
+                      : t("reading:actions.markerModeOff")
                   }
-                  size={15}
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityLabel={t("reading:wordWise.toggle")}
-                accessibilityRole="button"
-                accessibilityState={{ selected: wordWiseEnabled }}
-                className="rounded-lg p-1.5"
-                style={
-                  wordWiseEnabled
-                    ? {
-                        backgroundColor: rgbaToken(
-                          colors.status.warningRgb,
-                          0.12,
-                        ),
-                      }
-                    : undefined
-                }
-                onPress={onToggleWordWise}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: effectiveMarkerModeEnabled }}
+                  className="rounded-lg p-1.5"
+                  style={
+                    effectiveMarkerModeEnabled
+                      ? {
+                          backgroundColor: rgbaToken(
+                            colors.status.warningRgb,
+                            0.12,
+                          ),
+                        }
+                      : undefined
+                  }
+                  onPress={onToggleMarkerMode}
+                >
+                  <Highlighter
+                    color={
+                      effectiveMarkerModeEnabled
+                        ? colors.status.warning
+                        : colors.text.muted
+                    }
+                    size={15}
+                  />
+                </TouchableOpacity>
+              </ReadingToolbarSpotlight>
+              <ReadingToolbarSpotlight
+                focused={spotlight("wordWise")}
+                alwaysInteractive
+                keepActiveAppearance={wordWiseEnabled}
               >
-                <Languages
-                  color={
-                    wordWiseEnabled ? colors.status.warning : colors.text.muted
+                <TouchableOpacity
+                  accessibilityLabel={t("reading:wordWise.toggle")}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: wordWiseEnabled }}
+                  className="rounded-lg p-1.5"
+                  style={
+                    wordWiseEnabled
+                      ? {
+                          backgroundColor: rgbaToken(
+                            colors.status.warningRgb,
+                            0.12,
+                          ),
+                        }
+                      : undefined
                   }
-                  size={15}
-                />
-              </TouchableOpacity>
+                  onPress={onToggleWordWise}
+                >
+                  <Languages
+                    color={
+                      wordWiseEnabled
+                        ? colors.status.warning
+                        : colors.text.muted
+                    }
+                    size={15}
+                  />
+                </TouchableOpacity>
+              </ReadingToolbarSpotlight>
             </View>
           ) : null}
 
           {!isContentReviewMode && tocItemsCount > 0 ? (
-            <CompactHeaderButton
-              accessibilityLabel={t("reading:actions.tableOfContents")}
-              onPress={onOpenToc}
-              outlined
-            >
-              <List color={colors.text.secondary} size={15} />
-              <Text
-                className="text-text-secondary font-bold uppercase tracking-wider text-[10px]"
-                numberOfLines={1}
+            <ReadingToolbarSpotlight focused={spotlight("contents")}>
+              <CompactHeaderButton
+                accessibilityLabel={t("reading:actions.tableOfContents")}
+                onPress={onOpenToc}
+                outlined
               >
-                {tocNavigableCount
-                  ? formatter.formatNumber(tocNavigableCount)
-                  : t("reading:toc.abbreviation")}
-              </Text>
-            </CompactHeaderButton>
+                <List color={colors.text.secondary} size={15} />
+                <Text
+                  className="text-text-secondary font-bold uppercase tracking-wider text-[10px]"
+                  numberOfLines={1}
+                >
+                  {tocNavigableCount
+                    ? formatter.formatNumber(tocNavigableCount)
+                    : t("reading:toc.abbreviation")}
+                </Text>
+              </CompactHeaderButton>
+            </ReadingToolbarSpotlight>
           ) : null}
 
           {!isContentReviewMode &&
           readerChromeState.showTextLearningControls &&
-          readingSentenceStudySourceId ? (
+          (readingSentenceStudySourceId || onOpenGuide) ? (
             <ReadingMoreMenu
-              studySourceId={readingSentenceStudySourceId}
+              studySourceId={readingSentenceStudySourceId ?? null}
               onOpenSentenceStudy={onOpenSentenceStudy}
+              onOpenGuide={onOpenGuide}
+              spotlight={spotlight("more")}
+              onDismiss={onDismissMore}
             />
           ) : null}
         </View>

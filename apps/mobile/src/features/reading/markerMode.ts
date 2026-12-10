@@ -1,5 +1,9 @@
+import type { MobileWordWiseTrace } from "../diagnostics/wordWiseTrace";
 import type { UpsertLookupInput } from "./lookupItems";
-import type { OpenLookupInput } from "@lumoralingo/shared";
+import type {
+  OpenLookupInput,
+  ReadingWordWiseController,
+} from "@lumoralingo/shared";
 
 export type ReadingMarkerTapMode = {
   markerModeEnabled: boolean;
@@ -70,6 +74,37 @@ export const buildMarkerModeLookupInput = ({
     sentenceIndex: safeSentenceIndex,
     sourceId: normalizedSourceId,
   };
+};
+
+export const applyReadingMarkerTap = async ({
+  lookup,
+  wordWise,
+  keepLearning,
+  isCurrent,
+  saveLookup,
+  playPronunciation,
+  trace,
+}: {
+  lookup: UpsertLookupInput;
+  wordWise: Pick<ReadingWordWiseController, "reveal">;
+  keepLearning?: () => Promise<boolean>;
+  isCurrent: () => boolean;
+  saveLookup: () => void;
+  playPronunciation?: () => void;
+  trace?: MobileWordWiseTrace;
+}) => {
+  if (playPronunciation && isCurrent()) playPronunciation();
+  if (keepLearning && !(await keepLearning())) {
+    trace?.record("keep-learning-declined");
+    return;
+  }
+  if (!isCurrent()) {
+    trace?.record("marker-stale");
+    return;
+  }
+  saveLookup();
+  if (trace) wordWise.reveal(lookup.text, lookup.sentence, trace);
+  else wordWise.reveal(lookup.text, lookup.sentence);
 };
 
 export const openReadingDictionaryTap = ({

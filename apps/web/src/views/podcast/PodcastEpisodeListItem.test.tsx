@@ -54,7 +54,6 @@ const baseProps = {
   swipedEpisodeId: null,
   onSwipedEpisodeChange: vi.fn(),
   showSwipeHint: false,
-  showTranscriptActionHint: false,
   onPlay: vi.fn(),
   onToggleFavorite: vi.fn(),
   onOpenPlaylist: vi.fn(),
@@ -96,10 +95,10 @@ describe("PodcastEpisodeListItem", () => {
       "sm:w-14",
     );
     expect(screen.getByTestId("episode-surface")).toHaveClass(
+      "border-b",
       "border-border-subtle",
       "bg-surface-canvas/40",
       "hover:bg-surface-raisedHover/60",
-      "sm:rounded-lg",
     );
     expect(screen.getByTitle("Add episode to playlist")).toHaveClass(
       "h-10",
@@ -144,10 +143,9 @@ describe("PodcastEpisodeListItem", () => {
       />,
     );
 
-    expect(screen.getByText("Episode 2")).toHaveClass(
-      "text-text-muted",
-      "line-through",
-    );
+    const title = screen.getByText("Episode 2");
+    expect(title).toHaveClass("text-text-muted");
+    expect(title).not.toHaveClass("line-through");
     expect(
       screen.queryByText(
         /Completed|No Transcript|Transcript Failed|Transcript Ready|Transcribing/i,

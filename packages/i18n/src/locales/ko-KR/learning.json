@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "이 콘텐츠는 문장 학습에서 열 수 없습니다.",
       "notSupportedMessage": "이 콘텐츠는 문장 학습에서 사용할 수 없습니다. 대신 읽기에서 여세요.",
       "articleUnavailableTitle": "글을 사용할 수 없음",
-      "articleUnavailableMessage": "이 문장 학습 글을 열지 못했습니다. 다시 시도하세요.",
+      "articleUnavailableMessage": "글을 열 수 없습니다.",
+      "progressNotSaved": "학습 진도가 저장되지 않았습니다.",
       "audioUnavailableTitle": "오디오를 사용할 수 없음",
       "audioUnavailableMessage": "이 발음을 재생하지 못했습니다. 다시 시도하세요.",
       "reviewItemNotSavedTitle": "복습 항목이 저장되지 않음",
       "reviewItemNotSavedMessage": "이 복습 항목을 저장하지 못했습니다. 다시 시도하세요.",
       "explanationUnavailableTitle": "설명을 사용할 수 없음",
-      "explanationUnavailableMessage": "이 설명을 생성하지 못했습니다. 다시 시도하세요.",
+      "explanationUnavailableMessage": "이 설명을 생성하지 못했습니다.",
       "statusNotSavedTitle": "상태가 저장되지 않음",
       "statusNotSavedMessage": "이 단어를 아는 단어로 저장하지 못했습니다. 다시 시도하세요.",
       "missingArticleTitle": "글 ID가 없음",
@@ -295,7 +296,9 @@
     "empty": {
       "title": "아직 학습 기록이 없어요",
       "description": "첫 학습을 마치면 학습 시간과 진도가 여기에 표시돼요.",
-      "period": "이 기간에는 학습 기록이 없어요."
+      "period": "이 기간에는 학습 기록이 없어요.",
+      "year": "지난 1년간 학습 활동이 없어요",
+      "newSessions": "새 학습 세션의 시간과 진행 상황이 여기에 표시됩니다."
     }
   },
   "practice": {
@@ -550,73 +553,6 @@
       "uploading": "Clip 오디오 업로드 중…",
       "needSync_one": "동기화 필요 {{formattedCount}}개",
       "needSync_other": "동기화 필요 {{formattedCount}}개"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "취약점",
-    "eyebrow": "개인 데이터 허브",
-    "title": "취약점",
-    "search": "취약점 검색",
-    "searchMobile": "취약점 검색…",
-    "filterType": "유형",
-    "filterSort": "정렬",
-    "types": {
-      "all": "모든 유형",
-      "allShort": "전체",
-      "word": "단어",
-      "wordShort": "단어",
-      "phrase": "구문",
-      "phraseShort": "구문"
-    },
-    "sort": {
-      "recent": "최근 순",
-      "recentShort": "최근",
-      "count": "자주 본 순"
-    },
-    "stats": {
-      "words": "단어",
-      "phrases": "구문",
-      "inQueue": "대기열"
-    },
-    "loading": "불러오는 중…",
-    "building": "취약점 지도 만드는 중…",
-    "loadedSummary": "익숙하지 않은 항목 총 {{total}}개 중 {{loaded}}개 불러옴",
-    "collapseAll": "모두 접기",
-    "expandAll": "모두 펼치기",
-    "emptyFiltered": "현재 필터에 맞는 항목이 없습니다.",
-    "empty": "취약점을 찾지 못했습니다",
-    "loadMore": "더 불러오기",
-    "loadMoreProgress": "더 불러오기({{loaded}} / {{total}})",
-    "loadingMore": "더 불러오는 중…",
-    "showing_one": "{{formattedCount}}개 표시",
-    "showing_other": "{{formattedCount}}개 표시",
-    "retry": "다시 시도",
-    "tryAgain": "다시 시도",
-    "errors": {
-      "title": "취약점을 사용할 수 없음",
-      "message": "취약점을 불러오지 못했습니다. 다시 시도하세요.",
-      "moreTitle": "추가 취약점을 사용할 수 없음",
-      "moreMessage": "취약점을 더 불러오지 못했습니다. 다시 시도하세요.",
-      "moreNotice": "취약점을 더 불러오지 못했습니다",
-      "mobileMessage": "취약점을 불러오지 못했습니다.",
-      "refreshNotice": "취약점을 새로고침하지 못했습니다"
-    },
-    "item": {
-      "inReviewQueue": "복습 대기열",
-      "inQueue": "대기열",
-      "encounters": "{{formattedCount}}회",
-      "seen_one": "{{formattedCount}}번 봄",
-      "seen_other": "{{formattedCount}}번 봄",
-      "last": "최근: {{date}}",
-      "reviews": "복습: {{count}}회",
-      "reviewsMobile": "복습 {{count}}회",
-      "next": "다음: {{date}}",
-      "nextMobile": "다음 {{date}}",
-      "details": "세부 정보",
-      "noDate": "날짜 없음",
-      "noContexts": "사용 가능한 예시 문맥이 아직 없습니다.",
-      "showLess": "적게 보기",
-      "showMore": "더 보기"
     }
   },
   "dictionary": {

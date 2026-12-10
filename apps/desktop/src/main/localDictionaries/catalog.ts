@@ -25,6 +25,7 @@ import {
   type LocalDictionaryResponse,
   type LocalDictionaryRequest,
   type DeviceResourceConfiguration,
+  type DictionaryResourceAssignment,
   type DictionaryResourceGrant,
   isDictionaryResourceAssigned,
   isDictionaryResourcePath,
@@ -44,6 +45,7 @@ type Source = DeviceSource & {
   companions: DiscoveredFile[];
   resourceRoot: string;
   stylesheets: string[];
+  resourceSuggestions?: DictionaryResourceAssignment[];
   resourceGrant?: DictionaryResourceGrant;
   index?: string;
 };
@@ -259,6 +261,11 @@ export class DesktopDictionaryCatalog {
       )
         fail("invalid-request");
       for (const source of data.sources) {
+        if (source.resourceSuggestions) {
+          source.resourceSuggestions = validateDictionaryResourceAssignments(
+            source.resourceSuggestions,
+          ).filter((assignment) => assignment.kind === "file");
+        }
         if (source.resourceGrant) {
           if (!/^[a-zA-Z0-9_-]{1,100}$/.test(source.resourceGrant.revision))
             fail("invalid-request");
@@ -364,6 +371,7 @@ export class DesktopDictionaryCatalog {
             resourceRoot: _root,
             stylesheets: _css,
             index: _index,
+            resourceSuggestions: _resourceSuggestions,
             resourceGrant,
             ...source
           }) => ({
@@ -425,16 +433,29 @@ export class DesktopDictionaryCatalog {
       if (ref.source === source.installationId) this.refs.delete(id);
     this.emit();
   }
+  private async assertFolderAccess(folder: Folder) {
+    if (folder.status !== "ready") fail(folder.status);
+    const { root, nativeIdentity } = folder;
+    const permitted = await stat(root, { bigint: true })
+      .then(
+        async (metadata) =>
+          metadata.isDirectory() &&
+          `${metadata.dev}:${metadata.ino}` === nativeIdentity &&
+          (await realpath(root)) === root,
+      )
+      .catch(() => false);
+    if (folder.root !== root || folder.nativeIdentity !== nativeIdentity)
+      fail("source-changed");
+    if (permitted) return;
+    folder.status = "permission-required";
+    this.emit();
+    void this.persist().catch(() => undefined);
+    fail("permission-required");
+  }
   private async assertIdentity(source: Source) {
     const folder = this.folder(source.folderId);
     try {
-      if (folder.status !== "ready") fail(folder.status);
-      const rootMetadata = await stat(folder.root, { bigint: true });
-      if (
-        `${rootMetadata.dev}:${rootMetadata.ino}` !== folder.nativeIdentity ||
-        (await realpath(folder.root)) !== folder.root
-      )
-        fail("source-changed");
+      await this.assertFolderAccess(folder);
       if (
         (await observeFile(folder.root, source.mdx.relativePath)).identity !==
         source.mdx.identity
@@ -506,6 +527,7 @@ export class DesktopDictionaryCatalog {
   ): Promise<DeviceResourceConfiguration> {
     const source = this.source(request.installationId);
     const folder = this.folder(source.folderId);
+    await this.assertFolderAccess(folder);
     const directory = request.directory
       ? await scopedFile(folder.root, request.directory)
       : folder.root;
@@ -531,10 +553,14 @@ export class DesktopDictionaryCatalog {
         (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) ||
         (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
     );
+    await this.assertFolderAccess(folder);
     return {
       installationId: source.installationId,
       grantRevision: source.resourceGrant?.revision ?? "unconfigured",
       assignments: source.resourceGrant?.assignments ?? [],
+      suggestedAssignments: source.resourceGrant
+        ? undefined
+        : source.resourceSuggestions,
       directory: request.directory,
       entries: entries.slice(request.offset, request.offset + 128),
       ...(request.offset + 128 < entries.length
@@ -593,6 +619,7 @@ export class DesktopDictionaryCatalog {
     if (!this.stored.sources.includes(source)) fail("source-changed");
     this.preparations.get(source.installationId)?.controller.abort();
     source.resourceGrant = grant;
+    source.resourceSuggestions = undefined;
     source.mdds = archives;
     source.companions = selected.filter(
       (f) => !/\.(mdx|mdd)$/i.test(f.relativePath),
@@ -724,7 +751,40 @@ export class DesktopDictionaryCatalog {
       throw e;
     }
   }
+  private async rebuildIndex(source: Source, signal: AbortSignal) {
+    try {
+      await this.prepareIndex(source, signal);
+      return;
+    } catch (error) {
+      if (
+        !(error instanceof DictionaryHostError) ||
+        error.code !== "source-changed"
+      )
+        throw error;
+    }
+    // Retry the same logical original exactly once. Do not scan for another
+    // dictionary or rebind the existing grant to a different directory.
+    const folder = this.folder(source.folderId);
+    await this.assertFolderAccess(folder);
+    const previous = source.mdx;
+    const contentBytes = source.contentBytes;
+    const observed = await observeFile(folder.root, previous.relativePath);
+    alive(signal);
+    this.invalidate(source, "source-changed");
+    source.mdx = observed;
+    source.contentBytes = (
+      BigInt(contentBytes) - BigInt(previous.size) + BigInt(observed.size)
+    ).toString();
+    try {
+      await this.prepareIndex(source, signal);
+    } catch (error) {
+      source.mdx = previous;
+      source.contentBytes = contentBytes;
+      throw error;
+    }
+  }
   private async scan(folder: Folder, requestId: string, signal: AbortSignal) {
+    await this.assertFolderAccess(folder);
     this.operation = {
       requestId,
       folderId: folder.folderId,
@@ -734,6 +794,9 @@ export class DesktopDictionaryCatalog {
     this.emit();
     const result = await scanDictionaryRoot(folder.root, signal);
     const pairs = pairDictionaryFiles(result.files);
+    const mdxStems = new Set(
+      pairs.map(({ mdx }) => mdx.relativePath.slice(0, -4).toLowerCase()),
+    );
     const replacements: Source[] = [];
     this.operation.phase = "checking";
     this.emit();
@@ -793,6 +856,7 @@ export class DesktopDictionaryCatalog {
         mdds,
         companions,
         resourceRoot: pair.resourceRoot,
+        resourceSuggestions: undefined,
         stylesheets: pair.stylesheets.filter((path) =>
           isDictionaryResourceAssigned(
             existing?.resourceGrant,
@@ -829,8 +893,43 @@ export class DesktopDictionaryCatalog {
           ) as Source["code"];
         }
       }
+      if (
+        !result.partial &&
+        source.status === "ready" &&
+        !source.resourceGrant &&
+        !pair.warnings.includes("ambiguous-pairing")
+      ) {
+        const stem = pair.mdx.relativePath.slice(0, -4).toLowerCase();
+        const stylesheet =
+          (pair.resourceRoot ? pair.resourceRoot + "/" : "") +
+          (pair.stylesheets[0] ?? "");
+        const archives = pair.mdds.map((file) => file.relativePath);
+        const clearArchiveSet =
+          !pair.warnings.includes("incomplete-media") &&
+          archives.every((path) => {
+            const mdd = path.slice(0, -4).toLowerCase();
+            const base = mdd.replace(/\.\d+$/, "");
+            // A numbered part can also be the primary archive of an adjacent MDX.
+            return (
+              isDictionaryResourcePath(path) &&
+              !(mdd !== stem && mdxStems.has(mdd)) &&
+              !(base !== mdd && base !== stem && mdxStems.has(base))
+            );
+          });
+        const suggestions = clearArchiveSet ? archives : [];
+        if (
+          stylesheet.toLowerCase() === stem + ".css" &&
+          isDictionaryResourcePath(stylesheet)
+        )
+          suggestions.push(stylesheet);
+        source.resourceSuggestions = suggestions.map((path) => ({
+          kind: "file",
+          path,
+        }));
+      }
       replacements.push(source);
     }
+    await this.assertFolderAccess(folder);
     alive(signal);
     const kept = this.stored.sources.filter(
       (s) =>
@@ -1046,7 +1145,7 @@ export class DesktopDictionaryCatalog {
       this.emit();
       const work = this.preparationTail
         .catch(() => undefined)
-        .then(() => this.prepareIndex(source, signal));
+        .then(() => this.rebuildIndex(source, signal));
       this.preparationTail = work;
       await work;
       this.operation.phase = "complete";

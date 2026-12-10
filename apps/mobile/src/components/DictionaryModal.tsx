@@ -33,7 +33,6 @@ import {
   Check,
   Plus,
   FileText,
-  Image as ImageIcon,
   Loader2,
   BookOpen,
   Languages,
@@ -66,7 +65,6 @@ import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { router } from "expo-router";
 import { DeviceDictionaryBody } from "./DeviceDictionaryBody";
 import type { InspectorSourceData } from "@lumoralingo/shared";
-import { DictionaryGeneratedImage } from "./DictionaryGeneratedImage";
 import {
   DictionaryConversationComposer,
   DictionaryConversationSection,
@@ -212,11 +210,7 @@ interface DictionaryModalProps {
   isExplaining: boolean;
   selectedWord: string | null;
   explainStyle: string;
-  generatedImage: string | null;
-  isGeneratingImage: boolean;
-  imagePrompt: string | null;
   onExplainStyle: (style: string) => void;
-  onGenerateImage: () => void;
   onMarkAsKnown: LookupReviewAction;
   onAddToReview?: LookupReviewAction;
   showVocabularyActions?: boolean;
@@ -620,13 +614,9 @@ export const DictionaryExplanationSection = memo(
     explanationResponseId,
     explanationStore,
     isExplaining,
-    generatedImage,
-    isGeneratingImage,
-    imagePrompt,
     selectedWord,
     explainStyle,
     onExplainStyle,
-    onGenerateImage,
     onScrollToTop,
     revealKey,
     onBeforeExpose,
@@ -635,13 +625,9 @@ export const DictionaryExplanationSection = memo(
     explanationResponseId?: string | null;
     explanationStore?: MobileExplanationStore;
     isExplaining: boolean;
-    generatedImage?: string | null;
-    isGeneratingImage?: boolean;
-    imagePrompt?: string | null;
     selectedWord?: string | null;
     explainStyle: string;
     onExplainStyle: (style: "simple" | "deep") => void;
-    onGenerateImage?: () => void;
     onScrollToTop: () => void;
     revealKey?: string;
     onBeforeExpose?: (eventId: string) => Promise<boolean>;
@@ -673,7 +659,7 @@ export const DictionaryExplanationSection = memo(
         identity={
           explanationResponseId ? (revealKey ?? explanationResponseId) : null
         }
-        available={Boolean(displayedExplanation.trim() || generatedImage)}
+        available={Boolean(displayedExplanation.trim())}
         onExpose={onBeforeExpose}
       >
         <View
@@ -700,59 +686,6 @@ export const DictionaryExplanationSection = memo(
             <Text className="text-text-primary leading-7 font-serif text-base">
               {t("dictionary:status.analyzing")}
             </Text>
-          )}
-
-          {(isGeneratingImage || generatedImage || imagePrompt) && (
-            <View
-              className="mt-4 pt-3 border-t border-action-primary-bg/20"
-              style={nativeWindFallbacks.primaryTopBorder20}
-            >
-              <View className="flex-row items-center gap-2 mb-2">
-                <ImageIcon size={12} color={colors.status.warning} />
-                <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
-                  {t("dictionary:media.visualizationTitle")}
-                </Text>
-              </View>
-              {isGeneratingImage ? (
-                <View
-                  className="flex-row items-center justify-center py-4 rounded"
-                  style={nativeWindFallbacks.bgBase20}
-                >
-                  <Loader2
-                    size={20}
-                    color={colors.status.warning}
-                    className="animate-spin"
-                  />
-                  <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
-                    {t("dictionary:status.generatingImage")}
-                  </Text>
-                </View>
-              ) : generatedImage ? (
-                <View
-                  className="relative rounded overflow-hidden border border-border"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <DictionaryGeneratedImage
-                    imageUrl={generatedImage}
-                    altText={t("dictionary:media.visualizationAlt", {
-                      term:
-                        selectedWord || t("dictionary:result.lookupFallback"),
-                    })}
-                  />
-                </View>
-              ) : imagePrompt ? (
-                <TouchableOpacity
-                  onPress={onGenerateImage}
-                  className="py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-2"
-                  style={nativeWindFallbacks.warningSoft}
-                >
-                  <ImageIcon size={12} color={colors.status.warning} />
-                  <Text className="text-status-warning-fg text-xs font-bold uppercase tracking-wider font-mono">
-                    {t("dictionary:actions.generateVisualization")}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
           )}
 
           {!isExplaining && contextExplanation && (
@@ -1334,11 +1267,7 @@ function DictionaryModalContent({
   isExplaining,
   selectedWord,
   explainStyle,
-  generatedImage,
-  isGeneratingImage,
-  imagePrompt,
   onExplainStyle,
-  onGenerateImage,
   onMarkAsKnown,
   onAddToReview,
   showVocabularyActions = true,
@@ -1686,7 +1615,7 @@ function DictionaryModalContent({
     explanationHeight.current = next;
     const delta = next - previous;
     if (previous <= 0 || Math.abs(delta) < 1) return;
-    // Streaming text or a generated image above the tabs must not pull a reader
+    // Streaming text above the tabs must not pull a reader
     // back out of the dictionary. Offsets still in the explanation stay put.
     for (const [tab, y] of tabScrollOffsets.current) {
       if (y >= previous) tabScrollOffsets.current.set(tab, y + delta);
@@ -1807,13 +1736,9 @@ function DictionaryModalContent({
           explanationResponseId={explanationResponseId}
           explanationStore={explanationStore}
           isExplaining={isExplaining}
-          generatedImage={generatedImage}
-          isGeneratingImage={isGeneratingImage}
-          imagePrompt={imagePrompt}
           selectedWord={selectedWord}
           explainStyle={explainStyle}
           onExplainStyle={onExplainStyle}
-          onGenerateImage={onGenerateImage}
           onScrollToTop={scrollToTop}
           revealKey={JSON.stringify([
             disclosureIdentity,
@@ -1984,7 +1909,6 @@ function DictionaryModalContent({
                 revision={activeDictionarySource.revision}
                 body={activeDictionarySource.body}
                 query={inspectorData?.word || selectedWord || ""}
-                onLookupTerm={handleLookupTerm}
                 onClose={onClose}
                 scrollOffsets={dictionaryScrollOffsets}
               />
@@ -2158,12 +2082,12 @@ function SentenceDictionaryModalContent({
         <DictionaryExplanationSection
           contextExplanation={help.explanation}
           isExplaining={help.loading || (!help.explanation && help.gating)}
-          explainStyle={help.mode}
+          explainStyle={help.displayMode}
           onExplainStyle={(style) => void help.requestMode(style)}
           onScrollToTop={() =>
             scrollRef.current?.scrollTo({ y: 0, animated: true })
           }
-          revealKey={`${help.sessionKey}:${help.mode}`}
+          revealKey={`${help.sessionKey}:${help.displayMode}`}
         />
         {help.error ? (
           <ReadFailureRow

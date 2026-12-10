@@ -2,6 +2,7 @@ import { net, session } from "electron";
 import { isIP } from "node:net";
 import type { Readable } from "node:stream";
 import {
+  createPublisherDnsCheck,
   isPublicOutboundAddress,
   normalizeDesktopNetworkSettings,
   type DesktopNetworkSettings,
@@ -10,6 +11,8 @@ import {
 export const PUBLIC_AUDIO_SESSION_PARTITION = "lumoralingo-public-audio";
 const WAIT_TIMEOUT_MS = 30_000;
 const BODY_HIGH_WATER_MARK = 64 * 1024;
+const AUDIOBOOK_MAX_REDIRECTS = 5;
+const PODCAST_MAX_REDIRECTS = 10;
 let audioSession: Electron.Session | undefined;
 // ClientRequest's Writable close can precede headers. Native errors can still
 // arrive later; this terminal guard holds no transfer state or resources.
@@ -112,6 +115,7 @@ async function screenRoute(
   url: URL,
   signal: AbortSignal,
   ses: Electron.Session,
+  allowsDnsAnswer: (address: string) => boolean,
 ): Promise<void> {
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   if (isIP(hostname)) return; // Literals have already passed the stricter URL guard.
@@ -132,11 +136,7 @@ async function screenRoute(
   );
   if (
     !endpoints.length ||
-    endpoints.some(
-      ({ address }) =>
-        !isPublicOutboundAddress(address) &&
-        !(isIP(address) === 4 && /^198\.(?:18|19)\./.test(address)),
-    )
+    endpoints.some(({ address }) => !allowsDnsAnswer(address))
   )
     throw new AudiobookPublisherError("unsafe_url");
 }
@@ -353,16 +353,25 @@ async function fetchPublicAudio(
     throw new AudiobookPublisherError("insecure_audio_source");
   signal.throwIfAborted();
   try {
+    // Launch configuration is local to main; neither the renderer nor a URL
+    // grants fake-IPv6 trust. Keep one policy across redirects of this transfer.
+    const allowsDnsAnswer = createPublisherDnsCheck(
+      process.env.LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR,
+    );
     audioSession ??= session.fromPartition(PUBLIC_AUDIO_SESSION_PARTITION, {
       cache: false,
     });
-    for (let redirect = 0; redirect <= 5; redirect += 1) {
-      await screenRoute(url, signal, audioSession);
+    const maxRedirects = requireSecurePodcast
+      ? PODCAST_MAX_REDIRECTS
+      : AUDIOBOOK_MAX_REDIRECTS;
+    for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
+      await screenRoute(url, signal, audioSession, allowsDnsAnswer);
       signal.throwIfAborted();
       const result = await requestHop(url, signal, audioSession, range);
       if ("response" in result)
         return { response: result.response, resolvedUrl: url.href };
-      if (redirect === 5) throw new AudiobookPublisherError("unsafe_url");
+      if (redirect === maxRedirects)
+        throw new AudiobookPublisherError("unsafe_url");
       const next = publisherUrl(result.nextUrl, url);
       if (url.protocol === "https:" && next.protocol !== "https:")
         throw new AudiobookPublisherError(

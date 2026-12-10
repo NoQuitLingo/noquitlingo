@@ -173,8 +173,6 @@ beforeEach(() => {
     activeInspectorSection: "dictionary",
     explainStyle: "default",
     isExplaining: false,
-    isGeneratingImage: false,
-    generatedImage: null,
     recordLookupInteraction: vi.fn(),
     conversation: { data: { messages: [], status: "idle" } },
   } as unknown as ReturnType<typeof useSharedWordExplainer>);
@@ -358,8 +356,6 @@ describe("mobile useWordExplainer wrapper", () => {
       activeInspectorSection: "dictionary",
       explainStyle: "default",
       isExplaining: false,
-      isGeneratingImage: false,
-      generatedImage: null,
       recordLookupInteraction,
       conversation: { data: { messages: [], status: "idle" } },
     } as unknown as ReturnType<typeof useSharedWordExplainer>);
@@ -411,7 +407,6 @@ describe("mobile useWordExplainer wrapper", () => {
         onChunk: vi.fn(),
         onDone: vi.fn(),
         onError,
-        onImagePrompt: vi.fn(),
       },
     );
 
@@ -453,7 +448,6 @@ describe("mobile useWordExplainer wrapper", () => {
         onChunk: vi.fn(),
         onDone,
         onError,
-        onImagePrompt: vi.fn(),
       },
     );
 
@@ -496,7 +490,6 @@ describe("mobile useWordExplainer wrapper", () => {
         onChunk: vi.fn(),
         onDone,
         onError,
-        onImagePrompt: vi.fn(),
       },
     );
 
@@ -538,7 +531,6 @@ describe("mobile useWordExplainer wrapper", () => {
         onChunk: vi.fn(),
         onDone: vi.fn(),
         onError,
-        onImagePrompt: vi.fn(),
       },
     );
 
@@ -572,7 +564,6 @@ describe("mobile useWordExplainer wrapper", () => {
         onChunk,
         onDone,
         onError: vi.fn(),
-        onImagePrompt: vi.fn(),
       },
     );
 
@@ -630,7 +621,6 @@ describe("createStoreBackedExplanationStreamer", () => {
         onChunk,
         onDone,
         onError: vi.fn(),
-        onImagePrompt: vi.fn(),
         responseId: "generation-1",
       },
     );
@@ -666,7 +656,6 @@ describe("createStoreBackedExplanationStreamer", () => {
         onChunk,
         onDone: vi.fn(),
         onError: vi.fn(),
-        onImagePrompt: vi.fn(),
       },
     );
 

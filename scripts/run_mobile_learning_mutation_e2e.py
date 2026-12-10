@@ -68,7 +68,6 @@ _PROVIDER_SECRET_NAMES = {
     "SPEECH_SYNTHESIS_WORKER_API_KEY",
     "TRANSCRIPTION_REMOTE_API_KEY",
     "XFYUN_RTASR_ACCESS_KEY_SECRET",
-    "ZHIPU_API_KEY",
     "DASHSCOPE_API_KEY",
 }
 
@@ -170,7 +169,6 @@ def build_isolated_environment(
             "USE_HTTPS": "false",
             "DEBUG": "false",
             "PREVIEW_DIAGNOSTICS_ENABLED": "false",
-            "ENABLE_IMAGE_GENERATION": "false",
             "LLM_PROVIDER": "deepseek",
             "DEEPSEEK_MODEL_NAME": "mobile-e2e-no-provider",
             "COLLOCATION_PREFETCH_MAX_CONCURRENT": "0",

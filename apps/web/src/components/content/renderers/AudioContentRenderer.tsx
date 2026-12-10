@@ -560,10 +560,12 @@ interface PlayerControlsProps {
   loopStart: number | null;
   loopEnd: number | null;
   onTogglePlay: () => void;
+  onRetryAudio?: () => void;
   onSeek: (time: number) => void;
   onSkip: (seconds: number) => void;
   onPrevSegment: () => void;
   onNextSegment: () => void;
+  hasSegments: boolean;
   onRateChange: (rate: number) => void;
   onToggleSegmentLoop: () => void;
   onSetABStart: () => void;
@@ -585,10 +587,12 @@ function PlayerControls({
   loopStart,
   loopEnd,
   onTogglePlay,
+  onRetryAudio,
   onSeek,
   onSkip,
   onPrevSegment,
   onNextSegment,
+  hasSegments,
   onRateChange,
   onToggleSegmentLoop,
   onSetABStart,
@@ -613,19 +617,23 @@ function PlayerControls({
     isScrubbingRef.current = false;
     setScrubTime(null);
   };
-  const loopModeLabel = t(
-    loopMode === "segment"
-      ? "player:loop.line"
-      : loopMode === "ab"
-        ? "player:loop.ab"
-        : "player:loop.off",
-  );
+  const startTime = loopStart == null ? null : formatTime(loopStart);
+  const endTime = loopEnd == null ? null : formatTime(loopEnd);
+  const setALabel = t("player:loop.setA");
+  const setBLabel = t("player:loop.setB");
+  const hasABRange =
+    loopStart != null && loopEnd != null && loopEnd > loopStart;
+  const abActive = hasABRange && loopMode === "ab";
   const withShortcut = (label: string, shortcut: string) =>
     showShortcutHints
       ? t("player:hotkeys.shortcutHint", { action: label, shortcut })
       : label;
   const playPauseLabel = t(
-    isPlaying ? "player:actions.pauseAudio" : "player:actions.playAudio",
+    onRetryAudio
+      ? "common:actions.retry"
+      : isPlaying
+        ? "player:actions.pauseAudio"
+        : "player:actions.playAudio",
   );
   const previousSentenceShortcut = keymapMode === "vim" ? "k" : "ArrowUp";
   const nextSentenceShortcut = keymapMode === "vim" ? "j" : "ArrowDown";
@@ -722,8 +730,9 @@ function PlayerControls({
           {/* Previous Sentence */}
           <button
             onClick={onPrevSegment}
+            disabled={!hasSegments}
             aria-label={t("content:audio.previousSentence")}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted enabled:hover:text-text-primary transition-all enabled:hover:bg-surface-raisedHover rounded-full enabled:hover:scale-105 active:scale-95 disabled:opacity-50"
             title={withShortcut(
               t("content:audio.previousSentence"),
               previousSentenceShortcut,
@@ -734,14 +743,20 @@ function PlayerControls({
 
           {/* Play/Pause - Hero Button */}
           <button
-            onClick={onTogglePlay}
+            onClick={onRetryAudio ?? onTogglePlay}
             disabled={isLoading}
             aria-label={playPauseLabel}
-            title={withShortcut(playPauseLabel, t("player:hotkeys.space"))}
+            title={
+              onRetryAudio
+                ? playPauseLabel
+                : withShortcut(playPauseLabel, t("player:hotkeys.space"))
+            }
             className="p-3 sm:p-4 bg-action-primary-bg text-text-inverse rounded-full hover:bg-action-primary-bg/90 hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_18px_rgba(var(--color-action-primary-bg-rgb),0.25)] disabled:opacity-50 disabled:scale-100"
           >
             {isLoading ? (
               <Loader2 className="w-5 h-5 sm:w-6 sm:h-6 animate-spin" />
+            ) : onRetryAudio ? (
+              <span className="text-sm font-semibold">{playPauseLabel}</span>
             ) : isPlaying ? (
               <Pause className="w-5 h-5 sm:w-6 sm:h-6 fill-current" />
             ) : (
@@ -752,8 +767,9 @@ function PlayerControls({
           {/* Next Sentence */}
           <button
             onClick={onNextSegment}
+            disabled={!hasSegments}
             aria-label={t("content:audio.nextSentence")}
-            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raisedHover rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted enabled:hover:text-text-primary transition-all enabled:hover:bg-surface-raisedHover rounded-full enabled:hover:scale-105 active:scale-95 disabled:opacity-50"
             title={withShortcut(
               t("content:audio.nextSentence"),
               nextSentenceShortcut,
@@ -784,8 +800,10 @@ function PlayerControls({
           >
             <button
               onClick={onToggleSegmentLoop}
+              disabled={!hasSegments}
               aria-label={t("player:loop.currentSegment")}
-              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+              aria-pressed={loopMode === "segment"}
+              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-50 ${
                 loopMode === "segment"
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
                   : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
@@ -803,40 +821,39 @@ function PlayerControls({
 
             <button
               onClick={onSetABStart}
-              aria-label={t("player:loop.setA")}
+              aria-label={startTime ? `${setALabel} (${startTime})` : setALabel}
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopStart != null
                   ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
                   : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
               }`}
-              title={t("player:loop.setA")}
+              title={setALabel}
             >
               <Flag className="h-3 w-3" />
-              <span>A</span>
+              <span dir="ltr">{startTime ? `A ${startTime}` : "A"}</span>
             </button>
 
             <button
               onClick={onSetABEnd}
-              aria-label={t("player:loop.setB")}
+              aria-label={endTime ? `${setBLabel} (${endTime})` : setBLabel}
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopEnd != null
                   ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
                   : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
               }`}
-              title={t("player:loop.setB")}
+              title={setBLabel}
             >
               <Flag className="h-3 w-3" />
-              <span>B</span>
+              <span dir="ltr">{endTime ? `B ${endTime}` : "B"}</span>
             </button>
 
             <button
               onClick={onToggleABLoop}
               aria-label={t("player:loop.toggleAb")}
-              disabled={
-                loopStart == null || loopEnd == null || loopEnd <= loopStart
-              }
+              aria-pressed={abActive}
+              disabled={!hasABRange}
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
-                loopMode === "ab"
+                abActive
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
                   : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
               }`}
@@ -846,6 +863,18 @@ function PlayerControls({
               <span>{t("player:loop.ab")}</span>
             </button>
 
+            {(loopStart != null || loopEnd != null) && (
+              <button
+                type="button"
+                onClick={onClearABLoop}
+                aria-label={t("player:loop.clearPoints")}
+                className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover"
+                title={t("player:loop.clearPoints")}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+
             <SpeedMenu
               currentRate={playbackRate}
               onRateChange={onRateChange}
@@ -853,32 +882,6 @@ function PlayerControls({
               onToggle={() => setSpeedMenuOpen(!speedMenuOpen)}
               title={withShortcut(t("player:hotkeys.playbackSpeed"), "- / +")}
             />
-          </div>
-
-          <div
-            data-audio-loop-status
-            className="inline-flex items-center rounded-full border border-border bg-surface-canvas/70 px-2 py-1 text-[11px] leading-4 font-mono text-text-muted whitespace-nowrap"
-          >
-            <span>
-              {t("player:loop.label")} {loopModeLabel}
-            </span>
-            {loopStart != null && (
-              <span className="ml-2">A {formatTime(loopStart)}</span>
-            )}
-            {loopEnd != null && (
-              <span className="ml-2">B {formatTime(loopEnd)}</span>
-            )}
-            {(loopStart != null || loopEnd != null) && (
-              <button
-                type="button"
-                onClick={onClearABLoop}
-                aria-label={t("player:loop.clearPoints")}
-                className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg"
-                title={t("player:loop.clearPoints")}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -901,6 +904,8 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   segments: AudioSegment[];
   state: AudioPlayerState;
   actions: AudioPlayerActions;
+  /** If supplied, the caller owns failure notices. Keep only Retry here. */
+  audioRecovery?: { onRetry?: () => void };
   transcriptVisibility?: PodcastTranscriptVisibility;
   replayRevealedSegmentIndexes?: ReadonlySet<number>;
   manuallyRevealedSegmentIndexes?: ReadonlySet<number>;
@@ -927,6 +932,7 @@ export function AudioPlayerUI({
   segments,
   state,
   actions,
+  audioRecovery,
   transcriptVisibility = "show",
   replayRevealedSegmentIndexes = EMPTY_SEGMENT_INDEX_SET,
   manuallyRevealedSegmentIndexes: controlledRevealedSegmentIndexes,
@@ -1432,7 +1438,7 @@ export function AudioPlayerUI({
         )}
       </div>
 
-      {state.error ? (
+      {state.error && !audioRecovery ? (
         <section
           role="alert"
           className="mx-3 mb-3 rounded-xl border border-status-error-fg/35 bg-status-error-fg/10 px-4 py-3 text-sm text-status-error-fg sm:mx-6"
@@ -1466,10 +1472,12 @@ export function AudioPlayerUI({
         loopStart={state.loopStart}
         loopEnd={state.loopEnd}
         onTogglePlay={actions.togglePlay}
+        onRetryAudio={audioRecovery?.onRetry}
         onSeek={handleSeek}
         onSkip={handleSkip}
         onPrevSegment={handlePrevSegment}
         onNextSegment={handleNextSegment}
+        hasSegments={segments.length > 0}
         onRateChange={actions.setPlaybackRate}
         onToggleSegmentLoop={actions.toggleSegmentLoop}
         onSetABStart={actions.setABStart}

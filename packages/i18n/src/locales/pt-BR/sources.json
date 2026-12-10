@@ -227,7 +227,7 @@
     },
     "errors": {
       "title": "Arquivo não adicionado",
-      "defaultMessage": "Não foi possível adicionar este arquivo. Sua biblioteca não mudou. Tente novamente.",
+      "defaultMessage": "O arquivo não foi adicionado.",
       "invalidFile": "Não foi possível ler este arquivo. Escolha outro arquivo compatível e sem DRM.",
       "unsupportedFormat": "Formato de arquivo não compatível",
       "protectedFile": "Este arquivo está protegido. Escolha um arquivo sem DRM.",

@@ -187,6 +187,9 @@ export const transportOwners = {
     "apiPost",
   ],
   "packages/shared/src/localData/features/podcastEpisodes.ts": ["apiPost"],
+  "packages/shared/src/localData/features/podcastPositionPreviews.ts": [
+    "authFetch",
+  ],
   "packages/shared/src/localData/features/podcastActivity.ts": ["apiPost"],
 };
 
@@ -265,6 +268,10 @@ export const delegatedSeams = {
   "apps/web/src/utils/mediaUrl.ts": seam(
     "media URL owner",
     "Central resource URL resolution; never arbitrary screen URLs.",
+  ),
+  "apps/web/src/lib/podcastClipWaveform.ts": seam(
+    "Clip waveform sampler",
+    "Reads the bounded already-local Clip audio lease; no remote URL or credentials.",
   ),
   "apps/web/src/utils/actionFailureReporting.ts": seam(
     "feedback",

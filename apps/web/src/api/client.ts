@@ -4,39 +4,13 @@ import {
   type SetLexicalMasteryRequest,
 } from "@lumoralingo/api";
 
-import {
-  LEGACY_ACCESS_TOKEN_KEY,
-  readAccountRegistry,
-} from "../auth/accountProfiles";
-import {
-  apiDelete,
-  apiGet,
-  apiPost as authApiPost,
-  apiPut as authApiPut,
-  getAuthBaseUrl,
-} from "./auth";
+import { apiDelete, apiGet } from "./auth";
 
-export const apiPost = async (...args: Parameters<typeof authApiPost>) => {
-  const response = await authApiPost(...args);
-  if (args[0] === "/api/vocabulary/log") {
-    invalidateUnfamiliarItemsCache();
-  }
-  if (args[0] === "/api/review/create") {
-    invalidateUnfamiliarItemsCache();
-  }
-  return response;
-};
+export { apiPost, apiPut } from "./auth";
 
-export const apiPut = async (...args: Parameters<typeof authApiPut>) =>
-  authApiPut(...args);
-
-export const setLexicalMastery = async (
+export const setLexicalMastery = (
   payload: SetLexicalMasteryRequest,
-): Promise<LexicalMasteryResponse> => {
-  const response = await lexicalMasteryApi.set(payload);
-  invalidateUnfamiliarItemsCache();
-  return response;
-};
+): Promise<LexicalMasteryResponse> => lexicalMasteryApi.set(payload);
 
 // Vocabulary
 export interface GetWordContextsOptions {
@@ -137,11 +111,9 @@ export const deleteVocabularyLookup = async (
   }
   const queryString = params.toString();
   const query = queryString ? `?${queryString}` : "";
-  const response = (await apiDelete(
+  return apiDelete(
     `/api/vocabulary/logs/${logId}${query}`,
-  )) as DeleteVocabularyLookupResponse;
-  invalidateUnfamiliarItemsCache();
-  return response;
+  ) as Promise<DeleteVocabularyLookupResponse>;
 };
 
 export interface VocabularyLookupLogItem {
@@ -176,195 +148,4 @@ export const getVocabularyLookupLogs = async (
   return apiGet(`/api/vocabulary/logs?${params.toString()}`) as Promise<
     VocabularyLookupLogItem[]
   >;
-};
-
-export const getDifficultWords = async () => {
-  return apiGet("/api/vocabulary/difficult-words");
-};
-
-export type UnfamiliarItemType = "all" | "word" | "phrase";
-export type UnfamiliarSortType = "recent" | "count";
-
-export interface UnfamiliarItemContext {
-  source_type: string;
-  source_id?: string | null;
-  context_sentence: string;
-  seen_at: string;
-}
-
-export interface UnfamiliarItem {
-  text: string;
-  item_type: "word" | "phrase";
-  encounter_count: number;
-  last_seen_at?: string | null;
-  source_types: string[];
-  in_review_queue: boolean;
-  next_due_at?: string | null;
-  review_count: number;
-  sample_contexts: UnfamiliarItemContext[];
-}
-
-export interface UnfamiliarItemsResponse {
-  items: UnfamiliarItem[];
-  total: number;
-  limit: number;
-  offset: number;
-}
-
-const UNFAMILIAR_ITEMS_CACHE_TTL_MS = 60 * 1000;
-const UNFAMILIAR_ITEMS_CACHE_MAX_ENTRIES = 20;
-const unfamiliarItemsCache = new Map<
-  string,
-  { timestamp: number; data: UnfamiliarItemsResponse }
->();
-const unfamiliarItemsInFlight = new Map<
-  string,
-  Promise<UnfamiliarItemsResponse>
->();
-let unfamiliarItemsCacheGeneration = 0;
-
-function getBrowserStorage(): Storage | null {
-  try {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-function fingerprintCacheScopeValue(value: string): string {
-  if (!value) {
-    return "";
-  }
-  let hash = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = (hash * 31 + value.charCodeAt(index)) | 0;
-  }
-  return String(hash);
-}
-
-function getUnfamiliarItemsCacheScope(): string {
-  const authBackendOrigin = getAuthBaseUrl();
-  const storage = getBrowserStorage();
-  if (!storage) {
-    return [authBackendOrigin, "", ""].join("|");
-  }
-
-  try {
-    const registry = readAccountRegistry(storage);
-    const activeAccountId = registry.activeAccountId || "";
-    const activeAccountBackendOrigin =
-      registry.accounts.find((account) => account.id === activeAccountId)
-        ?.backendBaseUrl || "";
-    const activeAccountToken = activeAccountId
-      ? registry.tokensByAccountId[activeAccountId]?.accessToken || ""
-      : "";
-    const legacyToken = storage.getItem(LEGACY_ACCESS_TOKEN_KEY) || "";
-    const tokenScope = fingerprintCacheScopeValue(
-      activeAccountId ? activeAccountToken : legacyToken,
-    );
-
-    return [
-      activeAccountBackendOrigin || authBackendOrigin,
-      activeAccountId,
-      tokenScope,
-    ].join("|");
-  } catch {
-    return [authBackendOrigin, "", ""].join("|");
-  }
-}
-
-export function invalidateUnfamiliarItemsCache() {
-  unfamiliarItemsCacheGeneration += 1;
-  unfamiliarItemsCache.clear();
-  unfamiliarItemsInFlight.clear();
-}
-
-export const getUnfamiliarItems = (
-  type: UnfamiliarItemType = "all",
-  sort: UnfamiliarSortType = "recent",
-  limit: number = 100,
-  offset: number = 0,
-  query?: string,
-): Promise<UnfamiliarItemsResponse> => {
-  return getRemoteUnfamiliarItems(type, sort, limit, offset, query);
-};
-
-const getRemoteUnfamiliarItems = (
-  type: UnfamiliarItemType,
-  sort: UnfamiliarSortType,
-  limit: number,
-  offset: number,
-  query?: string,
-): Promise<UnfamiliarItemsResponse> => {
-  const normalizedQuery = query?.trim() ?? "";
-  const cacheKey = [
-    getUnfamiliarItemsCacheScope(),
-    type,
-    sort,
-    limit,
-    offset,
-    normalizedQuery,
-  ].join("|");
-  const now = Date.now();
-  const cached = unfamiliarItemsCache.get(cacheKey);
-  if (cached) {
-    if (now - cached.timestamp < UNFAMILIAR_ITEMS_CACHE_TTL_MS) {
-      return Promise.resolve(cached.data);
-    }
-    unfamiliarItemsCache.delete(cacheKey);
-  }
-
-  const inFlight = unfamiliarItemsInFlight.get(cacheKey);
-  if (inFlight) {
-    return inFlight;
-  }
-
-  const params = new URLSearchParams({
-    item_type: type,
-    sort,
-    limit: String(limit),
-    offset: String(offset),
-  });
-  if (normalizedQuery) {
-    params.set("q", normalizedQuery);
-  }
-  const url = `/api/vocabulary/unfamiliar-items?${params.toString()}`;
-  let apiGetPromise: Promise<UnfamiliarItemsResponse>;
-  try {
-    apiGetPromise = Promise.resolve(
-      apiGet(url) as Promise<UnfamiliarItemsResponse>,
-    );
-  } catch (error) {
-    return Promise.reject(error);
-  }
-
-  const requestGeneration = unfamiliarItemsCacheGeneration;
-  let request: Promise<UnfamiliarItemsResponse>;
-  request = apiGetPromise
-    .then((data) => {
-      if (requestGeneration !== unfamiliarItemsCacheGeneration) {
-        return data;
-      }
-
-      unfamiliarItemsCache.delete(cacheKey);
-      unfamiliarItemsCache.set(cacheKey, { timestamp: Date.now(), data });
-      while (unfamiliarItemsCache.size > UNFAMILIAR_ITEMS_CACHE_MAX_ENTRIES) {
-        const oldestKey = unfamiliarItemsCache.keys().next().value;
-        if (typeof oldestKey !== "string") {
-          break;
-        }
-        unfamiliarItemsCache.delete(oldestKey);
-      }
-      return data;
-    })
-    .finally(() => {
-      if (unfamiliarItemsInFlight.get(cacheKey) === request) {
-        unfamiliarItemsInFlight.delete(cacheKey);
-      }
-    });
-  unfamiliarItemsInFlight.set(cacheKey, request);
-  return request;
 };

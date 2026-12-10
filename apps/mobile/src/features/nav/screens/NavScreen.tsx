@@ -66,7 +66,6 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
-import { AiConsentScreen } from "../../ai-consent/AiConsentScreen";
 import { useAiConsent } from "../../ai-consent/useAiConsent";
 import { HomeEmptyShowcase } from "../components/HomeEmptyShowcase";
 import { HomeSetupGuide } from "../components/HomeSetupGuide";
@@ -111,6 +110,8 @@ const COLLECTION_HUB_PATHS: Record<CollectionId, string> = {
   podcast: mobileRoutes.podcastRoot(),
   "visual-reading": mobileRoutes.visualReadingLibrary(),
 };
+
+let nextLibraryEntry = 0;
 
 const HOME_SCROLL_BOTTOM_PADDING = 120;
 // Top padding, heading, gap, and setup action.
@@ -442,7 +443,7 @@ const NavDashboard = memo(function NavDashboard({
   });
 
   const openPath = useCallback(
-    (path: string, origin = "nav") => {
+    (path: string, origin = "nav", libraryEntry?: number) => {
       let mobilePath =
         origin === "continue_card" ? mapBackendRouteToMobile(path) : path;
       if (origin === "continue_card" && mobilePath.startsWith("/reading/")) {
@@ -454,7 +455,11 @@ const NavDashboard = memo(function NavDashboard({
           origin === "continue_card" ? "continue_card" : "nav",
         );
       }
-      router.push(mobilePath as never);
+      const href =
+        libraryEntry === undefined
+          ? mobilePath
+          : `${mobilePath}${mobilePath.includes("?") ? "&" : "?"}libraryEntry=${libraryEntry}`;
+      router.push(href as never);
       deferNavSideEffect(() => {
         trackEvent({
           event_name: "nav_open_route",
@@ -515,7 +520,10 @@ const NavDashboard = memo(function NavDashboard({
       if (collectionId === "reading")
         markStartupPhase("books-navigation-press", false);
       playMobileHaptic("selection");
-      openPath(COLLECTION_HUB_PATHS[collectionId], "collection_card");
+      // A second press is a new entry command, even if Library still holds
+      // the same category param after the learner manually changed shelves.
+      const entry = collectionId === "podcast" ? undefined : ++nextLibraryEntry;
+      openPath(COLLECTION_HUB_PATHS[collectionId], "collection_card", entry);
       deferNavSideEffect(() => {
         trackEvent({
           event_name: "nav_open_collection",
@@ -586,7 +594,10 @@ const NavDashboard = memo(function NavDashboard({
     scope,
     isEmpty: isNoHistoryAndAllSourcesEmpty,
   });
-  const aiConsent = useAiConsent(Boolean(setupStep && setupStep !== "intro"));
+  const aiConsent = useAiConsent(
+    Boolean(setupStep && setupStep !== "intro"),
+    "onboarding",
+  );
   const offerConsent = !aiConsent.data || aiConsent.data.choices.length > 0;
   const markSetupBookReady = useCallback(
     () => saveSetup("podcasts-with-book"),
@@ -738,26 +749,21 @@ const NavDashboard = memo(function NavDashboard({
 
   if (setupStep === "intro") return <Redirect href={mobileRoutes.welcome()} />;
 
-  if (setupStep === "ai-consent") {
-    return <AiConsentScreen consent={aiConsent} finish={finishSetup} />;
-  }
-
   if (setupStep) {
     return (
-      <MobileTabScreen testID="mobile-home-screen">
-        <HomeSetupGuide
-          step={setupStep}
-          totalSteps={offerConsent ? 3 : 2}
-          active={isNavScreenFocused}
-          bookAdded={bookAdded}
-          hasBook={collectionCounts.reading > 0}
-          hasPodcast={collectionCounts.podcast > 0}
-          onStep={saveSetup}
-          onBookReady={markSetupBookReady}
-          onFinish={offerConsent ? () => saveSetup("ai-consent") : finishSetup}
-          onExit={isRevisiting ? exitSetupReplay : undefined}
-        />
-      </MobileTabScreen>
+      <HomeSetupGuide
+        step={setupStep}
+        totalSteps={offerConsent || setupStep === "ai-consent" ? 3 : 2}
+        consent={aiConsent}
+        active={isNavScreenFocused}
+        bookAdded={bookAdded}
+        hasBook={collectionCounts.reading > 0}
+        hasPodcast={collectionCounts.podcast > 0}
+        onStep={saveSetup}
+        onBookReady={markSetupBookReady}
+        onFinish={finishSetup}
+        onExit={isRevisiting ? exitSetupReplay : undefined}
+      />
     );
   }
 

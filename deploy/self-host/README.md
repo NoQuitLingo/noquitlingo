@@ -25,9 +25,65 @@ The installer stores the versioned Runtime under
 Runtime versions are immutable: the installer refuses changed files under an
 existing version and never replaces a newer active Runtime with an older one.
 
+The first public `1.0.0` Release and Runtime are for a clean host. Do not use
+this bundle as an in-place upgrade for a pre-release installation, or remove
+existing Runtime or data directories to force the install.
+
 ## First Install
 
-Prepare the operator-owned environment:
+Once the Runtime is installed with a signed stable release source, run this in a
+terminal on the Linux Docker host:
+
+```bash
+sudo lumora install
+```
+
+Choose a public domain or IPv4 address. For IPv4, Lumora looks up the host’s
+likely public address with ipify; confirm it or enter the address clients use.
+Choose one HTTPS setup:
+
+- **Automatic certificate:** Requires Certbot, `timeout`, a running host cron
+  daemon that reads `/etc/cron.d`, and public TCP 80 for HTTP-01 validation and
+  renewal. The root cron job must reach the same Docker Engine as setup. Public
+  IPv4 requires Certbot 5.4 or newer. If TCP 80 is occupied,
+  configure the existing service to serve `/.well-known/acme-challenge/` from
+  the directory Lumora prints, or choose another option. Lumora never stops
+  or edits that service. If host-wide Certbot settings can affect issuance or
+  renewal, use your existing certificate or proxy instead.
+- **Certificate files:** Provide a trusted full chain and its unencrypted
+  private key. The certificate must cover the chosen domain or IPv4 address and
+  be trusted by your client devices. Lumora stores a private copy.
+- **Existing HTTPS reverse proxy (domain only):** Requires Docker Engine 28 or
+  newer. Route the hostname to the `http://127.0.0.1:<port>` destination Lumora
+  prints. Forward all paths and WebSocket upgrades. Your host proxy owns TLS;
+  Lumora does not edit or reload its configuration.
+
+For either direct HTTPS option, enter a free TCP port or press Enter to choose a
+random free port in `20000–29999`. Automatic HTTPS reserves TCP 80 for certificate
+validation, so choose a different HTTPS port. Lumora publishes only the chosen
+port and saves it in `shared/.env`. Allow or forward it yourself if needed.
+
+Guided setup also needs `curl`, OpenSSL, and `ss`. It never changes firewall or
+router settings or offers public HTTP instead of HTTPS. After Lumora checks TLS
+and verifies that the URL reaches this installation, copy the printed
+**Server address** (including any port). Use **Connect to my server** on desktop
+or **Sign-in options → Self-hosted server** on Android or iPhone. The installer
+checks from the server itself; verify access from the network your clients use.
+
+If connection verification is pending, correct the DNS, TLS, or proxy route,
+then run `sudo lumora install` again. It retries the connection check without
+recreating services, regenerating secrets, or selecting another port. A failure
+before the local stack is healthy is not a pending connection; if App setup has
+already written configuration, inspect `lumora status` and the service logs
+rather than starting over. For stable releases, continue to use
+`sudo lumora update` without arguments.
+
+### Manual, offline, and unattended installs
+
+Explicit `--env-file` and local Release installs do not start the wizard. A
+non-interactive bare install of a signed Release retains the loopback-only HTTP
+configuration for automation. Prepare the operator-owned environment for a
+manual install:
 
 ```bash
 cp .env.example lumora.env
@@ -56,8 +112,10 @@ image IDs and platform.
 
 ```text
 /opt/lumoralingo/
-  active-runtime -> runtimes/1.0.1
+  active-runtime -> runtimes/<runtime-version>
   runtimes/
+  connection/                    # guided TLS and pending connection state
+  acme-challenge/                 # guided HTTP-01 webroot, if used
   current -> releases/v0.2.0
   previous -> releases/v0.1.0
   releases/
@@ -307,8 +365,15 @@ remains available for observation.
 
 ## HTTPS
 
-Gateway terminates TLS. Configure the complete certificate tree in
-`shared/.env`:
+For guided automatic HTTPS, Lumora rehearses renewal before starting the App
+and schedules `lumora renew-tls` four times a day. Keep the original public
+TCP 80 validation route available. A renewed certificate reloads only Lumora’s
+Gateway. For guided certificate files, renew externally and pass the new files
+with `sudo lumora renew-tls <fullchain.pem> <privkey.pem>`. Keep `connection/`
+with the other host configuration. In proxy mode, renew through your proxy.
+
+For **manual HTTPS with `--env-file`**, Gateway terminates TLS. Configure the
+complete certificate tree in `shared/.env`:
 
 ```env
 USE_HTTPS=true
@@ -356,14 +421,15 @@ sudo lumora status
 ```
 
 Direct IPv4 HTTPS requires a trusted certificate whose subject alternative name
-contains that IPv4 address. Certificate issuance and renewal remain
-operator-owned.
+contains that IPv4 address. In manual setups, certificate issuance and renewal
+remain operator-owned.
 
-### Public IPv4 Certificate
+### Public IPv4 certificate for a manual install
 
 Let's Encrypt IP certificates require Certbot 5.4 or newer and the
 `shortlived` profile. They are valid for about six days, so automatic renewal
-is mandatory. Public TCP ports 80 and 443 must reach Gateway.
+is mandatory. In this manual example, public TCP ports 80 and 443 must reach
+Gateway.
 
 Issue a staging certificate first, then the trusted certificate:
 
@@ -540,12 +606,13 @@ and [`docs/playbooks/podcast-system-runtime.md`](../../docs/playbooks/podcast-sy
 
 ## Remote Transcription
 
-When `TRANSCRIPTION_REMOTE_URL` or a non-local
-`TRANSCRIPTION_REMOTE_PROVIDER` is configured, set
-`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` explicitly. It must be a base URL that
-the remote ASR executor can use to fetch staged mobile-upload audio from this
-installation. Leaving it empty rejects remote mobile transcription instead of
-publishing an unreachable loopback URL. See
+Mobile defaults to `PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url`. With
+Aliyun `fun-asr` configured, the provider fetches the stored public HTTPS
+enclosure without a staging URL. Set `disabled` to turn off new Mobile jobs,
+or `mobile_upload` to upload the exact downloaded audio. For `mobile_upload`
+with a remote worker or provider, set `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`
+to a base URL that executor can reach.
+See
 [`docs/playbooks/podcast-transcription-deployment-modes.md`](../../docs/playbooks/podcast-transcription-deployment-modes.md).
 
 ## Filesystem Backups

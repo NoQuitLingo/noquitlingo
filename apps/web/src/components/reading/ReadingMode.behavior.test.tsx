@@ -14,18 +14,50 @@ import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { ToastProvider } from "../ui";
 import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import { authService, type SourceShelfItem } from "@lumoralingo/api";
+import { NanoPreparationController } from "@lumoralingo/shared/speech/nano/preparation";
+import * as nanoSpeech from "../../services/NanoSpeechService";
+import {
+  authService,
+  vocabularyApi,
+  type SourceShelfItem,
+} from "@lumoralingo/api";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
+  epubStudyCatalogResource,
 } from "@lumoralingo/shared/client-cache";
+import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+import {
+  businessJson,
+  createWebLocalFixture,
+  type WebLocalFixture,
+} from "../../test/localDataFixture";
+
+let localFixture: WebLocalFixture | undefined;
+let desktopMode: "cloud" | "local-only" | null = null;
+const desktopRuntime = {
+  cloud: {
+    isDesktop: true,
+    desktopRuntimeMode: "cloud",
+    settings: { desktopRuntimeMode: "cloud" },
+  },
+  "local-only": {
+    isDesktop: true,
+    desktopRuntimeMode: "local-only",
+    settings: { desktopRuntimeMode: "local-only" },
+  },
+} as const;
+vi.mock("../../context/DesktopRuntimeContext", () => ({
+  useOptionalDesktopRuntime: () => desktopMode && desktopRuntime[desktopMode],
+}));
 
 const cacheFixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: () => cacheFixture.cache,
+  getWebClientReadQueryClient: () => localFixture!.client,
 }));
 vi.mock("../../hooks/useAiPermissions", () => {
   const disabled = {
@@ -106,6 +138,8 @@ interface MockReaderViewProps {
   onBookComplete: () => void;
   onNavigateToSource?: (sourceId: string) => void;
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
+  onQuickHighlight: (word: string, sentence: string, keyWord?: string) => void;
+  setMarkerModeEnabled: (enabled: boolean) => void;
   trackerRef?: React.RefObject<{
     sourceId: string;
     setAnchor: (anchor: unknown) => void;
@@ -159,6 +193,7 @@ const reviewActivityMocks = vi.hoisted(() => ({
 const globalStateMocks = vi.hoisted(() => ({
   activeWordbookWords: [] as string[],
   autoPronounce: false,
+  pronunciationSource: "client" as "client" | "server",
 }));
 const lookupAudioMocks = vi.hoisted(() => ({
   play: vi.fn(async () => undefined),
@@ -200,9 +235,7 @@ const apiClientMocks = vi.hoisted(() => ({
   apiPost: apiPostMock,
   apiPut: apiPutMock,
   deleteVocabularyLookup: vi.fn(),
-  getUnfamiliarItems: vi.fn(),
   getVocabularyLookupLogs: vi.fn(),
-  invalidateUnfamiliarItemsCache: vi.fn(),
   setLexicalMastery: vi.fn(),
 }));
 
@@ -364,6 +397,20 @@ vi.mock("./ReaderView", async () => {
           >
             Mark opaque
           </button>
+          <button
+            type="button"
+            onClick={() => props.setMarkerModeEnabled(true)}
+          >
+            Enable Marker Mode
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              props.onQuickHighlight("opaque", "The rule was opaque.", "opaque")
+            }
+          >
+            Quick highlight opaque
+          </button>
         </div>
       );
     },
@@ -452,7 +499,9 @@ vi.mock("../../api/client", () => apiClientMocks);
 vi.mock("../../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: {
+      preferencesHydrated: true,
       settings: {
+        lookupPronunciationSource: globalStateMocks.pronunciationSource,
         activeWordbookWords: globalStateMocks.activeWordbookWords,
         autoPronounce: globalStateMocks.autoPronounce,
         collocationDisplayLevel: "core",
@@ -521,8 +570,12 @@ vi.mock("../../hooks/useReviewActivityTracker", () => ({
 describe("ReadingMode behavior", () => {
   afterEach(() => {
     cleanup();
+    localFixture?.dispose();
+    localFixture = undefined;
+    desktopMode = null;
     cacheFixture.cache.dispose();
     authService.setSessionScope(null);
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -535,6 +588,7 @@ describe("ReadingMode behavior", () => {
     authService.setSessionScope(scope);
     globalStateMocks.activeWordbookWords = [];
     globalStateMocks.autoPronounce = false;
+    globalStateMocks.pronunciationSource = "client";
     lookupAudioMocks.play.mockClear();
     lookupAudioMocks.stop.mockClear();
     readerViewMocks.deferInitialPositionReady = false;
@@ -577,9 +631,7 @@ describe("ReadingMode behavior", () => {
     apiAuthMocks.apiPost.mockReset();
     apiAuthMocks.apiPut.mockReset();
     apiClientMocks.deleteVocabularyLookup.mockReset();
-    apiClientMocks.getUnfamiliarItems.mockReset();
     apiClientMocks.getVocabularyLookupLogs.mockReset();
-    apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     apiClientMocks.setLexicalMastery.mockReset();
     apiClientMocks.setLexicalMastery.mockResolvedValue({
       canonical_text: "opaque",
@@ -607,9 +659,9 @@ describe("ReadingMode behavior", () => {
     apiAuthMocks.apiGet.mockResolvedValue({});
     apiAuthMocks.apiPost.mockResolvedValue({});
     apiAuthMocks.apiPut.mockResolvedValue({});
-    apiClientMocks.getUnfamiliarItems.mockResolvedValue({ items: [] });
     apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([]);
     sharedMocks.useWordExplainer.mockReturnValue({
+      getReadingMasteryTarget: () => undefined,
       selectedWord: null,
       isPhrase: false,
       inspectorData: null,
@@ -624,10 +676,6 @@ describe("ReadingMode behavior", () => {
       conversation: undefined,
       closeInspector: vi.fn(),
       changeExplainStyle: vi.fn(),
-      generatedImage: null,
-      isGeneratingImage: false,
-      imagePrompt: null,
-      generateImage: vi.fn(),
       recordLookupInteraction: vi.fn(),
       prefetchContextExplanation: vi.fn(),
     });
@@ -672,6 +720,81 @@ describe("ReadingMode behavior", () => {
       expect(lookupAudioMocks.play).not.toHaveBeenCalled();
     },
   );
+
+  it("warms ready offline speech only after restoration and a foreground idle turn", async () => {
+    const files = new NanoPreparationController(1, async () => ({
+      persistent: true,
+    }));
+    vi.spyOn(nanoSpeech.webNanoPreparation, "getStatus").mockImplementation(
+      files.getStatus,
+    );
+    vi.spyOn(nanoSpeech.webNanoPreparation, "subscribe").mockImplementation(
+      files.subscribe,
+    );
+    const ensure = vi.spyOn(nanoSpeech.webNanoPreparation, "ensure");
+    const warm = vi
+      .spyOn(nanoSpeech, "warmWebNanoSpeech")
+      .mockImplementation(() => {});
+    const idle = new Map<number, () => void>();
+    let next = 0;
+    vi.stubGlobal("requestIdleCallback", (run: () => void) => {
+      idle.set(++next, run);
+      return next;
+    });
+    vi.stubGlobal("cancelIdleCallback", (id: number) => idle.delete(id));
+    const runIdle = () => {
+      const callbacks = [...idle.values()];
+      idle.clear();
+      act(() => callbacks.forEach((run) => run()));
+    };
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const setHidden = (value: boolean) =>
+      act(() => {
+        hidden.mockReturnValue(value);
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    globalStateMocks.autoPronounce = true;
+    sharedMocks.useWordExplainer.mockReturnValue({
+      ...sharedMocks.useWordExplainer.getMockImplementation()?.(),
+      automaticLookupAudioAllowed: true,
+    });
+    readerViewMocks.deferInitialPositionReady = true;
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue(
+      readingBundle(0, "Chapter One"),
+    );
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+    await screen.findByTestId("reader-view");
+    runIdle();
+    expect(ensure).not.toHaveBeenCalled(); // the reader does not acquire files
+    await act(async () => {
+      await files.ensure();
+    });
+    runIdle();
+    expect(warm).not.toHaveBeenCalled(); // files present, but still restoring
+
+    act(() => readerViewMocks.completeInitialPosition?.());
+    setHidden(true); // retire the pending idle callback
+    runIdle();
+    expect(warm).not.toHaveBeenCalled();
+    globalStateMocks.pronunciationSource = "server";
+    setHidden(false);
+    runIdle();
+    expect(warm).not.toHaveBeenCalled();
+    setHidden(true);
+    globalStateMocks.pronunciationSource = "client";
+    setHidden(false);
+    runIdle();
+    expect(warm).toHaveBeenCalledOnce();
+  });
 
   it("keeps reading units in chapter order instead of moving in-progress units first", () => {
     const sorted = sortReadingArticleListItems([
@@ -1027,54 +1150,6 @@ describe("ReadingMode behavior", () => {
     );
   });
 
-  it("invalidates unfamiliar items when shared lookup logging succeeds in normal reading mode", async () => {
-    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
-
-    render(
-      <ToastProvider>
-        <MemoryRouter initialEntries={["/reading?book_id=book-one"]}>
-          <ReadingMode />
-        </MemoryRouter>
-      </ToastProvider>,
-    );
-
-    await waitFor(() => {
-      expect(sharedMocks.useWordExplainer).toHaveBeenCalledWith(
-        expect.objectContaining({ logLookups: true }),
-      );
-    });
-
-    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls
-      .at(-1)
-      ?.at(0) as
-      | {
-          onLookupLogged?: (payload: {
-            id?: number;
-            lookupWord: string;
-            selectedText: string;
-            contextSentence: string;
-            sourceType: string;
-            sourceId?: string | null;
-          }) => void;
-        }
-      | undefined;
-
-    act(() => {
-      latestExplainerOptions?.onLookupLogged?.({
-        id: 123,
-        lookupWord: "x",
-        selectedText: "x",
-        contextSentence: "",
-        sourceType: "epub",
-        sourceId: null,
-      });
-    });
-
-    expect(apiClientMocks.invalidateUnfamiliarItemsCache).toHaveBeenCalledTimes(
-      1,
-    );
-  });
-
   it("writes explicit mastery after marking a word as known", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
@@ -1174,11 +1249,121 @@ describe("ReadingMode behavior", () => {
     });
     expect(
       await screen.findByText(
-        "We couldn't update this word. Your previous status was restored; try again.",
+        "Word status not saved. Your previous status was restored.",
       ),
     ).toBeVisible();
     expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();
     expect(screen.queryByText(/token=secret/i)).toBeNull();
+  });
+
+  async function openReaderWithMasteredTerm() {
+    highlightStateMocks.masteredWordSet = new Set(["opaque"]);
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValueOnce({
+      ...readingBundle(0, "Chapter One"),
+      blocks: [{ type: "paragraph", sentences: ["The rule was opaque."] }],
+    });
+    const logLookup = vi
+      .spyOn(vocabularyApi, "logLookup")
+      .mockResolvedValue({ status: "ok", id: 1 });
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+    await screen.findByRole("heading", { name: "Chapter One" });
+    return { user, logLookup };
+  }
+
+  it.each([false, true])(
+    "waits for Keep Learning before restoring a mastered highlight (Marker Mode: %s)",
+    async (markerMode) => {
+      const { user, logLookup } = await openReaderWithMasteredTerm();
+      const saved = createDeferred<void>();
+      apiClientMocks.setLexicalMastery.mockImplementationOnce(async () => {
+        await saved.promise;
+        highlightStateMocks.masteredWordSet = new Set();
+        return { canonical_text: "opaque", mastered: false };
+      });
+      if (markerMode)
+        await user.click(
+          screen.getByRole("button", { name: "Enable Marker Mode" }),
+        );
+      const mark = screen.getByRole("button", {
+        name: markerMode ? "Mark opaque" : "Quick highlight opaque",
+      });
+      await user.click(mark);
+      await user.click(mark);
+      expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledExactlyOnceWith({
+        text: "opaque",
+        mastered: false,
+      });
+      expect(screen.getByTestId("known-words")).toHaveTextContent("opaque");
+      expect(screen.getByTestId("study-words")).toBeEmptyDOMElement();
+      expect(logLookup).not.toHaveBeenCalled();
+
+      await act(async () => saved.resolve());
+      expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();
+      expect(screen.getByTestId("study-words")).toHaveTextContent("opaque");
+      expect(logLookup).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          word: "opaque",
+          source_id: "epub:book-one:0",
+          sentence_index: 0,
+        }),
+      );
+      expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps mastery on a failed marker write and retries the original highlight", async () => {
+    const { user, logLookup } = await openReaderWithMasteredTerm();
+    apiClientMocks.setLexicalMastery
+      .mockRejectedValueOnce(new Error("write failed"))
+      .mockImplementationOnce(async () => {
+        highlightStateMocks.masteredWordSet = new Set();
+        return { canonical_text: "opaque", mastered: false };
+      });
+    await user.click(
+      screen.getByRole("button", { name: "Quick highlight opaque" }),
+    );
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByTestId("known-words")).toHaveTextContent("opaque");
+    expect(screen.getByTestId("study-words")).toBeEmptyDOMElement();
+    expect(logLookup).not.toHaveBeenCalled();
+    await user.click(retry);
+    expect(logLookup).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("study-words")).toHaveTextContent("opaque");
+  });
+
+  it("does not restore the tapped highlight after changing chapters during Keep Learning", async () => {
+    const { user, logLookup } = await openReaderWithMasteredTerm();
+    const saved = createDeferred<{
+      canonical_text: string;
+      mastered: boolean;
+    }>();
+    apiClientMocks.setLexicalMastery.mockReturnValueOnce(saved.promise);
+    readingApiMocks.getReadingBundle.mockResolvedValueOnce(
+      readingBundle(1, "Chapter Two"),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Quick highlight opaque" }),
+    );
+    expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledTimes(1);
+    await user.click(
+      screen.getByRole("button", { name: "Navigate chapter two" }),
+    );
+    await screen.findByRole("heading", { name: "Chapter Two" });
+    await act(async () =>
+      saved.resolve({ canonical_text: "opaque", mastered: false }),
+    );
+    expect(screen.getByTestId("study-words")).toBeEmptyDOMElement();
+    expect(logLookup).not.toHaveBeenCalled();
   });
 
   it("opens reading bundles without flattened sentences and tracks block-derived sentences", async () => {
@@ -1253,7 +1438,6 @@ describe("ReadingMode behavior", () => {
     expect(await screen.findByTestId("study-words")).toHaveTextContent(
       "government",
     );
-    expect(apiClientMocks.getUnfamiliarItems).not.toHaveBeenCalled();
   });
 
   it("keeps the old article mounted until the next tracker is installed", async () => {
@@ -1985,7 +2169,9 @@ describe("ReadingMode behavior", () => {
     expect(screen.queryByText(/loading article/i)).not.toBeInTheDocument();
     expect(readingApiMocks.getReadingBundle).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: /try again/i }));
+    await user.click(
+      screen.getByRole("button", { name: "Try loading book again" }),
+    );
     await waitFor(() => {
       expect(readingApiMocks.getReadingBundle).toHaveBeenCalledTimes(2);
     });
@@ -2066,6 +2252,115 @@ describe("ReadingMode behavior", () => {
     },
   );
 
+  it("reopens the connected Reading selector offline and withdraws a definitively denied catalog", async () => {
+    desktopMode = "cloud";
+    const scope = cacheFixture.cache.getScope()!;
+    localFixture = await createWebLocalFixture(cacheFixture.cache);
+    const catalogRequest = createDeferred<Response>();
+    apiAuthMocks.authFetch.mockReturnValue(catalogRequest.promise);
+    const mountReader = (url: string) =>
+      render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={[url]}>
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>,
+      );
+    const online = mountReader("/reading?book_id=book-one");
+    await waitFor(() =>
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
+        "book-one",
+        { limit: 80, offset: 0 },
+        desktopRuntime.cloud.settings,
+      ),
+    );
+    // The named directory got an independent read before the catalog finished.
+    await act(async () =>
+      catalogRequest.resolve(
+        businessJson({
+          items: [
+            { id: "book-one", title: "Retained First Book", size_bytes: 18 },
+            { id: "book-two", title: "Retained Second Book", size_bytes: 22 },
+          ],
+        }),
+      ),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Retained First Book" }),
+    ).toBeVisible();
+    expect(apiAuthMocks.authFetch).toHaveBeenCalledWith(
+      "/api/content/catalog/epub",
+      expect.any(Object),
+    );
+    online.unmount();
+
+    cacheFixture.cache.dispose();
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
+    cacheFixture.cache.setScope(scope);
+    apiAuthMocks.authFetch.mockRejectedValue(new TypeError("offline"));
+    await localFixture.reopen(cacheFixture.cache, true);
+    mountReader("/reading");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Retained First Book" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /^Retained Second Book/ }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Retained Second Book" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
+        "book-two",
+        { limit: 80, offset: 0 },
+        desktopRuntime.cloud.settings,
+      ),
+    );
+    expect(readingApiMocks.getEpubCatalog).not.toHaveBeenCalled();
+
+    const resource = snapshotLocalResource(
+      "library",
+      epubStudyCatalogResource(apiAuthMocks.authFetch),
+    );
+    const runtime = localFixture.runtime;
+    await waitFor(() =>
+      expect(runtime.refreshState(resource.id)).toBe("failed"),
+    );
+    apiAuthMocks.authFetch.mockImplementation(
+      async () => new Response(null, { status: 403 }),
+    );
+    await act(async () => {
+      await expect(runtime.synchronize(resource, true)).rejects.toBeDefined();
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Retained Second Book" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the Local-Only Reading catalog on its sidecar path", async () => {
+    desktopMode = "local-only";
+    readingApiMocks.getEpubCatalog.mockResolvedValue({
+      items: [{ id: "local-book", title: "Sidecar book", size_bytes: 24 }],
+    });
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/reading"]}>
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Sidecar book" }),
+    ).toBeVisible();
+    expect(readingApiMocks.getEpubCatalog).toHaveBeenCalledWith(
+      desktopRuntime["local-only"].settings,
+    );
+    expect(apiAuthMocks.authFetch).not.toHaveBeenCalled();
+  });
+
   it("shows a loading state instead of the empty state while the requested directory is pending", async () => {
     const catalog = createDeferred<{
       items: Array<{ id: string; title: string; size_bytes: number }>;
@@ -2101,12 +2396,13 @@ describe("ReadingMode behavior", () => {
     expect(await screen.findByText(/no articles available/i)).toBeVisible();
   });
 
-  it("marks a chapter as read from the card action without opening it", async () => {
+  it("marks a chapter as read from the displayed directory without opening it", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({
       items: [{ id: "book-one", title: "Book One", size_bytes: 1024 }],
     });
     readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({
+      document_revision: "displayed-revision",
       units: [
         {
           source_id: "epub:book-one:0",
@@ -2138,6 +2434,7 @@ describe("ReadingMode behavior", () => {
       sourceType: "epub",
       anchorKind: "sentence",
       total: 12,
+      directoryRevision: "displayed-revision",
       settings: null,
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();

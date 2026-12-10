@@ -24,6 +24,7 @@ export function DictionaryRuntimeBody({
   onLookupTerm,
   onBeforeExpose,
   disclosureIdentity,
+  hidden = false,
 }: {
   port: LocalDictionaryPort;
   runtime: DictionaryRuntimePort;
@@ -35,6 +36,7 @@ export function DictionaryRuntimeBody({
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
   onBeforeExpose?: (eventId: string) => Promise<boolean>;
   disclosureIdentity?: string;
+  hidden?: boolean;
 }) {
   const { t, formatter } = useI18n();
   const entries = useDeviceDictionaryEntries({
@@ -129,6 +131,7 @@ export function DictionaryRuntimeBody({
           onEntry={setSuggestion}
           onBeforeExpose={onBeforeExpose}
           disclosureIdentity={disclosureIdentity}
+          hidden={hidden}
         />
       )}
     </div>
@@ -143,6 +146,7 @@ function RuntimeViewport({
   onEntry,
   onBeforeExpose,
   disclosureIdentity,
+  hidden,
 }: {
   runtime: DictionaryRuntimePort;
   installationId: string;
@@ -152,6 +156,7 @@ function RuntimeViewport({
   onEntry: (term: string | undefined) => void;
   onBeforeExpose?: (eventId: string) => Promise<boolean>;
   disclosureIdentity?: string;
+  hidden: boolean;
 }) {
   const { t } = useI18n();
   const gated = Boolean(onBeforeExpose);
@@ -166,6 +171,12 @@ function RuntimeViewport({
     onExpose: onBeforeExpose,
   });
   const element = useRef<HTMLDivElement>(null);
+  const hiddenRef = useRef(hidden);
+  const syncLayout = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    hiddenRef.current = hidden;
+    syncLayout.current?.();
+  }, [hidden]);
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<
     "loading" | "ready" | LocalDictionaryErrorCode
@@ -183,15 +194,13 @@ function RuntimeViewport({
     setState("loading");
     const bounds = () => {
       const rect = node.getBoundingClientRect();
+      // CSS in this renderer cannot hide a separate native content view.
+      const visible = !hiddenRef.current && disclosed && (!gated || isCurrent());
       return {
         x: Math.max(0, rect.x),
         y: Math.max(0, rect.y),
-        // The native host keeps zero-sized WebContents hidden. CSS in this
-        // renderer cannot hide a separate native content view.
-        width:
-          disclosed && (!gated || isCurrent()) ? Math.max(0, rect.width) : 0,
-        height:
-          disclosed && (!gated || isCurrent()) ? Math.max(0, rect.height) : 0,
+        width: visible ? Math.max(0, rect.width) : 0,
+        height: visible ? Math.max(0, rect.height) : 0,
       };
     };
     const dispose = runtime.subscribe((event) => {
@@ -252,12 +261,14 @@ function RuntimeViewport({
           if (live) setState("read-failed");
         });
     };
+    syncLayout.current = resize;
     const observer = new ResizeObserver(resize);
     observer.observe(node);
     window.addEventListener("resize", resize);
     window.addEventListener("scroll", resize, true);
     return () => {
       live = false;
+      syncLayout.current = null;
       dispose();
       observer.disconnect();
       window.removeEventListener("resize", resize);

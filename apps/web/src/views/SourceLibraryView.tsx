@@ -9,6 +9,7 @@ import { useAnalyticsStoppingPoint } from "../telemetry/useActiveLearning";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,12 +22,12 @@ import {
   Images,
   Loader2,
   RefreshCw,
+  SearchX,
   Trash2,
   X,
 } from "lucide-react";
 import {
   authService,
-  subscribeContentUploadBatchCompletions,
   type LocalSourceLibrarySource,
   type SourceShelfItem,
 } from "@lumoralingo/api";
@@ -36,15 +37,14 @@ import {
   supportsLibraryCollectionOrganizer,
   getActionFailureFeedback,
   type LibraryCatalogCollectionOption,
+  useContentUploadShelfRefresh,
   useLibraryEntryRemoval,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
-  useLocalDataResource,
   type SourceShelfSearchRequest,
 } from "@lumoralingo/shared";
 import {
   getLocalDataRuntime,
-  libraryDirectoryLocalResource,
   libraryPageLocalResource,
 } from "@lumoralingo/shared/local-data";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
@@ -55,16 +55,18 @@ import {
 } from "../lib/webClientCache";
 
 import { LibraryCollectionFilter } from "../components/library/LibraryCollectionFilter";
+import { LibraryCoverMenu } from "../components/library/LibraryCoverMenu";
 import { LibraryEntryRemovalDialog } from "../components/library/LibraryEntryRemovalDialog";
+import { LibraryHubEmptyState } from "../components/library/LibraryHubEmptyState";
 import {
   LibraryHubContent,
   LibraryHubSearchInput,
-  LibraryHubShell,
   LibraryHubToolbar,
 } from "../components/library/LibraryHubShell";
 import { libraryPortraitGridClass } from "../components/library/libraryHubStyles";
 import "../components/ui/navigationEntrance.css";
 import { BackIconButton } from "../components/ui";
+import { ForwardChevronIcon } from "../components/ui/DirectionalIcons";
 import { CoverRevealPlaceholder } from "../components/ui/CoverRevealPlaceholder";
 import { SentenceStudyIcon } from "../components/ui/SentenceStudyIcon";
 import { useToast } from "../components/ui/Toast";
@@ -73,11 +75,12 @@ import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
 import { CoverCard } from "./navDashboard/coverCard";
 import type { LearningMode, SourceCard } from "./navDashboard/types";
 import { LibraryCollectionOrganizer } from "./sourceLibrary/LibraryCollectionOrganizer";
-import "./sourceLibrary/sourceShelfEntrance.css";
 import {
-  SourceLibraryLoadingPanel,
-  SourceShelfSkeleton,
-} from "./sourceLibrary/SourceShelfSkeleton";
+  BOOKS_LIBRARY_SOURCE_ID,
+  LOCAL_LIBRARY_PAGE_SIZE,
+} from "./sourceLibrary/booksLibraryQuery";
+import "./sourceLibrary/sourceShelfEntrance.css";
+import { SourceShelfSkeleton } from "./sourceLibrary/SourceShelfSkeleton";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
 import {
@@ -108,22 +111,6 @@ const getSearchParamValue = (params: URLSearchParams, key: string) => {
   return value || null;
 };
 
-const formatSourceTypeShortLabel = (
-  sourceType: LocalSourceLibrarySource["source_type"],
-  t: I18nRuntime["t"],
-) => {
-  if (sourceType === "reading") {
-    return t("sources:library.sourceTypes.reading");
-  }
-  if (sourceType === "podcast") {
-    return t("sources:library.sourceTypes.podcast");
-  }
-  if (sourceType === "visual-reading") {
-    return t("sources:library.sourceTypes.visualReading");
-  }
-  return t("sources:library.sourceTypes.audiobook");
-};
-
 const formatShelfSearchNoun = (
   sourceType: LocalSourceLibrarySource["source_type"] | undefined,
   t: I18nRuntime["t"],
@@ -139,9 +126,6 @@ const formatShelfSearchNoun = (
   }
   return t("sources:library.searchNouns.reading");
 };
-
-const BOOKS_LIBRARY_SOURCE_ID = "builtin:reading:local";
-const LOCAL_LIBRARY_PAGE_SIZE = 36;
 
 const libraryCollectionMatchesItem = (
   item: SourceShelfItem,
@@ -591,6 +575,15 @@ function buildLocalShelfModes(
     });
 }
 
+function isRemovableLibraryBook(item: SourceShelfItem) {
+  return (
+    item.item_type === "book" &&
+    typeof item.item_id === "string" &&
+    item.item_id.trim().length > 0 &&
+    item.source_format?.trim().toLowerCase() !== "plain_text"
+  );
+}
+
 export function LocalShelfDetail({
   activeSourceId,
   activeSourceType,
@@ -620,21 +613,19 @@ export function LocalShelfDetail({
   const canRemove =
     onRemove &&
     activeSourceId === BOOKS_LIBRARY_SOURCE_ID &&
-    item.item_type === "book" &&
-    typeof item.item_id === "string" &&
-    item.item_id.trim().length > 0 &&
-    item.source_format?.trim().toLowerCase() !== "plain_text";
+    isRemovableLibraryBook(item);
 
   return (
     <main className="navigation-content-entrance relative z-10 mx-auto w-full max-w-5xl px-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-5 sm:pb-20 sm:pt-8 lg:px-10">
       <div className="mb-3 sm:mb-4">
         <BackIconButton
+          data-shelf-detail-back
           label={t("sources:library.actions.back")}
           onClick={onBack}
         />
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
-        <div className="mx-auto w-full max-w-[128px] lg:mx-0 lg:max-w-none">
+      <div className="grid gap-6 sm:grid-cols-[minmax(8rem,10rem)_minmax(0,1fr)] sm:gap-8">
+        <div className="mx-auto w-full max-w-32 sm:mx-0 sm:max-w-none">
           <CoverCard
             item={sourceCard}
             imagePriority={sourceCard.coverImage ? "high" : undefined}
@@ -644,15 +635,10 @@ export function LocalShelfDetail({
           />
         </div>
         <div className="min-w-0">
-          <header className="mb-6 sm:mb-8">
-            <div className="min-w-0">
-              <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                {formatSourceTypeShortLabel(activeSourceType ?? "reading", t)}
-              </p>
-              <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-5xl">
-                {item.title}
-              </h1>
-            </div>
+          <header className="mb-6">
+            <h1 className="break-words font-serif text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
+              {item.title}
+            </h1>
             {sourceCard.summary ? (
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-secondary sm:text-base">
                 {sourceCard.summary}
@@ -669,14 +655,12 @@ export function LocalShelfDetail({
             </div>
           ) : null}
 
-          <div className="mb-3 flex items-center justify-between sm:mb-4">
-            <h2 className="text-lg font-bold text-text-primary">
-              {t("sources:library.modes.sectionTitle")}
-            </h2>
-          </div>
+          <h2 className="mb-2 text-sm font-semibold text-text-secondary">
+            {t("sources:library.modes.sectionTitle")}
+          </h2>
 
           {sourceModes.length > 0 ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="divide-y divide-border-default rounded-2xl border border-border-default bg-surface-card">
               {sourceModes.map((mode) => {
                 const ModeIcon = mode.icon;
                 const blocked = isReadingModeBlockedByIndex(item, mode.id);
@@ -688,17 +672,24 @@ export function LocalShelfDetail({
                     onClick={() => {
                       if (!blocked) void onOpen(item, mode.path);
                     }}
-                    className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-start shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 disabled:hover:border-border disabled:hover:shadow-soft"
+                    className="relative flex w-full items-center gap-3 px-4 py-3 text-start transition-colors first:rounded-t-2xl last:rounded-b-2xl enabled:hover:bg-surface-raisedHover focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-55"
                   >
-                    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-canvas text-text-primary transition group-hover:bg-action-primary-bg group-hover:text-text-inverse">
-                      <ModeIcon className="h-5 w-5" />
-                    </div>
-                    <p className="mb-1 font-bold text-text-primary">
-                      {mode.title}
-                    </p>
-                    <p className="text-sm text-text-muted">
-                      {mode.description}
-                    </p>
+                    <ModeIcon
+                      className="size-5 shrink-0 text-text-secondary"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-text-primary">
+                        {mode.title}
+                      </span>
+                      <span className="block text-sm text-text-muted">
+                        {mode.description}
+                      </span>
+                    </span>
+                    <ForwardChevronIcon
+                      className="size-4 shrink-0 text-text-muted"
+                      aria-hidden="true"
+                    />
                   </button>
                 );
               })}
@@ -715,7 +706,7 @@ export function LocalShelfDetail({
               aria-label={t("content:libraryRemoval.a11y", {
                 title: item.title,
               })}
-              className="mt-6 inline-flex min-h-10 items-center gap-2 rounded-full border border-status-error-fg/25 px-4 text-sm font-semibold text-status-error-fg hover:bg-status-error-fg/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {t("content:libraryRemoval.action")}
@@ -731,11 +722,13 @@ export function LocalShelfGrid({
   activeSourceType,
   items,
   onSelectItem,
+  onRemove,
   onCoverRevisionChanged,
 }: {
   activeSourceType: LocalSourceLibrarySource["source_type"] | undefined;
   items: SourceShelfItem[];
   onSelectItem: (item: SourceShelfItem) => void;
+  onRemove?: (item: SourceShelfItem) => void;
   onCoverRevisionChanged?: (itemDbId: number) => void;
 }) {
   const { formatter, t } = useI18n();
@@ -752,82 +745,113 @@ export function LocalShelfGrid({
               ? Images
               : BookOpen;
 
+        const canRemove = onRemove && isRemovableLibraryBook(item);
         return (
-          <button
+          <article
             key={item.item_db_id}
-            type="button"
-            aria-label={t(
-              activeSourceType === "visual-reading"
-                ? "sources:library.a11y.openItem"
-                : "sources:library.a11y.openItemDetails",
-              { title: item.title },
-            )}
-            onClick={() => onSelectItem(item)}
-            className="group flex h-full flex-col text-start transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+            className="group relative min-w-0 transition-transform motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none"
           >
-            <div
-              className={`source-shelf-cover cover-reveal-boundary relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
-                coverImageUrl
-                  ? ""
-                  : `bg-gradient-to-br ${getShelfBookAccent(item.title)}`
-              }`}
-            >
-              {coverImageUrl ? (
-                <CachedImage
-                  src={coverImageUrl}
-                  alt={item.title}
-                  loading={index === 0 ? "eager" : "lazy"}
-                  decoding="async"
-                  fetchPriority={index === 0 ? "high" : "auto"}
-                  data-shelf-cover="true"
-                  onRevisionChanged={() =>
-                    onCoverRevisionChanged?.(item.item_db_id)
-                  }
-                  className="source-shelf-cover-image h-full w-full object-cover"
-                />
-              ) : (
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
-                  <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
-                    <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
-                    <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
-                      {item.title}
-                    </p>
-                  </div>
-                </div>
+            <button
+              type="button"
+              data-shelf-item-id={item.item_db_id}
+              aria-label={t(
+                activeSourceType === "visual-reading"
+                  ? "sources:library.a11y.openItem"
+                  : "sources:library.a11y.openItemDetails",
+                { title: item.title },
               )}
-              {coverImageUrl ? <CoverRevealPlaceholder variant="book" /> : null}
-              <div className="source-shelf-cover-decoration absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
-              <span className="source-shelf-cover-decoration absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
-                {getShelfBookMonogram(item.title)}
-              </span>
-              {indexState ? (
-                <span
-                  aria-label={t("sources:library.index.statusA11y", {
-                    status: indexState.label,
-                  })}
-                  className={`absolute end-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
-                    indexState.tone,
-                  )}`}
-                >
-                  <span>{indexState.label}</span>
-                  {indexState.progressLabel ? (
-                    <span className="text-[10px] font-semibold text-text-inverse/80">
-                      {indexState.progressLabel}
-                    </span>
-                  ) : null}
+              onClick={() => onSelectItem(item)}
+              className="flex h-full w-full flex-col text-start focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+            >
+              <div
+                className={`source-shelf-cover cover-reveal-boundary relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-surface-raised shadow-soft transition-all group-hover:shadow-card ${
+                  coverImageUrl
+                    ? ""
+                    : `bg-gradient-to-br ${getShelfBookAccent(item.title)}`
+                }`}
+              >
+                {coverImageUrl ? (
+                  <CachedImage
+                    src={coverImageUrl}
+                    alt={item.title}
+                    loading={index === 0 ? "eager" : "lazy"}
+                    decoding="async"
+                    fetchPriority={index === 0 ? "high" : "auto"}
+                    data-shelf-cover="true"
+                    onRevisionChanged={() =>
+                      onCoverRevisionChanged?.(item.item_db_id)
+                    }
+                    className="source-shelf-cover-image h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.3),transparent_42%)]">
+                    <div className="absolute inset-x-3 top-5 rounded-md border border-border-default/60 bg-surface-card/80 px-2.5 py-2 text-center backdrop-blur-sm">
+                      <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
+                      <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary [overflow-wrap:anywhere]">
+                        {item.title}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {coverImageUrl ? (
+                  <CoverRevealPlaceholder variant="book" />
+                ) : null}
+                <div className="source-shelf-cover-decoration absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
+                <span className="source-shelf-cover-decoration absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
+                  {getShelfBookMonogram(item.title)}
                 </span>
-              ) : null}
-            </div>
+                {indexState ? (
+                  <span
+                    aria-label={t("sources:library.index.statusA11y", {
+                      status: indexState.label,
+                    })}
+                    className={`absolute top-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${
+                      canRemove
+                        ? "start-2 max-w-[calc(100%-4rem)]"
+                        : "end-2 max-w-[calc(100%-1rem)]"
+                    } ${indexBadgeClass(indexState.tone)}`}
+                  >
+                    <span className={canRemove ? "truncate" : undefined}>
+                      {indexState.label}
+                    </span>
+                    {indexState.progressLabel ? (
+                      <span className="text-[10px] font-semibold text-text-inverse/80">
+                        {indexState.progressLabel}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+              </div>
 
-            <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
-              <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
-                {item.title}
-              </h3>
-              <p className="text-xs text-text-muted">
-                {formatShelfItemTime(item, localization)}
-              </p>
-            </div>
-          </button>
+              <div className="mt-2 flex flex-1 flex-col gap-1 sm:mt-3">
+                <h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-text-primary [overflow-wrap:anywhere]">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-text-muted">
+                  {formatShelfItemTime(item, localization)}
+                </p>
+              </div>
+            </button>
+            {canRemove && onRemove ? (
+              <LibraryCoverMenu
+                label={t("sources:library.bookOverlay.options", {
+                  title: item.title,
+                })}
+                actions={[
+                  {
+                    id: "remove",
+                    label: t("content:libraryRemoval.a11y", {
+                      title: item.title,
+                    }),
+                    tooltip: t("content:libraryRemoval.action"),
+                    icon: <Trash2 className="size-4" aria-hidden="true" />,
+                    destructive: true,
+                    onSelect: () => onRemove(item),
+                  },
+                ]}
+              />
+            ) : null}
+          </article>
         );
       })}
     </div>
@@ -843,6 +867,18 @@ export default function SourceLibraryView() {
     string | null
   >(() => getSearchParamValue(searchParams, "collection"));
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const shelfScrollRef = useRef<HTMLDivElement>(null);
+  const shelfReturn = useRef<{ itemId: number; top: number } | null>(null);
+  const returningFromDetail = useRef(false);
+  const openIntent = useRef<object | null>(null);
+  const selectShelfItem = useCallback((itemId: number | null) => {
+    openIntent.current = null;
+    setSelectedItemId(itemId);
+  }, []);
+  const returnToShelf = useCallback(() => {
+    returningFromDetail.current = true;
+    selectShelfItem(null);
+  }, [selectShelfItem]);
   const removalDetailRef = useRef<{ itemId: string; itemDbId: number } | null>(
     null,
   );
@@ -861,7 +897,6 @@ export default function SourceLibraryView() {
   const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<
     string | null
   >(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [collectionConfirmation, setCollectionConfirmation] = useState<
     string | null
   >(null);
@@ -884,40 +919,13 @@ export default function SourceLibraryView() {
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
   });
-  const directoryResource = useMemo(
-    () => libraryDirectoryLocalResource(authFetch, locale),
-    [locale],
-  );
-  const directory = useLocalDataResource({
-    runtime: getLocalDataRuntime(cache)!,
-    resource: directoryResource,
-    queryClient: getWebClientReadQueryClient(),
-  });
   const {
     sources,
+    directoryItemCount,
     isLoading: loading,
     isLoadingMore: loadingMoreShelf,
   } = shelf.data;
   const refreshLibrary = shelf.actions.refresh;
-  const cacheFailureMessage =
-    shelf.data.failure &&
-    (!shelf.data.hasDirectory ||
-      !shelf.data.hasPage ||
-      (shelf.data.failure instanceof CacheReadError &&
-        ["forbidden", "not-found"].includes(shelf.data.failure.code)))
-      ? formatMessage(
-          getActionFailureFeedback(shelf.data.failure, {
-            titleDescriptor: describeMessage(
-              "sources:library.errors.sourcesTitle",
-            ),
-            messageDescriptor: describeMessage(
-              shelf.data.hasDirectory
-                ? "sources:library.errors.itemsMessage"
-                : "sources:library.errors.sourcesMessage",
-            ),
-          }).messageDescriptor,
-        )
-      : null;
   const clearIndexPollTimeout = useCallback(() => {
     if (indexPollTimeoutRef.current) {
       clearTimeout(indexPollTimeoutRef.current);
@@ -944,18 +952,11 @@ export default function SourceLibraryView() {
     async (options?: { showLoading?: boolean; automatic?: boolean }) => {
       if (options?.automatic && (shelf.data.failure || shelf.data.stateFailure))
         return;
-      setMessage(null);
       return refreshLibrary();
     },
     [refreshLibrary, shelf.data.failure, shelf.data.stateFailure],
   );
-  useEffect(
-    () =>
-      subscribeContentUploadBatchCompletions(() => {
-        void loadData({ showLoading: false }).catch(() => undefined);
-      }),
-    [loadData],
-  );
+  useContentUploadShelfRefresh(cache, refreshLibrary, "reading");
   useEffect(() => {
     const pending = sourcesHavePendingReadingIndexes(sources);
     hasPendingReadingIndexesRef.current = pending;
@@ -990,10 +991,6 @@ export default function SourceLibraryView() {
         )
       : items;
   }, [activeCollection, activeSource]);
-  // Filtered page totals describe only their collection, never the full shelf.
-  const directoryItemCount = directory.data?.sources.find(
-    (source) => source.source_id === activeSourceId,
-  )?.item_count;
   const searchCommittedShelf = useCallback(
     async (request: SourceShelfSearchRequest) => {
       const runtime = getLocalDataRuntime(cache);
@@ -1031,6 +1028,19 @@ export default function SourceLibraryView() {
     search: searchCommittedShelf,
     sourceId: activeSourceId,
   });
+  const searchError = shelfSearch.data.error;
+  const searchFailureMessage = searchError
+    ? formatMessage(
+        getActionFailureFeedback(searchError, {
+          titleDescriptor: describeMessage(
+            "sources:library.errors.searchTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "sources:library.errors.searchMessage",
+          ),
+        }).messageDescriptor,
+      )
+    : null;
   const filteredItems = shelfSearch.data.isActive
     ? shelfSearch.data.items
     : collectionFilteredItems;
@@ -1057,6 +1067,35 @@ export default function SourceLibraryView() {
           null),
     [filteredItems, selectedItemId],
   );
+  const openedItemId = selectedItem?.item_db_id;
+  useLayoutEffect(() => {
+    const container = shelfScrollRef.current;
+    if (!container) return;
+    if (openedItemId != null) {
+      container.scrollTop = 0;
+      container
+        .querySelector<HTMLButtonElement>("[data-shelf-detail-back]")
+        ?.focus({ preventScroll: true });
+    } else {
+      const checkpoint = shelfReturn.current;
+      const returning = returningFromDetail.current;
+      shelfReturn.current = null;
+      returningFromDetail.current = false;
+      if (!returning || !checkpoint) return;
+      const opener = container.querySelector<HTMLButtonElement>(
+        `[data-shelf-item-id="${checkpoint.itemId}"]`,
+      );
+      if (!opener) return;
+      container.scrollTop = checkpoint.top;
+      opener.focus({ preventScroll: true });
+    }
+  }, [openedItemId]);
+  useLayoutEffect(
+    () => () => {
+      openIntent.current = null;
+    },
+    [selectedItem?.item_id],
+  );
   const removal = useLibraryEntryRemoval({
     cache: getWebClientCache(),
     onRemoved: (target) => {
@@ -1067,7 +1106,7 @@ export default function SourceLibraryView() {
       if (detail?.itemId === target.itemId) {
         removalDetailRef.current = null;
         if (selectedItemId === detail.itemDbId) {
-          setSelectedItemId(null);
+          selectShelfItem(null);
           updateLibrarySearchParams(activeLibraryCollectionKey);
         }
       }
@@ -1111,22 +1150,11 @@ export default function SourceLibraryView() {
     },
   });
   useEffect(() => {
-    if (shelfSearch.data.error) {
-      const feedback = resolveWebActionFailure(
-        shelfSearch.data.error,
-        {
-          titleDescriptor: describeMessage(
-            "sources:library.errors.searchTitle",
-          ),
-          messageDescriptor: describeMessage(
-            "sources:library.errors.searchMessage",
-          ),
-        },
-        { operation: "source_library.search" },
-      );
-      setMessage(formatMessage(feedback.messageDescriptor));
-    }
-  }, [formatMessage, shelfSearch.data.error]);
+    if (searchError)
+      reportWebActionFailure(searchError, {
+        operation: "source_library.search",
+      });
+  }, [searchError]);
   useEffect(() => {
     if (!activeSource || !shelf.data.hasDirectory) return;
     if (
@@ -1148,17 +1176,17 @@ export default function SourceLibraryView() {
 
   useEffect(() => {
     if (selectedItemId != null && !selectedItem) {
-      setSelectedItemId(null);
+      selectShelfItem(null);
     }
-  }, [selectedItem, selectedItemId]);
+  }, [selectedItem, selectedItemId, selectShelfItem]);
 
   const handleSelectLibraryCollection = useCallback(
     (collectionKey: string | null) => {
       setActiveLibraryCollectionKey(collectionKey);
-      setSelectedItemId(null);
+      selectShelfItem(null);
       updateLibrarySearchParams(collectionKey);
     },
-    [updateLibrarySearchParams],
+    [selectShelfItem, updateLibrarySearchParams],
   );
 
   const { loadMore: loadMoreShelf } = shelf.actions;
@@ -1328,7 +1356,6 @@ export default function SourceLibraryView() {
     const runtimeCurrent = authService.captureRuntimeGuard();
     const isCurrent = () =>
       shelfRefreshFlight.current === flight && runtimeCurrent();
-    setMessage(null);
     setCollectionConfirmation(null);
     setRefreshingShelf(true);
     try {
@@ -1359,14 +1386,13 @@ export default function SourceLibraryView() {
   const handleLibraryCollectionsApplied = useCallback(
     async (successMessage: string) => {
       setActiveLibraryCollectionKey(null);
-      setSelectedItemId(null);
+      selectShelfItem(null);
       setShelfSearchQuery("");
-      setMessage(null);
       updateLibrarySearchParams(null);
       await loadData({ showLoading: false });
       setCollectionConfirmation(successMessage);
     },
-    [loadData, updateLibrarySearchParams],
+    [loadData, selectShelfItem, updateLibrarySearchParams],
   );
 
   const handleSelectItem = useCallback(
@@ -1389,9 +1415,13 @@ export default function SourceLibraryView() {
         navigate(`/comic/${encodeURIComponent(item.item_id)}`);
         return;
       }
-      setSelectedItemId(item.item_db_id);
+      shelfReturn.current = {
+        itemId: item.item_db_id,
+        top: shelfScrollRef.current?.scrollTop ?? 0,
+      };
+      selectShelfItem(item.item_db_id);
     },
-    [activeSource, navigate],
+    [activeSource, navigate, selectShelfItem],
   );
 
   const handleOpen = useCallback(
@@ -1410,8 +1440,17 @@ export default function SourceLibraryView() {
         navigate(`/pdf/${encodeURIComponent(item.item_id)}`);
         return;
       }
+      const intent = {};
+      openIntent.current = intent;
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const admission = cache.getAdmission();
+      const isCurrent = () =>
+        openIntent.current === intent &&
+        runtimeCurrent() &&
+        cache.getAdmission() === admission;
       try {
         const data = await sourceLibraryAdapter.openItem(item.item_db_id, mode);
+        if (!isCurrent()) return;
         const query = new URLSearchParams(data.query ?? {}).toString();
         libraryActivity.itemOpened({
           sourceId: "web:source-library",
@@ -1429,6 +1468,7 @@ export default function SourceLibraryView() {
         });
         navigate(query ? `${data.path}?${query}` : data.path);
       } catch (error) {
+        if (!isCurrent()) return;
         const feedback = resolveWebActionFailure(
           error,
           {
@@ -1441,10 +1481,12 @@ export default function SourceLibraryView() {
           },
           { operation: "source_library.item.open" },
         );
-        setMessage(formatMessage(feedback.messageDescriptor));
+        addToast(formatMessage(feedback.messageDescriptor), "error");
+      } finally {
+        if (openIntent.current === intent) openIntent.current = null;
       }
     },
-    [activeSource, formatMessage, navigate],
+    [activeSource, addToast, cache, formatMessage, navigate],
   );
 
   const shelfIndexingActionLabel = shelfIndexingActive
@@ -1456,17 +1498,84 @@ export default function SourceLibraryView() {
   const shelfActionAriaLabel = refreshingShelf
     ? t("sources:library.actions.refreshing")
     : shelfIndexingActionLabel || t("sources:library.actions.refresh");
-  const shelfActionBusy = loading || refreshingShelf || shelfIndexingActive;
+  const shelfActionBusy = refreshingShelf || shelfIndexingActive;
   const shelfSearchNoun = formatShelfSearchNoun(activeSource?.source_type, t);
   const hasShelfSearchQuery = shelfSearchQuery.trim().length > 0;
+  // An admitted zero count is usable even before the independent page read.
+  const directoryConfirmsEmpty =
+    !activeLibraryCollectionKey &&
+    shelf.data.directoryConfirmsEmpty &&
+    !activeSource?.items.length;
+  const shelfFailure = shelf.data.failure;
+  const cacheFailureMessage =
+    shelfFailure &&
+    ((!directoryConfirmsEmpty &&
+      (!shelf.data.hasDirectory || !shelf.data.hasPage)) ||
+      (shelfFailure instanceof CacheReadError &&
+        ["forbidden", "not-found"].includes(shelfFailure.code)))
+      ? formatMessage(
+          getActionFailureFeedback(shelfFailure, {
+            titleDescriptor: describeMessage(
+              "sources:library.errors.sourcesTitle",
+            ),
+            messageDescriptor: describeMessage(
+              shelf.data.hasDirectory
+                ? "sources:library.errors.itemsMessage"
+                : "sources:library.errors.sourcesMessage",
+            ),
+          }).messageDescriptor,
+        )
+      : null;
+  const showShelfItemCount =
+    !cacheFailureMessage &&
+    (directoryConfirmsEmpty ||
+      (!loading && (activeSource || shelf.data.hasDirectory)));
+  const knownShelfItemCount =
+    (activeLibraryCollectionKey
+      ? activeCollection?.count
+      : directoryItemCount) ?? 0;
+  const showShelfSkeleton =
+    (loading || loadingMoreShelf) &&
+    activeSource !== null &&
+    !cacheFailureMessage &&
+    !hasShelfSearchQuery &&
+    filteredItems.length === 0 &&
+    knownShelfItemCount > 0;
+  const showEmptyBooksPrompt =
+    !cacheFailureMessage &&
+    !activeLibraryCollectionKey &&
+    !hasShelfSearchQuery &&
+    filteredItems.length === 0 &&
+    (directoryConfirmsEmpty ||
+      (!loading &&
+        shelf.data.hasDirectory &&
+        shelf.data.hasPage &&
+        activeItemCount === 0 &&
+        !activeSource?.has_more_items));
+  const showShelfToolbar =
+    !showEmptyBooksPrompt &&
+    (!loading || activeSource !== null || Boolean(cacheFailureMessage));
   const loadingInitialShelfSearch = shelfSearch.data.isInitialLoading;
   const loadingMoreDisplayedItems = shelfSearch.data.isActive
     ? shelfSearch.data.isLoadingMore
     : loadingMoreShelf;
+  const showPaginationProgress =
+    !loading &&
+    loadingMoreDisplayedItems &&
+    (shelfSearch.data.isActive || filteredItems.length > 0);
+  const showEmptyShelf =
+    !loading &&
+    !loadingInitialShelfSearch &&
+    !loadingMoreDisplayedItems &&
+    shelf.data.hasPage &&
+    !cacheFailureMessage &&
+    !searchFailureMessage &&
+    filteredItems.length === 0;
 
   return (
-    <LibraryHubShell activeCategory="books">
+    <>
       <div
+        ref={shelfScrollRef}
         data-source-library-scroll
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
       >
@@ -1486,7 +1595,7 @@ export default function SourceLibraryView() {
             activeSourceType={activeSource.source_type}
             item={selectedItem}
             onCoverRevisionChanged={shelf.actions.recoverCover}
-            onBack={() => setSelectedItemId(null)}
+            onBack={returnToShelf}
             onOpen={handleOpen}
             onRemove={() => {
               if (removal.data.isRemoving) return;
@@ -1506,123 +1615,116 @@ export default function SourceLibraryView() {
             title={t("sources:library.title")}
             className="pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-12"
           >
-            <LibraryHubToolbar
-              summary={
-                loading ? (
-                  <span
-                    aria-hidden="true"
-                    className="block h-4 w-36 rounded-full bg-surface-raised motion-safe:animate-pulse"
-                  />
-                ) : (
-                  <p className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
-                    <span className="shrink-0 font-semibold text-text-secondary">
-                      {formatItemCount(activeItemCount, { formatter, t })}
-                    </span>
-                    {activeSource ? (
-                      <>
-                        <span
-                          className="h-1 w-1 shrink-0 rounded-full bg-border-default"
-                          aria-hidden="true"
-                        />
-                        <span className="shrink-0">
-                          {t("sources:library.modeCount", {
-                            count: activeModeCount,
-                            formattedCount:
-                              formatter.formatNumber(activeModeCount),
-                          })}
-                        </span>
-                      </>
-                    ) : null}
-                  </p>
-                )
-              }
-              search={
-                activeSource ? (
-                  <LibraryHubSearchInput
-                    ariaLabel={t("sources:library.search.label", {
-                      noun: shelfSearchNoun,
-                    })}
-                    clearLabel={t("sources:library.actions.clearSearch")}
-                    clearTitle={t("sources:library.actions.clearSearchTitle")}
-                    onChange={setShelfSearchQuery}
-                    placeholder={t("sources:library.search.placeholder", {
-                      noun: shelfSearchNoun,
-                    })}
-                    value={shelfSearchQuery}
-                  />
-                ) : undefined
-              }
-              actions={
-                <>
-                  <WebContentUploadPickerButton
-                    onClick={() => openFilePicker("reading")}
-                    variant="primary"
-                  />
-                  <button
-                    type="button"
-                    aria-label={shelfActionAriaLabel}
-                    title={shelfActionLabel}
-                    onClick={() => void handleRefreshShelf()}
-                    className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-50 ${
-                      shelfActionBusy ? "w-auto gap-2 px-4" : "w-10"
-                    }`}
-                    disabled={shelfActionBusy}
-                  >
-                    <span
-                      className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center"
-                      aria-hidden="true"
-                    >
-                      <RefreshCw
-                        className={`absolute inset-0 h-4 w-4 transition-opacity ${
-                          shelfActionBusy ? "opacity-0" : "opacity-100"
-                        }`}
-                      />
-                      <RefreshCw
-                        data-testid="shelf-refresh-spinner"
-                        className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
-                          shelfActionBusy ? "opacity-100" : "opacity-0"
-                        }`}
-                      />
-                    </span>
-                    {shelfActionBusy ? (
-                      <span className="max-w-[18rem] truncate text-sm font-semibold">
-                        {shelfActionLabel}
+            {showShelfToolbar ? (
+              <LibraryHubToolbar
+                summary={
+                  showShelfItemCount ? (
+                    <p className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
+                      <span className="shrink-0 font-semibold text-text-secondary">
+                        {formatItemCount(activeItemCount, { formatter, t })}
                       </span>
-                    ) : null}
-                  </button>
-                </>
-              }
-            />
+                      {activeSource ? (
+                        <>
+                          <span
+                            className="h-1 w-1 shrink-0 rounded-full bg-border-default"
+                            aria-hidden="true"
+                          />
+                          <span className="shrink-0">
+                            {t("sources:library.modeCount", {
+                              count: activeModeCount,
+                              formattedCount:
+                                formatter.formatNumber(activeModeCount),
+                            })}
+                          </span>
+                        </>
+                      ) : null}
+                    </p>
+                  ) : null
+                }
+                search={
+                  activeSource ? (
+                    <LibraryHubSearchInput
+                      ariaLabel={t("sources:library.search.label", {
+                        noun: shelfSearchNoun,
+                      })}
+                      clearLabel={t("sources:library.actions.clearSearch")}
+                      clearTitle={t("sources:library.actions.clearSearchTitle")}
+                      onChange={setShelfSearchQuery}
+                      placeholder={t("sources:library.search.placeholder", {
+                        noun: shelfSearchNoun,
+                      })}
+                      value={shelfSearchQuery}
+                    />
+                  ) : undefined
+                }
+                actions={
+                  <>
+                    <WebContentUploadPickerButton
+                      onClick={() => openFilePicker("reading")}
+                      variant="primary"
+                    />
+                    <button
+                      type="button"
+                      aria-label={shelfActionAriaLabel}
+                      title={shelfActionLabel}
+                      onClick={() => void handleRefreshShelf()}
+                      className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-50 ${
+                        shelfActionBusy ? "w-auto gap-2 px-4" : "w-10"
+                      }`}
+                      disabled={loading || shelfActionBusy}
+                    >
+                      <span
+                        className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center"
+                        aria-hidden="true"
+                      >
+                        <RefreshCw
+                          className={`absolute inset-0 h-4 w-4 transition-opacity ${
+                            shelfActionBusy ? "opacity-0" : "opacity-100"
+                          }`}
+                        />
+                        <RefreshCw
+                          data-testid="shelf-refresh-spinner"
+                          className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
+                            shelfActionBusy ? "opacity-100" : "opacity-0"
+                          }`}
+                        />
+                      </span>
+                      {shelfActionBusy ? (
+                        <span className="max-w-[18rem] truncate text-sm font-semibold">
+                          {shelfActionLabel}
+                        </span>
+                      ) : null}
+                    </button>
+                  </>
+                }
+              />
+            ) : null}
 
             <SourceLibraryMessageBanner
-              message={message ?? cacheFailureMessage ?? collectionConfirmation}
-              tone={message || cacheFailureMessage ? "alert" : "status"}
+              message={cacheFailureMessage ?? collectionConfirmation}
+              tone={cacheFailureMessage ? "alert" : "status"}
               onRetry={
-                shelfSearch.data.error ||
-                cacheFailureMessage ||
-                (message && sources.length === 0)
-                  ? () => {
-                      setMessage(null);
-                      void (shelfSearch.data.error
-                        ? shelfSearch.actions.retry()
-                        : cacheFailureMessage
-                          ? shelf.actions.retry()
-                          : loadData());
-                    }
+                cacheFailureMessage
+                  ? () => void shelf.actions.retry()
                   : undefined
               }
               onDismiss={
-                message || collectionConfirmation
-                  ? () => {
-                      setMessage(null);
-                      setCollectionConfirmation(null);
-                    }
+                !cacheFailureMessage && collectionConfirmation
+                  ? () => setCollectionConfirmation(null)
                   : undefined
               }
             />
 
-            {loading && !activeSource ? (
-              <SourceLibraryLoadingPanel />
+            {showEmptyBooksPrompt ? (
+              <LibraryHubEmptyState
+                icon={BookOpen}
+                title={t("sources:library.empty.sourcesTitle")}
+                message={t("sources:uploads.drop.supportedA11y")}
+                addAction={{
+                  label: t("navigation:dashboard.setup.addBook"),
+                  onClick: () => openFilePicker("reading"),
+                }}
+              />
             ) : activeSource ? (
               <div>
                 {shelf.data.hasDirectory ? (
@@ -1645,13 +1747,7 @@ export default function SourceLibraryView() {
                     onSelect={handleSelectLibraryCollection}
                     options={libraryCollectionOptions}
                   />
-                ) : (
-                  <div
-                    className="mb-4 h-10 rounded-xl bg-surface-raised"
-                    role="status"
-                    aria-label={t("sources:library.loading.shelfItems")}
-                  />
-                )}
+                ) : null}
 
                 {activeSource ? (
                   <section
@@ -1659,14 +1755,21 @@ export default function SourceLibraryView() {
                       title: activeSource.title,
                     })}
                   >
-                    {!loadingInitialShelfSearch &&
-                    (loading || loadingMoreDisplayedItems) &&
-                    filteredItems.length === 0 ? (
+                    {searchFailureMessage ? (
+                      <SourceLibraryMessageBanner
+                        message={searchFailureMessage}
+                        tone="alert"
+                        onRetry={() => void shelfSearch.actions.retry()}
+                      />
+                    ) : null}
+                    {showShelfSkeleton ? (
                       <div
                         role="status"
                         aria-label={t("sources:library.loading.shelfItems")}
                       >
-                        <SourceShelfSkeleton />
+                        <SourceShelfSkeleton
+                          count={Math.min(knownShelfItemCount, 6)}
+                        />
                       </div>
                     ) : null}
                     {!loadingInitialShelfSearch && filteredItems.length > 0 ? (
@@ -1675,6 +1778,19 @@ export default function SourceLibraryView() {
                         items={filteredItems}
                         onCoverRevisionChanged={shelf.actions.recoverCover}
                         onSelectItem={handleSelectItem}
+                        onRemove={
+                          activeSource.source_id === BOOKS_LIBRARY_SOURCE_ID
+                            ? (item) => {
+                                if (removal.data.isRemoving) return;
+                                removalDetailRef.current = null;
+                                removal.actions.request({
+                                  kind: "reading",
+                                  itemId: item.item_id,
+                                  title: item.title,
+                                });
+                              }
+                            : undefined
+                        }
                       />
                     ) : null}
                     {loadingInitialShelfSearch ? (
@@ -1703,7 +1819,7 @@ export default function SourceLibraryView() {
                       className="h-8"
                       aria-hidden="true"
                     />
-                    {loadingMoreDisplayedItems ? (
+                    {showPaginationProgress ? (
                       <div
                         className="mt-2 flex justify-center text-sm text-text-muted"
                         role="status"
@@ -1719,35 +1835,43 @@ export default function SourceLibraryView() {
                         </span>
                       </div>
                     ) : null}
-                    {!loadingInitialShelfSearch &&
-                    !loadingMoreDisplayedItems &&
-                    shelf.data.hasPage &&
-                    !cacheFailureMessage &&
-                    filteredItems.length === 0 ? (
-                      <div
-                        className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-soft"
-                        role="status"
-                      >
+                    {showEmptyShelf ? (
+                      <div className="mx-auto flex max-w-md flex-col items-center px-4 py-8 text-center sm:py-12">
                         {hasShelfSearchQuery ? (
                           <>
-                            <p className="font-semibold text-text-primary">
-                              {t("sources:library.search.noneTitle", {
-                                noun: shelfSearchNoun,
-                              })}
-                            </p>
-                            <p className="mt-1">
-                              {t("sources:library.search.noneMessage")}
-                            </p>
+                            <SearchX
+                              className="mb-3 size-8 text-text-muted"
+                              aria-hidden="true"
+                            />
+                            <div role="status">
+                              <p className="font-semibold text-text-primary">
+                                {t("sources:library.search.noneTitle", {
+                                  noun: shelfSearchNoun,
+                                })}
+                              </p>
+                              <p className="mt-1 text-sm text-text-muted">
+                                {t("sources:library.search.noneMessage")}
+                              </p>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => setShelfSearchQuery("")}
-                              className="mt-4 inline-flex rounded-full border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-semibold text-text-primary transition-colors hover:border-action-primary-bg/35 hover:bg-surface-cardHover"
+                              onClick={() => {
+                                setShelfSearchQuery("");
+                                shelfScrollRef.current
+                                  ?.querySelector<HTMLInputElement>(
+                                    'input[type="search"]',
+                                  )
+                                  ?.focus();
+                              }}
+                              className="mt-3 min-h-10 rounded-full px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                             >
                               {t("sources:library.actions.showAll")}
                             </button>
                           </>
                         ) : (
-                          t("sources:library.empty.shelf")
+                          <p role="status" className="text-sm text-text-muted">
+                            {t("sources:library.empty.shelf")}
+                          </p>
                         )}
                       </div>
                     ) : null}
@@ -1758,20 +1882,17 @@ export default function SourceLibraryView() {
                   </div>
                 )}
               </div>
-            ) : !shelf.data.hasDirectory || cacheFailureMessage ? null : (
+            ) : shelf.data.directoryConfirmsEmpty && !cacheFailureMessage ? (
               <div className="navigation-content-entrance rounded-lg border border-border bg-surface-card p-5 shadow-soft">
-                <h2 className="text-lg font-semibold text-text-primary">
-                  {t("sources:library.empty.sourcesTitle")}
-                </h2>
-                <p className="mt-1 text-sm text-text-muted">
-                  {t("sources:library.empty.sourcesMessage")}
+                <p className="text-sm text-text-muted">
+                  {t("sources:library.empty.shelf")}
                 </p>
               </div>
-            )}
+            ) : null}
           </LibraryHubContent>
         )}
       </div>
       <LibraryEntryRemovalDialog removal={removal} />
-    </LibraryHubShell>
+    </>
   );
 }

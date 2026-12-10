@@ -9,6 +9,7 @@ import {
   apiPatch as sharedApiPatch,
   ApiError,
   AuthRuntimeChangedError,
+  RequestTimeoutError,
 } from "@lumoralingo/api";
 import {
   createAccountAwareTokenStorage,
@@ -119,13 +120,11 @@ function bindAuthSessionScope(storage?: StorageLike): void {
   const account = registry.accounts.find(
     (item) => item.id === registry.activeAccountId,
   );
+  const localSubject = localRuntime ? `local:${localRuntime.profileId}` : null;
   const scope =
     localRuntime !== undefined
-      ? localRuntime
-        ? createCacheScope(
-            "http://desktop.local",
-            `local:${localRuntime.profileId}`,
-          )
+      ? localSubject
+        ? createCacheScope("http://desktop.local", localSubject)
         : null
       : account
         ? createCacheScope(
@@ -140,6 +139,8 @@ function bindAuthSessionScope(storage?: StorageLike): void {
   // AuthProvider enables the new scope only after verified/cached-lease admission.
   getWebClientCache().setScope(null);
   authService.setSessionScope(scope);
+  if (scope && localSubject)
+    authService.bindHostLocalSubject(scope, localSubject);
   authScopeListeners.forEach((listener) => listener());
 }
 
@@ -172,6 +173,7 @@ export async function bindDesktopLocalAuthProfile(
   const candidate = info?.localContentBaseUrl || info?.backendBaseUrl;
   if (
     !candidate ||
+    !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(profileId) ||
     (info?.backendMode !== "managed" && info?.backendMode !== "sidecar")
   )
     throw new Error("desktop_local_auth_unavailable");
@@ -429,8 +431,36 @@ export function removeAccountById(
   return registry;
 }
 
-export const checkRegistrationStatus =
-  authService.checkRegistrationStatus.bind(authService);
+export async function checkRegistrationStatus(options: {
+  origin: string;
+  signal: AbortSignal;
+}) {
+  const { signal } = options;
+  try {
+    return await authService.checkRegistrationStatus(options);
+  } catch (error) {
+    const temporary =
+      error instanceof TypeError ||
+      error instanceof RequestTimeoutError ||
+      (error instanceof ApiError &&
+        (error.status === 408 || error.isServerError()));
+    if (!isDesktopRuntime() || signal.aborted || !temporary) throw error;
+  }
+
+  // Retry this read once, never a registration or password submission. The
+  // form aborts the old read (including this wait) when its server changes.
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 650);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+  signal.throwIfAborted();
+  return authService.checkRegistrationStatus(options);
+}
 export const getAccessToken = authService.getAccessToken.bind(authService);
 export const setAccessToken = authService.setAccessToken.bind(authService);
 export const clearTokens = authService.clearTokens.bind(authService);

@@ -1,3 +1,5 @@
+import { canonicalizeLexicalText } from "@lumoralingo/shared";
+
 export interface ReadingLookupLogItem {
   id: number;
   word: string;
@@ -247,12 +249,12 @@ export const removeKnownLookupItems = (
   items: ReadingLookupItem[],
   word: string,
 ): ReadingLookupItem[] => {
-  const normalizedWord = normalizeLookupText(word);
+  const normalizedWord = canonicalizeLexicalText(word);
   if (!normalizedWord) {
     return items;
   }
   return items.filter(
-    (item) => normalizeLookupText(item.text) !== normalizedWord,
+    (item) => canonicalizeLexicalText(item.text) !== normalizedWord,
   );
 };
 

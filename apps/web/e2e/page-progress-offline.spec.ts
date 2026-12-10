@@ -154,7 +154,7 @@ test("Comic persists disconnected navigation, resumes after reload, then reconci
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(position("Page 2/4")).toBeVisible();
   await expect(
-    page.getByText(/Page progress is not saved|save your place on this device/),
+    page.getByText(/Page progress is not saved|Reading position not saved/),
   ).toHaveCount(0);
   expect(writes).toBe(0);
   disconnected = false;

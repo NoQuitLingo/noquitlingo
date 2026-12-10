@@ -24,6 +24,13 @@
     "saveFailed": "Não foi possível salvar sua escolha. Tente novamente.",
     "disclosureChanged": "As informações sobre o compartilhamento mudaram. Revise antes de ativar.",
     "permissionRequired": "Para usar este recurso, ative-o em Ajustes → Permissões de IA.",
+    "offlineSharing": {
+      "phrase": "Se você ativar o recurso, enviamos o texto selecionado, seu contexto e sua conversa para explicar expressões e responder a perguntas. Perguntas sobre um clipe também compartilham a transcrição, o intervalo e o título do episódio. Também enviamos texto para simplificar frases e detectar expressões automaticamente.",
+      "library": "Se você ativar o recurso, enviamos suas instruções, dados dos livros (como títulos, autores e resumos) e as coleções existentes para sugerir grupos. Não enviamos os arquivos dos livros.",
+      "clip": "Se você ativar o recurso, enviamos um trecho curto do áudio do podcast que você acabou de ouvir para gerar a transcrição. Não usamos seu microfone.",
+      "dictation": "O ditado usa seu microfone. Dependendo do aparelho, o áudio pode ser enviado para transformar a fala em texto.",
+      "live_cc": "Com as legendas ao vivo ativadas, enviamos o áudio do podcast em reprodução para gerar legendas. O alinhamento de legendas, quando disponível, envia trechos recém-reproduzidos. Não usamos seu microfone."
+    },
     "phrase": {
       "title": "Explicar uma expressão",
       "enableNotice": "Ative explicações por IA nas configurações.",
@@ -46,9 +53,11 @@
       "disclosure": "O ditado usa seu microfone. Dependendo do aparelho, o áudio pode ser processado por {{recipients}} para transformar a fala em texto."
     },
     "live_cc": {
-      "title": "Legendas ao vivo",
+      "title": "Legendas de podcast",
       "summary": "Leia as legendas enquanto o podcast toca.",
-      "disclosure": "Com as legendas ao vivo ativadas, enviamos o áudio do podcast em reprodução para {{recipients}} gerar legendas. Não usamos seu microfone."
+      "disclosure": "Com as legendas ao vivo ativadas, enviamos o áudio do podcast em reprodução para {{recipients}} gerar legendas. Não usamos seu microfone.",
+      "subtitleDisclosure": "Legendas ao vivo enviam o áudio do podcast para {{captionRecipients}}. Ao tocar em Alinhar legendas, enviamos trechos recém-reproduzidos para {{alignmentRecipients}}. Não usamos seu microfone.",
+      "subtitleSharedRecipientDisclosure": "As legendas ao vivo e o alinhamento de legendas enviam o áudio do podcast para {{recipients}}. Não usamos seu microfone."
     }
   },
   "about": {
@@ -299,7 +308,7 @@
     "refresh": "Atualizar listas de palavras",
     "deleteMessage": "Isso remove a lista de palavras e seus destaques da sua conta. Esta ação não pode ser desfeita.",
     "unavailableTitle": "Listas de palavras indisponíveis",
-    "refreshError": "Não foi possível atualizar suas listas de palavras. Tente novamente.",
+    "refreshError": "Não foi possível atualizar suas listas de palavras.",
     "loadError": "Não foi possível carregar suas listas de palavras. Tente atualizá-las.",
     "importErrorTitle": "Lista de palavras não importada",
     "importErrorMessage": "Não foi possível importar esta lista de palavras. As listas existentes não foram alteradas.",
@@ -419,7 +428,7 @@
       "transcriptOnDemandDescription": "Mantenha a transcrição oculta por padrão na revisão de marcas pouco claras e revele-a somente quando necessário."
     },
     "wordbooks": {
-      "importErrorMessage": "Não foi possível importar esta lista de palavras. Verifique o arquivo e tente novamente.",
+      "importErrorMessage": "Não foi possível importar esta lista de palavras. Verifique o arquivo.",
       "updateErrorMessage": "Não foi possível atualizar suas listas de palavras ativas. Tente novamente.",
       "deleteConfirmTitle": "Excluir lista de palavras?",
       "deleteConfirmMessage": "{{name}} será excluída permanentemente. Esta ação não pode ser desfeita.",
@@ -439,7 +448,7 @@
       "folderLocalOnly": "Uma pasta de dicionários processados só está disponível quando o LumoraLingo Desktop usa o serviço de dicionário local.",
       "folderSaved": "Pasta de dicionários salva. Novas consultas usarão os dicionários processados desta pasta.",
       "folderNotSaved": "Não foi possível salvar a pasta de dicionários.",
-      "folderSaveError": "Não foi possível salvar a pasta de dicionários. Tente novamente.",
+      "folderSaveError": "Não foi possível salvar a pasta de dicionários.",
       "source": {
         "reorder": "Reordenar fonte de dicionário {{name}}",
         "dragToReorder": "Arraste para reordenar",

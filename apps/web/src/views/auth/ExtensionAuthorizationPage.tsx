@@ -2,8 +2,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { components } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
+import brandIcon from "../../../public/lumoralingo-icon-bubble.svg";
 import { useAuth } from "../../context/AuthContext";
-import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
+import {
+  getRuntimeOrigin,
+  isWebsiteAuthBackend,
+} from "../../utils/runtimeOrigin";
 import {
   getAccessToken,
   getAuthBaseUrl,
@@ -16,7 +20,6 @@ import {
   clearExtensionTransaction,
   extensionAuthorizationPath,
   extensionSignInPath,
-  isExtensionWebsiteBackend,
   leaveForExtension,
   readExtensionTransaction,
   startExtensionTransaction,
@@ -49,7 +52,7 @@ function AccountApproval({
   const [attempt, setAttempt] = useState(0);
   const pending = useRef<AbortController | null>(null);
   const websiteAccount =
-    isExtensionWebsiteBackend(getAuthBaseUrl()) && !auth?.user?.isLocalProfile;
+    isWebsiteAuthBackend(getAuthBaseUrl()) && !auth?.user?.isLocalProfile;
 
   useEffect(() => {
     let active = true;
@@ -87,7 +90,7 @@ function AccountApproval({
     try {
       if (
         !readExtensionTransaction(handle) ||
-        !isExtensionWebsiteBackend(getAuthBaseUrl())
+        !isWebsiteAuthBackend(getAuthBaseUrl())
       )
         throw new Error("Authorization expired");
       const token = await getAccessToken();
@@ -115,7 +118,7 @@ function AccountApproval({
       controller.signal.throwIfAborted();
       if (
         !admission.isCurrent() ||
-        !isExtensionWebsiteBackend(getAuthBaseUrl()) ||
+        !isWebsiteAuthBackend(getAuthBaseUrl()) ||
         !readExtensionTransaction(handle)
       )
         return;
@@ -292,7 +295,7 @@ export default function ExtensionAuthorizationPage() {
       >
         <header className="flex items-center gap-3 [@media(max-height:360px)]:gap-2">
           <img
-            src="/lumoralingo-icon-bubble.svg"
+            src={brandIcon}
             alt=""
             className="h-10 w-10 shrink-0 [@media(max-height:360px)]:h-6 [@media(max-height:360px)]:w-6"
           />

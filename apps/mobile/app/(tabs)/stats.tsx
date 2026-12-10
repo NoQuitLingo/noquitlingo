@@ -17,7 +17,7 @@ import {
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import { getLocalDataRuntime } from "@lumoralingo/shared/local-data";
-import { authFetch } from "@lumoralingo/api";
+import { authFetch, authService } from "@lumoralingo/api";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -652,36 +652,51 @@ const StatsPeriodPage = memo(function StatsPeriodPage({
         style={themedStyles.reportScroll}
         contentContainerStyle={{ paddingBottom: 120 }}
       >
-        {!emptyHistory && (globalThis as { __DEV__?: boolean }).__DEV__ ? (
+        {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
           <View className="mb-8">
-            <View className="mt-3 flex-row gap-3">
+            <View className="mt-3 flex-row flex-wrap items-center gap-3">
+              {!emptyHistory && (
+                <>
+                  <TouchableOpacity
+                    onPress={() => router.push("/performance/analytics-debug")}
+                    testID="stats-debug-events"
+                  >
+                    <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                      {t("learning:performance.actions.events")}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityLabel={t("learning:performance.actions.openVoicePractice")}
+                    onPress={() => router.push(mobileRoutes.voice())}
+                  >
+                    <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                      {t("learning:performance.actions.voicePractice")}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityLabel={t("learning:performance.actions.openVoiceLab")}
+                    onPress={() => router.push(mobileRoutes.voiceLab())}
+                  >
+                    <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                      {t("learning:performance.actions.voiceLab")}
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
               <TouchableOpacity
-                onPress={() => router.push("/performance/analytics-debug")}
-                testID="stats-debug-events"
+                className="min-h-11 justify-center rounded-lg border border-border-default px-2"
+                accessibilityRole="button"
+                accessibilityLabel="Open Assistant Lab"
+                onPress={() => {
+                  const { isLocalAssistantOrigin } = require("@lumoralingo/shared/assistant") as typeof import("@lumoralingo/shared/assistant");
+                  if (!isLocalAssistantOrigin(authService.getBaseUrl())) {
+                    showNativeNotice({ message: "Select a local test backend to open Assistant Lab.", tone: "warning" });
+                    return;
+                  }
+                  router.push(mobileRoutes.assistantLab());
+                }}
               >
-                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  {t("learning:performance.actions.events")}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityLabel={t(
-                  "learning:performance.actions.openVoicePractice",
-                )}
-                onPress={() => router.push(mobileRoutes.voice())}
-              >
-                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  {t("learning:performance.actions.voicePractice")}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityLabel={t(
-                  "learning:performance.actions.openVoiceLab",
-                )}
-                onPress={() => router.push(mobileRoutes.voiceLab())}
-              >
-                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  {t("learning:performance.actions.voiceLab")}
-                </Text>
+                <Text className="text-[10px] uppercase tracking-widest text-text-muted">Assistant Lab</Text>
               </TouchableOpacity>
             </View>
           </View>

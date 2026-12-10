@@ -47,7 +47,9 @@ export function useStartAudiobookListening() {
         playback.chapter
       ) {
         intent.current += 1;
-        if (playback.errorCode) await playback.retry();
+        if (playback.errorCode === "next_chapter_offline")
+          await playback.playNext();
+        else if (playback.errorCode) await playback.retry();
         else if (toggleIfActive) playback.toggle();
         else if (!playback.isPlaying && !playback.isLoading)
           await playback.resume();
@@ -80,15 +82,22 @@ export function useStartAudiobookListening() {
             : Promise.resolve(null),
         ]);
         if (flight !== intent.current || !isCurrent()) return;
-        const chapter =
-          book.chapters.find(
-            (candidate) =>
-              candidate.track_id === progress?.trackId &&
-              candidate.availability === "available",
-          ) ??
-          [...book.chapters]
-            .sort((left, right) => left.display_order - right.display_order)
-            .find((candidate) => candidate.availability === "available");
+        const playable = book.chapters
+          .filter((candidate) => candidate.availability === "available")
+          .sort((left, right) => left.display_order - right.display_order);
+        // Legacy non-RSS progress may only have a chapter index. The empty
+        // server cursor has no timestamp; RSS always needs the stable track ID.
+        const savedChapter = progress
+          ? playable.find((candidate) =>
+              progress.trackId
+                ? candidate.track_id === progress.trackId
+                : progress.updatedAt &&
+                  book.source_kind !== "rss" &&
+                  !bookId.startsWith("rss-") &&
+                  candidate.track_index === progress.trackIndex,
+            )
+          : undefined;
+        const chapter = savedChapter ?? playable[0];
         if (!chapter) {
           addToast(t("content:audiobook.openFailed"), "error");
           return;
@@ -96,7 +105,7 @@ export function useStartAudiobookListening() {
         await playback.playChapter(book, chapter, {
           contentOrigin,
           startPositionSeconds:
-            progress?.trackId === chapter.track_id
+            progress && chapter === savedChapter && !progress.conflict
               ? progress.positionSeconds
               : 0,
         });

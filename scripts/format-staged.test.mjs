@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 
 import { formatStaged } from "./format-staged.mjs";
@@ -32,7 +38,8 @@ function createIsolatedGitEnvironment(
 const gitEnvironment = createIsolatedGitEnvironment(process.env);
 
 function normalizeRepoPath(value) {
-  const normalized = resolve(value).replace(/\\/g, "/");
+  // Git canonicalizes the macOS /var -> /private/var symlink.
+  const normalized = realpathSync(value).replace(/\\/g, "/");
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 

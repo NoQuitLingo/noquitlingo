@@ -16,7 +16,9 @@ const {
   captureRuntimeGuardMock: vi.fn(),
 }));
 
-vi.mock("../auth", () => ({
+vi.mock("../auth", async (importOriginal) => ({
+  throwIfRequestAborted: (await importOriginal<typeof import("../auth")>())
+    .throwIfRequestAborted,
   ApiError: class ApiError extends Error {
     readonly status: number;
     readonly response?: Response;
@@ -42,6 +44,7 @@ vi.mock("../auth", () => ({
   authFetch: authFetchMock,
 }));
 
+import { ApiError } from "../auth";
 import {
   bindPodcastRecordIngestion,
   buildPodcastEpisodeArtworkPath,
@@ -228,7 +231,10 @@ describe("podcastApi", () => {
       },
     ]);
 
-    const items = await podcastApi.getEpisodesBatch([42]);
+    // Native AbortSignals may expose only the aborted flag, not throwIfAborted().
+    const items = await podcastApi.getEpisodesBatch([42], {
+      signal: { aborted: false } as AbortSignal,
+    });
 
     expect(items[0]?.episode.feed_title).toBe("Acquired");
   });
@@ -303,14 +309,16 @@ describe("podcastApi", () => {
     }
   });
 
-  it.each(["runtime", "abort"])(
+  it.each(["runtime", "abort", "native abort"])(
     "stops later chunks after %s retirement",
     async (reason) => {
       let current = true;
       captureRuntimeGuardMock.mockReturnValue(() => current);
       const controller = new AbortController();
+      const nativeSignal = { aborted: false };
       apiPostMock.mockImplementationOnce(async () => {
         if (reason === "runtime") current = false;
+        else if (reason === "native abort") nativeSignal.aborted = true;
         else controller.abort();
         return [];
       });
@@ -320,7 +328,12 @@ describe("podcastApi", () => {
         await expect(
           podcastApi.getEpisodesBatch(
             Array.from({ length: 201 }, (_, index) => index + 1),
-            { signal: controller.signal },
+            {
+              signal:
+                reason === "native abort"
+                  ? (nativeSignal as AbortSignal)
+                  : controller.signal,
+            },
           ),
         ).rejects.toMatchObject({
           name: reason === "runtime" ? "AuthRuntimeChangedError" : "AbortError",
@@ -549,6 +562,34 @@ describe("podcastApi", () => {
         listening_mode: "normal",
         timezone: "America/Los_Angeles",
       },
+    );
+  });
+
+  it("reads separate Mobile input and Desktop executor choices", async () => {
+    apiGetMock.mockResolvedValueOnce({
+      mobile_input: "publisher_url",
+      desktop_executor: "desktop_local",
+    });
+
+    await expect(podcastApi.getTranscriptionCapability()).resolves.toEqual({
+      mobile_input: "publisher_url",
+      desktop_executor: "desktop_local",
+    });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/podcast/transcription/capability",
+    );
+  });
+
+  it("rejects missing or invalid capabilities rather than assuming upload", async () => {
+    apiGetMock
+      .mockRejectedValueOnce(new ApiError(404, "Not found"))
+      .mockResolvedValueOnce({ publisher_url: false });
+
+    await expect(podcastApi.getTranscriptionCapability()).rejects.toMatchObject(
+      { status: 404 },
+    );
+    await expect(podcastApi.getTranscriptionCapability()).rejects.toThrow(
+      "Invalid podcast transcription capability",
     );
   });
 

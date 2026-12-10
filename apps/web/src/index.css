@@ -34,6 +34,14 @@
   }
 }
 
+/* Reader paragraphs reserve a single annotation lane before any hint arrives.
+ * Hint visibility and expansion must not change the prose's line boxes. */
+.reading-wordwise-paragraph {
+  position: relative;
+  line-height: 2.15;
+  padding-block-end: 0.35em;
+}
+
 @layer utilities {
   @keyframes skeleton-shimmer {
     0% {
@@ -263,6 +271,11 @@
     color: rgb(var(--color-action-primary-bg-rgb));
   }
 
+  .reading-word:active {
+    /* Paint only: do not alter line wrapping or overwrite study highlights. */
+    box-shadow: 0 0 0 2px rgb(var(--color-action-primary-bg-rgb));
+  }
+
   .lumora-pdf-text-layer {
     color-scheme: only light;
     text-align: initial;
@@ -273,6 +286,13 @@
     forced-color-adjust: none;
     transform-origin: 0 0;
     caret-color: transparent;
+  }
+
+  .lumora-pdf-text-layer.lumora-pdf-structured-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    direction: ltr;
   }
 
   .lumora-pdf-text-layer :is(span, br) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import {
   authService,
   subscribeContentUploadBatchCompletions,
+  type ContentUploadKind,
 } from "@lumoralingo/api";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
@@ -19,6 +20,7 @@ import { useCacheAdmission } from "./useCacheAdmission";
 export function useContentUploadShelfRefresh(
   cache: ClientReadCache,
   refresh: () => Promise<unknown>,
+  kind?: ContentUploadKind,
 ) {
   const admission = useCacheAdmission(cache);
   useEffect(() => {
@@ -28,6 +30,7 @@ export function useContentUploadShelfRefresh(
       if (
         !ownerScope ||
         event.scope !== ownerScope ||
+        (kind && event.readyKinds && !event.readyKinds.includes(kind)) ||
         !isCurrent() ||
         cache.getAdmission() !== admission
       )
@@ -35,7 +38,7 @@ export function useContentUploadShelfRefresh(
       // A refresh failure cannot turn a successful upload into a failed upload.
       void refresh().catch(() => undefined);
     });
-  }, [admission, cache, refresh]);
+  }, [admission, cache, kind, refresh]);
 }
 
 interface Options {
@@ -55,7 +58,7 @@ export function useAudiobookLibraryReadModel(options: Options) {
     true,
     options.queryClient,
   );
-  useContentUploadShelfRefresh(options.cache, core.actions.refresh);
+  useContentUploadShelfRefresh(options.cache, core.actions.refresh, "audiobook");
   return {
     data: {
       books: core.data.value?.items ?? [],
@@ -106,7 +109,7 @@ export function useComicLibraryReadModel(options: Options) {
     () => Promise.all([core.actions.refresh(), state.actions.refresh()]),
     [core.actions.refresh, state.actions.refresh],
   );
-  useContentUploadShelfRefresh(options.cache, refresh);
+  useContentUploadShelfRefresh(options.cache, refresh, "comic");
   return {
     data: {
       items,

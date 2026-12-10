@@ -1,7 +1,7 @@
 {
   "generic": {
     "title": "操作未完成",
-    "message": "暂时无法完成此操作，请重试。"
+    "message": "无法完成此操作。"
   },
   "authentication": {
     "title": "需要重新登录",
@@ -13,7 +13,7 @@
   },
   "connection": {
     "title": "网络连接异常",
-    "message": "请检查网络连接后重试。"
+    "message": "请检查网络连接。"
   },
   "fileTooLarge": {
     "title": "文件过大",
@@ -21,11 +21,11 @@
   },
   "rateLimited": {
     "title": "请稍后再试",
-    "message": "服务当前较忙，请稍等片刻后重试。"
+    "message": "服务当前较忙，请稍等片刻。"
   },
   "service": {
     "title": "服务暂不可用",
-    "message": "服务暂时无法完成此操作，请稍后重试。"
+    "message": "服务暂时无法完成此操作。"
   },
   "transcription": {
     "mobileUnavailableTitle": "移动端转录暂不可用",

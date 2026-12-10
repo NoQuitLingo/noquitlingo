@@ -2,8 +2,6 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native/pure";
 import { describe, expect, it, vi } from "vitest";
 
-import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
-
 vi.mock("react-native", async () => {
   const React = await import("react");
   const { createReactNativeMock } =
@@ -180,21 +178,6 @@ describe("PodcastDiscoveryCard subscription action", () => {
       "Subscribe to Direct Subscribe",
     );
 
-    expect(subscribeAction.props.className).toContain("absolute right-2 top-2");
-    expect(subscribeAction.props.style).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          backgroundColor: rgbaToken(
-            colorTokensByTheme.light.action.primaryBgRgb,
-            0.66,
-          ),
-          borderRadius: 999,
-          height: 34,
-          width: 34,
-        }),
-      ]),
-    );
-
     fireEvent.press(subscribeAction, {
       stopPropagation,
     });
@@ -222,8 +205,11 @@ describe("PodcastDiscoveryCard subscription action", () => {
     );
 
     expect(
-      screen.getByLabelText("Subscribed to Already Added").props.className,
-    ).toContain("absolute right-2 top-2");
+      screen.getByRole("button", {
+        name: "Subscribed to Already Added",
+        disabled: true,
+      }),
+    ).toBeTruthy();
     expect(screen.queryByLabelText("Subscribe to Already Added")).toBeNull();
   });
 });

@@ -55,6 +55,24 @@ export const resolveListCoverImageUrl = (
   ]);
 };
 
+/** A feed thumbnail and an episode thumbnail can proxy the exact same image.
+ * Share the feed key when the publisher source agrees, not merely on feed ID. */
+export function resolvePodcastEpisodeListCover(
+  episode: CoverLike | null | undefined,
+  feedCover: string | undefined,
+  feedSource?: string | null,
+): string | undefined {
+  const episodeSource =
+    cleanOptionalString(episode?.artwork?.image_url) ??
+    cleanOptionalString(episode?.image_url);
+  const feedImage = resolveListCoverImageUrl({ image_url: feedCover });
+  const distinctEpisodeCover = resolveListCoverImageUrl(episode);
+  return episodeSource &&
+    episodeSource === (cleanOptionalString(feedSource) ?? feedCover)
+    ? (feedImage ?? distinctEpisodeCover)
+    : (distinctEpisodeCover ?? feedImage);
+}
+
 export const resolveLargeCoverImageUrl = (
   item: CoverLike | null | undefined,
 ): string | undefined => {

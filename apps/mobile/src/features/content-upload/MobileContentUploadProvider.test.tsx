@@ -413,6 +413,43 @@ describe("MobileContentUploadProvider", () => {
     );
   });
 
+  it("opens the book picker after provider sign-in installs credentials for the bound account", async () => {
+    const executor = vi.fn(async () => upload("ready"));
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [asset],
+    });
+    renderProvider(executor);
+
+    // The mobile shell can mount after binding the scope but before provider
+    // credentials are installed. That handoff does not change the scope again.
+    const token = `header.${btoa(JSON.stringify({ sub: "1" }))}.signature`;
+    try {
+      await act(() =>
+        authService.loginWithProvider({
+          origin: authService.getBaseUrl(),
+          access_token: token,
+          refresh_token: token,
+          token_type: "bearer",
+          expires_in: 3600,
+          user_id: 1,
+          email: "new@example.test",
+          account_created: true,
+        }),
+      );
+      await setupUser().press(
+        screen.getByRole("button", { name: "Choose books" }),
+      );
+      expect(uploadMocks.getDocumentAsync).toHaveBeenCalledOnce();
+      expect(executor).toHaveBeenCalledExactlyOnceWith(
+        asset,
+        expect.any(Object),
+      );
+    } finally {
+      await act(() => authService.clearTokens());
+    }
+  });
+
   it("clears the completed batch automatically after showing the successful outcome", async () => {
     vi.useFakeTimers();
     try {

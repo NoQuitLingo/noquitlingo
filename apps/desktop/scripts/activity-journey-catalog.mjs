@@ -23,7 +23,6 @@ export const activityJourneyDomains = [
   "review",
   "sentence_study",
   "visual",
-  "voice_practice",
 ];
 
 const scenarioStatuses = new Set(["implemented", "planned", "blocked"]);
@@ -109,7 +108,6 @@ const activityJourneyScenarios = [
       "navigation.home",
       "insights.performance",
       "settings.manage",
-      "insights.weak_points",
       "review.hub",
     ],
     states: [
@@ -125,7 +123,6 @@ const activityJourneyScenarios = [
         "open-performance-insights",
       ),
       state("settings.manage", "settings.manage", "open-settings-surface"),
-      state("insights.weak-points", "insights.weak_points", "open-weak-points"),
       state("home.authenticated", "navigation.home", "open-authenticated-home"),
       state("review.hub.podcast", "review.hub", "select-podcast-review"),
       state("review.hub.reading", "review.hub", "select-reading-review"),
@@ -143,7 +140,6 @@ const activityJourneyScenarios = [
       "web:product-journey",
       "web:performance-insights",
       "web:settings",
-      "web:weak-points",
       "web:nav-dashboard",
       "web:review-hub",
     ],
@@ -229,11 +225,6 @@ const activityJourneyScenarios = [
       ),
       control("select-simple-explanation", "reading.article", "Simplify"),
       control(
-        "generate-lookup-visualization",
-        "reading.article",
-        "Generate Visualization",
-      ),
-      control(
         "submit-lookup-follow-up",
         "reading.article",
         "Send follow-up question",
@@ -248,7 +239,6 @@ const activityJourneyScenarios = [
       "lookup.inspectTerm",
       "lookup.pronunciation",
       "lookup.navigation",
-      "lookup.visualization",
       "lookup.followUp",
       "lookup.mastery",
       "lookup.reviewEnrollment",
@@ -259,8 +249,6 @@ const activityJourneyScenarios = [
       "lookup.related_term_selected.v1",
       "lookup.section_viewed.v1",
       "lookup.explanation_style_selected.v1",
-      "lookup.visualization_requested.v1",
-      "lookup.visualization_completed.v1",
       "contextual_lookup.follow_up_submitted.v1",
       "contextual_lookup.follow_up_completed.v1",
       "vocabulary.mastery_changed.v1",
@@ -281,11 +269,6 @@ const activityJourneyScenarios = [
         "open-failing-lookup-fixture",
       ),
       state(
-        "lookup.visual-failed",
-        "reading.article",
-        "fail-lookup-visualization",
-      ),
-      state(
         "lookup.follow-up-failed",
         "reading.article",
         "fail-contextual-follow-up",
@@ -293,28 +276,20 @@ const activityJourneyScenarios = [
     ],
     controls: [
       control(
-        "fail-lookup-visualization",
-        "reading.article",
-        "Generate Visualization",
-      ),
-      control(
         "fail-contextual-follow-up",
         "reading.article",
         "Send follow-up question",
       ),
     ],
     primarySourceIds: ["web:reading-mode"],
-    capabilityIds: ["lookup.visualization", "lookup.followUp"],
+    capabilityIds: ["lookup.followUp"],
     factTypes: [
       "reading.lookup_opened.v1",
-      "lookup.visualization_requested.v1",
-      "lookup.visualization_failed.v1",
       "contextual_lookup.follow_up_submitted.v1",
       "contextual_lookup.follow_up_failed.v1",
     ],
     recentTypes: [
       "reading.lookup_opened.v1",
-      "lookup.visualization_requested.v1",
       "contextual_lookup.follow_up_submitted.v1",
     ],
     tags: ["failure", "diagnostic", "privacy"],
@@ -768,31 +743,6 @@ const activityJourneyScenarios = [
       "pdf.highlight_removed.v1",
     ],
     tags: ["pdf", "text-layer", "lookup", "annotations"],
-  }),
-  fixtureScenario({
-    id: "voice-practice.response",
-    title: "Voice Practice accepted responses",
-    domain: "voice_practice",
-    module: "./activity-journeys/voice-practice-response.mjs",
-    routes: ["voice.practice"],
-    states: [
-      state("voice.ready", "voice.practice", "open-voice-practice"),
-      state("voice.session", "voice.practice", "start-voice-practice-session"),
-      state("voice.help", "voice.practice", "request-voice-practice-help"),
-    ],
-    controls: [
-      control(
-        "start-voice-practice-session",
-        "voice.practice",
-        "START SESSION",
-      ),
-      control("request-voice-practice-help", "voice.practice", "HUH?"),
-      control("continue-voice-practice", "voice.practice", "GOT IT"),
-    ],
-    primarySourceIds: ["web:voice-practice"],
-    capabilityIds: ["voice.activePractice", "voice.acceptedResponse"],
-    factTypes: ["voice.practice_response_recorded.v1"],
-    tags: ["voice", "accepted-response"],
   }),
 ];
 

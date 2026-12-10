@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "This content cannot be opened in Sentence Study.",
       "notSupportedMessage": "This content is not available for Sentence Study. Open it in Reading instead.",
       "articleUnavailableTitle": "Article unavailable",
-      "articleUnavailableMessage": "We couldn't open this Sentence Study article. Try again.",
+      "articleUnavailableMessage": "Article could not be opened.",
+      "progressNotSaved": "Study progress not saved.",
       "audioUnavailableTitle": "Audio unavailable",
       "audioUnavailableMessage": "We couldn't play this pronunciation. Try again.",
       "reviewItemNotSavedTitle": "Review item not saved",
       "reviewItemNotSavedMessage": "We couldn't save this review item. Try again.",
       "explanationUnavailableTitle": "Explanation unavailable",
-      "explanationUnavailableMessage": "We couldn't generate this explanation. Try again.",
+      "explanationUnavailableMessage": "Explanation not generated.",
       "statusNotSavedTitle": "Status not saved",
       "statusNotSavedMessage": "We couldn't save this word as known. Try again.",
       "missingArticleTitle": "Missing article ID",
@@ -295,7 +296,9 @@
     "empty": {
       "title": "No learning activity yet",
       "description": "Your study time and progress will appear here after your first session.",
-      "period": "No activity in this period."
+      "period": "No activity in this period.",
+      "year": "No learning activity in the past year",
+      "newSessions": "Study time and progress from new sessions will appear here."
     }
   },
   "practice": {
@@ -551,73 +554,6 @@
       "uploading": "Uploading Clip audio…",
       "needSync_one": "{{formattedCount}} needs sync",
       "needSync_other": "{{formattedCount}} need sync"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "Weak points",
-    "eyebrow": "Personal Data Hub",
-    "title": "Weak Points",
-    "search": "Search weak points",
-    "searchMobile": "Search weak points…",
-    "filterType": "Type",
-    "filterSort": "Sort",
-    "types": {
-      "all": "All Types",
-      "allShort": "All",
-      "word": "Words",
-      "wordShort": "Word",
-      "phrase": "Phrases",
-      "phraseShort": "Phrase"
-    },
-    "sort": {
-      "recent": "Most Recent",
-      "recentShort": "Recent",
-      "count": "Most Seen"
-    },
-    "stats": {
-      "words": "Words",
-      "phrases": "Phrases",
-      "inQueue": "In Queue"
-    },
-    "loading": "Loading…",
-    "building": "Building your weak-point map…",
-    "loadedSummary": "{{loaded}} loaded / {{total}} total unfamiliar items",
-    "collapseAll": "Collapse All",
-    "expandAll": "Expand All",
-    "emptyFiltered": "No items found for current filters.",
-    "empty": "No weak points found",
-    "loadMore": "Load More",
-    "loadMoreProgress": "Load More ({{loaded}} / {{total}})",
-    "loadingMore": "Loading more…",
-    "showing_one": "Showing {{formattedCount}} item",
-    "showing_other": "Showing {{formattedCount}} items",
-    "retry": "Retry",
-    "tryAgain": "Try again",
-    "errors": {
-      "title": "Weak points unavailable",
-      "message": "We couldn't load your weak points. Try again.",
-      "moreTitle": "More weak points unavailable",
-      "moreMessage": "We couldn't load more weak points. Try again.",
-      "moreNotice": "Couldn’t load more weak points",
-      "mobileMessage": "Failed to load weak points.",
-      "refreshNotice": "Couldn’t refresh weak points"
-    },
-    "item": {
-      "inReviewQueue": "In review queue",
-      "inQueue": "In queue",
-      "encounters": "{{formattedCount}}×",
-      "seen_one": "Seen {{formattedCount}} time",
-      "seen_other": "Seen {{formattedCount}} times",
-      "last": "Last: {{date}}",
-      "reviews": "Reviews: {{count}}",
-      "reviewsMobile": "Reviews {{count}}",
-      "next": "Next: {{date}}",
-      "nextMobile": "Next {{date}}",
-      "details": "Details",
-      "noDate": "No date",
-      "noContexts": "No sample contexts available yet.",
-      "showLess": "Show less",
-      "showMore": "Show more"
     }
   },
   "dictionary": {

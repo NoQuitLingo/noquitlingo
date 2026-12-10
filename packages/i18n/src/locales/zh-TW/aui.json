@@ -172,7 +172,7 @@
       "dictionary": "字典",
       "gotIt": "掌握了",
       "audioUnavailableTitle": "音訊不可用",
-      "audioFailed": "無法播放此音訊，請重試。",
+      "audioFailed": "無法播放此音訊。",
       "audioBlocked": "瀏覽器阻止了音訊播放，請檢查音訊權限後重試。",
       "selectWord": "選擇一個單字以檢視語境",
       "noneForWord": "沒有“{{word}}”的可用語境",

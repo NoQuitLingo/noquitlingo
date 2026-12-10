@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   claimShortAudio,
+  prepareRecentPodcastReplayWav,
   type PreparedRecentPodcastClip,
+  type RecentPodcastReplayAudio,
 } from "@lumoralingo/shared";
 
-export function useRecentClipReplay(clip: PreparedRecentPodcastClip | null) {
+export function useRecentClipReplay(
+  clip: PreparedRecentPodcastClip | null,
+  replayAudio?: RecentPodcastReplayAudio,
+) {
   const player = useRef<HTMLAudioElement | null>(null);
   const lease = useRef<ReturnType<typeof claimShortAudio> | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -20,9 +25,12 @@ export function useRecentClipReplay(clip: PreparedRecentPodcastClip | null) {
     setReady(false);
     setFailed(false);
     if (!clip) return;
-    const url = URL.createObjectURL(
-      new Blob([clip.wav], { type: "audio/wav" }),
-    );
+    const wav =
+      prepareRecentPodcastReplayWav(
+        replayAudio,
+        clip.request.end_seconds - clip.request.start_seconds,
+      ) ?? clip.wav;
+    const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
     const sound = new Audio(url);
     player.current = sound;
     sound.preload = "auto";
@@ -52,7 +60,7 @@ export function useRecentClipReplay(clip: PreparedRecentPodcastClip | null) {
       sound.load();
       URL.revokeObjectURL(url);
     };
-  }, [clip, pause]);
+  }, [clip, pause, replayAudio]);
   const toggle = useCallback(() => {
     const sound = player.current;
     if (!sound) return;

@@ -1,6 +1,7 @@
 import {
   useRef,
   useEffect,
+  useId,
   useLayoutEffect,
   useCallback,
   useState,
@@ -17,6 +18,7 @@ import { useNavigate } from "react-router-dom";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useScrollReaderChrome } from "../../hooks/useScrollReaderChrome";
+import { useBottomNoticeClearance } from "../../hooks/useBottomNoticeClearance";
 import { CollapsibleReaderChrome } from "./CollapsibleReaderChrome";
 import {
   Zap,
@@ -68,8 +70,12 @@ import { buildContentImageUrl } from "../../utils/mediaUrl";
 import { useReadingPageSections } from "./useReadingPageSections";
 import type { SentenceRange } from "./readingNodes";
 import { getReaderSourceLabel } from "./readerSourceLabel";
-import { useOptionalToast } from "../ui";
+import { useScopedToast } from "../ui/Toast";
+import { RetryIconButton } from "../ui/RetryIconButton";
 import { ReadingFinale, ReadingFinaleFooter } from "./ReadingFinale";
+import { ReadingGuide } from "./ReadingGuide";
+import { ReadingMoreMenu } from "./ReadingMoreMenu";
+import { useDesktopReadingGuide } from "./useDesktopReadingGuide";
 import type { SourceShelfItem } from "@lumoralingo/api";
 
 interface SentenceItem {
@@ -134,6 +140,7 @@ interface ReaderViewProps {
   setMarkerModeEnabled: (enabled: boolean) => void;
   wordWiseEnabled?: boolean;
   onToggleWordWise?: () => void;
+  onRetryWordWise?: () => void;
   onQuickHighlight?: (
     word: string,
     sentence: string,
@@ -170,6 +177,8 @@ interface ReaderViewProps {
   onTocFragmentHandled?: () => void;
   reviewWorkspaceHeader?: ReactNode;
   suppressReadingControls?: boolean;
+  desktopReader?: boolean;
+  readingGuideReady?: boolean;
   reviewTitle?: string;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
   onTocOpen?: () => void;
@@ -200,6 +209,7 @@ const ReaderView = ({
   setMarkerModeEnabled,
   wordWiseEnabled = false,
   onToggleWordWise,
+  onRetryWordWise,
   onQuickHighlight,
   onMarkKnown,
   onSentenceClick,
@@ -224,6 +234,8 @@ const ReaderView = ({
   onTocFragmentHandled,
   reviewWorkspaceHeader,
   suppressReadingControls = false,
+  desktopReader = false,
+  readingGuideReady = false,
   reviewTitle,
   tocProgressBySourceId,
   onTocOpen,
@@ -239,7 +251,14 @@ const ReaderView = ({
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const { t, formatMessage, formatter } = useI18n();
-  const toast = useOptionalToast();
+  const {
+    showScopedToast: showSectionNotice,
+    dismissScopedToast: clearSectionNotice,
+  } = useScopedToast(article.id);
+  const backToTopRef = useBottomNoticeClearance(
+    "--app-reader-notice-clearance",
+    "1.5rem",
+  );
   const mainRef = useRef<HTMLElement | null>(null);
   // This acknowledgment is independent of material preparation and Virtuoso's
   // rendered range. Recheck on native browser scroll/layout, and synchronously
@@ -316,7 +335,6 @@ const ReaderView = ({
   const resumedArticleIdRef = useRef<string | null>(null);
   const [showFallbackBackToTop, setShowFallbackBackToTop] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
-  const chrome = useScrollReaderChrome(article.id, tocOpen);
   const [visibleSentenceState, setVisibleSentenceState] = useState<{
     articleId: string;
     range: SentenceRange | null;
@@ -359,10 +377,6 @@ const ReaderView = ({
     !isPageReader &&
     !suppressReadingControls &&
     article.id.startsWith("epub:");
-  useWordWiseShortcut(
-    !isPageReader && !suppressReadingControls && !selectedWord,
-    () => onToggleWordWise?.(),
-  );
   const reserveReviewChromeSpace =
     Boolean(reviewWorkspaceHeader) || Boolean(onSentenceSelect);
   const hasSentenceResumeOverride = resumeSentenceIndexOverride !== undefined;
@@ -416,6 +430,101 @@ const ReaderView = ({
     [tocItems],
   );
   const hasToc = tocItems.length > 0;
+  const desktopReading = desktopReader && !suppressReadingControls;
+  const learningToggleSizeClass = desktopReading
+    ? "inline-flex size-6 shrink-0 items-center justify-center"
+    : "p-1.5";
+  const canOpenReadingGuide =
+    desktopReading &&
+    article.source_type === "epub" &&
+    readerChromeState.showTextLearningControls;
+  const guide = useDesktopReadingGuide({
+    articleId: article.id,
+    available: canOpenReadingGuide,
+    ready:
+      readingGuideReady &&
+      visibleSentenceRange !== null &&
+      !tocOpen &&
+      !selectedWord,
+    hasContents: hasToc,
+  });
+  const {
+    session: practice,
+    target: practiceTarget,
+    closeContents,
+    closeDefinition,
+    dismiss,
+  } = guide;
+  const toolbarHighlights = practice?.highlightsOn ?? showWordlistHighlights;
+  const toolbarMarker = practice?.markerOn ?? markerModeEnabled;
+  const toolbarWordWise = practice?.wordWiseOn ?? wordWiseEnabled;
+  const practiceContentsOpen = practice?.step === "selectChapter";
+  const practiceDefinitionOpen = Boolean(practice?.definitionOpen);
+  const practiceSourceIds = ["reading-guide:1", "reading-guide:2"] as const;
+  const practiceChapterIndex = practice?.chapter === 2 ? 1 : 0;
+  const nextPracticeChapterIndex = practiceChapterIndex === 0 ? 1 : 0;
+  const practiceToc = practiceContentsOpen
+    ? practiceSourceIds.map((id, index) => ({
+        id,
+        source_id: id,
+        title: t("reading:library.labels.chapterNumber", {
+          number: formatter.formatNumber(index + 1),
+        }),
+      }))
+    : null;
+  const toolbarTocOpen = practice ? practiceContentsOpen : tocOpen;
+  const highlightsDisabled = !practice && wordbookSize === 0;
+  const wordbookSetupHint =
+    desktopReading && highlightsDisabled && customWordbookBanner
+      ? formatMessage(customWordbookBanner)
+      : undefined;
+  const practiceControlClass = practice
+    ? "data-[reading-guide-target]:ring-2 data-[reading-guide-target]:ring-category-reading-border data-[reading-guide-target]:ring-offset-2 data-[reading-guide-target]:ring-offset-surface-canvas"
+    : "";
+  const guideOpen = Boolean(practice);
+  const chrome = useScrollReaderChrome(article.id, tocOpen || guideOpen);
+  const headerRef = useRef<HTMLElement>(null);
+  const guidePanelRef = useRef<HTMLElement>(null);
+  const guidePromptId = useId();
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!practice || practice.definitionOpen) return;
+    const target = "[data-reading-guide-target]";
+    (
+      headerRef.current?.querySelector<HTMLElement>(target) ??
+      guidePanelRef.current?.querySelector<HTMLElement>(target)
+    )?.focus({ preventScroll: true });
+  }, [practice]);
+  const dismissGuide = useCallback(() => {
+    dismiss();
+    moreTrigger.current?.focus({ preventScroll: true });
+  }, [dismiss]);
+  useEffect(() => {
+    if (!guideOpen) return;
+    // More handles Escape locally. The practice panels close before the guide.
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (practiceDefinitionOpen) closeDefinition();
+      else if (practiceContentsOpen) closeContents();
+      else dismissGuide();
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [
+    guideOpen,
+    practiceDefinitionOpen,
+    practiceContentsOpen,
+    closeDefinition,
+    closeContents,
+    dismissGuide,
+  ]);
+  const openStudy = () => {
+    navigate(`/sentence-study?source_id=${encodeURIComponent(article.id)}`);
+  };
+  useWordWiseShortcut(
+    !isPageReader && !suppressReadingControls && !selectedWord && !practice,
+    () => onToggleWordWise?.(),
+  );
   const adjacentTocSections = useMemo(
     () => getAdjacentNavigableEpubTocItems(tocItems, article.id),
     [article.id, tocItems],
@@ -434,14 +543,12 @@ const ReaderView = ({
     () => ({
       sourceId: article.id,
       title: article.title,
-      filename: article.metadata?.filename,
       documentRevision,
       imageDeliveryUrls,
       blocks: blocksForDisplay,
     }),
     [
       article.id,
-      article.metadata?.filename,
       article.title,
       blocksForDisplay,
       documentRevision,
@@ -454,7 +561,7 @@ const ReaderView = ({
     previous: previousCachedSection,
     next: nextCachedSection,
     loadAdjacent,
-    navigationFailed,
+    initialNavigationFailed,
     retryNavigation,
   } = useReadingPageSections({
     root: currentPageSection,
@@ -463,6 +570,40 @@ const ReaderView = ({
     physicalNavigation: isPhysicalImagePage,
     onExpiryChange: onPageSectionsExpiryChange,
   });
+  const {
+    showScopedToast: showNavigationNotice,
+    dismissScopedToast: clearNavigationNotice,
+  } = useScopedToast(JSON.stringify([article.id, documentRevision]));
+  const [navigationAttempt, setNavigationAttempt] = useState(0);
+  useEffect(() => {
+    if (!initialNavigationFailed) return;
+    let current = true;
+    showNavigationNotice(
+      t("reading:feedback.sectionUnavailable"),
+      "error",
+      undefined,
+      {
+        kind: "retry",
+        label: t("reading:actions.tryAgain"),
+        onClick: () => {
+          void retryNavigation().then(() => {
+            if (current) setNavigationAttempt((attempt) => attempt + 1);
+          });
+        },
+      },
+    );
+    return () => {
+      current = false;
+      clearNavigationNotice();
+    };
+  }, [
+    initialNavigationFailed,
+    navigationAttempt,
+    retryNavigation,
+    showNavigationNotice,
+    clearNavigationNotice,
+    t,
+  ]);
 
   useEffect(() => {
     if (hasInitialResumeTarget) {
@@ -518,19 +659,22 @@ const ReaderView = ({
 
   const loadAdjacentPageSection = useCallback(
     async (direction: "previous" | "next") => {
-      if ((await loadAdjacent(direction)) === "unavailable") {
-        toast?.addToast(
+      const result = await loadAdjacent(direction);
+      if (result === "ready") clearSectionNotice();
+      if (result === "unavailable") {
+        showSectionNotice(
           t("reading:feedback.sectionUnavailable"),
           "error",
           undefined,
           {
+            kind: "retry",
             label: t("reading:actions.tryAgain"),
             onClick: () => void loadAdjacentPageSection(direction),
           },
         );
       }
     },
-    [loadAdjacent, t, toast],
+    [clearSectionNotice, loadAdjacent, showSectionNotice, t],
   );
 
   const previousPageSection = isPageReader
@@ -1251,7 +1395,7 @@ const ReaderView = ({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary font-mono selection:bg-action-primary-bg selection:text-text-inverse">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary font-mono selection:bg-action-primary-bg selection:text-text-inverse [--reading-more-width:13rem]">
       <ReadingFinale
         key={article.id}
         enabled={
@@ -1265,7 +1409,7 @@ const ReaderView = ({
         {/* GLOBAL NOISE TEXTURE OVERLAY */}
         <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 
-        {customWordbookBanner && (
+        {customWordbookBanner && !desktopReading && (
           <div className="bg-action-primary-bg/10 border-b border-action-primary-bg/30 px-4 py-2 text-xs text-action-primary-bg font-mono">
             <div className="flex items-center justify-center gap-2">
               <span className="text-center">
@@ -1288,16 +1432,19 @@ const ReaderView = ({
 
         {/* Toolbar - Industrial Style */}
         <CollapsibleReaderChrome hidden={chrome.hidden}>
-          <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl shrink-0">
+          <header
+            ref={headerRef}
+            className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-surface-canvas/80 backdrop-blur-xl shrink-0"
+          >
             <button
               onClick={onBackToLibrary}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary"
+              className={`inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raisedHover hover:text-text-primary ${desktopReading ? "h-7" : "py-1.5"}`}
             >
               <BackArrowIcon className="h-3.5 w-3.5" />
               <span>{t("reading:actions.back")}</span>
             </button>
 
-            {suppressReadingControls ? (
+            {suppressReadingControls && (
               <div className="mx-2 min-w-0 flex-1 text-center">
                 <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
                   {reviewTitle ?? t("reading:articleReview")}
@@ -1305,12 +1452,6 @@ const ReaderView = ({
                 <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
                   {article.title}
                 </div>
-              </div>
-            ) : readerChromeState.showTextLearningControls ? (
-              <div className="mx-2 min-w-0 flex-1" />
-            ) : (
-              <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                {t("reading:imagePages")}
               </div>
             )}
 
@@ -1323,99 +1464,165 @@ const ReaderView = ({
               {!suppressReadingControls && (
                 <>
                   {readerChromeState.showTextLearningControls && (
-                    <div className="flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 p-1">
+                    <div
+                      className={`flex items-center gap-1 rounded-xl border border-border bg-surface-card/80 ${desktopReading ? "h-7 px-1" : "p-1"}`}
+                    >
                       <button
-                        onClick={() =>
-                          setShowWordlistHighlights(!showWordlistHighlights)
+                        onClick={
+                          practice
+                            ? () => guide.tryControl("highlights")
+                            : highlightsDisabled
+                              ? undefined
+                              : () =>
+                                  setShowWordlistHighlights(
+                                    !showWordlistHighlights,
+                                  )
                         }
                         aria-label={t(
                           "reading:actions.toggleWordbookHighlights",
                         )}
-                        aria-pressed={showWordlistHighlights}
-                        disabled={wordbookSize === 0}
-                        className={`rounded-lg p-1.5 transition-all duration-200 ${
-                          wordbookSize === 0
+                        aria-pressed={toolbarHighlights}
+                        aria-describedby={
+                          practiceTarget === "highlights"
+                            ? guidePromptId
+                            : undefined
+                        }
+                        disabled={highlightsDisabled && !wordbookSetupHint}
+                        aria-disabled={wordbookSetupHint ? true : undefined}
+                        data-reading-guide-target={
+                          practiceTarget === "highlights" || undefined
+                        }
+                        className={`rounded-lg ${learningToggleSizeClass} transition-all duration-200 ${practiceControlClass} ${
+                          highlightsDisabled
                             ? "cursor-not-allowed text-text-muted/50"
-                            : showWordlistHighlights
+                            : toolbarHighlights
                               ? "bg-action-primary-bg/20 text-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.2)]"
                               : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                         }`}
                         title={
-                          wordbookSize > 0
-                            ? t("reading:actions.toggleWordbookHighlights")
-                            : t("reading:actions.wordbookHighlightsUnavailable")
+                          wordbookSetupHint ??
+                          t(
+                            practice || wordbookSize > 0
+                              ? "reading:actions.toggleWordbookHighlights"
+                              : "reading:actions.wordbookHighlightsUnavailable",
+                          )
                         }
                       >
                         <Zap className="h-3.5 w-3.5 fill-current" />
                       </button>
 
                       <button
-                        onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
-                        aria-label={
-                          markerModeEnabled
-                            ? t("reading:actions.markerModeOn")
-                            : t("reading:actions.markerModeOff")
+                        onClick={
+                          practice
+                            ? () => guide.tryControl("marker")
+                            : () => setMarkerModeEnabled(!markerModeEnabled)
                         }
-                        aria-pressed={markerModeEnabled}
-                        className={`rounded-lg p-1.5 transition-all duration-200 ${
-                          markerModeEnabled
+                        aria-label={t(
+                          toolbarMarker
+                            ? "reading:actions.markerModeOn"
+                            : "reading:actions.markerModeOff",
+                        )}
+                        aria-pressed={toolbarMarker}
+                        aria-describedby={
+                          practiceTarget === "marker"
+                            ? guidePromptId
+                            : undefined
+                        }
+                        title={t(
+                          toolbarMarker
+                            ? "reading:actions.markerModeOn"
+                            : "reading:actions.markerModeOff",
+                        )}
+                        data-reading-guide-target={
+                          practiceTarget === "marker" || undefined
+                        }
+                        className={`rounded-lg ${learningToggleSizeClass} transition-all duration-200 ${practiceControlClass} ${
+                          toolbarMarker
                             ? "border border-category-reading-border/40 bg-category-reading-bg/20 text-category-reading-fg"
                             : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"
                         }`}
-                        title={
-                          markerModeEnabled
-                            ? t("reading:actions.markerModeOn")
-                            : t("reading:actions.markerModeOff")
-                        }
                       >
                         <Highlighter className="h-3.5 w-3.5" />
                       </button>
                       <button
-                        onClick={onToggleWordWise}
+                        onClick={
+                          practice
+                            ? () => guide.tryControl("wordWise")
+                            : onToggleWordWise
+                        }
                         aria-label={t("reading:wordWise.toggle")}
-                        aria-pressed={wordWiseEnabled}
-                        title={t("reading:wordWise.shortcut")}
-                        className={`rounded-lg p-1.5 transition-colors ${wordWiseEnabled ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"}`}
+                        aria-pressed={toolbarWordWise}
+                        aria-describedby={
+                          practiceTarget === "wordWise"
+                            ? guidePromptId
+                            : undefined
+                        }
+                        title={t(
+                          practice
+                            ? "reading:wordWise.toggle"
+                            : "reading:wordWise.shortcut",
+                        )}
+                        data-reading-guide-target={
+                          practiceTarget === "wordWise" || undefined
+                        }
+                        className={`rounded-lg ${learningToggleSizeClass} transition-colors ${practiceControlClass} ${toolbarWordWise ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raisedHover hover:text-text-primary"}`}
                       >
                         <Languages className="h-3.5 w-3.5" />
                       </button>
+                      {!practice && onRetryWordWise ? (
+                        <RetryIconButton
+                          label={t("common:actions.retry")}
+                          description={t("reading:wordWise.hintUnavailable")}
+                          onClick={onRetryWordWise}
+                          compact={desktopReading}
+                        />
+                      ) : null}
                     </div>
                   )}
 
                   {hasToc && (
                     <button
-                      onClick={() => {
-                        if (!tocOpen) onTocOpen?.();
-                        setTocOpen((open) => !open);
-                      }}
-                      className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
-                        tocOpen
+                      onClick={
+                        practice
+                          ? () => guide.tryControl("contents")
+                          : () => {
+                              if (!tocOpen) onTocOpen?.();
+                              setTocOpen((open) => !open);
+                            }
+                      }
+                      data-reading-guide-target={
+                        practiceTarget === "contents" || undefined
+                      }
+                      className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 rounded-lg border transition-all ${desktopReading ? "h-7" : "py-1.5"} ${practiceControlClass} ${
+                        toolbarTocOpen
                           ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
                           : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raisedHover"
                       }`}
                       title={t("reading:actions.tableOfContents")}
-                      aria-expanded={tocOpen}
+                      aria-describedby={
+                        practiceTarget === "contents"
+                          ? guidePromptId
+                          : undefined
+                      }
+                      aria-expanded={toolbarTocOpen}
                     >
                       <List className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
                         {t("reading:toc.abbreviation")}
                       </span>
-                      {tocNavigableCount > 0 && (
+                      {(practice || tocNavigableCount > 0) && (
                         <span className="hidden md:inline text-[10px] text-text-muted">
-                          {formatter.formatNumber(tocNavigableCount)}
+                          {formatter.formatNumber(
+                            practice ? 2 : tocNavigableCount,
+                          )}
                         </span>
                       )}
                     </button>
                   )}
 
-                  {/* Deep Study Button */}
-                  {canOpenSentenceStudy && (
+                  {canOpenSentenceStudy && !desktopReader && (
                     <button
-                      onClick={() => {
-                        navigate(
-                          `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
-                        );
-                      }}
+                      onClick={openStudy}
                       className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
                       title={t("reading:actions.studyArticle")}
                     >
@@ -1425,6 +1632,32 @@ const ReaderView = ({
                       </span>
                     </button>
                   )}
+
+                  {desktopReader &&
+                    (canOpenReadingGuide || canOpenSentenceStudy) && (
+                      <ReadingMoreMenu
+                        key={article.id}
+                        triggerRef={moreTrigger}
+                        chromeHidden={chrome.hidden}
+                        guidePromptId={
+                          practiceTarget === "more" ? guidePromptId : undefined
+                        }
+                        onShowMenu={
+                          practice ? () => guide.tryControl("more") : undefined
+                        }
+                        onOpenGuide={
+                          canOpenReadingGuide
+                            ? () => {
+                                setTocOpen(false);
+                                guide.open();
+                              }
+                            : undefined
+                        }
+                        onOpenStudy={
+                          canOpenSentenceStudy ? openStudy : undefined
+                        }
+                      />
+                    )}
                 </>
               )}
             </div>
@@ -1437,7 +1670,40 @@ const ReaderView = ({
           ) : null}
         </CollapsibleReaderChrome>
 
-        <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {practice && (
+          <ReadingGuide
+            panelRef={guidePanelRef}
+            promptId={guidePromptId}
+            practice={practice}
+            nextChapterTitle={practiceToc?.[nextPracticeChapterIndex]?.title}
+            hasStudy={canOpenSentenceStudy}
+            onTryPhrase={guide.tryPhrase}
+            onMarkKnown={guide.markKnown}
+            onCloseDefinition={closeDefinition}
+            onDismiss={dismissGuide}
+          />
+        )}
+
+        {practiceToc && (
+          // Keep the sample TOC in the real panel's position, above the inert book.
+          <ReadingTocPanel
+            toc={practiceToc}
+            currentSourceId={practiceSourceIds[practiceChapterIndex]}
+            onClose={closeContents}
+            onSelectSourceId={({ sourceId }) => {
+              guide.selectChapter(sourceId === practiceSourceIds[1] ? 2 : 1);
+            }}
+            practiceTarget={{
+              sourceId: practiceSourceIds[nextPracticeChapterIndex],
+              promptId: guidePromptId,
+            }}
+          />
+        )}
+
+        <div
+          inert={guideOpen || undefined}
+          className="relative flex flex-1 min-h-0 overflow-hidden"
+        >
           {tocOpen && (
             <ReadingTocPanel
               toc={tocItems}
@@ -1475,26 +1741,9 @@ const ReaderView = ({
           >
             {isPageReader ? (
               <>
-                {navigationFailed && (
-                  <div
-                    role="status"
-                    data-testid="page-navigation-error"
-                    className="mx-auto mb-4 flex max-w-3xl items-center justify-center gap-3 px-4 text-sm text-secondary"
-                  >
-                    <span>{t("reading:feedback.sectionUnavailable")}</span>
-                    <button
-                      type="button"
-                      className="font-medium text-primary underline underline-offset-4"
-                      onClick={() => void retryNavigation()}
-                    >
-                      {t("reading:actions.tryAgain")}
-                    </button>
-                  </div>
-                )}
                 <PageReadingRenderer
                   articleId={article.id}
                   title={article.title}
-                  filename={article.metadata?.filename}
                   documentRevision={documentRevision}
                   imageDeliveryUrls={imageDeliveryUrls}
                   blocks={blocksForDisplay}
@@ -1664,6 +1913,7 @@ const ReaderView = ({
 
           {showBackToTop && (
             <button
+              ref={backToTopRef}
               onClick={handleScrollToTop}
               className="absolute bottom-4 end-4 md:bottom-6 md:end-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raisedHover hover:text-text-primary"
               title={t("reading:actions.backToTop")}

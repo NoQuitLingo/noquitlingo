@@ -25,7 +25,7 @@ describe("normalizeReviewTab", () => {
   it("returns null for unknown or missing tabs", () => {
     expect(normalizeReviewTab(undefined)).toBeNull();
     expect(normalizeReviewTab(null)).toBeNull();
-    expect(normalizeReviewTab("weak-points")).toBeNull();
+    expect(normalizeReviewTab("unknown")).toBeNull();
   });
 });
 

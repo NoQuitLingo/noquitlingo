@@ -14,6 +14,10 @@ import type { StyleProp, ViewStyle } from "react-native";
 import { createI18nRuntime, type UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared";
 import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
+import type {
+  DeviceCatalog,
+  DeviceSource,
+} from "@lumoralingo/shared/local-dictionaries";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -101,6 +105,9 @@ const settingsMocks = vi.hoisted(() => ({
   getWordbooks: vi.fn(),
   getActiveWordbookEntries: vi.fn(),
   listSources: vi.fn(),
+  deviceDictionaryAvailable: vi.fn(),
+  readDeviceDictionaryCatalog: vi.fn(),
+  deviceCatalogListeners: new Set<() => void>(),
   getPodcastPlaybackCacheInfo: vi.fn(),
   clearPodcastPlaybackCache: vi.fn(),
   setTheme: vi.fn(),
@@ -1138,6 +1145,18 @@ vi.mock(
   }),
 );
 
+vi.mock("../../../modules/local-dictionaries", () => ({
+  isLocalDictionaryAvailable: settingsMocks.deviceDictionaryAvailable,
+  localDictionaryPort: {
+    available: true,
+    request: settingsMocks.readDeviceDictionaryCatalog,
+    subscribe: (listener: () => void) => {
+      settingsMocks.deviceCatalogListeners.add(listener);
+      return () => settingsMocks.deviceCatalogListeners.delete(listener);
+    },
+  },
+}));
+
 // Native interactions have dedicated Jest coverage; keep the unified surface's
 // title and account-owned source slot in these Settings composition checks.
 vi.mock("./DeviceDictionarySettings", async () => {
@@ -1370,6 +1389,8 @@ describe("SettingsScreen saved accounts", () => {
       snapshot: { words: [], phrases: [], total: 0 },
     });
     settingsMocks.listSources.mockResolvedValue({ items: [] });
+    settingsMocks.deviceDictionaryAvailable.mockReturnValue(false);
+    settingsMocks.readDeviceDictionaryCatalog.mockReset();
     settingsMocks.getPodcastPlaybackCacheInfo.mockResolvedValue({
       available: false,
       maxSizeBytes: 0,
@@ -2075,6 +2096,79 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(screen.getByText("2 enabled")).toBeTruthy();
     });
+  });
+
+  it("counts ready device and managed dictionaries and follows native changes", async () => {
+    const onlineSource: DictionarySourceSummary = {
+      source_id: "managed",
+      display_name: "Managed dictionary",
+      kind: "free",
+      format: "sqlite",
+      capabilities: ["entry"],
+      status: "ready",
+      artifact_version: 1,
+    };
+    settingsMocks.listSources.mockResolvedValue({ items: [onlineSource] });
+    storeMockState.settings.enabledDictionarySourceIds = [
+      "managed",
+      "managed",
+      "no-longer-available",
+    ];
+    const source: DeviceSource = {
+      installationId: "linked",
+      folderId: "fixture",
+      title: "Linked dictionary",
+      enabled: true,
+      order: 0,
+      revision: "1",
+      status: "ready",
+      warnings: [],
+      contentBytes: "1",
+      indexBytes: "1",
+      themeMode: "app",
+    };
+    const catalog: DeviceCatalog = {
+      supported: true,
+      qualified: false,
+      folders: [{ folderId: "fixture", label: "Fixture", status: "ready" }],
+      sources: [
+        source,
+        { ...source, installationId: "missing", status: "missing" },
+      ],
+    };
+    let publishCatalog!: (response: {
+      status: "ok";
+      data: DeviceCatalog;
+    }) => void;
+    settingsMocks.deviceDictionaryAvailable.mockReturnValue(true);
+    settingsMocks.readDeviceDictionaryCatalog.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          publishCatalog = resolve;
+        }),
+    );
+    renderWithProviders(<SettingsScreen />);
+    await waitFor(() => expect(settingsMocks.listSources).toHaveBeenCalled());
+    expect(
+      within(screen.getByTestId("settings-category-dictionaries")).queryByText(
+        /enabled$/,
+      ),
+    ).toBeNull();
+
+    await act(async () => publishCatalog({ status: "ok", data: catalog }));
+    await waitFor(() => expect(screen.getByText("2 enabled")).toBeTruthy());
+
+    settingsMocks.readDeviceDictionaryCatalog.mockResolvedValue({
+      status: "ok",
+      data: {
+        ...catalog,
+        sources: [{ ...source, enabled: false }, catalog.sources[1]],
+      },
+    });
+    await act(async () => {
+      for (const listener of settingsMocks.deviceCatalogListeners) listener();
+    });
+    await waitFor(() => expect(screen.getByText("1 enabled")).toBeTruthy());
   });
 
   it("retains the dictionary catalog after failed refresh and SQL reopen, but withdraws a denial", async () => {

@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Images, RefreshCw, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Images,
+  RefreshCw,
+  ScanText,
+  Trash2,
+} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -17,16 +24,27 @@ import {
   matchesLibraryCatalogSearch,
   sortVisualReadingItems,
   supportsLibraryCollectionOrganizer,
+  useCacheAdmission,
   useComicLibraryReadModel,
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
   type VisualReadingProblemReason,
 } from "@lumoralingo/shared";
 
-import { refreshVisualReadingIndex } from "../../api/comic";
+import {
+  getComicOcrCapability,
+  refreshVisualReadingIndex,
+} from "../../api/comic";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import { ComicBatchOcrDialog } from "./ComicBatchOcrDialog";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
+import {
+  LibraryCoverMenu,
+  type LibraryCoverMenuAction,
+} from "../../components/library/LibraryCoverMenu";
+import { LibraryHubEmptyState } from "../../components/library/LibraryHubEmptyState";
 import {
   LibraryHubContent,
   LibraryHubSearchInput,
@@ -34,7 +52,6 @@ import {
   LibraryHubToolbar,
 } from "../../components/library/LibraryHubShell";
 import { libraryPortraitGridClass } from "../../components/library/libraryHubStyles";
-import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import {
@@ -68,6 +85,8 @@ const getComicItemId = (item: LibraryComic, index: number) =>
   String(item.id || `comic-${index}`).trim();
 
 const COMIC_COLLECTION_SOURCE_ID = "builtin:visual-reading:local";
+const COMIC_COVER_HOVER_LIFT_CLASS =
+  "duration-300 motion-safe:group-hover:-translate-y-1 motion-reduce:transition-none";
 
 const PROBLEM_MESSAGE_KEYS: Record<VisualReadingProblemReason, MessageKey> = {
   missing_file: "content:comic.problems.missingFile",
@@ -83,6 +102,32 @@ export default function ComicLibraryView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { addToast } = useToast();
+  const desktop = useOptionalDesktopRuntime();
+  const { scope, epoch } = useCacheAdmission(getWebClientCache());
+  const connected =
+    desktop?.isDesktop &&
+    !desktop.loading &&
+    (desktop.desktopRuntimeMode === "cloud" ||
+      desktop.desktopRuntimeMode === "self-hosted");
+  const ocrCapability = useQuery(
+    {
+      queryKey: ["comic-ocr-capability", scope, epoch],
+      queryFn: ({ signal }) => getComicOcrCapability(signal),
+      enabled: Boolean(scope && connected),
+      staleTime: 30_000,
+      retry: false,
+    },
+    getWebClientReadQueryClient(),
+  );
+  const canOcrComic = Boolean(
+    connected && scope && ocrCapability.data === true && !ocrCapability.isError,
+  );
+  const [ocrItem, setOcrItem] = useState<{
+    id: string;
+    title: string;
+    scope: string;
+    epoch: number;
+  } | null>(null);
   const removal = useLibraryEntryRemoval({
     cache: getWebClientCache(),
     onRemoved: (target) => {
@@ -96,6 +141,9 @@ export default function ComicLibraryView() {
     },
   });
   const uploads = useOptionalWebContentUploads();
+  const openComicPicker = uploads
+    ? () => uploads.openFilePicker("comic")
+    : undefined;
   const library = useComicLibraryReadModel({
     cache: getWebClientCache(),
     request: authFetch,
@@ -358,6 +406,11 @@ export default function ComicLibraryView() {
     },
   });
 
+  const showEmptyComics =
+    library.data.hasContent &&
+    items.length === 0 &&
+    !activeCollectionKey &&
+    !librarySearchQuery.trim();
   const summaryLabel = t("content:comic.itemCount", {
     count: activeItemCount,
     formattedCount: formatter.formatNumber(activeItemCount),
@@ -370,73 +423,77 @@ export default function ComicLibraryView() {
           title={t("content:comic.title")}
           className="pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-12"
         >
-          <LibraryHubToolbar
-            summary={
-              library.data.isLoading && !library.data.hasContent ? (
-                <span
-                  aria-hidden="true"
-                  className="block h-4 w-52 rounded-full bg-surface-raised motion-safe:animate-pulse"
-                />
-              ) : (
-                <p className="text-sm font-semibold text-text-secondary">
-                  {summaryLabel}
-                </p>
-              )
-            }
-            search={
-              items.length > 0 || loading ? (
-                <LibraryHubSearchInput
-                  ariaLabel={t("sources:library.search.label", {
-                    noun: searchNoun,
-                  })}
-                  clearLabel={t("sources:library.actions.clearSearch")}
-                  clearTitle={t("sources:library.actions.clearSearchTitle")}
-                  onChange={setLibrarySearchQuery}
-                  placeholder={t("sources:library.search.placeholder", {
-                    noun: searchNoun,
-                  })}
-                  value={librarySearchQuery}
-                />
-              ) : undefined
-            }
-            actions={
-              <>
-                {uploads ? (
-                  <WebContentUploadPickerButton
-                    variant="primary"
-                    onClick={() => uploads.openFilePicker("comic")}
-                  />
-                ) : null}
-                <button
-                  type="button"
-                  aria-label={t("content:comic.refreshLibrary")}
-                  title={t("content:comic.refreshLibrary")}
-                  onClick={() => void loadComics("refresh")}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                </button>
-              </>
-            }
-          />
+          {!showEmptyComics ? (
+            <>
+              <LibraryHubToolbar
+                summary={
+                  library.data.isLoading && !library.data.hasContent ? (
+                    <span
+                      aria-hidden="true"
+                      className="block h-4 w-52 rounded-full bg-surface-raised motion-safe:animate-pulse"
+                    />
+                  ) : (
+                    <p className="text-sm font-semibold text-text-secondary">
+                      {summaryLabel}
+                    </p>
+                  )
+                }
+                search={
+                  items.length > 0 || loading ? (
+                    <LibraryHubSearchInput
+                      ariaLabel={t("sources:library.search.label", {
+                        noun: searchNoun,
+                      })}
+                      clearLabel={t("sources:library.actions.clearSearch")}
+                      clearTitle={t("sources:library.actions.clearSearchTitle")}
+                      onChange={setLibrarySearchQuery}
+                      placeholder={t("sources:library.search.placeholder", {
+                        noun: searchNoun,
+                      })}
+                      value={librarySearchQuery}
+                    />
+                  ) : undefined
+                }
+                actions={
+                  <>
+                    {openComicPicker ? (
+                      <WebContentUploadPickerButton
+                        variant="primary"
+                        onClick={openComicPicker}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      aria-label={t("content:comic.refreshLibrary")}
+                      title={t("content:comic.refreshLibrary")}
+                      onClick={() => void loadComics("refresh")}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card text-text-muted shadow-soft transition-colors hover:bg-surface-raisedHover hover:text-text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </>
+                }
+              />
 
-          <LibraryCollectionFilter
-            action={
-              organizerSource ? (
-                <LibraryCollectionOrganizer
-                  source={organizerSource}
-                  onApplied={handleCollectionsApplied}
-                />
-              ) : undefined
-            }
-            activeCollectionKey={activeCollectionKey}
-            itemCount={library.data.hasContent ? items.length : null}
-            onSelect={setActiveCollection}
-            options={collectionOptions}
-          />
+              <LibraryCollectionFilter
+                action={
+                  organizerSource ? (
+                    <LibraryCollectionOrganizer
+                      source={organizerSource}
+                      onApplied={handleCollectionsApplied}
+                    />
+                  ) : undefined
+                }
+                activeCollectionKey={activeCollectionKey}
+                itemCount={library.data.hasContent ? items.length : null}
+                onSelect={setActiveCollection}
+                options={collectionOptions}
+              />
+            </>
+          ) : null}
 
           {library.data.isLoading && !library.data.hasContent ? (
             <div
@@ -471,18 +528,20 @@ export default function ComicLibraryView() {
                 {t("common:actions.retry")}
               </button>
             </div>
-          ) : items.length === 0 ? (
-            <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-action-primary-bg">
-                <Images className="h-6 w-6" />
-              </div>
-              <p className="text-base font-bold text-text-primary">
-                {t("content:comic.emptyWeb")}
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                {t("sources:uploads.destination.formats")}
-              </p>
-            </div>
+          ) : showEmptyComics ? (
+            <LibraryHubEmptyState
+              icon={Images}
+              title={t("content:comic.empty")}
+              message={t("sources:uploads.destination.formats")}
+              addAction={
+                openComicPicker
+                  ? {
+                      label: t("sources:uploads.actions.chooseFiles"),
+                      onClick: openComicPicker,
+                    }
+                  : undefined
+              }
+            />
           ) : visibleItems.length === 0 ? (
             <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-action-primary-bg">
@@ -524,10 +583,35 @@ export default function ComicLibraryView() {
                   : null;
                 const coverUrl = resolveCoverImageUrl(item.thumbnail_url);
                 const canOpen = state !== "unreadable";
+                const itemId =
+                  typeof item.id === "string" && item.id.trim()
+                    ? item.id
+                    : undefined;
+                const coverActions: LibraryCoverMenuAction[] = [];
+                if (itemId) {
+                  if (canOcrComic && scope && canOpen) {
+                    coverActions.push({
+                      id: "ocr",
+                      label: t("content:comic.startOcr", { title }),
+                      tooltip: t("content:comic.ocrWholeComic"),
+                      icon: <ScanText className="size-4" aria-hidden="true" />,
+                      onSelect: () => setOcrItem({ id, title, scope, epoch }),
+                    });
+                  }
+                  coverActions.push({
+                    id: "remove",
+                    label: t("content:libraryRemoval.a11y", { title }),
+                    tooltip: t("content:libraryRemoval.action"),
+                    icon: <Trash2 className="size-4" aria-hidden="true" />,
+                    destructive: true,
+                    onSelect: () =>
+                      removal.actions.request({ kind: "comic", itemId, title }),
+                  });
+                }
                 const content = (
                   <>
                     <div
-                      className={`cover-reveal-boundary relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card`}
+                      className={`cover-reveal-boundary relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${withTone(index)} shadow-soft transition-all group-hover:shadow-card ${COMIC_COVER_HOVER_LIFT_CLASS}`}
                     >
                       {coverUrl ? (
                         <CoverArtwork
@@ -595,22 +679,14 @@ export default function ComicLibraryView() {
                         {content}
                       </div>
                     )}
-                    {typeof item.id === "string" && item.id.trim() ? (
-                      <button
-                        type="button"
-                        aria-label={t("content:libraryRemoval.a11y", { title })}
-                        title={t("content:libraryRemoval.action")}
-                        onClick={() =>
-                          removal.actions.request({
-                            kind: "comic",
-                            itemId: item.id,
-                            title,
-                          })
-                        }
-                        className={`absolute end-2 top-2 z-20 transition-transform duration-300 group-hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50 ${coverOverlayActionMenuButtonClass} hover:text-status-error-fg`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                    {coverActions.length ? (
+                      <LibraryCoverMenu
+                        label={t("sources:library.bookOverlay.options", {
+                          title,
+                        })}
+                        actions={coverActions}
+                        className={`transition-transform ${COMIC_COVER_HOVER_LIFT_CLASS}`}
+                      />
                     ) : null}
                   </article>
                 );
@@ -620,6 +696,17 @@ export default function ComicLibraryView() {
         </LibraryHubContent>
       </div>
       <LibraryEntryRemovalDialog removal={removal} />
+      {canOcrComic &&
+      ocrItem &&
+      ocrItem.scope === scope &&
+      ocrItem.epoch === epoch ? (
+        <ComicBatchOcrDialog
+          key={ocrItem.id}
+          sourceId={`comic:${ocrItem.id}:0`}
+          title={ocrItem.title}
+          onClose={() => setOcrItem(null)}
+        />
+      ) : null}
     </LibraryHubShell>
   );
 }

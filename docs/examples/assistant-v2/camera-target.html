@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Assistant Lab · Camera target</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 1rem/1.4 system-ui, sans-serif; background: #f4f2ea; color: #182234; }
+    main { min-height: 100svh; padding: 3vmin; display: flex; flex-direction: column; gap: 2vmin; }
+    fieldset { margin: 0; padding: 0; border: 0; display: flex; align-items: center; justify-content: center; gap: .6rem; flex-wrap: wrap; }
+    label { padding: .45em 1em; border: 2px solid #182234; border-radius: 2em; cursor: pointer; }
+    .radio, legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    input:checked + label { background: #182234; color: white; }
+    input:focus-visible + label { outline: 3px solid #0073bf; outline-offset: 3px; }
+    article { flex: 1; background: white; border: max(4px, .8vmin) solid #182234; display: flex; flex-direction: column; gap: 4vmin; align-items: center; justify-content: center; padding: 4vmin; }
+    h1 { margin: 0; font: 800 clamp(2rem, 13vmin, 9rem)/1 system-ui, sans-serif; letter-spacing: .04em; }
+    .shape { width: 27vmin; height: 27vmin; }
+    .circle { background: #1967c1; border-radius: 50%; }
+    .triangle { background: #d25e0a; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    .b, main:has(#card-b:checked) .a { display: none; }
+    main:has(#card-b:checked) .b { display: flex; }
+  </style>
+</head>
+<body>
+  <main>
+    <fieldset>
+      <legend>Choose a synthetic camera target</legend>
+      <input class="radio" id="card-a" type="radio" name="card" checked><label for="card-a">Card A</label>
+      <input class="radio" id="card-b" type="radio" name="card"><label for="card-b">Card B</label>
+    </fieldset>
+    <article class="a"><div class="shape circle" role="img" aria-label="Blue circle"></div><h1>MAPLE 27</h1></article>
+    <article class="b"><div class="shape triangle" role="img" aria-label="Orange triangle"></div><h1>ORBIT 54</h1></article>
+  </main>
+</body>
+</html>

@@ -13,6 +13,8 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { PodcastClipReviewCard } from "../../components/podcast/PodcastReviewClipSurfaces";
+import { ClipReviewSeekControls } from "../../components/podcast/ClipReviewSeekControls";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { BrowseMore, browseButton } from "../reviewWorkspace/ReviewBrowseParts";
 import { usePodcast } from "../../context/PodcastContext";
 
@@ -29,10 +31,12 @@ export function PodcastEpisodeReviewWorkspace({
   returnTo: string;
   scope?: ReviewWorkspaceScope;
 }) {
+  const desktop = isDesktopRuntime();
   const model = usePodcastEpisodeReview({
     cache: getWebClientCache(),
     episodeId,
     initialClipId,
+    resumePendingOnEntry: desktop,
     query,
     scope,
   });
@@ -40,9 +44,24 @@ export function PodcastEpisodeReviewWorkspace({
   const { t, formatter } = useI18n();
   const navigate = useNavigate();
   const podcast = usePodcast();
-  const clip = data.clip;
+  const clip = data.restoringPendingClip ? null : data.clip;
+  const reviewFailureMessage = data.scopeConflict
+    ? data.scopeConflict === "saved-answers"
+      ? "learning:reviewWorkspace.scopeConflictSaved"
+      : "learning:reviewWorkspace.scopeConflict"
+    : data.errorSource === "entries"
+      ? "podcast:review.mobile.entriesUnavailable"
+      : data.needsAnswerCheck
+        ? "podcast:review.activity.verifyAnswer"
+        : data.errorSource === "continuation"
+          ? "podcast:review.mobile.continuationUnavailable"
+          : "podcast:review.mobile.queueUnavailable";
+  const recoveryLabel =
+    data.errorSource === "entries"
+      ? "podcast:review.mobile.reloadEntries"
+      : "podcast:review.mobile.reloadQueue";
   const audio = useRef<HTMLAudioElement>(null);
-  const [url, setUrl] = useState("");
+  const [lease, setLease] = useState<{ key: string; uri: string } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState<1 | 0.8>(1);
   const [transcript, setTranscript] = useState(false);
@@ -53,6 +72,14 @@ export function PodcastEpisodeReviewWorkspace({
   const assetId = clip?.asset_id ?? null;
   const assetSha256 = clip?.asset_sha256 ?? null;
   const assetUrl = clip?.asset_url ?? null;
+  const audioKey = JSON.stringify([
+    clip?.id,
+    assetId,
+    assetSha256,
+    assetUrl,
+    attempt,
+  ]);
+  const url = lease?.key === audioKey ? lease.uri : "";
   const identity = useMemo(
     () =>
       hasClip
@@ -65,7 +92,6 @@ export function PodcastEpisodeReviewWorkspace({
     let release: (() => void) | undefined;
     const guard = authService.captureLocalAdmissionGuard();
     const element = audio.current;
-    setUrl("");
     setPlaying(false);
     setRate(1);
     setTranscript(false);
@@ -81,7 +107,7 @@ export function PodcastEpisodeReviewWorkspace({
             return;
           }
           release = lease.release;
-          setUrl(lease.uri);
+          setLease({ key: audioKey, uri: lease.uri });
         })
         .catch(() => {
           if (!retired && guard()) setAudioError(true);
@@ -98,7 +124,7 @@ export function PodcastEpisodeReviewWorkspace({
       release?.();
       document.removeEventListener("visibilitychange", pause);
     };
-  }, [identity, clip?.id, attempt]);
+  }, [identity, audioKey]);
   const play = (replay = false) => {
     if (!audio.current || !url) return;
     const element = audio.current;
@@ -164,34 +190,35 @@ export function PodcastEpisodeReviewWorkspace({
           />
         </aside>
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          {data.loading ? (
+          {data.loading || data.restoringPendingClip ? (
             <Loader2 className="mx-auto my-12 animate-spin" />
           ) : null}
           {data.error ? (
             <div role="alert" className="mb-3 text-sm">
-              <p>
-                {t(
-                  data.scopeConflict === "saved-answers"
-                    ? "learning:reviewWorkspace.scopeConflictSaved"
-                    : data.scopeConflict
-                      ? "learning:reviewWorkspace.scopeConflict"
-                      : "podcast:review.loadOrUpdateMessage",
-                )}
-              </p>
-              <button
-                className={browseButton}
-                onClick={
-                  data.scopeConflict === "saved-answers"
-                    ? () => navigate(returnTo)
-                    : actions.retry
-                }
-              >
-                {t(
-                  data.scopeConflict === "saved-answers"
-                    ? "learning:reviewWorkspace.back"
-                    : "common:actions.retry",
-                )}
-              </button>
+              <p>{t(reviewFailureMessage)}</p>
+              {data.scopeConflict === "saved-answers" ? (
+                <button
+                  className={browseButton}
+                  onClick={() => navigate(returnTo)}
+                >
+                  {t("learning:reviewWorkspace.back")}
+                </button>
+              ) : data.errorSource !== "continuation" ? (
+                <button
+                  className={browseButton}
+                  disabled={data.retrying}
+                  aria-busy={data.retrying}
+                  onClick={() => void actions.retry()}
+                >
+                  {data.retrying ? (
+                    <Loader2
+                      aria-hidden="true"
+                      className="h-4 w-4 motion-safe:animate-spin"
+                    />
+                  ) : null}
+                  {t(recoveryLabel)}
+                </button>
+              ) : null}
             </div>
           ) : null}
           {data.selectionUnavailable && !data.error ? (
@@ -208,6 +235,7 @@ export function PodcastEpisodeReviewWorkspace({
           {clip ? (
             <>
               <audio
+                key={audioKey}
                 ref={audio}
                 src={url || undefined}
                 onPlay={() => setPlaying(true)}
@@ -242,6 +270,18 @@ export function PodcastEpisodeReviewWorkspace({
                 transcript={clip.transcript}
                 previousContext={clip.previous_context ?? undefined}
                 nextContext={clip.next_context ?? undefined}
+                seekControls={
+                  desktop ? (
+                    <ClipReviewSeekControls
+                      key={audioKey}
+                      audio={audio}
+                      uri={url}
+                      onStart={() => {
+                        if (audio.current?.paused) play();
+                      }}
+                    />
+                  ) : undefined
+                }
                 onTogglePlay={() => play()}
                 onReplay={() => play(true)}
                 onToggleSpeed={() => {

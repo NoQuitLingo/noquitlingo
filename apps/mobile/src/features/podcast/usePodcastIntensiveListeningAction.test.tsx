@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentTranscriptionJob: vi.fn(),
   getTranscriptionJob: vi.fn(),
   getEpisodesBatch: vi.fn(),
-  usesPublisherTranscription: vi.fn(),
+  getTranscriptionCapability: vi.fn(),
   startTranscriptionJob: vi.fn(),
   startMobileTranscriptionJob: vi.fn(),
   downloadEpisode: vi.fn(),
@@ -67,7 +67,7 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
     getCurrentTranscriptionJob: mocks.getCurrentTranscriptionJob,
     getTranscriptionJob: mocks.getTranscriptionJob,
     getEpisodesBatch: mocks.getEpisodesBatch,
-    usesPublisherTranscription: mocks.usesPublisherTranscription,
+    getTranscriptionCapability: mocks.getTranscriptionCapability,
     startTranscriptionJob: mocks.startTranscriptionJob,
     startMobileTranscriptionJob: mocks.startMobileTranscriptionJob,
   },
@@ -185,7 +185,10 @@ describe("usePodcastIntensiveListeningAction", () => {
     mocks.getTranscriptionJob.mockReset();
     mocks.showNativeNotice.mockReturnValue(10);
     mocks.getEpisodesBatch.mockResolvedValue([{ episode }]);
-    mocks.usesPublisherTranscription.mockResolvedValue(false);
+    mocks.getTranscriptionCapability.mockResolvedValue({
+      mobile_input: "mobile_upload",
+      desktop_executor: "desktop_local",
+    });
     mocks.startMobileTranscriptionJob.mockResolvedValue({
       status: "pending",
       message: "Uploaded audio queued for transcription.",
@@ -360,6 +363,22 @@ describe("usePodcastIntensiveListeningAction", () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
+  it("announces only transcription started when the first status check finds the job running", async () => {
+    mocks.getCurrentTranscriptionJob
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "job-42", status: "running" });
+
+    await openEpisode(renderAction());
+
+    expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
+      message: { id: "podcast:transcription.startedNotice" },
+      tone: "success",
+    });
+    expect(mocks.storeState.downloads.episode.episode.transcript_status).toBe(
+      "processing",
+    );
+  });
+
   it("announces start once the queued job begins and still opens the ready transcript", async () => {
     vi.useFakeTimers();
     const hook = renderAction();
@@ -405,7 +424,10 @@ describe("usePodcastIntensiveListeningAction", () => {
     "uses the publisher job without a download and shows a safe notice for %s",
     async (code, notice) => {
       mocks.storeState.downloads = {};
-      mocks.usesPublisherTranscription.mockResolvedValueOnce(true);
+      mocks.getTranscriptionCapability.mockResolvedValueOnce({
+        mobile_input: "publisher_url",
+        desktop_executor: "desktop_local",
+      });
       mocks.startTranscriptionJob.mockResolvedValueOnce({
         status: "pending",
         job_id: "publisher-42",
@@ -425,7 +447,7 @@ describe("usePodcastIntensiveListeningAction", () => {
       expect(mocks.downloadEpisode).not.toHaveBeenCalled();
       expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
       await waitFor(() =>
-        expect(mocks.showNativeNotice).toHaveBeenCalledWith({
+        expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
           message: { id: notice },
           tone: "warning",
           dedupeKey: "podcast-transcription-failed:42:publisher-42",
@@ -433,6 +455,41 @@ describe("usePodcastIntensiveListeningAction", () => {
       );
     },
   );
+
+  it("starts a publisher job without sending the existing Mobile download", async () => {
+    mocks.getTranscriptionCapability.mockResolvedValueOnce({
+      mobile_input: "publisher_url",
+      desktop_executor: "desktop_local",
+    });
+    mocks.startTranscriptionJob.mockResolvedValueOnce({ status: "completed" });
+
+    await openEpisode(renderAction());
+
+    expect(mocks.startTranscriptionJob).toHaveBeenCalledExactlyOnceWith(42, {
+      force: false,
+      executor: "publisher_url",
+    });
+    expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
+    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
+    expect(mocks.push).toHaveBeenCalledOnce();
+  });
+
+  it("does not start a job when Mobile input is unavailable", async () => {
+    mocks.getTranscriptionCapability.mockResolvedValueOnce({
+      mobile_input: "unavailable",
+      desktop_executor: "server",
+    });
+
+    await openEpisode(renderAction());
+
+    expect(mocks.startTranscriptionJob).not.toHaveBeenCalled();
+    expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
+    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
+    expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
+      message: { id: "errors:transcription.unavailableTitle" },
+      tone: "warning",
+    });
+  });
 
   it("reports an unsupported backend without opening the development LogBox", async () => {
     mocks.startMobileTranscriptionJob.mockRejectedValue({

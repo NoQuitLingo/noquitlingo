@@ -65,18 +65,6 @@ export function retainAudiobookContinueOrigin(
   };
 }
 
-function audiobookAvailabilityLabel(
-  availability: AudiobookAvailability[],
-): string {
-  const isLocal = availability.includes("local");
-  const isRemote = availability.includes("remote");
-  return isLocal && isRemote
-    ? "This computer + remote server"
-    : isLocal
-      ? "This computer"
-      : "Remote server";
-}
-
 function audiobookPreviewFromCatalog(
   item: AudiobookLibraryItem,
 ): SourceSummaryPreviewItem {
@@ -88,7 +76,7 @@ function audiobookPreviewFromCatalog(
     source_type: "audiobook",
     item_id: item.id,
     title: item.title,
-    subtitle: audiobookAvailabilityLabel(item.availability),
+    subtitle: item.author?.trim() || null,
     cover_url: item.cover_image_url,
     summary: item.description || "Audiobook with saved listening progress.",
     stat:
@@ -119,7 +107,6 @@ export function mergeDesktopAudiobooksIntoSourceSummary(
     const availability = preview.audiobook_availability ?? ["remote"];
     return {
       ...preview,
-      subtitle: audiobookAvailabilityLabel(availability),
       audiobook_origin: preview.audiobook_origin ?? "remote",
       audiobook_availability: availability,
     };
@@ -147,6 +134,7 @@ export function mergeDesktopAudiobooksIntoSourceSummary(
     return {
       ...remotePreview,
       ...mergedPreview,
+      subtitle: mergedPreview.subtitle ?? remotePreview.subtitle,
       cover_url: mergedPreview.cover_url || remotePreview.cover_url,
       thumbnail_url: mergedPreview.thumbnail_url || remotePreview.thumbnail_url,
     };

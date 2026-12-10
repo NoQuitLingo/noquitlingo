@@ -22,6 +22,7 @@ export function useLibraryEntryWarmup({
   sourceId,
   pageSize,
   queryClient,
+  podcastEnabled = true,
 }: {
   cache: ClientReadCache;
   request: NavigationRequest;
@@ -29,6 +30,7 @@ export function useLibraryEntryWarmup({
   sourceId: string;
   pageSize: number;
   queryClient?: QueryClient;
+  podcastEnabled?: boolean;
 }) {
   const runtime = getLocalDataRuntime(cache);
   if (!runtime) throw new Error("Local data unavailable");
@@ -65,10 +67,15 @@ export function useLibraryEntryWarmup({
       locale,
     ]),
   });
-  const feeds = useLocalDataResource({ ...options, resource: resources.feeds });
+  const feeds = useLocalDataResource({
+    ...options,
+    resource: resources.feeds,
+    enabled: podcastEnabled,
+  });
   const recent = useLocalDataResource({
     ...options,
     resource: resources.recent,
+    enabled: podcastEnabled,
   });
   return {
     books: page.data?.source?.items,

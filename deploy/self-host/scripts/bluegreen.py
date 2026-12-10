@@ -53,6 +53,19 @@ def read_env(path):
     return values
 
 
+def matches_image_id(ref, expected, actual):
+    # The containerd store reports an OCI manifest ID instead of a config ID.
+    _, separator, pin = ref.rpartition("@")
+    return bool(actual) and (
+        actual == expected
+        or (
+            separator == "@"
+            and actual == pin
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", pin)
+        )
+    )
+
+
 def atomic(path, text, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
@@ -79,16 +92,17 @@ class BlueGreen:
         self.expansion = self.routing / "expansion.json"
         self.timeout, self.ready_timeout = timeout, ready_timeout
         self.environment = os.environ | {
+            "LUMORA_SHARED_ROOT": str(self.shared),
             "LUMORA_SERVICE_ENV_ROOT": str(self.shared / "service-envs"),
             "LUMORA_MAINTENANCE_ROOT": str(self.shared / "maintenance"),
             "LUMORA_ROUTING_ROOT": str(self.routing),
             "LUMORA_PGBACKREST_ROOT": str(self.shared / "pgbackrest"),
         }
 
-    def run(self, arguments, *, timeout=120):
+    def run(self, arguments, *, timeout=120, env=None):
         result = subprocess.run(
             arguments,
-            env=self.environment,
+            env=self.environment if env is None else self.environment | env,
             text=True,
             capture_output=True,
             timeout=timeout,
@@ -102,6 +116,33 @@ class BlueGreen:
 
     def compose(self, release, *arguments, timeout=120):
         command = ["docker", "compose", "--project-directory", str(self.runtime)]
+        user_env = read_env(self.shared / ".env")
+        guided = user_env.get("LUMORA_GUIDED_MODE") in {
+            "automatic",
+            "certificate",
+            "proxy",
+        }
+        env = None
+        if guided:
+            # The same saved bindings take precedence over shell values in lumora.
+            try:
+                command += ["--project-name", user_env["COMPOSE_PROJECT_NAME"]]
+                env = {
+                    key: user_env[key]
+                    for key in (
+                        "LUMORA_GUIDED_PUBLISH",
+                        "LUMORA_GUIDED_AUTHORITY",
+                        "HTTPS_PORT",
+                        "HTTPS_SERVER_NAME",
+                        "TLS_CERTS_PATH",
+                        "TLS_CERTIFICATE_FILE",
+                        "TLS_PRIVATE_KEY_FILE",
+                    )
+                }
+            except KeyError as exc:
+                raise DeploymentError(
+                    f"Missing guided configuration: {exc.args[0]}."
+                ) from None
         for path in [
             self.shared / ".env",
             Path(release) / "release-bootstrap.env",
@@ -111,8 +152,10 @@ class BlueGreen:
             if path.is_file():
                 command += ["--env-file", str(path)]
         files = [self.runtime / "compose.yml", self.runtime / "compose.rolling.yml"]
-        if read_env(self.shared / ".env").get("USE_HTTPS", "false").lower() == "true":
+        if user_env.get("USE_HTTPS", "false").lower() == "true":
             files += [self.runtime / "compose.https.yml"]
+        if guided:
+            files += [self.runtime / "compose.guided.yml"]
         if read_env(self.shared / "runtime.env").get("PGBACKREST_ENABLED") == "true":
             files += [self.runtime / "compose.pgbackrest.yml"]
         active = self.routing / "active"
@@ -125,7 +168,7 @@ class BlueGreen:
             files += [self.shared / "compose.override.yml"]
         for path in files:
             command += ["-f", str(path)]
-        return self.run(command + list(arguments), timeout=timeout)
+        return self.run(command + list(arguments), timeout=timeout, env=env)
 
     def observed_revision(self, release):
         return self.compose(
@@ -376,6 +419,13 @@ done"""
             raise DeploymentError(
                 "Source is not a healthy protocol-1 Release; adopt the baseline with maintenance first."
             )
+        candidate_id = self.run(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", new["APP_IMAGE_REF"]]
+        )
+        if not matches_image_id(
+            new["APP_IMAGE_REF"], new["APP_IMAGE_ID"], candidate_id
+        ):
+            raise DeploymentError("Candidate image differs from the target Release")
         protocol = self.run(
             [
                 "docker",
@@ -383,9 +433,10 @@ done"""
                 "--rm",
                 "--network",
                 "none",
+                "--pull=never",
                 "--entrypoint",
                 "python",
-                new["APP_IMAGE_ID"],
+                candidate_id,
                 "-m",
                 "app.services.core.deployment_control",
                 "protocol",
@@ -397,16 +448,18 @@ done"""
             raise DeploymentError(
                 f"Blue/green requires at least {min_available_mb} MiB MemAvailable; active App remains serving."
             )
-        if (
-            self.run(["docker", "inspect", "--format", "{{.Image}}", old_container])
-            != old["APP_IMAGE_ID"]
+        if not matches_image_id(
+            old["APP_IMAGE_REF"],
+            old["APP_IMAGE_ID"],
+            self.run(["docker", "inspect", "--format", "{{.Image}}", old_container]),
         ):
             raise DeploymentError("Running App image differs from the source Release")
         gateway = self.container(source, "gateway")
-        expected_gateway = self.run(
-            ["docker", "inspect", "--format", "{{.Image}}", gateway]
-        )
-        if expected_gateway != old["GATEWAY_IMAGE_ID"]:
+        if not matches_image_id(
+            old["GATEWAY_IMAGE_REF"],
+            old["GATEWAY_IMAGE_ID"],
+            self.run(["docker", "inspect", "--format", "{{.Image}}", gateway]),
+        ):
             raise DeploymentError("Running Gateway image differs from the Release")
         state = {
             "version": 1,
@@ -454,9 +507,13 @@ done"""
                     "Source boot changed; automatic migration is blocked"
                 )
             app_ref = self.compose(target, "config", "--images", "migrator")
-            if not app_ref or (
-                self.run(["docker", "image", "inspect", "--format", "{{.Id}}", app_ref])
-                != state["new_image"]
+            candidate = read_env(Path(target) / "release-bootstrap.env")
+            if not app_ref or not matches_image_id(
+                candidate["APP_IMAGE_REF"],
+                state["new_image"],
+                self.run(
+                    ["docker", "image", "inspect", "--format", "{{.Id}}", app_ref]
+                ),
             ):
                 raise DeploymentError(
                     "Migrator image differs from the reviewed candidate image"
@@ -546,9 +603,10 @@ done"""
                     # A retired slot can be reused. Removing its stopped container
                     # does not remove volumes or its clean/unclean boot record.
                     self.run(["docker", "rm", existing])
-                elif (
-                    self.run(["docker", "inspect", "--format", "{{.Image}}", existing])
-                    != state["new_image"]
+                elif not matches_image_id(
+                    candidate_release["APP_IMAGE_REF"],
+                    state["new_image"],
+                    self.run(["docker", "inspect", "--format", "{{.Image}}", existing]),
                 ):
                     raise DeploymentError(
                         "Inactive slot is unexpectedly running a different image; it was retained"
@@ -563,7 +621,9 @@ done"""
                 state["new_slot"],
             )
             state["new_container"] = self.container(state["target"], state["new_slot"])
-            if (
+            if not matches_image_id(
+                candidate_release["APP_IMAGE_REF"],
+                state["new_image"],
                 self.run(
                     [
                         "docker",
@@ -572,8 +632,7 @@ done"""
                         "{{.Image}}",
                         state["new_container"],
                     ]
-                )
-                != state["new_image"]
+                ),
             ):
                 raise DeploymentError(
                     "Inactive slot has an unexpected image; inspect it before retrying"

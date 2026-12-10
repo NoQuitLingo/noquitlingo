@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
+import { getActionFailureFeedback } from "@lumoralingo/shared/feedback";
 import { isInsecurePodcastAudioError } from "@lumoralingo/shared/podcast-media";
 import {
   getAudiobookProgress,
@@ -21,6 +22,7 @@ interface UseUnifiedPlayerBundleParams {
   audiobookOrigin?: AudiobookContentOrigin;
   podcastProxyPlaybackEnabled?: boolean;
   desktopLocal?: boolean;
+  recoverPodcastAudioSeparately?: boolean;
 }
 
 export function useUnifiedPlayerBundle({
@@ -30,8 +32,10 @@ export function useUnifiedPlayerBundle({
   audiobookOrigin = "auto",
   podcastProxyPlaybackEnabled = false,
   desktopLocal = false,
+  recoverPodcastAudioSeparately = false,
 }: UseUnifiedPlayerBundleParams) {
   const [reloadVersion, setReloadVersion] = useState(0);
+  const [audioRetryVersion, setAudioRetryVersion] = useState(0);
   const core = useUnifiedPlayerCore({
     sourceType,
     contentId,
@@ -47,7 +51,7 @@ export function useUnifiedPlayerBundle({
   const liveAudio = usePodcastPlaybackSource({
     episodeId: sourceType === "podcast" ? Number(contentId) : undefined,
     proxyPlaybackEnabled: podcastProxyPlaybackEnabled,
-    reloadVersion,
+    reloadVersion: reloadVersion + audioRetryVersion,
   });
   const [progressError, setProgressError] = useState<{
     identity: string;
@@ -162,15 +166,51 @@ export function useUnifiedPlayerBundle({
   );
   const currentProgressError =
     progressError?.identity === identity ? progressError.error : null;
-  const audioError = liveAudio?.error ?? core.audioError;
-  const failure = audioError ?? currentProgressError ?? core.error;
+  const transientAudioFailure =
+    recoverPodcastAudioSeparately &&
+    bundle &&
+    liveAudio.error &&
+    ["connection", "service"].includes(
+      getActionFailureFeedback(liveAudio.error).category,
+    )
+      ? liveAudio.error
+      : null;
+  const audioRecoveryMessage = useMemo(
+    () =>
+      transientAudioFailure
+        ? resolveWebActionFailure(
+            transientAudioFailure,
+            {
+              messageDescriptor: describeMessage(
+                "player:errors.audioUnavailableMessage",
+              ),
+            },
+            { operation: "unified_player.audio.load", severity: "warning" },
+          ).message
+        : null,
+    [transientAudioFailure],
+  );
+  const retryPodcastAudio = useCallback(() => {
+    setAudioRetryVersion((value) => value + 1);
+  }, []);
+  const audioError =
+    (transientAudioFailure ? null : liveAudio.error) ?? core.audioError;
+  const hasUnusableAudiobookBundle =
+    sourceType === "audiobook" && bundle && !core.audiobookTranscriptReady;
+  // An audio-only snapshot is not a successful study load. Keep transcript
+  // read failures actionable without making audio or progress prerequisites.
+  const failure = hasUnusableAudiobookBundle
+    ? core.error
+    : (audioError ?? currentProgressError ?? core.error);
   const failureMessage = !bundle
     ? "player:errors.openContentMessage"
-    : audioError
-      ? "player:errors.audioUnavailableMessage"
-      : currentProgressError
-        ? "player:errors.progressLoadMessage"
-        : "player:errors.refreshContentMessage";
+    : hasUnusableAudiobookBundle
+      ? "player:errors.refreshContentMessage"
+      : audioError
+        ? "player:errors.audioUnavailableMessage"
+        : currentProgressError
+          ? "player:errors.progressLoadMessage"
+          : "player:errors.refreshContentMessage";
   const feedback = useMemo(
     () =>
       failure
@@ -200,15 +240,17 @@ export function useUnifiedPlayerBundle({
     bundle,
     loading: core.loading,
     retryable,
-    error: bundle ? null : feedback,
-    refreshError: bundle ? feedback : null,
+    error: !bundle || hasUnusableAudiobookBundle ? feedback : null,
+    refreshError: bundle && !hasUnusableAudiobookBundle ? feedback : null,
     restrictionError:
       bundle &&
-      ((liveAudio.error && !liveAudio.result) ||
+      ((liveAudio.error && !transientAudioFailure && !liveAudio.result) ||
         core.audioError ||
         currentProgressError)
         ? feedback
         : null,
+    audioRecoveryMessage,
+    retryPodcastAudio,
     refreshFailed: core.refreshFailed,
     audioUrl: !bundle
       ? ""
@@ -216,11 +258,13 @@ export function useUnifiedPlayerBundle({
         ? (liveAudio?.result?.audioUrl ?? "")
         : (bundle.audio_url ?? ""),
     podcastAudioSource: bundle ? (liveAudio?.result?.source ?? null) : null,
+    podcastDesktopDownload: bundle
+      ? liveAudio?.result?.desktopDownload
+      : undefined,
     audioSourcePending: Boolean(
       bundle && sourceType === "podcast" && liveAudio.pending,
     ),
-    transcriptionStatus: core.transcriptionStatus,
-    transcribeAudiobook: core.transcribeAudiobook,
+    audiobookTranscriptReady: core.audiobookTranscriptReady,
     transcriptChoices: core.transcriptChoices,
     retry,
   };

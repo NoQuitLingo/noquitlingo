@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.api.deps.auth import get_current_user_id_with_access_or_refresh
 from app.api.routers.content_interfaces import audiobook as router
+from app.api.routers.content_interfaces import content_continue
 from app.models.content.content_schemas import ContentBlock, ContentBundle
 from app.models.orm import ContentProgressCursor
 from app.services.content.audiobook.audiobook_identity import (
@@ -25,6 +26,9 @@ from app.services.content.audiobook.audiobook_transcription_service import (
     format_timestamp,
     segments_to_srt,
 )
+from app.services.core import cache_invalidation
+from app.services.core.cache_service import CacheService
+from app.services.core.swr_cache import SwrCache
 
 
 @pytest.fixture
@@ -575,6 +579,42 @@ async def test_intensive_progress_restores_continue_mode(db_session, mode):
     )
     assert item["mode"] == "audiobook_timeline"
     assert item["path"].startswith("/player/audiobook/local-book?")
+
+
+@pytest.mark.asyncio
+async def test_audiobook_progress_refreshes_warm_continue(indexed_audio, monkeypatch):
+    cache = CacheService()
+    monkeypatch.setattr(cache_invalidation, "cache_service", cache)
+    monkeypatch.setattr(content_continue, "cache_service", cache)
+    monkeypatch.setattr(content_continue, "swr_cache", SwrCache(time_fn=lambda: 0.0))
+
+    async def read_home():
+        async with indexed_audio() as db:
+            return await content_continue.get_continue_items(
+                db=db, user_id="u1", limit=20, include_device_local=True
+            )
+
+    assert await read_home() == {"items": []}
+
+    async with indexed_audio() as db:
+        await router.upsert_audiobook_progress(
+            "book-1",
+            router.AudiobookProgressUpsertRequest(
+                track_index=1,
+                position_seconds=8,
+                duration_seconds=40,
+                last_mode="listen",
+                progress_event_id="home-continue-checkpoint",
+            ),
+            origin="remote",
+            user_id="u1",
+            db=db,
+            session_factory=indexed_audio,
+        )
+
+    (item,) = (await read_home())["items"]
+    assert item["path"] == "/audiobook/book-1?track=1&origin=remote"
+    assert item["progress_percent"] == 20
 
 
 @pytest.mark.asyncio

@@ -199,12 +199,8 @@ export function ConsentDictationDemo() {
                     selectedWord={consentSamplePhrase}
                     contextExplanation={sampleExplanation}
                     isExplaining={false}
-                    generatedImage={null}
-                    isGeneratingImage={false}
-                    imagePrompt={null}
                     explainStyle="default"
                     onExplainStyle={ignore}
-                    onGenerateImage={ignore}
                     onScrollToTop={ignore}
                   />
                 </View>

@@ -116,7 +116,7 @@ export default function EpisodeSwipeCard({
 
   return (
     <div
-      className={`group relative rounded-xl transition-all duration-300 overflow-hidden touch-pan-y ${className}`}
+      className={`group relative overflow-hidden touch-pan-y ${className}`}
       onPointerDown={(e) => {
         if (e.pointerType === "mouse") {
           gestureStartXRef.current = null;
@@ -196,6 +196,7 @@ export default function EpisodeSwipeCard({
             onPointerLeave={action.onPointerLeave}
             onPointerCancel={action.onPointerCancel}
             disabled={action.disabled}
+            aria-busy={action.busy || undefined}
             className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors active:scale-95 ${
               action.className || ""
             } ${action.disabled ? "opacity-50 cursor-not-allowed" : ""}`}

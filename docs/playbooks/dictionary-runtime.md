@@ -47,10 +47,16 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   Refresh recomputes automatic choices but preserves explicit saved assignments,
   including an empty selection. Partial scans must not broaden resource access.
   This is normal scan behavior, not an upgrade migration or an account-synced grant.
-  Desktop retains its explicit resource-assignment flow.
+  After a complete scan, Desktop preselects only unambiguous same-stem CSS and
+  complete MDD sets in Review resources. Save is still required to grant
+  access. Partial scans offer no defaults, and explicit assignments, including
+  an empty choice, always take precedence.
 - Device settings use only the native capability, not server import capability,
   backend locality, tokens or synced preferences. Never upload device IDs,
   locators, definitions or resource bytes. Unlink retains all original files.
+- Desktop rebuild retries a changed MDX once under its original folder grant.
+  Verify the folder identity again before accepting the new file. A missing or
+  replaced folder requires an explicit reconnect; refresh cannot renew a grant.
 - Local dictionaries are additive: enabled device sources and selected online
   sources are queried independently, with no dictionary-mode switch or online
   consent dialog or catalog-wide lookup policy. Upgrades and catalog refreshes
@@ -59,11 +65,20 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   selections or enable a disabled local source. Unset online selection uses normal
   defaults; explicit `[]` disables online dictionaries.
   A pending/failed device catalog must not block selected online sources.
+  Mobile Settings counts enabled, ready device installations and selected,
+  ready online entry sources separately. It omits the combined summary until
+  both catalogs have settled and a supported device catalog has been read.
 - Only one source-scoped viewer may be mounted. Close/source/account/background
   retirement cancels owned work and disposes the viewer/audio; reservations remain
   owned until running reads finish. Theme changes do not reread records.
   Publisher content remains isolated from app APIs and account credentials;
   adding a device source does not disable the app's history, AI or pronunciation.
+- In the in-app Mobile viewer, a native-admitted cross-reference tap opens the
+  destination in the same linked source without confirmation. It changes the
+  displayed dictionary entry, not the outer lookup or reading context. It never
+  requests online definitions, AI, or a learning write. A missing destination
+  keeps the current entry visible and uses a notice. In-document anchors and
+  source-local audio keep their separate native paths.
 - Android lookups use two workers with JNI outside the catalog lock. Visible page
   reads have a separate bounded queue. Verify the MDX and consumed resources before
   and after I/O; full companion validation belongs to scan/enable/rebuild, not every
@@ -308,6 +323,9 @@ The backend auto-starts the dictionary service only for loopback targets.
 - Packaged desktop starts dictionary sidecar before backend sidecar.
 - Desktop injects remote dictionary env into the backend sidecar.
 - Desktop readiness probes should target `/readyz`.
+- The Desktop dictionary launcher disables HTTP access logs because lookup URLs
+  contain selected text and Electron retains child output. Startup and error
+  diagnostics remain enabled.
 - Desktop dev can keep the dictionary sidecar off because the external backend auto-manages local dictionary startup.
 
 ### Production

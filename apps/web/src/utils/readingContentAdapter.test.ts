@@ -1,3 +1,4 @@
+import { contentProgressApi } from "@lumoralingo/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { readingApiMock, desktopBridgeMock, contentProgressAdapterMock } =
@@ -30,6 +31,7 @@ import {
 
 describe("readingContentAdapter", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
@@ -120,6 +122,69 @@ describe("readingContentAdapter", () => {
       { desktopRuntimeMode: "local-only" },
     );
   });
+
+  it.each([null, { desktopRuntimeMode: "local-only" as const }])(
+    "replays Mark Read only against the displayed directory revision (%j)",
+    async (settings) => {
+      const anchor = { kind: "sentence" as const, index: 4 };
+      const progress = {
+        source_type: "epub" as const,
+        source_id: "epub:item-1:0",
+        anchor,
+        is_completed: false,
+        updated_at: "2026-07-02T00:00:00.000Z",
+      };
+      const resolution = {
+        ...progress,
+        requested_source_id: progress.source_id,
+        total: 5,
+        document_revision: "current-directory",
+        content_version: "content-token",
+        progress_version: "progress-token",
+        progress,
+      };
+      const resolve = vi
+        .spyOn(contentProgressApi, "resolveReadingProgress")
+        .mockResolvedValue(resolution);
+      const replay = vi
+        .spyOn(contentProgressApi, "replayReadingProgress")
+        .mockResolvedValue(progress);
+      const completion = {
+        sourceId: progress.source_id,
+        anchorKind: anchor.kind,
+        total: 5,
+        settings,
+      };
+
+      await expect(
+        markReadingUnitCompleted({
+          ...completion,
+          directoryRevision: "old-directory",
+        }),
+      ).rejects.toThrow("chapter changed");
+      expect(replay).not.toHaveBeenCalled();
+      await expect(
+        markReadingUnitCompleted({
+          ...completion,
+          directoryRevision: "current-directory",
+        }),
+      ).resolves.toBe(progress);
+      expect(resolve).toHaveBeenLastCalledWith({
+        source_type: "epub",
+        source_id: progress.source_id,
+        anchor,
+      });
+      expect(replay).toHaveBeenCalledExactlyOnceWith({
+        source_type: "epub",
+        source_id: progress.source_id,
+        anchor,
+        document_revision: "current-directory",
+        content_version: "content-token",
+        progress_version: "progress-token",
+      });
+      expect(contentProgressAdapterMock.putProgress).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not expose desktop plain text import from reading content", () => {
     expect(desktopBridgeMock.pickFileFromDesktopDialog).not.toHaveBeenCalled();

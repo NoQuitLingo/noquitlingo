@@ -1,10 +1,13 @@
 import { TextInput, View } from "react-native";
-import type { StyleProp, ViewStyle } from "react-native";
+import type { StyleProp, TextInputProps, ViewStyle } from "react-native";
 import { Search } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
-interface SearchInputProps {
+interface SearchInputProps extends Pick<
+  TextInputProps,
+  "accessibilityLabel" | "autoCapitalize" | "autoCorrect"
+> {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
@@ -19,6 +22,9 @@ export function SearchInput({
   value,
   onChangeText,
   placeholder,
+  accessibilityLabel,
+  autoCapitalize,
+  autoCorrect,
   className,
   style,
   testID,
@@ -36,6 +42,9 @@ export function SearchInput({
     >
       <Search size={14} color={colors.text.muted} />
       <TextInput
+        accessibilityLabel={accessibilityLabel}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
         value={value}
         underlineColorAndroid="transparent"
         style={{ paddingVertical: 0, borderWidth: 0 }}

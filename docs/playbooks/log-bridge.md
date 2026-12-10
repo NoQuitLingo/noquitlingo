@@ -45,13 +45,11 @@ they are expected degraded-state events emitted with `log_event`, a sanitized
 database target and exception type, without implicit traceback capture. SQLite
 filenames and driver messages must not escape through these startup diagnostics.
 
-Managed image generation and member-byte reads also use finite failure facts via
-`storage_diagnostics.py` and `log_event`: operation phase, bounded exception-type
-chain, known storage code and numeric OS/SQL diagnostics. Provider messages,
-SQL parameters, object locations and learning content are intentionally omitted.
-Existing request IDs correlate these records; no additional tracing service or
-persistent diagnostic store is needed. Generation and abandonment failures are
-separate events so cleanup cannot erase the primary failure evidence.
+Managed storage uses bounded failure facts via `storage_diagnostics.py` and
+`log_event`: operation phase, bounded exception-type chain, known storage code
+and numeric OS/SQL diagnostics. Provider messages, SQL parameters, object
+locations and learning content are intentionally omitted. Existing request IDs
+correlate these records without a separate persistent diagnostic store.
 
 Self-host Compose rotates stdout independently for every container. Defaults are
 `20m` times 10 files per service and can be changed with
@@ -167,6 +165,38 @@ to observe application JS entry before bootstrap imports. Its tests enforce opt-
 allowlisting and bounds; the operational console guard permits only this file, not
 the diagnostics directory. Ordinary operational failures still use
 `reportMobileActionFailure`. See [startup attribution](application-performance-benchmarking.md#local-android-startup-attribution).
+
+## Local mobile WordWise tracing
+
+Set `EXPO_PUBLIC_WORDWISE_TRACE=true` when starting Metro or bundling an isolated
+Android test build. The flag is off by default; an already-installed bundled
+APK cannot pick it up from a Metro restart. Do not enable it in a distributed
+release.
+
+After capturing the reading position, reproduce with Quick Highlight on: tap
+one word or phrase and wait for the hint or request timeout before the next tap.
+On the test device, capture only the diagnostic tag, not the full logcat:
+
+```bash
+adb -s <serial> logcat -v threadtime -s ReactNativeJS:I | grep --line-buffered -F '[LumoraWordWise]'
+```
+
+Use `attempt` to join events for the tap. `lookup-confirmed` means the separate
+lookup write returned a receipt. `waiting-for-*` explains why a hint request
+has not started; `request-start` means the request was handed to the API client,
+not that the server received it. `response-ready`, `response-unavailable`,
+`response-item-error` and `response-invalid` describe the clicked item, not the
+whole batch. For a ready response, `native-*` events separate known-word
+filtering, span matching, token and gloss measurement, and label layout.
+`native-label-layout` confirms a positive native frame, not visible pixels;
+check the screen for clipping or overlap. `cached-ready` can reuse an existing
+label without a new layout event.
+
+`src/features/diagnostics/wordWiseTrace.ts` tracks placement for the latest tap
+and emits at most 256 allowlisted local records per process, with the first
+occurrence of each stage per tap. The records contain no book text, glosses,
+account/lookup IDs, URLs, or credentials and are never uploaded. Normal app
+errors continue to use `reportMobileActionFailure`.
 
 ## Frontend categories
 

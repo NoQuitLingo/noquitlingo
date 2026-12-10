@@ -77,6 +77,7 @@ vi.mock("../../auth/accountProfiles", () => ({
 vi.mock("../../api/auth", () => ({
   activateAccountById: mockActivateAccountById,
   changePassword: vi.fn(),
+  getAuthSessionScope: () => authService.getSessionScope(),
   getCurrentUser: mockGetCurrentUser,
   initializeAuthBaseUrlFromStorage: vi.fn(),
   removeAccountById: mockRemoveAccountProfile,

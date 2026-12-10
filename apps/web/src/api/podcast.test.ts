@@ -21,11 +21,10 @@ vi.mock("./auth", async (original) => {
   };
 });
 vi.mock("../lib/webClientCache", async () => {
-  const {
-    ClientReadCache,
-    createMemoryCacheStorage,
-    createClientReadQueryClient,
-  } = await import("@lumoralingo/shared/client-cache");
+  const { ClientReadCache, createMemoryCacheStorage } =
+    await import("@lumoralingo/shared/client-cache");
+  const { createClientReadQueryClient } =
+    await import("@lumoralingo/shared/client-cache/react-query");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   const queries = createClientReadQueryClient(cache);
   return {

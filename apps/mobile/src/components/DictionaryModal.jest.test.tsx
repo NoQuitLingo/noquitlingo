@@ -203,11 +203,7 @@ const contextualModalProps = {
   isExplaining: false,
   selectedWord: "tenacious",
   explainStyle: "default",
-  generatedImage: null,
-  isGeneratingImage: false,
-  imagePrompt: null,
   onExplainStyle: jest.fn(),
-  onGenerateImage: jest.fn(),
   onMarkAsKnown: jest.fn(),
   currentSentenceContext: "She remained tenacious during practice.",
 };
@@ -928,13 +924,9 @@ describe("DictionaryExplanationSection layout", () => {
       <DictionaryExplanationSection
         contextExplanation={"A short **context** note."}
         isExplaining={false}
-        generatedImage={null}
-        isGeneratingImage={false}
-        imagePrompt={null}
         selectedWord="context"
         explainStyle="default"
         onExplainStyle={jest.fn()}
-        onGenerateImage={jest.fn()}
         onScrollToTop={jest.fn()}
       />,
     );
@@ -961,13 +953,9 @@ describe("DictionaryExplanationSection layout", () => {
         explanationResponseId="current-response"
         explanationStore={explanationStore}
         isExplaining
-        generatedImage={null}
-        isGeneratingImage={false}
-        imagePrompt={null}
         selectedWord="context"
         explainStyle="default"
         onExplainStyle={jest.fn()}
-        onGenerateImage={jest.fn()}
         onScrollToTop={jest.fn()}
       />,
     );
@@ -991,13 +979,9 @@ describe("DictionaryExplanationSection layout", () => {
       <DictionaryExplanationSection
         contextExplanation={"A short context note."}
         isExplaining={false}
-        generatedImage={null}
-        isGeneratingImage={false}
-        imagePrompt={null}
         selectedWord="context"
         explainStyle="default"
         onExplainStyle={jest.fn()}
-        onGenerateImage={jest.fn()}
         onScrollToTop={jest.fn()}
       />,
     );
@@ -1017,13 +1001,9 @@ describe("DictionaryExplanationSection layout", () => {
       <DictionaryExplanationSection
         contextExplanation={"A short context note."}
         isExplaining={false}
-        generatedImage={null}
-        isGeneratingImage={false}
-        imagePrompt={null}
         selectedWord="context"
         explainStyle="default"
         onExplainStyle={jest.fn()}
-        onGenerateImage={jest.fn()}
         onScrollToTop={jest.fn()}
       />,
     );
@@ -1038,13 +1018,9 @@ describe("DictionaryExplanationSection layout", () => {
       <DictionaryExplanationSection
         contextExplanation={"A short context note."}
         isExplaining={false}
-        generatedImage={null}
-        isGeneratingImage={false}
-        imagePrompt={null}
         selectedWord="context"
         explainStyle="default"
         onExplainStyle={jest.fn()}
-        onGenerateImage={jest.fn()}
         onScrollToTop={jest.fn()}
       />,
     );
@@ -1893,11 +1869,7 @@ describe("DictionaryModal usages", () => {
         isExplaining={false}
         selectedWord="tenacious"
         explainStyle="default"
-        generatedImage={null}
-        isGeneratingImage={false}
-        imagePrompt={null}
         onExplainStyle={jest.fn()}
-        onGenerateImage={jest.fn()}
         onMarkAsKnown={jest.fn()}
         currentSentenceContext="She remained tenacious during practice."
         lookupSourceMeta={{
@@ -1948,11 +1920,7 @@ describe("DictionaryModal usages", () => {
         isExplaining={false}
         selectedWord="tenacious"
         explainStyle="default"
-        generatedImage={null}
-        isGeneratingImage={false}
-        imagePrompt={null}
         onExplainStyle={jest.fn()}
-        onGenerateImage={jest.fn()}
         onMarkAsKnown={jest.fn()}
         onUserActivity={onUserActivity}
         currentSentenceContext="She remained tenacious during practice."

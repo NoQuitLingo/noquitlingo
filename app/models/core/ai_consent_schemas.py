@@ -11,6 +11,7 @@ class AiConsentChoice(BaseModel):
     enabled: bool
     disclosure_version: str
     recipients: list[str]
+    alignment_recipients: list[str] | None = None
 
 
 class AiConsentRead(BaseModel):

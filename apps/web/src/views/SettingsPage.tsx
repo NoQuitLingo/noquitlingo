@@ -51,8 +51,10 @@ import type {
   LocalDictionaryImportPlanResponse,
   DictionarySourceSummary,
 } from "@lumoralingo/api";
+import { authService } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
+import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
   useBetaOptInAvailable,
   usePodcastAudioRelayAllowed,
@@ -114,7 +116,7 @@ import {
 import { getDesktopLocalBackupPayloadFromApi } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
 import LocalRecoveryControls from "../components/desktop/LocalRecoveryControls";
-import { ConfirmDialog } from "../components/ui";
+import { ConfirmDialog, useOptionalToast } from "../components/ui";
 import {
   BackChevronIcon,
   ForwardChevronIcon,
@@ -250,8 +252,46 @@ const MobileCategoryRow = ({
   );
 };
 
+function CompactDictionaryCategory({
+  backendCount,
+  onClick,
+}: {
+  backendCount: number | undefined;
+  onClick: () => void;
+}) {
+  const { formatter, t } = useI18n();
+  const port = window.lumoraDesktop?.localDictionaries;
+  const {
+    data: { catalog },
+  } = useDeviceDictionaryCatalog(port?.available ? port : undefined);
+  const linkedReady = new Set(
+    catalog?.sources
+      .filter((source) => source.enabled && source.status === "ready")
+      .map((source) => source.installationId),
+  );
+  const count =
+    backendCount === undefined || (port?.available && !catalog)
+      ? undefined
+      : backendCount + linkedReady.size;
+  return (
+    <MobileCategoryRow
+      icon={Database}
+      title={t("settings:screen.categories.dictionaries")}
+      summary={
+        count === undefined
+          ? undefined
+          : t("settings:dictionaries.enabled", {
+              count,
+              formattedCount: formatter.formatNumber(count),
+            })
+      }
+      onClick={onClick}
+    />
+  );
+}
+
 const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
-  const { t } = useI18n();
+  const { formatter, t } = useI18n();
   const { user } = useAuth() as {
     user?: {
       username?: string;
@@ -290,6 +330,10 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
     <button
       type="button"
       onClick={onClick}
+      aria-label={formatter.formatList(
+        [t("settings:account.title"), displayName, serverLabel],
+        { type: "unit" },
+      )}
       className="mb-6 flex w-full items-center gap-3 text-start"
     >
       <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-text-primary text-lg font-bold text-text-inverse">
@@ -300,9 +344,6 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
         )}
       </span>
       <span className="min-w-0 flex-1 pe-3">
-        <span className="mb-1 block text-xs font-semibold uppercase text-text-muted">
-          {t("settings:account.title")}
-        </span>
         <span className="block truncate text-base font-semibold text-text-primary">
           {displayName}
         </span>
@@ -779,6 +820,7 @@ const SettingsPage = () => {
   const { formatMessage, formatter, t } = useI18n();
   const { key: historyKey } = useLocation();
   const { revalidateUserProfile } = useAuth();
+  const toast = useOptionalToast();
   const betaOptInAvailable = useBetaOptInAvailable();
   const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
   const profileRevalidationStartedRef = useRef(false);
@@ -806,6 +848,15 @@ const SettingsPage = () => {
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookImportBusy, setWordbookImportBusy] = useState(false);
   const [wordbookRefreshBusy, setWordbookRefreshBusy] = useState(false);
+  const wordbookListReady =
+    wordbooks.length > 0 || wordbookRecords.coverage === "complete";
+  const wordbookListState = wordbookListReady
+    ? "ready"
+    : wordbookRefreshBusy ||
+        wordbookRecords.isLoading ||
+        wordbookRecords.refreshStatus === "running"
+      ? "loading"
+      : "unavailable";
   const [wordbookDeleteBusy, setWordbookDeleteBusy] = useState(false);
   const [wordbookDeleteTarget, setWordbookDeleteTarget] =
     useState<WordbookSummary | null>(null);
@@ -1080,8 +1131,11 @@ const SettingsPage = () => {
     window.open("http://localhost:6006", "_blank", "noopener,noreferrer");
   };
 
-  const syncActiveWordsToGlobal = async () => {
+  const syncActiveWordsToGlobal = async (
+    isCurrent = authService.captureRuntimeGuard(),
+  ) => {
     const activeEntries = await getActiveWordbookEntries();
+    if (!isCurrent()) return;
     const nextWords = Array.isArray(activeEntries.snapshot?.words)
       ? activeEntries.snapshot.words
       : [];
@@ -1092,9 +1146,13 @@ const SettingsPage = () => {
     updateSetting("activeWordbookPhrases", nextPhrases);
   };
 
-  const refreshWordbooks = async () => {
+  const refreshWordbooks = async (
+    isCurrent = authService.captureRuntimeGuard(),
+  ) => {
     await getWordbooks();
-    await wordbookRecords.reread();
+    if (!isCurrent()) return;
+    const result = await wordbookRecords.reread();
+    if (result.error) throw result.error;
   };
 
   const handleRefreshWordbooks = async () => {
@@ -1104,13 +1162,12 @@ const SettingsPage = () => {
       const result = await wordbookRecords.refresh();
       if (result.error) throw result.error;
     } catch (error) {
-      setWordbookMessage(
-        resolveSettingsActionFailure(
-          error,
-          "settings.wordbooks.refresh",
-          "settings:wordbooks.refreshError",
-        ),
+      const message = resolveSettingsActionFailure(
+        error,
+        "settings.wordbooks.refresh",
+        "settings:wordbooks.refreshError",
       );
+      if (wordbookListReady) toast?.addToast(formatMessage(message), "warning");
     } finally {
       setWordbookRefreshBusy(false);
     }
@@ -1455,17 +1512,12 @@ const SettingsPage = () => {
         await navigator.clipboard.writeText(text);
       }
       setEnvironmentCopyStatus("copied");
-      setDesktopActionMessage(
-        describeMessage("settings:web.desktop.diagnostics.infoCopied"),
-      );
     } catch (error) {
       setEnvironmentCopyStatus("failed");
-      setDesktopActionMessage(
-        resolveSettingsActionFailure(
-          error,
-          "settings.environment_info.copy",
-          "settings:web.desktop.diagnostics.copyError",
-        ),
+      resolveSettingsActionFailure(
+        error,
+        "settings.environment_info.copy",
+        "settings:web.desktop.diagnostics.copyError",
       );
     }
     environmentCopyResetTimerRef.current = setTimeout(() => {
@@ -1616,27 +1668,19 @@ const SettingsPage = () => {
 
   const saveDesktopDictionaryArtifactDir = async (directory: string) => {
     if (!canConfigureDesktopDictionaryArtifacts) {
-      setDesktopActionMessage(
-        describeMessage("settings:web.dictionary.folderLocalOnly"),
-      );
+      toast?.addToast(t("settings:web.dictionary.folderLocalOnly"), "warning");
       return;
     }
 
-    const dictionaryArtifactDir = directory.trim();
-    setDesktopSettingsSnapshot((current) => ({
-      ...(current || createDefaultDesktopSettingsSnapshot(desktopInfo)),
-      dictionaryArtifactDir,
-    }));
     try {
       const committed = await patchDesktopSettingsSnapshot({
-        dictionaryArtifactDir,
+        dictionaryArtifactDir: directory.trim(),
       });
-      setDesktopActionMessage(
-        describeMessage(
-          committed
-            ? "settings:web.dictionary.folderSaved"
-            : "settings:web.dictionary.folderNotSaved",
-        ),
+      toast?.addToast(
+        committed
+          ? t("settings:web.dictionary.folderSaved")
+          : t("settings:web.dictionary.folderNotSaved"),
+        committed ? "success" : "error",
       );
       if (committed) {
         persistedDesktopSettingsSnapshotRef.current = committed;
@@ -1645,30 +1689,33 @@ const SettingsPage = () => {
         void refreshDictionaryImportCapabilities();
       }
     } catch (error) {
-      setDesktopActionMessage(
-        resolveSettingsActionFailure(
-          error,
-          "settings.dictionary_artifacts.save",
-          "settings:web.dictionary.folderSaveError",
-        ),
+      const message = resolveSettingsActionFailure(
+        error,
+        "settings.dictionary_artifacts.save",
+        "settings:web.dictionary.folderSaveError",
       );
+      toast?.addToast(formatMessage(message), "error");
     }
   };
 
   const handleChooseDictionaryArtifactDir = async () => {
     if (!canConfigureDesktopDictionaryArtifacts) {
-      setDesktopActionMessage(
-        describeMessage("settings:web.dictionary.folderLocalOnly"),
+      toast?.addToast(t("settings:web.dictionary.folderLocalOnly"), "warning");
+      return;
+    }
+    try {
+      const selected = await pickDesktopDirectory(
+        t("settings:web.dictionary.chooseProcessedFolder"),
       );
-      return;
+      if (selected) await saveDesktopDictionaryArtifactDir(selected);
+    } catch (error) {
+      const message = resolveSettingsActionFailure(
+        error,
+        "settings.dictionary_artifacts.choose_folder",
+        "settings:web.dictionary.folderSaveError",
+      );
+      toast?.addToast(formatMessage(message), "error");
     }
-    const selected = await pickDesktopDirectory(
-      t("settings:web.dictionary.chooseProcessedFolder"),
-    );
-    if (!selected) {
-      return;
-    }
-    await saveDesktopDictionaryArtifactDir(selected);
   };
 
   useEffect(() => {
@@ -1740,13 +1787,10 @@ const SettingsPage = () => {
         await syncActiveWordsToGlobal();
       } catch (error) {
         if (!cancelled) {
-          setWordbookMessage(
-            resolveSettingsActionFailure(
-              error,
-              "settings.wordbooks.load",
-              "settings:wordbooks.loadError",
-            ),
-          );
+          reportWebActionFailure(error, {
+            operation: "settings.wordbooks.load",
+            severity: "warning",
+          });
         }
       }
     })();
@@ -1821,28 +1865,43 @@ const SettingsPage = () => {
       return;
     }
 
+    const isCurrent = authService.captureRuntimeGuard();
     setWordbookBusy(true);
     setWordbookImportBusy(true);
+    setWordbookMessage(null);
     try {
       const result = await importWordbook(file);
-      await refreshWordbooks();
-      await syncActiveWordsToGlobal();
-      setWordbookMessage(
-        describeMessage("settings:wordbooks.importSummary", {
+      if (!isCurrent()) return;
+      toast?.addToast(
+        t("settings:wordbooks.importSummary", {
           duplicateCount: result.duplicate_count,
           importedCount: result.imported_count,
           name: result.item.name,
           skippedCount: result.skipped_count,
         }),
+        "success",
       );
-    } catch (error) {
-      setWordbookMessage(
-        resolveSettingsActionFailure(
+
+      try {
+        await refreshWordbooks(isCurrent);
+        if (isCurrent()) await syncActiveWordsToGlobal(isCurrent);
+      } catch (error) {
+        if (!isCurrent()) return;
+        const warning = resolveSettingsActionFailure(
           error,
-          "settings.wordbooks.import",
-          "settings:web.wordbooks.importErrorMessage",
-        ),
+          "settings.wordbooks.refresh_after_import",
+          "settings:wordbooks.refreshError",
+        );
+        toast?.addToast(formatMessage(warning), "warning");
+      }
+    } catch (error) {
+      if (!isCurrent()) return;
+      const failure = resolveSettingsActionFailure(
+        error,
+        "settings.wordbooks.import",
+        "settings:web.wordbooks.importErrorMessage",
       );
+      toast?.addToast(formatMessage(failure), "error");
     } finally {
       setWordbookImportBusy(false);
       setWordbookBusy(false);
@@ -2187,15 +2246,14 @@ const SettingsPage = () => {
             })}
             onClick={() => setMobileSettingsGroup("wordbooks")}
           />
-          <MobileCategoryRow
-            icon={Database}
-            title={t("settings:screen.categories.dictionaries")}
-            summary={t("settings:dictionaries.enabled", {
-              count: activeDictionarySourceIds.length,
-              formattedCount: formatter.formatNumber(
-                activeDictionarySourceIds.length,
-              ),
-            })}
+          <CompactDictionaryCategory
+            backendCount={
+              dictionarySourceQuery.isLoading
+                ? undefined
+                : dictionaryUnavailable
+                  ? 0
+                  : activeDictionarySourceIds.length
+            }
             onClick={() => setMobileSettingsGroup("dictionaries")}
           />
         </div>
@@ -2733,6 +2791,7 @@ const SettingsPage = () => {
                     <WordbookManagerPanel
                       mode={isDesktopSettingsLayout ? "desktop" : "mobile"}
                       wordbooks={wordbooks}
+                      listState={wordbookListState}
                       message={
                         wordbookMessage ? formatMessage(wordbookMessage) : ""
                       }

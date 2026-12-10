@@ -56,8 +56,8 @@ describe("StudyBasketPanel desktop drawer", () => {
       /<aside data-study-basket-panel="mobile"[\s\S]*?<\/aside>/,
     )?.[0];
 
-    expect(desktopDrawer).toContain("Study Basket");
-    expect(desktopDrawer).not.toContain('aria-label="Close study basket"');
+    expect(desktopDrawer).toContain(">Study Log</h2>");
+    expect(desktopDrawer).not.toContain('aria-label="Close Study Log"');
     expect(desktopDrawer).not.toContain("Add All to Review");
     expect(mobileDrawer).toContain('aria-hidden="true"');
     expect(mobileDrawer).toContain("inert");
@@ -464,7 +464,7 @@ describe("StudyBasketPanel desktop drawer", () => {
     );
 
     expect(html).toContain("lg:hidden fixed end-0 top-1/2 -translate-y-1/2");
-    expect(html).toContain("Open study basket");
+    expect(html).toContain("Open Study Log");
   });
 
   it("hides the inline-end mobile opener when the drawer is open", () => {

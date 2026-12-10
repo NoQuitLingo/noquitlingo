@@ -1,7 +1,7 @@
 {
   "generic": {
     "title": "Tindakan belum selesai",
-    "message": "Tindakan ini tidak dapat diselesaikan. Coba lagi."
+    "message": "Tindakan ini tidak dapat diselesaikan."
   },
   "authentication": {
     "title": "Harus masuk",
@@ -13,7 +13,7 @@
   },
   "connection": {
     "title": "Masalah koneksi",
-    "message": "Periksa koneksi Anda dan coba lagi."
+    "message": "Periksa koneksi Anda."
   },
   "fileTooLarge": {
     "title": "File terlalu besar",
@@ -21,11 +21,11 @@
   },
   "rateLimited": {
     "title": "Harap tunggu",
-    "message": "Layanan sedang sibuk. Tunggu sebentar, lalu coba lagi."
+    "message": "Layanan sedang sibuk. Tunggu sebentar."
   },
   "service": {
     "title": "Layanan tidak tersedia",
-    "message": "Layanan tidak dapat menyelesaikan tindakan ini. Coba lagi nanti."
+    "message": "Layanan tidak dapat menyelesaikan tindakan ini."
   },
   "transcription": {
     "mobileUnavailableTitle": "Transkripsi seluler tidak tersedia",

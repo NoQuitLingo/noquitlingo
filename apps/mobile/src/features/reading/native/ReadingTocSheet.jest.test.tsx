@@ -40,7 +40,34 @@ const toc = [
   { id: "appendix", title: "Appendix" },
 ];
 
+const chapters = Array.from({ length: 54 }, (_, i) => ({
+  id: `ch-${i + 1}`,
+  title: `Chapter ${i + 1}`,
+  source_id: `epub:book:${i}`,
+}));
+
+function lateChapterSheet(visible: boolean, entries = chapters) {
+  return (
+    <ReadingTocSheet
+      visible={visible}
+      toc={entries}
+      currentSourceId="epub:book:27"
+      onClose={jest.fn()}
+      onSelectSourceId={jest.fn()}
+    />
+  );
+}
+
+function layoutToc() {
+  fireEvent(screen.getByTestId("toc-list"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 400 } },
+  });
+}
+
 describe("ReadingTocSheet", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
   it("renders nested TOC rows with current and unavailable states", () => {
     render(
       <ReadingTocSheet
@@ -56,13 +83,16 @@ describe("ReadingTocSheet", () => {
       />,
     );
 
+    layoutToc();
     expect(screen.getByTestId("toc-row-part-1")).toBeTruthy();
     expect(screen.getByTestId("toc-row-chapter-1")).toBeTruthy();
     expect(screen.getByTestId("toc-progress-chapter-1").props.children).toBe(
       "Done",
     );
     expect(screen.getByTestId("toc-current-chapter-2")).toBeTruthy();
-    expect(screen.queryByText("45%")).toBeNull();
+    expect(screen.getByTestId("toc-progress-chapter-2")).toHaveTextContent(
+      "45%",
+    );
     expect(screen.getByTestId("toc-unavailable-appendix")).toBeTruthy();
     expect(screen.queryByTestId("toc-close")).toBeNull();
     expect(screen.getByTestId("toc-native-sheet").props.style).toMatchObject({
@@ -82,9 +112,37 @@ describe("ReadingTocSheet", () => {
       />,
     );
 
+    layoutToc();
     fireEvent.press(screen.getByTestId("toc-press-chapter-1"));
 
     expect(onSelectSourceId).toHaveBeenCalledWith("epub:book:0", "navigate");
+  });
+
+  it("starts around the current chapter when its TOC page arrives and on reopen", () => {
+    const { rerender } = render(lateChapterSheet(true, chapters.slice(0, 12)));
+    layoutToc();
+    const expectCurrentWindow = () => {
+      layoutToc();
+      expect(screen.getByTestId("toc-current-ch-28")).toHaveTextContent(
+        "Current",
+      );
+      expect(screen.queryByTestId("toc-row-ch-1")).toBeNull();
+    };
+    rerender(lateChapterSheet(true));
+    expectCurrentWindow();
+    rerender(lateChapterSheet(false));
+    rerender(lateChapterSheet(true));
+    expectCurrentWindow();
+  });
+
+  it("does not jump to a newly loaded chapter after the reader starts browsing", () => {
+    const { rerender } = render(lateChapterSheet(true, chapters.slice(0, 12)));
+    layoutToc();
+    fireEvent(screen.getByTestId("toc-list"), "scrollBeginDrag");
+    rerender(lateChapterSheet(true));
+    layoutToc();
+    expect(screen.getByTestId("toc-row-ch-1")).toBeOnTheScreen();
+    expect(screen.queryByTestId("toc-current-ch-28")).toBeNull();
   });
 
   it("requests the next TOC page from the virtualized list footer", () => {

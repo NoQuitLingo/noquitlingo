@@ -11,6 +11,7 @@ from app.models.content.content_schemas import (
     ContentProgressRequest,
     ContentProgressResponse,
     PageProgressSyncRequest,
+    ReadingChapterCompletionRequest,
     ReadingProgressReplayRequest,
     ReadingProgressResolutionResponse,
 )
@@ -36,6 +37,9 @@ from app.services.content.core.content_progress_resolution_service import (
 )
 from app.services.content.core.content_progress_replay_service import (
     replay_reading_progress as replay_pending_reading_position,
+)
+from app.services.content.core.reading_chapter_completion import (
+    save_reading_chapter_completion,
 )
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
@@ -127,6 +131,17 @@ async def replay_reading_progress(
 ) -> ContentProgressResponse:
     response.headers["Cache-Control"] = "no-store"
     return await replay_pending_reading_position(db, user_id=user_id, request=req)
+
+
+@router.post("/api/content/progress/completion", response_model=ContentProgressResponse)
+async def complete_reading_chapter(
+    req: ReadingChapterCompletionRequest,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentProgressResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return await save_reading_chapter_completion(db, user_id=user_id, request=req)
 
 
 def _no_store_progress(response: Response) -> None:

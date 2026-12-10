@@ -8,8 +8,10 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   AppState,
   FlatList,
@@ -25,9 +27,9 @@ import Animated, {
   scrollTo,
   useAnimatedReaction,
   useAnimatedRef,
-  useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
-  type SharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Library, X } from "lucide-react-native";
@@ -38,14 +40,20 @@ import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { createThemedStyles } from "../../theme/mobileTheme";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getFloatingTabBarInset } from "../../navigation/tabBarStyle";
 import { resolveSourceCoverUrl } from "../sources/sourceCoverUrl";
 import { rgbaToken } from "../../styles/tokens";
 import { ReviewRailInput, wakeReviewRail } from "./ReviewRailInput";
+import type { ReviewRailPreviewState } from "./reviewRailPreview";
 
-const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#".split("");
+import {
+  railLetters as alphabet,
+  ReviewRailDrawing,
+  useRailGlyphAtlas,
+} from "./ReviewRailDrawing";
 function slotAt(y: number, height: number) {
   "worklet";
   return Math.max(
@@ -56,69 +64,111 @@ function slotAt(y: number, height: number) {
 const INITIAL_CHOOSER_ROWS = 8;
 const RAIL_TOUCH_WIDTH = 48;
 
-// Both native typefaces are laid out once. Changing font weight on a held
-// detent requires a Fabric text commit; opacity can change in the input frame.
 const glyphStyle = {
   minWidth: 18,
   textAlign: "center",
   fontSize: 10,
-  fontWeight: "500",
 } as const;
+
+const glyphStylesByTheme = createThemedStyles(({ colors }) => ({
+  available: { color: colors.text.secondary, fontWeight: "600" },
+  unavailable: {
+    color: colors.text.disabled,
+    fontWeight: "500",
+    opacity: 0.85,
+  },
+  selected: { color: colors.text.primary, fontWeight: "800" },
+}));
+type GlyphStyles = (typeof glyphStylesByTheme)[keyof typeof glyphStylesByTheme];
+
+function useRailMagnification(reducedMotion: boolean) {
+  const point = useSharedValue(-1);
+  const center = useSharedValue(-5);
+  const strength = useSharedValue(0);
+  const height = useSharedValue(0);
+  useAnimatedReaction(
+    () => (reducedMotion ? -1 : point.get()),
+    (next, previous) => {
+      if (reducedMotion) {
+        strength.set(0);
+        return;
+      }
+      if (next >= 0) {
+        center.set(next);
+        if (previous === null || previous < 0) strength.set(1);
+      } else if (previous !== null && previous >= 0) {
+        // Only lift is time-based. While down, the lens follows the finger.
+        strength.set(withTiming(0, { duration: 90 }));
+      }
+    },
+  );
+  return useMemo(
+    () => ({ point, center, strength, height }),
+    [point, center, strength, height],
+  );
+}
+const semanticSlot = {
+  flex: 1,
+  alignSelf: "stretch",
+  justifyContent: "center",
+} as const;
+const pickerGlyphStyle = { fontSize: 11 } as const;
+
+function lensPoint(y: number, height: number) {
+  "worklet";
+  return Math.max(
+    0,
+    Math.min(alphabet.length - 1, (y / height) * alphabet.length - 0.5),
+  );
+}
 
 const RailLetter = memo(function RailLetter({
   letter,
-  highlighted,
-  ink,
-  accent,
-  paintedLetter,
-  committedLetter,
+  selected,
+  enabled,
+  glyphs,
+  drawn,
+  preview,
 }: {
   letter: string;
-  highlighted: boolean;
-  ink: string;
-  accent: string;
-  paintedLetter: SharedValue<string | null>;
-  committedLetter: SharedValue<string | null>;
+  selected: boolean;
+  enabled: boolean;
+  glyphs: GlyphStyles;
+  drawn: boolean;
+  preview: ReviewRailPreviewState;
 }) {
-  const plain = useAnimatedStyle(() => ({
-    opacity: (paintedLetter.get() ?? committedLetter.get()) === letter ? 0 : 1,
-  }));
-  const strong = useAnimatedStyle(() => ({
-    opacity: (paintedLetter.get() ?? committedLetter.get()) === letter ? 1 : 0,
-  }));
-  const state = { disabled: false, selected: highlighted };
+  const highlighted = useSyncExternalStore(preview.subscribe, () => {
+    const held = preview.get();
+    return enabled && (held === null ? selected : held === letter);
+  });
+  const state = { disabled: !enabled, selected: highlighted };
+  // Don't paint a transparent duplicate: Android can add a contrast outline
+  // even to transparent text. This fixed native slot owns the accessible name.
+  if (drawn)
+    return (
+      <View
+        accessible
+        accessibilityLabel={letter}
+        accessibilityState={state}
+        style={semanticSlot}
+      />
+    );
   return (
-    <View accessible accessibilityLabel={letter} accessibilityState={state}>
-      <Animated.View style={plain}>
-        <Text
-          accessible={false}
-          accessibilityState={state}
-          style={[glyphStyle, { color: ink }]}
-        >
-          {letter}
-        </Text>
-      </Animated.View>
-      <Animated.View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[
-          {
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: 0,
-            justifyContent: "center",
-          },
-          strong,
-        ]}
-      >
-        <Text style={[glyphStyle, { color: accent, fontWeight: "800" }]}>
-          {letter}
-        </Text>
-      </Animated.View>
-    </View>
+    <Text
+      accessible
+      accessibilityLabel={letter}
+      accessibilityState={state}
+      style={[
+        glyphStyle,
+        !enabled
+          ? glyphs.unavailable
+          : highlighted
+            ? glyphs.selected
+            : glyphs.available,
+      ]}
+    >
+      {letter}
+    </Text>
   );
 });
 
@@ -174,7 +224,9 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   category,
   active,
   rail,
+  preview,
   initials,
+  directory,
   matchingInitials,
   searchPending,
   selected,
@@ -189,7 +241,9 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   category: "reading" | "podcast";
   active: boolean;
   rail: ReturnType<typeof useReviewIndexRail>;
+  preview: ReviewRailPreviewState;
   initials: Record<string, number>;
+  directory?: ReviewWorkspaceSource[];
   matchingInitials?: Record<string, number>;
   searchPending: boolean;
   selected?: string;
@@ -206,8 +260,46 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   onChooseInitial: (initial: string) => void;
 }) {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
-  const { width, height } = useWindowDimensions();
+  const { colors, themeId } = useMobileTheme();
+  const glyphs = glyphStylesByTheme[themeId];
+  const initialReducedMotion = useReducedMotion();
+  const [reducedMotion, setReducedMotion] = useState(initialReducedMotion);
+  useEffect(() => {
+    let current = true;
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      (value) => {
+        current = false;
+        setReducedMotion(value);
+      },
+    );
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
+      if (current) setReducedMotion(value);
+    });
+    return () => {
+      current = false;
+      subscription.remove();
+    };
+  }, []);
+  const inlineMagnification = useRailMagnification(reducedMotion);
+  const chooserMagnification = useRailMagnification(reducedMotion);
+  const { height: railHeight, point: inlinePressedSlot } = inlineMagnification;
+  const { point: chooserPressedSlot } = chooserMagnification;
+  const lastChooserSlot = useRef(-1);
+  const setChooserSlot = useCallback(
+    (slot: number) => {
+      if (lastChooserSlot.current === slot) return;
+      lastChooserSlot.current = slot;
+      chooserPressedSlot.set(slot);
+    },
+    [chooserPressedSlot],
+  );
+  const dimensions = useWindowDimensions();
+  const { width, height } = dimensions;
+  // A swiping page can be visible before it has focus. Keep its drawing mounted
+  // so switching tabs never swaps the painted rail between Text and Canvas.
+  const inlineAtlas = useRailGlyphAtlas(glyphs, 10, dimensions, true);
+  const pickerAtlas = useRailGlyphAtlas(glyphs, 11, dimensions, chooser);
   const insets = useSafeAreaInsets();
   // A search narrows the inline rail, not the separate source chooser.
   const railInitials = matchingInitials ?? initials;
@@ -232,6 +324,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     setHoveredState(index);
   };
   const [chooserInitial, setChooserInitial] = useState<string | null>(null);
+  const pickerSelected = useSharedValue(chooserInitial);
+  useLayoutEffect(
+    () => pickerSelected.set(chooserInitial),
+    [chooserInitial, pickerSelected],
+  );
   const pointer = useRef({
     x: 0,
     y: 0,
@@ -243,14 +340,32 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   const listBounds = useRef({ x: 40, y: 0, width: 0, height: 0 });
   const list = useRef<FlatList<ReviewWorkspaceSource>>(null);
   const offset = useRef(0);
+  // A complete bucket in the admitted directory is already the picker result.
+  // Don't blank it while another scoped read catches up to a moving finger.
+  const residentBuckets = useMemo(() => {
+    if (!chooser || !directory) return;
+    const buckets = new Map<string, ReviewWorkspaceSource[]>();
+    for (const row of directory) {
+      const group = buckets.get(row.index_initial);
+      if (group) group.push(row);
+      else buckets.set(row.index_initial, [row]);
+    }
+    for (const [letter, rows] of buckets) {
+      if (rows.length !== initials[letter]) buckets.delete(letter);
+    }
+    return buckets;
+  }, [chooser, directory, initials]);
+  const resident = chooserInitial
+    ? residentBuckets?.get(chooserInitial)
+    : undefined;
   const items = useReviewBrowseReadModel({
     cache: getMobileClientCache(),
     view: "sources",
     scope: { category, initial: chooserInitial ?? undefined },
-    enabled: chooser,
+    enabled: chooser && !resident,
     active,
   });
-  const visibleItems = items.data.items;
+  const visibleItems = resident ?? items.data.items;
   const chooseSource = useCallback(
     (
       id?: string,
@@ -269,6 +384,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     valid,
     ready: active && !inlinePending,
     items: visibleItems,
+    residentBuckets,
     onChoose: chooseSource,
     onChooseInitial,
     selected,
@@ -278,13 +394,16 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   useEffect(() => {
     if (!pointer.current.active) feedbackSource.current = selected;
   }, [selected, chooser]);
+  const filterChooser = (letter: string | null) => {
+    setChooserInitial(letter);
+    offset.current = 0;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
   const moveChooser = (letter: string | null) => {
     activeInitialRef.current = letter;
     setActiveInitial(letter);
-    offset.current = 0;
     setHovered(0);
-    setChooserInitial(letter);
-    list.current?.scrollToOffset({ offset: 0, animated: false });
+    filterChooser(letter);
   };
   const publishInline = useCallback(
     (letter: string) => {
@@ -293,7 +412,6 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       if (!pointer.current.active) wakeReviewRail();
       pointer.current.active = true;
       activeInitialRef.current = letter;
-      setActiveInitial(letter);
       onPreviewInitial(letter);
       playMobileHaptic(
         "soft-selection",
@@ -302,24 +420,26 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     },
     [onPreviewInitial],
   );
-  const indexAt = (pageY: number) => {
+  const indexAt = (pageY: number, count = latest.current.items.length) => {
     const index = Math.floor(
       (pageY - listBounds.current.y + offset.current) / 82,
     );
-    return Math.max(0, Math.min(latest.current.items.length - 1, index));
+    return Math.max(0, Math.min(count - 1, index));
   };
   const hoverAt = (pageY: number) => setHovered(indexAt(pageY));
   const cancel = useCallback(() => {
     pointer.current.active = false;
+    setChooserSlot(-1);
     activeInitialRef.current = null;
     setActiveInitial(null);
     onPreviewInitial(null);
-  }, [onPreviewInitial]);
+  }, [setChooserSlot, onPreviewInitial]);
   const reset = useCallback(() => {
+    inlinePressedSlot.set(-1);
     rail.letter.set(null);
     rail.held.set(false);
     cancel();
-  }, [rail, cancel]);
+  }, [inlinePressedSlot, rail, cancel]);
   useFocusEffect(useCallback(() => reset, [reset]));
   useLayoutEffect(reset, [
     width,
@@ -352,11 +472,21 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       }),
     [],
   );
-  const inLetterRail = (x: number, y: number) =>
-    x >= 0 &&
-    x <= RAIL_TOUCH_WIDTH &&
-    y >= bounds.current.y &&
-    y < bounds.current.y + bounds.current.height;
+  const chooserSlotAt = useCallback((x: number, y: number) => {
+    const { y: top, height } = bounds.current;
+    return x >= 0 && x <= RAIL_TOUCH_WIDTH && y >= top && y < top + height
+      ? slotAt(y - top, height)
+      : -1;
+  }, []);
+  const pointChooser = useCallback(
+    (x: number, y: number) =>
+      setChooserSlot(
+        chooserSlotAt(x, y) < 0
+          ? -1
+          : lensPoint(y - bounds.current.y, bounds.current.height),
+      ),
+    [setChooserSlot, chooserSlotAt],
+  );
   const letterAt = (pageY: number) => {
     const index = slotAt(pageY - bounds.current.y, bounds.current.height);
     // The separate chooser snaps to the nearest populated letter.
@@ -380,15 +510,23 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
   );
   // Own the touch on the UI thread. A JS responder would cancel this native
   // stream on grant. Only semantic detents and the final decision cross to JS.
-  const railHeight = useSharedValue(0);
   const validSlots = valid.join("");
   const paintGesture = useMemo(() => {
-    const hit = (x: number, y: number) => {
+    const hitSlot = (x: number, y: number) => {
       "worklet";
       const h = railHeight.get();
-      if (x < 0 || x > RAIL_TOUCH_WIDTH || y < 0 || y >= h) return undefined;
-      const letter = alphabet[slotAt(y, h)];
-      return validSlots.includes(letter) ? letter : null;
+      return x >= 0 && x <= RAIL_TOUCH_WIDTH && y >= 0 && y < h
+        ? slotAt(y, h)
+        : -1;
+    };
+    const selectableAt = (slot: number) => {
+      "worklet";
+      const letter = alphabet[slot];
+      return letter === undefined
+        ? undefined
+        : validSlots.includes(letter)
+          ? letter
+          : null;
     };
     return Gesture.Pan()
       .manualActivation(true)
@@ -401,7 +539,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           manager.fail();
           return;
         }
-        const letter = hit(touch.x, touch.y) ?? null;
+        const slot = hitSlot(touch.x, touch.y);
+        inlinePressedSlot.set(
+          slot < 0 ? -1 : lensPoint(touch.y, railHeight.get()),
+        );
+        const letter = selectableAt(slot) ?? null;
         rail.held.set(true);
         rail.paint(letter);
         manager.activate();
@@ -410,7 +552,11 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       .onTouchesMove((event) => {
         const touch = event.changedTouches[0];
         if (!rail.held.get() || !touch) return;
-        const letter = hit(touch.x, touch.y);
+        const slot = hitSlot(touch.x, touch.y);
+        inlinePressedSlot.set(
+          slot < 0 ? -1 : lensPoint(touch.y, railHeight.get()),
+        );
+        const letter = selectableAt(slot);
         if (letter && letter !== rail.letter.get()) {
           rail.paint(letter);
           scheduleOnRN(publishInline, letter);
@@ -419,9 +565,12 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       .onTouchesUp((event, manager) => {
         if (!rail.held.get()) return;
         const touch = event.changedTouches[0];
-        const letter = touch ? hit(touch.x, touch.y) : undefined;
+        const letter = touch
+          ? selectableAt(hitSlot(touch.x, touch.y))
+          : undefined;
         const last =
           letter === undefined ? null : (letter ?? rail.letter.get());
+        inlinePressedSlot.set(-1);
         rail.held.set(false);
         rail.paint(last === rail.presented.get() ? null : last);
         scheduleOnRN(finishInline, last);
@@ -429,6 +578,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
       })
       .onFinalize(() => {
         if (!rail.held.get()) return;
+        inlinePressedSlot.set(-1);
         rail.paint(null);
         rail.held.set(false);
         scheduleOnRN(cancel);
@@ -437,6 +587,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     active,
     chooser,
     inlinePending,
+    inlinePressedSlot,
     rail,
     railHeight,
     validSlots,
@@ -455,6 +606,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           feedbackSource.current = latest.current.selected;
           const { pageX: x, pageY: y } = event.nativeEvent;
           pointer.current = { x, y, active: true };
+          pointChooser(x, y);
           moveChooser(letterAt(y));
         },
         onPanResponderMove(event) {
@@ -462,6 +614,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           if (!p.active || !latest.current.ready) return;
           p.x = event.nativeEvent.pageX;
           p.y = event.nativeEvent.pageY;
+          pointChooser(p.x, p.y);
           if (p.x <= RAIL_TOUCH_WIDTH) {
             const letter = letterAt(p.y);
             if (letter !== activeInitialRef.current) {
@@ -477,16 +630,19 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           const p = pointer.current;
           const x = event?.nativeEvent?.pageX ?? p.x;
           const y = event?.nativeEvent?.pageY ?? p.y;
-          const inRail = inLetterRail(x, y);
-          const { valid, ready, items, onChoose } = latest.current;
+          const inRail = chooserSlotAt(x, y) >= 0;
+          const { valid, ready, items, residentBuckets, onChoose } =
+            latest.current;
           const box = listBounds.current;
           const inChooserList =
             x >= box.x &&
             x < box.x + box.width &&
             y >= box.y &&
             y < box.y + box.height;
-          const letter = activeInitialRef.current;
-          const candidate = items[inRail ? 0 : indexAt(y)];
+          // A final move and lift can arrive in one batch, before React renders.
+          const letter = inRail ? letterAt(y) : activeInitialRef.current;
+          const rows = (letter && residentBuckets?.get(letter)) || items;
+          const candidate = rows[inRail ? 0 : indexAt(y, rows.length)];
           const chosen =
             p.active &&
             ready &&
@@ -506,7 +662,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         onPanResponderTerminationRequest: () => true,
         onShouldBlockNativeResponder: () => true,
       }),
-    [cancel, onCloseChooser],
+    [cancel, chooserSlotAt, onCloseChooser, pointChooser],
   );
   const draggingChooser = chooser && activeInitial !== null;
   useEffect(() => {
@@ -557,7 +713,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={INITIAL_CHOOSER_ROWS}
-        onEndReached={() => items.actions.loadMore()}
+        onEndReached={resident ? undefined : items.actions.loadMore}
         onEndReachedThreshold={0.5}
         onScroll={(event) => {
           offset.current = event.nativeEvent.contentOffset.y;
@@ -635,7 +791,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           )
         }
         ListFooterComponent={
-          items.data.error ? (
+          !resident && items.data.error ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => void items.actions.refresh()}
@@ -654,6 +810,8 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
     <>
       <View
         pointerEvents="box-none"
+        accessibilityElementsHidden={chooser}
+        importantForAccessibility={chooser ? "no-hide-descendants" : "auto"}
         style={{
           position: "absolute",
           left: 0,
@@ -698,6 +856,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
           <View
             ref={rail.ref}
             testID="review-source-alphabet"
+            pointerEvents="box-only"
             collapsable={false}
             onLayout={({ nativeEvent }) =>
               railHeight.set(nativeEvent.layout.height)
@@ -706,47 +865,43 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               flex: 1,
               justifyContent: "space-around",
               alignItems: "center",
-              paddingVertical: 2,
+              paddingVertical: inlineAtlas ? 0 : 2,
             }}
             accessibilityLabel={t("learning:reviewWorkspace.chooseSource")}
             accessibilityState={{ busy: inlinePending }}
           >
-            <ReviewRailInput held={rail.held} />
-            {alphabet.map((letter) => {
-              const enabled = (railInitials[letter] ?? 0) > 0;
-              const highlighted =
-                enabled &&
-                ((chooser ? null : activeInitial) ?? selectedInitial) ===
-                  letter;
-              return enabled ? (
-                <RailLetter
-                  key={letter}
-                  letter={letter}
-                  highlighted={highlighted}
-                  paintedLetter={rail.letter}
-                  committedLetter={committedLetter}
-                  ink={colors.text.secondary}
-                  accent={colors.action.primaryBg}
-                />
-              ) : (
-                <Text
-                  key={letter}
-                  accessibilityState={{ disabled: true, selected: false }}
-                  style={[
-                    glyphStyle,
-                    { color: colors.text.muted, opacity: 0.75 },
-                  ]}
-                >
-                  {letter}
-                </Text>
-              );
-            })}
+            {/* The drawing surface supplies its own frames. Keep Android move
+                batching so each frame sees the newest point, not a queue of old ones. */}
+            {!inlineAtlas && <ReviewRailInput held={rail.held} />}
+            {alphabet.map((letter) => (
+              <RailLetter
+                key={letter}
+                letter={letter}
+                selected={selectedInitial === letter}
+                enabled={(railInitials[letter] ?? 0) > 0}
+                glyphs={glyphs}
+                drawn={Boolean(inlineAtlas)}
+                preview={preview}
+              />
+            ))}
+            {inlineAtlas && (
+              <ReviewRailDrawing
+                atlas={inlineAtlas}
+                lens={inlineMagnification}
+                available={alphabet
+                  .filter((letter) => (railInitials[letter] ?? 0) > 0)
+                  .join("")}
+                painted={rail.letter}
+                selected={committedLetter}
+              />
+            )}
           </View>
         </GestureDetector>
       </View>
       {chooser ? (
         <NativeBottomSheet
           visible
+          androidDragFromHandleOnly
           onDismiss={closeChooser}
           snapPoints={["65%", "100%"]}
         >
@@ -788,7 +943,15 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
               <View
                 ref={chooserRail}
                 collapsable={false}
-                onLayout={() => measureRail(chooserRail.current)}
+                onLayout={({ nativeEvent }) => {
+                  chooserMagnification.height.set(nativeEvent.layout.height);
+                  measureRail(chooserRail.current);
+                }}
+                onTouchStart={({ nativeEvent }) =>
+                  pointChooser(nativeEvent.pageX, nativeEvent.pageY)
+                }
+                onTouchEnd={() => setChooserSlot(-1)}
+                onTouchCancel={() => setChooserSlot(-1)}
                 {...pan.panHandlers}
                 style={{
                   width: 36,
@@ -806,14 +969,7 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
                       selected: chooserInitial === letter,
                     }}
                     disabled={!initials[letter]}
-                    onPress={() => {
-                      setChooserInitial(letter);
-                      offset.current = 0;
-                      list.current?.scrollToOffset({
-                        offset: 0,
-                        animated: false,
-                      });
-                    }}
+                    onPress={() => filterChooser(letter)}
                     style={{
                       width: 36,
                       flex: 1,
@@ -821,18 +977,30 @@ export const ReviewSourceIndex = memo(function ReviewSourceIndex({
                       justifyContent: "center",
                     }}
                   >
-                    <Text
-                      style={{
-                        fontSize: 11,
-                        fontWeight: chooserInitial === letter ? "800" : "500",
-                        color: colors.text.secondary,
-                        opacity: initials[letter] ? 1 : 0.3,
-                      }}
-                    >
-                      {letter}
-                    </Text>
+                    {!pickerAtlas && (
+                      <Text
+                        style={[
+                          pickerGlyphStyle,
+                          !initials[letter]
+                            ? glyphs.unavailable
+                            : chooserInitial === letter
+                              ? glyphs.selected
+                              : glyphs.available,
+                        ]}
+                      >
+                        {letter}
+                      </Text>
+                    )}
                   </Pressable>
                 ))}
+                {pickerAtlas && (
+                  <ReviewRailDrawing
+                    atlas={pickerAtlas}
+                    lens={chooserMagnification}
+                    available={validSlots}
+                    selected={pickerSelected}
+                  />
+                )}
               </View>
               {content}
             </View>

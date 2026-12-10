@@ -82,7 +82,6 @@
     "showMoreCount": "再显示 {{formattedCount}} 项",
     "showDetails": "显示更多词典详情",
     "showDetailsFor": "显示“{{term}}”的更多词典详情",
-    "generateVisualization": "生成视觉辅助图",
     "markKnown": "标记为已掌握",
     "unmarkKnown": "取消已掌握标记",
     "addToReview": "加入复习"
@@ -140,10 +139,7 @@
     "examplesHint_other": "{{formattedCount}} 个例句"
   },
   "media": {
-    "imageFailed": "未能生成图片，已有解释仍可查看。",
-    "illustrationAlt": "词典插图",
-    "visualizationTitle": "AI 视觉辅助",
-    "visualizationAlt": "“{{term}}”的 AI 视觉辅助图"
+    "illustrationAlt": "词典插图"
   },
   "sources": {
     "online": "在线词典",
@@ -210,7 +206,6 @@
     "retrieving": "正在获取数据…",
     "preparing": "正在准备查询…",
     "searching": "正在搜索…",
-    "generatingImage": "正在生成图片…",
     "connectionError": "连接出错"
   },
   "unavailable": {

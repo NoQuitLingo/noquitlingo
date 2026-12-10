@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
 from typing import Any
 
+from google.genai import types
+
 from app.services.voice.shared.errors import (
     ProviderAuthError,
     ProviderProtocolError,
@@ -189,7 +191,17 @@ class GeminiConversationProviderSession:
                     await self._provider_session.close()
 
 
-def _normalize_server_message(response: Any) -> list[ConversationProviderEvent]:
+def _turn_complete(content: Any) -> bool:
+    # Match Live receive(): a turn boundary need not end the whole interaction.
+    status = getattr(content, "interaction_status", None)
+    if status is None or status == types.InteractionStatus.INTERACTION_STATUS_UNSPECIFIED:
+        return bool(getattr(content, "turn_complete", False))
+    return status == types.InteractionStatus.IDLE
+
+
+def _normalize_server_message(
+    response: Any, *, visual_input: bool = False
+) -> list[ConversationProviderEvent]:
     events: list[ConversationProviderEvent] = []
     usage = getattr(response, "usage_metadata", None)
     if usage is not None:
@@ -210,8 +222,10 @@ def _normalize_server_message(response: Any) -> list[ConversationProviderEvent]:
             for detail in details:
                 modality = str(getattr(detail, "modality", "")).lower().split(".")[-1]
                 count = getattr(detail, "token_count", None)
+                if visual_input and direction == "input" and modality in {"image", "video"}:
+                    quantities.setdefault(f"{modality}_input_tokens", 0)
                 if (
-                    modality not in {"text", "audio"}
+                    f"{modality}_{direction}_tokens" not in quantities
                     or type(count) is not int
                     or count < 0
                 ):
@@ -241,6 +255,8 @@ def _normalize_server_message(response: Any) -> list[ConversationProviderEvent]:
         inline_data = getattr(part, "inline_data", None)
         audio_data = getattr(inline_data, "data", None)
         if isinstance(audio_data, bytes) and audio_data:
+            if visual_input and not str(getattr(inline_data, "mime_type", "")).startswith("audio/pcm"):
+                raise ProviderProtocolError("Unexpected Gemini output modality")
             events.append(ConversationAudioChunk(audio_data))
 
         part_text = getattr(part, "text", None)
@@ -255,7 +271,7 @@ def _normalize_server_message(response: Any) -> list[ConversationProviderEvent]:
 
     if bool(getattr(server_content, "interrupted", False)):
         events.append(ConversationResponseTerminal(status="interrupted"))
-    elif bool(getattr(server_content, "turn_complete", False)):
+    elif _turn_complete(server_content):
         events.append(ConversationResponseTerminal(status="completed"))
     return events
 

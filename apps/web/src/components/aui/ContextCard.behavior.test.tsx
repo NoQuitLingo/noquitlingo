@@ -45,7 +45,7 @@ describe("ContextCard recovery", () => {
     await user.click(screen.getByRole("button", { name: "Listen" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't play this audio. Try again.",
+      "Audio could not be played.",
     );
     expect(screen.queryByText(/private|token=secret/i)).toBeNull();
   });

@@ -37,8 +37,8 @@ export function useReadingWordWise({
   paused?: boolean;
   client?: WordWiseClient;
   onUsageDenied?: (error: unknown, automatic: boolean) => void;
-  /** At most one non-denial failure for the current source/account. */
-  onFailure?: () => void;
+  /** At most one non-denial notice per source/account until its action retries. */
+  onFailure?: (retry: () => void) => void;
 }) {
   const callbacks = useRef({ onUsageDenied, onFailure });
   useLayoutEffect(() => {
@@ -50,7 +50,7 @@ export function useReadingWordWise({
         client,
         (error, automatic) =>
           callbacks.current.onUsageDenied?.(error, automatic),
-        () => callbacks.current.onFailure?.(),
+        (retry) => callbacks.current.onFailure?.(retry),
       ),
     [client, scopeKey],
   );

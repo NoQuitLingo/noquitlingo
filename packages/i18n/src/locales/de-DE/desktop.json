@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Desktop-Einrichtung",
     "title": "Wählen Sie aus, wo LumoraLingo Ihre Lerndaten speichert",
-    "description": "Sie können den gehosteten Dienst verwenden, Ihren eigenen Server verbinden oder mit einem Profil auf diesem Computer beginnen. KI, Bilderkennung, Transkription und Sprachfunktionen werden verfügbar, nachdem Sie die jeweiligen Dienste in den Einstellungen eingerichtet haben.",
+    "description": "Sie können den gehosteten Dienst verwenden oder Ihren eigenen Server verbinden. KI, Bilderkennung, Transkription und Sprachfunktionen werden verfügbar, nachdem Sie die jeweiligen Dienste in den Einstellungen eingerichtet haben.",
     "recommended": "Empfohlen",
     "cloud": {
       "title": "LumoraLingo Cloud verwenden",
@@ -138,7 +138,7 @@
       "localMessage": "Die Einrichtung nur für dieses Gerät konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
       "invalidServer": "Geben Sie eine vollständige Serveradresse ein, die mit http:// oder https:// beginnt.",
       "serverTitle": "Server nicht verbunden",
-      "serverMessage": "Dieser Server konnte nicht verbunden werden. Prüfen Sie die Adresse und versuchen Sie es erneut."
+      "serverMessage": "Verbindung fehlgeschlagen. Adresse prüfen."
     }
   },
   "offline": {

@@ -32,7 +32,8 @@ async def update_lexical_mastery(
                 user_id=user_id,
                 operation_id=payload.operation_id,
                 domain="lexical-mastery",
-                payload=payload.model_dump(mode="json"),
+                # Preserve receipt identity for older term-only commands.
+                payload=payload.model_dump(mode="json", exclude_none=True),
             )
             if not fresh:
                 return LexicalMasteryResponse.model_validate(receipt.result)
@@ -41,6 +42,7 @@ async def update_lexical_mastery(
             user_id=user_id,
             text=payload.text,
             mastered=payload.mastered,
+            reading_target=payload.reading_target,
             commit=False,
             invalidate=False,
         )

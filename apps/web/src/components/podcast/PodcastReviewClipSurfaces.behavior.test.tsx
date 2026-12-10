@@ -213,6 +213,11 @@ describe("Podcast Review V1 surfaces", () => {
     });
 
     expect(screen.getByText("34 Clips")).toBeInTheDocument();
+    expect(screen.getAllByText("All")).toHaveLength(1);
+    expect(screen.getByRole("slider", { name: "Coverage" })).toHaveAttribute(
+      "aria-valuetext",
+      "All, 34 Clips",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save 34 Clips" }));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ clipCount: 34, coverageKey: "all" }),

@@ -36,9 +36,11 @@ const nativeMessage = (message: string) =>
   new MessageEvent("message", {
     data: wrapPdfReaderMessage(nativeSession, message),
   });
-const nativeHost = vi.hoisted(() => ({ active: true }));
+const nativeHost = vi.hoisted(() => ({ active: true, selectionHeader: false }));
 vi.mock("../../lib/nativePdfSession", () => ({
   getNativePdfSession: () => nativeSession,
+  hasNativePdfSelectionHeader: () =>
+    nativeHost.active && nativeHost.selectionHeader,
   isNativePdfSessionActive: () => nativeHost.active,
 }));
 vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
@@ -234,6 +236,7 @@ function createDeferred<T>() {
 describe("MobilePdfReaderView", () => {
   beforeEach(() => {
     nativeHost.active = true;
+    nativeHost.selectionHeader = false;
     clearPdfAnnotationApiTestState();
     vi.restoreAllMocks();
     // Vitest 4 restores spies separately from module mock implementations/queues.
@@ -836,6 +839,29 @@ describe("MobilePdfReaderView", () => {
     );
   });
 
+  it("does not discard a live native PDF range when a handle touch reaches the page", async () => {
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const page = await screen.findByRole("button", { name: "mock page" });
+    fireEvent.click(page);
+    const range = document.createRange();
+    range.selectNodeContents(page);
+    const selection = window.getSelection()!;
+    selection.addRange(range);
+
+    fireEvent.touchStart(page);
+    expect(selection.toString()).toBe("mock page");
+    expect(document.querySelector("[data-pdf-selection-menu]")).not.toBeNull();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(selection.isCollapsed).toBe(true);
+  });
+
   it("looks up selected PDF text only when the custom Lookup action is tapped", async () => {
     render(
       <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
@@ -888,6 +914,88 @@ describe("MobilePdfReaderView", () => {
       "data-active-selection",
       "true",
     );
+  });
+
+  it("routes native header actions to the exact selection and clears after Lookup or saving", async () => {
+    nativeHost.selectionHeader = true;
+    const { parseNativeToPdfReaderMessage } =
+      await vi.importActual<typeof import("./mobilePdfBridge")>(
+        "./mobilePdfBridge",
+      );
+    bridgeMocks.parseNativeToPdfReaderMessage.mockImplementation(
+      parseNativeToPdfReaderMessage,
+    );
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const page = await screen.findByRole("button", { name: "mock page" });
+    const select = () => {
+      fireEvent.click(page);
+      const header = bridgeMocks.postPdfReaderMessage.mock.calls
+        .map(([message]) => message)
+        .findLast((message) => message.type === "PDF_SELECTION_HEADER");
+      expect(header?.selection).toMatchObject({
+        canLookup: true,
+        canHighlight: true,
+      });
+      return header.selection.id as number;
+    };
+    const actOnSelection = (
+      selectionId: number,
+      action: string,
+      color?: string,
+    ) =>
+      act(() =>
+        window.dispatchEvent(
+          nativeMessage(
+            JSON.stringify({
+              type: "PDF_SELECTION_ACTION",
+              selectionId,
+              action,
+              color,
+            }),
+          ),
+        ),
+      );
+
+    const firstId = select();
+    expect(
+      screen.queryByRole("button", { name: "Lookup selection" }),
+    ).toBeNull();
+    expect(bridgeMocks.postPdfReaderMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "WORD_TAPPED" }),
+    );
+    actOnSelection(firstId, "lookup");
+    expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith({
+      type: "WORD_TAPPED",
+      sourceId: "pdf:book-one:0",
+      pageIndex: 0,
+      text: "opaque",
+      context: "opaque context",
+    });
+    expect(page).toHaveAttribute("data-active-selection", "false");
+
+    const currentId = select();
+    actOnSelection(firstId, "highlight", "pink");
+    actOnSelection(currentId, "highlight", "invalid");
+    expect(annotationMocks.createContentAnnotation).not.toHaveBeenCalled();
+    actOnSelection(currentId, "highlight", "green");
+    await waitFor(() =>
+      expect(page).toHaveAttribute("data-active-selection", "false"),
+    );
+    expect(annotationMocks.createContentAnnotation).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "opaque", color: "green" }),
+      expect.any(String),
+    );
+    expect(bridgeMocks.postPdfReaderMessage).toHaveBeenLastCalledWith({
+      type: "PDF_SELECTION_HEADER",
+      sourceId: "pdf:book-one:0",
+      selection: null,
+    });
   });
 
   it("keeps experimental OCR and auto-fit scale out of reader chrome", async () => {
@@ -995,9 +1103,7 @@ describe("MobilePdfReaderView", () => {
     scroll.scrollTop = 80;
     fireEvent.click(screen.getByRole("button", { name: "Highlight" }));
     const notice = await screen.findByRole("alert");
-    expect(notice).toHaveTextContent(
-      "We couldn't save this highlight. Try again.",
-    );
+    expect(notice).toHaveTextContent("Highlight not saved.");
     expect(notice.closest('[data-toast-placement="top"]')).not.toBeNull();
     expect(scroll.scrollTop).toBe(80);
 
@@ -1332,9 +1438,7 @@ describe("MobilePdfReaderView", () => {
     );
 
     firstDelete.reject(new Error("delete failed"));
-    expect(
-      await screen.findByText("We couldn't remove this highlight. Try again."),
-    ).toBeVisible();
+    expect(await screen.findByText("Highlight not removed.")).toBeVisible();
     expect(screen.getByText("first highlight")).toBeVisible();
     expect(screen.queryByText("second highlight")).not.toBeInTheDocument();
   });

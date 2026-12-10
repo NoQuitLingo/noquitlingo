@@ -26,7 +26,11 @@ async def test_catalog_revision_rolls_back_then_reopens_with_retained_references
             previous.setattr(
                 local_schema,
                 "LOCAL_SCHEMA_REVISIONS",
-                local_schema.LOCAL_SCHEMA_REVISIONS[:retained_revision],
+                tuple(
+                    row
+                    for row in local_schema.LOCAL_SCHEMA_REVISIONS
+                    if row[0] <= retained_revision
+                ),
             )
             await local_schema.ensure_local_sqlite_schema(engine)
         if retained_revision == 33:

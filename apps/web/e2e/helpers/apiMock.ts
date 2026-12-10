@@ -460,7 +460,6 @@ export async function fulfillCommonAuthenticatedRoute(
     "/api/settings/wordbooks": ["GET"],
     "/api/settings/wordbooks/active-entries": ["GET"],
     "/api/learning/highlight-state": ["GET"],
-    "/api/vocabulary/unfamiliar-items": ["GET"],
     "/api/vocabulary/contexts": ["GET"],
     "/api/vocabulary/usages": ["GET"],
     "/api/analytics/events/batch": ["POST"],
@@ -592,11 +591,6 @@ export async function fulfillCommonAuthenticatedRoute(
       unfamiliar: { words: [], phrases: [] },
       mastered: { words: [], phrases: [] },
     });
-    return true;
-  }
-
-  if (url.pathname === "/api/vocabulary/unfamiliar-items") {
-    await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
     return true;
   }
 

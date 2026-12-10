@@ -42,6 +42,7 @@ def test_unknown_and_user_configured_providers_never_supply_reuse_evidence(engin
         SenseVoiceEngine(),
         aligned.AlignedAsrEngine("qwen3_asr"),
         aligned.AlignedAsrEngine("cohere_transcribe"),
+        aligned.AlignedAsrEngine("cohere_transcribe_2_nano"),
     ],
 )
 def test_server_profiles_are_small_opaque_stable_and_model_free(engine):
@@ -86,9 +87,13 @@ def test_sensevoice_actual_model_and_segmentation_not_display_label_bind_profile
 def test_aligned_profile_binds_recognizer_and_aligner_revisions(monkeypatch):
     engine = aligned.AlignedAsrEngine("qwen3_asr")
     original = engine.reuse_fingerprint
-    assert original != aligned.AlignedAsrEngine("cohere_transcribe").reuse_fingerprint
+    nano = aligned.AlignedAsrEngine("cohere_transcribe_2_nano")
+    native = nano.reuse_fingerprint
+    cohere = aligned.AlignedAsrEngine("cohere_transcribe").reuse_fingerprint
+    assert len({original, native, cohere}) == 3
     engine._spec = replace(engine._spec, revision="new-recognizer-revision")
     assert engine.reuse_fingerprint != original
     updated = engine.reuse_fingerprint
     monkeypatch.setattr(aligned, "_ALIGNER_REVISION", "new-aligner-revision")
     assert engine.reuse_fingerprint != updated
+    assert nano.reuse_fingerprint == native

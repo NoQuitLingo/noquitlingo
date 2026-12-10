@@ -34,8 +34,6 @@
     "connectionInterrupted": "Connection interrupted",
     "connectionError": "The voice service disconnected before the session was ready. Check microphone permission or voice service settings.",
     "emptyTranscript": "Start the session to practice speaking.",
-    "nextContentError": "We couldn't load another practice example. Try again.",
-    "continueError": "We couldn't continue this practice session. Try again.",
     "startReadingMode": "Start reading mode",
     "listening": "Listening…",
     "holdToSpeak": "Hold to speak",
@@ -176,73 +174,6 @@
       "speechFailedTitle": "Speech not generated",
       "speechFailedMessage": "The text wasn't spoken. Try streaming it again."
     }
-  },
-  "legacyPractice": {
-    "modeTitle": "Voice Learning Mode",
-    "startHint": "Press Start to begin listening. Try to understand without looking at the text.",
-    "startSession": "Start session",
-    "tryAudioAgain": "Try audio again",
-    "dismiss": "Dismiss",
-    "sentencePosition": "Sentence {{current}} / {{total}}",
-    "scenarioLoading": "Thinking of a scenario…",
-    "revealText": "Tap to reveal text",
-    "previousStep": "Previous step",
-    "nextStep": "Next step",
-    "playing": "Playing…",
-    "loading": "Loading…",
-    "play": "Play",
-    "speedTitle": "Speed: {{speed}}×",
-    "speedA11y": "Playback speed: {{speed}}×",
-    "senseCount_one": "{{formattedCount}} sense",
-    "senseCount_other": "{{formattedCount}} senses",
-    "previousExample": "Previous example",
-    "examplePosition": "Example {{current}} / {{total}}",
-    "nextExample": "Next example",
-    "huh": "I don't understand",
-    "next": "Next",
-    "skip": "Skip",
-    "gotIt": "Got it",
-    "scaffoldsActive": "Scaffolds active",
-    "audioFocus": "Audio focus",
-    "stepCount_one": "{{formattedCount}} step",
-    "stepCount_other": "{{formattedCount}} steps",
-    "steps": {
-      "original": "Original",
-      "target": "Target-language help",
-      "support": "Support-language help",
-      "verify": "Check understanding"
-    },
-    "feedback": {
-      "offlineExample": "New practice content isn't available, so an offline example was opened instead.",
-      "startFailed": "Voice practice couldn't start. Check your connection and try again.",
-      "responseNotUpdated": "Your response wasn't updated. Your current practice step is still here; try the action again.",
-      "nextItemFailed": "The next practice item couldn't be loaded. Your current item is still here; use Next to try again.",
-      "definitionFailed": "The definition couldn't be loaded. Close Definition and open it again to retry."
-    },
-    "playback": {
-      "permission": "Audio couldn't play. Check your browser audio permissions and try again.",
-      "unavailable": "Audio isn't available right now. Check your connection and try again."
-    },
-    "source": {
-      "contentSource": "Content Source",
-      "dictionary": "Dictionary",
-      "epub": "EPUB",
-      "feedLink": "Feed link",
-      "economistEpub": "Economist EPUB",
-      "articleCountFull": "{{count}} articles · Full content",
-      "economistFull": "Economist (full text)",
-      "nytFull": "NYT (full text)",
-      "backupEconomist": "Backup: Economist",
-      "legacyEconomist": "Legacy: Economist",
-      "identifyVocabulary": "Identify vocabulary from",
-      "vocabularySource": "Vocabulary source",
-      "randomMix": "Random mix"
-    },
-    "scaffold": {
-      "definition": "Definition",
-      "translation": "Translation"
-    },
-    "backToDashboard": "Back to dashboard"
   },
   "lab": {
     "title": "Voice Service Lab",
@@ -393,9 +324,9 @@
     },
     "failure": {
       "title": "Voice feature unavailable",
-      "microphoneBrowser": "Microphone access is unavailable. Check browser permissions and try again.",
+      "microphoneBrowser": "Microphone access is unavailable. Check browser permissions.",
       "microphoneRecording": "Microphone access is unavailable. Check browser permissions and try recording again.",
-      "transcriptionCreate": "The recording couldn't be transcribed. Your recording is still available; try again.",
+      "transcriptionCreate": "The recording couldn't be transcribed. Your recording is still available.",
       "liveTranscriptionInterrupted": "Live transcription was interrupted. Start it again to retry.",
       "liveTranscriptionConnect": "Live transcription couldn't connect. Check your connection and try again.",
       "liveTranscriptionStart": "Live transcription couldn't start. Check microphone permissions and try again.",
@@ -411,7 +342,7 @@
       "audioGenerationInterrupted": "Audio generation was interrupted. Try speaking the text again.",
       "audioGenerationReconnect": "Audio generation was interrupted. Disconnect and try again.",
       "audioGenerationConnect": "Audio generation couldn't connect. Check your connection and try again.",
-      "audioGenerate": "Audio couldn't be generated. Check your connection and try again.",
+      "audioGenerate": "Audio couldn't be generated. Check your connection.",
       "audioPlay": "Audio couldn't play. Check your browser audio permissions and try again.",
       "autoplayBlocked": "Your browser blocked audio. Use the play button to continue.",
       "interactiveInterrupted": "Speech was interrupted. Disconnect and try again.",

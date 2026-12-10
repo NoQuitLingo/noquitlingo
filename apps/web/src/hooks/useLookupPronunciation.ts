@@ -62,6 +62,7 @@ export function useLookupPronunciation({
   const [failureDescriptor, setFailureDescriptor] =
     useState<MessageDescriptor | null>(null);
   const generation = useRef(0);
+  const pronunciationRequested = useRef(false);
   const localAutomaticOwner = useRef({ denied: false });
   const automatic = automaticOwner ?? localAutomaticOwner.current;
   const stopOwned = useRef<() => void>(() => undefined);
@@ -76,6 +77,7 @@ export function useLookupPronunciation({
       if (trigger === "auto" && source === "server" && automatic.denied) return;
       const term = text?.trim();
       if (!enabled || !term || document.hidden) return;
+      pronunciationRequested.current = true;
       // Read readiness imperatively: completion must not replay a previously selected word.
       if (source === "client" && webNanoPreparation.getStatus() !== "ready") {
         if (trigger === "explicit") {
@@ -177,12 +179,17 @@ export function useLookupPronunciation({
   );
 
   useEffect(() => {
+    pronunciationRequested.current = false;
     setFailed(false);
     setFailureDescriptor(null);
     setPreparationRequested(false);
-    if (autoPronounce) play("auto");
     return () => stopOwned.current();
-  }, [autoPronounce, enabled, play, scopeKey]);
+  }, [play, scopeKey]);
+  // Provenance can finish later. It does not retire playback started explicitly
+  // while waiting, or request the same word again when the catalog refreshes.
+  useEffect(() => {
+    if (autoPronounce && !pronunciationRequested.current) play("auto");
+  }, [autoPronounce, play, scopeKey]);
   useEffect(() => {
     const hidden = () => {
       if (document.hidden) stopOwned.current();

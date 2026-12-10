@@ -24,6 +24,13 @@
     "saveFailed": "선택을 저장하지 못했어요. 다시 시도하세요.",
     "disclosureChanged": "공유 정보가 변경됐어요. 기능을 켜기 전에 확인하세요.",
     "permissionRequired": "이 기능을 사용하려면 설정 → AI 권한에서 켜세요.",
+    "offlineSharing": {
+      "phrase": "이 기능을 켜면 표현을 설명하고 질문에 답하기 위해 선택한 텍스트, 문맥, 대화 내용을 보냅니다. 클립에 대해 질문하면 클립의 텍스트, 시간 범위, 에피소드 제목도 보냅니다. 문장을 쉽게 풀어 쓰거나 구문을 자동으로 찾을 때도 텍스트를 보냅니다.",
+      "library": "이 기능을 켜면 책 분류를 제안하기 위해 요청 사항, 책 정보(제목, 저자, 요약 등), 기존 컬렉션을 보냅니다. 책 파일은 보내지 않습니다.",
+      "clip": "이 기능을 켜면 텍스트로 변환하기 위해 방금 재생한 팟캐스트의 짧은 오디오 일부를 보냅니다. 마이크는 사용하지 않습니다.",
+      "dictation": "받아쓰기에는 마이크를 사용합니다. 기기에 따라 음성을 텍스트로 바꾸기 위해 오디오가 전송될 수 있습니다.",
+      "live_cc": "실시간 자막을 켜면 자막을 만들기 위해 재생 중인 팟캐스트 오디오를 보냅니다. 자막 맞추기 기능을 사용할 수 있는 경우, 이 기능을 쓰면 방금 재생한 구간을 보냅니다. 마이크는 사용하지 않습니다."
+    },
     "phrase": {
       "title": "표현 설명",
       "enableNotice": "설정에서 AI 설명을 켜 주세요.",
@@ -46,9 +53,11 @@
       "disclosure": "받아쓰기에는 마이크를 사용합니다. 기기에 따라 {{recipients}}에서 오디오를 처리해 음성을 텍스트로 바꿀 수 있습니다."
     },
     "live_cc": {
-      "title": "실시간 자막",
+      "title": "팟캐스트 자막",
       "summary": "팟캐스트가 재생되는 동안 자막을 봅니다.",
-      "disclosure": "실시간 자막을 켜면 자막을 만들기 위해 재생 중인 팟캐스트 오디오를 {{recipients}}에 보냅니다. 마이크는 사용하지 않습니다."
+      "disclosure": "실시간 자막을 켜면 자막을 만들기 위해 재생 중인 팟캐스트 오디오를 {{recipients}}에 보냅니다. 마이크는 사용하지 않아요.",
+      "subtitleDisclosure": "실시간 자막은 팟캐스트 오디오를 {{captionRecipients}}에 보내요. 자막 맞추기를 누르면 방금 재생한 구간을 {{alignmentRecipients}}에 보내요. 마이크는 사용하지 않아요.",
+      "subtitleSharedRecipientDisclosure": "실시간 자막과 자막 맞추기는 팟캐스트 오디오를 {{recipients}}에 보내요. 마이크는 사용하지 않아요."
     }
   },
   "about": {
@@ -293,7 +302,7 @@
     "refresh": "단어장 새로 고침",
     "deleteMessage": "계정에서 단어장과 강조 표시를 삭제합니다. 이 작업은 취소할 수 없습니다.",
     "unavailableTitle": "단어장을 사용할 수 없음",
-    "refreshError": "단어장을 새로 고치지 못했습니다. 다시 시도하세요.",
+    "refreshError": "단어장을 새로 고치지 못했습니다.",
     "loadError": "단어장을 불러오지 못했습니다. 새로 고쳐 보세요.",
     "importErrorTitle": "단어장을 가져오지 못함",
     "importErrorMessage": "이 단어장을 가져오지 못했습니다. 기존 단어장은 변경되지 않았습니다.",
@@ -408,7 +417,7 @@
       "transcriptOnDemandDescription": "이해 안 됨 표시 복습에서 받아쓰기를 기본으로 숨기고 필요할 때만 표시합니다."
     },
     "wordbooks": {
-      "importErrorMessage": "이 단어장을 가져오지 못했습니다. 파일을 확인하고 다시 시도하세요.",
+      "importErrorMessage": "이 단어장을 가져오지 못했습니다. 파일을 확인하세요.",
       "updateErrorMessage": "활성 단어장을 업데이트하지 못했습니다. 다시 시도하세요.",
       "deleteConfirmTitle": "단어장을 삭제할까요?",
       "deleteConfirmMessage": "{{name}}이(가) 영구 삭제됩니다. 이 작업은 취소할 수 없습니다.",
@@ -428,7 +437,7 @@
       "folderLocalOnly": "처리된 사전 폴더는 LumoraLingo 데스크톱에서 로컬 사전 서비스를 사용할 때만 이용할 수 있습니다.",
       "folderSaved": "사전 폴더를 저장했습니다. 새 검색은 이 폴더의 처리된 사전을 사용합니다.",
       "folderNotSaved": "사전 폴더를 저장하지 못했습니다.",
-      "folderSaveError": "사전 폴더를 저장하지 못했습니다. 다시 시도하세요.",
+      "folderSaveError": "사전 폴더를 저장하지 못했습니다.",
       "source": {
         "reorder": "{{name}} 사전 소스 순서 변경",
         "dragToReorder": "끌어서 순서 변경",

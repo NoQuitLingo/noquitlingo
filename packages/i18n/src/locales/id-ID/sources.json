@@ -217,7 +217,7 @@
     },
     "errors": {
       "title": "File tidak ditambahkan",
-      "defaultMessage": "Kami tidak dapat menambahkan file ini. Pustaka Anda tidak berubah. Coba lagi.",
+      "defaultMessage": "File tidak ditambahkan.",
       "invalidFile": "File ini tidak dapat dibaca. Pilih file lain yang didukung dan bebas DRM.",
       "unsupportedFormat": "Format file tidak didukung",
       "protectedFile": "File ini dilindungi. Pilih file bebas DRM.",

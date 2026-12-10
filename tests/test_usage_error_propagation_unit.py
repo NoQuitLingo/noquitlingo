@@ -9,10 +9,8 @@ from app.services.usage.service import usage_error
 
 @pytest.mark.asyncio
 async def test_word_explanation_preserves_quota_event_without_retry(monkeypatch):
-    from app.config import settings
     from app.services.learning.sentence_study_service import SentenceStudyService
 
-    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
     service = SentenceStudyService()
     service.llm = SimpleNamespace(
         model_name="fake",

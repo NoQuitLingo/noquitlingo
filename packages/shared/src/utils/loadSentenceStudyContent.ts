@@ -21,6 +21,21 @@ import type { CacheDenialReason } from "../clientCache/types";
 export type SentenceStudyProgress =
   components["schemas"]["StudyProgressResponse"];
 
+/** Prepared answers advance one past the highest saved sentence. A Reading
+ * bookmark can point anywhere, including an unanswered final sentence. */
+export function isPreparedSentenceStudyComplete(
+  progress: SentenceStudyProgress,
+  sourceId: string,
+  totalSentences: number,
+): boolean {
+  return (
+    totalSentences > 0 &&
+    progress.source_id === sourceId &&
+    progress.studied_count > 0 &&
+    progress.current_index === totalSentences
+  );
+}
+
 export async function readSentenceStudyProgress(
   request: NavigationRequest,
   sourceId: string,

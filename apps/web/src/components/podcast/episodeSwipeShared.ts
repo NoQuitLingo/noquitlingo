@@ -8,6 +8,7 @@ export interface SwipeAction {
   onPointerLeave?: PointerEventHandler<HTMLButtonElement>;
   onPointerCancel?: PointerEventHandler<HTMLButtonElement>;
   disabled?: boolean;
+  busy?: boolean;
   className?: string;
   title?: string;
   show?: boolean;

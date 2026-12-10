@@ -134,10 +134,13 @@ export const usePdfDocumentResource = ({
     onAccessDenied,
   ]);
 
+  const documentError = failureIdentity === identity ? pdfLoadError : null;
   return {
     pdfDocument:
-      loadedIdentity === identity && documentAssetPath ? pdfDocument : null,
-    pdfLoadError: failureIdentity === identity ? pdfLoadError : null,
+      loadedIdentity === identity && !documentError && documentAssetPath
+        ? pdfDocument
+        : null,
+    pdfLoadError: documentError,
     reportPdfRenderError,
   };
 };

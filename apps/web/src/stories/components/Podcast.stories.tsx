@@ -7,6 +7,10 @@ import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
+import {
+  PODCAST_EPISODE_ROW_CONTENT_CLASS,
+  getPodcastEpisodeRowClass,
+} from "../../components/podcast/podcastEpisodeListStyles";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
 import {
   CurrentPodcastListPanel,
@@ -414,15 +418,21 @@ export const CoverPlayButtonStates: Story = {
     <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="PodcastCoverPlayButton"
-        description="Playback, loading, finished, fallback artwork, and download progress states."
+        description="Playback, loading, fallback artwork, and download progress states."
       >
         <div className="flex flex-wrap gap-5">
           <PodcastCoverPlayButton
+            imageUrl={podcastArtwork}
             isCurrent={false}
             isPlaying={false}
             onClick={noop}
           />
-          <PodcastCoverPlayButton isCurrent isPlaying onClick={noop} />
+          <PodcastCoverPlayButton
+            imageUrl={podcastArtwork}
+            isCurrent
+            isPlaying
+            onClick={noop}
+          />
           <PodcastCoverPlayButton
             isCurrent
             isPlaying={false}
@@ -432,7 +442,6 @@ export const CoverPlayButtonStates: Story = {
           <PodcastCoverPlayButton
             isCurrent={false}
             isPlaying={false}
-            isFinished
             onClick={noop}
           />
           <PodcastCoverPlayButton
@@ -480,24 +489,18 @@ function SwipeCardFixture() {
           title: "Playlist",
         },
       ]}
-      className="max-w-md"
+      className={`max-w-md ${getPodcastEpisodeRowClass(true)}`}
     >
-      <div className="rounded-2xl border border-border bg-surface-card p-4 shadow-card">
-        <div className="flex items-center gap-4">
-          <PodcastCoverPlayButton
-            isCurrent
-            isPlaying={false}
-            sizeClassName="h-16 w-16"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-text-primary">
-              Why spoken English feels fast
-            </p>
-            <p className="mt-1 text-sm text-text-secondary">
-              Swipe rail is controlled open in this story to review mobile
-              action density.
-            </p>
-          </div>
+      <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
+        <PodcastCoverPlayButton isCurrent isPlaying={false} />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-text-primary">
+            Why spoken English feels fast
+          </p>
+          <p className="mt-1 text-sm text-text-secondary">
+            Swipe rail is controlled open in this story to review mobile action
+            density.
+          </p>
         </div>
       </div>
     </EpisodeSwipeCard>
@@ -557,7 +560,7 @@ function EpisodeListFixtures() {
   ];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-3">
+    <div className="mx-auto max-w-4xl">
       <PodcastEpisodeListItem
         episode={{
           id: 101,
@@ -582,7 +585,6 @@ function EpisodeListFixtures() {
         swipedEpisodeId={swipedEpisodeId}
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint
-        showTranscriptActionHint
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -625,7 +627,6 @@ function EpisodeListFixtures() {
         swipedEpisodeId={swipedEpisodeId}
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint={false}
-        showTranscriptActionHint={false}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -641,6 +642,7 @@ function EpisodeListFixtures() {
         episode={{
           id: 103,
           title: "Finished episode with muted metadata and missing transcript",
+          image_url: podcastArtwork,
           published_at: "2026-04-29T09:00:00Z",
           duration_seconds: 1260,
         }}
@@ -658,7 +660,6 @@ function EpisodeListFixtures() {
         swipedEpisodeId={swipedEpisodeId}
         onSwipedEpisodeChange={setSwipedEpisodeId}
         showSwipeHint={false}
-        showTranscriptActionHint={false}
         onPlay={noop}
         onToggleFavorite={noop}
         onOpenPlaylist={noop}
@@ -1036,7 +1037,7 @@ export const ChannelDiscoverySubscriptionFailure: Story = {
       }),
     );
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      "We couldn't subscribe to this podcast. Try again.",
+      "Subscription not added.",
     );
   },
 };

@@ -1,0 +1,21 @@
+# Only guided installs use this overlay. Do not also publish the legacy HTTP port.
+services:
+  gateway:
+    ports: !override
+      - "${LUMORA_GUIDED_PUBLISH:?Missing guided Gateway port}"
+    entrypoint: ["/bin/sh", "/run/lumora-guided-gateway.sh"]
+    environment:
+      LUMORA_GUIDED_AUTHORITY: ${LUMORA_GUIDED_AUTHORITY:?Missing guided public address}
+    volumes:
+      - ./scripts/guided-gateway.sh:/run/lumora-guided-gateway.sh:ro
+
+  # App cookies must stay secure even when TLS terminates at the host proxy.
+  app:
+    environment:
+      USE_HTTPS: "true"
+  blue:
+    environment:
+      USE_HTTPS: "true"
+  green:
+    environment:
+      USE_HTTPS: "true"

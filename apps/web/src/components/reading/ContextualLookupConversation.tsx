@@ -243,6 +243,7 @@ export function ContextualLookupComposer({
   enableDictation = true,
 }: ComposerProps) {
   const { t, formatter } = useI18n();
+  const { addToast, dismissToast } = useToast();
   const [question, setQuestion] = useState("");
   const currentSession = useRef(sessionKey);
   useLayoutEffect(() => {
@@ -257,6 +258,11 @@ export function ContextualLookupComposer({
     sessionKey,
     value: question,
   });
+  useEffect(() => {
+    if (!dictation.error) return;
+    const notice = addToast(dictation.error, "warning");
+    return () => dismissToast(notice);
+  }, [addToast, dictation.error, dismissToast]);
 
   const normalizedQuestion = question.trim();
   const tooLong = question.length > MAX_QUESTION_CHARS;
@@ -309,7 +315,7 @@ export function ContextualLookupComposer({
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={handleKeyDown}
           readOnly={dictation.isActive}
-          className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1 text-base leading-6 text-text-primary outline-none placeholder:text-text-muted"
+          className="max-h-[calc(3lh+0.5rem)] min-h-8 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1 text-base leading-6 text-text-primary outline-none [field-sizing:content] placeholder:text-text-muted placeholder-shown:h-8"
         />
         {enableDictation && dictation.available ? (
           <button
@@ -324,6 +330,11 @@ export function ContextualLookupComposer({
                     : t("dictionary:conversation.startVoice")
             }
             aria-pressed={dictation.isActive}
+            aria-busy={
+              dictation.phase === "connecting" ||
+              dictation.phase === "finalizing" ||
+              undefined
+            }
             disabled={
               dictation.phase === "finalizing" ||
               (!dictation.canStart && !dictation.isActive)
@@ -363,22 +374,12 @@ export function ContextualLookupComposer({
         </button>
       </div>
       {conversation.data.status === "streaming" ||
-      dictation.isActive ||
-      dictation.error ||
       question.length >= COUNT_HINT_CHARS ? (
         <div className="mt-1 flex min-h-4 justify-between text-[10px] text-text-muted">
-          <span className={dictation.error ? "text-status-error-fg" : ""}>
-            {dictation.phase === "connecting"
-              ? t("dictionary:conversation.connectingVoice")
-              : dictation.phase === "listening"
-                ? t("dictionary:conversation.listeningVoice")
-                : dictation.phase === "finalizing"
-                  ? t("dictionary:conversation.finishingTranscription")
-                  : dictation.error
-                    ? dictation.error
-                    : conversation.data.status === "streaming"
-                      ? t("dictionary:conversation.answering")
-                      : null}
+          <span>
+            {conversation.data.status === "streaming"
+              ? t("dictionary:conversation.answering")
+              : null}
           </span>
           {question.length >= COUNT_HINT_CHARS ? (
             <span className={tooLong ? "text-status-error-fg" : ""}>

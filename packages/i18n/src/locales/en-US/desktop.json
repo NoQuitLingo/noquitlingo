@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Desktop setup",
     "title": "Choose where LumoraLingo keeps your learning data",
-    "description": "You can use the hosted service, connect your own server, or start with a profile on this computer. AI, image reading, transcription, and voice features become available after you set up their services in Settings.",
+    "description": "You can use the hosted service or connect to your own server. AI, image reading, transcription, and voice features become available after you set up their services in Settings.",
     "recommended": "Recommended",
     "cloud": {
       "title": "Use LumoraLingo Cloud",
@@ -138,7 +138,7 @@
       "localMessage": "We couldn't finish device-only setup. Try again.",
       "invalidServer": "Enter a complete server address that starts with http:// or https://.",
       "serverTitle": "Server not connected",
-      "serverMessage": "We couldn't connect this server. Check the address and try again."
+      "serverMessage": "Couldn't connect. Check the server address."
     }
   },
   "offline": {

@@ -44,6 +44,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   authService.setSessionScope(null);
+  authService.setTokenRefreshOwner("client");
   authService.setRetainedLocalAccessEnabled(false);
 });
 const subject = "25";
@@ -62,7 +63,7 @@ const user: UserProfile = {
 };
 const jwt = (id: string) =>
   `header.${btoa(JSON.stringify({ sub: id })).replace(/=/g, "")}.signature`;
-type IdentityMode = "retained" | "cached";
+type IdentityMode = "retained" | "cached" | "sidecar";
 const sourceId = "pdf:book:0",
   revision = `sha256:${"a".repeat(64)}`;
 const clientId = "8b6fd4ae-f312-4eba-a116-c06f4813f450";
@@ -119,7 +120,11 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       // subject mocks. Each account has an independent profile UUID, including
       // tests that revoke a previous account; never bypass auth retirement.
       localAccountId = randomUUID();
-      scope = createCacheScope("https://annotations.test", localAccountId);
+      const sidecarSubject =
+        mode === "sidecar" ? `local:${localAccountId}` : null;
+      scope = sidecarSubject
+        ? createCacheScope("http://desktop.local", sidecarSubject)
+        : createCacheScope("https://annotations.test", localAccountId);
       const authValues = new Map<string, string>();
       const authStorage: TokenStorage = {
         async getItem(key) {
@@ -134,16 +139,23 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       };
       authService.setStorage(authStorage);
       authService.setRetainedLocalAccessEnabled(mode === "retained");
-      authService.setBaseUrl("https://annotations.test");
+      authService.setBaseUrl(
+        sidecarSubject ? "http://127.0.0.1:31801" : "https://annotations.test",
+      );
       authService.setSessionScope(scope);
-      await authService.setAccessToken(jwt(subject), 900);
-      const verified = { schema: 1, scope, verifiedAt: Date.now(), user };
-      authValues.set(cachedSessionKey(scope), JSON.stringify(verified));
-      if (mode === "retained")
-        authValues.set(
-          retainedLocalAccessKey(scope),
-          JSON.stringify({ ...verified, subject }),
-        );
+      if (sidecarSubject) {
+        authService.setTokenRefreshOwner("host");
+        authService.bindHostLocalSubject(scope, sidecarSubject);
+      } else {
+        await authService.setAccessToken(jwt(subject), 900);
+        const verified = { schema: 1, scope, verifiedAt: Date.now(), user };
+        authValues.set(cachedSessionKey(scope), JSON.stringify(verified));
+        if (mode === "retained")
+          authValues.set(
+            retainedLocalAccessKey(scope),
+            JSON.stringify({ ...verified, subject }),
+          );
+      }
       const fetcher = vi
         .fn()
         .mockRejectedValue(new Error("unexpected identity HTTP"));
@@ -245,6 +257,49 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
           ),
       };
     }
+
+    if (adapter === "sqlite")
+      it("reopens and replays tokenless sidecar highlight edits under the bound profile subject", async () => {
+        const f = await fixture("sidecar");
+        const owner = `local:${localAccountId}`;
+        const credentialRead = vi.spyOn(f.authStorage, "getItem");
+        const id = `client:${clientId}` as const;
+        const deletedAt = "2026-01-02T00:00:00Z";
+        f.replay.mockImplementation(async (operationId, command) =>
+          receipt(
+            operationId,
+            remote(42, {
+              user_id: owner,
+              client_id: clientId,
+              deleted_at: command.action === "delete" ? deletedAt : null,
+            }),
+          ),
+        );
+        expect(await f.port().create(clientId, input)).toMatchObject({
+          id,
+          user_id: owner,
+          status: "pending",
+        });
+        // Recreate the host binding, then reopen the real business SQLite file.
+        authService.invalidateRuntime();
+        authService.bindHostLocalSubject(scope, owner);
+        await f.reopen();
+        expect((await f.read()).items).toEqual([
+          expect.objectContaining({ id, user_id: owner, text: input.text }),
+        ]);
+        f.runtime().setAvailable(true);
+        await f.runtime().flush();
+        expect((await f.read()).items[0]?.status).toBe("saved");
+        await f.port().remove(sourceId, revision, id);
+        await f.runtime().flush();
+        expect(
+          f.replay.mock.calls.map(([, command]) => command.action),
+        ).toEqual(["create", "delete"]);
+        expect(await f.storage.operations(scope, 100)).toEqual([]);
+        expect((await f.read()).items).toEqual([]);
+        expect(credentialRead).not.toHaveBeenCalled();
+        expect(f.fetcher).not.toHaveBeenCalled();
+      });
 
     it("acks the observed page-two reader UUID once and admits the server-subject sweep after real reopen", async () => {
       const f = await fixture();

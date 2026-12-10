@@ -422,9 +422,9 @@ selection.
 
 Report skipped files only when filename preflight rejects part of a selection
 that can proceed. If nothing is accepted, use the unsupported-selection notice.
-A server format rejection is not a preflight skip. Web keeps it in the individual
-upload's failure state; Mobile reports a non-retryable format rejection as a
-single-line notice without a replacement button or Library tab badge.
+A server format rejection is not a preflight skip. Report definitive,
+non-retryable format rejections once through the transient notice or toast. These
+rejections do not appear in the persistent progress UI; retryable failures do.
 
 The API filename classifier retains its compatibility defaults (EPUB -> Reading,
 ZIP -> Audiobook), but product generic pickers/drop flows must use this explicit
@@ -446,6 +446,8 @@ Web and the Desktop renderer own the global experience in
   reselect cannot change a session's destination or input kind. Resume refreshes
   server-committed offsets before sending more bytes; already-finalizing sessions
   poll without accessing expired picker grants;
+- canceling an in-flight Reading transfer stops waiting book transfers first.
+  It does not remove accepted imports or cancel unrelated Comic/Audiobook work;
 - one compact bottom-corner status names the current source and exposes safe
   retry/replacement actions without showing backend exception text;
 - multiple selections remain sequential even though the UI presents one current

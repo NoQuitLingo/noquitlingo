@@ -11,6 +11,13 @@ const libraryCollectionAIMocks = vi.hoisted(() => ({
   previewPending: vi.fn(),
 }));
 
+vi.mock("../../hooks/useAiPermissions", () => ({
+  useAiFeaturePermission: () => ({
+    canUse: () => true,
+    confirm: async () => true,
+  }),
+}));
+
 vi.mock("../../api/libraryCollectionAI", () => ({
   libraryCollectionAI: libraryCollectionAIMocks,
 }));
@@ -332,6 +339,7 @@ describe("LibraryCollectionOrganizer", () => {
     expect(aiTrigger).not.toHaveTextContent(/\S/);
     expect(aiTrigger.querySelector(".animate-ai-icon-sheen")).not.toBeNull();
     await user.click(aiTrigger);
+    expect(screen.getByText(/^AI receives catalog metadata/)).toBeVisible();
     await user.type(
       screen.getByLabelText("How should this shelf be organized?"),
       "Group by topic",
@@ -343,7 +351,20 @@ describe("LibraryCollectionOrganizer", () => {
     expect(
       await screen.findByText("Second-pass check completed"),
     ).toBeVisible();
-    expect(screen.getByText("Technology")).toBeVisible();
+    const row = screen.getByText("Technology").closest("summary")!;
+    expect(row).toHaveTextContent("1 item");
+    expect(screen.getByText("Software and systems")).not.toBeVisible();
+    expect(
+      screen.getByText(
+        "Items that do not safely match a confirmed collection.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(/^Review the proposed structure/),
+    ).not.toBeInTheDocument();
+    await user.click(row);
+    expect(screen.getByText("Software and systems")).toBeVisible();
+    expect(screen.getByText(book.title)).toBeVisible();
     expect(libraryCollectionAIMocks.preview).toHaveBeenCalledWith(
       {
         source_id: "builtin:reading:local",
@@ -562,7 +583,10 @@ describe("LibraryCollectionOrganizer", () => {
     await user.click(aiTrigger);
 
     expect(await screen.findByText("Join existing collection")).toBeVisible();
-    expect(screen.getByText("Science Fiction")).toBeVisible();
+    const row = screen.getByText("Science Fiction").closest("summary")!;
+    expect(screen.getByText("Speculative novels")).not.toBeVisible();
+    await user.click(row);
+    expect(screen.getByText(pendingBook.title)).toBeVisible();
     expect(libraryCollectionAIMocks.previewPending).toHaveBeenCalledWith(
       { source_id: "builtin:reading:local" },
       expect.any(AbortSignal),

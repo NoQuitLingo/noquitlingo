@@ -103,13 +103,14 @@
       "contentUnavailableMessage": "このコンテンツはセンテンス学習で開けません。",
       "notSupportedMessage": "このコンテンツはセンテンス学習に対応していません。代わりにリーディングで開いてください。",
       "articleUnavailableTitle": "記事を利用できません",
-      "articleUnavailableMessage": "センテンス学習の記事を開けませんでした。もう一度お試しください。",
+      "articleUnavailableMessage": "記事を開けませんでした。",
+      "progressNotSaved": "学習の進捗が保存されませんでした。",
       "audioUnavailableTitle": "音声を利用できません",
       "audioUnavailableMessage": "発音を再生できませんでした。もう一度お試しください。",
       "reviewItemNotSavedTitle": "復習項目を保存できませんでした",
       "reviewItemNotSavedMessage": "復習項目を保存できませんでした。もう一度お試しください。",
       "explanationUnavailableTitle": "解説を利用できません",
-      "explanationUnavailableMessage": "解説を生成できませんでした。もう一度お試しください。",
+      "explanationUnavailableMessage": "解説を生成できませんでした。",
       "statusNotSavedTitle": "状態を保存できませんでした",
       "statusNotSavedMessage": "この単語を既知として保存できませんでした。もう一度お試しください。",
       "missingArticleTitle": "記事IDがありません",
@@ -295,7 +296,9 @@
     "empty": {
       "title": "学習記録はまだありません",
       "description": "最初の学習を終えると、学習時間と進捗がここに表示されます。",
-      "period": "この期間の学習記録はありません。"
+      "period": "この期間の学習記録はありません。",
+      "year": "過去1年間の学習記録はありません",
+      "newSessions": "新しい学習セッションの時間や進捗がここに表示されます。"
     }
   },
   "practice": {
@@ -550,73 +553,6 @@
       "uploading": "Clipの音声をアップロード中…",
       "needSync_one": "同期が必要 {{formattedCount}}件",
       "needSync_other": "同期が必要 {{formattedCount}}件"
-    }
-  },
-  "weakPoints": {
-    "activityTitle": "弱点",
-    "eyebrow": "個人データハブ",
-    "title": "弱点",
-    "search": "弱点を検索",
-    "searchMobile": "弱点を検索…",
-    "filterType": "種類",
-    "filterSort": "並べ替え",
-    "types": {
-      "all": "すべての種類",
-      "allShort": "すべて",
-      "word": "単語",
-      "wordShort": "単語",
-      "phrase": "フレーズ",
-      "phraseShort": "フレーズ"
-    },
-    "sort": {
-      "recent": "新しい順",
-      "recentShort": "最近",
-      "count": "表示回数順"
-    },
-    "stats": {
-      "words": "単語",
-      "phrases": "フレーズ",
-      "inQueue": "キュー内"
-    },
-    "loading": "読み込み中…",
-    "building": "弱点マップを作成中…",
-    "loadedSummary": "不明項目を{{total}}件中{{loaded}}件読み込み済み",
-    "collapseAll": "すべて折りたたむ",
-    "expandAll": "すべて展開",
-    "emptyFiltered": "現在のフィルターに一致する項目はありません。",
-    "empty": "弱点は見つかりませんでした",
-    "loadMore": "さらに読み込む",
-    "loadMoreProgress": "さらに読み込む（{{loaded}} / {{total}}）",
-    "loadingMore": "さらに読み込み中…",
-    "showing_one": "{{formattedCount}}件を表示",
-    "showing_other": "{{formattedCount}}件を表示",
-    "retry": "再試行",
-    "tryAgain": "もう一度試す",
-    "errors": {
-      "title": "弱点を利用できません",
-      "message": "弱点を読み込めませんでした。もう一度お試しください。",
-      "moreTitle": "追加の弱点を利用できません",
-      "moreMessage": "追加の弱点を読み込めませんでした。もう一度お試しください。",
-      "moreNotice": "追加の弱点を読み込めません",
-      "mobileMessage": "弱点を読み込めませんでした。",
-      "refreshNotice": "弱点を更新できませんでした"
-    },
-    "item": {
-      "inReviewQueue": "復習キュー内",
-      "inQueue": "キュー内",
-      "encounters": "{{formattedCount}}回",
-      "seen_one": "{{formattedCount}}回表示",
-      "seen_other": "{{formattedCount}}回表示",
-      "last": "最終：{{date}}",
-      "reviews": "復習：{{count}}回",
-      "reviewsMobile": "復習 {{count}}回",
-      "next": "次回：{{date}}",
-      "nextMobile": "次回 {{date}}",
-      "details": "詳細",
-      "noDate": "日付なし",
-      "noContexts": "例文の文脈はまだありません。",
-      "showLess": "表示を減らす",
-      "showMore": "さらに表示"
     }
   },
   "dictionary": {

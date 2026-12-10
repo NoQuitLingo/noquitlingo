@@ -111,8 +111,7 @@
       "allEmptyDescription": "В следующий раз здесь можно будет продолжить чтение или прослушивание.",
       "firstSessionTitle": "Начните первый пятиминутный сеанс",
       "firstSessionDescription": "Выберите элемент, и LumoraLingo запомнит ваш прогресс здесь.",
-      "oneTapDescription": "Одно нажатие открывает учебное пространство.",
-      "quickActions": "Быстрые действия"
+      "oneTapDescription": "Одно нажатие открывает учебное пространство."
     },
     "actions": {
       "findPodcasts": "Найти подкасты",

@@ -5,7 +5,11 @@ import {
   type FlatListProps,
   type ListRenderItemInfo,
 } from "react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   act,
   fireEvent,
@@ -14,9 +18,19 @@ import {
   within,
 } from "@testing-library/react-native";
 import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
-import { podcastApi, type PodcastAlignmentResponse } from "@lumoralingo/api";
+import {
+  aiConsentApi,
+  podcastApi,
+  type AiConsentRead,
+  type PodcastAlignmentResponse,
+} from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 import { createI18nRuntime, type I18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
+import { LegendList } from "@legendapp/list/react-native";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
 import type { InlineAudioObservation } from "./useInlineExpoAudioPlayer";
@@ -61,6 +75,24 @@ const mockAudiobookProgress = {
 };
 const mockParams = { sourceType: "podcast", contentId: "810" };
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn() };
+let mockSubtitleCache: ClientReadCache;
+let subtitleChoices: AiConsentRead;
+
+function subtitleConsent(enabled: boolean, available: boolean): AiConsentRead {
+  return {
+    choices: [
+      {
+        feature: "live_cc",
+        enabled,
+        disclosure_version: "fixture-subtitles",
+        recipients: ["LumoraLingo"],
+        ...(available && {
+          alignment_recipients: ["Alibaba Cloud"],
+        }),
+      },
+    ],
+  };
+}
 const mockLoadCollocations = jest.fn(async () => undefined);
 const mockCollocationStore = {
   subscribeSentences: () => () => undefined,
@@ -94,6 +126,7 @@ const mockAudio = {
   setAudioPlaybackRate: jest.fn(),
   retryAudioLoad: jest.fn(),
   toggleAudioPlay: jest.fn(),
+  canCaptureRecentAudio: true,
   snapshotRecentAudio: jest.fn(async (seconds: 15 | 30) => ({
     pcmBase64: `captured-${seconds}`,
     mediaStartSeconds: 60 - seconds,
@@ -104,6 +137,15 @@ const mockAudio = {
 const mockUseInlineAudio = jest.fn((_options: unknown) => mockAudio);
 let mockPersistenceScope: string | null = null;
 const fixturePlaybackUrl = "https://api.test/podcast/810/audio";
+const fixtureDownloadPath = "file:///podcasts/810.mp3";
+const fixtureDownloadEpisode = {
+  id: 810,
+  guid: "episode-810",
+  title: "Downloaded podcast",
+  audio_url: fixturePlaybackUrl,
+  transcript_status: "completed",
+  duration_seconds: 120,
+};
 const mockContent = {
   normalizedSourceType: "podcast",
   loading: false,
@@ -142,22 +184,31 @@ jest.mock("@legendapp/list/react-native", () => {
       left.row.item === right.row.item && left.extraData === right.extraData,
   );
   return {
-    LegendList: forwardRef(function MockTranscriptList(
+    LegendList: forwardRef(function MockLegendList(
       props: FlatListProps<SegmentItem>,
       ref,
     ) {
-      const { data, extraData, renderItem } = props;
+      const { data, extraData, renderItem, testID } = props;
       useImperativeHandle(
         ref,
         () => ({
-          getState: () => ({ ...mockTranscriptLayout, data }),
+          getState: () =>
+            testID === "study-basket-list"
+              ? {
+                  data,
+                  start: 1,
+                  positionAtIndex: (index: number) => index * 120,
+                }
+              : { ...mockTranscriptLayout, data },
           scrollToIndex: mockScrollToTranscriptIndex,
+          scrollToOffset: async () => undefined,
         }),
-        [data],
+        [data, testID],
       );
       return (
         <FlatList
           {...props}
+          initialScrollIndex={undefined}
           renderItem={(row) => (
             <MountedRow
               row={row}
@@ -202,6 +253,7 @@ jest.mock("@lumoralingo/shared/current-activity", () => ({
 jest.mock("../settings/ExpoSettingsControls", () => {
   const { Switch } = jest.requireActual("react-native");
   return {
+    ...jest.requireActual("../settings/ExpoSettingsControls"),
     ExpoSettingsSwitch: ({
       disabled,
       label,
@@ -270,6 +322,17 @@ jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
 }));
 jest.mock("../../currentActivity/useFocusedActivitySource", () => ({
   useFocusedActivitySource: () => undefined,
+}));
+jest.mock("../ai-consent/useAiPermissions", () => ({
+  useAiFeaturePermission: (
+    feature: import("@lumoralingo/shared").AiPermissionUse,
+    active: boolean,
+  ) =>
+    jest
+      .requireActual<typeof import("@lumoralingo/shared")>(
+        "@lumoralingo/shared",
+      )
+      .useAiFeaturePermission(mockSubtitleCache, feature, active),
 }));
 jest.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: () => ({
@@ -432,11 +495,12 @@ const browseTranscript = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
-  jest.spyOn(podcastApi, "alignmentCapability").mockResolvedValue({
-    available: true,
-    window_seconds: 15,
-    max_window_seconds: 30,
-  });
+  mockSubtitleCache = new ClientReadCache(createMemoryCacheStorage());
+  mockSubtitleCache.setScope("player-subtitle-fixture");
+  subtitleChoices = subtitleConsent(false, true);
+  jest
+    .spyOn(aiConsentApi, "read")
+    .mockImplementation(async () => subtitleChoices);
   mockParams.sourceType = "podcast";
   mockParams.contentId = "810";
   mockPersistenceScope = null;
@@ -445,6 +509,7 @@ beforeEach(() => {
     normalizedSourceType: "podcast",
     segments,
     adjustedSegments: segments,
+    podcastTranscriptRevision: "r1",
     playbackUrl: fixturePlaybackUrl,
     downloadedPodcastAudioPath: null,
     playbackAccessPending: false,
@@ -454,6 +519,7 @@ beforeEach(() => {
   mockAudio.audioPositionSecondsRef.current = 3;
   mockAudio.totalAudioSeconds = 120;
   mockAudio.isAudioReady = true;
+  mockAudio.canCaptureRecentAudio = true;
   mockAudio.isAudioPlaying = false;
   mockAudio.isAudioPlayingRef.current = false;
   useSettingsStore.setState({
@@ -466,6 +532,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   clients.splice(0).forEach((client) => client.clear());
+  mockSubtitleCache.dispose();
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
@@ -533,26 +600,20 @@ it.each([
     const store = useDownloadStore.getState();
     const downloads = store.downloads;
     const episode = {
-      id: 810,
-      guid: "episode-810",
-      title: "Downloaded podcast",
-      audio_url: fixturePlaybackUrl,
-      transcript_status: "completed",
-      duration_seconds: 120,
+      ...fixtureDownloadEpisode,
       position_seconds: savedPosition,
       is_finished: savedPosition > 0,
     };
-    const path = "file:///podcasts/810.mp3";
     mockPersistenceScope = "account-a";
-    store.addDownload(episode, path, 1024, mockPersistenceScope);
+    store.addDownload(episode, fixtureDownloadPath, 1024, mockPersistenceScope);
     store.addDownload(
       { ...episode, position_seconds: 90 },
-      path,
+      fixtureDownloadPath,
       1024,
       "account-b",
     );
-    mockContent.downloadedPodcastAudioPath = path;
-    mockContent.playbackUrl = path;
+    mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+    mockContent.playbackUrl = fixtureDownloadPath;
 
     try {
       const player = await renderPlayer();
@@ -807,7 +868,34 @@ it("toggles replay and final context without removing the count choices", async 
   expect(reveal().props.value).toBe(false);
 });
 
-it("aligns from the offset control and keeps large automatic offsets adjustable", async () => {
+it.each([
+  { reason: "permission is off", optedIn: false, route: true, capture: true },
+  { reason: "no ASR route", optedIn: true, route: false, capture: true },
+  { reason: "no playback capture", optedIn: true, route: true, capture: false },
+])(
+  "keeps only manual offset controls when $reason",
+  async ({ optedIn, route, capture }) => {
+    subtitleChoices = subtitleConsent(optedIn, route);
+    mockAudio.canCaptureRecentAudio = capture;
+    await renderPlayer();
+    fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+    expect(
+      screen.queryByRole("button", { name: "Align subtitles" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Decrease subtitle offset" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Increase subtitle offset" }),
+    ).toBeEnabled();
+  },
+);
+
+it("aligns on the first tap with saved Live CC consent and keeps the offset adjustable", async () => {
+  subtitleChoices = subtitleConsent(true, true);
+  const update = jest
+    .spyOn(aiConsentApi, "update")
+    .mockResolvedValue(subtitleChoices);
   let finish!: (value: PodcastAlignmentResponse) => void;
   const post = jest.spyOn(podcastApi, "alignTranscript").mockImplementation(
     () =>
@@ -815,7 +903,7 @@ it("aligns from the offset control and keeps large automatic offsets adjustable"
         finish = resolve;
       }),
   );
-  await renderPlayer();
+  const streaming = await renderPlayer();
   fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
   for (const description of [
     "Count is total plays, not extra repeats.",
@@ -824,9 +912,13 @@ it("aligns from the offset control and keeps large automatic offsets adjustable"
   ]) {
     expect(screen.queryByText(description)).toBeNull();
   }
+  const align = await screen.findByRole("button", { name: "Align subtitles" });
+  expect(mockAudio.snapshotRecentAudio).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
   await act(async () => {
-    fireEvent.press(screen.getByRole("button", { name: "Align subtitles" }));
+    fireEvent.press(align);
   });
+  expect(update).not.toHaveBeenCalled();
   expect(post).toHaveBeenCalledTimes(1);
   expect(post.mock.calls[0][1].pcm_base64).toBe("captured-15");
   expect(
@@ -846,6 +938,109 @@ it("aligns from the offset control and keeps large automatic offsets adjustable"
     screen.getByRole("button", { name: "Decrease subtitle offset" }),
   );
   expect(screen.getByText("+36.9s")).toBeVisible();
+
+  streaming.unmount();
+  await renderPlayer();
+  fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+  expect(screen.getByText("+0.0s")).toBeVisible();
+});
+
+it("restores a downloaded alignment from device storage only for the matching transcript and persists Reset", async () => {
+  const { downloads, addDownload } = useDownloadStore.getState();
+  const { persist } = useDownloadStore;
+  const { storage } = persist.getOptions();
+  const wasOnline = onlineManager.isOnline();
+  let savedOnDevice: string | null = null;
+  persist.setOptions({
+    storage: {
+      getItem: () =>
+        savedOnDevice === null ? null : JSON.parse(savedOnDevice),
+      setItem: (_name, value) => {
+        savedOnDevice = JSON.stringify(value);
+      },
+      removeItem: () => {
+        savedOnDevice = null;
+      },
+    },
+  });
+  const restoreDeviceDownloads = async () => {
+    const diskSnapshot = savedOnDevice;
+    useDownloadStore.setState({ downloads: {} });
+    savedOnDevice = diskSnapshot;
+    await persist.rehydrate();
+  };
+  const openTools = () =>
+    fireEvent.press(screen.getByRole("button", { name: "Session tools" }));
+
+  mockPersistenceScope = "account-a";
+  mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+  mockContent.playbackUrl = fixtureDownloadPath;
+  subtitleChoices = subtitleConsent(true, true);
+  const align = jest.spyOn(podcastApi, "alignTranscript").mockResolvedValue({
+    status: "matched",
+    transcript_revision: "r1",
+    offset_seconds: 37,
+    media_start_seconds: 45,
+    media_end_seconds: 60,
+  });
+
+  try {
+    addDownload(
+      fixtureDownloadEpisode,
+      fixtureDownloadPath,
+      1024,
+      mockPersistenceScope,
+    );
+    addDownload(fixtureDownloadEpisode, fixtureDownloadPath, 1024, "account-b");
+
+    const first = await renderPlayer();
+    openTools();
+    const button = await screen.findByRole("button", {
+      name: "Align subtitles",
+    });
+    await act(async () => fireEvent.press(button));
+    expect(screen.getByText("+37.0s")).toBeVisible();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Decrease subtitle offset" }),
+    );
+    first.unmount();
+
+    await restoreDeviceDownloads();
+    onlineManager.setOnline(false);
+    const reopened = await renderPlayer();
+    openTools();
+    expect(screen.getByText("+36.9s")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Align subtitles" }),
+    ).toBeNull();
+
+    mockPersistenceScope = "account-b";
+    await reopened.tick(3);
+    expect(screen.getByText("+0.0s")).toBeVisible();
+
+    mockPersistenceScope = "account-a";
+    mockContent.podcastTranscriptRevision = "r2";
+    await reopened.tick(3);
+    expect(screen.getByText("+0.0s")).toBeVisible();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Reset subtitle offset" }),
+    );
+    reopened.unmount();
+
+    mockContent.podcastTranscriptRevision = "r1";
+    await restoreDeviceDownloads();
+    const afterReset = await renderPlayer();
+    openTools();
+    expect(screen.getByText("+0.0s")).toBeVisible();
+    expect(align).toHaveBeenCalledTimes(1);
+    afterReset.unmount();
+  } finally {
+    persist.setOptions({ storage });
+    await act(async () => {
+      useDownloadStore.setState({ downloads });
+      onlineManager.setOnline(wasOnline);
+    });
+  }
 });
 
 const getUnderlinedTokens = () =>
@@ -1055,7 +1250,7 @@ it.each(["lookup", "saved sentence"])(
     browseTranscript();
     const scroll = mockScrollToTranscriptIndex;
     scroll.mockClear();
-    fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+    fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
     await act(async () => {
       fireEvent.press(
         screen.getByRole("button", {
@@ -1092,33 +1287,44 @@ it("restores the basket tab, scroll position and selected mark after closing and
     await player.tick(seconds);
     fireEvent.press(screen.getByRole("button", { name: "Mark unclear" }));
   }
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
   fireEvent.press(screen.getByRole("tab", { name: "Unclear Marks (4)" }));
   const list = screen.getByTestId("study-basket-list");
-  fireEvent(list, "layout", {
-    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
-  });
-  fireEvent(list, "contentSizeChange", 390, 900);
-  fireEvent.scroll(list, {
+  const basketProps = () =>
+    screen
+      .UNSAFE_getAllByType(LegendList)
+      .find((candidate) => candidate.props.testID === "study-basket-list")!
+      .props;
+  const scrollEvent = {
     nativeEvent: {
       contentOffset: { x: 0, y: 220 },
       contentSize: { width: 390, height: 900 },
       layoutMeasurement: { width: 390, height: 300 },
     },
-  });
+  };
+  act(() => basketProps().onMetricsChange({ headerSize: 76 }));
+  fireEvent.scroll(list, scrollEvent);
   await act(async () => {
     fireEvent.press(
       screen.getByRole("button", { name: "Play unclear mark at 0:10" }),
     );
   });
   expect(mockSeek).toHaveBeenCalledTimes(1);
-  fireEvent.press(screen.getByRole("button", { name: "Close study basket" }));
+  fireEvent.press(screen.getByRole("button", { name: "Close Study Log" }));
   expect(screen.queryByTestId("study-basket-list")).toBeNull();
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
 
-  expect(
-    screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
-  ).toBe(220);
+  const reopenedList = screen.getByTestId("study-basket-list", {
+    includeHiddenElements: true,
+  });
+  expect(reopenedList).not.toBeVisible();
+  expect(screen.getByRole("button", { name: "Close Study Log" })).toBeVisible();
+  expect(basketProps().initialScrollIndex).toEqual({
+    index: 1,
+    viewOffset: -12,
+    viewPosition: 0,
+  });
+  act(() => basketProps().onLoad());
   expect(
     screen.getByRole("tab", { name: "Unclear Marks (4)", selected: true }),
   ).toBeVisible();
@@ -1131,10 +1337,8 @@ it("restores the basket tab, scroll position and selected mark after closing and
 
   mockParams.contentId = "811";
   await player.tick(3);
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
-  expect(
-    screen.getByTestId("study-basket-list").props.contentOffset?.y ?? 0,
-  ).toBe(0);
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
+  expect(screen.getByTestId("study-basket-list")).toBeVisible();
   expect(
     screen.getByRole("tab", { name: "Saved Sentences (1)", selected: true }),
   ).toBeVisible();
@@ -1148,7 +1352,7 @@ it("keeps the basket list unchanged on playback ticks while actions use the late
   fireEvent.press(screen.getByText("listening"), {
     stopPropagation: jest.fn(),
   });
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
   const basketList = () =>
     screen
       .UNSAFE_getAllByType(FlatList)
@@ -1201,7 +1405,7 @@ it("dispatches only the latest distant basket jump when the transcript lays out"
   }));
   mockTranscriptLayout.scrollLength = 0;
   await renderPlayer();
-  fireEvent.press(screen.getByRole("button", { name: "Open basket drawer" }));
+  fireEvent.press(screen.getByRole("button", { name: "Open Study Log" }));
   await act(async () => {
     fireEvent.press(
       screen.getByRole("button", { name: "Open lookup lookup 156" }),

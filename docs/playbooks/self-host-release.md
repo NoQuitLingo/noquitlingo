@@ -70,6 +70,12 @@ checks again before activation. Runtime versions are stable numeric
 `MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
 over a newer one.
 
+The first public Runtime baseline resets the unpublished version `2.5.13` to
+`1.0.0` for clean hosts. The staged check allows only that version-file change
+from the pre-public baseline. Existing preview hosts keep their installed
+Runtime; they are not in-place upgrade targets for the public baseline.
+Subsequent Runtime changes require an increase as usual.
+
 ## Deployment information privacy
 
 - Treat tracked code, tests, plans and reports as public: use example hosts and
@@ -296,10 +302,16 @@ Keep root and nested `.env`, `.env.*`, `.dev.vars`, and `.dev.vars.*` files out
 of Docker build contexts; operator S3/Cloudflare credentials are runtime inputs,
 never image inputs.
 
-The production image installs Debian `p7zip-full` alongside official `7zz` for
-Comic CBR/RAR support. Prefer official `7zz`: Debian `p7zip-full` alone can report
-Rar/Rar5 support while failing newer RAR5 compression methods. Preserve final-image capability probes for both `Rar` and `Rar5`, and
-verify representative archive extraction when changing this tooling.
+The App uses Debian Trixie's security packages for `ffmpeg` and `ffprobe`. Keep
+its build and runtime Python stages on the same pinned base. When qualifying a
+security rebuild, refresh the App stage's APT layer instead of reusing a cached
+package install.
+
+For Comic CBR/RAR support, the App installs a checksum-verified official `7zz`
+for each architecture. The image keeps `/usr/bin/7z`, `7za`, and `7zr` as aliases
+of that one binary, not a second distro implementation. Preserve the image's
+`Rar` and `Rar5` capability checks and verify representative compressed RAR5
+extraction when changing this tooling.
 
 The builder records the source commit and `release.source_dirty` in the
 manifest. The production helper builds from committed source and records
@@ -424,6 +436,22 @@ Internal automation may wrap build, transfer, Runtime installation, update, and
 health verification. That automation is not part of the distributed Self-host
 Runtime contract. Ordinary deployment must not implicitly commit or push source
 changes, and source verification belongs before deployment.
+
+### GitHub-hosted installer
+
+Publish the generated download files as ordinary Git files at the root of the `self-host-downloads` branch in `lumoralingo/lumoralingo`. No installer route is needed on the website or backend. The source file `deploy/self-host/install-public.sh` is a template, not the file users run.
+
+From the release source checkout, point `DIST` at a staging directory containing the previous distribution (empty for the first release). Keep the signing key outside it. Run `runtime` for a new Runtime, `release` for a new App Release, or both for the first publication:
+
+```bash
+base=https://raw.githubusercontent.com/lumoralingo/lumoralingo/refs/heads/self-host-downloads
+python scripts/build_self_host_downloads.py runtime --output "$DIST" --base-url "$base" --public-key "$RELEASE_PUBLIC_KEY"
+python scripts/build_self_host_downloads.py release --output "$DIST" --private-key "$RELEASE_PRIVATE_KEY" "$AMD64_RELEASE_DIR" "$ARM64_RELEASE_DIR"
+```
+
+The README always links to `install.sh` on `self-host-downloads`. For a Runtime release, publish the regenerated installer and its new versioned archive in one commit. Keep previous archives: an older installer still expects its original SHA-256. For an App-only release, publish the new versioned descriptors and signed `stable` index together; neither the installer nor the README changes.
+
+Restrict writes to the distribution branch and disallow force pushes: it supplies code users run as root. For a reproducible bootstrap, use a reviewed distribution commit SHA in place of `refs/heads/self-host-downloads` in the raw URL. This pins the installer, not future App updates; `sudo lumora update` still verifies the signed `stable` index.
 
 ### Private S3 relay
 

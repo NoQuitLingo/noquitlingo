@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import APIRouter, Depends
+from app.api.deps.ai_consent import ai_consent_scope
 from app.models.content.reading_wordwise_schemas import (
     WordWiseRequest,
     WordWiseResponse,
@@ -20,6 +21,11 @@ logger = logging.getLogger(__name__)
 
 
 @router.post("/wordwise", response_model=WordWiseResponse)
+@router.post(
+    "/wordwise/extension",
+    response_model=WordWiseResponse,
+    dependencies=[ai_consent_scope("phrase")],
+)
 async def api_reading_wordwise(
     request: WordWiseRequest,
     user_id: str = Depends(get_current_user_id),

@@ -73,6 +73,7 @@ export function applyWebLocaleMetadata(
   documentRef: Document | null = typeof document === "undefined"
     ? null
     : document,
+  includeManifest = true,
 ): void {
   if (!documentRef) return;
 
@@ -90,6 +91,7 @@ export function applyWebLocaleMetadata(
     documentRef.head.append(description);
   }
   description.content = runtime.t("common:appMetadata.description");
+  if (!includeManifest) return;
 
   let manifest = documentRef.querySelector<HTMLLinkElement>(
     `link[rel="${MANIFEST_REL}"]`,
@@ -107,7 +109,8 @@ export async function initializeWebI18n({
   storage = resolveStorage(),
   preferredLanguages = readWebPreferredLanguages(),
   document: documentRef = typeof document === "undefined" ? null : document,
-}: WebLocaleEnvironment = {}): Promise<{
+  includeManifest = true,
+}: WebLocaleEnvironment & { includeManifest?: boolean } = {}): Promise<{
   runtime: I18nRuntime;
   resolution: LocaleResolution;
 }> {
@@ -116,7 +119,7 @@ export async function initializeWebI18n({
   const runtime = await createI18nRuntime({ locale: resolution.locale });
   webI18nRuntime = runtime;
   writeStoredUiLocalePreference(storage, resolution.preference);
-  applyWebLocaleMetadata(runtime, documentRef);
+  applyWebLocaleMetadata(runtime, documentRef, includeManifest);
   return { runtime, resolution };
 }
 

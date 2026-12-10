@@ -1230,7 +1230,8 @@ def test_cli_defaults_and_errors_are_private(monkeypatch, capsys):
         == attempt
     )
 
-    async def failed(_):
+    async def failed(_, *, local_profile_only):
+        assert not local_profile_only
         raise OSError("private path /private/path native text and secret provider URL")
 
     previous = logging.root.manager.disable

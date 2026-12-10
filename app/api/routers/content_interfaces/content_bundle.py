@@ -824,6 +824,7 @@ async def _read_reading_projection_source(
             db=db,
             include_learning_state=state,
             strict_state=state,
+            include_lookup_highlight_indices=state,
             release_read_session=True,
             session_factory=session_factory,
             managed_files=managed_files,
@@ -847,6 +848,7 @@ async def _read_reading_projection_source(
         db=db, user_id=user_id, source_id=payload["id"]
     )
     payload["study_highlights"] = overlay["study_highlights"]
+    payload["lookup_highlight_indices"] = overlay["lookup_highlight_indices"]
     payload["unclear_sentences"] = overlay["unclear_sentences"]
     payload["metadata"] = {
         **payload["metadata"],
@@ -1491,6 +1493,7 @@ async def get_article_content(
     db: AsyncSession = Depends(get_db),
     include_learning_state: bool = True,
     strict_state: bool = False,
+    include_lookup_highlight_indices: bool = False,
     release_read_session: bool = False,
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
     managed_files: ManagedFiles | None = None,
@@ -1677,6 +1680,7 @@ async def get_article_content(
         overlay_cache_key = cache_service.namespaced(
             "content",
             "bundle_overlay",
+            "v2",
             "u",
             user_id,
             "ver",
@@ -1715,6 +1719,10 @@ async def get_article_content(
                 }
 
         result["study_highlights"] = overlay_cached.get("study_highlights", [])
+        if include_lookup_highlight_indices:
+            result["lookup_highlight_indices"] = overlay_cached.get(
+                "lookup_highlight_indices"
+            )
         result["unclear_sentences"] = overlay_cached.get("unclear_sentences", [])
 
         try:

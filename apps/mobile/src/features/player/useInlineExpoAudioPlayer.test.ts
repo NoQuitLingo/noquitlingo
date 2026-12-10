@@ -88,6 +88,23 @@ describe("getInlineExpoAudioStatusCommitDecision", () => {
     });
   });
 
+  it("commits the first known duration without applying the change threshold", () => {
+    expect(
+      getInlineExpoAudioStatusCommitDecision(
+        { ...previous, positionBucket: 0, durationMillis: 0 },
+        {
+          positionMillis: 0,
+          durationMillis: 200,
+          isPlaying: true,
+          isBuffering: false,
+        },
+      ),
+    ).toMatchObject({
+      shouldCommitPositionMillis: true,
+      shouldCommitDurationMillis: true,
+    });
+  });
+
   it("commits position state when play or buffer state changes", () => {
     expect(
       getInlineExpoAudioStatusCommitDecision(previous, {

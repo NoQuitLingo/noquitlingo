@@ -47,7 +47,6 @@ ASIA_SHANGHAI_COLUMNS = [
     ("article_analysis_failures", "updated_at"),
     ("sentence_collocation_cache", "created_at"),
     ("context_explanation_cache", "created_at"),
-    ("generated_images", "created_at"),
     ("aui_inputs", "created_at"),
     ("aui_inputs", "processed_at"),
     ("context_resources", "created_at"),

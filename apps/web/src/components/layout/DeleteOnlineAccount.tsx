@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Trash2 } from "lucide-react";
-import { authService, type SocialProvider } from "@lumoralingo/api";
+import {
+  authService,
+  AuthRuntimeChangedError,
+  isSocialCancellation,
+  type SocialProvider,
+} from "@lumoralingo/api";
 import { accountDeletionErrorKey } from "@lumoralingo/shared/accounts";
 import { socialSignInErrorKey, useCacheAdmission } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -17,6 +22,7 @@ import {
   startBrowserProviderSignIn,
 } from "../../views/auth/browserProviderSignIn";
 import { useOptionalToast } from "../ui/Toast";
+import { signInWithDesktopProvider } from "../../views/auth/desktopProviderSignIn";
 
 export function SettingsAccountDeletion() {
   const { t } = useI18n();
@@ -28,8 +34,8 @@ export function SettingsAccountDeletion() {
   );
   if (
     (user?.passwordless_provider &&
-      (isDesktopRuntime() ||
-        activeAccount?.backendBaseUrl !== getRuntimeOrigin())) ||
+      !isDesktopRuntime() &&
+      activeAccount?.backendBaseUrl !== getRuntimeOrigin()) ||
     user?.isLocalProfile ||
     !user?.email ||
     !activeAccount ||
@@ -62,7 +68,7 @@ export function DeleteOnlineAccount({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { user, setUser } = useAuth();
+  const { user, setUser, loginWithProvider } = useAuth();
   const toast = useOptionalToast();
   const providerAttempt = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -72,6 +78,7 @@ export function DeleteOnlineAccount({
       providerAttempt.current = null;
       forgetBrowserProviderSignIn();
       setBusy(false);
+      setWaitingForDesktopProvider(false);
     };
     window.addEventListener("pageshow", restore);
     return () => {
@@ -85,9 +92,12 @@ export function DeleteOnlineAccount({
   } | null>(null);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waitingForDesktopProvider, setWaitingForDesktopProvider] =
+    useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const close = () => {
-    if (!busy) {
+    if (waitingForDesktopProvider) providerAttempt.current?.abort();
+    if (!busy || waitingForDesktopProvider) {
       setConfirmation(null);
       setPassword("");
       setError(null);
@@ -111,7 +121,42 @@ export function DeleteOnlineAccount({
       const previousAccount = readAccountRegistry().activeAccountId;
       const controller = new AbortController();
       providerAttempt.current = controller;
+      const localOwnerCurrent = authService.captureLocalAdmissionGuard();
+      const ownsConfirmation = () =>
+        !controller.signal.aborted &&
+        localOwnerCurrent() &&
+        readAccountRegistry().activeAccountId === previousAccount &&
+        authService.getSessionScope() === confirmation.scope;
+      const isCurrent = () => confirmation.current() && ownsConfirmation();
+      const desktop = isDesktopRuntime();
+      let browserNavigating = false;
       try {
+        if (desktop) {
+          setWaitingForDesktopProvider(true);
+          const session = await signInWithDesktopProvider({
+            provider,
+            origin: server,
+            expectedUserId: Number(user.id),
+            isCurrent,
+            signal: controller.signal,
+          });
+          if (!isCurrent()) throw new AuthRuntimeChangedError();
+          setWaitingForDesktopProvider(false);
+          await loginWithProvider(session);
+          if (!ownsConfirmation()) throw new AuthRuntimeChangedError();
+          const credentialsCurrent = authService.captureRuntimeGuard();
+          await authService.deleteAccount(
+            null,
+            confirmation.scope,
+            () => ownsConfirmation() && credentialsCurrent(),
+          );
+          setConfirmation(null);
+          if (!readAccountRegistry().activeAccountId) {
+            setUser(null);
+            navigate("/login", { replace: true });
+          }
+          return;
+        }
         await startBrowserProviderSignIn(
           provider,
           {
@@ -120,16 +165,22 @@ export function DeleteOnlineAccount({
             previousAccount,
             scope: confirmation.scope,
           },
-          () =>
-            confirmation.current() &&
-            readAccountRegistry().activeAccountId === previousAccount,
+          isCurrent,
           controller.signal,
         );
+        browserNavigating = true;
       } catch (failure) {
-        providerAttempt.current = null;
-        if (!controller.signal.aborted) {
-          setBusy(false);
+        if (
+          ownsConfirmation() &&
+          !(failure instanceof AuthRuntimeChangedError) &&
+          !isSocialCancellation(failure)
+        )
           toast?.addToast(t(socialSignInErrorKey(failure)), "warning");
+      } finally {
+        if (!browserNavigating && providerAttempt.current === controller) {
+          providerAttempt.current = null;
+          setBusy(false);
+          setWaitingForDesktopProvider(false);
         }
       }
       return;
@@ -175,25 +226,51 @@ export function DeleteOnlineAccount({
         isOpen={confirmation !== null}
         onClose={close}
         onConfirm={submit}
-        title={t("auth:account.delete.title")}
+        title={t(
+          provider
+            ? "auth:account.delete.title"
+            : "auth:account.delete.compactTitle",
+        )}
         confirmText={t(
           busy ? "auth:account.delete.busy" : "auth:account.delete.action",
         )}
         confirmVariant="danger"
         confirmDisabled={busy || (!provider && !password)}
+        cancelDisabled={busy && !waitingForDesktopProvider}
         message={
           <div className="space-y-3">
-            <p className="break-words whitespace-pre-wrap font-semibold">
+            <p className="sr-only">
               {t("auth:account.delete.identity", { email, server })}
             </p>
-            <p>{t("auth:account.delete.message")}</p>
-            <p className="text-xs text-text-muted">
-              {t("auth:account.delete.retention")}
+            <p aria-hidden="true" className="[overflow-wrap:anywhere]">
+              <bdi className="block font-semibold text-text-primary">
+                {email}
+              </bdi>
+              <bdi className="block text-sm text-text-muted">{server}</bdi>
             </p>
             {provider ? (
-              <p>{t("auth:social.confirmDeletion")}</p>
+              <>
+                <p>{t("auth:account.delete.message")}</p>
+                <p className="text-xs text-text-muted">
+                  {t("auth:account.delete.retention")}
+                </p>
+                <p>{t("auth:social.confirmDeletion")}</p>
+              </>
             ) : (
               <>
+                <p>{t("auth:account.delete.summary")}</p>
+                <details>
+                  <summary
+                    tabIndex={0}
+                    className="cursor-pointer text-sm underline underline-offset-4"
+                  >
+                    {t("auth:account.delete.detailsAction")}
+                  </summary>
+                  <div className="mt-2 space-y-2 text-sm text-text-secondary">
+                    <p>{t("auth:account.delete.message")}</p>
+                    <p>{t("auth:account.delete.retention")}</p>
+                  </div>
+                </details>
                 <label
                   className="block text-sm"
                   htmlFor="delete-account-password"

@@ -817,7 +817,7 @@ def test_resume_health_failure_leaves_maintenance(
 @pytest.mark.parametrize(
     ("arguments", "error"),
     [
-        (["update", "--keep-maintenance"], "Usage: lumora update"),
+        (["update", "--keep-maintenance"], "Online releases are not configured"),
         (["update", "--keep-maintenance=true"], "Unknown update option"),
         (
             ["update", "one.json", "two.json", "--keep-maintenance"],
@@ -827,9 +827,16 @@ def test_resume_health_failure_leaves_maintenance(
         (["resume", "release-manifest.json"], "resume accepts no arguments"),
         (["resume", "--keep-maintenance"], "resume accepts no arguments"),
     ],
-    ids=["missing-manifest", "flag-value", "extra-manifest", "yes", "manifest", "hold"],
+    ids=[
+        "no-release-source",
+        "flag-value",
+        "extra-manifest",
+        "yes",
+        "manifest",
+        "hold",
+    ],
 )
-def test_maintenance_commands_reject_invalid_arguments_before_mutation(
+def test_maintenance_commands_reject_invalid_requests_before_mutation(
     tmp_path: Path, arguments: list[str], error: str
 ) -> None:
     root, _, environment = _write_runtime(tmp_path)

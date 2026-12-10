@@ -22,28 +22,6 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Sentence Study|Select Book|No study articles available|Mobile E2E Reading Fixture"
 
-- openLink: "lumoralingo://weak-points"
-- extendedWaitUntil:
-    visible:
-      id: "weak-points-screen"
-    timeout: 30000
-- assertVisible:
-    text: "Weak Points"
-- tapOn:
-    id: "weak-points-type-word"
-- tapOn:
-    id: "weak-points-type-phrase"
-- tapOn:
-    id: "weak-points-type-all"
-- tapOn:
-    id: "weak-points-sort-count"
-- assertVisible:
-    text: "Most Seen"
-- tapOn:
-    id: "weak-points-sort-recent"
-- assertVisible:
-    text: "Recent"
-
 - openLink: "lumoralingo://voice"
 - extendedWaitUntil:
     visible: "VOICE PRACTICE|Scenario|Reading-linked|Connect"

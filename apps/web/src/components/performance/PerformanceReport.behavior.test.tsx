@@ -1,4 +1,12 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -23,7 +31,6 @@ import {
 import NavDashboard from "../../views/NavDashboard";
 import ReviewHub from "../../views/ReviewHub";
 import { authFetch } from "../../api/auth";
-import { act, cleanup } from "@testing-library/react";
 import {
   createWebLocalFixture,
   businessJson,
@@ -155,32 +162,30 @@ describe("PerformanceReport loading", () => {
           entry_count: 1,
           eligible_task_count: 1,
         };
+        const source = {
+          ...summary,
+          id: "book:1",
+          title: "Saved review book",
+          index_initial: "S",
+          sort_key: "saved",
+          unit_count: 1,
+        };
+        const chapter = {
+          ...summary,
+          id: "epub:book:0",
+          source_id: source.id,
+          source_title: source.title,
+          title: "Saved review chapter",
+          source_type: "epub",
+          unit_index: 0,
+          revision: "saved",
+          preview: "A saved chapter sentence.",
+        };
         const items = !reading
           ? []
           : request.pathname.endsWith("/sources")
-            ? [
-                {
-                  ...summary,
-                  id: "book:1",
-                  title: "Saved review book",
-                  index_initial: "S",
-                  sort_key: "saved",
-                  unit_count: 1,
-                },
-              ]
-            : [
-                {
-                  ...summary,
-                  id: "epub:book:0",
-                  source_id: "book:1",
-                  source_title: "Saved review book",
-                  title: "Saved review chapter",
-                  source_type: "epub",
-                  unit_index: 0,
-                  revision: "saved",
-                  preview: "A saved chapter sentence.",
-                },
-              ];
+            ? [source]
+            : [{ ...source, units: [chapter] }];
         return {
           items,
           total_count: items.length,
@@ -256,8 +261,11 @@ describe("PerformanceReport loading", () => {
       ),
       true,
     );
-    for (const category of ["reading", "podcast"] as const) {
-      for (const view of ["sources", "units"] as const) {
+    for (const [category, browseView] of [
+      ["reading", "books"],
+      ["podcast", "units"],
+    ] as const) {
+      for (const view of ["sources", browseView] as const) {
         const size = view === "sources" ? 8 : 6;
         await business.runtime.synchronize(
           reviewWorkspaceResource(authFetch, view, { category }, size),
@@ -339,9 +347,13 @@ describe("PerformanceReport loading", () => {
       expect(
         screen.getByRole("button", { name: "Review this selection" }),
       ).toBeVisible();
+      const chapters = within(screen.getByRole("main", { name: "Chapters" }));
+      fireEvent.click(
+        chapters.getByRole("button", { name: /^Saved review book/ }),
+      );
       expect(
-        screen.getAllByText("Saved review chapter").length,
-      ).toBeGreaterThan(0);
+        chapters.getByRole("button", { name: "Saved review chapter" }),
+      ).toBeVisible();
       view.unmount();
       liveInventory.resolve({
         pending_sync_count: 0,

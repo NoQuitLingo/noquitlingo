@@ -2,8 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { isUsageErrorCode } from "@lumoralingo/api";
-
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import { useToast } from "../ui";
 import { TTSPanelSurface, type TTSPanelSurfaceState } from "./TTSPanelSurface";
@@ -22,7 +20,7 @@ const TTSPanel = () => {
   const generationRef = useRef(0);
   const autoplayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { addToast } = useToast();
-  const { formatMessage, t } = useI18n();
+  const { formatMessage } = useI18n();
   const textId = useId();
 
   const releaseAudio = useCallback(() => {
@@ -100,22 +98,12 @@ const TTSPanel = () => {
         "voice_lab.tts.generate",
         describeMessage("voice:lab.failure.audioGenerate"),
       );
-      addToast(
-        formatMessage(message),
-        "error",
-        undefined,
-        isUsageErrorCode((error as { code?: unknown })?.code)
-          ? undefined
-          : {
-              label: t("voice:lab.common.tryAgain"),
-              onClick: () => void handleGenerate(),
-            },
-      );
+      addToast(formatMessage(message), "error");
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
       if (generationRef.current === generation) setLoading(false);
     }
-  }, [addToast, formatMessage, releaseAudio, t, text]);
+  }, [addToast, formatMessage, releaseAudio, text]);
 
   const surfaceState: TTSPanelSurfaceState = loading
     ? { phase: "generating" }

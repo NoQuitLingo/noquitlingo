@@ -56,12 +56,20 @@ export const PageImageReader: Story = {
             <PageReadingRenderer
               articleId="storybook:visual-reading"
               title="Quiet Page Reader"
-              filename="quiet-page-reader.cbz"
               blocks={pageBlocks}
-              previousSection={{ title: "Previous chapter", sourceId: "story-prev" }}
+              previousSection={{
+                title: "Previous chapter",
+                sourceId: "story-prev",
+              }}
               nextSection={{ title: "Next chapter", sourceId: "story-next" }}
-              previousLoadedSection={{ sourceId: "story-prev", blocks: [pageBlocks[0]] }}
-              nextLoadedSection={{ sourceId: "story-next", blocks: [pageBlocks[2]] }}
+              previousLoadedSection={{
+                sourceId: "story-prev",
+                blocks: [pageBlocks[0]],
+              }}
+              nextLoadedSection={{
+                sourceId: "story-next",
+                blocks: [pageBlocks[2]],
+              }}
               onImageClick={noop}
               onLoadPreviousSection={noop}
               onLoadNextSection={noop}

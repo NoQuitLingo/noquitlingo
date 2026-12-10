@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import type { PdfTextPage } from "../../api/pdf";
+import type { PdfTextPage, PdfTextToken } from "../../api/pdf";
 import {
   getPdfHighlightSwatch,
   type PdfHighlightColor,
@@ -267,6 +267,7 @@ interface PdfJsPageProps {
   onRenderError?: (error: unknown) => void;
   onRenderSuccess?: () => void;
   onCanvasRenderSuccess?: () => void;
+  onCanvasRenderError?: (error: unknown) => void;
 }
 
 const normalizeLookupText = (value: string) =>
@@ -275,16 +276,32 @@ const normalizeLookupText = (value: string) =>
 const nodeBelongsTo = (node: Node, parent: HTMLElement) =>
   node === parent || parent.contains(node);
 
-const selectionBelongsToTextLayer = (
+const getPageSelectionRange = (
   selection: Selection,
   textLayer: HTMLElement,
-) => {
-  if (!selection.rangeCount) return false;
+  pageElement: HTMLElement,
+): Range | null => {
+  if (!selection.rangeCount || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
-  return (
-    nodeBelongsTo(range.startContainer, textLayer) &&
-    nodeBelongsTo(range.endContainer, textLayer)
-  );
+  const startsInText = nodeBelongsTo(range.startContainer, textLayer);
+  const endsInText = nodeBelongsTo(range.endContainer, textLayer);
+  if (startsInText && endsInText) return range;
+  if (!startsInText && !endsInText) return null;
+
+  // WebKit can place a dragged handle in the floating action menu that is
+  // laid out over this page but follows its text in the DOM. Save only the
+  // intersecting page text. Another page's selection still isn't ours.
+  const outside = startsInText ? range.endContainer : range.startContainer;
+  const menu = pageElement.nextElementSibling;
+  if (
+    !nodeBelongsTo(outside, pageElement) &&
+    !(menu?.matches("[data-pdf-selection-menu]") && menu.contains(outside))
+  )
+    return null;
+  const pageRange = range.cloneRange();
+  if (!startsInText) pageRange.setStart(textLayer, 0);
+  if (!endsInText) pageRange.setEnd(textLayer, textLayer.childNodes.length);
+  return pageRange;
 };
 
 const eventTargetBelongsToTextLayer = (
@@ -359,13 +376,28 @@ const enableTextNodePointerEvents = (textLayer: HTMLElement) => {
   });
 };
 
+const getPositionedTokenStarts = (source: string, tokens: PdfTextToken[]) => {
+  const nonSeparator = /[^\s\p{P}\p{S}]/u;
+  const starts: number[] = [];
+  let end = 0;
+  for (const token of tokens) {
+    const text = String(token.text || "");
+    if (!token.bbox || !text.trim()) continue;
+    const start = source.indexOf(text, end);
+    // Never skip missing words to make the positioned tokens fit.
+    if (start < 0 || nonSeparator.test(source.slice(end, start))) return null;
+    starts.push(start);
+    end = start + text.length;
+  }
+  return nonSeparator.test(source.slice(end)) ? null : starts;
+};
+
 const renderStructuredTextLayer = (
   textLayer: HTMLElement,
   textPage: PdfTextPage,
   viewport: PdfViewportLike,
 ) => {
-  textLayer.replaceChildren();
-  textLayer.classList.add("textLayer");
+  textLayer.classList.add("lumora-pdf-structured-text");
   const sourceWidth = Math.max(
     1,
     Number(textPage.coordinate_space?.width ?? viewport.width),
@@ -374,29 +406,125 @@ const renderStructuredTextLayer = (
     1,
     Number(textPage.coordinate_space?.height ?? viewport.height),
   );
+  const scaleX = viewport.width / sourceWidth;
+  const scaleY = viewport.height / sourceHeight;
   const fragment = document.createDocumentFragment();
+  type Word = {
+    text: string;
+    box: NonNullable<PdfTextToken["bbox"]>;
+    before: string;
+    after: string | null;
+  };
+  let words: Word[] = [];
+  let top = 0;
+  let bottom = 0;
+  let previousLineBottom = 0;
+  let direction: "ltr" | "rtl" | null = null;
 
-  (textPage.spans || []).forEach((span) => {
-    (span.tokens || []).forEach((token) => {
-      const bbox = token.bbox;
-      const text = String(token.text || "");
-      if (!bbox || !text.trim()) return;
-      const element = document.createElement("span");
-      element.textContent = text + " ";
-      element.style.position = "absolute";
-      element.style.left = `${(bbox.x / sourceWidth) * viewport.width}px`;
-      element.style.top = `${(bbox.y / sourceHeight) * viewport.height}px`;
-      element.style.width = `${(bbox.width / sourceWidth) * viewport.width}px`;
-      element.style.height = `${(bbox.height / sourceHeight) * viewport.height}px`;
-      element.style.fontSize = `${Math.max(8, (bbox.height / sourceHeight) * viewport.height)}px`;
-      element.style.lineHeight = element.style.height;
-      element.style.whiteSpace = "pre";
-      element.style.userSelect = "text";
-      element.style.pointerEvents = "auto";
-      fragment.append(element);
+  const appendLine = () => {
+    if (!words.length) return;
+    const line = document.createElement("div");
+    const rtl = direction === "rtl";
+    const first = words[0]!.box;
+    const last = words[words.length - 1]!.box;
+    line.dir = rtl ? "rtl" : "ltr";
+    // Use block flow between lines and inline flow within a line. WebKit can
+    // start an initial long-press range on an earlier line with absolute boxes.
+    Object.assign(line.style, {
+      marginLeft: `${(rtl ? last.x : first.x) * scaleX}px`,
+      marginTop: `${(top - previousLineBottom) * scaleY}px`,
+      width: "max-content",
+      height: `${(bottom - top) * scaleY}px`,
+      flex: "none",
+      whiteSpace: "pre",
+      fontSize: "0",
+      lineHeight: "0",
     });
-  });
+    const appendSeparator = (separator: string) => {
+      // The line boxes supply visual breaks; Range.toString() needs whitespace
+      // in the DOM, not another break inside the preformatted line.
+      line.append(separator.replace(/\r\n|[\r\n\u2028\u2029]/g, " "));
+    };
+    let edge = rtl ? first.x + first.width : first.x;
+    for (const { text, box, before, after } of words) {
+      const element = document.createElement("span");
+      element.textContent = after === null ? text + " " : text;
+      const height = box.height * scaleY;
+      const gap = rtl ? edge - box.x - box.width : box.x - edge;
+      Object.assign(element.style, {
+        position: "relative",
+        display: "inline-block",
+        verticalAlign: "top",
+        marginInlineStart: `${gap * scaleX}px`,
+        top: `${(box.y - top) * scaleY}px`,
+        width: `${box.width * scaleX}px`,
+        height: `${height}px`,
+        fontSize: `${Math.max(8, height)}px`,
+        lineHeight: `${height}px`,
+        userSelect: "text",
+        pointerEvents: "auto",
+      });
+      // Keep separators in the zero-font line, outside the lexical word box.
+      if (before) appendSeparator(before);
+      line.append(element);
+      if (after) appendSeparator(after);
+      edge = rtl ? box.x : box.x + box.width;
+    }
+    fragment.append(line);
+    previousLineBottom = bottom;
+  };
 
+  for (const span of textPage.spans ?? []) {
+    const source = String(span.text || "");
+    const tokens = span.tokens ?? [];
+    const starts = getPositionedTokenStarts(source, tokens);
+    let index = 0;
+    for (const token of tokens) {
+      const box = token.bbox;
+      const text = String(token.text || "");
+      if (!box || !text.trim()) continue;
+      const start = starts?.[index];
+      const before =
+        index === 0 && start !== undefined ? source.slice(0, start) : "";
+      const after =
+        start === undefined
+          ? null
+          : source.slice(start + text.length, starts?.[index + 1]);
+      const previousWord = words.at(-1);
+      if (
+        index === 0 &&
+        previousWord &&
+        previousWord.after !== null &&
+        !/\s$/.test(previousWord.after || previousWord.text) &&
+        !/^\s/.test(before || text)
+      ) {
+        // Match the span boundary in pageTextRef even across visual lines.
+        previousWord.after += " ";
+      }
+      const previous = previousWord?.box;
+      const nextBottom = box.y + box.height;
+      const overlap = Math.min(bottom, nextBottom) - Math.max(top, box.y);
+      const nextDirection = previous && box.x < previous.x ? "rtl" : "ltr";
+      if (
+        !previous ||
+        overlap < Math.min(bottom - top, box.height) / 2 ||
+        (direction !== null && direction !== nextDirection)
+      ) {
+        appendLine();
+        words = [];
+        top = box.y;
+        bottom = nextBottom;
+        direction = null;
+      } else {
+        top = Math.min(top, box.y);
+        bottom = Math.max(bottom, nextBottom);
+        direction = nextDirection;
+      }
+      words.push({ text, box, before, after });
+      index += 1;
+    }
+  }
+  appendLine();
   textLayer.append(fragment);
 };
 
@@ -477,6 +605,21 @@ const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
 const normalizeSelectionContext = (value: string) =>
   value.trim().replace(/\s+/g, " ");
 
+const getNormalizedTextLayerText = (root: Node) => {
+  // Range.toString() drops the <br> between PDF.js lines. Keep explicit
+  // breaks, but don't insert spaces between inline spans of the same word.
+  const walker = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
+  let text = "";
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) text += node.nodeValue;
+    else if (node.nodeName === "BR") text += " ";
+  }
+  return normalizeSelectionContext(text);
+};
+
 const hashNormalizedPageText = (value: string) => {
   let hash = 0x811c9dc5;
   for (let index = 0; index < value.length; index += 1) {
@@ -487,13 +630,11 @@ const hashNormalizedPageText = (value: string) => {
 };
 
 const getSelectionSelectorContext = (
-  selection: Selection,
+  selectedRange: Range,
   textLayer: HTMLElement,
   exact: string,
   canonicalPageText: string,
 ) => {
-  if (!selection.rangeCount) return { exact };
-  const selectedRange = selection.getRangeAt(0);
   const prefixRange = document.createRange();
   const suffixRange = document.createRange();
   try {
@@ -502,18 +643,15 @@ const getSelectionSelectorContext = (
     suffixRange.selectNodeContents(textLayer);
     suffixRange.setStart(selectedRange.endContainer, selectedRange.endOffset);
     const normalizedExact = normalizeSelectionContext(exact);
-    const normalizedDomText = normalizeSelectionContext(
-      textLayer.textContent || "",
-    );
+    const normalizedDomText = getNormalizedTextLayerText(textLayer);
     const normalizedPageText = normalizeSelectionContext(canonicalPageText);
-    const normalizedTextBefore = normalizeSelectionContext(
-      prefixRange.toString(),
+    const normalizedTextBefore = getNormalizedTextLayerText(
+      prefixRange.cloneContents(),
     );
     const prefix = normalizedTextBefore.slice(-96);
-    const suffix = normalizeSelectionContext(suffixRange.toString()).slice(
-      0,
-      96,
-    );
+    const suffix = getNormalizedTextLayerText(
+      suffixRange.cloneContents(),
+    ).slice(0, 96);
     if (normalizedPageText !== normalizedDomText) {
       return {
         exact: normalizedExact,
@@ -561,9 +699,7 @@ const getSelectionSelectorContext = (
   }
 };
 
-const getSelectionRects = (selection: Selection, pageElement: HTMLElement) => {
-  if (!selection.rangeCount) return [];
-  const range = selection.getRangeAt(0);
+const getSelectionRects = (range: Range, pageElement: HTMLElement) => {
   if (typeof range.getClientRects !== "function") return [];
   const pageRect = pageElement.getBoundingClientRect();
   const rects = Array.from(range.getClientRects())
@@ -590,6 +726,7 @@ export function PdfJsPage({
   onRenderError,
   onRenderSuccess,
   onCanvasRenderSuccess,
+  onCanvasRenderError,
 }: PdfJsPageProps) {
   const { formatter, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -598,6 +735,7 @@ export function PdfJsPage({
   const onRenderErrorRef = useRef(onRenderError);
   const onRenderSuccessRef = useRef(onRenderSuccess);
   const onCanvasRenderSuccessRef = useRef(onCanvasRenderSuccess);
+  const onCanvasRenderErrorRef = useRef(onCanvasRenderError);
   const onSavedHighlightClickRef = useRef(onSavedHighlightClick);
   const touchSelectionRef = useRef<{
     x: number;
@@ -632,7 +770,8 @@ export function PdfJsPage({
 
   useEffect(() => {
     onCanvasRenderSuccessRef.current = onCanvasRenderSuccess;
-  }, [onCanvasRenderSuccess]);
+    onCanvasRenderErrorRef.current = onCanvasRenderError;
+  }, [onCanvasRenderSuccess, onCanvasRenderError]);
 
   useEffect(() => {
     onSavedHighlightClickRef.current = onSavedHighlightClick;
@@ -678,7 +817,7 @@ export function PdfJsPage({
             : scaledHeight;
         const canvas = canvasRef.current;
         const context = canvas?.getContext("2d");
-        if (!canvas || !context) return;
+        if (!canvas || !context) throw new Error("PDF canvas unavailable.");
         const outputScale = calculatePdfCanvasOutputScale(
           viewport,
           window.devicePixelRatio,
@@ -725,7 +864,8 @@ export function PdfJsPage({
           viewport,
         });
       } catch (error) {
-        if (!cancelled) onRenderErrorRef.current?.(error);
+        if (!cancelled)
+          (onCanvasRenderErrorRef.current ?? onRenderErrorRef.current)?.(error);
       }
     };
 
@@ -744,6 +884,7 @@ export function PdfJsPage({
     let textLayerTask: PdfTextLayerRenderTask | null = null;
     pageTextRef.current = "";
     setOverlayRects([]);
+    textLayerRef.current?.classList.remove("lumora-pdf-structured-text");
     textLayerRef.current?.replaceChildren();
     // Never apply an old page's text while a new document/page/zoom is painting.
     if (
@@ -957,19 +1098,16 @@ export function PdfJsPage({
       )
         return;
       const selection = window.getSelection();
-      if (
-        !selection ||
-        !selection.rangeCount ||
-        !selectionBelongsToTextLayer(selection, textLayer)
-      )
-        return;
+      const range =
+        selection && getPageSelectionRange(selection, textLayer, pageElement);
+      if (!range) return;
       if (target && !eventTargetBelongsToTextLayer(target, textLayer)) {
         clearDomSelection();
         return;
       }
-      const selectedText = selection.toString().trim().replace(/\s+/g, " ");
+      const selectedText = getNormalizedTextLayerText(range.cloneContents());
       if (!selectedText) return;
-      const rects = getSelectionRects(selection, pageElement);
+      const rects = getSelectionRects(range, pageElement);
       if (rects.length === 0) return;
       const top = Math.min(...rects.map((rect) => rect.top));
       const left =
@@ -1000,7 +1138,7 @@ export function PdfJsPage({
         pageRotation: pageGeometry?.pageRotation,
         pdfQuadPoints,
         selector: getSelectionSelectorContext(
-          selection,
+          range,
           textLayer,
           selectedText,
           pageContext,

@@ -28,7 +28,7 @@ describe("web action failure reporting", () => {
 
     expect(feedback).toEqual({
       title: "Service unavailable",
-      message: "The service couldn't complete this action. Try again later.",
+      message: "The service couldn't complete this action.",
       titleDescriptor: { id: "errors:service.title" },
       messageDescriptor: { id: "errors:service.message" },
       category: "service",

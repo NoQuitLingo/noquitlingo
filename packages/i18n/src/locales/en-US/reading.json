@@ -14,6 +14,39 @@
     "failed": "The position changed or could not be synced. Your remaining device progress is kept. Refresh before choosing again.",
     "refresh": "Refresh choices"
   },
+  "guide": {
+    "desktop": {
+      "showHighlights": "Turn on wordbook highlights.",
+      "hideHighlights": "Turn off wordbook highlights.",
+      "lookup": "Click “{{phrase}}” to look it up.",
+      "closeDefinition": "Close the definition to continue.",
+      "enableMarker": "Turn on Marker mode.",
+      "mark": "Click “{{phrase}}” to highlight it and show a hint.",
+      "disableMarker": "Turn off Marker mode to look up the phrase again.",
+      "known": "Double-click “{{phrase}}” to mark it as known.",
+      "contents": "Open the table of contents to try switching chapters.",
+      "selectChapter": "Choose {{chapter}} in the sample.",
+      "more": "Open More to see the reader menu.",
+      "moreWithStudy": "Open More for {{study}} and the reading guide."
+    },
+    "title": "Reading guide",
+    "highlightsDescription": "Tap the first icon to show wordbook highlights.",
+    "highlightsHideInstruction": "Tap the first icon again to hide wordbook highlights.",
+    "wordWiseInstruction": "Turn on WordWise to show hints.",
+    "wordWiseWordbookHint": "Show wordbook highlights to see a hint for “lantern” too.",
+    "wordWiseHideInstruction": "Turn WordWise off to hide hints.",
+    "wordWiseRestoreInstruction": "Turn WordWise back on.",
+    "markerDescription": "Tap the second icon to turn on Marker mode.",
+    "markerOffDescription": "Tap the second icon to turn off Marker mode.",
+    "contentsDescription": "Tap Contents and try switching chapters.",
+    "moreDescription": "Tap More to open the reader menu.",
+    "moreWithStudyDescription": "Tap More for Sentence Study and the reading guide.",
+    "tapLookup": "Tap “stone bridge” to look it up.",
+    "tapMark": "Tap “stone bridge” to mark it and see a hint below.",
+    "hold": "Hold “stone bridge” to look it up.",
+    "doubleTap": "Double-tap “stone bridge” to mark it as known.",
+    "skip": "Skip"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise for all collocations",
     "includeUnhighlightedCollocationsDescription": "Also show tips for unhighlighted detected collocations.",
@@ -22,7 +55,7 @@
     "description": "Show short English meanings for highlighted words and phrases while reading.",
     "shortcut": "Double-tap Ctrl/⌘ to toggle WordWise. Ctrl/⌘+click to highlight and show a hint.",
     "unavailable": "No short meaning for this context",
-    "failed": "Hint unavailable. Your highlights are unchanged.",
+    "failed": "Hints unavailable. Highlights unchanged.",
     "hintUnavailable": "Hints unavailable",
     "automaticPaused": "{{reason}} Automatic explanations are paused. You can keep reading."
   },
@@ -194,6 +227,9 @@
     "nextSection": "Next section"
   },
   "toc": {
+    "markCompleteA11y": "Mark {{title}} as finished, {{progress}} read",
+    "markedComplete": "{{title}} marked as finished",
+    "undo": "Undo",
     "title": "Table of contents",
     "contents": "Contents",
     "entryCount_one": "{{formattedCount}} navigable entry",
@@ -254,16 +290,16 @@
     "cannotMarkRead": "Cannot mark this chapter as read yet",
     "markedRead": "Chapter marked as read",
     "chapterNotUpdatedTitle": "Chapter not updated",
-    "chapterNotUpdatedMessage": "We couldn't mark this chapter as read. Try again.",
+    "chapterNotUpdatedMessage": "Chapter not marked as read.",
     "reviewUnavailableTitle": "Review unavailable",
     "reviewUnavailableMessage": "We couldn't start this reading review. Try again.",
     "reviewSignalSavingTitle": "Review signal is saving",
     "reviewSignalSavingMessage": "Wait a moment, then complete the review.",
     "browserBlockedAudio": "Your browser blocked audio. Check audio permissions and try again.",
     "audioUnavailableTitle": "Audio unavailable",
-    "audioUnavailableMessage": "We couldn't play this audio. Try again.",
+    "audioUnavailableMessage": "Pronunciation could not be played.",
     "lookupNotRemovedTitle": "Lookup not removed",
-    "lookupNotRemovedMessage": "We couldn't remove this lookup. Try again.",
+    "lookupNotRemovedMessage": "Lookup not removed.",
     "lookupNotSaved": "The lookup stayed visible, but it wasn't saved. Try it again.",
     "lookupNotSynced": "The lookup stayed visible, but it hasn't synced yet.",
     "reviewStarting": "Reading review is still starting",
@@ -276,9 +312,9 @@
     "markedLearning": "Marked “{{word}}” as learning",
     "markedKnown": "Marked “{{word}}” as known",
     "wordStatusNotUpdatedTitle": "Word status not updated",
-    "wordStatusNotUpdatedMessage": "We couldn't update this word. Your previous status was restored; try again.",
+    "wordStatusNotUpdatedMessage": "Word status not saved. Your previous status was restored.",
     "wordNotKnownTitle": "Word not marked as known",
-    "wordNotKnownMessage": "We couldn't save this change. The previous highlight was restored. Try again.",
+    "wordNotKnownMessage": "Word not marked as known. The previous highlight was restored.",
     "wordNotAddedTitle": "Word not added to review",
     "wordNotAddedMessage": "We couldn't add this word. Open it again and try once more.",
     "lookupNotDeletedTitle": "Lookup not deleted",
@@ -288,7 +324,7 @@
     "nextReviewUnavailable": "Review saved. We couldn't open the next item, so you're back at Reading Review.",
     "reviewNotCompletedTitle": "Review not completed",
     "reviewNotCompletedMessage": "We couldn't complete this review. Your work is still open; try again.",
-    "sectionUnavailable": "We couldn't load that section. Try again."
+    "sectionUnavailable": "Section could not be loaded."
   },
   "lookupTrigger": {
     "label": "LOOKUPS",
@@ -306,7 +342,7 @@
     "preparing": "This book is still being prepared. Please try again shortly.",
     "notInLibrary": "This book is not available in the current library.",
     "unavailableTitle": "Book unavailable",
-    "loadFailed": "We couldn't load this book. Try again.",
+    "loadFailed": "We couldn't load this book.",
     "refreshFailed": "We couldn't update your reading details. You can keep reading. Try again."
   },
   "math": {

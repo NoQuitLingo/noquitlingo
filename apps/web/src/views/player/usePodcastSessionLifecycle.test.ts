@@ -72,9 +72,17 @@ describe("persistPodcastPositionFromPlayer", () => {
     playbackRate: 1.25,
   };
 
+  const acceptedSync = async () => ({
+    success: true,
+    is_finished: false,
+    conflict_resolved: false,
+    position_seconds: 42,
+    server_timestamp: 1_725_000_001_000,
+  });
+
   it("lets Local-Only sidecar persistence own the backend write", async () => {
     const savePosition = vi.fn(async () => savedPosition);
-    const syncPosition = vi.fn(async () => ({ success: true }));
+    const syncPosition = vi.fn(acceptedSync);
 
     await persistPodcastPositionFromPlayer({
       episodeId: 7,
@@ -95,7 +103,7 @@ describe("persistPodcastPositionFromPlayer", () => {
 
   it("keeps the existing IndexedDB then backend sync behavior outside Local-Only", async () => {
     const savePosition = vi.fn(async () => savedPosition);
-    const syncPosition = vi.fn(async () => ({ success: true }));
+    const syncPosition = vi.fn(acceptedSync);
 
     await persistPodcastPositionFromPlayer({
       episodeId: 7,

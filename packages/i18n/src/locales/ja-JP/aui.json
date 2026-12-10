@@ -159,7 +159,7 @@
       "dictionary": "辞書",
       "gotIt": "わかりました",
       "audioUnavailableTitle": "音声を利用できません",
-      "audioFailed": "この音声を再生できませんでした。もう一度お試しください。",
+      "audioFailed": "この音声を再生できませんでした。",
       "audioBlocked": "ブラウザーが音声をブロックしました。音声の権限を確認して再試行してください。",
       "selectWord": "単語を選択して文脈を表示",
       "noneForWord": "「{{word}}」の文脈はありません",

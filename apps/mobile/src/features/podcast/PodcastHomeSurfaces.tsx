@@ -30,7 +30,10 @@ import { useEventCallback } from "../../hooks/useEventCallback";
 import { StateTransition } from "../../components/ui/StateTransition";
 
 import { MobileLibraryEmptyState } from "../../components/library/MobileLibraryEmptyState";
-import { podcastStylesByTheme } from "../../components/podcast/podcastStyles";
+import {
+  podcastStylesByTheme,
+  usePodcastEpisodeTitleStyle,
+} from "../../components/podcast/podcastStyles";
 import { SurfaceCard } from "../../components/ui";
 import { rgbaToken } from "../../styles/tokens";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
@@ -129,15 +132,8 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       minWidth: 0,
     },
     episodeTitle: {
-      color: colors.text.primary,
       fontSize: 14,
       lineHeight: 17,
-    },
-    episodeTitleCurrent: {
-      color: colors.action.primaryBg,
-    },
-    episodeTitleFinished: {
-      color: colors.text.secondary,
     },
     episodeMetadata: {
       alignItems: "center",
@@ -352,6 +348,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   isCurrent = false,
   isCurrentAndPlaying = false,
   isCurrentAndBuffering = false,
+  isFinished = false,
   isOffline = false,
   downloadStatus,
   downloadProgress = 0,
@@ -371,6 +368,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   isCurrent?: boolean;
   isCurrentAndPlaying?: boolean;
   isCurrentAndBuffering?: boolean;
+  isFinished?: boolean;
   isOffline?: boolean;
   downloadStatus?: PodcastDownloadTaskStatus;
   downloadProgress?: number;
@@ -392,6 +390,7 @@ export function PodcastHomeFavoriteEpisodeRow({
       isCurrent={isCurrent}
       isPlaying={isCurrentAndPlaying}
       isBuffering={isCurrentAndBuffering}
+      isFinished={isFinished}
       isFavorite
       favoriteBusy={favoriteBusy}
       downloadAction={isOffline ? "downloaded" : "download"}
@@ -453,6 +452,7 @@ function PodcastHomeEpisodeRow({
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const titleStyle = usePodcastEpisodeTitleStyle(isFinished, isCurrent);
   const { t, formatter, formatMessage } = useI18n();
   const transcriptAction = getPodcastTranscriptAction(transcriptStatus);
   const transcriptWait =
@@ -540,11 +540,7 @@ function PodcastHomeEpisodeRow({
         >
           <Text
             numberOfLines={2}
-            style={[
-              themedStyles.episodeTitle,
-              isCurrent ? themedStyles.episodeTitleCurrent : null,
-              isFinished ? themedStyles.episodeTitleFinished : null,
-            ]}
+            style={[themedStyles.episodeTitle, titleStyle]}
           >
             {title}
           </Text>

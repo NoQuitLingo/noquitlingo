@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, screen } from "@testing-library/react-native/pure";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
@@ -29,6 +29,17 @@ const tocStories: StoryEntry[] = [
 ];
 
 describe("ReadingSheets Storybook stories", () => {
+  beforeAll(() => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+      setTimeout(() => callback(performance.now()), 16),
+    );
+    vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+  });
+
+  afterAll(() => {
+    vi.unstubAllGlobals();
+  });
+
   it.each(lookupStories)(
     "unmounts lookup modal story %s when dismissed",
     (_name, story) => {

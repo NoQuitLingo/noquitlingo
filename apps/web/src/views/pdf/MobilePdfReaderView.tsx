@@ -39,9 +39,13 @@ import { applyNativePdfAuthToken } from "../../lib/nativePdfRuntime";
 import { applyWebTheme } from "../../theme/webTheme";
 import {
   getNativePdfSession,
+  hasNativePdfSelectionHeader,
   isNativePdfSessionActive,
 } from "../../lib/nativePdfSession";
-import { unwrapPdfReaderMessage } from "@lumoralingo/shared/pdf-reader";
+import {
+  isReadingLookupEligible,
+  unwrapPdfReaderMessage,
+} from "@lumoralingo/shared/pdf-reader";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
@@ -117,6 +121,7 @@ function usePdfReaderNotice(
   text: string | undefined,
   action?: () => void | Promise<void>,
   label?: string,
+  kind?: "retry",
 ) {
   const { addToast, dismissToast } = useToast();
   const [attempt, setAttempt] = useState(0);
@@ -129,6 +134,7 @@ function usePdfReaderNotice(
       undefined,
       action && label
         ? {
+            kind,
             label,
             autoDismiss: true,
             onClick: () => {
@@ -148,7 +154,7 @@ function usePdfReaderNotice(
       current = false;
       dismissToast(id);
     };
-  }, [action, addToast, attempt, dismissToast, label, text]);
+  }, [action, addToast, attempt, dismissToast, kind, label, text]);
 }
 
 export default function MobilePdfReaderView() {
@@ -257,6 +263,9 @@ function MobilePdfReaderLifetime({
     installPdfJsCompatibilityPolyfills();
     return detectPdfRuntimeCapabilities();
   }, []);
+  const nativeSelectionHeader = hasNativePdfSelectionHeader();
+  const canLookupSelection =
+    textSelection !== null && isReadingLookupEligible(textSelection.text);
   const isReadOnlyMode = !runtimeCapabilities.learningModeSupported;
   const readerMode = isReadOnlyMode ? "read-only" : "learning";
 
@@ -309,6 +318,7 @@ function MobilePdfReaderLifetime({
       ? selectionError.retry
       : annotationModel.actions.refresh,
     retryLabel,
+    "retry",
   );
   // Cache validation may deserialize the same proof again. Preserve its value
   // identity, including hierarchical evidence, without restarting PDF.js.
@@ -839,68 +849,6 @@ function MobilePdfReaderLifetime({
   );
 
   useEffect(() => {
-    const applyNativeAuth = async (
-      message: Extract<NativeToPdfReaderMessage, { type: "SET_AUTH" }>,
-    ) => {
-      try {
-        applyNativePdfAuthToken(message.accessToken);
-        if (message.retry) {
-          setError(null);
-          void retry();
-          setAuthRetryGeneration((value) => value + 1);
-          return;
-        }
-      } catch (authError) {
-        const details = reportPdfReaderError(authError, {
-          operation: "bundle",
-          fallbackMessageDescriptor: describeMessage(
-            "content:pdf.accessRefreshFailed",
-          ),
-          fatal: true,
-        });
-        setError(details.messageDescriptor);
-      }
-    };
-
-    const handleNativeMessage = (event: MessageEvent) => {
-      const session = getNativePdfSession();
-      if (!session || !isNativePdfSessionActive()) return;
-      const message = parseNativeToPdfReaderMessage(
-        unwrapPdfReaderMessage(event.data, session),
-      );
-      if (!message) return;
-
-      switch (message.type) {
-        case "SET_AUTH":
-          void applyNativeAuth(message);
-          break;
-        case "GO_TO_PAGE":
-          scrollToPage(message.pageIndex);
-          break;
-        case "REFRESH_ANNOTATIONS":
-          void refreshAnnotations();
-          break;
-        case "SET_THEME":
-          applyWebTheme(document.documentElement, message.colorScheme);
-          break;
-        case "SET_LOCALE":
-          void synchronizeWebUiLocale(message.locale).catch((localeError) => {
-            reportWebActionFailure(localeError, {
-              operation: "pdf.locale.synchronize",
-              severity: "warning",
-            });
-          });
-          break;
-        default:
-          break;
-      }
-    };
-
-    window.addEventListener("message", handleNativeMessage);
-    return () => window.removeEventListener("message", handleNativeMessage);
-  }, [refreshAnnotations, reportPdfReaderError, retry, scrollToPage]);
-
-  useEffect(() => {
     if (!sourceId) return;
     let lastSentAt = 0;
     const interaction = () => {
@@ -948,13 +896,17 @@ function MobilePdfReaderLifetime({
         return;
       clearSelection();
     };
+    const handleTouchStart = (event: TouchEvent) => {
+      // WebKit can dispatch touchstart to the page under a native selection
+      // handle. Keep that live range for the drag; a tap can still dismiss it.
+      if (textSelection && window.getSelection()?.isCollapsed === false) return;
+      handlePointerOutside(event);
+    };
     window.addEventListener("mousedown", handlePointerOutside);
-    window.addEventListener("touchstart", handlePointerOutside, {
-      passive: true,
-    });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
     return () => {
       window.removeEventListener("mousedown", handlePointerOutside);
-      window.removeEventListener("touchstart", handlePointerOutside);
+      window.removeEventListener("touchstart", handleTouchStart);
     };
   }, [clearSelection, highlightSelection, textSelection]);
 
@@ -1000,7 +952,12 @@ function MobilePdfReaderLifetime({
 
   const handleSelectionLookup = useCallback(() => {
     if (!sourceId || !textSelection || isReadOnlyMode) return;
-    clearDomSelection();
+    if (nativeSelectionHeader) {
+      if (!canLookupSelection) return;
+      clearSelection();
+    } else {
+      clearDomSelection();
+    }
     pdfActivity.lookupOpened({
       sourceId: "web:mobile-pdf-reader",
       resource: {
@@ -1019,7 +976,15 @@ function MobilePdfReaderLifetime({
       text: textSelection.text,
       context: textSelection.context,
     });
-  }, [activeBundle?.title, isReadOnlyMode, sourceId, textSelection]);
+  }, [
+    activeBundle?.title,
+    canLookupSelection,
+    clearSelection,
+    isReadOnlyMode,
+    nativeSelectionHeader,
+    sourceId,
+    textSelection,
+  ]);
 
   const handleHighlightLookup = useCallback(() => {
     if (!sourceId || !highlightSelection || isReadOnlyMode) return;
@@ -1275,8 +1240,118 @@ function MobilePdfReaderLifetime({
     });
   }, [deleteHighlightById, highlightSelection]);
 
+  useEffect(() => {
+    const applyNativeAuth = async (
+      message: Extract<NativeToPdfReaderMessage, { type: "SET_AUTH" }>,
+    ) => {
+      try {
+        applyNativePdfAuthToken(message.accessToken);
+        if (message.retry) {
+          setError(null);
+          void retry();
+          setAuthRetryGeneration((value) => value + 1);
+          return;
+        }
+      } catch (authError) {
+        const details = reportPdfReaderError(authError, {
+          operation: "bundle",
+          fallbackMessageDescriptor: describeMessage(
+            "content:pdf.accessRefreshFailed",
+          ),
+          fatal: true,
+        });
+        setError(details.messageDescriptor);
+      }
+    };
+
+    const handleNativeMessage = (event: MessageEvent) => {
+      const session = getNativePdfSession();
+      if (!session || !isNativePdfSessionActive()) return;
+      const message = parseNativeToPdfReaderMessage(
+        unwrapPdfReaderMessage(event.data, session),
+      );
+      if (!message) return;
+
+      switch (message.type) {
+        case "SET_AUTH":
+          void applyNativeAuth(message);
+          break;
+        case "GO_TO_PAGE":
+          scrollToPage(message.pageIndex);
+          break;
+        case "REFRESH_ANNOTATIONS":
+          void refreshAnnotations();
+          break;
+        case "PDF_SELECTION_ACTION":
+          // A native tap may arrive after a handle moved or selection cleared.
+          if (
+            !nativeSelectionHeader ||
+            !textSelection ||
+            message.selectionId !== selectionVersionRef.current
+          )
+            break;
+          if (message.action === "lookup") handleSelectionLookup();
+          else if (message.action === "clear") clearSelection();
+          else if (message.action === "highlight")
+            void handleCreateHighlight(message.color);
+          break;
+        case "SET_THEME":
+          applyWebTheme(document.documentElement, message.colorScheme);
+          break;
+        case "SET_LOCALE":
+          void synchronizeWebUiLocale(message.locale).catch((localeError) => {
+            reportWebActionFailure(localeError, {
+              operation: "pdf.locale.synchronize",
+              severity: "warning",
+            });
+          });
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener("message", handleNativeMessage);
+    return () => window.removeEventListener("message", handleNativeMessage);
+  }, [
+    clearSelection,
+    handleCreateHighlight,
+    handleSelectionLookup,
+    nativeSelectionHeader,
+    refreshAnnotations,
+    reportPdfReaderError,
+    retry,
+    scrollToPage,
+    textSelection,
+  ]);
+
+  useEffect(() => {
+    if (!nativeSelectionHeader || !sourceId) return;
+    postPdfReaderMessage({
+      type: "PDF_SELECTION_HEADER",
+      sourceId,
+      selection: textSelection
+        ? {
+            id: selectionVersionRef.current,
+            canLookup: canLookupSelection,
+            canHighlight: annotationsEditable,
+          }
+        : null,
+    });
+  }, [
+    annotationsEditable,
+    canLookupSelection,
+    nativeSelectionHeader,
+    sourceId,
+    textSelection,
+  ]);
+
+  // Saved highlights keep their existing anchored menu. An older native host
+  // or the standalone Web route still needs the original text selection menu.
   const selectionMenuAnchor =
-    textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
+    (nativeSelectionHeader ? null : textSelection?.menuAnchor) ??
+    highlightSelection?.menuAnchor ??
+    null;
 
   useDetailedActivitySource(
     sourceId

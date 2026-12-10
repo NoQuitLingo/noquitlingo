@@ -112,7 +112,7 @@
   "firstRun": {
     "eyebrow": "Penyiapan desktop",
     "title": "Pilih tempat LumoraLingo menyimpan data belajar Anda",
-    "description": "Anda dapat menggunakan layanan ter-host, menghubungkan server sendiri, atau memulai dengan profil di komputer ini. Fitur AI, pembacaan gambar, transkripsi, dan suara tersedia setelah layanannya disiapkan di Pengaturan.",
+    "description": "Anda dapat menggunakan layanan ter-host atau menghubungkan server sendiri. Fitur AI, pembacaan gambar, transkripsi, dan suara tersedia setelah layanannya disiapkan di Pengaturan.",
     "recommended": "Disarankan",
     "cloud": {
       "title": "Gunakan LumoraLingo Cloud",
@@ -138,7 +138,7 @@
       "localMessage": "Kami tidak dapat menyelesaikan penyiapan hanya-perangkat. Coba lagi.",
       "invalidServer": "Masukkan alamat server lengkap yang dimulai dengan http:// atau https://.",
       "serverTitle": "Server tidak terhubung",
-      "serverMessage": "Kami tidak dapat menghubungkan server ini. Periksa alamatnya lalu coba lagi."
+      "serverMessage": "Gagal terhubung. Periksa alamat server."
     }
   },
   "offline": {

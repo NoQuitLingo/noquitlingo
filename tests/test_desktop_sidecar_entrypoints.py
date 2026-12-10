@@ -73,3 +73,5 @@ def test_parent_still_starts_one_server_after_worker_dispatch(monkeypatch, entry
     assert len(calls) == 2
     assert calls[1][0:2] == ("server", application.app)
     assert calls[1][2]["reload"] is False
+    if entrypoint == "desktop_sidecar_dictionary":
+        assert calls[1][2].get("access_log", True) is False

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Bookmark,
@@ -58,14 +58,7 @@ function PodcastCoverArtwork({
   seed: string;
   artworkUrl?: string;
 }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const [imageLoaded, setImageLoaded] = useState(false);
   const gradient = COVER_GRADIENTS[hashSeed(seed) % COVER_GRADIENTS.length];
-
-  useEffect(() => {
-    setImageFailed(false);
-    setImageLoaded(false);
-  }, [artworkUrl]);
 
   return (
     <div
@@ -76,15 +69,12 @@ function PodcastCoverArtwork({
       <span className="absolute bottom-0.5 left-1 font-mono text-[7px] uppercase tracking-[0.14em] text-surface-card/90">
         {coverInitials(seed)}
       </span>
-      {artworkUrl && !imageFailed ? (
+      {artworkUrl ? (
         <PodcastArtworkImage
           src={artworkUrl}
           alt=""
-          className={`absolute inset-0 h-full w-full object-cover transition-opacity ${
-            imageLoaded ? "opacity-100" : "opacity-0"
-          }`}
-          onLoad={() => setImageLoaded(true)}
-          onError={() => setImageFailed(true)}
+          loading="eager"
+          className="absolute inset-0 h-full w-full object-cover"
         />
       ) : null}
     </div>

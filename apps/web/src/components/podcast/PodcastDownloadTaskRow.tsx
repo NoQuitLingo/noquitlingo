@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertCircle, Headphones, RefreshCw, X } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { useIncreasingProgress } from "../../hooks/useIncreasingProgress";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 
 /** D09 compact task row with D08's unboxed retry glyph. Progress is a 0–1 fraction. */
@@ -31,6 +32,7 @@ export function PodcastDownloadTaskRow({
   const fraction = Number.isFinite(progress)
     ? Math.min(1, Math.max(0, progress))
     : 0;
+  const easeProgress = useIncreasingProgress(failed ? null : fraction);
   const statusLabel = insecureAudio
     ? t("podcast:audioSecurity.message")
     : failed
@@ -79,7 +81,7 @@ export function PodcastDownloadTaskRow({
           aria-valuemax={failed ? undefined : 100}
           aria-valuenow={failed ? undefined : Math.round(fraction * 100)}
           aria-valuetext={failed ? undefined : statusLabel}
-          className={`flex items-center gap-1 text-[11px] leading-4 ${failed ? "text-status-error-fg" : "text-text-secondary"}`}
+          className={`flex items-center gap-2 text-[11px] leading-4 ${failed ? "text-status-error-fg" : "text-text-secondary"}`}
         >
           {failed && (
             <AlertCircle
@@ -90,6 +92,17 @@ export function PodcastDownloadTaskRow({
           <span className={failed ? "break-words" : "truncate"}>
             {statusLabel}
           </span>
+          {!failed ? (
+            <span
+              aria-hidden="true"
+              className="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-surface-raised"
+            >
+              <span
+                className={`block h-full rounded-full bg-action-primary-bg ${easeProgress ? "motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out" : ""}`}
+                style={{ width: `${fraction * 100}%` }}
+              />
+            </span>
+          ) : null}
         </div>
       </div>
       <div className="flex shrink-0 items-center">

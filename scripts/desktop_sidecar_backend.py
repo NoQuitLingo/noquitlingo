@@ -44,6 +44,11 @@ def main() -> None:
         print(json.dumps(report, ensure_ascii=True, sort_keys=True))
         raise SystemExit(0 if report["ok"] else 1)
 
+    if sys.argv[1:2] == ["--migrate-local-podcast-review-assets"]:
+        from scripts.migrate_podcast_review_assets import main as migrate_review_assets
+
+        raise SystemExit(migrate_review_assets(sys.argv[2:], local_profile_only=True))
+
     if sys.argv[1:] == ["--sqlite-runtime-probe"]:
         import json
         from app.db.sqlite_runtime_probe import probe_sqlite_runtime
@@ -72,13 +77,39 @@ def main() -> None:
         '%(asctime)s - %(name)s - %(levelname)s - %(client_addr)s - "%(request_line)s" %(status_code)s'
     )
 
-    uvicorn.run(
-        backend_app,
-        host=host,
-        port=port,
-        reload=False,
-        log_config=log_config,
-    )
+    options = {"host": host, "port": port, "log_config": log_config}
+    if sys.platform != "win32" or sys.argv[1:] != ["--shutdown-on-stdin-close"]:
+        uvicorn.run(backend_app, reload=False, **options)
+        return
+
+    import _winapi
+    import msvcrt
+
+    from uvicorn.main import STARTUP_FAILURE
+
+    try:
+        parent_pipe = msvcrt.get_osfhandle(sys.stdin.fileno()) if sys.stdin else None
+    except (OSError, ValueError):
+        parent_pipe = None
+
+    class OwnedServer(uvicorn.Server):
+        async def on_tick(self, counter: int) -> bool:
+            # Poll the private pipe without a blocking CRT read on stdin, which
+            # can stall frozen multiprocessing workers. on_tick runs after
+            # startup, so a closed pipe still lets lifespan shutdown run.
+            if parent_pipe is not None:
+                try:
+                    _winapi.PeekNamedPipe(parent_pipe)
+                except OSError as error:
+                    if error.winerror == _winapi.ERROR_BROKEN_PIPE:
+                        return True
+            return await super().on_tick(counter)
+
+    config = uvicorn.Config(backend_app, timeout_graceful_shutdown=4, **options)
+    server = OwnedServer(config)
+    server.run()
+    if not server.started:
+        raise SystemExit(STARTUP_FAILURE)
 
 
 if __name__ == "__main__":

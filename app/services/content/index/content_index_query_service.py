@@ -49,6 +49,7 @@ from app.services.content.core.cover_resource_service import (
 from app.services.content.core.content_catalog_service import (
     EPUB_UNIT_METADATA_FIELDS,
     build_content_progress_payload,
+    reading_unit_progress_status,
 )
 from app.services.content.reading.epub_unit_migration import (
     EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
@@ -1230,19 +1231,12 @@ async def _attach_epub_unit_statuses(
     )
     for unit in units:
         progress_total = max(int(unit.get("progress_total") or 0), 0)
-        content_progress = build_content_progress_payload(
-            progress_by_source_id.get(str(unit.get("source_id") or "")),
-            progress_total,
-        )
-        progress_current = int(content_progress["current_index"])
-        if progress_total > 0 and progress_current >= progress_total:
-            status = "completed"
-        elif progress_current > 0:
-            status = "in_progress"
-        else:
-            status = "not_started"
+        progress_row = progress_by_source_id.get(str(unit.get("source_id") or ""))
+        content_progress = build_content_progress_payload(progress_row, progress_total)
         unit["content_progress"] = content_progress
-        unit["status"] = status
+        unit["status"] = reading_unit_progress_status(
+            progress_row, int(content_progress["current_index"]), progress_total
+        )
 
 
 def _normalize_pagination(

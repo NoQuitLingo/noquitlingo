@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   Gesture,
@@ -6,21 +6,25 @@ import {
   type PanGesture,
 } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
+import { message } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useHelpDisclosure, type LookupOrigin } from "@lumoralingo/shared";
-import type { DictionaryHtmlBody } from "@lumoralingo/shared/local-dictionaries";
+import { useHelpDisclosure } from "@lumoralingo/shared";
+import type {
+  DictionaryHtmlBody,
+  LocalDictionaryErrorCode,
+} from "@lumoralingo/shared/local-dictionaries";
 import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
 import { useDeviceDictionaryEntries } from "@lumoralingo/shared/local-dictionaries/entries-view-model";
 import { localDictionaryPort } from "../../modules/local-dictionaries";
 import { getLocalDictionaryView } from "../../modules/local-dictionaries/src/LocalDictionaryView";
 import { useMobileTheme } from "../theme/mobileThemeContext";
+import { dismissNativeNotice, showNativeNotice } from "./ui/nativeNotice";
 
 type Props = {
   installationId: string;
   revision: string;
   body: DictionaryHtmlBody;
   query: string;
-  onLookupTerm?: (word: string, origin?: LookupOrigin) => void;
   onClose: () => void;
   scrollOffsets: Map<string, number>;
   onScrollOffset?: (offset: number) => void;
@@ -126,6 +130,7 @@ export function DeviceDictionaryBody(props: Props) {
           key={`${installationId}:${revision}:${entries.data.document.documentId}:${retry}`}
           {...props}
           documentId={entries.data.document.documentId}
+          followLink={entries.actions.followLink}
           onRetry={() => setRetry((value) => value + 1)}
         />
       )}
@@ -139,8 +144,7 @@ function NativeEntry({
   installationId,
   revision,
   documentId,
-  query,
-  onLookupTerm,
+  followLink,
   onClose,
   scrollOffsets,
   onScrollOffset,
@@ -149,13 +153,19 @@ function NativeEntry({
   onRetry,
   onBeforeExpose,
   disclosureIdentity,
-}: Props & { documentId: string; onRetry: () => void }) {
+}: Props & {
+  documentId: string;
+  followLink: (
+    term: string,
+  ) => Promise<LocalDictionaryErrorCode | "not-found" | undefined>;
+  onRetry: () => void;
+}) {
   const { t } = useI18n();
   const { colors, colorScheme } = useMobileTheme();
   const [pageId] = useState(dictionaryRequestId);
   const [status, setStatus] = useState("loading");
   const [warning, setWarning] = useState(false);
-  const [suggestion, setSuggestion] = useState<string>();
+  const linkNotice = useRef<number | undefined>(undefined);
   const key = `${installationId}:${revision}:${documentId}`;
   const disclosure = useHelpDisclosure({
     identity: JSON.stringify([
@@ -195,39 +205,16 @@ function NativeEntry({
     });
     return () => subscription.remove();
   }, [onClose]);
+  useEffect(
+    () => () => {
+      if (linkNotice.current !== undefined)
+        dismissNativeNotice(linkNotice.current);
+    },
+    [],
+  );
   const code = NativeView ? status : "unsupported";
   return (
     <View style={styles.viewer}>
-      {suggestion && disclosure.allowed && (
-        <View style={styles.controls}>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.button}
-            onPress={() => {
-              const term = suggestion;
-              setSuggestion(undefined);
-              onLookupTerm?.(term, {
-                sourceTerm: query,
-                relation: "dictionary-entry",
-                dictionarySourceId: `device:${installationId}`,
-              });
-            }}
-          >
-            <Text style={{ color: colors.action.primaryBg }}>
-              {t("dictionary:actions.lookUp", { term: suggestion })}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.button}
-            onPress={() => setSuggestion(undefined)}
-          >
-            <Text style={{ color: colors.text.primary }}>
-              {t("common:actions.cancel")}
-            </Text>
-          </Pressable>
-        </View>
-      )}
       {warning && (
         <Text
           accessibilityLiveRegion="polite"
@@ -295,11 +282,10 @@ function NativeEntry({
               page={page}
               scrollOffset={scrollOffsets.get(key) ?? 0}
               onDictionaryEvent={(event) => {
-                const message = event.nativeEvent.message;
-                if (typeof message !== "string" || message.length > 8192)
-                  return;
+                const raw = event.nativeEvent.message;
+                if (typeof raw !== "string" || raw.length > 8192) return;
                 try {
-                  const value = JSON.parse(message);
+                  const value = JSON.parse(raw);
                   if (value.pageId !== pageId) return;
                   if (value.type === "ready") {
                     setStatus("ready");
@@ -316,10 +302,27 @@ function NativeEntry({
                     value.type === "entry" &&
                     typeof value.term === "string" &&
                     value.term.trim() &&
-                    value.term.length <= 1024
-                  )
-                    setSuggestion(value.term);
-                  else if (
+                    value.term.length <= 1024 &&
+                    status === "ready" &&
+                    disclosure.allowed &&
+                    disclosure.isCurrent()
+                  ) {
+                    void followLink(value.term.trim()).then((failure) => {
+                      if (!failure || !disclosure.isCurrent()) return;
+                      if (linkNotice.current !== undefined)
+                        dismissNativeNotice(linkNotice.current);
+                      linkNotice.current = showNativeNotice({
+                        message: message(
+                          failure === "not-found"
+                            ? "dictionary:lookup.noMatch"
+                            : failure === "source-changed"
+                              ? "dictionary:linked.changed"
+                              : "dictionary:cache.readFailed",
+                        ),
+                        tone: failure === "not-found" ? "info" : "warning",
+                      });
+                    });
+                  } else if (
                     value.type === "scroll" &&
                     typeof value.offset === "number" &&
                     Number.isFinite(value.offset) &&
