@@ -7,6 +7,8 @@ import { ConversationHistory, type TimelineEntry } from "./history";
 import { ClientExecutor, clientTools, type Call, type ClientPorts, type Frame, type Name, type Outcome } from "./domain";
 
 export interface MediaPort {
+  /** If supplied, ask during the original Connect gesture, before opening the socket. */
+  requestMicrophonePermission?(): Promise<boolean>;
   prepare(): Promise<void>;
   capture(send: (data: ArrayBuffer) => void, revoke: () => void): Promise<void>;
   releaseCapture(): void;
@@ -100,8 +102,17 @@ export class AssistantController {
       }
     });
     this.off ??= authService.subscribeRuntimeRetirement(() => this.stop());
-    this.publish({ ...idle(), state:"connecting" });
-    try { await this.ports.media.prepare(); }
+    const media = this.ports.media;
+    this.publish({ ...idle(), state:"connecting", micStarting:withMicrophone && !!media.requestMicrophonePermission });
+    if (withMicrophone && media.requestMicrophonePermission) {
+      let granted: boolean;
+      try { granted = await media.requestMicrophonePermission(); }
+      catch { if (this.live(g)) this.fail("Could not check microphone access. Try connecting again."); return; }
+      if (!this.live(g)) return;
+      if (!granted) { this.fail("Microphone access is needed for this call. Allow it in Settings, then connect again."); return; }
+      this.publish({micStarting:false});
+    }
+    try { await media.prepare(); }
     catch { if(this.live(g)) this.fail("Could not prepare audio. Check your audio device and try connecting again."); return; }
     if (!this.live(g)) return;
     try { await this.connect(g, withMicrophone ? "start-with-mic" : "start"); }

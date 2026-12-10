@@ -331,13 +331,9 @@ is no floating panel or `?assistant=1` entry. Opening the page is idle.
 Start `uv run python scripts/serve_assistant_fixture.py --port 18084` and sign in
 to that local server. For Web, select the self-hosted server at sign-in, or point
 Vite's `VITE_API_TARGET` at it. **Connect to Gemini with mic** opens the authenticated
-`/_fixture/assistant/v2/live` socket and shares the synthetic lesson context. Once
-that new session is ready, the lab starts the microphone, asking for device permission
-if needed. Denial leaves the session connected and muted; the user can retry from
-the mic control. An automatic reconnect never restarts the microphone. On Web
+`/_fixture/assistant/v2/live` socket and shares the synthetic lesson context. On iPhone and Android, Connect checks microphone permission before opening the connection; if access is denied, the lab stays disconnected. Capture starts only once the new session is ready. On Web and connected Electron permission is requested at that point, and denial leaves the session connected and muted. An automatic reconnect never restarts the microphone. On Web
 without a usable media-device API, **Connect to Gemini** connects without a mic.
-**Share camera with Gemini** is a separate action. Either input can be stopped
-independently. There is no text box or scripted session on this page. The live route uses normal server
+**Share camera with Gemini** is a separate action. On either phone, hang up to stop the microphone; camera sharing can be stopped independently. There is no text box or scripted session on this page. The live route uses normal server
 configuration; never copy a provider key into the client or fall back to another provider.
 
 Expand **Tools in this scene** to see the available lesson actions and the two
@@ -354,9 +350,7 @@ page. With the camera off, history uses the main area. Sharing the camera fills
 that area with the live preview; the same scrollable history floats over its lower
 edge on a translucent panel. Stopping the camera restores full-height history.
 Back and the connection status are at the top. After Connect, the bottom bar keeps
-the same three buttons in place: microphone, camera, and red hang-up. A slash
-means the input is off; a clock marks a pending request that can still be canceled.
-Mic and camera are disabled while connecting or reconnecting. Hang-up can cancel
+three buttons in place. On iPhone and Android these are speakerphone, camera, and red hang-up. Call audio normally uses the earpiece or selected headset. Tap Speaker to use the loudspeaker; tap again to return to normal routing. Its highlight follows the actual output, not microphone permission. After a reconnect or capture failure, **Resume call audio** requires a fresh tap before capture restarts. On other clients the first button is still the microphone. Audio and camera controls are disabled while connecting or reconnecting. Hang-up can cancel
 either wait or end a connected call. The larger preview does not change the JPEG
 or send cadence. History follows new turns at the bottom. When reading
 older content, **Jump to latest** floats over the history without resizing it.
@@ -366,6 +360,11 @@ stops both sensors but leaves the answers and tool receipts on the page until th
 conversation or exit. A tool without a result
 is marked unconfirmed, not replayed. Ending the conversation, leaving the page,
 backgrounding it or retiring the account clears the trace and simulated state.
+
+Speaker routing is native on both phones. After changing the `expo-audio` patch,
+rebuild and install the isolated QA app; a Metro reload only updates JavaScript.
+In the disconnected lobby you can verify that `AudioStream.prototype.setSpeakerEnabled`
+exists without starting a call. That check does not verify audible routing.
 
 The live fixture expires after ten minutes **without a conversation turn**, not
 ten minutes after connecting. Raw microphone or camera samples alone do not renew

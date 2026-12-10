@@ -2,7 +2,7 @@ import { memo, useCallback, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
-import { Clock, Mic, MicOff, Phone, Video, VideoOff, type LucideIcon } from "lucide-react-native";
+import { Clock, Mic, MicOff, Phone, Video, VideoOff, Volume2, type LucideIcon } from "lucide-react-native";
 import { cameraGroupLabel, cameraPreviewHint, frameLabel, labCallControls, labToolList, messageLabel, useAssistantHistoryScroll, type AssistantController, type CameraGroup, type ToolUse, type View as AssistantView } from "@lumoralingo/shared/assistant";
 import { HeaderBackButton } from "../../../components/ui/HeaderBackButton";
 import { IconButton } from "../../../components/ui/IconButton";
@@ -137,8 +137,8 @@ function HistoryPane({state, floating}: {state: AssistantView; floating: boolean
   </View>;
 }
 
-export function AssistantLabControls({controller, state, onBack, children}: {
-  controller: AssistantController; state: AssistantView; onBack(): void; children: ReactNode;
+export function AssistantLabControls({controller, state, speakerActive, onToggleSpeaker, onBack, children}: {
+  controller: AssistantController; state: AssistantView; speakerActive: boolean | null; onToggleSpeaker?(): void; onBack(): void; children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const ready = state.state === "ready";
@@ -156,10 +156,15 @@ export function AssistantLabControls({controller, state, onBack, children}: {
     <View testID="assistant-lab-session-controls" className="shrink-0 items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2"
       style={{paddingBottom:Math.max(8, insets.bottom)}}>
       {ready && !state.cameraLimits && <Text className="text-center text-sm text-text-secondary">Camera unavailable. Use a camera-enabled local lab server and QA build.</Text>}
+      {onToggleSpeaker && ready && !state.mic && !state.micStarting &&
+        <SettingsActionButton size="sm" label="Resume call audio" onPress={() => void controller.micOn()} />}
       {state.state === "idle" ? <SettingsActionButton variant="primary" style={layout.connectButton} label="Connect to Gemini with mic"
         onPress={() => void controller.start({withMicrophone:true})} /> : <View className="flex-row items-center justify-center gap-4">
-        <CallButton {...call.mic} icon={state.mic ? Mic : MicOff}
-          onPress={() => state.mic || state.micStarting ? controller.micOff() : void controller.micOn()} />
+        {onToggleSpeaker
+          ? <CallButton label={speakerActive ? "Turn off speakerphone" : "Turn on speakerphone"} icon={Volume2}
+              active={speakerActive === true} disabled={!ready || !state.mic || speakerActive === null} onPress={onToggleSpeaker} />
+          : <CallButton {...call.mic} icon={state.mic ? Mic : MicOff}
+              onPress={() => state.mic || state.micStarting ? controller.micOff() : void controller.micOn()} />}
         <CallButton {...call.camera} icon={state.cameraSharing ? Video : VideoOff}
           onPress={() => state.camera ? controller.cameraOff() : controller.cameraOn()} />
         <CallButton label={call.hangUpLabel} icon={Phone} hangUp onPress={() => controller.stop()} />

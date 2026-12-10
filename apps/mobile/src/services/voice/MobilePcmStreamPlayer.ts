@@ -21,6 +21,7 @@ let nextPlayerInstanceId = 1;
 
 interface MobilePcmStreamPlayerOptions {
   duplex?: boolean;
+  preferEarpiece?: boolean;
   segmentDurationMs?: number;
   /** Initial audio lead before starting a playlist. finish() releases short turns. */
   startupBufferMs?: number;
@@ -33,6 +34,7 @@ export class MobilePcmStreamPlayer {
   private readonly startupBufferBytes: number;
   private bytesBeforeStart: number | null = 0; // null once playback is released
   private readonly duplex: boolean;
+  private readonly preferEarpiece: boolean;
   private readonly onError?: (error: Error) => void;
   private readonly onPlaybackChange?: (playing: boolean) => void;
   private playlist: AudioPlaylist | null = null;
@@ -59,6 +61,7 @@ export class MobilePcmStreamPlayer {
       (VOICE_OUTPUT_SAMPLE_RATE_HZ * PCM16_BYTES_PER_SAMPLE * (options.startupBufferMs ?? 0)) / 1_000,
     );
     this.duplex = options.duplex ?? false;
+    this.preferEarpiece = options.preferEarpiece ?? false;
     this.onError = options.onError;
     this.onPlaybackChange = options.onPlaybackChange;
   }
@@ -69,7 +72,7 @@ export class MobilePcmStreamPlayer {
       allowsRecording: this.duplex,
       playsInSilentMode: true,
       shouldPlayInBackground: false,
-      shouldRouteThroughEarpiece: false,
+      shouldRouteThroughEarpiece: this.preferEarpiece,
       shouldUseVoiceCommunicationAndroid:
         Platform.OS === "android" && this.duplex,
     });

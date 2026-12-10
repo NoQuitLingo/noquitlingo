@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { Redirect, useIsFocused, useRouter } from "expo-router";
 import { authService } from "@lumoralingo/api";
@@ -9,7 +9,7 @@ import { getApiBaseUrl } from "../../../lib/platform-init";
 import { tabNavigatorRoutes } from "../../../navigation/routes";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { AssistantLabControls } from "../components/AssistantLabControls";
-import { MobileLabAudio } from "../components/MobileLabAudio";
+import { MobileLabAudio, usesLabSpeakerphone } from "../components/MobileLabAudio";
 
 export function AssistantLabScreen() {
   const focused = useIsFocused();
@@ -21,9 +21,11 @@ export function AssistantLabScreen() {
 
 function Session({origin}: {origin: string}) {
   const router = useRouter();
+  const [speakerActive, setSpeakerActive] = useState<boolean | null>(null);
+  const [audio] = useState(() => new MobileLabAudio(setSpeakerActive));
   const [controller] = useState(() => createAssistantLab({
     platform:"mobile", origin, currentOrigin:getApiBaseUrl, getToken:() => authService.getAccessToken(),
-    cameraAvailable:!!requireOptionalNativeModule("ExpoCamera"), liveAudio:new MobileLabAudio(),
+    cameraAvailable:!!requireOptionalNativeModule("ExpoCamera"), liveAudio:audio,
     notice:message => showNativeNotice({message, tone:"warning", dedupeKey:"assistant-lab"}),
   }));
   const state = useSyncExternalStore(controller.subscribe, controller.get);
@@ -34,12 +36,19 @@ function Session({origin}: {origin: string}) {
       // Keep the conversation through an iOS permission sheet. Both inputs suppress
       // frames while inactive; a real move to the background always retires the session.
       if (s === "inactive" && (v.micStarting || (v.camera && !v.cameraSharing))) return;
+      // Android's pre-connect permission Activity can pause the host. No socket or capture exists yet.
+      if (Platform.OS === "android" && v.state === "connecting" && v.micStarting) return;
       controller.stop();
     });
     return () => { sub.remove(); controller.stop(); };
   }, [controller]);
   const Preview = state.camera ? (require("../components/MobileCameraPreview") as typeof import("../components/MobileCameraPreview")).MobileCameraPreview : null;
-  return <AssistantLabControls controller={controller} state={state}
+  return <AssistantLabControls controller={controller} state={state} speakerActive={speakerActive}
+    onToggleSpeaker={usesLabSpeakerphone ? () => {
+      if (speakerActive === null || !controller.get().mic) return;
+      try { audio.setSpeakerEnabled(!speakerActive); }
+      catch { showNativeNotice({message:"Could not switch audio output. Tap Speaker to try again.", tone:"warning", dedupeKey:"assistant-lab-speaker"}); }
+    } : undefined}
     onBack={() => router.canGoBack() ? router.back() : router.replace(tabNavigatorRoutes.stats)}>
     {Preview && state.camera && <Preview capture={state.camera} />}
   </AssistantLabControls>;
