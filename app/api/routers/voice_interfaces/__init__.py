@@ -15,4 +15,11 @@ router.include_router(deepgram_router, tags=["websocket"])
 router.include_router(speech_synthesis_router)
 router.include_router(interactive_synthesis_router)
 
+from app.config import settings
+
+if settings.LIVE_ASSISTANT_DEV_ENABLED and settings.USAGE_ENFORCEMENT == "self_hosted":
+    from .live_assistant import router as live_assistant_router
+
+    router.include_router(live_assistant_router)
+
 __all__ = ["router"]

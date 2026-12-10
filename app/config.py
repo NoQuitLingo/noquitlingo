@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "console"
     LOG_LEVEL: str = "INFO"
     DEBUG: bool = False
+    # Local, explicitly opted-in development only. Never opens hosted admission.
+    LIVE_ASSISTANT_DEV_ENABLED: bool = False
+    LIVE_ASSISTANT_CAMERA_DEV_ENABLED: bool = False
     # Server error reports are operator opt-in, never client analytics consent.
     # The environment currently named "prd" is staging; label it explicitly.
     SENTRY_ENABLED: bool = False
