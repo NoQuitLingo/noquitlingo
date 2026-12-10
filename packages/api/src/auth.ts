@@ -37,7 +37,7 @@ export type { RetainedLocalAccess } from "./retainedLocalAccess";
 const API_BASE = "/api/auth";
 export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
 
-function throwIfRequestAborted(signal?: AbortSignal | null): void {
+export function throwIfRequestAborted(signal?: AbortSignal | null): void {
   if (!signal?.aborted) return;
   // React Native signals need not implement throwIfAborted or reason.
   if (signal.reason !== undefined) throw signal.reason;

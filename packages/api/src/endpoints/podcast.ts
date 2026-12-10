@@ -6,6 +6,7 @@ import {
   authFetch,
   authService,
   AuthRuntimeChangedError,
+  throwIfRequestAborted,
   ApiError,
   type ApiRequestInit,
   type FetchImplementation,
@@ -748,7 +749,7 @@ export const podcastApi = {
   async getEpisodesBatch(episodeIds: number[], options?: RequestInit) {
     const isCurrent = authService.captureRuntimeGuard();
     const assertCurrent = () => {
-      options?.signal?.throwIfAborted();
+      throwIfRequestAborted(options?.signal);
       if (!isCurrent()) throw new AuthRuntimeChangedError();
     };
     const ingest = recordIngestion();
