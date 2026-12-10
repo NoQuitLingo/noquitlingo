@@ -319,6 +319,190 @@ the retired Web/Desktop practice screen. Preserve those rows and their account
 deletion coverage. The shared saved voice history storage still serves Mobile
 conversation transcripts; previously saved practice cards remain stored.
 
+## Development Live Assistant (protocol v2)
+
+The assistant is opt-in and separate from V1. Only a self-hosted backend with
+`LIVE_ASSISTANT_DEV_ENABLED=true` mounts `/api/assistant/v2/query` and
+`/api/assistant/v2/ws`. Use an authenticated local development account.
+The experiment lives in **Stats → Assistant Lab** on Mobile and **Voice Lab →
+Assistant Lab** (`/debug/assistant-lab`) on Web and connected dev Electron. There
+is no floating panel or `?assistant=1` entry. Opening the page is idle.
+
+Start `uv run python scripts/serve_assistant_fixture.py --port 18084` and sign in
+to that local server. For Web, select the self-hosted server at sign-in, or point
+Vite's `VITE_API_TARGET` at it. **Connect to Gemini with mic** opens the authenticated
+`/_fixture/assistant/v2/live` socket and shares the synthetic lesson context. Once
+that new session is ready, the lab starts the microphone, asking for device permission
+if needed. Denial leaves the session connected and muted; the user can retry from
+the mic control. An automatic reconnect never restarts the microphone. On Web
+without a usable media-device API, **Connect to Gemini** connects without a mic.
+**Share camera with Gemini** is a separate action. Either input can be stopped
+independently. There is no text box or scripted session on this page. The live route uses normal server
+configuration; never copy a provider key into the client or fall back to another provider.
+
+Expand **Tools in this scene** to see the available lesson actions and the two
+server queries, even before connecting. It is a reference list, not a set of
+execution buttons.
+Say “Open my conductor highlight.” **Conversation** shows **You · Microphone** and
+the input transcript when Gemini supplies one. Gemini’s audio replies, streamed
+text and tool calls appear in the same history. Audio-only turns have a label,
+not a stored recording. Tap `find_local_highlight` or `open_destination`
+to expand its **Input** (arguments) and **Output** (result, including failures).
+Server tools are shown the same way but never executed by the client. The passage,
+playback changes and study-time totals are synthetic; the real app stays on the lab
+page. With the camera off, history uses the main area. Sharing the camera fills
+that area with the live preview; the same scrollable history floats over its lower
+edge on a translucent panel. Stopping the camera restores full-height history.
+Back and the connection status are at the top. After Connect, the bottom bar keeps
+the same three buttons in place: microphone, camera, and red hang-up. A slash
+means the input is off; a clock marks a pending request that can still be canceled.
+Mic and camera are disabled while connecting or reconnecting. Hang-up can cancel
+either wait or end a connected call. The larger preview does not change the JPEG
+or send cadence. History follows new turns at the bottom. When reading
+older content, **Jump to latest** floats over the history without resizing it.
+Swiping against the bottom, or opening a receipt that still fits, does not show
+the button. Returning to the end resumes following. An unexpected disconnect
+stops both sensors but leaves the answers and tool receipts on the page until the next
+conversation or exit. A tool without a result
+is marked unconfirmed, not replayed. Ending the conversation, leaving the page,
+backgrounding it or retiring the account clears the trace and simulated state.
+
+The live fixture expires after ten minutes **without a conversation turn**, not
+ten minutes after connecting. Raw microphone or camera samples alone do not renew
+it. If Gemini omits an optional token breakdown, the live fixture keeps the reply
+and skips the incomplete usage receipt. Hosted metering is unchanged.
+
+For a later product integration, keep the v2 model/tool contract and receipt
+journal. Supply a different `ClientPorts.readContext` / `executeTool` adapter
+(`packages/shared/src/assistant/domain.ts`) and the appropriate server executor.
+Only report success after the real owner confirms the effect. The lab implementation
+(`packages/shared/src/assistant/lab.ts`) must never import a real reader, player,
+navigator, activity store or statistics screen.
+
+- Author wire models in `app/models/assistant/`. The API type generator also
+  exports this WebSocket contract and builds a standalone runtime validator.
+  Run `pnpm turbo gen:types` and check with `node scripts/generate-api-types.mjs --check`.
+- The backend catalog selects trusted playbooks, limits and execution owners.
+  Search checks pending device marks before synced review entries. A missing
+  local match is not proof that the library has no match. Opening a passage
+  requires its source, revision, sentence and visible location to agree;
+  recorded-time results apply only to their inclusive dates and IANA timezone.
+- `GET /_fixture/assistant-provider` returns `{"provider":"scripted"}` for the
+  fixture's default receiver. This identifies the scripted path, not the separate
+  opt-in Gemini live route. The fixture does not mount the product V2 API. Reattachment
+  is bound to the originating mode.
+- For an **authorized synthetic** provider-only check, run
+  `uv run python scripts/diagnose_live_assistant.py --send-synthetic`.
+  The qualified adapter tuple is `gemini-4-live`, Developer API `v1beta`,
+  `google-genai` 2.20.0, thinking level omitted. `--resume` additionally
+  requires a *post-tool idle checkpoint* and recall of the prior tool result
+  after rotation. A real transport close **before the first turn** can qualify
+  renewal and fresh work on the replacement connection, but not retained
+  memory. After a tool result, if no fresh idle checkpoint arrives, stop on
+  transport loss; do not reuse a pre-tool handle, replay the tool or put its
+  result in the recall prompt. Report recall as **unverified**, not failed.
+  Do not log provider handles, session credentials, raw audio or SDK frames.
+- A dropped **client** transport can reattach to the same in-memory journal
+  for 12 seconds. It reconciles committed receipts, not commands. After
+  journal loss, show an unknown outcome for unconfirmed work. This does not
+  establish that a **provider** connection resumed.
+- In the lab, inspect `recorded_study_time` and `open_destination` outputs for the date range and simulated result; an assistant assertion is not a receipt.
+  When porting to real screens, check the **real report** separately:
+  both inclusive dates, IANA zone and recorded seconds must match the server
+  receipt. Stop must withdraw the assistant-supplied period. For account isolation,
+  distinguish switching servers with the same login from switching two distinct
+  authenticated learners on one server. Hold a read during the switch and check
+  both the old result channel and the new learner's screen.
+- The live lab accepts microphone audio and optional camera images in one conversation. It uses the earlier mobile playback settings (600 ms WAV segments, 1,200 ms Android startup buffer); the earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
+  output, use paced synthetic frames and a physical normal/reverse acoustic pair;
+  do not substitute one large WAV, combine passing clips from different runs, or
+  infer audibility from PCM counts. An OS permission-withdrawal check requires an
+  actual grant change; track termination and backgrounding are separate checks.
+
+### Optional camera input (manual acceptance only)
+
+Camera is a **second, default-off development gate**. Keep it off on ordinary
+backends. The local lab server must be started with
+`LIVE_ASSISTANT_CAMERA_DEV_ENABLED=true` for either receiver to advertise camera support.
+Choose the intended receiver explicitly; the scripted identity endpoint does not identify a live Gemini session. The Mobile lab needs a rebuilt dev client with `expo-camera` (a JS
+reload does not install native modules). For Android, prebuild in an isolated staging directory with
+`LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE=1`; check that the **built APK**
+identifies as `com.lumoralingo.practice.linkeddev` before installing. An
+existing normal native project does not change package ID merely because
+Metro uses the acceptance flag. Leave the normal app and its grants alone.
+Do not approve any system prompt on the user's behalf.
+
+For a controlled Mobile check, open the [two-card camera target](../examples/assistant-v2/camera-target.html)
+**as a local file on a separate screen**. Select either card; F11 hides the
+browser chrome. The target has no scripts, external assets,
+or device access. In the dev app, open **Stats → Assistant Lab** beside Voice
+Lab. This page shares camera input only with Gemini; it is **not** a no-Google frame test.
+
+1. For independent, local-only camera acceptance, use a separate authorized QA client
+   on the authenticated scripted socket (`/_fixture/assistant/v2/ws`). Its `camera status`
+   command reports zero frames before sharing, increasing counts while sharing, and a
+   stable count after stopping. That receiver does not store images or call Google.
+   If this manual check has not been performed, do not mark it passed.
+2. After the independent check and explicit real-provider opt-in, choose **Connect to Gemini
+   with mic** in Assistant Lab. Handle any permission/trust prompts yourself. For
+   the initial-frame check, mute the mic first. Point at the synthetic card and
+   choose **Share camera with Gemini**. The preview and **Stop sharing camera**
+   control must remain visible. With the mic off, sharing should send just one frame.
+   Turn the mic back on. Ask which card is visible; then silently re-aim
+   at the other card and ask again. Score the **first** answer, not a corrected follow-up.
+   Repeat while interrupting a reply. Only the user operates the sensors.
+3. Stop either input without ending the conversation. Check leaving, backgrounding,
+   disconnecting, ending the conversation, and withdrawing permission separately.
+   Reattachment must not restart a sensor. A sent frame cannot be recalled.
+
+The mobile lab turns off Expo’s photo shutter animation and shutter click for
+sampled frames; the visible preview and system camera/microphone indicators remain.
+The live lab negotiates camera revision 2: one JPEG after Share, permission and
+preview readiness; one fresh view at the first eligible slot on speech onset
+(including barge-in); then changed views only, at most **one upload per second**
+across triggers ([Gemini Live video](https://aistudio.google.com/docs/live-api/capabilities#send-video)).
+The onset comes from mic PCM already being sent, not a transcript. Gemini’s
+[`voiceActivity`](https://aistudio.google.com/api-reference/live#VoiceActivity)
+start/end and interruption signals reconcile it. Automatic provider VAD stays on.
+After a short silence the client stops sampling: no timer checks the silent scene,
+and assistant playback alone is not an image trigger. A fresh share during speech
+also satisfies the opening request. There is no motion sensor.
+
+The client compares a 16 × 12 thumbnail against the last **accepted** frame.
+A receipt releases the one outstanding upload. If a slot is busy, take the *current*
+view when eligible, not the picture that triggered the request. Discard work for an
+ended turn or retired grant. A very short question can end before a slot opens;
+never hold back the microphone to wait for a picture. Legacy camera revision 1
+remains at one frame per two seconds. Both revisions limit JPEGs to 640 px and
+96 KiB; the backend validates and strips metadata before forwarding.
+
+The collapsed **Camera** rows in Conversation count actual sends, not preview
+refreshes, skipped comparisons or tokens. They show elapsed time since Connect and
+the gap since the preceding send. Expand for individual timestamps and receipts:
+**Forwarded to Gemini** is not recognition; **Rate limited** is not a forwarded
+frame. Each caption gives the **outgoing JPEG's** width × height in pixels and its
+reduced aspect ratio, including after preview eviction. Android requests 640 × 480
+(4:3, or 3:4 rotated); Web/Electron downscale the actual camera aspect ratio
+to a maximum 640 px edge, without upscaling. The 16 × 12 comparison is **never**
+sent or shown as the history image. By default one JPEG pixel maps to one physical
+display pixel if the image fits; otherwise the preview scales down. **Fit to
+width** can magnify it but cannot add detail. The server cleans and re-encodes the JPEG at quality 65
+without resizing it, so the preview is not a byte-for-byte copy of provider input.
+
+On Android with `expo-camera` 57.0.6, use processed `takePictureAsync` with
+quality 0.6, `exif: false` and `skipProcessing: false`. Its JPEG encoder uses
+quality 60. `PictureRef.savePictureAsync` on that version truncates 0.6 to zero
+*before* scaling, which can visibly degrade both the preview and the upload.
+
+Only the four latest sent previews are kept in memory while sharing. Stopping
+camera sharing or losing the connection clears previews. The conversation inspector
+never saves a recording or an image history. For cost qualification compare provider-reported image/video input
+tokens per minute under the same timed two-card scenario; missing usage is unknown,
+not zero. The fixture suppresses logging. Keep the camera flag off outside manual QA.
+
+This is not a hosted release path. Do not enable it by changing V1, consent,
+pricing or usage enforcement.
+
 ## Interactive Speech Synthesis
 
 Incremental text has its own `InteractiveSpeechSynthesisModule`; do not merge it
