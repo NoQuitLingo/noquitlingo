@@ -53,6 +53,8 @@ See the server guide for [backups and rollback](deploy/self-host/README.md#rollb
 
 Follow [Developer onboarding](docs/guides/developer-onboarding.md) to set up a local database, start the web app and API, or find commands for the other clients.
 
+See the [Contributing guide](CONTRIBUTING.md) for how to report issues and open pull requests.
+
 ## Documentation
 
 - [File formats you can upload](docs/playbooks/content-upload.md#contract) and [where content is stored](docs/playbooks/environment-configuration.md#content-storage-root).
