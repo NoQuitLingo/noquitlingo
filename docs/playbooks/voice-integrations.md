@@ -331,23 +331,25 @@ is no floating panel or `?assistant=1` entry. Opening the page is idle.
 
 Start `uv run python scripts/serve_assistant_fixture.py --port 18084` and sign in
 to that local server. For Web, select the self-hosted server at sign-in, or point
-Vite's `VITE_API_TARGET` at it. **Connect to Gemini with mic** opens the authenticated
-`/_fixture/assistant/v2/live` socket and shares the synthetic lesson context. On iPhone and Android, Connect checks microphone permission before opening the connection; if access is denied, the lab stays disconnected. Capture starts only once the new session is ready. On Web and connected Electron permission is requested at that point, and denial leaves the session connected and muted. An automatic reconnect never restarts the microphone. On Web
+Vite's `VITE_API_TARGET` at it.
+
+**Browse podcast episodes** lists transcribed episodes with HTTPS audio by title and show. Start with Recently played, or choose Saved episodes or a followed show and browse its pages. Only opening a title fetches the player bundle; browsing never starts playback or transcription. The Lab mounts its own player and transcript; it does not take over the app’s normal player.
+
+**Connect to Gemini with mic** opens the authenticated `/_fixture/assistant/v2/live` socket. Connecting shares the current lesson context and enabled tool results with Gemini; the material is **not synthetic**. On iPhone and Android, Connect checks microphone permission before opening the connection; if access is denied, the lab stays disconnected. Capture starts only once the new session is ready. On Web and connected Electron permission is requested at that point, and denial leaves the session connected and muted. An automatic reconnect never restarts the microphone. On Web
 without a usable media-device API, **Connect to Gemini** connects without a mic.
-**Share camera with Gemini** is a separate action. On either phone, hang up to stop the microphone; camera sharing can be stopped independently. There is no text box or scripted session on this page. The live route uses normal server
+**Share camera with Gemini** is a separate action. On either phone, hang up to stop the microphone; camera sharing can be stopped independently. There is no chat composer or scripted conversation on this page. The live route uses normal server
 configuration; never copy a provider key into the client or fall back to another provider.
 
-Expand **Tools in this scene** to see the available lesson actions and the two
-server queries, even before connecting. It is a reference list, not a set of
-execution buttons.
-Say “Open my conductor highlight.” **Conversation** shows **You · Microphone** and
+Expand **tools selected** before connecting to choose among 14 tools, grouped by where they run: **Front-end tools** (12 client actions) and **Back-end tools** (two server reads). Search by name, identifier, description, or execution owner. Filtering does not change the selection. **Select all** and **Select none** always apply to the full catalog; while searching, the buttons show that total. The picker stays searchable but read-only during a session. The session can use only the selected capabilities available at start; scene updates can narrow that set, and reconnect cannot expand it. **Select none** does not implicitly enable server queries.
+
+For provider-free QA, stay disconnected and expand **Try a tool without Gemini** below the selection picker. All 14 tools can be inspected, including ones not yet runnable. The bench explains how to enable a tool, open a lesson, wait for its audio, or get a result first. Before a lesson is open, four tools can run immediately: device details, current context, highlight search and recorded study time. A fifth, **Open a result**, needs a passage or report from a preceding check. Select words from the current sentence, speed or date presets, a position in seconds, or an actual returned passage/report. Inspect the result beside the action; full receipts remain in Conversation. The two server reads use authenticated `POST /_fixture/assistant/v2/query`; neither that route nor local client dispatch starts Gemini or requests sensors. `save_word` is a real write to the lesson’s study basket. Use an authorized account and reopen vocabulary to check persistence.
+
+In an explicitly authorized live session, ask to open a saved passage. **Conversation** shows **You · Microphone** and
 the input transcript when Gemini supplies one. Gemini’s audio replies, streamed
 text and tool calls appear in the same history. Audio-only turns have a label,
-not a stored recording. Tap `find_local_highlight` or `open_destination`
+not a stored recording. Tap `find_highlight` or `open_destination`
 to expand its **Input** (arguments) and **Output** (result, including failures).
-Server tools are shown the same way but never executed by the client. The passage,
-playback changes and study-time totals are synthetic; the real app stays on the lab
-page. With the camera off, history uses the main area. Sharing the camera fills
+Server tools are shown the same way but never executed by the client. Cross-check against the Lab’s player, displayed sentence, dictionary, vocabulary, or dated report, not the receipt alone. With the camera off, history uses the main area. Sharing the camera fills
 that area with the live preview; the same scrollable history floats over its lower
 edge on a translucent panel. Stopping the camera restores full-height history.
 Back and the connection status are at the top. After Connect, the bottom bar keeps
@@ -359,8 +361,7 @@ Swiping against the bottom, or opening a receipt that still fits, does not show
 the button. Returning to the end resumes following. An unexpected disconnect
 stops both sensors but leaves the answers and tool receipts on the page until the next
 conversation or exit. A tool without a result
-is marked unconfirmed, not replayed. Ending the conversation, leaving the page,
-backgrounding it or retiring the account clears the trace and simulated state.
+is marked unconfirmed, not replayed. Ending the conversation clears its trace and admitted destinations. Leaving or backgrounding the Lab releases the mounted lesson; neither action undoes a saved word.
 
 Speaker routing is native on both phones. After changing the `expo-audio` patch,
 rebuild and install the isolated QA app; a Metro reload only updates JavaScript.
@@ -375,16 +376,15 @@ and skips the incomplete usage receipt. Hosted metering is unchanged.
 For a later product integration, keep the v2 model/tool contract and receipt
 journal. Supply a different `ClientPorts.readContext` / `executeTool` adapter
 (`packages/shared/src/assistant/domain.ts`) and the appropriate server executor.
-Only report success after the real owner confirms the effect. The lab implementation
-(`packages/shared/src/assistant/lab.ts`) must never import a real reader, player,
-navigator, activity store or statistics screen.
+Only report success after the real owner confirms the effect. The Lab’s account data and playback adapter live in `packages/shared/src/assistant/lesson.ts`; the platform workbenches bind the actual HTML or Expo player. The separate scripted socket still uses synthetic records.
 
 - Author wire models in `app/models/assistant/`. The API type generator also
   exports this WebSocket contract and builds a standalone runtime validator.
   Run `pnpm turbo gen:types` and check with `node scripts/generate-api-types.mjs --check`.
 - The backend catalog selects trusted playbooks, limits and execution owners.
-  Search checks pending device marks before synced review entries. A missing
-  local match is not proof that the library has no match. Opening a passage
+  `find_highlight` searches the signed-in learner’s synced Reading Review entries
+  with passage locations. It does not search unsynced device marks or other materials.
+  Opening a passage
   requires its source, revision, sentence and visible location to agree;
   recorded-time results apply only to their inclusive dates and IANA timezone.
 - `GET /_fixture/assistant-provider` returns `{"provider":"scripted"}` for the
@@ -407,8 +407,7 @@ navigator, activity store or statistics screen.
   for 12 seconds. It reconciles committed receipts, not commands. After
   journal loss, show an unknown outcome for unconfirmed work. This does not
   establish that a **provider** connection resumed.
-- In the lab, inspect `recorded_study_time` and `open_destination` outputs for the date range and simulated result; an assistant assertion is not a receipt.
-  When porting to real screens, check the **real report** separately:
+- Check `recorded_study_time` against the **independently loaded report** opened by `open_destination`:
   both inclusive dates, IANA zone and recorded seconds must match the server
   receipt. Stop must withdraw the assistant-supplied period. For account isolation,
   distinguish switching servers with the same login from switching two distinct

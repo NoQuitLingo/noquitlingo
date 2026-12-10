@@ -1,6 +1,6 @@
 """Provider-neutral v2 wire contract. V1 remains a separate socket and parser."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -73,13 +73,8 @@ class ReadContext(Wire):
     name: Literal["read_context"]
 
 
-class FindLocal(Wire):
-    name: Literal["find_local_highlight"]
-    query: Annotated[str, Field(max_length=96)]
-
-
-class FindSaved(Wire):
-    name: Literal["find_saved_content"]
+class FindHighlight(Wire):
+    name: Literal["find_highlight"]
     query: Annotated[str, Field(max_length=96)]
 
 
@@ -90,8 +85,24 @@ class StudyTime(Wire):
     timezone: Id
 
 
-Action = SetSpeed | Seek | RepeatSegment | OpenDestination | ReadContext | FindLocal | FindSaved | StudyTime
-Name = Literal["set_speed", "seek", "repeat_segment", "open_destination", "read_context", "find_local_highlight", "find_saved_content", "recorded_study_time"]
+class DeviceContext(Wire):
+    name: Literal["device_context"]
+
+
+class LessonCommand(Wire):
+    name: Literal["play", "pause", "next_sentence", "previous_sentence"]
+    source_id: Id
+
+
+class WordCommand(Wire):
+    name: Literal["lookup_word", "save_word"]
+    source_id: Id
+    word: Annotated[str, Field(min_length=1, max_length=96)]
+
+
+Action = SetSpeed | Seek | RepeatSegment | OpenDestination | ReadContext | FindHighlight | StudyTime | DeviceContext | LessonCommand | WordCommand
+Name = Literal["set_speed", "seek", "repeat_segment", "open_destination", "read_context", "find_highlight", "recorded_study_time", "device_context", "play", "pause", "next_sentence", "previous_sentence", "lookup_word", "save_word"]
+TOOL_COUNT = len(get_args(Name))
 ACTION = TypeAdapter(Action)
 
 
@@ -117,7 +128,7 @@ class Snapshot(Wire):
     player: Player | None
     source_id: Id | None
     timezone: Id
-    actions: Annotated[list[Name], Field(max_length=8)]
+    actions: Annotated[list[Name], Field(max_length=TOOL_COUNT)]
 
 
 class ToolCall(Envelope):
@@ -162,12 +173,12 @@ class ContextWindow(Wire):
 class Evidence(Wire):
     term: Quote
     target: Passage
-    provenance: Literal["pending_lookup", "device_note", "saved_review"]
+    provenance: Literal["saved_review"]
 
 
 class SearchResult(Wire):
-    name: Literal["find_local_highlight", "find_saved_content"]
-    coverage: Literal["complete", "partial", "unavailable"]
+    name: Literal["find_highlight"]
+    coverage: Literal["complete", "partial"]
     entries: Annotated[list[Evidence], Field(max_length=8)]
 
 
@@ -178,9 +189,44 @@ class RecordedTime(Wire):
     coverage: Literal["recorded_activity_only"]
 
 
+class DeviceReading(Wire):
+    name: Literal["device_context"]
+    platform: Literal["web", "desktop", "ios", "android"]
+    local_time: Id
+    timezone: Id
+    language: Id
+
+
+class PlaybackState(Wire):
+    name: Literal["play", "pause"]
+    source_id: Id
+    playing: bool
+    position_sec: Seconds
+
+
+class SentencePosition(Wire):
+    name: Literal["next_sentence", "previous_sentence"]
+    target: Passage
+
+
+class WordDefinition(Wire):
+    name: Literal["lookup_word"]
+    source_id: Id
+    word: Id
+    dictionary: Id
+    definition: Quote
+
+
+class SavedWord(Wire):
+    name: Literal["save_word"]
+    source_id: Id
+    word: Id
+    sentence_index: Counter
+
+
 class Success(Wire):
     status: Literal["succeeded"]
-    data: AppliedSpeed | AppliedSeek | PlayedSegment | Opened | ContextWindow | SearchResult | RecordedTime
+    data: AppliedSpeed | AppliedSeek | PlayedSegment | Opened | ContextWindow | SearchResult | RecordedTime | DeviceReading | PlaybackState | SentencePosition | WordDefinition | SavedWord
 
 
 class Failure(Wire):
@@ -197,7 +243,7 @@ class ToolResult(Envelope):
 class Start(Envelope):
     type: Literal["session.start"]
     platform: Literal["web", "desktop", "mobile"]
-    capabilities: Annotated[list[Capability], Field(max_length=8)]
+    capabilities: Annotated[list[Capability], Field(max_length=TOOL_COUNT)]
     permission: Literal["allow_google_live_for_session"]
     resume: bool
     camera_version: Literal[1, 2] | None = None

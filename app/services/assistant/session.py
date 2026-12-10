@@ -41,6 +41,12 @@ def confirms(action, result):
     data = result.data
     if data.name != action.name:
         return False
+    if isinstance(action, m.LessonCommand):
+        if isinstance(data, m.PlaybackState):
+            return data.source_id == action.source_id and data.playing == (action.name == "play")
+        return data.target.source_id == action.source_id
+    if isinstance(action, m.WordCommand):
+        return data.source_id == action.source_id and data.word.casefold() == action.word.strip().casefold()
     if isinstance(action, m.SetSpeed):
         return data.source_id == action.source_id and abs(data.applied_speed-action.speed) < 0.001
     if isinstance(action, m.Seek):
@@ -49,8 +55,6 @@ def confirms(action, result):
         return data.segment == action.segment and abs(data.stopped_at_sec-action.segment.end_sec) <= 0.4
     if isinstance(action, m.OpenDestination):
         return data.target == action.target
-    if isinstance(action, m.FindLocal):
-        return all(e.provenance != "saved_review" for e in data.entries)
     return True
 
 
@@ -253,12 +257,13 @@ class Conversation:
             self.context_revision = msg.snapshot.revision
             p = msg.snapshot.player
             self.segments = [p.segment] if p and p.segment else []
-            tools = {n:t for n,t in self.policy.items() if n in SERVER or n in msg.snapshot.actions}
+            tools = {n:t for n,t in self.policy.items() if n in msg.snapshot.actions}
             if tools.keys() != self.tools.keys():
                 self.tool_revision += 1
                 await self.provider.replace_tools(self.tool_revision, tools)
                 self.tools = tools
-            await self.provider.append_context(msg.snapshot)
+            # The snapshot cannot reintroduce a tool the learner turned off.
+            await self.provider.append_context(msg.snapshot.model_copy(update={"actions": list(tools)}))
         elif isinstance(msg, m.CameraStart):
             if self.camera_limits is None or self.camera_active:
                 raise ValueError("camera_not_admitted")

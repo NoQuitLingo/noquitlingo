@@ -4,7 +4,7 @@ import { newLocalEvidenceId } from "../localData/identity";
 import { CameraCapture, CameraSlot, type CameraLimits } from "./camera";
 import { UserSpeechActivity } from "./speechActivity";
 import { ConversationHistory, type TimelineEntry } from "./history";
-import { ClientExecutor, clientTools, type Call, type ClientPorts, type Frame, type Name, type Outcome } from "./domain";
+import { ClientExecutor, allTools, clientTools, type Call, type ClientPorts, type Frame, type Name, type Outcome } from "./domain";
 
 export interface MediaPort {
   /** If supplied, ask during the original Connect gesture, before opening the socket. */
@@ -23,16 +23,17 @@ export interface SessionPorts extends ClientPorts {
   socket(): Promise<WebSocket>;
   media: MediaPort;
   cameraCapable?(): boolean;
+  queryServer?(action: Call["action"], signal: AbortSignal): Promise<Outcome>;
   onSessionEnd?(): void;
   notice(message: string): void;
 }
 export type View = {
   state: "idle" | "connecting" | "ready" | "reconnecting"; mic: boolean; micStarting: boolean;
   cameraLimits: CameraLimits | null; camera: CameraCapture | null; cameraSharing: boolean;
-  actions: Name[]; timeline: TimelineEntry[];
+  actions: Name[]; selected: Name[]; timeline: TimelineEntry[];
 };
 type Payload<F = Frame> = F extends Frame ? Omit<F,"protocol_version"|"session_id"|"generation"|"event_id"> : never;
-const idle = (): View => ({state:"idle",mic:false,micStarting:false,cameraLimits:null,camera:null,cameraSharing:false,actions:clientTools,timeline:[]});
+const idle = (): View => ({state:"idle",mic:false,micStarting:false,cameraLimits:null,camera:null,cameraSharing:false,actions:[],selected:[],timeline:[]});
 
 function closeNotice(code: number, reason: string, wasConnecting: boolean): string {
   if (code === 4401 || code === 4403) return "Access to this conversation ended. Sign in to the local lab again.";
@@ -76,7 +77,24 @@ export class AssistantController {
   private history = new ConversationHistory(timeline => this.publish({timeline}));
   private speech?: UserSpeechActivity;
   private frameSlot = new CameraSlot();
-  constructor(private ports: SessionPorts) {}
+  private localCheck: AbortController | null = null;
+  private selected = [...allTools];
+  private sessionTools: Name[] = [];
+  constructor(private ports: SessionPorts) { this.refreshScene(); }
+  setSelection(names: readonly Name[]) {
+    if (this.view.state !== "idle") return;
+    this.localCheck?.abort();
+    this.selected = allTools.filter(n => names.includes(n));
+    this.publish({selected:this.selected});
+  }
+  refreshScene = () => {
+    if (this.view.state === "idle") this.publish({actions:this.ports.readContext().snapshot.actions,selected:this.selected});
+    else if (this.view.state === "ready") this.context();
+  };
+  private sceneContext() {
+    const context = this.ports.readContext();
+    return {...context, snapshot:{...context.snapshot, actions:context.snapshot.actions.filter(n => this.sessionTools.includes(n))}};
+  }
   get = () => this.view;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(delta: Partial<View>) { this.view={...this.view,...delta}; for(const f of this.listeners) f(); }
@@ -87,11 +105,41 @@ export class AssistantController {
     if (!isAssistantMessage(frame)) throw Error("invalid_frame");
     this.ws.send(JSON.stringify(frame)); return true;
   }
+  /** Exercise exactly one selected action, without opening a socket or preparing media. */
+  async runLocally(action: Call["action"]): Promise<Outcome> {
+    if (this.view.state !== "idle" || this.localCheck || !this.selected.includes(action.name) || !this.ports.readContext().snapshot.actions.includes(action.name))
+      return {status:"denied",code:"not_admitted"};
+    const call:Call={type:"tool.call",protocol_version:2,session_id:"local-check",generation:this.generation,event_id:newLocalEvidenceId(),turn_id:"local",call_id:newLocalEvidenceId(),tool_version:1,deadline_ms:Date.now()+(action.name==="repeat_segment" ? 70000:12000),action};
+    if (!isAssistantMessage(call)) return {status:"failed",code:"invalid_arguments"};
+    const abort=new AbortController(), guard=authService.captureRuntimeGuard();
+    this.localCheck=abort;
+    try {
+      let result:Outcome;
+      if (action.name==="read_context") {
+        const data=this.ports.readContext();
+        result={status:"succeeded", data:{...data,snapshot:{...data.snapshot,actions:data.snapshot.actions.filter(n=>this.selected.includes(n))}}};
+      } else if (clientTools.includes(action.name)) result=await this.ports.executeTool(call,abort.signal);
+      else result=await this.ports.queryServer!(action,abort.signal);
+      if (abort.signal.aborted || !guard()) return {status:"cancelled",code:"cancelled"};
+      const reply={type:"tool.result",protocol_version:2,session_id:call.session_id,generation:call.generation,event_id:call.event_id,call_id:call.call_id,result};
+      if (!isAssistantMessage(reply)) return {status:"outcome_unknown",code:"unconfirmed"};
+      this.recordTool(call.call_id,action,result);
+      return result;
+    } catch { return {status:"outcome_unknown",code:"unconfirmed"}; }
+    finally { if (this.localCheck===abort) this.localCheck=null; this.refreshScene(); }
+  }
   async start({ withMicrophone = false } = {}) {
     if (this.view.state !== "idle") return;
+    if (this.localCheck) return;
     const g = ++this.generation;
     this.session=newLocalEvidenceId(); this.guard=authService.captureRuntimeGuard();
-    this.executor = new ClientExecutor(this.ports, () => this.live(g));
+    this.sessionTools = this.ports.readContext().snapshot.actions.filter(n => this.selected.includes(n));
+    this.executor = new ClientExecutor({...this.ports, executeTool:(call, signal) => {
+      const context = this.sceneContext();
+      if (!context.snapshot.actions.includes(call.action.name)) return {status:"denied", code:"not_admitted"};
+      if (call.action.name === "read_context") return {status:"succeeded", data:context};
+      return this.ports.executeTool(call, signal);
+    }}, () => this.live(g));
     this.snapshotRevision=0; this.signature="";
     this.history.start();
     this.speech = new UserSpeechActivity(active => {
@@ -103,7 +151,7 @@ export class AssistantController {
     });
     this.off ??= authService.subscribeRuntimeRetirement(() => this.stop());
     const media = this.ports.media;
-    this.publish({ ...idle(), state:"connecting", micStarting:withMicrophone && !!media.requestMicrophonePermission });
+    this.publish({ ...idle(), actions:this.sessionTools, selected:this.selected, state:"connecting", micStarting:withMicrophone && !!media.requestMicrophonePermission });
     if (withMicrophone && media.requestMicrophonePermission) {
       let granted: boolean;
       try { granted = await media.requestMicrophonePermission(); }
@@ -124,7 +172,7 @@ export class AssistantController {
     this.ws=ws; ws.binaryType="arraybuffer";
     const valid=()=>this.live(g) && ws===this.ws;
     this.timer=setTimeout(()=>{ if(valid()) this.fail("The lab did not answer in time. Try connecting again."); },18000);
-    ws.onopen=()=>{ if(valid()) this.send({type:"session.start",platform:this.ports.platform,capabilities:clientTools.map(name=>({name,version:1})),permission:"allow_google_live_for_session",resume:mode === "resume",...(this.ports.cameraCapable?.()?{camera_version:2 as const}:{})}); };
+    ws.onopen=()=>{ if(valid()) this.send({type:"session.start",platform:this.ports.platform,capabilities:this.sessionTools.map(name=>({name,version:1})),permission:"allow_google_live_for_session",resume:mode === "resume",...(this.ports.cameraCapable?.()?{camera_version:2 as const}:{})}); };
     ws.onmessage=event=>{
       if (!valid()) return;
       if (event.data instanceof ArrayBuffer) {
@@ -216,7 +264,7 @@ export class AssistantController {
   }
   private context() {
     if(this.view.state!=="ready" || !this.guard())return;
-    const {snapshot}=this.ports.readContext();
+    const {snapshot}=this.sceneContext();
     const signature=JSON.stringify({...snapshot,revision:0,observed_ms:0});
     if(signature===this.signature)return;
     try {
@@ -299,6 +347,7 @@ export class AssistantController {
   stop() { this.end(false); }
   private end(retain: boolean) {
     // A retired runtime must not send content, including context or pending results.
+    this.localCheck?.abort(); this.localCheck=null;
     this.cameraOff(); this.frameSlot.disconnect();
     const ws=this.ws;
     if(ws?.readyState===1 && this.guard()) { try { this.send({type:"session.stop"}); } catch {} }
@@ -310,6 +359,6 @@ export class AssistantController {
     this.executor?.retire(); this.executor=null;
     this.micOff(); this.ports.media.close(); ws?.close(1000); this.session="";
     this.speech=undefined; this.assistantResponding=false;
-    this.ports.onSessionEnd?.(); this.publish({...idle(),timeline});
+    this.sessionTools = []; this.ports.onSessionEnd?.(); this.publish({...idle(),actions:this.ports.readContext().snapshot.actions,selected:this.selected,timeline});
   }
 }

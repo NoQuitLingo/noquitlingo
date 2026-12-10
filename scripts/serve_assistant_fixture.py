@@ -2,7 +2,7 @@
 
     uv run python scripts/serve_assistant_fixture.py --port 18082
 
-All lab sockets authenticate normally and use synthetic tool data. Only the live
+All lab sockets authenticate normally. Scripted demos use synthetic data; the live Lab uses the learner's records. Only the live
 socket accepts microphone PCM and offers camera input to Gemini when the local
 camera development gate is enabled. The scripted receiver never contacts Google.
 """
@@ -30,8 +30,8 @@ from app.services.voice.realtime_conversation.models import (
 
 
 async def lab_server_tool(action, _user):
-    """Synthetic server tools; neither mode looks up a learner's records."""
-    if isinstance(action, m.FindSaved):
+    """Synthetic records for the scripted and typed demos, not the live Lab."""
+    if isinstance(action, m.FindHighlight):
         target = m.Passage(kind='passage', source_id='epub:lab:harbor', revision='lab-v1',
                            sentence_index=1, quote='The harbor lights shimmered on the water.')
         entries = [m.Evidence(term='harbor', provenance='saved_review', target=target)] if action.query.strip().lower() in target.quote.lower() else []
@@ -78,8 +78,11 @@ class FixtureSession:
         if 'replay' in text or ('explain' in text and 'sentence' in text):
             self.mode = 'replay'; self.call('read_context')
         elif 'highlight' in text:
-            self.mode = 'open'; self.query = 'harbor' if 'harbor' in text else 'conductor'
-            self.call('find_local_highlight', query=self.query)
+            self.mode = 'open'
+            before, _, after = text.partition('highlight')
+            query = re.sub(r'^(?:find |open |show )?(?:my |the |a )?', '', before).strip()
+            topic = re.match(r'\s+(?:about|for|on)\s+([\w-]+)', after)
+            self.call('find_highlight', query=topic[1] if topic else query)
         elif 'seek' in text or 'speed' in text:
             value = re.search(r'\d+(?:\.\d+)?', text)
             if not value or not self.snapshot or not self.snapshot.player:
@@ -131,8 +134,6 @@ class FixtureSession:
         elif isinstance(data, m.SearchResult):
             if data.entries:
                 self.call('open_destination', target=data.entries[0].target.model_dump())
-            elif data.name == 'find_local_highlight':
-                self.call('find_saved_content', query=self.query)
             else:
                 self.finish('No verified highlight.')
         elif isinstance(data, m.RecordedTime):
@@ -168,6 +169,18 @@ if __name__ == '__main__':
 
     from app.api.routers.voice_interfaces import live_assistant
     from app.main import app
+    from app.api.deps.auth import get_current_user_id
+    from fastapi import APIRouter, Depends, Request
+    from scripts.assistant_lab_queries import bind_lab_queries
+
+    checks = APIRouter()
+
+    @checks.post('/_fixture/assistant/v2/query', response_model=m.Success | m.Failure)
+    async def local_query(action: m.FindHighlight | m.StudyTime, request: Request, user: str = Depends(get_current_user_id)):
+        headers = {k:request.headers[k] for k in ('authorization', 'cookie') if k in request.headers}
+        return await bind_lab_queries(app, headers)(action, user)
+
+    app.router.routes[0:0] = checks.routes
 
     from starlette.responses import JSONResponse
     from starlette.routing import Route, WebSocketRoute
@@ -189,9 +202,11 @@ if __name__ == '__main__':
             scope='lab-chat', camera_enabled=False, server_executor=lab_server_tool, audio_enabled=False)
 
     async def gemini_live(ws):
+        token = next((p[7:] for p in ws.scope.get('subprotocols', []) if p.startswith('bearer.')), '')
+        queries = bind_lab_queries(app, {'authorization':'Bearer ' + token})
         await live_assistant.serve_socket(ws, provider_factory=partial(live_assistant.AssistantGeminiSession.open, diagnostic_usage=True),
             scope='lab-live', camera_enabled=settings.LIVE_ASSISTANT_CAMERA_DEV_ENABLED,
-            server_executor=lab_server_tool, audio_enabled=True)
+            server_executor=queries, audio_enabled=True)
 
     app.router.routes.insert(0, WebSocketRoute('/_fixture/assistant/v2/live', gemini_live))
     app.router.routes.insert(0, WebSocketRoute('/_fixture/assistant/v2/ws', scripted_lab))

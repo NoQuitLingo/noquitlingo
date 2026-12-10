@@ -1,9 +1,10 @@
-import { memo, useCallback, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Clock, Mic, MicOff, Phone, Video, VideoOff, Volume2, type LucideIcon } from "lucide-react-native";
-import { cameraGroupLabel, cameraPreviewHint, frameLabel, labCallControls, labToolList, messageLabel, useAssistantHistoryScroll, type AssistantController, type CameraGroup, type ToolUse, type View as AssistantView } from "@lumoralingo/shared/assistant";
+import { cameraGroupLabel, cameraPreviewHint, frameLabel, labCallControls, type AssistantLesson, messageLabel, useAssistantHistoryScroll, type AssistantController, type CameraGroup, type ToolUse, type View as AssistantView } from "@lumoralingo/shared/assistant";
+import { LessonWorkbench } from "./LessonWorkbench";
 import { HeaderBackButton } from "../../../components/ui/HeaderBackButton";
 import { IconButton } from "../../../components/ui/IconButton";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -54,24 +55,6 @@ const FrameRow = memo(function FrameRow({group, onInspect}: {group: CameraGroup;
   </View>;
 });
 
-const ToolList = memo(function ToolList({actions, onInspect}: {actions: AssistantView["actions"]; onInspect(): void}) {
-  const [expanded, setExpanded] = useState(false);
-  const tools = labToolList(actions);
-  const label = `${tools.length} tools in this scene`;
-  return <View>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{expanded}}
-      className="min-h-11 flex-row items-center gap-2"
-      onPress={() => { if (!expanded) onInspect(); setExpanded(!expanded); }}>
-      <Text className="text-text-muted">{expanded ? "▾" : "▸"}</Text>
-      <Text className="font-semibold text-text-primary">{label}</Text>
-    </Pressable>
-    {expanded && <View className="gap-2">{tools.map(({name, description}) => <View key={name}>
-      <Text className="font-mono text-sm text-text-primary">{name}</Text>
-      <Text className="text-sm text-text-secondary">{description}</Text>
-    </View>)}</View>}
-  </View>;
-});
-
 const layout = StyleSheet.create({
   floatingHistory: { position: "absolute", left: 12, right: 12, bottom: 12, maxWidth: 512, maxHeight: "45%" },
   floatingScroll: { flexGrow: 0, flexShrink: 1 },
@@ -96,13 +79,14 @@ function CallButton({label, icon: Icon, active, busy, disabled, hangUp, onPress}
     } />;
 }
 
-function HistoryPane({state, floating}: {state: AssistantView; floating: boolean}) {
+function HistoryPane({state, floating, lesson, controller}: {state: AssistantView; floating: boolean; lesson: AssistantLesson; controller:AssistantController}) {
   const {surfaces} = useMobileTheme();
   const scroll = useRef<ScrollView>(null);
+  useEffect(()=>{if(state.state==="idle")scroll.current?.scrollTo({y:0,animated:false});},[state.state]);
   const viewport = useRef({contentHeight:0, viewportHeight:0, offsetY:0});
   const hasRows = state.timeline.length > 0;
   const toEnd = useCallback(() => scroll.current?.scrollToEnd({animated:false}), []);
-  const {measure, inspect, jumpToLatest, showJump} = useAssistantHistoryScroll(hasRows, toEnd);
+  const {measure, inspect, jumpToLatest, showJump} = useAssistantHistoryScroll(hasRows && state.state !== "idle", toEnd);
   const onScroll = ({nativeEvent}: NativeSyntheticEvent<NativeScrollEvent>) => {
     viewport.current = {
       contentHeight:nativeEvent.contentSize.height,
@@ -114,12 +98,12 @@ function HistoryPane({state, floating}: {state: AssistantView; floating: boolean
 
   return <View className={floating ? "min-h-0 overflow-hidden rounded-2xl border" : "min-h-0 flex-1"}
     style={floating ? [layout.floatingHistory, surfaces.softGlassCard] : undefined}>
-    <ScrollView ref={scroll} testID="assistant-lab-history" className={floating ? undefined : "flex-1"}
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" testID="assistant-lab-history" className={floating ? undefined : "flex-1"}
       style={floating ? layout.floatingScroll : undefined} contentContainerStyle={{padding:floating ? 12 : 16, gap:8}}
       onScroll={onScroll} scrollEventThrottle={16} onScrollEndDrag={onScroll} onMomentumScrollEnd={onScroll}
       onContentSizeChange={(_, height) => { viewport.current.contentHeight = height; measure("layout", viewport.current); }}
       onLayout={({nativeEvent}) => { viewport.current.viewportHeight = nativeEvent.layout.height; measure("layout", viewport.current); }}>
-      <ToolList actions={state.actions} onInspect={inspect} />
+      <LessonWorkbench owner={lesson} controller={controller} state={state} />
       {hasRows && <View className="gap-3">
         <Text accessibilityRole="header" className="text-lg font-bold text-text-primary">Conversation</Text>
         {state.timeline.map(entry => entry.kind === "message"
@@ -137,8 +121,8 @@ function HistoryPane({state, floating}: {state: AssistantView; floating: boolean
   </View>;
 }
 
-export function AssistantLabControls({controller, state, speakerActive, onToggleSpeaker, onBack, children}: {
-  controller: AssistantController; state: AssistantView; speakerActive: boolean | null; onToggleSpeaker?(): void; onBack(): void; children: ReactNode;
+export function AssistantLabControls({controller, lesson, state, speakerActive, onToggleSpeaker, onBack, children}: {
+  controller: AssistantController; lesson:AssistantLesson; state: AssistantView; speakerActive: boolean | null; onToggleSpeaker?(): void; onBack(): void; children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const ready = state.state === "ready";
@@ -151,10 +135,7 @@ export function AssistantLabControls({controller, state, speakerActive, onToggle
         <HeaderBackButton accessibilityLabel="Go back" onPress={onBack} />
         {!!call.status && <Text accessibilityLiveRegion="polite" className="shrink pe-3 text-sm font-semibold text-text-secondary">{call.status}</Text>}
       </View>
-      {/* iOS can retain the transcript's scroll offset after its rows disappear.
-          Give the empty lobby a fresh scroll view, but keep live or retained history in place. */}
-      <HistoryPane key={state.state === "idle" && !state.timeline.length ? "lobby" : "conversation"}
-        state={state} floating={camera} />
+      <HistoryPane lesson={lesson} controller={controller} state={state} floating={camera} />
     </View>
     <View testID="assistant-lab-session-controls" className="shrink-0 items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2"
       style={{paddingBottom:Math.max(8, insets.bottom)}}>

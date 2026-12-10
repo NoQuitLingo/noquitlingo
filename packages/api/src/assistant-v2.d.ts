@@ -131,7 +131,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_local_highlight" | "find_saved_content" | "recorded_study_time";
+            name: "set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_highlight" | "recorded_study_time" | "device_context" | "play" | "pause" | "next_sentence" | "previous_sentence" | "lookup_word" | "save_word";
             /**
              * Version
              * @constant
@@ -188,6 +188,33 @@ export interface components {
              */
             type: "response.interrupt" | "session.stop" | "input.end" | "camera.stop";
         };
+        /** DeviceContext */
+        DeviceContext: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "device_context";
+        };
+        /** DeviceReading */
+        DeviceReading: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "device_context";
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "web" | "desktop" | "ios" | "android";
+            /** Local Time */
+            local_time: string;
+            /** Timezone */
+            timezone: string;
+            /** Language */
+            language: string;
+        };
         /** Evidence */
         Evidence: {
             /** Term */
@@ -195,9 +222,9 @@ export interface components {
             target: components["schemas"]["Passage"];
             /**
              * Provenance
-             * @enum {string}
+             * @constant
              */
-            provenance: "pending_lookup" | "device_note" | "saved_review";
+            provenance: "saved_review";
         };
         /** Failure */
         Failure: {
@@ -212,23 +239,13 @@ export interface components {
              */
             code: "invalid_arguments" | "not_admitted" | "not_available" | "target_changed" | "cancelled" | "deadline" | "unconfirmed" | "capacity" | "scope_retired";
         };
-        /** FindLocal */
-        FindLocal: {
+        /** FindHighlight */
+        FindHighlight: {
             /**
              * Name
              * @constant
              */
-            name: "find_local_highlight";
-            /** Query */
-            query: string;
-        };
-        /** FindSaved */
-        FindSaved: {
-            /**
-             * Name
-             * @constant
-             */
-            name: "find_saved_content";
+            name: "find_highlight";
             /** Query */
             query: string;
         };
@@ -278,6 +295,16 @@ export interface components {
             type: "input.text";
             /** Text */
             text: string;
+        };
+        /** LessonCommand */
+        LessonCommand: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "play" | "pause" | "next_sentence" | "previous_sentence";
+            /** Source Id */
+            source_id: string;
         };
         /** OpenDestination */
         OpenDestination: {
@@ -340,6 +367,20 @@ export interface components {
             sentence_index: number;
             /** Quote */
             quote: string;
+        };
+        /** PlaybackState */
+        PlaybackState: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "play" | "pause";
+            /** Source Id */
+            source_id: string;
+            /** Playing */
+            playing: boolean;
+            /** Position Sec */
+            position_sec: number;
         };
         /** PlayedSegment */
         PlayedSegment: {
@@ -422,18 +463,32 @@ export interface components {
             name: "repeat_segment";
             segment: components["schemas"]["Segment"];
         };
+        /** SavedWord */
+        SavedWord: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "save_word";
+            /** Source Id */
+            source_id: string;
+            /** Word */
+            word: string;
+            /** Sentence Index */
+            sentence_index: number;
+        };
         /** SearchResult */
         SearchResult: {
             /**
              * Name
-             * @enum {string}
+             * @constant
              */
-            name: "find_local_highlight" | "find_saved_content";
+            name: "find_highlight";
             /**
              * Coverage
              * @enum {string}
              */
-            coverage: "complete" | "partial" | "unavailable";
+            coverage: "complete" | "partial";
             /** Entries */
             entries: components["schemas"]["Evidence"][];
         };
@@ -463,6 +518,15 @@ export interface components {
             end_sec: number;
             /** Text */
             text: string;
+        };
+        /** SentencePosition */
+        SentencePosition: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "next_sentence" | "previous_sentence";
+            target: components["schemas"]["Passage"];
         };
         /** SetSpeed */
         SetSpeed: {
@@ -494,7 +558,7 @@ export interface components {
             /** Timezone */
             timezone: string;
             /** Actions */
-            actions: ("set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_local_highlight" | "find_saved_content" | "recorded_study_time")[];
+            actions: ("set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_highlight" | "recorded_study_time" | "device_context" | "play" | "pause" | "next_sentence" | "previous_sentence" | "lookup_word" | "save_word")[];
         };
         /** Start */
         Start: {
@@ -589,7 +653,7 @@ export interface components {
              */
             status: "succeeded";
             /** Data */
-            data: components["schemas"]["AppliedSpeed"] | components["schemas"]["AppliedSeek"] | components["schemas"]["PlayedSegment"] | components["schemas"]["Opened"] | components["schemas"]["ContextWindow"] | components["schemas"]["SearchResult"] | components["schemas"]["RecordedTime"];
+            data: components["schemas"]["AppliedSpeed"] | components["schemas"]["AppliedSeek"] | components["schemas"]["PlayedSegment"] | components["schemas"]["Opened"] | components["schemas"]["ContextWindow"] | components["schemas"]["SearchResult"] | components["schemas"]["RecordedTime"] | components["schemas"]["DeviceReading"] | components["schemas"]["PlaybackState"] | components["schemas"]["SentencePosition"] | components["schemas"]["WordDefinition"] | components["schemas"]["SavedWord"];
         };
         /** ToolCall */
         ToolCall: {
@@ -621,7 +685,7 @@ export interface components {
             /** Deadline Ms */
             deadline_ms: number;
             /** Action */
-            action: components["schemas"]["SetSpeed"] | components["schemas"]["Seek"] | components["schemas"]["RepeatSegment"] | components["schemas"]["OpenDestination"] | components["schemas"]["ReadContext"] | components["schemas"]["FindLocal"] | components["schemas"]["FindSaved"] | components["schemas"]["StudyTime"];
+            action: components["schemas"]["SetSpeed"] | components["schemas"]["Seek"] | components["schemas"]["RepeatSegment"] | components["schemas"]["OpenDestination"] | components["schemas"]["ReadContext"] | components["schemas"]["FindHighlight"] | components["schemas"]["StudyTime"] | components["schemas"]["DeviceContext"] | components["schemas"]["LessonCommand"] | components["schemas"]["WordCommand"];
         };
         /** ToolResult */
         ToolResult: {
@@ -674,6 +738,34 @@ export interface components {
              * @default null
              */
             audio_offset_ms?: number | null;
+        };
+        /** WordCommand */
+        WordCommand: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "lookup_word" | "save_word";
+            /** Source Id */
+            source_id: string;
+            /** Word */
+            word: string;
+        };
+        /** WordDefinition */
+        WordDefinition: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "lookup_word";
+            /** Source Id */
+            source_id: string;
+            /** Word */
+            word: string;
+            /** Dictionary */
+            dictionary: string;
+            /** Definition */
+            definition: string;
         };
         AssistantMessage: components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["Start"] | components["schemas"]["Ready"] | components["schemas"]["Context"] | components["schemas"]["Input"] | components["schemas"]["Control"] | components["schemas"]["Cancel"] | components["schemas"]["Output"] | components["schemas"]["State"] | components["schemas"]["CameraStart"] | components["schemas"]["CameraFrame"] | components["schemas"]["FrameReceipt"] | components["schemas"]["UserSpeech"];
     };

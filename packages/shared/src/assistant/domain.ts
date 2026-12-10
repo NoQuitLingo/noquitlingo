@@ -11,9 +11,11 @@ export type Name = S["Capability"]["name"];
 export type Frame = S["AssistantMessage"];
 export type Target = S["Opened"]["target"];
 export type ContextWindow = S["ContextWindow"];
-export const clientTools: Name[] = ["read_context", "find_local_highlight", "open_destination", "seek", "set_speed", "repeat_segment"];
+export const clientTools: Name[] = ["device_context", "read_context", "play", "pause", "previous_sentence", "next_sentence", "seek", "set_speed", "repeat_segment", "lookup_word", "save_word", "open_destination"];
+export const serverTools: Name[] = ["find_highlight", "recorded_study_time"];
+export const allTools = [...clientTools, ...serverTools];
 
-/** Platform-independent boundary. The lab implements it with an in-memory scene, not a router. */
+/** The mounted client owns its scene, player and dictionary. */
 export interface ClientPorts {
   readContext(): ContextWindow;
   executeTool(call: Call, signal: AbortSignal): Outcome | Promise<Outcome>;

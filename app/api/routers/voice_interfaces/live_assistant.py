@@ -22,7 +22,7 @@ _opening: set[str] = set()
 
 
 @router.post("/query")
-async def query(action: m.StudyTime | m.FindSaved, user: str = Depends(get_current_user_id)):
+async def query(action: m.StudyTime | m.FindHighlight, user: str = Depends(get_current_user_id)):
     try:
         async with asyncio.timeout(12):
             return await execute_server(action, user)

@@ -1,10 +1,11 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { Redirect, useIsFocused, useRouter } from "expo-router";
 import { authService } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
-import { createAssistantLab, isLocalAssistantOrigin } from "@lumoralingo/shared/assistant";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { AssistantLesson, createAssistantLab, isLocalAssistantOrigin } from "@lumoralingo/shared/assistant";
 import { getApiBaseUrl } from "../../../lib/platform-init";
 import { tabNavigatorRoutes } from "../../../navigation/routes";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
@@ -22,9 +23,12 @@ export function AssistantLabScreen() {
 function Session({origin}: {origin: string}) {
   const router = useRouter();
   const [speakerActive, setSpeakerActive] = useState<boolean | null>(null);
+  const {locale}=useI18n();
+  const lang=useRef(locale);lang.current=locale;
+  const [lesson]=useState(()=>new AssistantLesson(Platform.OS==="ios" ? "ios":"android",()=>lang.current));
   const [audio] = useState(() => new MobileLabAudio(setSpeakerActive));
   const [controller] = useState(() => createAssistantLab({
-    platform:"mobile", origin, currentOrigin:getApiBaseUrl, getToken:() => authService.getAccessToken(),
+    platform:"mobile", lesson, origin, currentOrigin:getApiBaseUrl, getToken:() => authService.getAccessToken(),
     cameraAvailable:!!requireOptionalNativeModule("ExpoCamera"), liveAudio:audio,
     notice:message => showNativeNotice({message, tone:"warning", dedupeKey:"assistant-lab"}),
   }));
@@ -38,12 +42,12 @@ function Session({origin}: {origin: string}) {
       if (s === "inactive" && (v.micStarting || (v.camera && !v.cameraSharing))) return;
       // Android's pre-connect permission Activity can pause the host. No socket or capture exists yet.
       if (Platform.OS === "android" && v.state === "connecting" && v.micStarting) return;
-      controller.stop();
+      controller.stop(); lesson.close();
     });
-    return () => { sub.remove(); controller.stop(); };
-  }, [controller]);
+    return () => { sub.remove(); controller.stop(); lesson.close(); };
+  }, [controller,lesson]);
   const Preview = state.camera ? (require("../components/MobileCameraPreview") as typeof import("../components/MobileCameraPreview")).MobileCameraPreview : null;
-  return <AssistantLabControls controller={controller} state={state} speakerActive={speakerActive}
+  return <AssistantLabControls controller={controller} lesson={lesson} state={state} speakerActive={speakerActive}
     onToggleSpeaker={usesLabSpeakerphone ? () => {
       if (speakerActive === null || !controller.get().mic) return;
       try { audio.setSpeakerEnabled(!speakerActive); }

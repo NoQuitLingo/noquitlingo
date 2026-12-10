@@ -1,13 +1,15 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { Clock, Mic, MicOff, Phone, Video, VideoOff, type LucideIcon } from "lucide-react";
-import { cameraGroupLabel, cameraPreviewHint, createAssistantLab, frameLabel, isLocalAssistantOrigin, labCallControls, labToolList, messageLabel, useAssistantHistoryScroll, type CameraGroup, type Name, type ToolUse, type View as AssistantView } from "@lumoralingo/shared/assistant";
+import { cameraGroupLabel, cameraPreviewHint, createAssistantLab, frameLabel, isLocalAssistantOrigin, labCallControls, AssistantLesson, messageLabel, useAssistantHistoryScroll, type AssistantController, type CameraGroup, type ToolUse, type View as AssistantView } from "@lumoralingo/shared/assistant";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { useToast } from "../../components/ui/Toast";
 import { getAccessToken } from "../../api/auth";
 import { resolveBackendOrigin } from "../../utils/backendEndpoint";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { LessonWorkbench } from "./LessonWorkbench";
 import { WebCameraPreview } from "./WebCameraPreview";
 import { WebLabAudio } from "./WebLabAudio";
 
@@ -65,18 +67,7 @@ const FrameRow = memo(function FrameRow({group, onInspect}: {group: CameraGroup;
   </details>;
 });
 
-const ToolList = memo(function ToolList({actions, onInspect}: {actions: Name[]; onInspect(): void}) {
-  const tools = labToolList(actions);
-  return <details>
-    <summary className="cursor-pointer py-2 font-semibold" onClick={onInspect}>{tools.length} tools in this scene</summary>
-    <dl className="space-y-2">{tools.map(({name, description}) => <div key={name}>
-      <dt><code className="text-sm">{name}</code></dt>
-      <dd className="text-sm text-text-secondary">{description}</dd>
-    </div>)}</dl>
-  </details>;
-});
-
-function HistoryPane({state, floating}: {state: AssistantView; floating: boolean}) {
+function HistoryPane({state, floating, lesson, controller}: {state: AssistantView; floating: boolean; lesson: AssistantLesson; controller:AssistantController}) {
   const scroll = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const hasRows = state.timeline.length > 0;
@@ -84,7 +75,7 @@ function HistoryPane({state, floating}: {state: AssistantView; floating: boolean
     const el = scroll.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, []);
-  const {measure, inspect, jumpToLatest, showJump} = useAssistantHistoryScroll(hasRows, toEnd);
+  const {measure, inspect, jumpToLatest, showJump} = useAssistantHistoryScroll(hasRows && state.state !== "idle", toEnd);
   const readPosition = useCallback((source: "scroll" | "layout") => {
     const el = scroll.current;
     if (el) measure(source, {contentHeight:el.scrollHeight, viewportHeight:el.clientHeight, offsetY:el.scrollTop});
@@ -106,7 +97,7 @@ function HistoryPane({state, floating}: {state: AssistantView; floating: boolean
       className={`min-h-0 overflow-y-auto overscroll-y-contain ${floating ? "p-3" : "flex-1 p-4 md:px-6"}`}
       onScroll={() => readPosition("scroll")}>
       <div ref={content} className="space-y-3">
-        <ToolList actions={state.actions} onInspect={inspect} />
+        <LessonWorkbench owner={lesson} controller={controller} state={state} />
         {hasRows && <section className="space-y-2" aria-label="Conversation">
           <h2 className="text-lg font-semibold">Conversation</h2>
           <ol className="space-y-2">{state.timeline.map(entry => <li key={`${entry.kind}:${entry.id}`}>
@@ -134,14 +125,17 @@ export default function AssistantLabPage() {
 
 function Session({origin, desktop}: {origin:string; desktop:boolean}) {
   const {addToast} = useToast();
+  const {locale}=useI18n();
+  const lang=useRef(locale);lang.current=locale;
+  const [lesson]=useState(()=>new AssistantLesson(desktop ? "desktop":"web",()=>lang.current));
   const canUseDevices = window.isSecureContext && typeof navigator.mediaDevices?.getUserMedia === "function";
   const [controller] = useState(() => createAssistantLab({
-    platform:desktop ? "desktop" : "web", origin, currentOrigin:resolveBackendOrigin, getToken:getAccessToken,
+    platform:desktop ? "desktop" : "web", lesson, origin, currentOrigin:resolveBackendOrigin, getToken:getAccessToken,
     cameraAvailable:canUseDevices, liveAudio:new WebLabAudio(), notice:text => addToast(text, "warning"),
   }));
   const state = useSyncExternalStore(controller.subscribe, controller.get);
   useEffect(() => {
-    const stop = () => controller.stop();
+    const stop = () => { controller.stop(); lesson.close(); };
     const hide = () => { if (document.hidden) stop(); };
     window.addEventListener("pagehide", stop); document.addEventListener("visibilitychange", hide);
     const html = document.documentElement, body = document.body;
@@ -151,7 +145,7 @@ function Session({origin, desktop}: {origin:string; desktop:boolean}) {
       html.style.overflow = prevHtml; body.style.overflow = prevBody;
       window.removeEventListener("pagehide", stop); document.removeEventListener("visibilitychange", hide); stop();
     };
-  }, [controller]);
+  }, [controller,lesson]);
 
   const ready = state.state === "ready";
   const camera = ready ? state.camera : undefined;
@@ -166,7 +160,7 @@ function Session({origin, desktop}: {origin:string; desktop:boolean}) {
         </Link>
         <span role="status" className="pe-3 text-sm font-semibold text-text-secondary empty:hidden">{call.status}</span>
       </header>
-      <HistoryPane state={state} floating={!!camera} />
+      <HistoryPane state={state} floating={!!camera} lesson={lesson} controller={controller} />
     </div>
     <section aria-label="Session controls" className="flex shrink-0 flex-col items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       {ready && !canUseDevices && <p className="text-center text-sm text-text-secondary">Open the lab on localhost or HTTPS to use your microphone or camera.</p>}
