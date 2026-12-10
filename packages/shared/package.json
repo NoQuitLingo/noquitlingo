@@ -142,6 +142,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./assistant": {
+      "types": "./src/assistant/index.ts",
+      "default": "./src/assistant/index.ts"
+    },
     "./current-activity": {
       "types": "./src/currentActivity/index.ts",
       "default": "./src/currentActivity/index.ts"

@@ -267,6 +267,12 @@ export class AuthService {
   private refreshPromise: Promise<any> | null = null;
   private requestHeadersProvider: RequestHeadersProvider | null = null;
   private accessTokenListeners = new Set<AccessTokenListener>();
+  private retirementListeners = new Set<() => void>();
+
+  subscribeRuntimeRetirement(listener: () => void) {
+    this.retirementListeners.add(listener);
+    return () => { this.retirementListeners.delete(listener); };
+  }
   private runtimeGeneration = 0;
   private localAdmissionGeneration = 0;
   private sessionScope: string | null = null;
@@ -571,6 +577,9 @@ export class AuthService {
 
   private invalidateCredentials() {
     this.runtimeGeneration++;
+    for (const listener of this.retirementListeners) {
+      try { listener(); } catch { /* Lifecycle observers cannot block withdrawal. */ }
+    }
     this.refreshPromise = null;
     // Expiry cannot remove the admitted host handler: during asynchronous token
     // deletion it still fences missing-bearer HTTP and owns explicit renewal.

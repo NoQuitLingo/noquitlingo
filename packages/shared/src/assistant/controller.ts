@@ -1,0 +1,304 @@
+import { authService } from "@lumoralingo/api";
+import { isAssistantMessage } from "@lumoralingo/api/src/assistant-v2";
+import { newLocalEvidenceId } from "../localData/identity";
+import { CameraCapture, CameraSlot, type CameraLimits } from "./camera";
+import { UserSpeechActivity } from "./speechActivity";
+import { ConversationHistory, type TimelineEntry } from "./history";
+import { ClientExecutor, clientTools, type Call, type ClientPorts, type Frame, type Name, type Outcome } from "./domain";
+
+export interface MediaPort {
+  prepare(): Promise<void>;
+  capture(send: (data: ArrayBuffer) => void, revoke: () => void): Promise<void>;
+  releaseCapture(): void;
+  output(data: ArrayBuffer): void;
+  playing?(): boolean;
+  flush(): void;
+  silence(): void;
+  close(): void;
+}
+export interface SessionPorts extends ClientPorts {
+  platform: "web" | "desktop" | "mobile";
+  socket(): Promise<WebSocket>;
+  media: MediaPort;
+  cameraCapable?(): boolean;
+  onSessionEnd?(): void;
+  notice(message: string): void;
+}
+export type View = {
+  state: "idle" | "connecting" | "ready" | "reconnecting"; mic: boolean; micStarting: boolean;
+  cameraLimits: CameraLimits | null; camera: CameraCapture | null; cameraSharing: boolean;
+  actions: Name[]; timeline: TimelineEntry[];
+};
+type Payload<F = Frame> = F extends Frame ? Omit<F,"protocol_version"|"session_id"|"generation"|"event_id"> : never;
+const idle = (): View => ({state:"idle",mic:false,micStarting:false,cameraLimits:null,camera:null,cameraSharing:false,actions:clientTools,timeline:[]});
+
+function closeNotice(code: number, reason: string, wasConnecting: boolean): string {
+  if (code === 4401 || code === 4403) return "Access to this conversation ended. Sign in to the local lab again.";
+  if (code === 4408 && reason === "idle_timeout") return "The lab closed after 10 minutes without a conversation turn. Connect again to start a new conversation.";
+  if (code === 4409) return "The lab could not resume the previous conversation. Connect again to start a new one.";
+  if (code === 4429) return "The lab is busy. End any other open lab conversation, then try again.";
+  if (code === 1013 && reason === "provider_busy") return "Gemini is at capacity or its rate limit. Try connecting again later.";
+  if (code === 1011 && reason === "provider_response") return "The lab could not read a Gemini response. Connect again to start a new conversation.";
+  if (code === 1011 && reason === "session_timeout") return "The lab timed out waiting for a session operation. Try connecting again.";
+  if (code === 1011 && reason === "provider_ended") return wasConnecting ? "The lab could not reach Gemini. Try connecting again." : "The Gemini connection ended. Connect again to start a new conversation.";
+  if (code === 1008 && reason === "input_rate") return "Input reached the lab too quickly. Connect again to start a new conversation.";
+  if (code === 1008) return "The lab did not accept a session message. Try connecting again.";
+  return wasConnecting ? "Could not connect to the local lab. Check the server and try again." : "The live connection ended. Connect again to start a new conversation.";
+}
+export function isLocalAssistantOrigin(origin: string) {
+  try {
+    const u = new URL(origin);
+    if (u.username || u.password || !["http:", "https:"].includes(u.protocol)) return false;
+    if (u.hostname === "localhost" || u.hostname === "[::1]") return true;
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(u.hostname)) return false;
+    const ip = u.hostname.split(".").map(Number);
+    return ip.every(n => n <= 255) && (ip[0] === 127 || ip[0] === 10 || (ip[0] === 192 && ip[1] === 168) || (ip[0] === 172 && ip[1] >= 16 && ip[1] <= 31));
+  } catch { return false; }
+}
+export class AssistantController {
+  private view = idle();
+  private listeners = new Set<() => void>();
+  private ws: WebSocket | null = null;
+  private generation = 0;
+  private session = "";
+  private guard = () => false;
+  private off?: () => void;
+  private executor: ClientExecutor | null = null;
+  private timer?: ReturnType<typeof setTimeout>;
+  private snapshotRevision = 0;
+  private signature = "";
+  private captureEpoch = 0;
+  private micSent = false;
+  private assistantResponding = false;
+  private bargeObserved = false;
+  private history = new ConversationHistory(timeline => this.publish({timeline}));
+  private speech?: UserSpeechActivity;
+  private frameSlot = new CameraSlot();
+  constructor(private ports: SessionPorts) {}
+  get = () => this.view;
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+  private publish(delta: Partial<View>) { this.view={...this.view,...delta}; for(const f of this.listeners) f(); }
+  private live = (generation: number) => generation===this.generation && this.guard();
+  private send(payload: Payload, eventId = newLocalEvidenceId()) {
+    if (!this.guard() || this.ws?.readyState !== 1) return false;
+    const frame = { ...payload, protocol_version:2, session_id:this.session,generation:this.generation,event_id:eventId };
+    if (!isAssistantMessage(frame)) throw Error("invalid_frame");
+    this.ws.send(JSON.stringify(frame)); return true;
+  }
+  async start({ withMicrophone = false } = {}) {
+    if (this.view.state !== "idle") return;
+    const g = ++this.generation;
+    this.session=newLocalEvidenceId(); this.guard=authService.captureRuntimeGuard();
+    this.executor = new ClientExecutor(this.ports, () => this.live(g));
+    this.snapshotRevision=0; this.signature="";
+    this.history.start();
+    this.speech = new UserSpeechActivity(active => {
+      this.view.camera?.setSpeaking(active);
+      if (active) {
+        if (this.assistantResponding) this.bargeObserved = true;
+        this.history.inputAudio();
+      }
+    });
+    this.off ??= authService.subscribeRuntimeRetirement(() => this.stop());
+    this.publish({ ...idle(), state:"connecting" });
+    try { await this.ports.media.prepare(); }
+    catch { if(this.live(g)) this.fail("Could not prepare audio. Check your audio device and try connecting again."); return; }
+    if (!this.live(g)) return;
+    try { await this.connect(g, withMicrophone ? "start-with-mic" : "start"); }
+    catch { if(this.live(g)) this.fail("Could not connect to the local lab. Check your sign-in and server, then try again."); }
+  }
+  private async connect(g: number, mode: "start" | "start-with-mic" | "resume") {
+    const ws=await this.ports.socket();
+    if (!this.live(g)) { ws.close(); return; }
+    this.ws=ws; ws.binaryType="arraybuffer";
+    const valid=()=>this.live(g) && ws===this.ws;
+    this.timer=setTimeout(()=>{ if(valid()) this.fail("The lab did not answer in time. Try connecting again."); },18000);
+    ws.onopen=()=>{ if(valid()) this.send({type:"session.start",platform:this.ports.platform,capabilities:clientTools.map(name=>({name,version:1})),permission:"allow_google_live_for_session",resume:mode === "resume",...(this.ports.cameraCapable?.()?{camera_version:2 as const}:{})}); };
+    ws.onmessage=event=>{
+      if (!valid()) return;
+      if (event.data instanceof ArrayBuffer) {
+        if (this.view.state === "ready") {
+          this.ports.media.output(event.data);
+          this.modelOutput(); this.history.message("assistant", "", true);
+        }
+        return;
+      }
+      try {
+        const msg:unknown=JSON.parse(event.data);
+        if (!isAssistantMessage(msg) || msg.session_id!==this.session || msg.generation!==g) throw Error("invalid_frame");
+        // Auto-start only for the original Connect gesture, not a reattach or a repeated ready.
+        const startMic = mode === "start-with-mic" && msg.type === "session.ready" && this.view.state === "connecting";
+        this.receive(msg,g);
+        if (startMic && valid()) void this.micOn();
+      } catch { this.fail("The lab could not read a session update. Connect again to start a new conversation."); }
+    };
+    ws.onerror=()=>{}; // close carries the terminal disposition.
+    ws.onclose=e=>{
+      if (!valid()) return;
+      clearTimeout(this.timer); this.ws=null; this.cameraOff(); this.frameSlot.disconnect(); this.micOff(); this.ports.media.silence();
+      if (this.view.state==="ready" && (e.code===1006 || e.code===1001 || e.code===1012)) {
+        this.publish({state:"reconnecting"}); void this.connect(g,"resume").catch(()=>{if(this.live(g))this.fail("The lab connection could not be restored. Connect again to start a new conversation.");});
+      } else this.fail(closeNotice(e.code, e.reason, this.view.state === "connecting"), e.code === 4401 || e.code === 4403);
+    };
+  }
+  private modelOutput() {
+    if (!this.assistantResponding) {
+      this.assistantResponding = true; this.bargeObserved = false;
+      this.speech?.answerStarted(); this.history.modelStarted();
+    }
+  }
+  private receive(msg: Frame,g: number) {
+    switch(msg.type) {
+      case "session.ready": {
+        clearTimeout(this.timer);
+        this.assistantResponding=false;
+        this.publish({state:"ready",cameraLimits:this.ports.cameraCapable?.() ? msg.camera ?? null : null});
+        for(const id of msg.reconcile) this.report(id, this.executor?.receipt(id) ?? Promise.resolve({status:"outcome_unknown",code:"unconfirmed"}),g);
+        this.context(); break;
+      }
+      case "tool.call":
+        if (this.view.state !== "ready") break;
+        this.modelOutput();
+        this.recordTool(msg.call_id, msg.action);
+        // Server-owned calls appear in the timeline but are never executed on the device.
+        if (clientTools.includes(msg.action.name) && this.executor) this.report(msg.call_id,this.executor.execute(msg),g);
+        break;
+      case "tool.result": this.recordTool(msg.call_id, undefined, msg.result); break;
+      case "camera.receipt":
+        this.view.camera?.acknowledge(msg.frame_id, msg.status);
+        this.frameSlot.receipt(msg.frame_id);
+        this.history.receipt(msg.frame_id, msg.status); break;
+      case "user.speech":
+        if (this.micSent) this.speech?.remote(msg.active, msg.audio_offset_ms);
+        break;
+      case "tool.cancel": this.executor?.cancel(msg.call_id); break;
+      case "transcript.delta":
+        if (this.view.state === "ready") {
+          if (msg.role === "assistant") this.modelOutput();
+          this.history.message(msg.role, msg.text, msg.role === "user");
+        }
+        break;
+      case "speech.done": this.ports.media.flush(); break;
+      case "response.done":
+        this.assistantResponding=false; this.ports.media.flush(); this.history.responseEnded(false);
+        this.context(); break;
+      case "response.interrupted":
+        this.ports.media.silence();
+        if (this.micSent && !this.bargeObserved) this.speech?.interrupted(this.assistantResponding);
+        this.assistantResponding=false;
+        this.history.responseEnded(true); this.context(); break;
+      case "session.lost": this.fail("The Gemini connection ended. Connect again to start a new conversation."); break;
+      default: throw Error("invalid_direction");
+    }
+  }
+  private recordTool(id: string, action?: Call["action"], output?: Outcome) {
+    if (output) this.ports.observeResult?.(output);
+    this.history.tool(id, action, output);
+  }
+  private report(id:string, promise:Promise<Outcome>,g:number) {
+    void promise.then(result=>{
+      if(!this.live(g))return;
+      this.recordTool(id, undefined, result);
+      if (this.view.state==="ready") this.send({type:"tool.result",call_id:id,result});
+      // Do not append an extra context turn between a tool response and the model's continuation.
+    }).catch(()=>{ if(this.live(g)) this.fail("The tool result could not be sent. Connect again to start a new conversation."); });
+  }
+  private context() {
+    if(this.view.state!=="ready" || !this.guard())return;
+    const {snapshot}=this.ports.readContext();
+    const signature=JSON.stringify({...snapshot,revision:0,observed_ms:0});
+    if(signature===this.signature)return;
+    try {
+      if(this.send({type:"context.update",snapshot:{...snapshot, revision:++this.snapshotRevision}})) {
+        this.signature=signature;
+        this.publish({actions:snapshot.actions});
+      }
+    } catch { this.fail("The lab could not share the updated lesson. Connect again to start a new conversation."); }
+  }
+  cameraOn() {
+    const limits = this.view.cameraLimits;
+    if (this.view.state !== "ready" || this.view.camera || !limits || !this.guard()) return;
+    const generation = this.generation, socket = this.ws;
+    const available = () => this.live(generation) && socket === this.ws && socket?.readyState === 1
+      && this.view.state === "ready" && this.view.camera === capture;
+    const capture: CameraCapture = new CameraCapture(limits, this.frameSlot, {
+      available, writable: () => (socket?.bufferedAmount ?? 0) <= 4096,
+      start: () => {
+        if (!available() || !this.send({type:"camera.start",permission:"share_camera_with_google_for_session"})) return false;
+        this.publish({cameraSharing:true});
+        return true;
+      },
+      frame: (id, jpeg, width, height) => {
+        if (!available()) return false;
+        if (!this.send({type:"input.image",mime_type:"image/jpeg",data:jpeg},id)) return false;
+        this.history.sent(id, jpeg, width, height);
+        return true;
+      },
+      failed: revoked => {
+        if (this.view.camera !== capture) return;
+        if (revoked) this.stop(); else this.cameraOff();
+        this.ports.notice(revoked ? "Camera permission or visibility changed. The session stopped." : "Camera sharing stopped. Check access and the local connection.");
+      },
+    });
+    capture.setSpeaking(this.speech?.active ?? false);
+    this.publish({camera:capture,cameraSharing:false});
+  }
+  cameraOff() {
+    const capture = this.view.camera;
+    if (!capture) return;
+    const started = capture.release();
+    this.history.cameraClosed();
+    this.publish({camera:null,cameraSharing:false});
+    if (started) { try { this.send({type:"camera.stop"}); } catch { this.ws?.close(1000); } }
+  }
+  async micOn() {
+    if(this.view.state!=="ready" || this.ws?.readyState!==1 || this.view.mic || this.view.micStarting || !this.guard()) return;
+    const g=this.generation, epoch=++this.captureEpoch;
+    this.publish({micStarting:true});
+    this.context();
+    if (!this.live(g) || epoch !== this.captureEpoch) return;
+    try {
+      await this.ports.media.capture(data=>{
+        const ws=this.ws;
+        if(!this.live(g) || epoch!==this.captureEpoch || this.view.state!=="ready" || ws?.readyState!==1 || !data.byteLength || data.byteLength%2) return;
+        for (let pos=0; pos<data.byteLength && (ws.bufferedAmount ?? 0)<65536 + this.frameSlot.imageWireBytes; pos+=32768) {
+          const chunk = data.byteLength <= 32768 ? data : data.slice(pos, pos+32768);
+          ws.send(chunk); this.micSent=true;
+          this.speech?.pcm(chunk, this.assistantResponding || !!this.ports.media.playing?.());
+        }
+      },()=>{ if(this.live(g) && epoch===this.captureEpoch) { this.stop(); this.ports.notice("Microphone access changed. The conversation ended."); } });
+      if(this.live(g) && epoch===this.captureEpoch) this.publish({mic:true,micStarting:false});
+    } catch {
+      if(this.live(g) && epoch===this.captureEpoch) {
+        this.micOff(); this.ports.notice("Could not turn on the microphone. Check microphone access and try again.");
+      }
+    }
+  }
+  micOff() {
+    this.captureEpoch++; this.speech?.micOff(); this.ports.media.releaseCapture();
+    if(this.view.mic || this.view.micStarting) this.publish({mic:false,micStarting:false});
+    if(this.micSent) { this.micSent=false; this.send({type:"input.end"}); }
+  }
+  private fail(message: string, clearHistory = false) {
+    const retain = !clearHistory && this.guard();
+    const unconfirmed = retain && this.view.timeline.some(row => row.kind === "tool" && !row.output);
+    this.end(retain);
+    this.ports.notice(unconfirmed ? `${message} A tool result was not confirmed.` : message);
+  }
+  stop() { this.end(false); }
+  private end(retain: boolean) {
+    // A retired runtime must not send content, including context or pending results.
+    this.cameraOff(); this.frameSlot.disconnect();
+    const ws=this.ws;
+    if(ws?.readyState===1 && this.guard()) { try { this.send({type:"session.stop"}); } catch {} }
+    this.ws=null; this.generation++; this.guard=()=>false;
+    clearTimeout(this.timer);
+    // Even a read-only trace must disappear when its account/backend is retired.
+    const timeline = this.history.finish(retain);
+    if (!timeline.length) { this.off?.(); this.off=undefined; }
+    this.executor?.retire(); this.executor=null;
+    this.micOff(); this.ports.media.close(); ws?.close(1000); this.session="";
+    this.speech=undefined; this.assistantResponding=false;
+    this.ports.onSessionEnd?.(); this.publish({...idle(),timeline});
+  }
+}
