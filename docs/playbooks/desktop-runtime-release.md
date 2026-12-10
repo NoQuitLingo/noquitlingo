@@ -140,6 +140,12 @@ clearing are separate operations.
   - `pnpm --filter @lumoralingo/desktop verify:linux-package`
   - `pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required` (release CI only)
 
+### Unsigned Windows beta
+
+Run **Actions → Desktop Build → Run workflow** from `main` with **Publish an unsigned Windows-only prerelease on GitHub Releases** enabled. The input is off by default; leave it off for normal build artifacts without publishing. Use this option only when ready to publish a beta.
+
+The Windows build runs its normal checks, confirms the installer is unsigned, and writes its SHA-256 checksum. The publish job uploads only the `*-unsigned-beta.exe` and its checksum as a prerelease on `desktop-beta-v<version>-<run-number>`, pinned to the built commit. It does not mark the release as latest. The beta does not require Windows signing secrets or Linux maintainer metadata, and does not publish updater metadata. The signed `desktop-v*` release workflow is unchanged.
+
 ## Diagnostics, Logs, and Recovery
 
 - Upstream runtime acquisition follows Electron's
