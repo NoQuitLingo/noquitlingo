@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an addition or improvement to LumoraLingo.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search [open and closed issues](https://github.com/lumoralingo/lumoralingo/issues?q=is%3Aissue) before filing. If you find a matching proposal, add your use case there.
+
+        Do not include personal data, account details, or private learning content in examples.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the workflow, who would benefit, and what gets in the way today. Mention the app or feature if relevant.
+    validations:
+      required: true
+
+  - type: textarea
+    id: desired-outcome
+    attributes:
+      label: What should be possible?
+      description: Describe the result you want. A short example of how you would use it helps.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives
+      description: If you found another way to do it, share what works and where it falls short.

@@ -1,0 +1,84 @@
+name: Bug report
+description: Report something that is broken or no longer works as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search [open and closed issues](https://github.com/lumoralingo/lumoralingo/issues?q=is%3Aissue) before filing.
+
+        Issues are visible to everyone with repository access. Do not post credentials, personal data, private URLs, or private learning content. Contact a maintainer privately about suspected security vulnerabilities instead of opening an issue.
+
+  - type: dropdown
+    id: affected-area
+    attributes:
+      label: Affected app or area
+      description: Select all the places where you saw the problem.
+      multiple: true
+      options:
+        - Web (browser)
+        - Android
+        - iOS
+        - Desktop
+        - Self-hosted installation or update
+        - API or backend
+        - Documentation or translations
+        - Other or not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual-behavior
+    attributes:
+      label: What happened?
+      description: Describe the problem and say whether it happens every time or only sometimes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: Steps to reproduce
+      description: >-
+        Start from the screen or action that triggers the issue. For import or playback, include the content format or source type.
+        For a documentation or translation issue, point to the page or screen and include the language if relevant.
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How are you running LumoraLingo?
+      options:
+        - LumoraLingo hosted service
+        - Self-hosted server
+        - Desktop Local-Only
+        - Development checkout
+
+  - type: input
+    id: environment
+    attributes:
+      label: Versions and environment
+      description: >-
+        If known, include the app version, build, or Git commit and the device, OS, or browser version.
+        For self-hosting, add the server release or image tag and install method.
+        If it used to work, include the last working version.
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Additional evidence
+      description: >-
+        If helpful, attach a redacted screenshot, recording, log excerpt, or a small sample you have permission to share.
+        Include the support code if the app shows one.
