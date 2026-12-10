@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
 from typing import Any
 
+from google.genai import types
+
 from app.services.voice.shared.errors import (
     ProviderAuthError,
     ProviderProtocolError,
@@ -189,6 +191,14 @@ class GeminiConversationProviderSession:
                     await self._provider_session.close()
 
 
+def _turn_complete(content: Any) -> bool:
+    # Match Live receive(): a turn boundary need not end the whole interaction.
+    status = getattr(content, "interaction_status", None)
+    if status is None or status == types.InteractionStatus.INTERACTION_STATUS_UNSPECIFIED:
+        return bool(getattr(content, "turn_complete", False))
+    return status == types.InteractionStatus.IDLE
+
+
 def _normalize_server_message(
     response: Any, *, visual_input: bool = False
 ) -> list[ConversationProviderEvent]:
@@ -261,7 +271,7 @@ def _normalize_server_message(
 
     if bool(getattr(server_content, "interrupted", False)):
         events.append(ConversationResponseTerminal(status="interrupted"))
-    elif bool(getattr(server_content, "turn_complete", False)):
+    elif _turn_complete(server_content):
         events.append(ConversationResponseTerminal(status="completed"))
     return events
 

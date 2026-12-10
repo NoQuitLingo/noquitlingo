@@ -1,7 +1,6 @@
 """Gemini 4 Live, Developer API v1beta, fast mode. This does not extend the v1 parser."""
 
 import asyncio
-import json
 from collections.abc import Mapping
 from contextlib import suppress
 
@@ -13,7 +12,7 @@ from app.services.assistant.catalog import INSTRUCTIONS, Tool
 from app.services.assistant.provider import Cancelled, Requested, SpeechDone, UserSpeech
 from app.services.core.llm import llm_service
 from .configured import ConfiguredConversationProfileResolver
-from .gemini import _normalize_server_message, build_gemini_live_config
+from .gemini import _normalize_server_message, _turn_complete, build_gemini_live_config
 
 
 def _audio_offset_ms(duration):
@@ -134,13 +133,7 @@ class AssistantGeminiSession:
             if revision <= self.tool_revision:
                 return
             self._invalidate_checkpoint()
-            full = declarations(tools)
-            if hasattr(self.session, "send_context_update"):
-                await self.session.send_context_update(tools=full)
-            else:
-                # SDK 2.20 lacks this helper. This is the Gemini 4 update frame, not a second setup.
-                wire = [tool.model_dump(by_alias=True, mode="json", exclude_none=True) for tool in full]
-                await self.session._ws.send(json.dumps({"contextUpdate": {"tools": {"tools": wire}}}))
+            await self.session.send_context_update(tools=declarations(tools))
             self._tools = dict(tools)
             self.tool_revision = revision
 
@@ -160,7 +153,7 @@ class AssistantGeminiSession:
                         break
                     received = True
                     content = message.server_content
-                    activity = getattr(message, "voice_activity", None)
+                    activity = message.voice_activity
                     if activity and activity.voice_activity_type in ("ACTIVITY_START", "ACTIVITY_END"):
                         yield UserSpeech(activity.voice_activity_type == "ACTIVITY_START", _audio_offset_ms(activity.audio_offset))
                     if message.tool_call:
@@ -175,7 +168,7 @@ class AssistantGeminiSession:
                         ids = tuple(message.tool_call_cancellation.ids or ())
                         self._pending.difference_update(ids)
                         yield Cancelled(ids)
-                    if content and (content.turn_complete or content.interrupted):
+                    if content and (_turn_complete(content) or content.interrupted):
                         self._in_turn = False
                     resume = message.session_resumption_update
                     if resume is not None:

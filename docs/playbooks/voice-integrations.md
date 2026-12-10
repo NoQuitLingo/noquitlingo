@@ -273,9 +273,10 @@ GEMINI_CONVERSATION_VOICE_NAME=Puck
 ```
 
 The default model is [`gemini-4-live`](https://aistudio.google.com/docs/models/gemini-4-live)
-on the Live `v1beta` API with the locked `google-genai` 2.20.0 SDK (checked
-2026-12-09). Omitting `thinking_config` keeps fast mode and the `turnComplete`
-lifecycle; see [Google's Live migration guide](https://aistudio.google.com/docs/live-api/thinking#upgrading-from-31).
+on the Developer API `v1beta` endpoint. The backend locks `google-genai` 3.9.0:
+Live uses WebSockets and needs the explicit `v1beta` setting rather than the SDK's
+default `v1`. HTTP requests use the SDK's default HTTPX2 transport.
+Omitting `thinking_config` keeps fast mode and the `turnComplete` lifecycle; see [Google's Live migration guide](https://aistudio.google.com/docs/live-api/thinking#upgrading-from-31).
 Explicit backend `GEMINI_VOICE_MODEL_NAME` pins still take precedence. Paid hosted
 use requires an active tariff for the exact configured model.
 
@@ -283,9 +284,9 @@ The Gemini adapter still uses automatic VAD,
 `START_OF_ACTIVITY_INTERRUPTS`, and sliding-window compression. SDK version,
 model, and VAD setup remain adapter-private and must not change the LumoraLingo
 wire protocol. Interactions API is for discrete requests, not the persistent
-duplex WebSocket. Diagnostic WebM transcription remains on the asynchronous
-`generateContent` compatibility path until it emits a documented Interactions
-audio format; future Interactions calls default to `store=false`.
+duplex WebSocket. Diagnostic WebM transcription uses the public asynchronous
+`generateContent` API, which accepts the browser's recording format. Keep
+`store=false` for any future Interactions requests.
 
 Web, Desktop, and Mobile use V1 directly. Do not restore `/ws/voice`, Base64
 recording-container transport, or token-bootstrap routes. Mobile Voice Practice
@@ -392,10 +393,11 @@ navigator, activity store or statistics screen.
   is bound to the originating mode.
 - For an **authorized synthetic** provider-only check, run
   `uv run python scripts/diagnose_live_assistant.py --send-synthetic`.
-  The qualified adapter tuple is `gemini-4-live`, Developer API `v1beta`,
-  `google-genai` 2.20.0, thinking level omitted. `--resume` additionally
-  requires a *post-tool idle checkpoint* and recall of the prior tool result
-  after rotation. A real transport close **before the first turn** can qualify
+  The probe replaces the tool catalog with the SDK's `send_context_update` and
+  checks a same-session call and result. Check catalog clearing (`tools=[]`)
+  separately; a successful send alone does not prove the provider applied it.
+  `--resume` also requires a *post-tool idle checkpoint* and recall of the prior
+  tool result after rotation. A real transport close **before the first turn** can qualify
   renewal and fresh work on the replacement connection, but not retained
   memory. After a tool result, if no fresh idle checkpoint arrives, stop on
   transport loss; do not reuse a pre-tool handle, replay the tool or put its
