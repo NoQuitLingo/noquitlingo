@@ -276,6 +276,8 @@ export default defineConfig({
         changeOrigin: false,
         secure: false,
       },
+      // Only the explicitly configured local fixture implements these authenticated lab sockets.
+      "/_fixture/assistant": { target: targetBase, changeOrigin: true, secure: false, ws: true },
       "/api": {
         target: targetBase,
         changeOrigin: true,
