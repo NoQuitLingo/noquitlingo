@@ -196,7 +196,7 @@ it("keeps answers disabled during automatic preparation and offers a retry on fa
   expect(mockRetry).toHaveBeenCalledTimes(1);
   expect(mockAnswer).not.toHaveBeenCalled();
 });
-it("locks both answers, reconciles a failed save on the same clip, then acknowledges only the successful retry", async () => {
+it("locks both answers, reconciles a failed save on the same clip, then saves the retry without a notice", async () => {
   let fail!: () => void;
   mockAnswer.mockImplementationOnce(
     () =>
@@ -251,7 +251,7 @@ it("locks both answers, reconciles a failed save on the same clip, then acknowle
   mockAnswer.mockResolvedValueOnce({ session: { items: [] } });
   await fireEvent.press(screen.getByText("Understood"));
   expect(mockAnswer.mock.calls).toEqual([["understood"], ["understood"]]);
-  expect(getActiveNativeNotice()?.tone).toBe("success");
+  expect(getActiveNativeNotice()).toBeNull();
   Object.assign(mockData, {
     completed: true,
     answeredHere: true,

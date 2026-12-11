@@ -146,8 +146,6 @@ export function PodcastEpisodeReviewScreen({
       actions.markAssistance,
     ],
   );
-  const index = data.items.findIndex((e) => e.id === current?.id) + 1;
-  const num = (n: number) => formatter.formatNumber(n);
   const errorMessage = data.scopeConflict
     ? t(
         data.scopeConflict === "saved-answers"
@@ -245,12 +243,6 @@ export function PodcastEpisodeReviewScreen({
     }
     if (!accepted || !guard()) return;
     playMobileHaptic("confirm", guard);
-    showNativeNotice({
-      tone: "success",
-      message: message("podcast:review.activity.accepted", {
-        number: num(index),
-      }),
-    });
   };
   const done = data.completed && data.answeredHere;
   const sourceTime = clip
