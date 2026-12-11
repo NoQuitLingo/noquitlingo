@@ -435,6 +435,7 @@
     "activeHighlightedWords": "الكلمات المميزة النشطة: {{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "إظهار زر Live Assistant العائم",
     "designSystemTitle": "نظام التصميم",
     "designSystemDescription": "افتح Storybook الأصلي داخل عميل التطوير هذا."
   },

@@ -829,7 +829,9 @@ function ComicReaderContent({
     changeExplainStyle,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer();
+  } = useWordExplainer({ contentRevision: documentRevision });
+  const lookupPage = contextualLookupSession?.context.selection.page_index;
+  const lookupOnPage = Boolean(selectedWord && lookupPage === currentPage);
   const comicActivityContribution = useMemo(
     () =>
       sourceId
@@ -843,22 +845,26 @@ function ComicReaderContent({
               type: "comic",
               id: sourceId,
               title: bundle?.title,
+              revision: documentRevision,
             },
             pageIndex: currentPage,
-            regionText: currentSentenceContext,
-            selectedLookup: selectedWord
-              ? {
-                  term: selectedWord,
-                  sentenceText: currentSentenceContext,
-                  sourceId,
-                }
-              : undefined,
+            regionText: lookupOnPage ? currentSentenceContext : undefined,
+            selectedLookup:
+              lookupOnPage && selectedWord
+                ? {
+                    term: selectedWord,
+                    sentenceText: currentSentenceContext,
+                    sourceId,
+                  }
+                : undefined,
           })
         : null,
     [
       bundle?.title,
       currentPage,
       currentSentenceContext,
+      documentRevision,
+      lookupOnPage,
       selectedWord,
       sourceId,
       t,
@@ -872,7 +878,7 @@ function ComicReaderContent({
           contribution: comicActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId}:${currentPage}:${selectedWord || ""}:${currentSentenceContext}`,
+          signature: `${sourceId}:${documentRevision || ""}:${currentPage}:${lookupOnPage ? `${selectedWord || ""}:${currentSentenceContext}` : ""}`,
         }
       : null,
   );

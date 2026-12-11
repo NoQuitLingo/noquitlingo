@@ -385,6 +385,7 @@
     "activeHighlightedWords": "Từ đang được tô sáng: {{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "Hiện nút nổi Live Assistant",
     "designSystemTitle": "Hệ thống Thiết kế",
     "designSystemDescription": "Mở Storybook gốc trong ứng dụng phát triển này."
   },

@@ -385,6 +385,7 @@
     "activeHighlightedWords": "已啟用的醒目提示單字：{{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "顯示 Live Assistant 浮動捷徑",
     "designSystemTitle": "設計系統",
     "designSystemDescription": "在此開發客戶端中開啟原生 Storybook。"
   },

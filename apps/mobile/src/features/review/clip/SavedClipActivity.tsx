@@ -10,6 +10,8 @@ import { X, RotateCcw, RefreshCw } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { PodcastReviewClipResponse } from "@lumoralingo/api";
 import { clipTranscriptPosition } from "@lumoralingo/shared";
+import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
+import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
@@ -89,6 +91,31 @@ export function SavedClipActivity({
       clip.previous_context?.trim() || clip.next_context?.trim(),
     );
   const readerOpen = read && hasWords;
+  const activity = createFocusedSentenceActivityContribution({
+    id: "mobile:podcast-clip-review",
+    platform: "mobile",
+    kind: "review",
+    resource: {
+      type: "review_set",
+      id: `podcast-clip:${clip.id}`,
+      title: clip.title,
+      sourceId: `podcast:${clip.episode_id}`,
+      sourceTitle: clip.source_title ?? undefined,
+    },
+    sentences: readerOpen ? [clip.transcript] : [],
+    contextVisible: readerOpen,
+  });
+  useFocusedActivitySource(
+    "mobile:podcast-clip-review",
+    activity
+      ? {
+          contribution: activity,
+          role: "primary",
+          attention: "focused",
+          signature: `${clip.id}:${readerOpen ? clip.transcript : "hidden"}`,
+        }
+      : null,
+  );
   const transcriptFlight = useRef(false);
   const [retryingTranscript, setRetryingTranscript] = useState(false);
   const transcriptBusy = !hasWords && (refreshing || retryingTranscript);

@@ -394,6 +394,7 @@
     "activeHighlightedWords": "활성 강조 단어: {{formattedCount}}개"
   },
   "developer": {
+    "showLiveAssistantShortcut": "Live Assistant 플로팅 버튼 표시",
     "designSystemTitle": "디자인 시스템",
     "designSystemDescription": "이 개발 클라이언트 안에서 네이티브 Storybook을 엽니다."
   },

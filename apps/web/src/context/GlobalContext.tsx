@@ -62,6 +62,7 @@ import {
 
 export interface GlobalSettings {
   betaFeaturesEnabled: boolean;
+  showLiveAssistantShortcut: boolean;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
@@ -112,6 +113,7 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
   betaFeaturesEnabled: false,
+  showLiveAssistantShortcut: true,
   theme: DEFAULT_THEME_PREFERENCE,
   uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
@@ -294,6 +296,10 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         ? {
             ...parsed,
             betaFeaturesEnabled: parsed.betaFeaturesEnabled === true,
+            showLiveAssistantShortcut:
+              typeof parsed.showLiveAssistantShortcut === "boolean"
+                ? parsed.showLiveAssistantShortcut
+                : DEFAULT_SETTINGS.showLiveAssistantShortcut,
             lookupPronunciationSource: isLookupPronunciationSource(
               parsed.lookupPronunciationSource,
             )

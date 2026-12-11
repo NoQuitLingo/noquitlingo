@@ -92,6 +92,7 @@ import {
 } from "../../utils/readingContentAdapter";
 import { vocabularyApi, runWithRequestDeadline } from "@lumoralingo/api";
 import { learningContentRevision } from "@lumoralingo/shared/local-data";
+import type { Target } from "@lumoralingo/shared/assistant";
 import { trackEvent } from "../../utils/analyticsTracker";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
@@ -386,7 +387,7 @@ const ReadingMode = () => {
       desktop.desktopRuntimeMode === "self-hosted");
   const Reader = connected ? ConnectedReadingMode : ScopedReadingMode;
   const reader = (
-    <Reader key={`${admission.scope ?? "unbound"}:${admission.epoch}`} />
+    <Reader key={`${admission.scope ?? "unbound"}:${admission.epoch}:${location.state?.readingSessionKey ?? ""}`} />
   );
   return route ? (
     <ReviewChapterWorkspace
@@ -508,6 +509,7 @@ const ScopedReadingMode = ({
     return chapterUnitId ? { ...target, sourceId: chapterUnitId } : target;
   }, [location.search, chapterUnitId]);
   const isContentReviewMode = Boolean(chapter);
+  const assistantPassage = location.state?.assistantPassage as Extract<Target, { kind: "passage" }> | undefined;
   // --- State ---
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
   const [articleListPage, setArticleListPage] = useState<ArticleListPageState>({
@@ -1073,6 +1075,7 @@ const ScopedReadingMode = ({
     () =>
       [
         selectedArticle?.id || "",
+        selectedArticle?.core_revision || "",
         activityVisibleRange?.start ?? "",
         activityVisibleRange?.end ?? "",
         activitySelectedLookup?.term || "",
@@ -1091,6 +1094,7 @@ const ScopedReadingMode = ({
       activitySelectedLookup,
       activityVisibleRange,
       selectedArticle?.id,
+      selectedArticle?.core_revision,
     ],
   );
 
@@ -3149,6 +3153,14 @@ const ScopedReadingMode = ({
     selectedArticle && pendingTocFragmentTarget?.sourceId === selectedArticle.id
       ? pendingTocFragmentTarget.depth
       : null;
+  const assistantSentenceIndex = assistantPassage?.kind === "passage" &&
+    assistantPassage.source_id === selectedArticle?.id &&
+    assistantPassage.revision === selectedArticle?.core_revision &&
+    Number.isSafeInteger(assistantPassage.sentence_index) &&
+    assistantPassage.sentence_index >= 0 &&
+    collectArticleSentences(selectedArticle)[assistantPassage.sentence_index] === assistantPassage.quote
+    ? assistantPassage.sentence_index
+    : undefined;
   const readerArticle = useMemo(() => {
     if (!selectedArticle) {
       return null;
@@ -3777,7 +3789,7 @@ const ScopedReadingMode = ({
             tocProgressBySourceId={tocProgressBySourceId}
             onTocOpen={handleReaderTocOpen}
             onInitialPositionReady={handleReaderInitialPositionReady}
-            resumeSentenceIndexOverride={isContentReviewMode ? null : undefined}
+            resumeSentenceIndexOverride={isContentReviewMode ? null : assistantSentenceIndex}
             emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
             emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
             interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}

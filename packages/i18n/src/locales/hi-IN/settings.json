@@ -395,6 +395,7 @@
     "activeHighlightedWords": "सक्रिय हाइलाइट किए शब्द: {{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "फ़्लोटिंग Live Assistant दिखाएँ",
     "designSystemTitle": "डिज़ाइन सिस्टम",
     "designSystemDescription": "इस डेवलपमेंट क्लाइंट में नेटिव Storybook खोलें।"
   },

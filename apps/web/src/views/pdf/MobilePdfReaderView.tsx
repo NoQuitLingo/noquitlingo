@@ -1364,6 +1364,7 @@ function MobilePdfReaderLifetime({
             type: "pdf",
             id: sourceId,
             title: activeBundle?.title,
+            revision: activeDocumentRevision ?? undefined,
           },
           data: {
             loading,

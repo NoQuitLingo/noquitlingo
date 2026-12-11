@@ -71,6 +71,7 @@ import {
   useSettingsStore,
 } from "@lumoralingo/store";
 import { audioService } from "../../src/services/AudioService";
+import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
 import { downloadService } from "../../src/services/DownloadService";
 import { confirmPodcastDownloadDeletion } from "../../src/features/podcast/downloadDeletion";
 import {
@@ -866,7 +867,7 @@ function PodcastPlayerScreen() {
           contribution: foregroundActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: JSON.stringify(foregroundActivityContribution.state),
+          signature: JSON.stringify([foregroundActivityContribution.resource, foregroundActivityContribution.state]),
         }
       : null,
   );
@@ -1263,6 +1264,14 @@ function PodcastPlayerScreen() {
     liveCaptionControllerRef.current?.setPlaybackRate(rate);
     void audioService.setRate(rate);
   };
+
+  useAssistantPlayback("mobile:podcast-player", isFocused && currentEpisode?.id === id ? String(id) : null, {
+    observe: () => audioService.observePlayback(id),
+    play: () => handlePlaybackToggle("resume"),
+    pause: () => handlePlaybackToggle("pause"),
+    seek: seconds => seek(seconds * 1000),
+    rate: setPlaybackRate,
+  });
 
   const {
     current: currentPlaybackRate,

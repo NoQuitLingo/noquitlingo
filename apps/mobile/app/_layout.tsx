@@ -638,6 +638,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   <MobileRouteActivityBridge />
                   <MobilePodcastActivityBridge />
                   <MobileAudiobookActivityBridge />
+                  {__DEV__ && <DevelopmentLiveAssistant />}
                   <PodcastPlaybackErrorAlert />
                   <NativeDialogHost />
                   <AnalyticsInvitationHost />
@@ -652,6 +653,11 @@ const ReadyAppShell = memo(function ReadyAppShell({
     </MobileContentUploadProvider>
   );
 });
+
+function DevelopmentLiveAssistant() {
+  const { MobileLiveAssistantHost } = require("../src/features/voice/screens/MobileLiveAssistantHost") as typeof import("../src/features/voice/screens/MobileLiveAssistantHost");
+  return <MobileLiveAssistantHost />;
+}
 
 function MobileThemeStatusBar() {
   const { colorScheme } = useMobileTheme();

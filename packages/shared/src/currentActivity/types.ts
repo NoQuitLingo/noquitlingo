@@ -30,6 +30,7 @@ export interface ActivityResourceRef {
   title?: string;
   sourceId?: string;
   sourceTitle?: string;
+  revision?: string;
   collectionId?: string;
   collectionTitle?: string;
 }

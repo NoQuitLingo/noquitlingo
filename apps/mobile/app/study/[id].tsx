@@ -349,7 +349,7 @@ function ReadyStudyScreen({
   }, [collocations, collocationDisplayLevel]);
 
   // Use mobile-specific word explainer
-  const explainer = useWordExplainer();
+  const explainer = useWordExplainer({ contentRevision });
   const sentenceStudySentences = useMemo(() => {
     if (Array.isArray(article?.blocks)) {
       return article.blocks.flatMap((block: any) =>
@@ -438,7 +438,7 @@ function ReadyStudyScreen({
 
   const sentenceStudyActivityContribution = useMemo(
     () =>
-      sourceId && sentenceStudySentences.length > 0
+      sourceId && view === "STUDYING" && sentenceStudySentences.length > 0
         ? createFocusedSentenceActivityContribution({
             id: "mobile:sentence-study",
             platform: "mobile",
@@ -449,9 +449,11 @@ function ReadyStudyScreen({
               type: "article",
               id: sourceId,
               title: article?.title,
+              revision: content.core.core_revision,
             },
             sentences: sentenceStudySentences,
             currentSentenceIndex: currentIndex,
+            contextVisible: false,
             session: {
               id: studySessionIdRef.current,
               current: currentIndex + 1,
@@ -471,6 +473,7 @@ function ReadyStudyScreen({
         : null,
     [
       article?.title,
+      content.core.core_revision,
       currentIndex,
       currentSentence?.text,
       explainer.selectedWord,
@@ -493,7 +496,7 @@ function ReadyStudyScreen({
           contribution: sentenceStudyActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId}:${currentIndex}:${explainer.selectedWord || ""}:${helpMode || ""}:${helpLoading}`,
+          signature: `${sourceId}:${content.core.core_revision}:${currentIndex}:${explainer.selectedWord || ""}:${helpMode || ""}:${helpLoading}`,
         }
       : null,
   );

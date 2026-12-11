@@ -415,6 +415,7 @@
     "activeHighlightedWords": "Активно выделяемых слов: {{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "Показывать кнопку Live Assistant",
     "designSystemTitle": "Система дизайна",
     "designSystemDescription": "Открыть встроенный Storybook в этом клиенте разработки."
   },

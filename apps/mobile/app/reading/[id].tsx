@@ -506,6 +506,8 @@ function ReadyReadingScreen({
     renderer,
     source_title,
     marker_mode,
+    assistant_sentence,
+    assistant_revision,
   } = useLocalSearchParams<{
     id: string;
     resume?: string;
@@ -513,6 +515,8 @@ function ReadyReadingScreen({
     renderer?: string;
     source_title?: string;
     marker_mode?: string | string[];
+    assistant_sentence?: string;
+    assistant_revision?: string;
   }>();
   const router = useRouter();
   const chapterNavigation = useNavigation();
@@ -555,6 +559,7 @@ function ReadyReadingScreen({
   // Hooks
   const { article, isLoading, errorDescriptor, errorCode, tracker, refetch } =
     reader;
+  const coreRevision = article?.core_revision;
   const allSentences = useMemo(
     () => getReadingArticleSentences(article),
     [article],
@@ -1466,8 +1471,10 @@ function ReadyReadingScreen({
               title: article?.title,
               sourceId: article?.source_id || articleSourceId,
               sourceTitle: lookupSourceTitle || undefined,
+              revision: coreRevision,
             },
             sentences: allSentences,
+            focusedSentenceIndex: visibleSentenceIndex ?? undefined,
             sentenceCount: allSentences.length,
             visibleRange:
               visibleSentenceIndex !== null
@@ -1482,7 +1489,7 @@ function ReadyReadingScreen({
             selectedLookup: explainer.selectedWord
               ? {
                   term: explainer.selectedWord,
-                  sentenceIndex: visibleSentenceIndex ?? undefined,
+                  sentenceIndex: explainer.contextualLookupSession?.context.selection.sentence_index,
                   sentenceText: explainer.currentSentenceContext,
                   sourceId: articleSourceId,
                 }
@@ -1496,7 +1503,9 @@ function ReadyReadingScreen({
       article?.source_id,
       article?.title,
       articleSourceId,
+      coreRevision,
       explainer.currentSentenceContext,
+      explainer.contextualLookupSession,
       explainer.selectedWord,
       isContentReviewMode,
       activityRecentLookups,
@@ -1513,7 +1522,7 @@ function ReadyReadingScreen({
           contribution: readingActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${articleSourceId}:${visibleSentenceIndex ?? ""}:${explainer.selectedWord || ""}:${isContentReviewMode ? "review" : "article"}:${activityRecentLookups
+          signature: `${articleSourceId}:${coreRevision ?? ""}:${visibleSentenceIndex ?? ""}:${explainer.contextualLookupSession?.context.selection.sentence_index ?? ""}:${explainer.selectedWord || ""}:${isContentReviewMode ? "review" : "article"}:${activityRecentLookups
             .map(
               (lookup) =>
                 `${lookup.term}:${lookup.sentenceIndex ?? ""}:${lookup.createdAt || ""}`,
@@ -1558,10 +1567,20 @@ function ReadyReadingScreen({
   );
   const isPageReader = readerChromeState.readerMode === "page";
 
-  const resumeAnchor = useMemo(
-    () => (isContentReviewMode ? null : getResumeAnchor(article)),
-    [article, isContentReviewMode],
-  );
+  const requestedSentence = typeof assistant_sentence === "string" && /^\d+$/.test(assistant_sentence)
+    ? Number(assistant_sentence)
+    : undefined;
+  const assistantSentenceIndex = requestedSentence !== undefined &&
+    assistant_revision && assistant_revision === coreRevision &&
+    Number.isSafeInteger(requestedSentence) && allSentences[requestedSentence]
+    ? requestedSentence
+    : undefined;
+  const resumeAnchor = useMemo(() => {
+    if (isContentReviewMode) return null;
+    return assistantSentenceIndex === undefined
+      ? getResumeAnchor(article)
+      : {kind: "sentence" as const, index: assistantSentenceIndex};
+  }, [article, assistantSentenceIndex, isContentReviewMode]);
   const resumeSentenceIndex = isContentReviewMode
     ? reviewResumeSentenceIndex
     : resumeAnchor?.kind === "sentence"

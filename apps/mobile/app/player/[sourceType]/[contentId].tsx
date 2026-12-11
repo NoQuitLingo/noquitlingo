@@ -27,7 +27,13 @@ import {
 } from "@legendapp/list/react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CachedCoverImage as Image } from "../../../src/components/CachedCoverImage";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
+import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
 import { useMutation } from "@tanstack/react-query";
 import {
   audiobookApi,
@@ -605,25 +611,6 @@ export default function UnifiedPlayerRoute() {
       generationPermission: phrasePermission,
     });
 
-  const {
-    selectedWord,
-    inspectorData,
-    isInspecting,
-    retryDictionary,
-    isExplaining,
-    contextExplanation,
-    explanationStore,
-    currentSentenceContext,
-    explainStyle,
-    contextualLookupSession,
-    aiConversation,
-    openLookup,
-    setExtraContext,
-    closeInspector,
-    changeExplainStyle,
-    recordLookupInteraction,
-  } = useWordExplainer();
-
   const manualSubtitleOffsetSeconds =
     sourceType === "podcast"
       ? podcastSubtitleOffsetSeconds
@@ -657,6 +644,29 @@ export default function UnifiedPlayerRoute() {
     subtitleOffsetSeconds: manualSubtitleOffsetSeconds,
     podcastScopeKey: podcastAccountScopeKey,
     audiobookTrackIndex,
+  });
+  const {
+    selectedWord,
+    inspectorData,
+    isInspecting,
+    retryDictionary,
+    isExplaining,
+    contextExplanation,
+    explanationStore,
+    currentSentenceContext,
+    explainStyle,
+    contextualLookupSession,
+    aiConversation,
+    openLookup,
+    setExtraContext,
+    closeInspector,
+    changeExplainStyle,
+    recordLookupInteraction,
+  } = useWordExplainer({
+    contentRevision:
+      (normalizedSourceType === "audiobook"
+        ? audiobookTranscriptRevision
+        : podcastTranscriptRevision) ?? undefined,
   });
   const retryPending = useRef(false);
   const [contentRetrying, setContentRetrying] = useState(false);
@@ -816,6 +826,7 @@ export default function UnifiedPlayerRoute() {
     [audiobookStudyIdentity, contentId, normalizedSourceType],
   );
   const {
+    serverReady: studyBasketServerReady,
     lookupItems,
     setLookupItems,
     unclearMarks,
@@ -984,6 +995,7 @@ export default function UnifiedPlayerRoute() {
     currentAudioSeconds,
     totalAudioSeconds,
     hasAudioPlayer,
+    observeAudio,
     pauseAudio,
     resumeAudio,
     seekAudio,
@@ -1332,6 +1344,8 @@ export default function UnifiedPlayerRoute() {
     clearManualPeek();
   }, [clearManualPeek, contentId, transcriptVisibility]);
 
+  const isPlayerFocused = useIsFocused();
+  const activityPlaybackRate = observeAudio().speed;
   const roundedActivityPositionSeconds = Math.floor(
     Math.max(0, currentAudioSeconds),
   );
@@ -1350,9 +1364,20 @@ export default function UnifiedPlayerRoute() {
             title: title || undefined,
             sourceId:
               normalizedSourceType === "audiobook" ? contentId : undefined,
+            revision:
+              (normalizedSourceType === "podcast"
+                ? podcastTranscriptRevision
+                : audiobookTranscriptRevision) || undefined,
           }
         : null,
-    [audiobookStudyIdentity?.chapterId, contentId, normalizedSourceType, title],
+    [
+      audiobookStudyIdentity?.chapterId,
+      contentId,
+      normalizedSourceType,
+      title,
+      podcastTranscriptRevision,
+      audiobookTranscriptRevision,
+    ],
   );
   const activitySegments = useMemo(
     () =>
@@ -1363,6 +1388,18 @@ export default function UnifiedPlayerRoute() {
         endSeconds: segment.endTime,
       })),
     [adjustedSegments],
+  );
+  const [activityManualReveal, activityReplayReveal] = useMemo(
+    () =>
+      [manuallyRevealedSegmentIds, replayRevealedSegmentIds].map(
+        (ids) =>
+          new Set(
+            adjustedSegments
+              .filter((segment) => ids.has(segment.id))
+              .map((segment) => segment.segmentIndex),
+          ),
+      ),
+    [adjustedSegments, manuallyRevealedSegmentIds, replayRevealedSegmentIds],
   );
   const playerActivityContribution = useMemo(
     () =>
@@ -1378,7 +1415,24 @@ export default function UnifiedPlayerRoute() {
               isPlaying: isAudioPlaying,
               positionSec: roundedActivityPositionSeconds,
               durationSec: totalAudioSeconds,
+              playbackRate: activityPlaybackRate,
             },
+            transcriptVisibility:
+              normalizedSourceType === "podcast"
+                ? transcriptVisibility
+                : undefined,
+            manuallyRevealedSegmentIndexes: activityManualReveal,
+            replayRevealedSegmentIndexes: activityReplayReveal,
+            subtitleOffsetSeconds,
+            intensiveListening:
+              normalizedSourceType === "podcast"
+                ? {
+                    enabled: true,
+                    focusedSegmentIndex: activeSegment?.segmentIndex,
+                    loopMode: loopMode !== "off",
+                  }
+                : undefined,
+            studyBasket: { count: studyBasket.length, recentItems: [] },
             activeSegmentIndex:
               selectedSegment?.segmentIndex ??
               activeSegment?.segmentIndex ??
@@ -1405,6 +1459,13 @@ export default function UnifiedPlayerRoute() {
     [
       activeSegment?.segmentIndex,
       activitySegments,
+      activityPlaybackRate,
+      activityManualReveal,
+      activityReplayReveal,
+      loopMode,
+      studyBasket.length,
+      subtitleOffsetSeconds,
+      transcriptVisibility,
       buildLearningSourceId,
       contentId,
       currentSentenceContext,
@@ -1427,7 +1488,10 @@ export default function UnifiedPlayerRoute() {
           contribution: playerActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${normalizedSourceType || ""}:${mediaActivityResource?.id || ""}:${selectedSegment?.segmentIndex ?? activeSegment?.segmentIndex ?? ""}:${roundedActivityPositionSeconds}:${isAudioPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
+          signature: JSON.stringify([
+            mediaActivityResource,
+            playerActivityContribution.state,
+          ]),
         }
       : null,
   );
@@ -1832,7 +1896,7 @@ export default function UnifiedPlayerRoute() {
   }, [activeTranscriptSegmentIndex, adjustedSegments, loadCollocations]);
 
   const trackLookupItem = useCallback(
-    (lookupText: string, segment: SegmentItem) => {
+    (lookupText: string, segment: SegmentItem, onlyIfMissing = false) => {
       if (!normalizedSourceType || !contentId) return;
       const normalized = lookupText.toLowerCase().trim();
       if (!normalized) return;
@@ -1846,6 +1910,7 @@ export default function UnifiedPlayerRoute() {
       setLookupItems((prev) => {
         const existingIndex = prev.findIndex((item) => item.key === key);
         if (existingIndex >= 0) {
+          if (onlyIfMissing) return prev;
           const next = [...prev];
           const existing = next[existingIndex];
           next[existingIndex] = {
@@ -1873,6 +1938,38 @@ export default function UnifiedPlayerRoute() {
       });
     },
     [buildLearningSourceId, contentId, normalizedSourceType],
+  );
+
+  useAssistantPlayback(
+    "mobile:unified-player",
+    isPlayerFocused && isAudioReady ? playbackSessionKey : null,
+    {
+      observe: observeAudio,
+      play: async () => {
+        await resumeAudio("play");
+      },
+      pause: async () => {
+        await pauseAudio();
+      },
+      seek: async (seconds) => {
+        await seekAudio(seconds);
+      },
+      rate: (speed) => {
+        if (setAudioPlaybackRate(speed) && normalizedSourceType === "podcast")
+          setPodcastSpeed(speed);
+      },
+      saveWord:
+        normalizedSourceType === "podcast" && studyBasketServerReady
+          ? (word, segment) => {
+              const current = adjustedSegments.find(
+                (row) => row.segmentIndex === segment.index,
+              );
+              if (!current) return false;
+              trackLookupItem(word, current, true);
+              return true;
+            }
+          : undefined,
+    },
   );
 
   // Playback ticks change the event-time scene, not the rendered transcript.
@@ -1910,7 +2007,7 @@ export default function UnifiedPlayerRoute() {
         sceneKind: normalizedSourceType,
         source: {
           sourceType: normalizedSourceType,
-          resourceId: contentId,
+          resourceId: mediaActivityResource?.id || contentId,
           sourceId: buildLearningSourceId(segmentIndex),
           sourceTitle: title || null,
         },

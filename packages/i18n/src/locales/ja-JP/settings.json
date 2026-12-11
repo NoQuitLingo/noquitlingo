@@ -394,6 +394,7 @@
     "activeHighlightedWords": "有効なハイライト単語：{{formattedCount}}語"
   },
   "developer": {
+    "showLiveAssistantShortcut": "Live Assistant をフロート表示",
     "designSystemTitle": "デザインシステム",
     "designSystemDescription": "この開発クライアント内でネイティブStorybookを開きます。"
   },

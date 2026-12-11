@@ -385,6 +385,7 @@
     "activeHighlightedWords": "คำที่ไฮไลต์และเปิดใช้งาน: {{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "แสดงปุ่มลอย Live Assistant",
     "designSystemTitle": "ระบบออกแบบ",
     "designSystemDescription": "เปิด Storybook แบบเนทีฟภายในไคลเอนต์สำหรับพัฒนานี้"
   },

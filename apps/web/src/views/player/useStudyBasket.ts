@@ -511,6 +511,7 @@ export const useStudyBasket = ({
       positionSeconds?: number;
       startTime?: number;
       endTime?: number;
+      onlyIfMissing?: boolean;
     }) => {
       const cleanWord = params.word.toLowerCase().trim();
       if (!cleanWord) return;
@@ -524,6 +525,7 @@ export const useStudyBasket = ({
       setLookupItems((prev) => {
         const idx = prev.findIndex((item) => item.key === key);
         if (idx >= 0) {
+          if (params.onlyIfMissing) return prev;
           const next = [...prev];
           const target = next[idx];
           next[idx] = {

@@ -165,6 +165,16 @@ export function useInlineExpoAudioPlayer({
   }, [isAudioPlaying]);
 
   const hasAudioPlayer = useCallback(() => Boolean(soundRef.current), []);
+  const observeAudio = useCallback(() => {
+    const player = soundRef.current;
+    return {
+      ready: player?.isLoaded ?? false,
+      playing: player?.playing ?? false,
+      position: player?.currentTime ?? 0,
+      duration: player?.duration ?? 0,
+      speed: player?.playbackRate ?? 1,
+    };
+  }, []);
 
   const setAudioPlaybackRate = useCallback((rate: number) => {
     const player = soundRef.current;
@@ -836,6 +846,7 @@ export function useInlineExpoAudioPlayer({
     totalAudioSeconds,
     playbackProgressPercent,
     hasAudioPlayer,
+    observeAudio,
     pauseAudio,
     resumeAudio,
     seekAudio,

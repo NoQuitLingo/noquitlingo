@@ -86,7 +86,9 @@ import {
   type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
+import { isLocalAssistantOrigin } from "@lumoralingo/shared/assistant";
 import { useGlobalState } from "../context/GlobalContext";
+import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { authFetch, getAuthBaseUrl } from "../api/auth";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import {
@@ -374,6 +376,7 @@ const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
 interface WebSettings {
   enabledDictionarySourceSelectionExplicit?: boolean;
   betaFeaturesEnabled: boolean;
+  showLiveAssistantShortcut: boolean;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   explanationLocale: ExplanationLocale;
@@ -819,7 +822,8 @@ const SortableDictionarySourceRow = ({
 const SettingsPage = () => {
   const { formatMessage, formatter, t } = useI18n();
   const { key: historyKey } = useLocation();
-  const { revalidateUserProfile } = useAuth();
+  const { isAuthenticated, revalidateUserProfile } = useAuth();
+  const desktopRuntime = useOptionalDesktopRuntime();
   const toast = useOptionalToast();
   const betaOptInAvailable = useBetaOptInAvailable();
   const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
@@ -1036,6 +1040,12 @@ const SettingsPage = () => {
   );
   const isDesktopApp = Boolean(desktopInfo);
   const desktopLocalOnlyMode = desktopInfo?.desktopRuntimeMode === "local-only";
+  const showLiveAssistantSetting =
+    import.meta.env.DEV &&
+    isAuthenticated &&
+    (desktopRuntime?.desktopRuntimeMode ?? desktopInfo?.desktopRuntimeMode) !==
+      "local-only" &&
+    isLocalAssistantOrigin(resolveBackendOrigin());
   const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;
   const activeApiOrigin = getActiveApiOrigin();
   const activeApiIsLocal = isLoopbackHttpOrigin(activeApiOrigin);
@@ -2433,6 +2443,22 @@ const SettingsPage = () => {
                       value={settings.betaFeaturesEnabled}
                       onChange={(value) =>
                         updateSetting("betaFeaturesEnabled", value)
+                      }
+                    />
+                  </SettingsRow>
+                ) : null}
+                {showLiveAssistantSetting ? (
+                  <SettingsRow
+                    title={t("settings:developer.showLiveAssistantShortcut")}
+                    layout="inline"
+                  >
+                    <Toggle
+                      ariaLabel={t(
+                        "settings:developer.showLiveAssistantShortcut",
+                      )}
+                      value={settings.showLiveAssistantShortcut}
+                      onChange={(visible) =>
+                        updateSetting("showLiveAssistantShortcut", visible)
                       }
                     />
                   </SettingsRow>

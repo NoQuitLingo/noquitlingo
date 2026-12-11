@@ -235,6 +235,7 @@ function NativePdfReaderLifetime({
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
   const [readerTitle, setReaderTitle] = useState("");
+  const [documentRevision, setDocumentRevision] = useState<string>();
   const [selectionHeader, setSelectionHeader] =
     useState<PdfSelectionHeaderState | null>(null);
   const [paletteSelectionId, setPaletteSelectionId] = useState<number | null>(
@@ -261,7 +262,10 @@ function NativePdfReaderLifetime({
     changeExplainStyle,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer();
+  } = useWordExplainer({ contentRevision: documentRevision });
+  const lookupPage = contextualLookupSession?.context.selection.page_index;
+  const lookupOnPage = Boolean(selectedWord && lookupPage === pageIndex);
+  const nativeSelection = selectionHeader ? focusedRegionText : undefined;
   const sourceId = useMemo(() => (itemId ? `pdf:${itemId}:0` : ""), [itemId]);
   // Final activity may flush during unmount after the WebView callback guard
   // retires. Account/runtime admission, not the mounted view, owns that write.
@@ -297,25 +301,36 @@ function NativePdfReaderLifetime({
             id: "mobile:webview-pdf-reader",
             platform: "mobile",
             kind: "pdf",
-            title: t("content:pdf.title"),
+            title: readerTitle || t("content:pdf.title"),
             priority: 50,
-            resource: { type: "pdf", id: sourceId },
+            resource: {
+              type: "pdf",
+              id: sourceId,
+              title: readerTitle || undefined,
+              revision: documentRevision,
+            },
             pageIndex,
-            regionText: currentSentenceContext || focusedRegionText,
-            selectedLookup: selectedWord
-              ? {
-                  term: selectedWord,
-                  sentenceText: currentSentenceContext || focusedRegionText,
-                  sourceId,
-                }
-              : undefined,
+            regionText: lookupOnPage ? currentSentenceContext : nativeSelection,
+            selectedLookup:
+              lookupOnPage && selectedWord
+                ? {
+                    term: selectedWord,
+                    sentenceText: currentSentenceContext,
+                    sourceId,
+                  }
+                : nativeSelection
+                  ? { term: nativeSelection, sourceId }
+                  : undefined,
           })
         : null,
     [
       currentSentenceContext,
-      focusedRegionText,
+      documentRevision,
+      lookupOnPage,
+      nativeSelection,
       pageIndex,
       locale,
+      readerTitle,
       selectedWord,
       sourceId,
       t,
@@ -329,7 +344,7 @@ function NativePdfReaderLifetime({
           contribution: pdfActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext || focusedRegionText}`,
+          signature: `${sourceId}:${documentRevision || ""}:${readerTitle}:${pageIndex}:${lookupOnPage ? `${selectedWord}:${currentSentenceContext}` : ""}:${nativeSelection || ""}`,
         }
       : null,
   );
@@ -411,6 +426,8 @@ function NativePdfReaderLifetime({
     setLoadingToken(true);
     setReaderReady(false);
     setReaderTitle("");
+    setDocumentRevision(undefined);
+    setFocusedRegionText("");
     setSelectionHeader(null);
     setPaletteSelectionId(null);
     // Cached admission can display before any refresh HTTP. The host will handle
@@ -872,6 +889,7 @@ function NativePdfReaderLifetime({
           break;
         case "PDF_READY":
           previewActions.ready(message.documentRevision, message.pageCount);
+          setDocumentRevision(message.documentRevision);
           setReaderTitle(message.title?.trim() || "");
           setError(null);
           setReaderReady(true);

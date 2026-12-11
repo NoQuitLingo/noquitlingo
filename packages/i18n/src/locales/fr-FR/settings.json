@@ -405,6 +405,7 @@
     "activeHighlightedWords": "Mots surlignés actifs : {{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "Afficher Live Assistant flottant",
     "designSystemTitle": "Système de design",
     "designSystemDescription": "Ouvrir le Storybook natif dans ce client de développement."
   },

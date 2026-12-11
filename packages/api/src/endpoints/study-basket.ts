@@ -23,9 +23,11 @@ export const studyBasketApi = {
   get(
     sourceType: StudyBasketSourceType,
     contentId: string,
+    options?: { signal?: AbortSignal },
   ): Promise<StudyBasketResponse> {
     return apiGet(
       studyBasketPath(sourceType, contentId),
+      options,
     ) as Promise<StudyBasketResponse>;
   },
 

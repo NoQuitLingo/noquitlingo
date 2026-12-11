@@ -47,6 +47,7 @@ const resolveStateAction = <T>(value: SetStateAction<T>, current: T): T =>
   typeof value === "function" ? (value as (previous: T) => T)(current) : value;
 
 export type UnifiedPlayerLocalState = {
+  serverReady: boolean;
   lookupItems: LookupItem[];
   setLookupItems: Dispatch<SetStateAction<LookupItem[]>>;
   unclearMarks: UnclearMark[];
@@ -644,6 +645,7 @@ export function useUnifiedPlayerLocalState({
   ]);
 
   return {
+    serverReady: serverHydrationDone && serverHydrationSucceeded,
     lookupItems,
     setLookupItems,
     unclearMarks,

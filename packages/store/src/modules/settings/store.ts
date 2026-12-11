@@ -63,6 +63,9 @@ export const useSettingsStore = create<SettingsState>()(
       betaFeaturesEnabled: false,
       setBetaFeaturesEnabled: (enabled) =>
         set({ betaFeaturesEnabled: enabled === true }),
+      showLiveAssistantShortcut: true,
+      setShowLiveAssistantShortcut: (showLiveAssistantShortcut) =>
+        set({ showLiveAssistantShortcut }),
       theme: DEFAULT_THEME_PREFERENCE,
       uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
       iosDictationLocale: "explanation",
@@ -194,6 +197,10 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           ...supportedPersisted,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
+          showLiveAssistantShortcut:
+            typeof supportedPersisted.showLiveAssistantShortcut === "boolean"
+              ? supportedPersisted.showLiveAssistantShortcut
+              : current.showLiveAssistantShortcut,
           podcastClipShakeStrength: isPodcastClipShakeStrength(
             supportedPersisted.podcastClipShakeStrength,
           )

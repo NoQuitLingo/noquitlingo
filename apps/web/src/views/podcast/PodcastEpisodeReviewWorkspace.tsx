@@ -18,6 +18,9 @@ import { ClipTranscriptPassage } from "../../components/podcast/ClipTranscriptPa
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { BrowseMore, browseButton } from "../reviewWorkspace/ReviewBrowseParts";
 import { usePodcast } from "../../context/PodcastContext";
+import { getActivityPlatform } from "../../currentActivity/platform";
+import { useActivitySource } from "../../utils/currentActivity";
+import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
 import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 
 export function PodcastEpisodeReviewWorkspace({
@@ -68,8 +71,16 @@ export function PodcastEpisodeReviewWorkspace({
   const [lease, setLease] = useState<{ key: string; uri: string } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState<1 | 0.8>(1);
-  const [transcript, setTranscript] = useState(false);
-  const [context, setContext] = useState(false);
+  const [revealedClip, setRevealedClip] = useState<{
+    id: number;
+    transcript: boolean;
+    context: boolean;
+  } | null>(null);
+  const clipId = clip?.id;
+  const reveal =
+    revealedClip && revealedClip.id === clipId ? revealedClip : null;
+  const transcript = reveal?.transcript ?? false;
+  const context = reveal?.context ?? false;
   const [audioError, setAudioError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const hasClip = Boolean(clip);
@@ -98,8 +109,7 @@ export function PodcastEpisodeReviewWorkspace({
     const element = audio.current;
     setPlaying(false);
     setRate(1);
-    setTranscript(false);
-    setContext(false);
+    setRevealedClip(null);
     setAudioError(false);
     const local = getLocalPodcastClipAccess();
     if (identity && local)
@@ -129,6 +139,32 @@ export function PodcastEpisodeReviewWorkspace({
       document.removeEventListener("visibilitychange", pause);
     };
   }, [identity, audioKey]);
+  const activity = useMemo(
+    () =>
+      clip
+        ? createFocusedSentenceActivityContribution({
+            id: "web:podcast-clip-review",
+            platform: getActivityPlatform(),
+            kind: "review",
+            resource: {
+              type: "review_set",
+              id: `podcast-clip:${clip.id}`,
+              title: clip.title,
+              sourceId: `podcast:${episodeId}`,
+              sourceTitle: clip.source_title ?? undefined,
+            },
+            sentences: transcript && clip.transcript ? [clip.transcript] : [],
+            contextVisible: transcript,
+          })
+        : null,
+    [clip, episodeId, transcript],
+  );
+  useActivitySource(
+    "web:podcast-clip-review",
+    activity
+      ? { contribution: activity, role: "primary", attention: "focused" }
+      : null,
+  );
   const play = (replay = false) => {
     if (!audio.current || !url) return;
     const element = audio.current;
@@ -307,11 +343,19 @@ export function PodcastEpisodeReviewWorkspace({
                 }}
                 onToggleTranscript={() => {
                   if (!transcript) actions.markAssistance("transcript");
-                  setTranscript((value) => !value);
+                  setRevealedClip({
+                    id: clip.id,
+                    transcript: !transcript,
+                    context,
+                  });
                 }}
                 onToggleContext={() => {
                   if (!context) actions.markAssistance("context");
-                  setContext((value) => !value);
+                  setRevealedClip({
+                    id: clip.id,
+                    transcript,
+                    context: !context,
+                  });
                 }}
                 onUnderstood={() => void actions.answer("understood")}
                 onStillUnclear={() => void actions.answer("still_unclear")}

@@ -440,6 +440,19 @@ class AudioService {
     return context;
   }
 
+  observePlayback(episodeId: number) {
+    const state = usePodcastStore.getState();
+    const player = this.player;
+    const media3 = this.media3PlaybackSession;
+    return {
+      ready: state.currentEpisode?.id === episodeId && this.isLoaded && !state.playbackError,
+      playing: media3 ? state.isPlaying : (player?.currentStatus?.playing ?? false),
+      position: this.getActivePlaybackPositionSeconds(),
+      duration: media3 ? this.media3PlaybackDurationSeconds : player ? this.getPlayerDurationSeconds(player) : 0,
+      speed: player?.playbackRate ?? state.playbackRate,
+    };
+  }
+
   async snapshotRecentAudio(
     seconds: 15 | 30,
   ): Promise<RecentPodcastAudioWindow | null> {

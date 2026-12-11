@@ -54,6 +54,7 @@ const ExtensionAuthorizationPage = lazy(
 import PerformanceReport from "./views/PerformanceReport";
 const VoiceLab = lazy(() => import("./views/VoiceLab"));
 const AssistantLab = import.meta.env.DEV ? lazy(() => import("./features/assistant/AssistantLabPage")) : null;
+const LiveAssistantHost = import.meta.env.DEV ? lazy(() => import("./features/assistant/LiveAssistantHost")) : null;
 const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
 const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
@@ -684,6 +685,7 @@ function RuntimeScopedApp() {
       <ProductActivityJourneyBridge />
       {desktopRuntime.isDesktop && <DesktopSessionRecoveryNotice />}
       <AppRoutes />
+      {LiveAssistantHost && <Suspense fallback={null}><LiveAssistantHost /></Suspense>}
     </>
   );
 

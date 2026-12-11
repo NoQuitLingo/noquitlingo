@@ -395,6 +395,7 @@
     "activeHighlightedWords": "Aktiv hervorgehobene Wörter: {{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "Live Assistant schwebend anzeigen",
     "designSystemTitle": "Designsystem",
     "designSystemDescription": "Natives Storybook in diesem Entwicklungsclient öffnen."
   },

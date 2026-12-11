@@ -138,6 +138,7 @@ import { useDesktopPodcastAlignmentOffset } from "./useDesktopPodcastAlignmentOf
 import { AudiobookTranscriptPicker } from "../../components/audiobook/AudiobookTranscriptPicker";
 import { buildMediaActivityContribution } from "../../currentActivity/buildMediaActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
+import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import {
   PodcastClipPlanControllerView,
@@ -530,6 +531,12 @@ function UnifiedPlayerSession({
       publishLoading: false,
     });
 
+  const podcastTranscriptRevision =
+    typeof player.bundle?.metadata?.transcript_revision === "string"
+      ? player.bundle.metadata.transcript_revision
+      : null;
+  const transcriptRevision = player.bundle?.metadata?.subtitle_revision;
+
   // Word explanation
   const {
     selectedWord,
@@ -549,7 +556,14 @@ function UnifiedPlayerSession({
     setExtraContext,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer();
+  } = useWordExplainer({
+    contentRevision:
+      sourceType === "audiobook"
+        ? typeof transcriptRevision === "string"
+          ? transcriptRevision
+          : undefined
+        : (podcastTranscriptRevision ?? undefined),
+  });
   const { addToast, dismissToast } = useToast();
   const {
     bundle,
@@ -568,7 +582,6 @@ function UnifiedPlayerSession({
   } = player;
   const chapterId = bundle?.metadata?.track_id;
   const mediaRevision = bundle?.metadata?.media_revision;
-  const transcriptRevision = bundle?.metadata?.subtitle_revision;
   const audiobookStudyIdentity = useMemo(() => {
     if (sourceType !== "audiobook" || !contentId) return null;
     if (typeof chapterId !== "string" || !chapterId) return null;
@@ -680,10 +693,6 @@ function UnifiedPlayerSession({
     adjustSubtitleOffset: adjustManualOffset,
     resetSubtitleOffset: resetManualOffset,
   } = useSubtitleOffset({ sourceType, contentId: scopedContentId });
-  const podcastTranscriptRevision =
-    typeof bundle?.metadata?.transcript_revision === "string"
-      ? bundle.metadata.transcript_revision
-      : null;
   const alignmentIdentity =
     sourceType === "podcast" && audioUrl && podcastTranscriptRevision
       ? JSON.stringify([scopedContentId, audioUrl, podcastTranscriptRevision])
@@ -2567,6 +2576,44 @@ function UnifiedPlayerSession({
       handleRendererSkip,
       handleRendererTogglePlay,
     ],
+  );
+
+  useAssistantPlayback(
+    "web:unified-player",
+    !loading && !error && playerAudioUrl
+      ? JSON.stringify([activityResourceId, playerAudioUrl])
+      : null,
+    {
+      observe: () => {
+        const audio = audioRef.current;
+        return {
+          ready: !!audio?.readyState && Number.isFinite(audio.duration),
+          playing: !!audio && !audio.paused && !audio.ended,
+          position: audio?.currentTime ?? 0,
+          duration: audio?.duration ?? 0,
+          speed: audio?.playbackRate ?? 1,
+        };
+      },
+      play: audioActions.play,
+      pause: audioActions.pause,
+      seek: handleExternalSeekTo,
+      rate: handlePlaybackRateChange,
+      saveWord:
+        sourceType === "podcast" && studyBasketHydrated
+          ? (word, segment) => {
+              trackLookup({
+                word,
+                sentence: segment.text,
+                sentenceIndex: segment.index,
+                sourceId: `${segment.source_id}:${segment.index}`,
+                startTime: segment.start_sec,
+                endTime: segment.end_sec,
+                onlyIfMissing: true,
+              });
+              return true;
+            }
+          : undefined,
+    },
   );
 
   const toggleRevealUnclearSentence = useCallback((key: string) => {

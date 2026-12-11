@@ -463,7 +463,14 @@ export default function PdfReaderView() {
     changeExplainStyle,
     recordLookupInteraction,
     addToReview,
-  } = useWordExplainer({ logLookups: true });
+  } = useWordExplainer({
+    logLookups: true,
+    contentRevision: activeDocumentRevision ?? undefined,
+  });
+  const lookupPage = contextualLookupSession?.context.selection.page_index;
+  const lookupOnPage = Boolean(selectedWord && lookupPage === pageIndex);
+  const currentSelection =
+    textSelection?.pageIndex === pageIndex ? textSelection : null;
   const pdfActivityContribution = useMemo(
     () =>
       sourceId
@@ -477,29 +484,33 @@ export default function PdfReaderView() {
               type: "pdf",
               id: sourceId,
               title: bundle?.title,
+              revision: activeDocumentRevision ?? undefined,
             },
             pageIndex,
-            regionText:
-              currentSentenceContext ||
-              textSelection?.context ||
-              textSelection?.text,
-            selectedLookup: selectedWord
-              ? {
-                  term: selectedWord,
-                  sentenceText: currentSentenceContext,
-                  sourceId,
-                }
-              : undefined,
+            regionText: lookupOnPage
+              ? currentSentenceContext
+              : currentSelection?.context || currentSelection?.text,
+            selectedLookup:
+              lookupOnPage && selectedWord
+                ? {
+                    term: selectedWord,
+                    sentenceText: currentSentenceContext,
+                    sourceId,
+                  }
+                : currentSelection?.text
+                  ? { term: currentSelection.text, sourceId }
+                  : undefined,
           })
         : null,
     [
+      activeDocumentRevision,
       bundle?.title,
+      currentSelection,
       currentSentenceContext,
+      lookupOnPage,
       pageIndex,
       selectedWord,
       sourceId,
-      textSelection?.context,
-      textSelection?.text,
     ],
   );
 
@@ -510,7 +521,7 @@ export default function PdfReaderView() {
           contribution: pdfActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId || ""}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext}:${textSelection?.text || ""}:${textSelection?.context || ""}`,
+          signature: `${sourceId || ""}:${activeDocumentRevision || ""}:${pageIndex}:${lookupOnPage ? `${selectedWord}:${currentSentenceContext}` : ""}:${currentSelection?.text || ""}:${currentSelection?.context || ""}`,
         }
       : null,
   );

@@ -101,6 +101,7 @@ export interface ArticleDetail {
   book_code: string;
   source_type?: string;
   source_id?: string;
+  core_revision?: string;
   status: "not_started" | "in_progress" | "completed";
   blocks: ContentBlock[];
   sentence_count: number;

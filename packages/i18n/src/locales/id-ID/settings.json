@@ -385,6 +385,7 @@
     "activeHighlightedWords": "Kata sorotan aktif: {{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "Tampilkan pintasan Live Assistant",
     "designSystemTitle": "Sistem Desain",
     "designSystemDescription": "Buka Storybook native di dalam klien pengembangan ini."
   },

@@ -11,6 +11,8 @@ import type { NanoVoiceId } from "@lumoralingo/shared/speech/nano/catalog";
 export interface SettingsState {
   betaFeaturesEnabled: boolean;
   setBetaFeaturesEnabled: (enabled: boolean) => void;
+  showLiveAssistantShortcut: boolean;
+  setShowLiveAssistantShortcut: (visible: boolean) => void;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   /** Device-local iOS dictation language; automatic follows explanation locale. */

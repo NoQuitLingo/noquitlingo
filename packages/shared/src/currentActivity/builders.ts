@@ -154,6 +154,7 @@ export interface BuildReadingActivityStateInput {
   sentences: ReadonlyArray<string | NormalizedSentenceInput>;
   selectedLookup?: LookupSelectionActivityState;
   visibleRange?: { start: number; end: number } | null;
+  focusedSentenceIndex?: number;
   mode?: "article" | "source" | "review" | string;
   recentLookups?: LookupSelectionActivityState[];
   sentenceCount?: number;
@@ -201,7 +202,7 @@ export function buildReadingActivityState(
     : undefined;
   const visiblePosition = positionByIndex(prepared, visibleMidpoint);
   const anchor = selectedPosition ?? visiblePosition ?? 0;
-  const currentIndex = selectedIndex ?? visibleStart;
+  const currentIndex = selectedIndex ?? nonNegativeInteger(input.focusedSentenceIndex) ?? visibleStart;
   const currentPosition =
     currentIndex === undefined
       ? undefined

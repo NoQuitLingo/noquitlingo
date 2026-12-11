@@ -146,6 +146,7 @@ interface ArticleBlock {
 
 interface CurrentArticle {
   id: string;
+  core_revision?: string;
   content_revision?: string;
   title: string;
   full_text?: string;
@@ -611,7 +612,9 @@ const ScopedSentenceStudy = () => {
   const helpLoading = helpActive && (help.gating || help.loading);
   const sentenceStudyActivityContribution = useMemo(
     () =>
-      currentArticle?.id && flatSentences.length > 0
+      currentArticle?.id &&
+      view === VIEW_STATES.STUDYING &&
+      flatSentences.length > 0
         ? createFocusedSentenceActivityContribution({
             id: "web:sentence-study",
             platform: getActivityPlatform(),
@@ -622,6 +625,7 @@ const ScopedSentenceStudy = () => {
               type: "article",
               id: currentArticle.id,
               title: currentArticle.title,
+              revision: currentArticle.core_revision,
             },
             sentences: flatSentences.map((sentence, index) => ({
               index,
@@ -665,6 +669,7 @@ const ScopedSentenceStudy = () => {
     () =>
       [
         currentArticle?.id || "",
+        currentArticle?.core_revision || "",
         studySessionId,
         currentIndex,
         selectedWord || "",

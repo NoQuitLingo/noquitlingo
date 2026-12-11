@@ -15,6 +15,7 @@ interface ReadingArticleInput {
   title: string;
   source_type?: string;
   sentence_count?: number;
+  core_revision?: string;
   sentences?: Array<string | { text?: string }>;
   blocks?: ReadingBlockInput[];
   metadata?: { filename?: string; source_item_id?: string } & Record<
@@ -96,6 +97,7 @@ export function buildReadingActivityContribution(
       title: article.title,
       sourceId: article.metadata?.source_item_id || article.metadata?.filename,
       sourceTitle: article.metadata?.filename,
+      revision: article.core_revision,
     },
     sentences,
     sentenceCount,

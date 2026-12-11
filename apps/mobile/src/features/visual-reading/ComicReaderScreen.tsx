@@ -965,6 +965,8 @@ function VisualPageReaderScreen({
     imageAuthToken,
   );
   const currentImageUri = currentImageSource?.uri ?? "";
+  const lookupPage = contextualLookupSession?.context.selection.page_index;
+  const lookupOnPage = Boolean(selectedWord && lookupPage === currentPage);
   const visualActivityContribution = useMemo(
     () =>
       sourceId
@@ -979,21 +981,23 @@ function VisualPageReaderScreen({
               id: sourceId,
               title: bundle?.title || t(config.fallbackTitleKey),
               sourceId: config.contentId,
+              revision: documentRevision,
             },
             pageIndex: currentPage,
-            regionText:
-              currentSentenceContext ||
-              (activeOcrRegion
+            regionText: lookupOnPage
+              ? currentSentenceContext
+              : activeOcrRegion
                 ? normalizeComicOcrDisplayText(activeOcrRegion.text) ||
                   activeOcrRegion.text
-                : ""),
-            selectedLookup: selectedWord
-              ? {
-                  term: selectedWord,
-                  sentenceText: currentSentenceContext,
-                  sourceId,
-                }
-              : undefined,
+                : undefined,
+            selectedLookup:
+              lookupOnPage && selectedWord
+                ? {
+                    term: selectedWord,
+                    sentenceText: currentSentenceContext,
+                    sourceId,
+                  }
+                : undefined,
           })
         : null,
     [
@@ -1004,7 +1008,9 @@ function VisualPageReaderScreen({
       config.sourceType,
       currentPage,
       currentSentenceContext,
+      documentRevision,
       locale,
+      lookupOnPage,
       selectedWord,
       sourceId,
       t,
@@ -1018,7 +1024,7 @@ function VisualPageReaderScreen({
           contribution: visualActivityContribution,
           role: "primary",
           attention: "focused",
-          signature: `${sourceId}:${currentPage}:${activeOcrRegion?.id || ""}:${selectedWord || ""}`,
+          signature: `${sourceId}:${documentRevision || ""}:${currentPage}:${activeOcrRegion?.id || ""}:${lookupOnPage ? selectedWord : ""}`,
         }
       : null,
   );

@@ -385,6 +385,7 @@
     "activeHighlightedWords": "已启用的高亮单词：{{formattedCount}}"
   },
   "developer": {
+    "showLiveAssistantShortcut": "显示 Live Assistant 悬浮入口",
     "designSystemTitle": "设计系统",
     "designSystemDescription": "在此开发客户端中打开原生 Storybook。"
   },

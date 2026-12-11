@@ -108,6 +108,7 @@ import {
   type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
+import { isLocalAssistantOrigin } from "@lumoralingo/shared/assistant";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
@@ -753,6 +754,8 @@ function SettingsScreen({
   const logoutPending = useRef(false);
   const reauthenticationEpisode = useReauthenticationEpisode();
   const {
+    showLiveAssistantShortcut,
+    setShowLiveAssistantShortcut,
     theme,
     uiLocalePreference,
     iosDictationLocale = "explanation",
@@ -1979,6 +1982,19 @@ function SettingsScreen({
           controlTestID="settings-theme-control"
         />
         <BetaFeaturesSetting />
+        {__DEV__ &&
+        user &&
+        activeServerAddress &&
+        isLocalAssistantOrigin(activeServerAddress) ? (
+          <Item
+            icon={MessagesSquare}
+            label={t("settings:developer.showLiveAssistantShortcut")}
+            isSwitch
+            switchValue={showLiveAssistantShortcut}
+            onSwitch={setShowLiveAssistantShortcut}
+            controlTestID="settings-live-assistant-shortcut"
+          />
+        ) : null}
         <Item
           icon={Volume2}
           label={t("settings:preferences.autoPronounce")}

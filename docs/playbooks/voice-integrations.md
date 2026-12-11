@@ -322,12 +322,22 @@ conversation transcripts; previously saved practice cards remain stored.
 
 ## Development Live Assistant (protocol v2)
 
-The assistant is opt-in and separate from V1. Only a self-hosted backend with
+The assistant is opt-in. A self-hosted backend with
 `LIVE_ASSISTANT_DEV_ENABLED=true` mounts `/api/assistant/v2/query` and
 `/api/assistant/v2/ws`. Use an authenticated local development account.
-The experiment lives in **Stats → Assistant Lab** on Mobile and **Voice Lab →
-Assistant Lab** (`/debug/assistant-lab`) on Web and connected dev Electron. There
-is no floating panel or `?assistant=1` entry. Opening the page is idle.
+
+**Live Assistant** floats over signed-in learning pages on Mobile, Web, and
+connected dev Electron when they use a local or private-network backend.
+Use **Show Live Assistant shortcut** below **Try Beta features** in app preferences
+to show or hide it on the current device. Hiding it ends any active floating
+conversation. **Connect to Gemini** starts the authenticated fixture session
+with the microphone off. Use **Message
+Gemini** or turn on the microphone after connection. Collapse the panel to
+interact with the current page and keep the conversation open. Logout, runtime
+retirement, or backgrounding ends the conversation and withdraws its results.
+The standalone Lab is in **Stats → Assistant Lab** on Mobile and **Voice Lab →
+Assistant Lab** (`/debug/assistant-lab`) on Web and Electron. Opening either
+surface leaves the assistant idle until Connect.
 
 Start `uv run python scripts/serve_assistant_fixture.py --port 18084` and sign in
 to that local server. For Web, select the self-hosted server at sign-in, or point
@@ -335,14 +345,34 @@ Vite's `VITE_API_TARGET` at it.
 
 **Browse podcast episodes** lists transcribed episodes with HTTPS audio by title and show. Start with Recently played, or choose Saved episodes or a followed show and browse its pages. Only opening a title fetches the player bundle; browsing never starts playback or transcription. The Lab mounts its own player and transcript; it does not take over the app’s normal player.
 
-**Connect to Gemini with mic** opens the authenticated `/_fixture/assistant/v2/live` socket. Connecting shares the current lesson context and enabled tool results with Gemini; the material is **not synthetic**. On iPhone and Android, Connect checks microphone permission before opening the connection; if access is denied, the lab stays disconnected. Capture starts only once the new session is ready. On Web and connected Electron permission is requested at that point, and denial leaves the session connected and muted. An automatic reconnect never restarts the microphone. On Web
-without a usable media-device API, **Connect to Gemini** connects without a mic.
-**Share camera with Gemini** is a separate action. On either phone, hang up to stop the microphone; camera sharing can be stopped independently. There is no chat composer or scripted conversation on this page. The live route uses normal server
-configuration; never copy a provider key into the client or fall back to another provider.
+The live Lab uses the authenticated `/_fixture/assistant/v2/live` socket and
+shares the selected context and real tool results with Gemini. On iPhone and
+Android, **Connect to Gemini with mic** checks microphone permission before
+connecting. On Web and connected Electron it checks permission after the
+session is ready. Capture starts only with permission and a ready session.
+Automatic reconnection leaves the microphone off. **Message Gemini** sends a
+text turn. The standalone Lab offers **Share camera with Gemini** as a separate
+action when its development gate is enabled. The server owns provider
+configuration and credentials.
 
-Expand **tools selected** before connecting to choose among 14 tools, grouped by where they run: **Front-end tools** (12 client actions) and **Back-end tools** (two server reads). Search by name, identifier, description, or execution owner. Filtering does not change the selection. **Select all** and **Select none** always apply to the full catalog; while searching, the buttons show that total. The picker stays searchable but read-only during a session. The session can use only the selected capabilities available at start; scene updates can narrow that set, and reconnect cannot expand it. **Select none** does not implicitly enable server queries.
+Expand **tools selected** before connecting to choose from 12 client actions
+and eight server reads. Search by name, identifier, description, or execution
+owner. **Select all** and **Select none** apply to the full catalog. The picker
+stays searchable and read-only during a session. The floating panel negotiates
+the selected capabilities at connection time. Their availability follows the
+focused page, visible material, and confirmed results. Reattachment keeps the
+same capability set. **Select none** sends an empty tool catalog and no learning
+snapshot. `read_context` controls sharing of the page, text, and selection.
+Historical data and longer source passages are read on demand by their tools.
 
-For provider-free QA, stay disconnected and expand **Try a tool without Gemini** below the selection picker. All 14 tools can be inspected, including ones not yet runnable. The bench explains how to enable a tool, open a lesson, wait for its audio, or get a result first. Before a lesson is open, four tools can run immediately: device details, current context, highlight search and recorded study time. A fifth, **Open a result**, needs a passage or report from a preceding check. Select words from the current sentence, speed or date presets, a position in seconds, or an actual returned passage/report. Inspect the result beside the action; full receipts remain in Conversation. The two server reads use authenticated `POST /_fixture/assistant/v2/query`; neither that route nor local client dispatch starts Gemini or requests sensors. `save_word` is a real write to the lesson’s study basket. Use an authorized account and reopen vocabulary to check persistence.
+For provider-free QA, open the standalone Lab, stay disconnected, and expand
+**Try a tool without Gemini**. Each of the 20 tools displays its prerequisites.
+**Open a result** uses a passage or report from a preceding check. Inspect the
+result beside the action or expand the full receipt in **Conversation**. Server
+reads use authenticated `POST /_fixture/assistant/v2/query`. Running a tool here
+uses local client dispatch or the authenticated query with no device capture.
+`save_word` writes to Study Basket. Reopen Study Log or read the authenticated
+Study Basket API to verify persistence.
 
 In an explicitly authorized live session, ask to open a saved passage. **Conversation** shows **You · Microphone** and
 the input transcript when Gemini supplies one. Gemini’s audio replies, streamed
@@ -373,20 +403,29 @@ ten minutes after connecting. Raw microphone or camera samples alone do not rene
 it. If Gemini omits an optional token breakdown, the live fixture keeps the reply
 and skips the incomplete usage receipt. Hosted metering is unchanged.
 
-For a later product integration, keep the v2 model/tool contract and receipt
-journal. Supply a different `ClientPorts.readContext` / `executeTool` adapter
-(`packages/shared/src/assistant/domain.ts`) and the appropriate server executor.
-Only report success after the real owner confirms the effect. The Lab’s account data and playback adapter live in `packages/shared/src/assistant/lesson.ts`; the platform workbenches bind the actual HTML or Expo player. The separate scripted socket still uses synthetic records.
+The standalone Lab binds its actual HTML or Expo player through
+`packages/shared/src/assistant/lesson.ts`. The floating panel reads the Current
+Activity Context through `packages/shared/src/assistant/activity.ts` and
+executes client actions through `activityAssistant.ts`. Both use the v2 tool
+contract and receipt journal. A client action reports success after its owning
+reader, player, or Study Basket confirms the effect. The separate scripted
+socket uses synthetic records.
 
 - Author wire models in `app/models/assistant/`. The API type generator also
   exports this WebSocket contract and builds a standalone runtime validator.
   Run `pnpm turbo gen:types` and check with `node scripts/generate-api-types.mjs --check`.
-- The backend catalog selects trusted playbooks, limits and execution owners.
-  `find_highlight` searches the signed-in learner’s synced Reading Review entries
-  with passage locations. It does not search unsynced device marks or other materials.
-  Opening a passage
-  requires its source, revision, sentence and visible location to agree;
-  recorded-time results apply only to their inclusive dates and IANA timezone.
+- The backend catalog selects trusted playbooks, limits, and execution owners.
+  Highlight queries read the learner’s synced Reading Review entries, saved
+  notes with quotes, and version-matching PDF highlights. Chapter and transcript
+  reads can continue with a cursor
+  bound to the source and version. `word_activity` reads the same account vocabulary
+  history as the browser extension. Recent lookups follow `/api/vocabulary/logs`,
+  and the ranking sums existing `lookup_count` values by word. The lookup log
+  merges rapid repeats in the same source context. `due_review_words` reads
+  eligible review targets, and `podcast_history` reads the learner’s recorded
+  playback progress and completion.
+  Opening a passage requires its source, revision, sentence, and visible location
+  to agree. Recorded-time results use the inclusive dates and IANA timezone.
 - `GET /_fixture/assistant-provider` returns `{"provider":"scripted"}` for the
   fixture's default receiver. This identifies the scripted path, not the separate
   opt-in Gemini live route. The fixture does not mount the product V2 API. Reattachment

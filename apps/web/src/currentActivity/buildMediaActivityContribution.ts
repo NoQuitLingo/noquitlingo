@@ -87,6 +87,10 @@ export function buildMediaActivityContribution(
     typeof input.content?.metadata?.feed_title === "string"
       ? input.content.metadata.feed_title
       : undefined;
+  const revision =
+    input.sourceType === "audiobook"
+      ? input.content?.metadata?.subtitle_revision
+      : input.content?.metadata?.transcript_revision;
   return createMediaActivityContribution({
     id: "web:unified-player",
     platform: getActivityPlatform(),
@@ -99,6 +103,7 @@ export function buildMediaActivityContribution(
       title,
       sourceId: input.sourceType === "audiobook" ? parentContentId : undefined,
       sourceTitle: feedTitle,
+      revision: typeof revision === "string" ? revision : undefined,
     },
     sourceType: input.sourceType,
     playback: input.playback,
