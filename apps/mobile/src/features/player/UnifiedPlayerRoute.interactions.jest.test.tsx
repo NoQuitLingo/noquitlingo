@@ -544,6 +544,19 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+it("keeps the episode title without a Podcast label and places Show above Locate", async () => {
+  await renderPlayer();
+
+  expect(screen.getByText("Mobile intensive interactions")).toBeVisible();
+  expect(screen.queryByText(/^Podcast$/i)).toBeNull();
+
+  const actions = within(screen.getByTestId("intensive-transcript-actions"));
+  expect(actions.getAllByRole("button")).toEqual([
+    screen.getByRole("button", { name: "Show transcript" }),
+    screen.getByRole("button", { name: "Back to playing sentence" }),
+  ]);
+});
+
 it("dismisses Session Tools on an outside tap without clearing a replay choice", async () => {
   await renderPlayer();
   const toolsButton = () =>

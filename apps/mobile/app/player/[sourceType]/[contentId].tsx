@@ -19,6 +19,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  type PressableStateCallbackType,
 } from "react-native";
 import {
   LegendList,
@@ -143,6 +144,7 @@ import {
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import { PlaybackSeekBar } from "../../../src/features/player/PlaybackSeekBar";
 import { SessionToolsSheet } from "../../../src/features/player/SessionToolsSheet";
+import { PodcastEpisodeHeaderTitle } from "../../../src/features/player/PodcastEpisodeHeaderTitle";
 import { PodcastTranscriptVisibilityButton } from "../../../src/features/player/PodcastTranscriptVisibilityButton";
 import {
   PodcastMarkButton,
@@ -199,7 +201,8 @@ const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
 const TRANSCRIPT_COLLOCATION_PREVIEW_RADIUS = 2;
 const TRANSCRIPT_INITIAL_PREVIEW_ROWS = 8;
-const TRANSCRIPT_LOCATE_BUTTON_SIZE = 44;
+const TRANSCRIPT_ACTION_BUTTON_SIZE = 44;
+const TRANSCRIPT_ACTION_BUTTON_GAP = 8;
 
 type TranscriptVisibleWindow = {
   visibleStartIndex: number;
@@ -215,21 +218,24 @@ const playerRouteStyles = createThemedStyles(({ colors }) => ({
   },
   transcriptViewport: { flex: 1, minHeight: 0 },
   transcriptList: { flex: 1 },
-  transcriptLocateButton: {
+  transcriptActions: {
     position: "absolute",
     end: 16,
     bottom: 12,
     zIndex: 1,
-    width: TRANSCRIPT_LOCATE_BUTTON_SIZE,
-    height: TRANSCRIPT_LOCATE_BUTTON_SIZE,
-    borderRadius: TRANSCRIPT_LOCATE_BUTTON_SIZE / 2,
+    gap: TRANSCRIPT_ACTION_BUTTON_GAP,
+  },
+  transcriptActionButton: {
+    width: TRANSCRIPT_ACTION_BUTTON_SIZE,
+    height: TRANSCRIPT_ACTION_BUTTON_SIZE,
+    borderRadius: TRANSCRIPT_ACTION_BUTTON_SIZE / 2,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border.default,
     backgroundColor: colors.surface.card,
     alignItems: "center",
     justifyContent: "center",
   },
-  transcriptLocateButtonPressed: { backgroundColor: colors.surface.raised },
+  transcriptActionButtonPressed: { backgroundColor: colors.surface.raised },
   unavailableHeader: {
     alignItems: "center",
     flexDirection: "row",
@@ -465,6 +471,12 @@ export default function UnifiedPlayerRoute() {
 
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedPlayerRouteStyles = useThemedStyles(playerRouteStyles);
+  const transcriptActionButtonStyle = ({
+    pressed,
+  }: PressableStateCallbackType) => [
+    themedPlayerRouteStyles.transcriptActionButton,
+    pressed && themedPlayerRouteStyles.transcriptActionButtonPressed,
+  ];
   const router = useRouter();
   const {
     sourceType,
@@ -1322,8 +1334,14 @@ export default function UnifiedPlayerRoute() {
     selectedSegmentId ?? activeSegment?.id ?? visualActiveSegment?.id ?? null;
   const activeTranscriptSegmentIndex =
     visualActiveSegment?.segmentIndex ?? null;
+  const showTranscriptActions = normalizedSourceType === "podcast";
   const showTranscriptLocator =
-    normalizedSourceType === "podcast" && visualActiveSegmentIndex !== null;
+    showTranscriptActions && visualActiveSegmentIndex !== null;
+  const transcriptActionsHeight =
+    (showTranscriptActions ? TRANSCRIPT_ACTION_BUTTON_SIZE : 0) +
+    (showTranscriptLocator
+      ? TRANSCRIPT_ACTION_BUTTON_SIZE + TRANSCRIPT_ACTION_BUTTON_GAP
+      : 0);
 
   const clearManualPeek = useCallback(() => {
     setManuallyRevealedSegmentIds(new Set());
@@ -3312,28 +3330,27 @@ export default function UnifiedPlayerRoute() {
             )
           ) : null}
 
-          <View className="min-w-0 flex-1">
-            <Text className="text-text-muted text-[9px] uppercase font-bold">
-              {t(
-                normalizedSourceType === "podcast"
-                  ? "podcast:title"
-                  : "player:status.audiobook",
-              )}
-            </Text>
-            <Text
-              className="text-text-primary text-xs font-bold"
-              numberOfLines={1}
-            >
-              {title || fallbackTitle}
-            </Text>
-          </View>
-
-          {mobileLayout.headerControlRows.includes("transcriptVisibility") ? (
-            <PodcastTranscriptVisibilityButton
-              value={transcriptVisibility}
-              onChange={handleTranscriptVisibilityChange}
+          {normalizedSourceType === "podcast" ? (
+            <PodcastEpisodeHeaderTitle
+              key={title || fallbackTitle}
+              title={title || fallbackTitle}
+              active={isPlayerFocused}
             />
-          ) : null}
+          ) : (
+            <View className="min-w-0 flex-1">
+              {normalizedSourceType === "audiobook" ? (
+                <Text className="text-text-muted text-[9px] uppercase font-bold">
+                  {fallbackTitle}
+                </Text>
+              ) : null}
+              <Text
+                className="text-text-primary text-xs font-bold"
+                numberOfLines={1}
+              >
+                {title || fallbackTitle}
+              </Text>
+            </View>
+          )}
 
           {mobileLayout.headerControlRows.includes("sessionControls") ? (
             <ToolsToggleButton
@@ -3394,9 +3411,7 @@ export default function UnifiedPlayerRoute() {
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 12,
-            paddingBottom: showTranscriptLocator
-              ? 24 + TRANSCRIPT_LOCATE_BUTTON_SIZE
-              : 24,
+            paddingBottom: 24 + transcriptActionsHeight,
           }}
           onLayout={flushPendingTranscriptJump}
           onLoad={flushPendingTranscriptJump}
@@ -3461,19 +3476,29 @@ export default function UnifiedPlayerRoute() {
           onViewableItemsChanged={handleTranscriptViewableItemsChanged}
           viewabilityConfig={transcriptViewabilityConfigRef.current}
         />
-        {showTranscriptLocator ? (
-          <StyledPressable
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={t("player:actions.backToPlaying")}
-            onPress={returnToPlayingTranscript}
-            style={({ pressed }) => [
-              themedPlayerRouteStyles.transcriptLocateButton,
-              pressed && themedPlayerRouteStyles.transcriptLocateButtonPressed,
-            ]}
+        {showTranscriptActions ? (
+          <View
+            pointerEvents="box-none"
+            style={themedPlayerRouteStyles.transcriptActions}
+            testID="intensive-transcript-actions"
           >
-            <LocateFixed size={18} color={colors.text.secondary} />
-          </StyledPressable>
+            <PodcastTranscriptVisibilityButton
+              value={transcriptVisibility}
+              onChange={handleTranscriptVisibilityChange}
+              style={transcriptActionButtonStyle}
+            />
+            {showTranscriptLocator ? (
+              <StyledPressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={t("player:actions.backToPlaying")}
+                onPress={returnToPlayingTranscript}
+                style={transcriptActionButtonStyle}
+              >
+                <LocateFixed size={18} color={colors.text.secondary} />
+              </StyledPressable>
+            ) : null}
+          </View>
         ) : null}
       </View>
 

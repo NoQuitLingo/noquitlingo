@@ -36,10 +36,7 @@ export function getMobileUnifiedPlayerLayout({
 } {
   return {
     primaryHeaderSections: ["playback"],
-    headerControlRows:
-      sourceType === "podcast"
-        ? ["transcriptVisibility", "sessionControls"]
-        : ["sessionControls"],
+    headerControlRows: ["sessionControls"],
     footerControlRows: sourceType === "podcast" ? ["loopControls"] : [],
     inlineToolSections: [],
     modalToolSections: [],

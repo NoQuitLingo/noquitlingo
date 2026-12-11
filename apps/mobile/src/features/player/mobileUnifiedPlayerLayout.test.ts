@@ -50,22 +50,14 @@ describe("mobile unified player layout", () => {
     );
   });
 
-  it("merges Podcast visibility and Session Tools into the compact header", () => {
-    const layout = getMobileUnifiedPlayerLayout({ sourceType: "podcast" });
+  it.each(["podcast", "audiobook"] as const)(
+    "keeps only Session Tools in the %s player header",
+    (sourceType) => {
+      const layout = getMobileUnifiedPlayerLayout({ sourceType });
 
-    expect(layout.headerControlRows).toEqual([
-      "transcriptVisibility",
-      "sessionControls",
-    ]);
-    expect(layout.headerControlRows).not.toContain("modeSwitch");
-    expect(layout.footerControlRows).toEqual(["loopControls"]);
-  });
-
-  it("uses only Session Tools for audiobook compact headers", () => {
-    const layout = getMobileUnifiedPlayerLayout({ sourceType: "audiobook" });
-
-    expect(layout.headerControlRows).toEqual(["sessionControls"]);
-  });
+      expect(layout.headerControlRows).toEqual(["sessionControls"]);
+    },
+  );
 
   it("keeps the Study Basket sheet header and body on the Web card surface", () => {
     const source = readFileSync(
