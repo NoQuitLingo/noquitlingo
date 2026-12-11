@@ -131,7 +131,7 @@ export function useLabWorkbench(
       }
       const d = outcome.data;
       setResult({
-        text: describeLabResult(d),
+        text: [describeLabResult(d), "next_cursor" in d && d.next_cursor ? `Continuation: ${d.next_cursor}` : ""].filter(Boolean).join("\n\n"),
         canOpen:
           d.name === "recorded_study_time" ||
           (d.name === "find_highlight" && d.entries.length > 0),

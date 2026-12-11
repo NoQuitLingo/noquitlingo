@@ -42,11 +42,16 @@ from app.services.learning.lexical_item import (
 from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
-from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
+from app.services.learning.source_admission import learning_book_id
+from app.services.learning.vocabulary_lookup_service import (
+    record_vocabulary_lookup,
+    vocabulary_lookup_source_clause,
+)
 from app.services.learning.reading_review_service import (
     lock_reading_review_query_source,
     record_ordinary_reading_query,
 )
+
 
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
 
@@ -277,7 +282,7 @@ async def delete_lookup_log(
 @router.get("/logs", response_model=List[VocabularyLogItem])
 async def get_lookup_logs(
     source_id: Optional[str] = Query(default=None),
-    scope: Literal["unit", "current_book"] = "unit",
+    scope: Literal["unit", "current_book", "book"] = "unit",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(
         default=0,
@@ -330,6 +335,10 @@ async def get_lookup_logs(
             VocabLearningLog.source_id,
             target_source_id,
         )
+    elif scope == "book":
+        if learning_book_id(target_source_id) is None:
+            raise HTTPException(422, "Book scope requires a book ID")
+        stmt = stmt.where(vocabulary_lookup_source_clause(user_id, target_source_id))
     elif target_source_id:
         stmt = stmt.where(VocabLearningLog.source_id == target_source_id)
     if cursor_created_at is not None and cursor_id is not None:

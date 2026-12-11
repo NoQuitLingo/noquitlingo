@@ -7,6 +7,125 @@ export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActivePage */
+        ActivePage: {
+            /** Route */
+            route: string;
+            /** Domain */
+            domain: string;
+            /** Activity */
+            activity: string;
+            /**
+             * Title
+             * @default null
+             */
+            title?: string | null;
+            /**
+             * Resource Id
+             * @default null
+             */
+            resource_id?: string | null;
+            /**
+             * Source Title
+             * @default null
+             */
+            source_title?: string | null;
+            /**
+             * Source Revision
+             * @default null
+             */
+            source_revision?: string | null;
+            /**
+             * Sentence Index
+             * @default null
+             */
+            sentence_index?: number | null;
+            /** Visible Sentences */
+            visible_sentences?: components["schemas"]["VisibleSentence"][];
+            /**
+             * Page Index
+             * @default null
+             */
+            page_index?: number | null;
+            /**
+             * Item Index
+             * @default null
+             */
+            item_index?: number | null;
+            /**
+             * Position Sec
+             * @default null
+             */
+            position_sec?: number | null;
+            /**
+             * Playing
+             * @default null
+             */
+            playing?: boolean | null;
+            /**
+             * Transcript Visible
+             * @default null
+             */
+            transcript_visible?: boolean | null;
+            /**
+             * Looping
+             * @default null
+             */
+            looping?: boolean | null;
+            /**
+             * Study Basket Count
+             * @default null
+             */
+            study_basket_count?: number | null;
+            /** Companions */
+            companions?: components["schemas"]["ActivityCompanion"][];
+            /** Recent */
+            recent?: components["schemas"]["ActivityEvent"][];
+        };
+        /** ActivityCompanion */
+        ActivityCompanion: {
+            /** Domain */
+            domain: string;
+            /** Activity */
+            activity: string;
+            /**
+             * Title
+             * @default null
+             */
+            title?: string | null;
+            /**
+             * Resource Id
+             * @default null
+             */
+            resource_id?: string | null;
+            /**
+             * Position Sec
+             * @default null
+             */
+            position_sec?: number | null;
+            /**
+             * Playing
+             * @default null
+             */
+            playing?: boolean | null;
+        };
+        /** ActivityEvent */
+        ActivityEvent: {
+            /** Kind */
+            kind: string;
+            /**
+             * Resource Id
+             * @default null
+             */
+            resource_id?: string | null;
+            /**
+             * Term
+             * @default null
+             */
+            term?: string | null;
+            /** Occurred At */
+            occurred_at: string;
+        };
         /** AppliedSeek */
         AppliedSeek: {
             /**
@@ -131,12 +250,88 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_highlight" | "recorded_study_time" | "device_context" | "play" | "pause" | "next_sentence" | "previous_sentence" | "lookup_word" | "save_word";
+            name: "set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_highlight" | "recorded_study_time" | "device_context" | "play" | "pause" | "next_sentence" | "previous_sentence" | "lookup_word" | "save_word" | "list_highlights" | "read_chapter" | "word_activity" | "due_review_words" | "podcast_history" | "podcast_transcript";
             /**
              * Version
              * @constant
              */
             version: 1;
+        };
+        /** ChapterFragment */
+        ChapterFragment: {
+            /**
+             * Sentence Index
+             * @default null
+             */
+            sentence_index?: number | null;
+            /**
+             * Block Id
+             * @default null
+             */
+            block_id?: string | null;
+            /**
+             * Anchor Id
+             * @default null
+             */
+            anchor_id?: string | null;
+            /** Offset */
+            offset: number;
+            /** Text */
+            text: string;
+            /** Complete */
+            complete: boolean;
+        };
+        /** ChapterLocation */
+        ChapterLocation: {
+            /** Source Id */
+            source_id: string;
+            /**
+             * Revision
+             * @default null
+             */
+            revision?: string | null;
+            /**
+             * Book Id
+             * @default null
+             */
+            book_id?: string | null;
+            /**
+             * Book Title
+             * @default null
+             */
+            book_title?: string | null;
+            /**
+             * Chapter Index
+             * @default null
+             */
+            chapter_index?: number | null;
+            /** Chapter Title */
+            chapter_title: string;
+        };
+        /** ChapterRead */
+        ChapterRead: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "read_chapter";
+            location: components["schemas"]["ChapterLocation"];
+            /** Sentence Count */
+            sentence_count: number;
+            /**
+             * View
+             * @enum {string}
+             */
+            view: "sentences" | "full_text";
+            /**
+             * Around Sentence
+             * @default null
+             */
+            around_sentence?: number | null;
+            /** Entries */
+            entries: components["schemas"]["ChapterFragment"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** Context */
         Context: {
@@ -215,6 +410,55 @@ export interface components {
             /** Language */
             language: string;
         };
+        /** DueReviewWords */
+        DueReviewWords: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "due_review_words";
+            /**
+             * Source Id
+             * @default null
+             */
+            source_id?: string | null;
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 10
+             */
+            limit?: number;
+        };
+        /** DueWord */
+        DueWord: {
+            /** Target Id */
+            target_id: string;
+            /** Word */
+            word: string;
+            /** Due At */
+            due_at: string;
+            location: components["schemas"]["ChapterLocation"];
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence */
+            sentence: string;
+        };
+        /** DueWords */
+        DueWords: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "due_review_words";
+            /** Entries */
+            entries: components["schemas"]["DueWord"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Evidence */
         Evidence: {
             /** Term */
@@ -275,6 +519,58 @@ export interface components {
              */
             status: "accepted" | "rate_limited";
         };
+        /** Highlight */
+        Highlight: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "word" | "phrase" | "sentence" | "note_quote" | "pdf_highlight";
+            /** Text */
+            text: string;
+            location: components["schemas"]["ChapterLocation"];
+            /** Marked At */
+            marked_at: string;
+            /**
+             * Sentence Index
+             * @default null
+             */
+            sentence_index?: number | null;
+            /**
+             * Sentence
+             * @default null
+             */
+            sentence?: string | null;
+            /**
+             * Start Offset
+             * @default null
+             */
+            start_offset?: number | null;
+            /**
+             * End Offset
+             * @default null
+             */
+            end_offset?: number | null;
+            /**
+             * Page Index
+             * @default null
+             */
+            page_index?: number | null;
+        };
+        /** Highlights */
+        Highlights: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "list_highlights";
+            /** Entries */
+            entries: components["schemas"]["Highlight"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Input */
         Input: {
             /**
@@ -305,6 +601,65 @@ export interface components {
             name: "play" | "pause" | "next_sentence" | "previous_sentence";
             /** Source Id */
             source_id: string;
+        };
+        /** ListHighlights */
+        ListHighlights: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "list_highlights";
+            /**
+             * Query
+             * @default
+             */
+            query?: string;
+            /**
+             * Source Id
+             * @default null
+             */
+            source_id?: string | null;
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 8
+             */
+            limit?: number;
+        };
+        /** ListeningHistory */
+        ListeningHistory: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "podcast_history";
+            /** Entries */
+            entries: components["schemas"]["ListeningHistoryEntry"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** ListeningHistoryEntry */
+        ListeningHistoryEntry: {
+            /** Episode Id */
+            episode_id: number;
+            /** Episode Title */
+            episode_title: string;
+            /** Feed Id */
+            feed_id: number;
+            /** Feed Title */
+            feed_title: string;
+            /** Last Listened At */
+            last_listened_at: string;
+            /** Position Sec */
+            position_sec: number;
+            /** Is Finished */
+            is_finished: boolean;
+            /** Has Transcript */
+            has_transcript: boolean;
         };
         /** OpenDestination */
         OpenDestination: {
@@ -406,6 +761,95 @@ export interface components {
             /** Speed */
             speed: number;
             segment: components["schemas"]["Segment"] | null;
+        };
+        /** PodcastHistory */
+        PodcastHistory: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "podcast_history";
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 10
+             */
+            limit?: number;
+        };
+        /** PodcastTranscript */
+        PodcastTranscript: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "podcast_transcript";
+            /** Episode Id */
+            episode_id: number;
+            /**
+             * Revision
+             * @default null
+             */
+            revision?: string | null;
+            /**
+             * Position Sec
+             * @default null
+             */
+            position_sec?: number | null;
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 8
+             */
+            limit?: number;
+        };
+        /** ReadChapter */
+        ReadChapter: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "read_chapter";
+            /** Source Id */
+            source_id: string;
+            /**
+             * Revision
+             * @default null
+             */
+            revision?: string | null;
+            /**
+             * Around Sentence
+             * @default null
+             */
+            around_sentence?: number | null;
+            /**
+             * Expected Sentence
+             * @default null
+             */
+            expected_sentence?: string | null;
+            /**
+             * View
+             * @default sentences
+             * @enum {string}
+             */
+            view?: "sentences" | "full_text";
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 8
+             */
+            limit?: number;
         };
         /** ReadContext */
         ReadContext: {
@@ -558,7 +1002,9 @@ export interface components {
             /** Timezone */
             timezone: string;
             /** Actions */
-            actions: ("set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_highlight" | "recorded_study_time" | "device_context" | "play" | "pause" | "next_sentence" | "previous_sentence" | "lookup_word" | "save_word")[];
+            actions: ("set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_highlight" | "recorded_study_time" | "device_context" | "play" | "pause" | "next_sentence" | "previous_sentence" | "lookup_word" | "save_word" | "list_highlights" | "read_chapter" | "word_activity" | "due_review_words" | "podcast_history" | "podcast_transcript")[];
+            /** @default null */
+            page?: components["schemas"]["ActivePage"] | null;
         };
         /** Start */
         Start: {
@@ -585,6 +1031,11 @@ export interface components {
             platform: "web" | "desktop" | "mobile";
             /** Capabilities */
             capabilities: components["schemas"]["Capability"][];
+            /**
+             * Available
+             * @default null
+             */
+            available?: ("set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_highlight" | "recorded_study_time" | "device_context" | "play" | "pause" | "next_sentence" | "previous_sentence" | "lookup_word" | "save_word" | "list_highlights" | "read_chapter" | "word_activity" | "due_review_words" | "podcast_history" | "podcast_transcript")[] | null;
             /**
              * Permission
              * @constant
@@ -653,7 +1104,7 @@ export interface components {
              */
             status: "succeeded";
             /** Data */
-            data: components["schemas"]["AppliedSpeed"] | components["schemas"]["AppliedSeek"] | components["schemas"]["PlayedSegment"] | components["schemas"]["Opened"] | components["schemas"]["ContextWindow"] | components["schemas"]["SearchResult"] | components["schemas"]["RecordedTime"] | components["schemas"]["DeviceReading"] | components["schemas"]["PlaybackState"] | components["schemas"]["SentencePosition"] | components["schemas"]["WordDefinition"] | components["schemas"]["SavedWord"];
+            data: components["schemas"]["AppliedSpeed"] | components["schemas"]["AppliedSeek"] | components["schemas"]["PlayedSegment"] | components["schemas"]["Opened"] | components["schemas"]["ContextWindow"] | components["schemas"]["SearchResult"] | components["schemas"]["RecordedTime"] | components["schemas"]["DeviceReading"] | components["schemas"]["PlaybackState"] | components["schemas"]["SentencePosition"] | components["schemas"]["WordDefinition"] | components["schemas"]["SavedWord"] | components["schemas"]["Highlights"] | components["schemas"]["ChapterRead"] | components["schemas"]["WordsObserved"] | components["schemas"]["DueWords"] | components["schemas"]["ListeningHistory"] | components["schemas"]["TranscriptRead"];
         };
         /** ToolCall */
         ToolCall: {
@@ -685,7 +1136,7 @@ export interface components {
             /** Deadline Ms */
             deadline_ms: number;
             /** Action */
-            action: components["schemas"]["SetSpeed"] | components["schemas"]["Seek"] | components["schemas"]["RepeatSegment"] | components["schemas"]["OpenDestination"] | components["schemas"]["ReadContext"] | components["schemas"]["FindHighlight"] | components["schemas"]["StudyTime"] | components["schemas"]["DeviceContext"] | components["schemas"]["LessonCommand"] | components["schemas"]["WordCommand"];
+            action: components["schemas"]["SetSpeed"] | components["schemas"]["Seek"] | components["schemas"]["RepeatSegment"] | components["schemas"]["OpenDestination"] | components["schemas"]["ReadContext"] | components["schemas"]["FindHighlight"] | components["schemas"]["StudyTime"] | components["schemas"]["DeviceContext"] | components["schemas"]["LessonCommand"] | components["schemas"]["WordCommand"] | components["schemas"]["ListHighlights"] | components["schemas"]["ReadChapter"] | components["schemas"]["WordActivity"] | components["schemas"]["DueReviewWords"] | components["schemas"]["PodcastHistory"] | components["schemas"]["PodcastTranscript"];
         };
         /** ToolResult */
         ToolResult: {
@@ -709,6 +1160,52 @@ export interface components {
             call_id: string;
             /** Result */
             result: components["schemas"]["Success"] | components["schemas"]["Failure"];
+        };
+        /** TranscriptFragment */
+        TranscriptFragment: {
+            /** Index */
+            index: number;
+            /** Start Sec */
+            start_sec: number;
+            /** End Sec */
+            end_sec: number;
+            /** Offset */
+            offset: number;
+            /** Text */
+            text: string;
+        };
+        /** TranscriptRead */
+        TranscriptRead: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "podcast_transcript";
+            /** Episode Id */
+            episode_id: number;
+            /** Episode Title */
+            episode_title: string;
+            /**
+             * Feed Title
+             * @default null
+             */
+            feed_title?: string | null;
+            /**
+             * Revision
+             * @default null
+             */
+            revision?: string | null;
+            /** Available */
+            available: boolean;
+            /**
+             * Position Sec
+             * @default null
+             */
+            position_sec?: number | null;
+            /** Entries */
+            entries: components["schemas"]["TranscriptFragment"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /**
          * UserSpeech
@@ -739,6 +1236,76 @@ export interface components {
              */
             audio_offset_ms?: number | null;
         };
+        /** VisibleSentence */
+        VisibleSentence: {
+            /** Index */
+            index: number;
+            /** Text */
+            text: string;
+        };
+        /** VocabularyLookup */
+        VocabularyLookup: {
+            /** Word */
+            word: string;
+            /** Last Looked Up At */
+            last_looked_up_at: string;
+            /** Lookup Count */
+            lookup_count: number;
+            /**
+             * Source Id
+             * @default null
+             */
+            source_id?: string | null;
+            /**
+             * Source Type
+             * @default null
+             */
+            source_type?: string | null;
+            /**
+             * Source Title
+             * @default null
+             */
+            source_title?: string | null;
+            /**
+             * Chapter Title
+             * @default null
+             */
+            chapter_title?: string | null;
+            /**
+             * Context Sentence
+             * @default null
+             */
+            context_sentence?: string | null;
+        };
+        /** WordActivity */
+        WordActivity: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "word_activity";
+            /**
+             * Order
+             * @default recent
+             * @enum {string}
+             */
+            order?: "recent" | "most_clicked";
+            /**
+             * Source Id
+             * @default null
+             */
+            source_id?: string | null;
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor?: string | null;
+            /**
+             * Limit
+             * @default 10
+             */
+            limit?: number;
+        };
         /** WordCommand */
         WordCommand: {
             /**
@@ -766,6 +1333,29 @@ export interface components {
             dictionary: string;
             /** Definition */
             definition: string;
+        };
+        /** WordsObserved */
+        WordsObserved: {
+            /**
+             * Name
+             * @constant
+             */
+            name: "word_activity";
+            /**
+             * Order
+             * @enum {string}
+             */
+            order: "recent" | "most_clicked";
+            /** Entries */
+            entries: components["schemas"]["VocabularyLookup"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /**
+             * Coverage
+             * @default vocabulary_lookup_logs
+             * @constant
+             */
+            coverage?: "vocabulary_lookup_logs";
         };
         AssistantMessage: components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["Start"] | components["schemas"]["Ready"] | components["schemas"]["Context"] | components["schemas"]["Input"] | components["schemas"]["Control"] | components["schemas"]["Cancel"] | components["schemas"]["Output"] | components["schemas"]["State"] | components["schemas"]["CameraStart"] | components["schemas"]["CameraFrame"] | components["schemas"]["FrameReceipt"] | components["schemas"]["UserSpeech"];
     };

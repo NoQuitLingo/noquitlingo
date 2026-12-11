@@ -171,14 +171,14 @@ if __name__ == '__main__':
     from app.main import app
     from app.api.deps.auth import get_current_user_id
     from fastapi import APIRouter, Depends, Request
-    from scripts.assistant_lab_queries import bind_lab_queries
+    from app.services.assistant.queries import bind_learning_queries
 
     checks = APIRouter()
 
     @checks.post('/_fixture/assistant/v2/query', response_model=m.Success | m.Failure)
-    async def local_query(action: m.FindHighlight | m.StudyTime, request: Request, user: str = Depends(get_current_user_id)):
+    async def local_query(action: m.ServerAction, request: Request, user: str = Depends(get_current_user_id)):
         headers = {k:request.headers[k] for k in ('authorization', 'cookie') if k in request.headers}
-        return await bind_lab_queries(app, headers)(action, user)
+        return await bind_learning_queries(app, headers)(action, user)
 
     app.router.routes[0:0] = checks.routes
 
@@ -202,11 +202,8 @@ if __name__ == '__main__':
             scope='lab-chat', camera_enabled=False, server_executor=lab_server_tool, audio_enabled=False)
 
     async def gemini_live(ws):
-        token = next((p[7:] for p in ws.scope.get('subprotocols', []) if p.startswith('bearer.')), '')
-        queries = bind_lab_queries(app, {'authorization':'Bearer ' + token})
         await live_assistant.serve_socket(ws, provider_factory=partial(live_assistant.AssistantGeminiSession.open, diagnostic_usage=True),
-            scope='lab-live', camera_enabled=settings.LIVE_ASSISTANT_CAMERA_DEV_ENABLED,
-            server_executor=queries, audio_enabled=True)
+            scope='lab-live', camera_enabled=settings.LIVE_ASSISTANT_CAMERA_DEV_ENABLED, audio_enabled=True)
 
     app.router.routes.insert(0, WebSocketRoute('/_fixture/assistant/v2/live', gemini_live))
     app.router.routes.insert(0, WebSocketRoute('/_fixture/assistant/v2/ws', scripted_lab))

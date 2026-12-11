@@ -34,7 +34,7 @@ function CallButton({label, icon: Icon, active, busy, disabled, hangUp, onClick}
   </button>;
 }
 
-const ToolRow = memo(function ToolRow({tool, onInspect}: {tool: ToolUse; onInspect(): void}) {
+export const AssistantToolRow = memo(function AssistantToolRow({tool, onInspect}: {tool: ToolUse; onInspect(): void}) {
   return <details>
     <summary className="cursor-pointer py-2" onClick={onInspect}><code className="text-sm">{tool.name}</code><span className="ml-2 text-xs text-text-secondary">{tool.output?.status ?? "running"}</span></summary>
     <dl className="space-y-1">
@@ -104,7 +104,7 @@ function HistoryPane({state, floating, lesson, controller}: {state: AssistantVie
             {entry.kind === "message" ? <>
               <p className="text-sm font-semibold text-text-secondary">{messageLabel(entry)}</p>
               {entry.text && <p className="whitespace-pre-wrap break-words">{entry.text}</p>}
-            </> : entry.kind === "camera" ? <FrameRow group={entry} onInspect={inspect} /> : <ToolRow tool={entry} onInspect={inspect} />}
+            </> : entry.kind === "camera" ? <FrameRow group={entry} onInspect={inspect} /> : <AssistantToolRow tool={entry} onInspect={inspect} />}
           </li>)}</ol>
         </section>}
       </div>
@@ -163,6 +163,7 @@ function Session({origin, desktop}: {origin:string; desktop:boolean}) {
       <HistoryPane state={state} floating={!!camera} lesson={lesson} controller={controller} />
     </div>
     <section aria-label="Session controls" className="flex shrink-0 flex-col items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      {ready && <AssistantMessageInput controller={controller} pending={state.textPending} />}
       {ready && !canUseDevices && <p className="text-center text-sm text-text-secondary">Open the lab on localhost or HTTPS to use your microphone or camera.</p>}
       {ready && canUseDevices && !state.cameraLimits && <p className="text-center text-sm text-text-secondary">Camera unavailable. Enable the camera gate on the local lab server.</p>}
       {state.state === "idle" ? <button type="button" className={`${callButton} ${callTone.primary} w-full max-w-sm px-4 text-sm font-semibold`}
@@ -175,6 +176,19 @@ function Session({origin, desktop}: {origin:string; desktop:boolean}) {
           onClick={() => state.camera ? controller.cameraOff() : controller.cameraOn()} />
         <CallButton label={call.hangUpLabel} icon={Phone} hangUp onClick={() => controller.stop()} />
       </div>}
+      {state.state === "idle" && canUseDevices && <button className={button} type="button" onClick={() => void controller.start()}>Connect without microphone</button>}
     </section>
   </main>;
+}
+
+export function AssistantMessageInput({controller, pending}: {controller: AssistantController; pending: boolean}) {
+  const [message, setMessage] = useState("");
+  return <form className="flex w-full max-w-lg gap-2" onSubmit={event => {
+    event.preventDefault();
+    if (controller.sendText(message)) setMessage("");
+  }}>
+    <input className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-canvas px-3 py-2 text-sm text-text-primary" aria-label="Message Gemini"
+      maxLength={2048} value={message} onChange={event => setMessage(event.target.value)} placeholder="Message Gemini" />
+    <button type="submit" className={button} disabled={pending || !message.trim()}>Send</button>
+  </form>;
 }

@@ -2,18 +2,10 @@
 
 from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import Field, TypeAdapter
 
-Id = Annotated[str, Field(min_length=1, max_length=256)]
-Quote = Annotated[str, Field(min_length=1, max_length=768)]
-Rate = Annotated[float, Field(ge=0.5, le=2.0)]
-Seconds = Annotated[float, Field(ge=0, le=604800)]
-Counter = Annotated[int, Field(ge=0, le=9_007_199_254_740_991)]
-Day = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
-
-
-class Wire(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False, hide_input_in_errors=True)
+from .learning import ActivePage, LearningAction, LearningResult
+from .wire import Counter, Day, Id, Quote, Rate, Seconds, Wire
 
 
 class Envelope(Wire):
@@ -100,8 +92,9 @@ class WordCommand(Wire):
     word: Annotated[str, Field(min_length=1, max_length=96)]
 
 
-Action = SetSpeed | Seek | RepeatSegment | OpenDestination | ReadContext | FindHighlight | StudyTime | DeviceContext | LessonCommand | WordCommand
-Name = Literal["set_speed", "seek", "repeat_segment", "open_destination", "read_context", "find_highlight", "recorded_study_time", "device_context", "play", "pause", "next_sentence", "previous_sentence", "lookup_word", "save_word"]
+Action = SetSpeed | Seek | RepeatSegment | OpenDestination | ReadContext | FindHighlight | StudyTime | DeviceContext | LessonCommand | WordCommand | LearningAction
+Name = Literal["set_speed", "seek", "repeat_segment", "open_destination", "read_context", "find_highlight", "recorded_study_time", "device_context", "play", "pause", "next_sentence", "previous_sentence", "lookup_word", "save_word", "list_highlights", "read_chapter", "word_activity", "due_review_words", "podcast_history", "podcast_transcript"]
+ServerAction = FindHighlight | StudyTime | LearningAction
 TOOL_COUNT = len(get_args(Name))
 ACTION = TypeAdapter(Action)
 
@@ -129,6 +122,7 @@ class Snapshot(Wire):
     source_id: Id | None
     timezone: Id
     actions: Annotated[list[Name], Field(max_length=TOOL_COUNT)]
+    page: ActivePage | None = None
 
 
 class ToolCall(Envelope):
@@ -226,7 +220,7 @@ class SavedWord(Wire):
 
 class Success(Wire):
     status: Literal["succeeded"]
-    data: AppliedSpeed | AppliedSeek | PlayedSegment | Opened | ContextWindow | SearchResult | RecordedTime | DeviceReading | PlaybackState | SentencePosition | WordDefinition | SavedWord
+    data: AppliedSpeed | AppliedSeek | PlayedSegment | Opened | ContextWindow | SearchResult | RecordedTime | DeviceReading | PlaybackState | SentencePosition | WordDefinition | SavedWord | LearningResult
 
 
 class Failure(Wire):
@@ -244,6 +238,7 @@ class Start(Envelope):
     type: Literal["session.start"]
     platform: Literal["web", "desktop", "mobile"]
     capabilities: Annotated[list[Capability], Field(max_length=TOOL_COUNT)]
+    available: Annotated[list[Name], Field(max_length=TOOL_COUNT)] | None = None
     permission: Literal["allow_google_live_for_session"]
     resume: bool
     camera_version: Literal[1, 2] | None = None

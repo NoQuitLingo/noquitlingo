@@ -4,15 +4,15 @@ import asyncio
 import time
 from contextlib import suppress
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from app.api.deps.auth import get_current_user_id
 from app.api.security.websocket_auth import require_websocket_auth
 from app.config import settings
 from app.models import assistant as m
-from app.services.assistant.catalog import admitted, execute_server
-from app.services.assistant.session import Conversation, provider_close
+from app.services.assistant.queries import bind_learning_queries
+from app.services.assistant.session import Conversation, initial_tools, provider_close
 from app.services.voice.realtime_conversation.assistant_gemini import AssistantGeminiSession
 
 router = APIRouter(prefix="/api/assistant/v2", include_in_schema=False)
@@ -22,10 +22,11 @@ _opening: set[str] = set()
 
 
 @router.post("/query")
-async def query(action: m.StudyTime | m.FindHighlight, user: str = Depends(get_current_user_id)):
+async def query(action: m.ServerAction, request: Request, user: str = Depends(get_current_user_id)):
+    headers = {key: request.headers[key] for key in ("authorization", "cookie") if key in request.headers}
     try:
         async with asyncio.timeout(12):
-            return await execute_server(action, user)
+            return await bind_learning_queries(request.app, headers)(action, user)
     except TimeoutError as exc:
         raise HTTPException(503, "query_deadline") from exc
 
@@ -71,7 +72,7 @@ async def socket(ws: WebSocket):
 
 
 async def serve_socket(ws: WebSocket, *, provider_factory, scope: str, camera_enabled: bool,
-                       server_executor=execute_server, audio_enabled=True):
+                       server_executor=None, audio_enabled=True):
     # Policy is bound by the route, never selected via an untrusted frame.
     # Browser WS cannot set Authorization. Never put a bearer in its URL or echo it.
     protocols = ws.scope.get("subprotocols", [])
@@ -84,6 +85,9 @@ async def serve_socket(ws: WebSocket, *, provider_factory, scope: str, camera_en
         await ws.close(code=4403); return
     user = await require_websocket_auth(ws, bearer=bearer)
     if not user: return
+    if server_executor is None:
+        authorization = f"Bearer {bearer}" if bearer else ws.headers.get("authorization", "")
+        server_executor = bind_learning_queries(ws.app, {"authorization": authorization})
     await ws.accept(subprotocol=protocol)
     s = None
     retryable_drop = False
@@ -100,12 +104,13 @@ async def serve_socket(ws: WebSocket, *, provider_factory, scope: str, camera_en
             if not existing or existing.scope != scope or existing.socket is not None or existing.start.session_id != start.session_id or existing.start.generation != start.generation or existing.start.capabilities != start.capabilities or existing.start.platform != start.platform or existing.start.camera_version != start.camera_version:
                 await ws.close(code=4409, reason="journal_unavailable"); return
             s = existing
+            s.execute_server = server_executor
         else:
             if existing or user in _opening or len(_opening)+len(_sessions) >= 4:
                 await ws.close(code=4429, reason="capacity"); return
             _opening.add(user)
             try:
-                provider = await asyncio.wait_for(provider_factory(user, admitted(start.capabilities)), 15)
+                provider = await asyncio.wait_for(provider_factory(user, initial_tools(start)), 15)
                 s = Conversation(user, start, provider, scope=scope, camera_enabled=camera_enabled,
                                  server_executor=server_executor, audio_enabled=audio_enabled)
                 _sessions[user] = s

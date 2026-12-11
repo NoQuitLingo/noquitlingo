@@ -5,13 +5,27 @@ import { serverTools, type Call, type ClientPorts, type ContextWindow, type Data
 type Device = Extract<Data, {name:"device_context"}>["platform"];
 type Recorded = Extract<Data, {name:"recorded_study_time"}>;
 type Definition = Extract<Data, {name:"lookup_word"}>;
+
+export async function readRecordedStudyTime(target: Recorded["target"], signal: AbortSignal) {
+  const elapsed = Date.now() - Date.parse(`${target.start_date}T00:00:00Z`);
+  const params = new URLSearchParams({
+    days: String(Math.min(365, Math.max(7, Math.ceil(elapsed / 86400000) + 2))),
+    tz: target.timezone,
+  });
+  const report = await apiGet<{ daily: {date: string; total: number}[]; meta?: {db_error?: boolean} }>(
+    `/api/performance/study-time?${params}`, {signal},
+  );
+  if (report.meta?.db_error) return undefined;
+  return report.daily.filter(row => target.start_date <= row.date && row.date <= target.end_date)
+    .reduce((total, row) => total + row.total, 0);
+}
 export type TransportState = {playing:boolean; position:number; duration:number; speed:number; ready:boolean};
 export interface LessonPlayer {
   observe(): TransportState;
   play(): void | Promise<void>;
-  pause(): void;
+  pause(): void | Promise<void>;
   seek(seconds:number): void | Promise<void>;
-  rate(speed:number): void;
+  rate(speed:number): void | Promise<void>;
 }
 interface Lesson { id:number; source:string; title:string; revision:string; audio:string; segments:Segment[]; resume:number }
 interface Reader { title:string; source:string; revision:string; sentences:string[]; index:number }
@@ -125,11 +139,8 @@ export class AssistantLesson implements ClientPorts {
         if (!this.state.destinations.some(v=>sameTarget(t,v))) return stale;
         if (t.kind==="statistics") {
           // The report is read independently. A tool receipt is not a screen.
-          const elapsed=Date.now()-Date.parse(t.start_date+"T00:00:00Z");
-          const days=Math.min(365,Math.max(7,Math.ceil(elapsed/86400000)+2));
-          const report=await apiGet<{daily:{date:string;total:number}[];meta?:{db_error?:boolean}}>(`/api/performance/study-time?days=${days}&tz=${encodeURIComponent(t.timezone)}`,{signal});
-          if (!live() || report.meta?.db_error) return stale;
-          const recorded_seconds=report.daily.filter(v=>t.start_date<=v.date && v.date<=t.end_date).reduce((n,v)=>n+v.total,0);
+          const recorded_seconds = await readRecordedStudyTime(t, signal);
+          if (!live() || recorded_seconds === undefined) return stale;
           p?.pause(); this.publish({statistics:{name:"recorded_study_time",target:t,coverage:"recorded_activity_only",recorded_seconds},reader:null,definition:null});
         } else {
           const b=await readingApi.getArticleDetail(t.source_id);

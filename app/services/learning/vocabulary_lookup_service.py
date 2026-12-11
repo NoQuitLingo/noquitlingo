@@ -9,14 +9,23 @@ from datetime import datetime, timedelta
 from typing import Literal, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
-from app.models.orm import VocabLearningLog
+from app.models.orm import (
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+    VocabLearningLog,
+)
 from app.services.content.subscription import source_title_service
 from app.services.learning.lexical_item import canonicalize_lexical_item
+from app.services.learning.source_admission import (
+    accessible_learning_source_clauses,
+    learning_book_id,
+)
 
 
 LOOKUP_DUPLICATE_WINDOW = timedelta(seconds=60)
@@ -133,6 +142,53 @@ def build_vocabulary_lookup_key(
         separators=(",", ":"),
     )
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+def vocabulary_lookup_source_clause(user_id: str, source_id: str):
+    book_id = learning_book_id(source_id)
+    if book_id is None:
+        return VocabLearningLog.source_id == source_id
+
+    chapter_ids = (
+        select(SourceItemUnit.source_id)
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(SourceItem.id == book_id, *accessible_learning_source_clauses(user_id))
+    )
+    return VocabLearningLog.source_id.in_(chapter_ids)
+
+
+async def read_vocabulary_lookup_ranking(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    source_id: str | None,
+    after: tuple[int, int] | None,
+    limit: int,
+):
+    lookup_count = func.sum(VocabLearningLog.lookup_count)
+    first_id = func.min(VocabLearningLog.id)
+    stmt = (
+        select(
+            VocabLearningLog.word,
+            lookup_count.label("lookup_count"),
+            func.max(VocabLearningLog.last_looked_up_at).label("last_looked_up_at"),
+            first_id.label("first_id"),
+        )
+        .where(VocabLearningLog.user_id == user_id)
+        .group_by(VocabLearningLog.word)
+    )
+    if source_id:
+        stmt = stmt.where(vocabulary_lookup_source_clause(user_id, source_id))
+    if after is not None:
+        count, log_id = after
+        stmt = stmt.having(
+            (lookup_count < count) | ((lookup_count == count) & (first_id > log_id))
+        )
+    results = await db.execute(
+        stmt.order_by(lookup_count.desc(), first_id).limit(limit + 1)
+    )
+    return results.all()
 
 
 async def record_vocabulary_lookup(

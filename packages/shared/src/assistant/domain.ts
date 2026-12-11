@@ -12,7 +12,39 @@ export type Frame = S["AssistantMessage"];
 export type Target = S["Opened"]["target"];
 export type ContextWindow = S["ContextWindow"];
 export const clientTools: Name[] = ["device_context", "read_context", "play", "pause", "previous_sentence", "next_sentence", "seek", "set_speed", "repeat_segment", "lookup_word", "save_word", "open_destination"];
-export const serverTools: Name[] = ["find_highlight", "recorded_study_time"];
+export const serverTools: Name[] = [
+  "find_highlight", "recorded_study_time", "list_highlights", "read_chapter",
+  "word_activity", "due_review_words", "podcast_history", "podcast_transcript",
+];
+
+export const playbackTools: readonly Name[] = ["play", "pause", "seek", "set_speed", "repeat_segment"];
+export const sourceTools: readonly Name[] = [...playbackTools, "previous_sentence", "next_sentence", "lookup_word", "save_word"];
+
+export function shareContext(context: ContextWindow, selected: readonly Name[]): ContextWindow {
+  const { snapshot } = context;
+  const actions = snapshot.actions.filter(name => selected.includes(name));
+  const read = actions.includes("read_context");
+  const player = snapshot.player && (read || actions.some(name => playbackTools.includes(name)));
+  return {
+    name: "read_context",
+    segments: read ? context.segments : [],
+    snapshot: {
+      revision: snapshot.revision,
+      observed_ms: snapshot.observed_ms,
+      actions,
+      scene: read ? snapshot.scene : "lobby",
+      timezone: actions.includes("device_context") || actions.includes("recorded_study_time") ? snapshot.timezone : "UTC",
+      source_id: read || actions.some(name => sourceTools.includes(name)) ? snapshot.source_id : null,
+      sentence: read ? snapshot.sentence : null,
+      selection: read ? snapshot.selection : null,
+      player: player ? {
+        ...snapshot.player!,
+        segment: read || actions.includes("repeat_segment") ? snapshot.player!.segment : null,
+      } : null,
+      ...(read && snapshot.page ? {page: snapshot.page} : {}),
+    },
+  };
+}
 export const allTools = [...clientTools, ...serverTools];
 
 /** The mounted client owns its scene, player and dictionary. */

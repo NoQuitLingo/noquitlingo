@@ -1,7 +1,8 @@
-import { apiPost } from "@lumoralingo/api";
+import { apiPost, authService } from "@lumoralingo/api";
 import { AssistantController, isLocalAssistantOrigin, type MediaPort, type SessionPorts, type View } from "./controller";
-import type { Outcome } from "./domain";
-import type { AssistantLesson } from "./lesson";
+import type { ClientPorts, Outcome } from "./domain";
+
+const TOKEN_RENEWAL_LEAD_MS = 90_000;
 
 export function labCallControls(view: View, devicesAvailable = true) {
   const ready = view.state === "ready";
@@ -22,12 +23,14 @@ export function labCallControls(view: View, devicesAvailable = true) {
 
 interface LabOptions {
   platform: SessionPorts["platform"]; origin: string; currentOrigin(): string; getToken(): Promise<string | null>;
-  cameraAvailable: boolean; liveAudio: MediaPort; notice(message: string): void; lesson: AssistantLesson;
+  cameraAvailable: boolean; liveAudio: MediaPort; notice(message: string): void;
+  lesson: ClientPorts & { clearEvidence(): void };
+  followNavigation?: boolean;
 }
 export function createAssistantLab(options: LabOptions) {
   const {lesson}=options;
   return new AssistantController({
-    platform:options.platform, media:options.liveAudio, cameraCapable:() => options.cameraAvailable,
+    platform:options.platform, followNavigation:options.followNavigation, media:options.liveAudio, cameraCapable:() => options.cameraAvailable,
     readContext:lesson.readContext, executeTool:(call,signal)=>lesson.executeTool(call,signal), observeResult:lesson.observeResult,
     onSessionEnd:()=>lesson.clearEvidence(),
     queryServer:(action,signal)=>apiPost<Outcome>("/_fixture/assistant/v2/query",action,{signal}),
@@ -35,10 +38,37 @@ export function createAssistantLab(options: LabOptions) {
     socket:async () => {
       const {origin} = options;
       if (!isLocalAssistantOrigin(origin) || options.currentOrigin() !== origin) throw Error("local_only");
-      const token = await options.getToken();
-      if (!token || options.currentOrigin() !== origin) throw Error("retired");
+      const runtime = authService.captureRuntimeGuard();
+      const current = () => runtime() && options.currentOrigin() === origin;
+      let credential = await authService.getStoredAccessTokenProjection();
+      if (!credential && !(await options.getToken())) throw Error("retired");
+      if (!current()) throw Error("retired");
+      // Renew a nearly expired token before the handshake can be interrupted.
+      if (!credential || credential.expiresAt - Date.now() <= TOKEN_RENEWAL_LEAD_MS) {
+        await authService.refreshAccessToken();
+        credential = await authService.getStoredAccessTokenProjection();
+      }
+      if (!credential || !current()) throw Error("retired");
+
       const url = new URL("/_fixture/assistant/v2/live", origin).href.replace(/^http/, "ws");
-      return new WebSocket(url, ["lumora-assistant-lab-v2", "lumora-assistant-v2", `bearer.${token}`]);
+      const socket = new WebSocket(url, ["lumora-assistant-lab-v2", "lumora-assistant-v2", `bearer.${credential.accessToken}`]);
+      const accessToken = credential.accessToken;
+      const remaining = credential.expiresAt - Date.now();
+      // Retain the conversation and reconcile in-flight receipts on the normal
+      // resume path. Never send refreshed credentials as model-facing frames.
+      const renewal = setTimeout(() => {
+        void (async () => {
+          if (!current() || socket.readyState !== 1) return;
+          const fresh = await authService.getStoredAccessTokenProjection();
+          if (!current() || socket.readyState !== 1) return;
+          if (!fresh || fresh.accessToken === accessToken) await authService.refreshAccessToken();
+          if (current() && socket.readyState === 1) socket.close(4000, "access_token_rotated");
+        })().catch(() => {
+          if (current() && socket.readyState === 1) socket.close(4001, "access_token_expired");
+        });
+      }, Math.max(remaining / 2, remaining - TOKEN_RENEWAL_LEAD_MS));
+      socket.addEventListener("close", () => clearTimeout(renewal), { once: true });
+      return socket;
     },
   });
 }

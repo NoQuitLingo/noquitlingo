@@ -4,6 +4,8 @@ Callers join Unit -> Item -> ContentSource. Readiness never grants membership;
 queue exclusion leaves retained learning evidence and schedules untouched.
 """
 
+import re
+
 from sqlalchemy import case
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
@@ -17,6 +19,15 @@ def accessible_learning_source_clauses(user_id: str):
         ContentSource.status == "active",
         accessible_indexed_item_clause(user_id),
     )
+
+
+def learning_book_id(source_id: str) -> int | None:
+    match = re.fullmatch(r"book:([1-9][0-9]{0,9})", source_id)
+    if match:
+        item_id = int(match[1])
+        if item_id <= 2_147_483_647:
+            return item_id
+    return None
 
 
 def learning_source_revision():

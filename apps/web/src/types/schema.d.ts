@@ -4671,6 +4671,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/learning/context/vocabulary-rankings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vocabulary Rankings */
+        get: operations["vocabulary_rankings_api_learning_context_vocabulary_rankings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/learning/context/podcast-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Podcast History */
+        get: operations["podcast_history_api_learning_context_podcast_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/learning/context/podcast-transcript-source/{episode_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Podcast Transcript Source */
+        get: operations["podcast_transcript_source_api_learning_context_podcast_transcript_source__episode_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/learning/context/chapter-location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chapter Location */
+        get: operations["chapter_location_api_learning_context_chapter_location_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/learning/context/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Highlights */
+        get: operations["highlights_api_learning_context_highlights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/learning/context/due-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Due Words */
+        get: operations["due_words_api_learning_context_due_words_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reading-review/queue": {
         parameters: {
             query?: never;
@@ -6304,6 +6406,21 @@ export interface components {
              * @deprecated
              */
             id: string;
+        };
+        /** ChapterLocation */
+        ChapterLocation: {
+            /** Source Id */
+            source_id: string;
+            /** Revision */
+            revision?: string | null;
+            /** Book Id */
+            book_id?: string | null;
+            /** Book Title */
+            book_title?: string | null;
+            /** Chapter Index */
+            chapter_index?: number | null;
+            /** Chapter Title */
+            chapter_title: string;
         };
         /** CheckSizeRequest */
         CheckSizeRequest: {
@@ -8735,6 +8852,29 @@ export interface components {
             /** Language */
             language: string;
         };
+        /** DueWord */
+        DueWord: {
+            /** Target Id */
+            target_id: string;
+            /** Word */
+            word: string;
+            /** Due At */
+            due_at: string;
+            location: components["schemas"]["ChapterLocation"];
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence */
+            sentence: string;
+        };
+        /** DueWordPage */
+        DueWordPage: {
+            /** Items */
+            items: components["schemas"]["DueWord"][];
+            /** Next At */
+            next_at: string | null;
+            /** Next Id */
+            next_id: string | null;
+        };
         /** EmailVerificationConfirm */
         EmailVerificationConfirm: {
             /** Code */
@@ -9081,12 +9221,46 @@ export interface components {
             /** Summary */
             summary: string;
         };
+        /** Highlight */
+        Highlight: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "word" | "phrase" | "sentence" | "note_quote" | "pdf_highlight";
+            /** Text */
+            text: string;
+            location: components["schemas"]["ChapterLocation"];
+            /** Marked At */
+            marked_at: string;
+            /** Sentence Index */
+            sentence_index?: number | null;
+            /** Sentence */
+            sentence?: string | null;
+            /** Start Offset */
+            start_offset?: number | null;
+            /** End Offset */
+            end_offset?: number | null;
+            /** Page Index */
+            page_index?: number | null;
+        };
         /** HighlightEntries */
         HighlightEntries: {
             /** Words */
             words?: string[];
             /** Phrases */
             phrases?: string[];
+        };
+        /** HighlightPage */
+        HighlightPage: {
+            /** Items */
+            items: components["schemas"]["Highlight"][];
+            /** Next At */
+            next_at: string | null;
+            /** Next Id */
+            next_id: string | null;
         };
         /** HighlightStateResponse */
         HighlightStateResponse: {
@@ -9565,6 +9739,25 @@ export interface components {
          * @enum {string}
          */
         ListKind: "unordered" | "ordered";
+        /** ListeningHistoryEntry */
+        ListeningHistoryEntry: {
+            /** Episode Id */
+            episode_id: number;
+            /** Episode Title */
+            episode_title: string;
+            /** Feed Id */
+            feed_id: number;
+            /** Feed Title */
+            feed_title: string;
+            /** Last Listened At */
+            last_listened_at: string;
+            /** Position Sec */
+            position_sec: number;
+            /** Is Finished */
+            is_finished: boolean;
+            /** Has Transcript */
+            has_transcript: boolean;
+        };
         /** ListeningSessionRequest */
         ListeningSessionRequest: {
             /** Episode Id */
@@ -11044,6 +11237,15 @@ export interface components {
              */
             genre?: string | null;
         };
+        /** PodcastHistoryPage */
+        PodcastHistoryPage: {
+            /** Items */
+            items: components["schemas"]["ListeningHistoryEntry"][];
+            /** Next At */
+            next_at: string | null;
+            /** Next Id */
+            next_id: number | null;
+        };
         /** PodcastLocalActivityRequest */
         PodcastLocalActivityRequest: {
             /** Event Id */
@@ -11760,6 +11962,15 @@ export interface components {
              * @constant
              */
             fetch_mode: "server";
+        };
+        /** PodcastTranscriptSource */
+        PodcastTranscriptSource: {
+            /** Title */
+            title: string;
+            /** Feed Title */
+            feed_title: string;
+            /** Revision */
+            revision: string | null;
         };
         /** PodcastTranscriptVersionResponse */
         PodcastTranscriptVersionResponse: {
@@ -14537,6 +14748,34 @@ export interface components {
              * Format: date-time
              */
             last_looked_up_at: string;
+        };
+        /** VocabularyLookup */
+        VocabularyLookup: {
+            /** Word */
+            word: string;
+            /** Last Looked Up At */
+            last_looked_up_at: string;
+            /** Lookup Count */
+            lookup_count: number;
+            /** Source Id */
+            source_id?: string | null;
+            /** Source Type */
+            source_type?: string | null;
+            /** Source Title */
+            source_title?: string | null;
+            /** Chapter Title */
+            chapter_title?: string | null;
+            /** Context Sentence */
+            context_sentence?: string | null;
+        };
+        /** VocabularyRankingPage */
+        VocabularyRankingPage: {
+            /** Items */
+            items: components["schemas"]["VocabularyLookup"][];
+            /** Next Count */
+            next_count: number | null;
+            /** Next Id */
+            next_id: number | null;
         };
         /** WordBookResponse */
         WordBookResponse: {
@@ -24577,6 +24816,216 @@ export interface operations {
             };
         };
     };
+    vocabulary_rankings_api_learning_context_vocabulary_rankings_get: {
+        parameters: {
+            query?: {
+                source_id?: string | null;
+                limit?: number;
+                after_count?: number | null;
+                after_id?: number | null;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyRankingPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    podcast_history_api_learning_context_podcast_history_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before_at?: string | null;
+                before_id?: number | null;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastHistoryPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    podcast_transcript_source_api_learning_context_podcast_transcript_source__episode_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastTranscriptSource"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chapter_location_api_learning_context_chapter_location_get: {
+        parameters: {
+            query: {
+                source_id: string;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChapterLocation"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    highlights_api_learning_context_highlights_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                source_id?: string | null;
+                limit?: number;
+                before_at?: string | null;
+                before_id?: string | null;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    due_words_api_learning_context_due_words_get: {
+        parameters: {
+            query?: {
+                source_id?: string | null;
+                limit?: number;
+                after_at?: string | null;
+                after_id?: string | null;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueWordPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_reading_review_queue_api_reading_review_queue_get: {
         parameters: {
             query?: {
@@ -25186,7 +25635,7 @@ export interface operations {
         parameters: {
             query?: {
                 source_id?: string | null;
-                scope?: "unit" | "current_book";
+                scope?: "unit" | "current_book" | "book";
                 limit?: number;
                 /** @description Legacy offset pagination; prefer the before_* cursor pair. */
                 offset?: number;

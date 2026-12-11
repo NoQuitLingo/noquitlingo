@@ -16,8 +16,33 @@ from app.services.voice.realtime_conversation.models import (
 )
 from app.services.voice.shared.errors import ProviderProtocolError
 from .camera import prepare_jpeg
-from .catalog import SERVER, admitted, execute_server, failure
+from .catalog import SERVER, admitted, failure
 from .provider import Cancelled, LiveSession, Requested, SpeechDone, UserSpeech
+
+PLAYBACK_TOOLS = {"play", "pause", "seek", "set_speed", "repeat_segment"}
+SOURCE_TOOLS = PLAYBACK_TOOLS | {"previous_sentence", "next_sentence", "lookup_word", "save_word"}
+
+
+def initial_tools(start):
+    return {name: tool for name, tool in admitted(start.capabilities).items()
+            if start.available is None or name in start.available}
+
+
+def share_snapshot(snapshot, actions):
+    read = "read_context" in actions
+    player = snapshot.player if read or PLAYBACK_TOOLS & actions.keys() else None
+    if player and not read and "repeat_segment" not in actions:
+        player = player.model_copy(update={"segment": None})
+    return snapshot.model_copy(update={
+        "actions": list(actions),
+        "scene": snapshot.scene if read else "lobby",
+        "source_id": snapshot.source_id if read or SOURCE_TOOLS & actions.keys() else None,
+        "sentence": snapshot.sentence if read else None,
+        "selection": snapshot.selection if read else None,
+        "page": snapshot.page if read else None,
+        "player": player,
+        "timezone": snapshot.timezone if {"device_context", "recorded_study_time"} & actions.keys() else "UTC",
+    })
 
 
 def uid():
@@ -68,7 +93,7 @@ def provider_close(exc):
 
 
 class Conversation:
-    def __init__(self, user_id: str, start: m.Start, provider: LiveSession, *, server_executor=execute_server, camera_enabled=False, audio_enabled=True, scope="product"):
+    def __init__(self, user_id: str, start: m.Start, provider: LiveSession, *, server_executor, camera_enabled=False, audio_enabled=True, scope="product"):
         self.scope = scope
         self.audio_enabled = audio_enabled
         self.user = user_id
@@ -76,7 +101,7 @@ class Conversation:
         self.provider = provider
         self.execute_server = server_executor
         self.policy = admitted(start.capabilities)
-        self.tools = dict(self.policy)
+        self.tools = initial_tools(start)
         self.tool_revision = 0
         self.context_revision = -1
         self.segments = []
@@ -223,6 +248,8 @@ class Conversation:
                     if not await self.emit(m.ToolResult(**self.envelope(), type="tool.result", call_id=e.call.call_id, result=result)):
                         continue
                 if self.socket is not None:
+                    if e.call.action.name not in self.tools:
+                        result = e.result = failure("denied", "not_admitted")
                     await self.provider.submit(e.request, result)
                     return
         except Exception as exc:
@@ -251,19 +278,27 @@ class Conversation:
             e = self.by_call.get(msg.call_id)
             if not e or not e.dispatched: raise ValueError("unexpected_result")
             if not e.receipt.done():
-                e.receipt.set_result(msg.result if confirms(e.call.action, msg.result) else failure("outcome_unknown", "unconfirmed"))
+                result = msg.result
+                if isinstance(result, m.Success) and isinstance(result.data, m.ContextWindow):
+                    result = m.Success(status="succeeded", data=m.ContextWindow(
+                        name="read_context", snapshot=share_snapshot(result.data.snapshot, self.tools),
+                        segments=result.data.segments if "read_context" in self.tools else [],
+                    ))
+                e.receipt.set_result(result if confirms(e.call.action, result) else failure("outcome_unknown", "unconfirmed"))
         elif isinstance(msg, m.Context):
             if msg.snapshot.revision <= self.context_revision: return
             self.context_revision = msg.snapshot.revision
-            p = msg.snapshot.player
-            self.segments = [p.segment] if p and p.segment else []
             tools = {n:t for n,t in self.policy.items() if n in msg.snapshot.actions}
-            if tools.keys() != self.tools.keys():
+            changed = tools.keys() != self.tools.keys()
+            self.tools = tools
+            snapshot = share_snapshot(msg.snapshot, tools)
+            p = snapshot.player
+            self.segments = [p.segment] if p and p.segment else []
+            if changed:
                 self.tool_revision += 1
                 await self.provider.replace_tools(self.tool_revision, tools)
-                self.tools = tools
-            # The snapshot cannot reintroduce a tool the learner turned off.
-            await self.provider.append_context(msg.snapshot.model_copy(update={"actions": list(tools)}))
+            if tools or changed:
+                await self.provider.append_context(snapshot)
         elif isinstance(msg, m.CameraStart):
             if self.camera_limits is None or self.camera_active:
                 raise ValueError("camera_not_admitted")

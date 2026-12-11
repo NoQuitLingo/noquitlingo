@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Clock, Mic, MicOff, Phone, Video, VideoOff, Volume2, type LucideIcon } from "lucide-react-native";
@@ -10,7 +10,7 @@ import { IconButton } from "../../../components/ui/IconButton";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import { SettingsActionButton } from "../../settings/ExpoSettingsControls";
 
-const ToolRow = memo(function ToolRow({tool, onInspect}: {tool: ToolUse; onInspect(): void}) {
+export const AssistantToolRow = memo(function AssistantToolRow({tool, onInspect}: {tool: ToolUse; onInspect(): void}) {
   const [expanded, setExpanded] = useState(false);
   return <View>
     <Pressable accessibilityRole="button" accessibilityState={{expanded}} accessibilityHint="Show or hide tool input and output"
@@ -112,12 +112,25 @@ function HistoryPane({state, floating, lesson, controller}: {state: AssistantVie
               {!!entry.text && <Text selectable className="text-text-primary">{entry.text}</Text>}
             </View>
           : entry.kind === "camera" ? <FrameRow key={`camera:${entry.id}`} group={entry} onInspect={inspect} />
-          : <ToolRow key={`tool:${entry.id}`} tool={entry} onInspect={inspect} />)}
+          : <AssistantToolRow key={`tool:${entry.id}`} tool={entry} onInspect={inspect} />)}
       </View>}
     </ScrollView>
     {showJump && <View pointerEvents="box-none" className="absolute inset-x-0 bottom-2 items-center">
       <SettingsActionButton size="sm" label="Jump to latest" onPress={jumpToLatest} />
     </View>}
+  </View>;
+}
+
+export function AssistantMessageInput({controller, pending}: {controller: AssistantController; pending: boolean}) {
+  const [message, setMessage] = useState("");
+  const { colors } = useMobileTheme();
+  const send = () => { if (controller.sendText(message)) setMessage(""); };
+  return <View className="w-full flex-row items-center gap-2">
+    <TextInput accessibilityLabel="Message Gemini" placeholder="Message Gemini"
+      className="min-h-11 min-w-0 flex-1 rounded-lg border border-border-default bg-surface-canvas px-3 text-text-primary"
+      placeholderTextColor={colors.text.secondary} maxLength={2048}
+      value={message} onChangeText={setMessage} returnKeyType="send" onSubmitEditing={send} />
+    <SettingsActionButton size="sm" label="Send" disabled={pending || !message.trim()} onPress={send} />
   </View>;
 }
 
@@ -139,6 +152,8 @@ export function AssistantLabControls({controller, lesson, state, speakerActive, 
     </View>
     <View testID="assistant-lab-session-controls" className="shrink-0 items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2"
       style={{paddingBottom:Math.max(8, insets.bottom)}}>
+      {ready && <AssistantMessageInput controller={controller} pending={state.textPending} />}
+      {state.state === "idle" && <SettingsActionButton size="sm" label="Connect without microphone" onPress={() => void controller.start()} />}
       {ready && !state.cameraLimits && <Text className="text-center text-sm text-text-secondary">Camera unavailable. Use a camera-enabled local lab server and QA build.</Text>}
       {onToggleSpeaker && ready && !state.mic && !state.micStarting &&
         <SettingsActionButton size="sm" label="Resume call audio" onPress={() => void controller.micOn()} />}

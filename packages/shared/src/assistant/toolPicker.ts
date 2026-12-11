@@ -62,6 +62,30 @@ export const labToolCopy: Record<Name, { title: string; description: string }> =
     title: "Recorded study time",
     description: "Read the recorded study time for a date range.",
   },
+  list_highlights: {
+    title: "List saved highlights",
+    description: "Read saved marks and their source locations.",
+  },
+  read_chapter: {
+    title: "Read chapter text",
+    description: "Read around a sentence or continue through a chapter.",
+  },
+  word_activity: {
+    title: "Vocabulary history",
+    description: "Read recent lookups or rank words by recorded lookup count.",
+  },
+  due_review_words: {
+    title: "Words due for review",
+    description: "Find words currently due and their source sentences.",
+  },
+  podcast_history: {
+    title: "Podcast listening history",
+    description: "Read past episodes and their last recorded positions.",
+  },
+  podcast_transcript: {
+    title: "Read a podcast transcript",
+    description: "Read timed lines for an episode, optionally near a position.",
+  },
 };
 
 const owners = [
@@ -130,7 +154,7 @@ export function useLabToolPicker({
       ? `Deselect all ${allTools.length}`
       : "Select none",
     footer: editable
-      ? "Connecting shares lesson context and enabled tool results with Gemini. Local checks do not."
+      ? "Connect to share the context and results of enabled tools with Gemini."
       : "Disconnect to change the selection.",
     emptyText: filtering
       ? "No tools match your search."

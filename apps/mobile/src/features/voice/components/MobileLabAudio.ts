@@ -6,6 +6,8 @@ import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPl
 
 export const usesLabSpeakerphone = Platform.OS === "ios" || Platform.OS === "android";
 
+type RoutedAudioStream = AudioStream & { setSpeakerEnabled?(enabled: boolean): void };
+
 // Audio mode is device-wide. An old mic must finish releasing it before a new session starts.
 let audioChanges = Promise.resolve();
 function changeAudio(work: () => Promise<void>) {
@@ -18,7 +20,7 @@ export class MobileLabAudio implements MediaPort {
   private player?: MobilePcmStreamPlayer;
   private speakerPlaying = false;
   playing() { return this.speakerPlaying; }
-  private recording?: AudioStream;
+  private recording?: RoutedAudioStream;
   private buffers?: { remove(): void };
   private routeStatus?: { remove(): void };
   private permissionTimer?: ReturnType<typeof setInterval>;
@@ -70,8 +72,10 @@ export class MobileLabAudio implements MediaPort {
       });
       if (usesLabSpeakerphone) {
         // prepare() configured the call route before any reply could play.
-        this.routeStatus = stream.addListener("audioStreamStatus", ({isStreaming, speakerActive}) => {
-          if (this.generation === generation) this.onSpeakerChange(isStreaming ? speakerActive ?? null : null);
+        this.routeStatus = stream.addListener("audioStreamStatus", (status) => {
+          if (this.generation !== generation) return;
+          const speaker = "speakerActive" in status && typeof status.speakerActive === "boolean" ? status.speakerActive : null;
+          this.onSpeakerChange(status.isStreaming ? speaker : null);
         });
       } else {
         await setAudioModeAsync({allowsRecording:true, playsInSilentMode:true, shouldPlayInBackground:false,
