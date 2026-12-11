@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
-import { Check, RefreshCw } from "lucide-react-native";
+import { RefreshCw } from "lucide-react-native";
 import {
   authService,
   buildPodcastFeedArtworkPath,
@@ -27,11 +27,9 @@ import {
   showNativeNotice,
   showRefreshNotice,
 } from "../../../components/ui/nativeNotice";
-import {
-  useThemedStyles,
-  useMobileTheme,
-} from "../../../theme/mobileThemeContext";
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { ClipButton } from "../clip/ClipButton";
+import { ClipHeaderTitles } from "../clip/ClipHeaderTitles";
 import { useClipFailureNotice } from "../clip/useClipFailureNotice";
 import { useMobileReviewActivityTracker } from "../hooks/useMobileReviewActivityTracker";
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
@@ -97,8 +95,7 @@ export function PodcastEpisodeReviewScreen({
   });
   const { t, formatter } = useI18n(),
     router = useRouter(),
-    st = useThemedStyles(styles),
-    { colors } = useMobileTheme();
+    st = useThemedStyles(styles);
   const { width, height, fontScale } = useWindowDimensions();
   const saving = useRef(false),
     memories = useRef(new Map<number, ClipMemory>());
@@ -450,27 +447,12 @@ export function PodcastEpisodeReviewScreen({
                 fallbackIconSize={19}
                 revealOnDisplay
               />
-              <View style={st.fill}>
-                <Text
-                  accessibilityRole="header"
-                  numberOfLines={1}
-                  style={st.episode}
-                >
-                  {clip.title}
-                </Text>
-                <View style={st.subtitle}>
-                  {done && (
-                    <Check
-                      size={14}
-                      accessible={false}
-                      color={colors.text.secondary}
-                    />
-                  )}
-                  <Text numberOfLines={1} style={st.subtitleText}>
-                    {subtitle}
-                  </Text>
-                </View>
-              </View>
+              <ClipHeaderTitles
+                episodeTitle={clip.title}
+                subtitle={subtitle}
+                completed={done}
+                focused={focused}
+              />
             </StyledPressable>
           ) : (
             <Text accessibilityRole="header" style={st.episode}>

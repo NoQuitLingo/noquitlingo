@@ -1,5 +1,5 @@
-import { AccessibilityInfo, StyleSheet } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
+import { fireEvent, renderAsync, screen } from "@testing-library/react-native";
 
 import { PodcastEpisodeHeaderTitle } from "./PodcastEpisodeHeaderTitle";
 
@@ -15,17 +15,19 @@ const layout = (width: number) => ({
   nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } },
 });
 
-async function renderTitle(title: string, reducedMotion = false) {
-  jest
-    .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
-    .mockResolvedValue(reducedMotion);
-  render(<PodcastEpisodeHeaderTitle title={title} active />);
-  await act(async () => undefined);
+beforeEach(() => {
+  AppState.currentState = "active";
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false);
+});
+
+async function renderTitle(title: string) {
+  const page = await renderAsync(
+    <PodcastEpisodeHeaderTitle title={title} active />,
+  );
   fireEvent(screen.getByLabelText(title), "layout", layout(160));
   fireEvent(track(), "layout", layout(280));
+  return page;
 }
-
-afterEach(() => jest.restoreAllMocks());
 
 it.each([
   [ENGLISH_TITLE, -120],
@@ -63,9 +65,14 @@ it("stops scrolling when the title is expanded for reading", async () => {
   expect(animation()).toBeDefined();
 });
 
-it("keeps the title still with Reduce Motion enabled", async () => {
-  await renderTitle(ENGLISH_TITLE, true);
+it("stops scrolling when the player loses focus", async () => {
+  const page = await renderTitle(ENGLISH_TITLE);
+  expect(animation()).toBeDefined();
 
-  expect(screen.getByText(ENGLISH_TITLE)).toHaveProp("numberOfLines", 1);
+  await page.rerenderAsync(
+    <PodcastEpisodeHeaderTitle title={ENGLISH_TITLE} active={false} />,
+  );
+
+  expect(screen.getByText(ENGLISH_TITLE)).toBeVisible();
   expect(animation()).toBeUndefined();
 });

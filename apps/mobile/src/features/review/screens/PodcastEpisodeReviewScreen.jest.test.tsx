@@ -10,17 +10,22 @@ import {
   fireGestureHandler,
   getByGestureTestId,
 } from "react-native-gesture-handler/jest-utils";
-import { AppState } from "react-native";
+import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
 import { createAudioPlayer } from "expo-audio";
 import {
   act,
   fireEvent,
-  render,
+  fireEventAsync,
+  renderAsync,
   screen,
   waitFor,
   within,
 } from "@testing-library/react-native";
 import { PodcastEpisodeReviewScreen } from "./PodcastEpisodeReviewScreen";
+import {
+  getActiveNativeDialog,
+  resetNativeDialogsForTests,
+} from "../../../components/ui/nativeDialog";
 import {
   getActiveNativeNotice,
   resetNativeNoticesForTests,
@@ -146,11 +151,72 @@ beforeEach(() => {
   AppState.currentState = "active";
   mockData = fixture();
   jest.clearAllMocks();
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false);
   mockAudio.mockReset().mockReturnValue(new Promise(() => {}));
   mockRefresh.mockResolvedValue({ isError: true });
   mockPeaks.mockReset().mockResolvedValue(null);
   resetNativeNoticesForTests();
 });
+const titleLayout = (width: number) => ({
+  nativeEvent: { layout: { x: 0, y: 0, width, height: 22 } },
+});
+const titleTrack = (testID: string) =>
+  screen.getByTestId(`${testID}-track`, { includeHiddenElements: true });
+const titleAnimation = (testID: string) =>
+  StyleSheet.flatten(titleTrack(testID).props.style).animationName;
+
+it("scrolls the episode and show names independently when they overflow", async () => {
+  Object.assign(mockData.clip, {
+    title: "Coding is solved—now what happens next?",
+    source_title: "A podcast about technology and careers",
+  });
+  await renderAsync(view());
+
+  const episodeLine = "clip-episode-title";
+  const showLine = "clip-show-title";
+  const episodeViewport = screen.getByTestId(episodeLine);
+  const showViewport = screen.getByTestId(showLine);
+  await fireEvent(episodeViewport, "layout", titleLayout(180));
+  await fireEvent(showViewport, "layout", titleLayout(180));
+  await fireEvent(titleTrack(episodeLine), "layout", titleLayout(320));
+  await fireEvent(titleTrack(showLine), "layout", titleLayout(165));
+
+  expect(titleAnimation(episodeLine)).toBeDefined();
+  expect(titleAnimation(showLine)).toBeUndefined();
+
+  await fireEvent(episodeViewport, "layout", titleLayout(150));
+  await fireEvent(showViewport, "layout", titleLayout(150));
+  expect(titleAnimation(showLine)).toBeDefined();
+});
+
+it("keeps overflowing titles still with Reduce Motion and opens the full names on tap", async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
+  const episode = "A very long episode title about language learning";
+  const show = "An even longer podcast name about language learning";
+  Object.assign(mockData.clip, { title: episode, source_title: show });
+  try {
+    await renderAsync(view());
+    const episodeLine = "clip-episode-title";
+    await fireEvent(
+      screen.getByTestId(episodeLine),
+      "layout",
+      titleLayout(160),
+    );
+    await fireEvent(titleTrack(episodeLine), "layout", titleLayout(320));
+    expect(titleAnimation(episodeLine)).toBeUndefined();
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: new RegExp(show) }),
+    );
+    expect(getActiveNativeDialog()).toMatchObject({
+      title: episode,
+      message: expect.stringContaining(`${show} · 0:14`),
+    });
+  } finally {
+    resetNativeDialogsForTests();
+  }
+});
+
 it("keeps missing text and failed audio independently retryable, and credits help only once there is text to read", async () => {
   let reject!: (error: Error) => void;
   mockAudio.mockImplementationOnce(
@@ -159,7 +225,7 @@ it("keeps missing text and failed audio independently retryable, and credits hel
         reject = fail;
       }),
   );
-  const page = await render(view());
+  const page = await renderAsync(view());
   expect(screen.getByLabelText("Loading audio…")).toBeDisabled();
   await fireEvent.press(
     within(screen.getByTestId("clip-utilities")).getByLabelText(
@@ -173,7 +239,7 @@ it("keeps missing text and failed audio independently retryable, and credits hel
   await fireEvent.press(screen.getByLabelText("Reload Clip audio"));
   expect(mockAudio).toHaveBeenCalledTimes(2);
   mockData.clip.transcript = "Recovered passage.";
-  await page.rerender(view());
+  await page.rerenderAsync(view());
   expect(screen.getByText("Recovered passage.")).toBeTruthy();
   expect(screen.queryByTestId("active-clip-transcript-span")).toBeNull();
   expect(mockHelp).toHaveBeenCalledWith("transcript");
@@ -181,7 +247,7 @@ it("keeps missing text and failed audio independently retryable, and credits hel
 });
 it("keeps answers disabled during automatic preparation and offers a retry on failure", async () => {
   Object.assign(mockData, { canAnswer: false, autoPreparing: true });
-  const page = await render(view());
+  const page = await renderAsync(view());
   expect(screen.getByLabelText("Understood")).toBeDisabled();
   expect(screen.queryByText("Start review")).toBeNull();
   expect(screen.queryByText("Continue review")).toBeNull();
@@ -190,7 +256,7 @@ it("keeps answers disabled during automatic preparation and offers a retry on fa
     error: Error("queue unavailable"),
     errorSource: "queue",
   });
-  await page.rerender(view());
+  await page.rerenderAsync(view());
   expect(getActiveNativeNotice()).toMatchObject({
     message: "Couldn't update this Clip review.",
   });
@@ -208,7 +274,7 @@ it("locks both answers, reconciles a failed save on the same clip, then saves th
         fail = () => done(null);
       }),
   );
-  const page = await render(view());
+  const page = await renderAsync(view());
   expect(screen.getByText("An episode")).toBeTruthy();
   expect(screen.queryByText("Did you understand the speech?")).toBeNull();
   expect(screen.queryByText("Saved clip 1 of 1")).toBeNull();
@@ -219,7 +285,7 @@ it("locks both answers, reconciles a failed save on the same clip, then saves th
   await fireEvent.press(screen.getByLabelText("Still unclear"));
   expect(mockAnswer).toHaveBeenCalledTimes(1);
   mockData.submitting = true;
-  await page.rerender(view());
+  await page.rerenderAsync(view());
   expect(screen.queryByText("Saving answer…")).toBeNull();
   expect(
     screen.getByRole("button", { name: "Still unclear", busy: false }),
@@ -236,7 +302,7 @@ it("locks both answers, reconciles a failed save on the same clip, then saves th
     errorSource: "queue",
     canAnswer: false,
   });
-  await page.rerender(view());
+  await page.rerenderAsync(view());
   expect(screen.getByText(/Couldn’t confirm your answer/)).toBeTruthy();
   expect(
     within(screen.getByTestId("clip-source")).getByText("An episode"),
@@ -251,9 +317,9 @@ it("locks both answers, reconciles a failed save on the same clip, then saves th
     canAnswer: true,
     needsAnswerCheck: false,
   });
-  await page.rerender(view());
+  await page.rerenderAsync(view());
   mockAnswer.mockResolvedValueOnce({ session: { items: [] } });
-  await fireEvent.press(screen.getByText("Understood"));
+  await fireEventAsync.press(screen.getByText("Understood"));
   expect(mockAnswer.mock.calls).toEqual([["understood"], ["understood"]]);
   expect(getActiveNativeNotice()).toBeNull();
   Object.assign(mockData, {
@@ -261,7 +327,7 @@ it("locks both answers, reconciles a failed save on the same clip, then saves th
     answeredHere: true,
     canAnswer: false,
   });
-  await page.rerender(view());
+  await page.rerenderAsync(view());
   expect(screen.getByText("Episode reviewed.")).toBeTruthy();
   expect(mockContinue).not.toHaveBeenCalled();
   expect(screen.queryByText(/Saved clip 1 of 1|No more clips/)).toBeNull();
@@ -310,7 +376,7 @@ it("reveals the transcript without a hide action or interrupting playback, and p
     .mockReturnValueOnce(
       player as unknown as ReturnType<typeof createAudioPlayer>,
     );
-  const page = await render(view(true));
+  const page = await renderAsync(view(true));
   await act(async () => ready());
   await fireEvent.press(screen.getByLabelText("Playback speed 1×"));
   await fireEvent.press(screen.getByLabelText("Decrease playback speed"));
@@ -328,7 +394,7 @@ it("reveals the transcript without a hide action or interrupting playback, and p
   expect(player.seekTo).not.toHaveBeenCalled();
 
   mockAnswer.mockResolvedValueOnce({ session: { items: [] } });
-  await fireEvent.press(screen.getByText("Understood"));
+  await fireEventAsync.press(screen.getByText("Understood"));
   Object.assign(mockData, {
     answeredHere: true,
     completed: true,
@@ -336,7 +402,7 @@ it("reveals the transcript without a hide action or interrupting playback, and p
     answeredIds: new Set([12]),
     canContinueScope: true,
   });
-  await page.rerender(view(true));
+  await page.rerenderAsync(view(true));
   expect(screen.getByText("Episode reviewed.")).toBeTruthy();
   expect(mockContinue).toHaveBeenCalledTimes(1);
   expect(mockReplace).not.toHaveBeenCalled();
@@ -364,7 +430,7 @@ it("reveals the transcript without a hide action or interrupting playback, and p
   );
   expect(mockContinue).toHaveBeenCalledTimes(2);
   Object.assign(mockData, { scopeFinished: true, canContinueScope: false });
-  await page.rerender(view(true));
+  await page.rerenderAsync(view(true));
   expect(screen.getByText("Episode reviewed.")).toBeTruthy();
   expect(screen.queryByText(/No more clips/)).toBeNull();
   expect(screen.queryByText("Continue review")).toBeNull();
@@ -394,7 +460,7 @@ it("shows only the current clock format when entering and closing a loop", async
     pause: jest.fn(),
     remove: jest.fn(),
   } as unknown as ReturnType<typeof createAudioPlayer>);
-  await render(view());
+  await renderAsync(view());
   await act(async () => ready());
   const flag = () => screen.getByTestId("clip-loop");
   const expectListeningClock = () => {
@@ -467,7 +533,7 @@ it("taps to hear a local moment, but commits a drag only on release with its ori
     .mockReturnValueOnce(
       player as unknown as ReturnType<typeof createAudioPlayer>,
     );
-  await render(view());
+  await renderAsync(view());
   await waitFor(() => expect(screen.getByLabelText("Play Clip")).toBeEnabled());
   await fireEvent(screen.getByTestId("clip-waveform"), "layout", {
     nativeEvent: { layout: { width: 200, height: 112 } },
