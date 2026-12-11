@@ -5,10 +5,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { X, RotateCcw, RefreshCw } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { PodcastReviewClipResponse } from "@lumoralingo/api";
+import { clipTranscriptPosition } from "@lumoralingo/shared";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { useClipFailureNotice } from "./useClipFailureNotice";
@@ -23,12 +24,14 @@ import { ClipTranscriptPreview } from "./ClipTranscriptPreview";
 import { styles } from "./styles";
 import {
   clipClockMinHeight,
+  clipLineScrollOffset,
   clipPlaySize,
   fitClipWorkspace,
   waveformLead,
   workspaceInset,
 } from "./clipWorkspaceLayout";
-import { TaskBlock, ReaderFrame } from "./TaskMotion";
+import { TaskBlock } from "./TaskMotion";
+import { SavedClipReadingPane } from "./SavedClipReadingPane";
 import {
   minClipLoopSeconds,
   useSavedClipAudio,
@@ -50,109 +53,6 @@ export function clipClock(seconds: number, precise = false) {
   return precise
     ? `${clock}.${String(hundredths % 100).padStart(2, "0")}`
     : clock;
-}
-
-function ReadingPane({
-  clip,
-  height,
-  onContentHeight,
-  onInlinePassage,
-}: {
-  clip: PodcastReviewClipResponse;
-  height: number | undefined;
-  onContentHeight: (height: number) => void;
-  onInlinePassage: (y: number) => void;
-}) {
-  const st = useThemedStyles(styles),
-    scroll = useRef<ScrollView>(null);
-  const target = useRef<{ y: number; height: number } | null>(null),
-    viewport = useRef(0),
-    content = useRef(0),
-    placed = useRef(0),
-    userScrolled = useRef(false);
-  function revealSelected() {
-    if (
-      userScrolled.current ||
-      !target.current ||
-      !scroll.current ||
-      !content.current ||
-      !viewport.current ||
-      placed.current === viewport.current
-    )
-      return;
-    const { y, height: passageHeight } = target.current;
-    placed.current = viewport.current;
-    scroll.current.scrollTo({
-      y: Math.max(
-        0,
-        Math.min(
-          content.current - viewport.current,
-          y - Math.max(0, (viewport.current - passageHeight) / 2),
-        ),
-      ),
-      animated: false,
-    });
-  }
-  const words = (
-    <>
-      {clip.previous_context?.trim() ? (
-        <Text style={st.context}>{clip.previous_context}</Text>
-      ) : null}
-      <View
-        testID="selected-passage"
-        style={st.passage}
-        onLayout={({ nativeEvent: { layout } }) => {
-          target.current = layout;
-          if (height === undefined) onInlinePassage(layout.y);
-          else revealSelected();
-        }}
-      >
-        <Text selectable style={st.selectedText}>
-          {clip.transcript}
-        </Text>
-      </View>
-      {clip.next_context?.trim() ? (
-        <Text style={st.context}>{clip.next_context}</Text>
-      ) : null}
-    </>
-  );
-  return (
-    <ReaderFrame testID="passage-reader">
-      {height === undefined ? (
-        <View
-          style={st.readerInner}
-          onLayout={({ nativeEvent: { layout } }) =>
-            onContentHeight(layout.height)
-          }
-        >
-          {words}
-        </View>
-      ) : (
-        <ScrollView
-          ref={scroll}
-          testID="clip-reader-scroll"
-          style={{ maxHeight: height, flexGrow: 0 }}
-          nestedScrollEnabled
-          alwaysBounceVertical={false}
-          onContentSizeChange={(_width, h) => {
-            content.current = h;
-            onContentHeight(h);
-            revealSelected();
-          }}
-          onLayout={({ nativeEvent: { layout } }) => {
-            viewport.current = layout.height;
-            revealSelected();
-          }}
-          onScrollBeginDrag={() => {
-            userScrolled.current = true;
-          }}
-          contentContainerStyle={st.readerInner}
-        >
-          {words}
-        </ScrollView>
-      )}
-    </ReaderFrame>
-  );
 }
 
 type Props = {
@@ -201,7 +101,33 @@ export function SavedClipActivity({
     [clock, setClock] = useState(0),
     [textHeight, setTextHeight] = useState(0);
   const page = useRef<ScrollView>(null),
-    reveal = useRef(read);
+    reveal = useRef(read),
+    pageOffset = useRef(0),
+    manuallyScrolled = useRef(false);
+  const { active, next } = clipTranscriptPosition(
+    clip.timed_spans,
+    readerOpen && f.ready ? f.position : NaN,
+  );
+  const onInlinePassage = useCallback(
+    (y: number, height?: number) => {
+      if (manuallyScrolled.current) return;
+      const position = workspaceInset + y;
+      if (height === undefined && !reveal.current) return;
+      reveal.current = false;
+      const next =
+        height === undefined
+          ? Math.max(0, position - 8)
+          : clipLineScrollOffset(
+              position,
+              height,
+              pageOffset.current,
+              viewport,
+            );
+      if (Math.abs(next - pageOffset.current) < 1) return;
+      page.current?.scrollTo({ y: next, animated: false });
+    },
+    [viewport],
+  );
   const { waveHeight, readerMaxHeight } = fitClipWorkspace(
     viewport || 360,
     (clock || clipClockMinHeight * Math.max(1, fontScale)) +
@@ -240,6 +166,7 @@ export function SavedClipActivity({
     if (!hasWords && (transcriptFlight.current || refreshing)) return;
     const open = !readerOpen;
     reveal.current = open;
+    if (open) manuallyScrolled.current = false;
     memory.reader = open;
     setRead(open);
     if (hasWords) return;
@@ -363,22 +290,25 @@ export function SavedClipActivity({
           onLayout={({ nativeEvent: { layout } }) => setViewport(layout.height)}
           scrollEnabled={!readerOpen || readerMaxHeight === undefined}
           alwaysBounceVertical={false}
+          scrollEventThrottle={16}
+          onScroll={({ nativeEvent }) => {
+            pageOffset.current = nativeEvent.contentOffset.y;
+          }}
+          onScrollBeginDrag={() => {
+            if (readerOpen) manuallyScrolled.current = true;
+          }}
         >
           {hasWords && (
             <View style={st.passageArea}>
               {readerOpen ? (
-                <ReadingPane
+                <SavedClipReadingPane
                   clip={clip}
+                  activeSpan={active}
+                  nextSpan={next}
                   height={readerMaxHeight}
+                  manual={manuallyScrolled}
                   onContentHeight={setTextHeight}
-                  onInlinePassage={(y) => {
-                    if (!reveal.current) return;
-                    reveal.current = false;
-                    page.current?.scrollTo({
-                      y: Math.max(0, workspaceInset + y - 8),
-                      animated: false,
-                    });
-                  }}
+                  onInlinePassage={onInlinePassage}
                 />
               ) : (
                 <ClipTranscriptPreview

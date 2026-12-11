@@ -516,21 +516,24 @@ and consent behavior.
 
 ### Podcast Clip transcription
 
-Clip uses only `qwen3-asr-flash` over Alibaba Cloud Model Studio's native HTTPS
-API. Set both backend-only values in the local `.env` or Self-host
-`shared/.env`:
+Clip uses `fun-asr-flash-2026-06-15` over Alibaba Cloud Model Studio's native
+HTTPS API by default. Configure the endpoint and key in the local `.env` or
+Self-host `shared/.env`. The model line below is optional:
 
 ```env
 PODCAST_CLIP_ASR_ENDPOINT='https://example-workspace.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'
 PODCAST_CLIP_ASR_API_KEY='<matching-workspace-api-key>'
+PODCAST_CLIP_ASR_MODEL=fun-asr-flash-2026-06-15
 ```
 
 Use one workspace label under `cn-beijing.maas.aliyuncs.com` or
 `ap-southeast-1.maas.aliyuncs.com` and the exact path above. The Clip key must be
 authorized for that workspace; a working realtime WebSocket key does not
 qualify an HTTPS route. Do not expose the key to clients. A missing or invalid
-setting disables Clip; neither Fun-ASR nor an LLM credential is a fallback.
-Subtitle Alignment uses the separate named Fun-ASR route described above.
+setting disables Clip. If the workspace only supports `qwen3-asr-flash`, set
+`PODCAST_CLIP_ASR_MODEL=qwen3-asr-flash` to keep text-only capture. There is no
+automatic fallback or second recognizer call. Subtitle Alignment uses its
+separate named realtime Fun-ASR route; this setting does not change episode ASR.
 
 Before starting the upgraded backend, remove `podcast_clip` from both
 `REALTIME_ASR.use_profiles_for` and `REALTIME_ASR.overrides` if present. The

@@ -28,7 +28,7 @@ from app.services.core.access_log_filter import (
     redact_sensitive_access_path,
     redact_sensitive_validation_errors,
 )
-from app.services.content.podcast.qwen_flash_clip import resolve_qwen_flash_clip
+from app.services.content.podcast.clip_asr import resolve_clip_asr
 from app.services.core.auth import authenticate_token
 from app.services.core.deployment_runtime import (
     DeploymentMiddleware,
@@ -381,7 +381,7 @@ async def _application_lifespan(app: FastAPI):
     if (
         managed_dictionary_controller is not None
         and managed_dictionary_controller.should_manage_locally()
-    ) or resolve_qwen_flash_clip(settings) is not None:
+    ) or resolve_clip_asr(settings) is not None:
         try:
             await asyncio.to_thread(verified_env_tls_context)
         except OSError:

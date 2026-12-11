@@ -174,6 +174,7 @@ it("keeps missing text and failed audio independently retryable, and credits hel
   mockData.clip.transcript = "Recovered passage.";
   await page.rerender(view());
   expect(screen.getByText("Recovered passage.")).toBeTruthy();
+  expect(screen.queryByTestId("active-clip-transcript-span")).toBeNull();
   expect(mockHelp).toHaveBeenCalledWith("transcript");
   expect(mockAnswer).not.toHaveBeenCalled();
 });
@@ -272,7 +273,13 @@ it("locks both answers, reconciles a failed save on the same clip, then saves th
 });
 
 it("keeps the playing clip through transcript reflow and permits replay, not another grade, at completion", async () => {
-  mockData.clip.transcript = "The saved passage.";
+  Object.assign(mockData.clip, {
+    transcript: "The saved passage.",
+    timed_spans: [
+      { text_start: 0, text_end: 3, start_ms: 0, end_ms: 300 },
+      { text_start: 10, text_end: 17, start_ms: 2800, end_ms: 3400 },
+    ],
+  });
   mockData.clip.previous_context = "The preceding sentence.";
   const release = jest.fn();
   let ready!: () => void;
@@ -309,6 +316,9 @@ it("keeps the playing clip through transcript reflow and permits replay, not ano
   expect(screen.queryByText("The saved passage.")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Show transcript"));
   expect(screen.getByText("The saved passage.")).toBeTruthy();
+  expect(screen.getByTestId("active-clip-transcript-span")).toHaveTextContent(
+    "passage",
+  );
   expect(screen.getByLabelText("Pause Clip")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Hide transcript"));
   expect(screen.queryByTestId("passage-reader")).toBeNull();
@@ -343,6 +353,9 @@ it("keeps the playing clip through transcript reflow and permits replay, not ano
   await fireEvent.press(screen.getByRole("button", { name: "Replay" }));
   await waitFor(() => expect(player.play).toHaveBeenCalledTimes(1));
   expect(player.seekTo).toHaveBeenCalledWith(0);
+  expect(screen.getByTestId("active-clip-transcript-span")).toHaveTextContent(
+    "The",
+  );
   expect(mockHelp).not.toHaveBeenCalled();
 
   mockContinue.mockResolvedValueOnce(null);

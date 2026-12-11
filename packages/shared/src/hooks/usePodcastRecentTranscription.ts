@@ -34,6 +34,7 @@ export type RecentPodcastSegment = Readonly<{
   startSeconds: number;
   endSeconds: number;
   transcript: string;
+  timedSpans?: PodcastRecentTranscriptionResponse["timed_spans"];
   audio: PodcastPreparedAudio;
   replayAudio?: RecentPodcastReplayAudio;
 }>;
@@ -267,6 +268,10 @@ export function usePodcastRecentTranscription(options: Options) {
                 startSeconds: window.mediaStartSeconds,
                 endSeconds: window.mediaEndSeconds,
                 transcript: result.text.trim(),
+                timedSpans:
+                  result.text === result.text.trim()
+                    ? result.timed_spans
+                    : undefined,
                 audio: result.prepared_audio,
                 ...(window.replayAudio
                   ? { replayAudio: window.replayAudio }

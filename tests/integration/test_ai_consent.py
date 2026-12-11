@@ -27,7 +27,7 @@ from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.core.preferences_orm import UserPreference
 from app.models.orm import ContentSource, LibraryEntry, SourceItem
 from app.realtime_asr_config import RealtimeAsrConfig
-from app.services.content.podcast import alignment_service, qwen_flash_clip
+from app.services.content.podcast import alignment_service, clip_asr
 from app.services.core.auth import verify_token
 from app.services.core.llm import llm_service
 from app.services.learning.reading_wordwise_service import ReadingWordWiseService
@@ -163,7 +163,7 @@ def providers(monkeypatch):
     }.items():
         monkeypatch.setattr(llm_service, key, value)
     clip_client = Mock(side_effect=AssertionError("Unexpected Clip submission"))
-    monkeypatch.setattr(qwen_flash_clip, "_client", clip_client)
+    monkeypatch.setattr(clip_asr, "_client", clip_client)
     return primary, fallback, clip_client
 
 
@@ -997,11 +997,12 @@ async def test_qwen_clip_keeps_saved_permission_and_checks_it_before_sending(
         )
 
     monkeypatch.setattr(
-        qwen_flash_clip,
+        clip_asr,
         "_client",
         lambda _proxy: httpx.AsyncClient(transport=httpx.MockTransport(upstream)),
     )
     monkeypatch.setattr(settings, "PODCAST_CLIP_ASR_ENDPOINT", flash_url)
+    monkeypatch.setattr(settings, "PODCAST_CLIP_ASR_MODEL", clip_asr.QWEN_FLASH)
     monkeypatch.setattr(
         settings, "PODCAST_CLIP_ASR_API_KEY", SecretStr("fixture-rotated-clip-key")
     )

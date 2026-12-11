@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.config import settings
+from app.models.content.transcript_timing import TranscriptTimedSpan, read_timed_spans
 
 
 @dataclass
@@ -33,6 +34,7 @@ class TranscriptionSegment:
     emotion: Optional[str] = None  # Emotion label (SenseVoice feature)
     events: Optional[list[str]] = None  # Event tags: [Music], [Laughter], [Cough]
     confidence: Optional[float] = None  # Confidence score 0.0-1.0
+    timed_spans: list[TranscriptTimedSpan] | None = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON serialization."""
@@ -49,6 +51,8 @@ class TranscriptionSegment:
             result["events"] = self.events
         if self.confidence is not None:
             result["confidence"] = self.confidence
+        if self.timed_spans:
+            result["timed_spans"] = [span.model_dump() for span in self.timed_spans]
         return result
 
     @classmethod
@@ -62,6 +66,7 @@ class TranscriptionSegment:
             emotion=data.get("emotion"),
             events=data.get("events"),
             confidence=data.get("confidence"),
+            timed_spans=read_timed_spans(data.get("timed_spans"), data["text"]),
         )
 
 

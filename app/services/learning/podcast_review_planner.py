@@ -7,6 +7,8 @@ import json
 import math
 from typing import Any, Iterable, Mapping
 
+from app.models.content.transcript_timing import TranscriptTimedSpan, read_timed_spans
+
 
 ALGORITHM_VERSION = "podcast-clip-plan-v5-practice-evidence"
 MIN_SEMANTIC_WINDOW_SECONDS = 5.0
@@ -43,6 +45,7 @@ class TranscriptSegment:
     start_seconds: float
     end_seconds: float
     text: str
+    timed_spans: list[TranscriptTimedSpan] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,9 +69,10 @@ class ClipCandidate:
     score: float
     is_manual: bool
     minimum_coverage: int | None = None
+    timed_spans: list[TranscriptTimedSpan] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data = {
             "candidate_key": self.candidate_key,
             "start_seconds": self.start_seconds,
             "end_seconds": self.end_seconds,
@@ -80,6 +84,9 @@ class ClipCandidate:
             "is_manual": self.is_manual,
             "minimum_coverage": self.minimum_coverage,
         }
+        if self.timed_spans:
+            data["timed_spans"] = [span.model_dump() for span in self.timed_spans]
+        return data
 
 
 def normalize_transcript_segments(
@@ -94,14 +101,32 @@ def normalize_transcript_segments(
             end_seconds = float(end)
         except (TypeError, ValueError):
             continue
-        text = str(raw.get("text") or "").strip()
-        if end_seconds <= start_seconds or not text:
+        raw_text = str(raw.get("text") or "")
+        text = raw_text.strip()
+        if (
+            not math.isfinite(start_seconds)
+            or not math.isfinite(end_seconds)
+            or end_seconds <= start_seconds
+            or not text
+        ):
             continue
         try:
             index = int(raw.get("index", fallback_index))
         except (TypeError, ValueError):
             index = fallback_index
-        normalized.append(TranscriptSegment(index, start_seconds, end_seconds, text))
+        spans = (
+            read_timed_spans(
+                raw.get("timed_spans"),
+                text,
+                start_ms=round(start_seconds * 1000),
+                end_ms=round(end_seconds * 1000),
+            )
+            if text == raw_text
+            else None
+        )
+        normalized.append(
+            TranscriptSegment(index, start_seconds, end_seconds, text, spans)
+        )
     normalized.sort(key=lambda item: (item.start_seconds, item.end_seconds, item.index))
     return normalized
 
@@ -653,6 +678,48 @@ def _context_for_window(
     return transcript, previous, following
 
 
+def _clip_timed_spans(
+    candidate: ClipCandidate, segments: list[TranscriptSegment]
+) -> list[TranscriptTimedSpan] | None:
+    # The planner can join several segments or extract one clause. Only an
+    # exact, unambiguous match can transfer source offsets to the Clip text.
+    nearby = [
+        segment
+        for segment in segments
+        if segment.start_seconds < candidate.end_seconds
+        and segment.end_seconds > candidate.start_seconds
+    ]
+    if not any(segment.timed_spans for segment in nearby):
+        return None
+    source = " ".join(segment.text for segment in nearby)
+    text_start = source.find(candidate.transcript)
+    if text_start < 0 or source.find(candidate.transcript, text_start + 1) >= 0:
+        return None
+    text_end = text_start + len(candidate.transcript)
+    clip_start = round(candidate.start_seconds * 1000)
+    duration = round((candidate.end_seconds - candidate.start_seconds) * 1000)
+
+    spans = []
+    offset = 0
+    for segment in nearby:
+        for span in segment.timed_spans or []:
+            start = offset + span.text_start
+            end = offset + span.text_end
+            start_ms = max(0, span.start_ms - clip_start)
+            end_ms = min(duration, span.end_ms - clip_start)
+            if text_start <= start < end <= text_end and start_ms < end_ms:
+                spans.append(
+                    TranscriptTimedSpan(
+                        text_start=start - text_start,
+                        text_end=end - text_start,
+                        start_ms=start_ms,
+                        end_ms=end_ms,
+                    )
+                )
+        offset += len(segment.text) + 1
+    return read_timed_spans(spans, candidate.transcript, end_ms=duration)
+
+
 def _candidate_key(start: float, end: float, transcript: str) -> str:
     payload = json.dumps(
         [round(start, 3), round(end, 3), transcript],
@@ -856,7 +923,11 @@ def build_clip_candidates(
             merged[-1] = combined
 
     # A single weak passive event should not silently become study material.
-    eligible = [item for item in merged if _is_eligible_candidate(item)]
+    eligible = [
+        replace(item, timed_spans=_clip_timed_spans(item, segments))
+        for item in merged
+        if _is_eligible_candidate(item)
+    ]
     return sorted(
         eligible,
         key=lambda item: (-int(item.is_manual), -item.score, item.start_seconds),
@@ -921,6 +992,13 @@ def candidate_from_dict(value: Mapping[str, Any]) -> ClipCandidate:
         reasons=tuple(str(item) for item in value.get("reasons") or []),
         score=float(value.get("score") or 0),
         is_manual=bool(value.get("is_manual")),
+        timed_spans=read_timed_spans(
+            value.get("timed_spans"),
+            str(value.get("transcript") or ""),
+            end_ms=round(
+                (float(value["end_seconds"]) - float(value["start_seconds"])) * 1000
+            ),
+        ),
         minimum_coverage=(
             int(value["minimum_coverage"])
             if value.get("minimum_coverage") is not None

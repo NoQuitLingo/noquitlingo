@@ -764,7 +764,7 @@ export function PodcastClipReviewCard({
   playbackRate: 0.8 | 1;
   transcriptVisible: boolean;
   contextVisible: boolean;
-  transcript: string;
+  transcript: ReactNode;
   previousContext?: string;
   nextContext?: string;
   seekControls?: ReactNode;

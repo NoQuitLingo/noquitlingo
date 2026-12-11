@@ -179,6 +179,7 @@ def upgrade() -> None:
         sa.Column("start_seconds", sa.Float(), nullable=False),
         sa.Column("end_seconds", sa.Float(), nullable=False),
         sa.Column("transcript", sa.Text(), nullable=False),
+        sa.Column("timed_spans", sa.JSON(), nullable=True),
         sa.Column("previous_context", sa.Text(), nullable=True),
         sa.Column("next_context", sa.Text(), nullable=True),
         sa.Column("reasons", sa.JSON(), nullable=False),

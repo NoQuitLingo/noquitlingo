@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from app.core import outbound_tls
-from app.services.content.podcast import podcast_http_client, qwen_flash_clip
+from app.services.content.podcast import clip_asr, podcast_http_client
 from app.services.voice.shared.errors import ProviderUnavailableError
 
 
@@ -50,8 +50,8 @@ async def test_clip_client_reuses_env_trust_but_not_request_state(
 
     proxy = "http://proxy.example:8080"
     async with (
-        qwen_flash_clip._client(None) as first,
-        qwen_flash_clip._client(proxy) as second,
+        clip_asr._client(None) as first,
+        clip_asr._client(proxy) as second,
     ):
         first.cookies.set("session", "first")
         assert "session" not in second.cookies
@@ -67,8 +67,8 @@ async def test_clip_client_reuses_env_trust_but_not_request_state(
 @pytest.mark.asyncio
 async def test_clip_fails_closed_on_missing_ca_bundle(monkeypatch, tmp_path):
     monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "missing.pem"))
-    route = qwen_flash_clip.QwenFlashClipRoute(
-        "https://fixture.invalid/", "fixture", None
+    route = clip_asr.ClipAsrRoute(
+        "https://fixture.invalid/", "fixture", None, clip_asr.FUN_ASR_FLASH
     )
     with pytest.raises(ProviderUnavailableError):
-        await qwen_flash_clip.transcribe_qwen_flash_clip(route, b"\x00\x00")
+        await clip_asr.recognize_clip(route, b"\x00\x00")

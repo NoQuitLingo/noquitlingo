@@ -621,16 +621,17 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   `POST /api/podcast/episode/{id}/transcribe-recent` use
   [dedicated Clip settings](environment-configuration.md#podcast-clip-transcription).
   The backend checks Clip consent before reading PCM and rechecks it immediately
-  before sending a single WAV to `qwen3-asr-flash` over HTTPS. There is no fallback
-  or episode transcript write. The existing admission limits, upload bounds,
-  deadlines and disconnect cancellation still apply. Clip is unavailable under
-  hosted usage enforcement.
+  before sending a single WAV to the configured Clip ASR model over HTTPS. There
+  is no fallback or episode transcript write. The existing admission limits,
+  upload bounds, deadlines and disconnect cancellation still apply. Clip is
+  unavailable under hosted usage enforcement.
 - `prepare_audio=true` adds capture stage/rate validation and returns the same
   normal-tempo PCM supplied to ASR. Native pre-speed PCM passes through unchanged;
   post-speed Web/Desktop PCM uses bounded inverse-tempo FFmpeg processing.
   Capability fields `prepared_audio` and `tempo_restoration` distinguish the
-  response contract and conversion support. Empty text means no speech; there is
-  no word-timing requirement or automatic 30-second fallback.
+  response contract and conversion support. Fun-ASR-Flash can also return
+  optional timed spans on this exact WAV clock. Empty text means no speech;
+  there is no automatic 30-second fallback.
 - Capture belongs to the normal playback owner, so opening the full player does
   not start the history from zero. Expo Audio normal playback requests
   `enableRecentAudioWithSampling`; the native `supportsRecentAudioSampling`

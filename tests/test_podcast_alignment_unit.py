@@ -1,11 +1,14 @@
 import asyncio
 import base64
 from dataclasses import asdict
+from io import BytesIO
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+import wave
 
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, MockTransport, Response
 from pydantic import SecretStr
 import pytest
 from sqlalchemy import select, text, update
@@ -19,7 +22,7 @@ from app.models.core.ai_consent_schemas import AiConsentUpdate
 from app.models.core.preferences_orm import UserPreference
 from app.realtime_asr_config import RealtimeAsrConfig
 from app.services.content.podcast.alignment import TimedText, estimate_alignment
-from app.services.content.podcast import alignment_service
+from app.services.content.podcast import alignment_service, clip_asr
 from app.services.content.podcast.alignment_service import (
     AlignmentBusy,
     PodcastAlignmentService,
@@ -149,6 +152,7 @@ def config():
         PODCAST_ALIGNMENT_ENABLED=True,
         PODCAST_CLIP_ASR_ENDPOINT=FLASH_URL,
         PODCAST_CLIP_ASR_API_KEY=SecretStr("test-flash"),
+        PODCAST_CLIP_ASR_MODEL=clip_asr.FUN_ASR_FLASH,
         USAGE_ENFORCEMENT="self_hosted",
         PROXY_URL="",
         REALTIME_ASR=RealtimeAsrConfig.model_validate(
@@ -177,8 +181,9 @@ def config():
         {"PODCAST_CLIP_ASR_ENDPOINT": FLASH_URL.replace(".com/", ".com.invalid/")},
         {"PODCAST_CLIP_ASR_API_KEY": SecretStr("")},
         {"USAGE_ENFORCEMENT": "on"},
+        {"PODCAST_CLIP_ASR_MODEL": "unsupported"},
     ],
-    ids=["missing-endpoint", "untrusted-endpoint", "missing-key", "hosted"],
+    ids=["missing-endpoint", "untrusted-endpoint", "missing-key", "hosted", "model"],
 )
 def test_unavailable_clip_never_uses_the_configured_alignment_recognizer(overrides):
     values = config()
@@ -339,7 +344,7 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
         "current_disclosures",
         lambda: {
             "clip": ai_consent.Disclosure(
-                "reviewed", ("Test",), ((FLASH_URL, "qwen3-asr-flash"),)
+                "reviewed", ("Test",), ((FLASH_URL, clip_asr.FUN_ASR_FLASH),)
             )
         },
     )
@@ -371,14 +376,71 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
         )
 
     received = []
+    lines = [
+        ("I'd listen again.", "I'd listen", 120, 500, "again", 560, 890),
+        ("I'd listen again. Wouldn't you?", "Wouldn't", 1200, 1480, "you", 1500, 1800),
+    ]
 
-    async def recognize(route, pcm):
+    def upstream(request):
         assert engine.pool.checkedout() == 0
-        assert route.destination == (FLASH_URL, "qwen3-asr-flash")
-        received.append(pcm)
-        return "I'd listen again. Wouldn't you?"
+        assert str(request.url) == FLASH_URL
+        assert request.headers["X-DashScope-SSE"] == "enable"
+        body = json.loads(request.content)
+        assert body["model"] == "fun-asr-flash-2026-06-15"
+        audio = body["input"]["messages"][0]["content"][0]["input_audio"]["data"]
+        with wave.open(BytesIO(base64.b64decode(audio.split(",", 1)[1]))) as wav:
+            assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (
+                16000,
+                1,
+                2,
+            )
+            received.append(wav.readframes(wav.getnframes()))
+        events = []
+        for i, (transcript, first, start, end, last, last_start, last_end) in enumerate(
+            lines, 1
+        ):
+            output = {
+                "text": transcript,
+                "sentence": {
+                    "sentence_id": i,
+                    "sentence_end": True,
+                    "words": [
+                        {
+                            "text": first,
+                            "begin_time": start,
+                            "end_time": end,
+                            "fixed": True,
+                        },
+                        {
+                            "text": last,
+                            "begin_time": last_start,
+                            "end_time": last_end,
+                            "fixed": True,
+                        },
+                    ],
+                },
+            }
+            events.append(
+                "event: result\r\ndata:" + json.dumps({"output": output}) + "\r\n\r\n"
+            )
+        return Response(
+            200, headers={"Content-Type": "text/event-stream"}, text="".join(events)
+        )
 
-    monkeypatch.setattr(alignment_service, "transcribe_qwen_flash_clip", recognize)
+    monkeypatch.setattr(
+        clip_asr, "_client", lambda _: AsyncClient(transport=MockTransport(upstream))
+    )
+    prepared_pcm = b"\x01\x02" * 240_000
+
+    async def restore_tempo(pcm, *, media_duration, capture_stage, ffmpeg):
+        assert (
+            len(pcm) == 320_000
+            and media_duration == 15
+            and capture_stage == "post_speed"
+        )
+        return prepared_pcm
+
+    monkeypatch.setattr(alignment_service, "prepare_recent_audio", restore_tempo)
     service = PodcastAlignmentService(config=config())
     monkeypatch.setattr(routes, "podcast_alignment_service", service)
     app = FastAPI()
@@ -408,16 +470,22 @@ async def test_recent_transcription_preserves_text_without_existing_subtitles(
                 json={
                     **request,
                     "prepare_audio": True,
-                    "capture_stage": "pre_speed",
+                    "pcm_base64": base64.b64encode(b"\x00" * 320_000).decode(),
+                    "capture_stage": "post_speed",
                     "capture_playback_rate": 1.5,
                 },
             )
             assert prepared.status_code == 200
             audio = prepared.json()["prepared_audio"]
-            assert audio["pcm_base64"] == request["pcm_base64"]
-            assert base64.b64decode(audio["pcm_base64"]) == received[1]
+            assert base64.b64decode(audio["pcm_base64"]) == received[1] == prepared_pcm
             assert audio["duration_seconds"] == 15
             assert prepared.json()["text"] == response.json()["text"]
+            assert prepared.json()["timed_spans"] == [
+                {"text_start": 0, "text_end": 10, "start_ms": 120, "end_ms": 500},
+                {"text_start": 11, "text_end": 16, "start_ms": 560, "end_ms": 890},
+                {"text_start": 18, "text_end": 26, "start_ms": 1200, "end_ms": 1480},
+                {"text_start": 27, "text_end": 30, "start_ms": 1500, "end_ms": 1800},
+            ]
             assert (
                 await client.post(path, json={**request, "audio_url": "private"})
             ).status_code == 400

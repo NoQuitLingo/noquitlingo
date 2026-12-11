@@ -22,6 +22,12 @@ async def test_recent_clip_without_transcript_is_idempotent_and_reviewable(
         "start_seconds": 21.25,
         "end_seconds": 36.25,
         "transcript": "The same frozen segment.",
+        # Adjacent words stay distinct, even at the end of a prepared WAV
+        # that slightly outlasts the 15-second source range.
+        "timed_spans": [
+            {"text_start": 9, "text_end": 15, "start_ms": 14315, "end_ms": 14800},
+            {"text_start": 16, "text_end": 23, "start_ms": 14800, "end_ms": 15060},
+        ],
         "source_sha256": "7" * 64,
     }
     path = f"/api/podcast-review/episodes/{episode.id}/recent-clips"
@@ -30,6 +36,7 @@ async def test_recent_clip_without_transcript_is_idempotent_and_reviewable(
     clip_id = first.json()["id"]
     assert first.json()["status"] == "awaiting_upload"
     assert first.json()["is_manual"] is True
+    assert first.json()["timed_spans"] == payload["timed_spans"]
     again = await client.post(path, json=payload)
     assert again.json() == first.json()
     assert (
@@ -56,6 +63,7 @@ async def test_recent_clip_without_transcript_is_idempotent_and_reviewable(
     )
     assert session.status_code == 200, session.text
     assert session.json()["items"][0]["clip"]["transcript"] == payload["transcript"]
+    assert session.json()["items"][0]["clip"]["timed_spans"] == payload["timed_spans"]
     # A rollback is terminal for this externally transacted fixture. Exercise
     # the conflict last, after checking all persisted projections.
     assert (
@@ -100,6 +108,18 @@ async def _episode(db_session) -> PodcastEpisode:
 @pytest.mark.asyncio
 async def test_podcast_review_api_first_answer_workflow(client, db_session):
     episode = await _episode(db_session)
+    episode.transcript_segments = [
+        {
+            "start_time": 34,
+            "end_time": 38,
+            "text": "🐦 Turn left.",
+            "timed_spans": [
+                {"text_start": 2, "text_end": 6, "start_ms": 34500, "end_ms": 35125},
+                {"text_start": 7, "text_end": 11, "start_ms": 35125, "end_ms": 35545},
+            ],
+        }
+    ]
+    await db_session.commit()
 
     evidence = await client.put(
         f"/api/podcast-review/episodes/{episode.id}/evidence",
@@ -137,7 +157,23 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
     )
     assert confirmed.status_code == 200
     assert confirmed.json()["plan"]["status"] == "confirmed"
-    assert confirmed.json()["clips"][0]["status"] == "awaiting_upload"
+    saved = confirmed.json()["clips"][0]
+    assert saved["status"] == "awaiting_upload"
+    assert saved["transcript"] == "🐦 Turn left."
+    assert saved["timed_spans"] == [
+        {
+            "text_start": 2,
+            "text_end": 6,
+            "start_ms": 34500 - round(saved["start_seconds"] * 1000),
+            "end_ms": 35125 - round(saved["start_seconds"] * 1000),
+        },
+        {
+            "text_start": 7,
+            "text_end": 11,
+            "start_ms": 35125 - round(saved["start_seconds"] * 1000),
+            "end_ms": 35545 - round(saved["start_seconds"] * 1000),
+        },
+    ]
     assert plan.json()["candidates"][0]["minimum_coverage"] == 0
 
     # An empty next draft still exposes unfinished audio from the saved batch.
@@ -187,6 +223,8 @@ async def test_podcast_review_api_first_answer_workflow(client, db_session):
     )
     assert session.status_code == 200
     session_item = session.json()["items"][0]
+    assert session_item["clip"]["timed_spans"] == saved["timed_spans"]
+    assert session_item["clip"]["duration_seconds"] == asset.duration_seconds
     answer = await client.post(
         f"/api/podcast-review/sessions/{session.json()['id']}/items/{session_item['id']}/answer",
         json={

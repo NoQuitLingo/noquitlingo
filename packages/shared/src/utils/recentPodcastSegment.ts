@@ -161,6 +161,9 @@ export function prepareRecentPodcastClip(
       start_seconds: segment.startSeconds,
       end_seconds: segment.endSeconds,
       transcript: segment.transcript,
+      ...(segment.timedSpans?.length
+        ? { timed_spans: segment.timedSpans }
+        : {}),
       source_sha256: bytesToHex(sha256(wav)),
     },
   };

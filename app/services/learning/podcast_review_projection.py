@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.models.content.transcript_timing import read_timed_spans
 from app.models.learning.podcast_review_orm import (
     PodcastReviewClip,
     PodcastReviewSession,
@@ -47,8 +48,11 @@ def clip_response(
         source_title=source_title,
         start_seconds=clip.start_seconds,
         end_seconds=clip.end_seconds,
-        duration_seconds=clip.end_seconds - clip.start_seconds,
+        duration_seconds=asset.duration_seconds
+        if asset
+        else clip.end_seconds - clip.start_seconds,
         transcript=clip.transcript,
+        timed_spans=read_timed_spans(clip.timed_spans, clip.transcript),
         previous_context=clip.previous_context,
         next_context=clip.next_context,
         reasons=list(clip.reasons or []),

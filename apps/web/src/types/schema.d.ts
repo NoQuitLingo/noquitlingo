@@ -11430,6 +11430,8 @@ export interface components {
             transcript: string;
             /** Source Sha256 */
             source_sha256: string;
+            /** Timed Spans */
+            timed_spans?: components["schemas"]["TranscriptTimedSpan"][] | null;
         };
         /** PodcastRecentQuestionRequest */
         PodcastRecentQuestionRequest: {
@@ -11481,6 +11483,8 @@ export interface components {
         PodcastRecentTranscriptionResponse: {
             /** Text */
             text: string;
+            /** Timed Spans */
+            timed_spans?: components["schemas"]["TranscriptTimedSpan"][] | null;
             /** Media Start Seconds */
             media_start_seconds: number;
             /** Media End Seconds */
@@ -11550,6 +11554,8 @@ export interface components {
             duration_seconds: number;
             /** Transcript */
             transcript: string;
+            /** Timed Spans */
+            timed_spans?: components["schemas"]["TranscriptTimedSpan"][] | null;
             /** Previous Context */
             previous_context?: string | null;
             /** Next Context */
@@ -14139,6 +14145,20 @@ export interface components {
             message: string;
             /** Job Id */
             job_id?: string | null;
+        };
+        /**
+         * TranscriptTimedSpan
+         * @description Half-open ranges: Unicode code points in the owning text, ms on its audio clock.
+         */
+        TranscriptTimedSpan: {
+            /** Text Start */
+            text_start: number;
+            /** Text End */
+            text_end: number;
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
         };
         /**
          * UnclearSentenceInfo

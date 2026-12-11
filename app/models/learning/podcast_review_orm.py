@@ -227,6 +227,9 @@ class PodcastReviewClip(Base):
     start_seconds: Mapped[float] = mapped_column(Float, nullable=False)
     end_seconds: Mapped[float] = mapped_column(Float, nullable=False)
     transcript: Mapped[str] = mapped_column(Text, nullable=False)
+    timed_spans: Mapped[list[dict[str, int]] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
     previous_context: Mapped[str | None] = mapped_column(Text, nullable=True)
     next_context: Mapped[str | None] = mapped_column(Text, nullable=True)
     reasons: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -38,19 +39,23 @@ def test_transcription_segment_to_dict_includes_optional_fields():
 
 def test_transcription_result_roundtrip_from_dict():
     result = TranscriptionResult(
-        segments=[TranscriptionSegment(0.0, 1.0, "a", language="en")],
-        full_text="a",
+        segments=[TranscriptionSegment(0.0, 1.0, "🐦 hello", language="en")],
+        full_text="🐦 hello",
         duration=1.0,
         language="en",
     )
 
-    restored = TranscriptionResult.from_dict(result.to_dict())
+    payload = result.to_dict()
+    spans = [{"text_start": 2, "text_end": 7, "start_ms": 10, "end_ms": 650}]
+    payload["segments"][0]["timed_spans"] = spans
+    restored = TranscriptionResult.from_dict(json.loads(json.dumps(payload)))
 
-    assert restored.full_text == "a"
+    assert restored.to_dict() == payload
+    assert restored.full_text == "🐦 hello"
     assert restored.duration == 1.0
     assert restored.language == "en"
     assert len(restored.segments) == 1
-    assert restored.segments[0].text == "a"
+    assert restored.segments[0].text == "🐦 hello"
     assert restored.segments[0].language == "en"
 
 

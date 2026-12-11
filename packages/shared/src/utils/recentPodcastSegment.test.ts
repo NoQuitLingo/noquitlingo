@@ -14,6 +14,7 @@ const segment: RecentPodcastSegment = {
   startSeconds: 100,
   endSeconds: 115,
   transcript: "I've learned about co-operation.",
+  timedSpans: [{ text_start: 5, text_end: 12, start_ms: 650, end_ms: 1200 }],
   audio: {
     pcm_base64: Buffer.alloc(480000).toString("base64"),
     duration_seconds: 15,
@@ -40,6 +41,9 @@ describe("recent podcast clip payload", () => {
       start_seconds: 100,
       end_seconds: 115,
       transcript: segment.transcript,
+      timed_spans: [
+        { text_start: 5, text_end: 12, start_ms: 650, end_ms: 1200 },
+      ],
       source_sha256: createHash("sha256").update(wav).digest("hex"),
     });
     expect(() =>

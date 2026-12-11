@@ -7,6 +7,8 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.models.content.transcript_timing import TranscriptTimedSpan
+
 
 class PodcastAudioWindow(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -74,6 +76,7 @@ class PodcastPreparedAudio(BaseModel):
 
 class PodcastRecentTranscriptionResponse(BaseModel):
     text: str
+    timed_spans: list[TranscriptTimedSpan] | None = None
     media_start_seconds: float
     media_end_seconds: float
     prepared_audio: PodcastPreparedAudio | None = None

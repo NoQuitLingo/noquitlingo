@@ -14,6 +14,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { PodcastClipReviewCard } from "../../components/podcast/PodcastReviewClipSurfaces";
 import { ClipReviewSeekControls } from "../../components/podcast/ClipReviewSeekControls";
+import { ClipTranscriptPassage } from "../../components/podcast/ClipTranscriptPassage";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { BrowseMore, browseButton } from "../reviewWorkspace/ReviewBrowseParts";
 import { usePodcast } from "../../context/PodcastContext";
@@ -63,6 +64,7 @@ export function PodcastEpisodeReviewWorkspace({
       ? "podcast:review.mobile.reloadEntries"
       : "podcast:review.mobile.reloadQueue";
   const audio = useRef<HTMLAudioElement>(null);
+  const transcriptViewport = useRef<HTMLElement>(null);
   const [lease, setLease] = useState<{ key: string; uri: string } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState<1 | 0.8>(1);
@@ -191,7 +193,10 @@ export function PodcastEpisodeReviewWorkspace({
             onMore={actions.loadMore}
           />
         </aside>
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <main
+          ref={transcriptViewport}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto"
+        >
           {data.loading || data.restoringPendingClip ? (
             <Loader2 className="mx-auto my-12 animate-spin" />
           ) : null}
@@ -269,7 +274,15 @@ export function PodcastEpisodeReviewWorkspace({
                 playbackRate={rate}
                 transcriptVisible={transcript}
                 contextVisible={context}
-                transcript={clip.transcript}
+                transcript={
+                  <ClipTranscriptPassage
+                    key={audioKey}
+                    text={clip.transcript}
+                    timedSpans={clip.timed_spans}
+                    audio={audio}
+                    viewport={transcriptViewport}
+                  />
+                }
                 previousContext={clip.previous_context ?? undefined}
                 nextContext={clip.next_context ?? undefined}
                 seekControls={

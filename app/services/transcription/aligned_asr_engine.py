@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, Final
 
 from app.config import settings
+from app.models.content.transcript_timing import timed_spans_from_words
 from app.services.core.observability import log_event
 
 from .base import (
@@ -760,6 +761,17 @@ def _words_to_segments(words: list[_AlignedWord]) -> list[TranscriptionSegment]:
                 end_time=current[-1].end_time,
                 text=text,
                 language="en",
+                timed_spans=timed_spans_from_words(
+                    text,
+                    (
+                        (
+                            word.text,
+                            round(word.start_time * 1000),
+                            round(word.end_time * 1000),
+                        )
+                        for word in current
+                    ),
+                ),
             )
         )
         current.clear()

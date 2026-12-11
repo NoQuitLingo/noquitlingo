@@ -52,7 +52,8 @@ const clip = {
   start_seconds: 0,
   end_seconds: 10,
   duration_seconds: 10,
-  transcript: "A short clip.",
+  transcript: "🎙 Short clip.",
+  timed_spans: [{ text_start: 2, text_end: 7, start_ms: 150, end_ms: 700 }],
   reasons: ["manual_clip"],
   is_manual: true,
   status: "ready_new" as const,
@@ -179,13 +180,18 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         access: getLocalPodcastClipAccess()!,
       };
     }
-    it("restarts offline with a frozen selection and does not invent scheduling facts", async () => {
+    it("restarts offline with the frozen timed Clip and does not invent scheduling facts", async () => {
       const fixtureValue = await fixture();
       const session = await fixtureValue.access.start("new", 20);
       fixtureValue.first.dispose();
       await fixtureValue.runtime();
       const access = getLocalPodcastClipAccess()!;
-      expect((await access.start("new", 20)).id).toBe(session.id);
+      const restored = await access.start("new", 20);
+      expect(restored.id).toBe(session.id);
+      expect(restored.items[0].clip).toMatchObject({
+        transcript: clip.transcript,
+        timed_spans: clip.timed_spans,
+      });
       const answer = await access.answer(session.id, clip.id, {
         outcome: "understood",
         assistance: {},

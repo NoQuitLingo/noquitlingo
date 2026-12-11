@@ -31,11 +31,7 @@ from app.services.voice.realtime_caption.providers.fun_asr import (
 from app.services.voice.shared.errors import ProviderProtocolError, VoiceError
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 from .alignment import TimedText, estimate_alignment
-from .qwen_flash_clip import (
-    QwenFlashClipRoute,
-    resolve_qwen_flash_clip,
-    transcribe_qwen_flash_clip,
-)
+from .clip_asr import ClipAsrRoute, recognize_clip, resolve_clip_asr
 from .recent_audio import prepare_recent_audio, resolve_tempo_tool
 
 
@@ -69,7 +65,7 @@ class PodcastAlignmentService:
             return None
 
     def clip_destination(self) -> tuple[str, str] | None:
-        route = resolve_qwen_flash_clip(self.config)
+        route = resolve_clip_asr(self.config)
         return route.destination if route else None
 
     def available(self) -> bool:
@@ -82,7 +78,7 @@ class PodcastAlignmentService:
     def admission(self, user_id: str, *, clip: bool = False):
         """Bind one route and reserve capacity before accepting any PCM."""
         if clip:
-            route = resolve_qwen_flash_clip(self.config)
+            route = resolve_clip_asr(self.config)
             if route is None:
                 raise VoiceError("provider_disabled")
             operation = partial(self.transcribe_recent, route=route)
@@ -174,7 +170,7 @@ class PodcastAlignmentService:
         return response(result.status, revision, result.offset_seconds)
 
     async def transcribe_recent(
-        self, episode_id, request, session_factory, *, route: QwenFlashClipRoute
+        self, episode_id, request, session_factory, *, route: ClipAsrRoute
     ):
         # This read deliberately does not require or publish an episode transcript.
         async with open_async_session(session_factory) as db:
@@ -195,11 +191,12 @@ class PodcastAlignmentService:
                         capture_stage=request.capture_stage,
                         ffmpeg=self.tempo_tool(),
                     )
-                text = await transcribe_qwen_flash_clip(route, pcm)
+                result = await recognize_clip(route, pcm)
         except TimeoutError as exc:
             raise VoiceError("provider_timeout") from exc
         return PodcastRecentTranscriptionResponse(
-            text=text,
+            text=result.text,
+            timed_spans=result.timed_spans if request.prepare_audio else None,
             media_start_seconds=request.media_start_seconds,
             media_end_seconds=request.media_end_seconds,
             prepared_audio=PodcastPreparedAudio(

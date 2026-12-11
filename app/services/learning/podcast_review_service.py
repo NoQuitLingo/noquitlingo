@@ -248,6 +248,12 @@ async def create_recent_clip(
         .where(PodcastReviewClip.user_id == user_id, PodcastReviewClip.clip_key == key)
     )
 
+    timed_spans = (
+        [span.model_dump() for span in request.timed_spans]
+        if request.timed_spans
+        else None
+    )
+
     def validate_existing(clip: PodcastReviewClip) -> PodcastReviewClip:
         if (
             clip.origin != "recent_capture"
@@ -255,6 +261,7 @@ async def create_recent_clip(
             or clip.start_seconds != request.start_seconds
             or clip.end_seconds != request.end_seconds
             or clip.transcript != request.transcript
+            or clip.timed_spans != timed_spans
             or clip.source_sha256 != request.source_sha256
         ):
             raise PodcastReviewConflictError(
@@ -275,6 +282,7 @@ async def create_recent_clip(
         start_seconds=request.start_seconds,
         end_seconds=request.end_seconds,
         transcript=request.transcript,
+        timed_spans=timed_spans,
         source_sha256=request.source_sha256,
         previous_context=None,
         next_context=None,
@@ -817,6 +825,11 @@ async def confirm_plan(
             start_seconds=candidate.start_seconds,
             end_seconds=candidate.end_seconds,
             transcript=candidate.transcript,
+            timed_spans=(
+                [span.model_dump() for span in candidate.timed_spans]
+                if candidate.timed_spans
+                else None
+            ),
             previous_context=candidate.previous_context,
             next_context=candidate.next_context,
             reasons=list(candidate.reasons),

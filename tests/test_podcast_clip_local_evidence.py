@@ -191,8 +191,16 @@ async def test_answered_member_can_become_due_while_legacy_session_remains_activ
 @pytest.mark.asyncio
 async def test_prepare_is_read_only_and_start_preserves_exact_offline_selection(db):
     ids = await clips(db)
+    clip = await db.get(PodcastReviewClip, ids[1])
+    spans = [{"text_start": 0, "text_end": 4, "start_ms": 250, "end_ms": 600}]
+    clip.timed_spans = spans
+    await db.commit()
     prepared = await local.prepare_clips(db, user_id="a", queue_kind="new")
     assert prepared.inventory.new_count == 2
+    assert [item.clip.model_dump()["timed_spans"] for item in prepared.items] == [
+        None,
+        spans,
+    ]
     for model in (PodcastReviewSession, LocalCommandReceipt, ReviewSchedule):
         assert await db.scalar(select(func.count()).select_from(model)) == 0
 

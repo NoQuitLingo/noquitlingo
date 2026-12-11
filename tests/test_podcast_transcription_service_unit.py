@@ -349,6 +349,7 @@ async def test_operator_publisher_job_uses_only_validated_enclosure(
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from app.config import settings
+    from app.models.content.transcript_timing import TranscriptTimedSpan
     from app.services.transcription.schemas import (
         TranscriptionResult,
         TranscriptionSegment,
@@ -364,7 +365,18 @@ async def test_operator_publisher_job_uses_only_validated_enclosure(
     def transcribe(_engine, audio):
         submitted.append(audio.source_url)
         return TranscriptionResult(
-            [TranscriptionSegment(start_time=0, end_time=1, text="Hello.")],
+            [
+                TranscriptionSegment(
+                    start_time=0,
+                    end_time=1,
+                    text="Hello.",
+                    timed_spans=[
+                        TranscriptTimedSpan(
+                            text_start=0, text_end=5, start_ms=250, end_ms=800
+                        )
+                    ],
+                )
+            ],
             "Hello.",
             60,
         )
@@ -421,7 +433,14 @@ async def test_operator_publisher_job_uses_only_validated_enclosure(
             assert job.status == "completed"
             assert episode.transcript_text == "Hello."
             assert episode.transcript_segments == [
-                {"start_time": 0, "end_time": 1, "text": "Hello."}
+                {
+                    "start_time": 0,
+                    "end_time": 1,
+                    "text": "Hello.",
+                    "timed_spans": [
+                        {"text_start": 0, "text_end": 5, "start_ms": 250, "end_ms": 800}
+                    ],
+                }
             ]
         else:
             assert submitted == []
@@ -510,34 +529,42 @@ async def test_hosted_publisher_denial_keeps_previous_publication(
 
 
 @pytest.mark.asyncio
-async def test_complete_transcription_job_updates_job_and_episode_summary(db_session):
-    episode = await _create_subscribed_episode(db_session)
+async def test_complete_transcription_job_updates_job_and_episode_summary(
+    client, db_session
+):
+    episode = await _create_subscribed_episode(db_session, user_id="default_user")
     job = await transcription_service.create_or_reuse_transcription_job(
         db=db_session,
-        user_id="u1",
+        user_id="default_user",
         episode_id=episode.id,
         trigger="desktop_local",
         force=False,
     )
+    segments = [
+        {
+            "start_time": 0.0,
+            "end_time": 1.0,
+            "text": "hello world",
+            "timed_spans": [
+                {"text_start": 0, "text_end": 5, "start_ms": 100, "end_ms": 430}
+            ],
+        }
+    ]
 
-    completed = await transcription_service.save_transcription_job_result(
-        db=db_session,
-        user_id="u1",
-        job_id=job.id,
-        full_text="hello world",
-        segments=[{"start_time": 0.0, "end_time": 1.0, "text": "hello world"}],
+    completed = await client.post(
+        f"/api/podcast/transcription-jobs/{job.id}/result",
+        json={"full_text": "hello world", "segments": segments},
     )
 
     refreshed_episode = await get_episode_content(db_session, episode.id)
     refreshed_job = await db_session.get(PodcastTranscriptionJob, job.id)
-    assert completed.status == "completed"
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
     assert refreshed_job.status == "completed"
     assert refreshed_job.completed_at is not None
     assert refreshed_episode.transcript_status == "completed"
     assert refreshed_episode.transcript_text == "hello world"
-    assert refreshed_episode.transcript_segments == [
-        {"start_time": 0.0, "end_time": 1.0, "text": "hello world"}
-    ]
+    assert refreshed_episode.transcript_segments == segments
 
 
 @pytest.mark.asyncio

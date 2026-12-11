@@ -138,6 +138,7 @@ export * from "./hooks/useAudioPlayer";
 export * from "./hooks/usePodcastTranscriptAlignment";
 export * from "./hooks/usePodcastRecentTranscription";
 export * from "./utils/recentPodcastSegment";
+export * from "./utils/clipTranscriptTiming";
 export * from "./hooks/useRecentPodcastQuestions";
 export * from "./hooks/useRecentPodcastClipSave";
 export * from "./utils/shortAudioPlayback";

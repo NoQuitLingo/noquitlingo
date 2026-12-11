@@ -95,7 +95,14 @@ def test_parse_transcription_payload_with_sentences():
                 "text": "Hello world.",
                 "sentences": [
                     {"begin_time": 0, "end_time": 2000, "text": "Hello"},
-                    {"begin_time": 2000, "end_time": 3800, "text": "world."},
+                    {
+                        "begin_time": 2000,
+                        "end_time": 3800,
+                        "text": "world.",
+                        "words": [
+                            {"begin_time": 2100, "end_time": 3000, "text": " World"}
+                        ],
+                    },
                 ],
             }
         ],
@@ -107,6 +114,10 @@ def test_parse_transcription_payload_with_sentences():
     assert result.segments[0].end_time == 2.0
     assert result.full_text == "Hello world."
     assert result.duration == 4.087
+    assert "timed_spans" not in result.segments[0].to_dict()
+    assert result.segments[1].to_dict()["timed_spans"] == [
+        {"text_start": 0, "text_end": 5, "start_ms": 2100, "end_ms": 3000}
+    ]
 
 
 def test_parse_transcription_payload_fallback_text_only():

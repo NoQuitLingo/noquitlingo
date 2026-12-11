@@ -641,9 +641,10 @@ Apple-only. Web Dictation and Live CC retain their existing behavior.
 
 [Clip settings](environment-configuration.md#podcast-clip-transcription) are
 separate from realtime ASR. After capture and optional tempo restoration, the
-backend rechecks the Clip grant and submits one in-memory WAV to
-`qwen3-asr-flash` over HTTPS. There is no WebSocket fallback. Backend settings
-do not reset the saved Clip choice.
+backend rechecks the Clip grant and submits one in-memory WAV to the selected
+Clip model over HTTPS. Fun-ASR-Flash returns text and optional word or phrase
+timing; the Qwen model is text-only. There is no WebSocket fallback. Backend
+settings do not reset the saved Clip choice.
 
 ## Provider Notes
 

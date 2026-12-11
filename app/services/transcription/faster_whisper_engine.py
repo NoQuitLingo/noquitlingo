@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import settings
+from app.models.content.transcript_timing import timed_spans_from_words
 from app.services.core.observability import log_event
 
 from .base import (
@@ -374,6 +375,23 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
                     text=text,
                     language=language,
                     confidence=confidence,
+                    timed_spans=timed_spans_from_words(
+                        text,
+                        (
+                            (
+                                getattr(word, "word", "") or "",
+                                round(
+                                    max(0.0, float(getattr(word, "start", 0.0))) * 1000
+                                ),
+                                round(
+                                    max(0.0, float(getattr(word, "end", 0.0))) * 1000
+                                ),
+                            )
+                            for word in current_words
+                            if math.isfinite(float(getattr(word, "start", 0.0)))
+                            and math.isfinite(float(getattr(word, "end", 0.0)))
+                        ),
+                    ),
                 )
             )
             current_words.clear()

@@ -12,12 +12,33 @@ from typing import Any, Optional
 import httpx
 
 from app.config import settings
+from app.models.content.transcript_timing import (
+    TranscriptTimedSpan,
+    timed_spans_from_words,
+)
 
 from .base import BaseTranscriptionEngine, TranscriptionError
 from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
 
 logger = logging.getLogger(__name__)
 ALIYUN_FILE_TRANSCRIPTION_PATH = "/services/audio/asr/transcription"
+
+
+def project_aliyun_word_times(
+    value: Any, text: str, *, end_ms: int | None = None
+) -> list[TranscriptTimedSpan] | None:
+    """Aliyun file ASR and short-audio Fun-ASR-Flash use the same word shape."""
+    if not isinstance(value, list) or len(value) > len(text) * 2:
+        return None
+    words: list[tuple[str, int, int]] = []
+    for item in value:
+        if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+            return None
+        start, end = item.get("begin_time"), item.get("end_time")
+        if type(start) is not int or type(end) is not int or item.get("fixed") is False:
+            return None
+        words.append((item["text"], start, end))
+    return timed_spans_from_words(text, words, end_ms=end_ms)
 
 
 class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
@@ -131,6 +152,9 @@ class AliyunBailianTranscriptionEngine(BaseTranscriptionEngine):
                         start_time=start_time,
                         end_time=end_time,
                         text=text,
+                        timed_spans=project_aliyun_word_times(
+                            sentence.get("words"), text, end_ms=round(end_ms)
+                        ),
                     )
                 )
 

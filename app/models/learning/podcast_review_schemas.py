@@ -6,6 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.models.content.podcast_recent_schemas import PodcastRecentSegment
+from app.models.content.transcript_timing import TranscriptTimedSpan, read_timed_spans
 
 
 PodcastEvidenceKind = Literal[
@@ -118,6 +119,23 @@ class PodcastClipPlanConfirmRequest(BaseModel):
 
 class PodcastRecentClipRequest(PodcastRecentSegment):
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    timed_spans: list[TranscriptTimedSpan] | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_clip_timing(self) -> "PodcastRecentClipRequest":
+        if (
+            self.timed_spans is not None
+            and read_timed_spans(
+                self.timed_spans,
+                self.transcript,
+                # Recent ASR uses the prepared WAV clock, which can differ from
+                # the nominal source window after tempo restoration.
+                end_ms=15_500,
+            )
+            is None
+        ):
+            raise ValueError("Timed spans must fit the Clip transcript and audio")
+        return self
 
 
 class PodcastReviewClipResponse(BaseModel):
@@ -130,6 +148,7 @@ class PodcastReviewClipResponse(BaseModel):
     end_seconds: float
     duration_seconds: float
     transcript: str
+    timed_spans: list[TranscriptTimedSpan] | None = None
     previous_context: str | None = None
     next_context: str | None = None
     reasons: list[str]

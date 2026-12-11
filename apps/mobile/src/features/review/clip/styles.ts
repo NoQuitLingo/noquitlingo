@@ -216,6 +216,13 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     fontWeight: "400",
     color: colors.text.primary,
   },
+  // Heavier ink without changing glyph advance or wrapping during playback.
+  activeSpan: {
+    textShadowColor: colors.text.primary,
+    textShadowOffset: { width: 0.65, height: 0 },
+    textShadowRadius: 0.1,
+  },
+  upcomingSpan: { color: colors.text.muted },
   decision: { gap: 8 },
   answerPair: { flexDirection: "row", gap: 10 },
   stack: { flexDirection: "column" },

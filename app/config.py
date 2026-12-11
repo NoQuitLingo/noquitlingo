@@ -414,6 +414,7 @@ class Settings(BaseSettings):
     # Podcast Clip is a complete, recorded window, not a realtime caption session.
     PODCAST_CLIP_ASR_ENDPOINT: str = ""
     PODCAST_CLIP_ASR_API_KEY: SecretStr = SecretStr("")
+    PODCAST_CLIP_ASR_MODEL: str = "fun-asr-flash-2026-06-15"
     # Separate timestamped alignment, not the Clip transcription path.
     PODCAST_ALIGNMENT_ENABLED: bool = True
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"

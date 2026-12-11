@@ -53,14 +53,18 @@ def test_podcast_review_migration_upgrades_and_downgrades(monkeypatch):
             "status",
             "created_at",
         ]
-        assert {
-            column["name"] for column in inspector.get_columns("podcast_review_clips")
-        } >= {
+        clip_columns = {
+            column["name"]: column
+            for column in inspector.get_columns("podcast_review_clips")
+        }
+        assert clip_columns.keys() >= {
             "candidate_key",
             "source_sha256",
             "upload_attempts",
             "upload_error",
         }
+        assert isinstance(clip_columns["timed_spans"]["type"], sa.JSON)
+        assert clip_columns["timed_spans"]["nullable"]
         plan_indexes = {
             index["name"]: index
             for index in inspector.get_indexes("podcast_clip_plans")
