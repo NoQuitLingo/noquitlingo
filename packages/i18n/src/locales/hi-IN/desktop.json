@@ -54,6 +54,7 @@
     "checkFailedMessage": "LumoraLingo अपडेट नहीं जाँच सका।",
     "checkFailedDetail": "अपना कनेक्शन जाँचें, फिर कोशिश करें।",
     "updateFoundTitle": "अपडेट मिला",
+    "releaseAvailableMessage": "LumoraLingo का संस्करण {{version}} उपलब्ध है।",
     "updateFoundMessage": "LumoraLingo {{version}} बैकग्राउंड में डाउनलोड हो रहा है।",
     "updateFoundDetail": "डाउनलोड पूरा होने तक आप ऐप इस्तेमाल कर सकते हैं।",
     "upToDateTitle": "LumoraLingo अप-टू-डेट है",
@@ -65,6 +66,7 @@
       "close": "बंद करें",
       "tryAgain": "फिर कोशिश करें",
       "ok": "ठीक है",
+      "viewRelease": "रिलीज़ देखें",
       "restartNow": "इंस्टॉल करें और रीस्टार्ट करें",
       "later": "बाद में"
     }

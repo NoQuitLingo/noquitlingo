@@ -54,6 +54,7 @@
     "checkFailedMessage": "LumoraLingo не смог проверить наличие обновлений.",
     "checkFailedDetail": "Проверьте подключение и повторите попытку.",
     "updateFoundTitle": "Найдено обновление",
+    "releaseAvailableMessage": "Доступна новая версия LumoraLingo: {{version}}.",
     "updateFoundMessage": "LumoraLingo {{version}} скачивается в фоновом режиме.",
     "updateFoundDetail": "Можно продолжать пользоваться приложением во время скачивания.",
     "upToDateTitle": "Установлена последняя версия LumoraLingo",
@@ -65,6 +66,7 @@
       "close": "Закрыть",
       "tryAgain": "Повторить",
       "ok": "ОК",
+      "viewRelease": "Открыть страницу версии",
       "restartNow": "Установить и перезапустить",
       "later": "Позже"
     }

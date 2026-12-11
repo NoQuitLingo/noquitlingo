@@ -54,6 +54,7 @@
     "checkFailedMessage": "LumoraLingo tidak dapat memeriksa pembaruan.",
     "checkFailedDetail": "Periksa koneksi Anda, lalu coba lagi.",
     "updateFoundTitle": "Pembaruan ditemukan",
+    "releaseAvailableMessage": "LumoraLingo {{version}} tersedia.",
     "updateFoundMessage": "LumoraLingo {{version}} sedang diunduh di latar belakang.",
     "updateFoundDetail": "Anda dapat terus menggunakan aplikasi selagi unduhan selesai.",
     "upToDateTitle": "LumoraLingo sudah terbaru",
@@ -65,6 +66,7 @@
       "close": "Tutup",
       "tryAgain": "Coba lagi",
       "ok": "Oke",
+      "viewRelease": "Lihat rilis",
       "restartNow": "Instal dan mulai ulang",
       "later": "Nanti"
     }

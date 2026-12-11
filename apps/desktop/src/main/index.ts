@@ -1542,6 +1542,7 @@ function createMainWindow() {
   });
 
   void loadWindowUrl(win);
+  return win;
 }
 
 async function createDiagnosticWindow(issue: StartupIssue) {
@@ -2370,7 +2371,9 @@ app.whenReady().then(async () => {
   if (startupIssue) {
     await createDiagnosticWindow(startupIssue);
   } else {
-    createMainWindow();
+    createMainWindow()?.once("ready-to-show", () => {
+      void desktopAutoUpdater.checkPublicReleasesOnStartup();
+    });
   }
 
   app.on("activate", () => {

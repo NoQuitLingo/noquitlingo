@@ -84,8 +84,8 @@ pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
 - `LUMORALINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
 - `LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
-- `LUMORALINGO_DESKTOP_AUTO_UPDATE=true`: enable packaged app auto-update checks
-- `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
+- `LUMORALINGO_DESKTOP_AUTO_UPDATE`: unset for detection-only Windows release checks; `false` disables all update checks; `true` opts in to the packaged installer updater (not for unsigned releases)
+- `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic feed URL for the installer updater
 - `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
 - `LUMORALINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
 - `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
@@ -313,10 +313,10 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 ## Signing and Release CI
 
 - Workflow: `.github/workflows/desktop-release.yml`
-- Required repository secrets:
+- Secrets for signed Windows builds:
   - `LUMORALINGO_WIN_CERT_BASE64`: base64-encoded `.pfx` certificate
   - `LUMORALINGO_WIN_CERT_PASSWORD`: certificate password
-- Tag-based release trigger: `desktop-v*` (for example `desktop-v0.2.0`)
+- Tag-based signed release trigger: `desktop-v*` (for example `desktop-v1.0.1`)
 - Required Linux repository variable:
   - `LUMORALINGO_DESKTOP_LINUX_MAINTAINER`: `Name <email@example.com>`
 - Linux release artifacts: verified `.deb`, `*.deb.sha256`, and `latest-linux.yml`
@@ -327,6 +327,10 @@ Build workflow `.github/workflows/desktop-build.yml`:
 
 - push: Windows typecheck/build/smoke/package
 - workflow_dispatch: additional macOS and verified Linux `.deb` artifacts
+
+For an unsigned normal Windows release, build with `pnpm dist:desktop:win` and attach the generated `.exe` under its original filename to a non-prerelease GitHub release tagged `desktop-v<version>`. State that the installer is unsigned and publish its SHA-256 checksum alongside it.
+
+With the update setting unset, packaged Windows checks public GitHub Releases at startup. It offers to open the release page only for a newer normal desktop release with a Windows installer matching the installed architecture. The app does not download or run the installer. The native **Help → Check for updates** action uses the same check, but the frameless Windows window does not expose that menu. Use the same `major.minor.patch` version in `apps/desktop/package.json`, the tag and the artifact name. Bump it for each update.
 
 Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
 checksum-identified `.deb` in clean VMs for all three releases and verify

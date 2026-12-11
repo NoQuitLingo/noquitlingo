@@ -140,6 +140,20 @@ clearing are separate operations.
   - `pnpm --filter @lumoralingo/desktop verify:linux-package`
   - `pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required` (release CI only)
 
+### Windows release detection
+
+With `LUMORALINGO_DESKTOP_AUTO_UPDATE` unset, packaged Windows checks the
+public GitHub Releases list at startup. The native **Help → Check for updates**
+action uses the same check, but the frameless Windows window does not expose
+that menu. The checker ignores drafts, prereleases, other products' tags, and
+releases without the matching Windows installer. It opens the release page only
+when requested; it never downloads or installs the update. Publish a normal `desktop-v<version>`
+release in `lumoralingo/lumoralingo` with the version matching the desktop
+package and unrenamed installer. The repository must be public; no client
+credential is needed. Bump the `major.minor.patch` version for each update.
+Once a newer release is publicly available, check from the previous installed
+version and verify that the prompt opens only the GitHub release page.
+
 ### Unsigned Windows beta
 
 Run **Actions → Desktop Build → Run workflow** from `main` with **Publish an unsigned Windows-only prerelease on GitHub Releases** enabled. The input is off by default; leave it off for normal build artifacts without publishing. Use this option only when ready to publish a beta.
@@ -175,7 +189,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
 - Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`. Export is user-initiated and never implies or performs an automatic upload.
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.
 - Runtime options:
-  - auto-update: `LUMORALINGO_DESKTOP_AUTO_UPDATE` (optional `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`)
+  - updates: `LUMORALINGO_DESKTOP_AUTO_UPDATE` unset for Windows release detection, `false` for no checks, `true` for the installer updater (optional `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`)
   - deep links: `lumoralingo://`
   - auto launch: `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`
   - tray mode: `LUMORALINGO_DESKTOP_TRAY=false` disables close-to-tray
