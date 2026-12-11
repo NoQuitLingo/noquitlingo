@@ -31,7 +31,10 @@
       "listen": "Hören",
       "intensive": "Intensives Hören",
       "studyTime": "Lernzeit",
-      "ranking": "Podcast-Rangliste"
+      "ranking": "Podcast-Rangliste",
+      "localDictionaries": "Eigene lokale Wörterbücher nutzen",
+      "dictionaryInApp": "In der App nachschlagen",
+      "dictionaryInSafari": "In Safari auf dem iPhone nachschlagen"
     },
     "setup": {
       "title": "Einrichtungsanleitung",

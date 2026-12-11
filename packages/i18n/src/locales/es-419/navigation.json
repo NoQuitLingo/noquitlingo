@@ -31,7 +31,10 @@
       "listen": "Escuchar",
       "intensive": "Escucha intensiva",
       "studyTime": "Tiempo de estudio",
-      "ranking": "Más escuchados"
+      "ranking": "Más escuchados",
+      "localDictionaries": "Usa tus diccionarios locales",
+      "dictionaryInApp": "Consulta en la app",
+      "dictionaryInSafari": "Consulta en Safari (iPhone)"
     },
     "setup": {
       "title": "Guía de configuración",

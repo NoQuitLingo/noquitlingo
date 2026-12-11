@@ -31,7 +31,10 @@
       "listen": "收聽",
       "intensive": "精聽",
       "studyTime": "學習時間",
-      "ranking": "Podcast 收聽排行"
+      "ranking": "Podcast 收聽排行",
+      "localDictionaries": "使用自己的本機字典",
+      "dictionaryInApp": "App 內查字",
+      "dictionaryInSafari": "在 iPhone 的 Safari 中查字"
     },
     "setup": {
       "title": "設定指南",

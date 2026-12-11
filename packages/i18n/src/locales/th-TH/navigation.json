@@ -31,7 +31,10 @@
       "listen": "ฟัง",
       "intensive": "ฝึกฟังแบบเข้มข้น",
       "studyTime": "เวลาเรียน",
-      "ranking": "อันดับการฟัง"
+      "ranking": "อันดับการฟัง",
+      "localDictionaries": "ใช้พจนานุกรมของคุณบนอุปกรณ์",
+      "dictionaryInApp": "ค้นหาความหมายในแอป",
+      "dictionaryInSafari": "ค้นหาความหมายใน Safari บน iPhone"
     },
     "setup": {
       "title": "คู่มือการตั้งค่า",

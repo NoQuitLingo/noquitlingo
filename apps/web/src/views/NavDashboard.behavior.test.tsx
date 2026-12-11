@@ -980,6 +980,11 @@ describe("NavDashboard behavior", () => {
         }),
       );
       await user.click(screen.getByRole("button", { name: "Continue" }));
+      expect(screen.getByRole("heading", { name: "Dictionary" })).toBeVisible();
+      expect(screen.getByText("5 / 5")).toBeVisible();
+      expect(screen.getByText("In-app lookup")).toBeVisible();
+      expect(screen.getByText("Safari lookup on iPhone")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Choose a file" }));
       expect(navMocks.openFilePicker).toHaveBeenCalledExactlyOnceWith(
         "reading",

@@ -31,7 +31,10 @@
       "listen": "Listen",
       "intensive": "Intensive listening",
       "studyTime": "Study time",
-      "ranking": "Podcast ranking"
+      "ranking": "Podcast ranking",
+      "localDictionaries": "Use your own local dictionaries",
+      "dictionaryInApp": "In-app lookup",
+      "dictionaryInSafari": "Safari lookup on iPhone"
     },
     "setup": {
       "title": "Setup guide",

@@ -31,7 +31,10 @@
       "listen": "Dengarkan",
       "intensive": "Menyimak intensif",
       "studyTime": "Waktu belajar",
-      "ranking": "Peringkat podcast"
+      "ranking": "Peringkat podcast",
+      "localDictionaries": "Gunakan kamus lokal Anda",
+      "dictionaryInApp": "Cari kata di aplikasi",
+      "dictionaryInSafari": "Cari kata di Safari pada iPhone"
     },
     "setup": {
       "title": "Panduan penyiapan",

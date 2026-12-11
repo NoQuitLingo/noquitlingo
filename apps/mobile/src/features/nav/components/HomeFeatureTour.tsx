@@ -221,6 +221,7 @@ export function HomeFeatureTour({
             position={position}
             swapped={swapped}
             swapTurn={swapTurn}
+            playMotion={focused && !reduced}
             onSwap={swap}
             onIntroShotDisplay={onIntroShotDisplay}
             tapPulse={tapPulse}

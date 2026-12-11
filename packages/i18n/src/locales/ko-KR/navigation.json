@@ -31,7 +31,10 @@
       "listen": "듣기",
       "intensive": "집중 듣기",
       "studyTime": "학습 시간",
-      "ranking": "팟캐스트 청취 순위"
+      "ranking": "팟캐스트 청취 순위",
+      "localDictionaries": "내 로컬 사전 사용하기",
+      "dictionaryInApp": "앱에서 단어 찾기",
+      "dictionaryInSafari": "iPhone의 Safari에서 단어 찾기"
     },
     "setup": {
       "title": "설정 가이드",

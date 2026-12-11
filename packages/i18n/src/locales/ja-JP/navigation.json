@@ -31,7 +31,10 @@
       "listen": "聴く",
       "intensive": "精聴",
       "studyTime": "学習時間",
-      "ranking": "再生時間ランキング"
+      "ranking": "再生時間ランキング",
+      "localDictionaries": "手持ちの辞書を端末で使う",
+      "dictionaryInApp": "アプリ内の単語検索",
+      "dictionaryInSafari": "iPhoneのSafariで単語検索"
     },
     "setup": {
       "title": "セットアップガイド",

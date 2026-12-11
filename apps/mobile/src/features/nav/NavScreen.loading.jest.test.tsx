@@ -181,9 +181,7 @@ function withQueryClient(child: React.ReactElement) {
 async function finishWelcome(rerender: ReturnType<typeof render>["rerender"]) {
   // The integration fixture follows the real route handoff without a native stack.
   await rerender(withQueryClient(<WelcomeScreen />));
-  await fireEvent.press(
-    screen.getByRole("tab", { name: "Track your reading and listening time" }),
-  );
+  await fireEvent.press(screen.getByRole("tab", { name: "Dictionary" }));
   await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
   expect(mockDismissTo).toHaveBeenLastCalledWith("/(tabs)/nav");
   await rerender(withQueryClient(<NavScreen />));
