@@ -51,6 +51,7 @@ import {
   type PodcastKeymapMode,
   type PodcastTranscriptVisibility,
 } from "../../podcast/PodcastIntensiveControls";
+import { PodcastABLoopControl } from "../../podcast/PodcastABLoopControl";
 import { reportWebActionFailure } from "../../../utils/actionFailureReporting";
 import {
   formatTime,
@@ -578,6 +579,7 @@ interface PlayerControlsProps {
   onSetABEnd: () => void;
   onClearABLoop: () => void;
   onToggleABLoop: () => void;
+  podcastABLoopControl?: React.ReactNode;
   showShortcutHints: boolean;
   keymapMode: PodcastKeymapMode;
 }
@@ -605,6 +607,7 @@ function PlayerControls({
   onSetABEnd,
   onClearABLoop,
   onToggleABLoop,
+  podcastABLoopControl,
   showShortcutHints,
   keymapMode,
 }: PlayerControlsProps) {
@@ -825,60 +828,66 @@ function PlayerControls({
               </span>
             </button>
 
-            <button
-              onClick={onSetABStart}
-              aria-label={startTime ? `${setALabel} (${startTime})` : setALabel}
-              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
-                loopStart != null
-                  ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
-              }`}
-              title={setALabel}
-            >
-              <Flag className="h-3 w-3" />
-              <span dir="ltr">{startTime ? `A ${startTime}` : "A"}</span>
-            </button>
+            {podcastABLoopControl ?? (
+              <>
+                <button
+                  onClick={onSetABStart}
+                  aria-label={
+                    startTime ? `${setALabel} (${startTime})` : setALabel
+                  }
+                  className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+                    loopStart != null
+                      ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                      : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
+                  }`}
+                  title={setALabel}
+                >
+                  <Flag className="h-3 w-3" />
+                  <span dir="ltr">{startTime ? `A ${startTime}` : "A"}</span>
+                </button>
 
-            <button
-              onClick={onSetABEnd}
-              aria-label={endTime ? `${setBLabel} (${endTime})` : setBLabel}
-              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
-                loopEnd != null
-                  ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
-              }`}
-              title={setBLabel}
-            >
-              <Flag className="h-3 w-3" />
-              <span dir="ltr">{endTime ? `B ${endTime}` : "B"}</span>
-            </button>
+                <button
+                  onClick={onSetABEnd}
+                  aria-label={endTime ? `${setBLabel} (${endTime})` : setBLabel}
+                  className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+                    loopEnd != null
+                      ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                      : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
+                  }`}
+                  title={setBLabel}
+                >
+                  <Flag className="h-3 w-3" />
+                  <span dir="ltr">{endTime ? `B ${endTime}` : "B"}</span>
+                </button>
 
-            <button
-              onClick={onToggleABLoop}
-              aria-label={t("player:loop.toggleAb")}
-              aria-pressed={abActive}
-              disabled={!hasABRange}
-              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
-                abActive
-                  ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
-              }`}
-              title={t("player:loop.toggleAb")}
-            >
-              <Repeat className="h-3 w-3" />
-              <span>{t("player:loop.ab")}</span>
-            </button>
+                <button
+                  onClick={onToggleABLoop}
+                  aria-label={t("player:loop.toggleAb")}
+                  aria-pressed={abActive}
+                  disabled={!hasABRange}
+                  className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
+                    abActive
+                      ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
+                      : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
+                  }`}
+                  title={t("player:loop.toggleAb")}
+                >
+                  <Repeat className="h-3 w-3" />
+                  <span>{t("player:loop.ab")}</span>
+                </button>
 
-            {(loopStart != null || loopEnd != null) && (
-              <button
-                type="button"
-                onClick={onClearABLoop}
-                aria-label={t("player:loop.clearPoints")}
-                className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover"
-                title={t("player:loop.clearPoints")}
-              >
-                <X className="h-3 w-3" />
-              </button>
+                {(loopStart != null || loopEnd != null) && (
+                  <button
+                    type="button"
+                    onClick={onClearABLoop}
+                    aria-label={t("player:loop.clearPoints")}
+                    className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover"
+                    title={t("player:loop.clearPoints")}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </>
             )}
 
             <SpeedMenu
@@ -1490,6 +1499,11 @@ export function AudioPlayerUI({
         onSetABEnd={actions.setABEnd}
         onClearABLoop={actions.clearABLoop}
         onToggleABLoop={actions.toggleABLoop}
+        podcastABLoopControl={
+          showPodcastIntensiveControls ? (
+            <PodcastABLoopControl state={state} actions={actions} />
+          ) : undefined
+        }
         showShortcutHints={showPodcastIntensiveControls}
         keymapMode={podcastKeymapMode}
       />

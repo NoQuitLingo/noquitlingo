@@ -54,7 +54,9 @@ import {
   type CollocationStore,
   filterCollocationsByLevel,
   buildEffectiveHighlightSets,
+  getPodcastABLoopPointProblem,
   getPodcastClipPlanScopeKey,
+  MIN_PODCAST_AB_LOOP_SECONDS,
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
   usePodcastClipPlan,
@@ -1496,12 +1498,28 @@ export default function UnifiedPlayerRoute() {
       : null,
   );
 
-  const loopStartLabel =
-    loopStart == null ? undefined : formatSeconds(loopStart);
-  const loopEndLabel = loopEnd == null ? undefined : formatSeconds(loopEnd);
-  const hasABRange =
-    loopStart != null && loopEnd != null && loopEnd > loopStart;
-  const isABLoopActive = loopMode === "ab" && hasABRange;
+  const isABLoopActive =
+    loopMode === "ab" &&
+    loopStart !== null &&
+    loopEnd !== null &&
+    loopEnd > loopStart;
+  const awaitingABEnd =
+    loopMode === "ab" && loopStart !== null && !isABLoopActive;
+  const abLoopIntentRef = useRef(0);
+  useEffect(
+    () => () => {
+      abLoopIntentRef.current += 1;
+    },
+    [playbackSessionKey],
+  );
+  const clearABLoop = useCallback(() => {
+    abLoopIntentRef.current += 1;
+    setLoopStart(null);
+    setLoopEnd(null);
+    setLoopMode((previousMode) =>
+      previousMode === "ab" ? "off" : previousMode,
+    );
+  }, []);
   const loopSegment = loopSegmentId
     ? (adjustedSegments.find((segment) => segment.id === loopSegmentId) ?? null)
     : null;
@@ -1524,57 +1542,70 @@ export default function UnifiedPlayerRoute() {
     }
 
     playMobileHaptic("selection");
+    clearABLoop();
     setLoopSegmentId(target.id);
     setLoopMode("segment");
-  }, [actionSegment, activeSegment, loopMode, resetReplay]);
-  const setABStart = useCallback(() => {
-    if (loopStart !== currentAudioSeconds || loopMode !== "ab")
-      playMobileHaptic("selection");
-    resetReplay();
-    setLoopStart(currentAudioSeconds);
-    setLoopEnd((previousEnd) =>
-      previousEnd != null && previousEnd <= currentAudioSeconds
-        ? null
-        : previousEnd,
-    );
-    setLoopMode("ab");
-  }, [currentAudioSeconds, loopMode, loopStart, resetReplay]);
-  const setABEnd = useCallback(() => {
-    const nextEnd =
-      loopStart != null && currentAudioSeconds <= loopStart
-        ? loopStart + 0.1
-        : currentAudioSeconds;
-    if (loopEnd !== nextEnd || loopMode !== "ab") playMobileHaptic("selection");
-    resetReplay();
-    setLoopEnd(
-      loopStart != null && currentAudioSeconds <= loopStart
-        ? loopStart + 0.1
-        : currentAudioSeconds,
-    );
-    setLoopMode("ab");
-  }, [currentAudioSeconds, loopEnd, loopMode, loopStart, resetReplay]);
-  const clearABLoop = useCallback(() => {
-    setLoopStart(null);
-    setLoopEnd(null);
-    setLoopMode((previousMode) =>
-      previousMode === "ab" ? "off" : previousMode,
-    );
-  }, []);
-  const toggleABLoop = useCallback(() => {
+  }, [actionSegment, activeSegment, clearABLoop, loopMode, resetReplay]);
+  const advanceABLoop = useEventCallback(async () => {
+    if (isABLoopActive) {
+      clearABLoop();
+      return;
+    }
+    const audio = observeAudio();
+    const duration = audio.duration || totalAudioSeconds;
     if (
-      loopMode === "ab" ||
-      (loopStart != null && loopEnd != null && loopEnd > loopStart)
+      !audio.ready ||
+      !Number.isFinite(duration) ||
+      duration < MIN_PODCAST_AB_LOOP_SECONDS
     )
-      playMobileHaptic("selection");
+      return;
+    const start = awaitingABEnd ? loopStart : null;
+    const position = audio.position;
+    const problem = getPodcastABLoopPointProblem({ start, position, duration });
+    if (problem) {
+      showNativeNotice({
+        message: t(
+          problem === "tooLateForA"
+            ? "podcast:review.mobile.loopMoveBack"
+            : "podcast:review.mobile.loopMoveForward",
+          {
+            time: formatter.formatNumber(MIN_PODCAST_AB_LOOP_SECONDS, {
+              style: "unit",
+              unit: "second",
+              unitDisplay: "short",
+              maximumFractionDigits: 2,
+            }),
+          },
+        ),
+        dedupeKey: problem,
+      });
+      return;
+    }
+    playMobileHaptic("selection");
     resetReplay();
-    setLoopMode((previousMode) => {
-      if (previousMode === "ab") return "off";
-      if (loopStart != null && loopEnd != null && loopEnd > loopStart) {
-        return "ab";
-      }
-      return previousMode;
-    });
-  }, [loopEnd, loopMode, loopStart, resetReplay]);
+    if (start === null) {
+      setLoopStart(position);
+      setLoopEnd(null);
+      setLoopMode("ab");
+      return;
+    }
+
+    const intent = ++abLoopIntentRef.current;
+    const isCurrent = authService.captureLocalAdmissionGuard();
+    setLoopEnd(position);
+    const seeked = await seekAudio(start, "replay");
+    if (!isCurrent() || intent !== abLoopIntentRef.current) return;
+    if (!seeked) {
+      setLoopEnd(null);
+      showNativeNotice({
+        message: describeMessage("player:errors.seekAudio"),
+        tone: "warning",
+        dedupeKey: "unified-player-loop-seek-failed",
+      });
+      return;
+    }
+    if (!audio.playing) await resumeAudio("play");
+  });
 
   useEffect(() => {
     if (!isAudioPlaying || activeReplayInfo || replayTransitionActive) return;
@@ -3641,117 +3672,78 @@ export default function UnifiedPlayerRoute() {
 
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel={t("player:loop.setA")}
-                  accessibilityValue={
-                    loopStartLabel ? { text: loopStartLabel } : undefined
-                  }
-                  className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
-                  style={
-                    loopStart != null
-                      ? nativeWindFallbacks.primarySoft
-                      : nativeWindFallbacks.borderDefault
-                  }
-                  disabled={!hasPlaybackUrl}
-                  onPress={setABStart}
-                >
-                  <Flag
-                    size={12}
-                    color={
-                      loopStart != null
-                        ? colors.action.primaryBg
-                        : colors.text.secondary
-                    }
-                  />
-                  <Text
-                    className={`text-[10px] font-bold ${
-                      loopStart != null
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
-                    }`}
-                    style={{ writingDirection: "ltr" }}
-                  >
-                    {loopStartLabel ? `A ${loopStartLabel}` : "A"}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:loop.setB")}
-                  accessibilityValue={
-                    loopEndLabel ? { text: loopEndLabel } : undefined
-                  }
-                  className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
-                  style={
-                    loopEnd != null
-                      ? nativeWindFallbacks.primarySoft
-                      : nativeWindFallbacks.borderDefault
-                  }
-                  disabled={!hasPlaybackUrl}
-                  onPress={setABEnd}
-                >
-                  <Flag
-                    size={12}
-                    color={
-                      loopEnd != null
-                        ? colors.action.primaryBg
-                        : colors.text.secondary
-                    }
-                  />
-                  <Text
-                    className={`text-[10px] font-bold ${
-                      loopEnd != null
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
-                    }`}
-                    style={{ writingDirection: "ltr" }}
-                  >
-                    {loopEndLabel ? `B ${loopEndLabel}` : "B"}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={t("player:loop.toggleAb")}
-                  accessibilityState={{ selected: isABLoopActive }}
-                  className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
-                  style={[
+                  accessibilityLabel={t(
                     isABLoopActive
+                      ? "podcast:review.mobile.closeLoop"
+                      : awaitingABEnd
+                        ? "player:loop.setB"
+                        : "player:loop.setA",
+                  )}
+                  accessibilityState={{ selected: isABLoopActive }}
+                  accessibilityValue={
+                    isABLoopActive
+                      ? {
+                          text: `${formatSeconds(loopStart)}–${formatSeconds(loopEnd)}`,
+                        }
+                      : awaitingABEnd
+                        ? { text: `A ${formatSeconds(loopStart)}` }
+                        : undefined
+                  }
+                  accessibilityActions={
+                    awaitingABEnd
+                      ? [
+                          {
+                            name: "longpress",
+                            label: t("player:loop.clearPoints"),
+                          },
+                        ]
+                      : undefined
+                  }
+                  onAccessibilityAction={({ nativeEvent }) => {
+                    if (awaitingABEnd && nativeEvent.actionName === "longpress")
+                      clearABLoop();
+                  }}
+                  onAccessibilityEscape={
+                    awaitingABEnd ? clearABLoop : undefined
+                  }
+                  className="h-7 min-w-8 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center justify-center gap-1"
+                  style={
+                    isABLoopActive || awaitingABEnd
                       ? nativeWindFallbacks.primarySoft
-                      : nativeWindFallbacks.borderDefault,
-                    !hasABRange ? { opacity: 0.4 } : null,
-                  ]}
-                  disabled={!hasPlaybackUrl || !hasABRange}
-                  onPress={toggleABLoop}
+                      : nativeWindFallbacks.borderDefault
+                  }
+                  disabled={
+                    !isABLoopActive &&
+                    !awaitingABEnd &&
+                    audioControlsState.seekDisabled
+                  }
+                  onPress={() => void advanceABLoop()}
+                  onLongPress={() => {
+                    // Keep the handler installed through release so cancel can't set A again.
+                    if (awaitingABEnd) clearABLoop();
+                  }}
                 >
-                  <Repeat
-                    size={12}
-                    color={
-                      isABLoopActive
-                        ? colors.action.primaryBg
-                        : colors.text.secondary
-                    }
-                  />
-                  <Text
-                    className={`text-[10px] font-bold ${
-                      isABLoopActive
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
-                    }`}
-                  >
-                    {t("player:loop.ab")}
-                  </Text>
+                  {isABLoopActive ? (
+                    <X size={12} color={colors.action.primaryBg} />
+                  ) : (
+                    <Flag
+                      size={12}
+                      color={
+                        awaitingABEnd
+                          ? colors.action.primaryBg
+                          : colors.text.secondary
+                      }
+                    />
+                  )}
+                  {isABLoopActive || awaitingABEnd ? (
+                    <Text
+                      className="text-[10px] font-bold text-action-primary-bg"
+                      style={{ writingDirection: "ltr" }}
+                    >
+                      {isABLoopActive ? t("player:loop.ab") : "B"}
+                    </Text>
+                  ) : null}
                 </TouchableOpacity>
-
-                {loopStart != null || loopEnd != null ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={t("player:loop.clearPoints")}
-                    className="h-7 w-7 items-center justify-center"
-                    onPress={clearABLoop}
-                  >
-                    <X size={14} color={colors.text.secondary} />
-                  </TouchableOpacity>
-                ) : null}
               </View>
             ) : null}
           </>

@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioPlayerActions, AudioPlayerState } from "@lumoralingo/shared";
+import { ToastProvider } from "../../ui/Toast";
 
 const scrollToIndex = vi.fn();
 
@@ -128,6 +129,50 @@ describe("Podcast intensive transcript interactions", () => {
     expect(
       screen.queryByRole("img", { name: "Saved" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("uses one flag to mark A then B, and starts the range from A", () => {
+    const player = (overrides: Partial<AudioPlayerState> = {}) => (
+      <ToastProvider>
+        <AudioPlayerUI
+          {...props}
+          state={{ ...state, isPlaying: false, ...overrides }}
+        />
+      </ToastProvider>
+    );
+    const { rerender } = render(player());
+    const button = (name: string) => screen.getByRole("button", { name });
+
+    expect(button("Loop current subtitle segment")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Set B point" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Toggle A-B loop" }),
+    ).toBeNull();
+    fireEvent.click(button("Set A point"));
+    expect(actions.setABStart).toHaveBeenCalledOnce();
+    expect(actions.seekTo).not.toHaveBeenCalled();
+    expect(actions.play).not.toHaveBeenCalled();
+
+    const pending = { loopMode: "ab", loopStart: 5 } as const;
+    rerender(player(pending));
+    expect(button("Set B point")).toHaveAccessibleDescription("A 0:05");
+    fireEvent.click(button("Clear A-B points"));
+    expect(actions.clearABLoop).toHaveBeenCalledOnce();
+
+    fireEvent.click(button("Set B point"));
+    expect(screen.getByText(/Set B at least .* after A/)).toBeVisible();
+    expect(actions.setABEnd).not.toHaveBeenCalled();
+
+    rerender(player({ ...pending, currentTime: 8 }));
+    fireEvent.click(button("Set B point"));
+    expect(actions.setABEnd).toHaveBeenCalledOnce();
+    expect(actions.seekTo).toHaveBeenCalledWith(5);
+    expect(actions.play).toHaveBeenCalledOnce();
+
+    rerender(player({ ...pending, loopEnd: 8 }));
+    expect(button("Close A–B loop")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(button("Close A–B loop"));
+    expect(actions.clearABLoop).toHaveBeenCalledTimes(2);
   });
 
   it("keeps manually revealed rows readable after time passes and sentence navigation", () => {

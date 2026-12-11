@@ -120,6 +120,13 @@ const mockAudio = {
   currentAudioSeconds: 3,
   totalAudioSeconds: 120,
   hasAudioPlayer: () => true,
+  observeAudio: () => ({
+    ready: mockAudio.isAudioReady,
+    playing: mockAudio.isAudioPlaying,
+    position: mockAudio.audioPositionSecondsRef.current,
+    duration: mockAudio.totalAudioSeconds,
+    speed: 1,
+  }),
   pauseAudio: jest.fn(async () => true),
   resumeAudio: mockResume,
   seekAudio: mockSeek,
@@ -706,40 +713,32 @@ it("shows the localized Loop button and exposes its selection without a status p
   expect(loop()).not.toBeSelected();
 });
 
-it("keeps A–B times and clearing available in the loop controls", async () => {
+it("marks and clears an A–B range with one flag", async () => {
   const player = await renderPlayer();
   const pointA = () => screen.getByRole("button", { name: "Set A point" });
   const pointB = () => screen.getByRole("button", { name: "Set B point" });
-  const toggle = () => screen.getByRole("button", { name: "Toggle A-B loop" });
-  const clear = () =>
-    screen.queryByRole("button", { name: "Clear A-B points" });
 
-  expect(toggle()).toBeDisabled();
-  expect(clear()).toBeNull();
-
+  expect(screen.queryByRole("button", { name: "Set B point" })).toBeNull();
   await act(async () => fireEvent.press(pointA()));
-  expect(within(pointA()).getByText("A 0:03")).toBeVisible();
-  expect(pointA()).toHaveAccessibilityValue({ text: "0:03" });
-  expect(toggle()).toBeDisabled();
-  expect(toggle()).not.toBeSelected();
-  expect(clear()).toBeVisible();
+  expect(pointB()).toHaveAccessibilityValue({ text: "A 0:03" });
+  expect(mockSeek).not.toHaveBeenCalled();
+  expect(mockResume).not.toHaveBeenCalled();
+
+  await act(async () => fireEvent(pointB(), "longPress"));
+  expect(pointA()).toBeVisible();
+  await act(async () => fireEvent.press(pointA()));
 
   await player.tick(83);
   await act(async () => fireEvent.press(pointB()));
-  expect(toggle()).toBeSelected();
+  const close = screen.getByRole("button", { name: "Close A–B loop" });
+  expect(close).toBeSelected();
+  expect(close).toHaveAccessibilityValue({ text: "0:03–1:23" });
+  expect(mockSeek).toHaveBeenCalledWith(3, "replay");
+  expect(mockResume).toHaveBeenCalledWith("play");
 
-  await act(async () => fireEvent.press(toggle()));
-  expect(toggle()).not.toBeSelected();
-  expect(within(pointB()).getByText("B 1:23")).toBeVisible();
-  expect(pointB()).toHaveAccessibilityValue({ text: "1:23" });
-
-  await act(async () =>
-    fireEvent.press(screen.getByRole("button", { name: "Clear A-B points" })),
-  );
-  expect(within(pointA()).getByText("A")).toBeVisible();
-  expect(within(pointB()).getByText("B")).toBeVisible();
-  expect(toggle()).toBeDisabled();
-  expect(clear()).toBeNull();
+  await act(async () => fireEvent.press(close));
+  expect(pointA()).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Set B point" })).toBeNull();
 });
 
 it.each(["podcast", "audiobook"])(
