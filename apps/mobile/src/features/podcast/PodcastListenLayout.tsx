@@ -20,6 +20,7 @@ import Animated, { type AnimatedProps } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { ChevronDown, SkipBack, SkipForward } from "lucide-react-native";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { ActionRail } from "../../components/ui/ActionRail";
 import { spacingTokens } from "../../styles/tokens";
 import {
   useMobileTheme,
@@ -290,20 +291,13 @@ export function PodcastListenBody({
   const playbackControls = (
     <>
       <View className="w-full mb-6">
-        <ScrollView
+        <ActionRail
           testID="normal-player-action-rail"
-          horizontal
-          // Clip's nested dictionary Modal still bubbles through this rail's
-          // responder tree. Don't use its first Send tap to dismiss the IME.
-          keyboardShouldPersistTaps="handled"
-          bounces={false}
-          overScrollMode="never"
-          showsHorizontalScrollIndicator={false}
           contentContainerStyle={s.actionRow}
           style={s.actionScroller}
         >
           {actions}
-        </ScrollView>
+        </ActionRail>
       </View>
       {progress}
       <PodcastPlaybackTransport fitWidth={pinPlayback}>

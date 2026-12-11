@@ -60,7 +60,7 @@ module.exports = {
       "<rootDir>/../../packages/shared/src/localData/index.ts",
     "^@lumoralingo/shared/pdf-annotations$":
       "<rootDir>/../../packages/shared/src/pdfAnnotations/index.ts",
-    "^@lumoralingo/api/(.*)$": "<rootDir>/../../packages/api/src/$1",
+    "^@lumoralingo/api/(?:src/)?(.*)$": "<rootDir>/../../packages/api/src/$1",
     "^@lumoralingo/shared/(.*)$": "<rootDir>/../../packages/shared/src/$1",
     "^@lumoralingo/store/(.*)$": "<rootDir>/../../packages/store/src/$1",
     "^@lumoralingo/ui-tokens/generated/nativewind/preset$":

@@ -1,5 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { Keyboard, SlidersHorizontal } from "lucide-react";
+import { ActionRail } from "../../components/ui/ActionRail";
 
 type KeymapMode = "vim" | "standard";
 
@@ -212,9 +213,10 @@ export default function PlayerToolbar({
             </button>
           </div>
 
-          <div
-            data-testid="desktop-listening-controls"
-            className="no-scrollbar hidden min-w-0 overflow-x-auto pb-1 sm:block"
+          <ActionRail
+            testId="desktop-listening-controls"
+            className="hidden min-w-0 sm:block"
+            scrollClassName="pb-1"
           >
             <div
               role="toolbar"
@@ -269,7 +271,7 @@ export default function PlayerToolbar({
                 </div>
               ) : null}
             </div>
-          </div>
+          </ActionRail>
 
           {showSessionSettings ? (
             <div

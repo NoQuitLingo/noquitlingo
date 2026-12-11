@@ -14,6 +14,7 @@ import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/c
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { ActionRail } from "../../../components/ui/ActionRail";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { useClipFailureNotice } from "./useClipFailureNotice";
 import { PodcastTranscriptIcon } from "../../podcast/PodcastControlIcons";
@@ -413,11 +414,7 @@ export function SavedClipActivity({
             />
           </View>
         )}
-        <ScrollView
-          horizontal
-          bounces={false}
-          overScrollMode="never"
-          showsHorizontalScrollIndicator={false}
+        <ActionRail
           style={st.transportScroller}
           contentContainerStyle={[
             st.playRow,
@@ -453,7 +450,7 @@ export function SavedClipActivity({
               </Text>
             </StyledPressable>
           </View>
-        </ScrollView>
+        </ActionRail>
       </TaskBlock>
       {footer && (
         <View testID="clip-decision" style={st.decision}>

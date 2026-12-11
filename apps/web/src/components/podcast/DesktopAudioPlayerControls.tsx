@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import CachedImage from "../CachedImage";
+import { ActionRail } from "../ui/ActionRail";
 import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 import { OverflowMarquee } from "../ui/OverflowMarquee";
 import { MiniPlayerBloomSurface } from "./MiniPlayerBloomSurface";
@@ -327,12 +328,13 @@ export function DesktopAudioPlayerBarLayout({
     >
       <div className="flex min-w-0 items-center gap-3">{leading}</div>
       {playback}
-      <div
-        data-testid="desktop-podcast-trailing-controls"
-        className="flex min-w-0 items-center justify-self-end gap-2 overflow-x-auto overscroll-x-contain no-scrollbar xl:gap-4"
+      <ActionRail
+        testId="desktop-podcast-trailing-controls"
+        className="min-w-0 max-w-full justify-self-end"
+        scrollClassName="flex items-center gap-2 xl:gap-4"
       >
         {trailing}
-      </div>
+      </ActionRail>
     </div>
   );
 }

@@ -40,7 +40,8 @@ describe("PlayerToolbar", () => {
     const centeredControls = within(desktopRow).getByRole("toolbar", {
       name: "Listening controls",
     });
-    expect(desktopRow).toHaveClass("sm:block", "overflow-x-auto");
+    expect(desktopRow).toHaveClass("sm:block");
+    expect(centeredControls.parentElement).toHaveClass("overflow-x-auto");
     expect(centeredControls).toHaveClass(
       "w-max",
       "min-w-full",
