@@ -71,7 +71,7 @@ export function ClipWaveform(props: Props) {
     loop,
   } = props;
   const fine = loop.stage !== "off";
-  const marking = loop.stage === "setA" || loop.stage === "setB";
+  const marking = loop.stage === "setB";
   const { colors } = useMobileTheme(),
     st = useThemedStyles(styles);
   const [width, setWidth] = useState(0),

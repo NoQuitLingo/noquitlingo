@@ -409,7 +409,6 @@ it("shows only the current clock format when entering and closing a loop", async
   expect(screen.getByTestId("local-time")).toHaveTextContent("0:00.00");
   expect(screen.getByText("/ 0:08.00")).toBeVisible();
   expect(screen.queryByText("0:08")).toBeNull();
-  await fireEvent.press(flag());
   await act(async () => {
     await fireEvent.press(screen.getByTestId("clip-nudge-forward"));
   });

@@ -239,7 +239,7 @@ export function ClipReviewSeekControls({
           {passageActions}
           <ClipControlButton
             label={b === undefined ? markLabel : clearLabel}
-            disabled={!duration}
+            disabled={b === undefined && duration < MIN_LOOP_SECONDS}
             onClick={b === undefined ? mark : () => setLoop(null)}
           >
             {b === undefined ? (
@@ -317,6 +317,22 @@ export function ClipReviewSeekControls({
           style={{ left: `${progress * 100}%` }}
           className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-text-primary before:absolute before:left-1/2 before:top-0 before:size-2 before:-translate-x-1/2 before:rounded-full before:bg-text-primary"
         />
+        {/* The newly placed marker must remain visible over a paused playhead. */}
+        {[a, b].map(
+          (point, index) =>
+            point !== undefined && (
+              <span
+                key={index}
+                aria-hidden="true"
+                className={`pointer-events-none absolute grid size-4 -translate-x-1/2 place-items-center rounded bg-action-primary-bg text-[10px] font-bold leading-none text-action-primary-fg ${index === 0 ? "top-0" : "bottom-0"}`}
+                style={{
+                  left: `clamp(0.5rem, ${fraction(point) * 100}%, calc(100% - 0.5rem))`,
+                }}
+              >
+                {index === 0 ? "A" : "B"}
+              </span>
+            ),
+        )}
         <input
           type="range"
           aria-label={t("player:actions.seekAudio")}

@@ -42,8 +42,7 @@ import {
 } from "./useSavedClipAudio";
 
 const loopActionLabels = {
-  off: "podcast:review.mobile.setUpLoop",
-  setA: "player:loop.setA",
+  off: "player:loop.setA",
   setB: "player:loop.setB",
   active: "podcast:review.mobile.closeLoop",
 } as const;
@@ -238,8 +237,7 @@ export function SavedClipActivity({
     />
   );
   const { loop } = audio;
-  const mark =
-    loop.stage === "setA" ? "A" : loop.stage === "setB" ? "B" : undefined;
+  const awaitingB = loop.stage === "setB";
   const loopLabel = t(loopActionLabels[loop.stage]);
   async function activateLoopOrSeek(waveTime?: number) {
     const blocked = await audio.activateLoopOrSeek(waveTime);
@@ -316,7 +314,9 @@ export function SavedClipActivity({
         kind="utility"
         label={loopLabel}
         expanded={loop.stage !== "off"}
-        icon={loop.stage === "active" ? X : <ClipLoopFlag mark={mark} />}
+        icon={
+          loop.stage === "active" ? X : <ClipLoopFlag awaitingB={awaitingB} />
+        }
         disabled={
           loop.stage !== "active" &&
           (!f.ready || clip.duration_seconds < minClipLoopSeconds)
@@ -385,7 +385,7 @@ export function SavedClipActivity({
             onTap={activateLoopOrSeek}
             onSeek={audio.seek}
             disabled={!f.ready}
-            label={mark ? loopLabel : t("player:actions.seekAudio")}
+            label={awaitingB ? loopLabel : t("player:actions.seekAudio")}
             formatValue={seconds}
             formatTime={clipClock}
             onStep={audio.nudge}

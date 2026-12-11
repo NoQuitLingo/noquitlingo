@@ -9,9 +9,9 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { styles } from "./styles";
 
-export function ClipLoopFlag({ mark }: { mark?: "A" | "B" }) {
+export function ClipLoopFlag({ awaitingB }: { awaitingB: boolean }) {
   const { colors } = useMobileTheme();
-  const ink = mark ? colors.action.primaryBg : colors.text.primary;
+  const ink = awaitingB ? colors.action.primaryBg : colors.text.primary;
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
       <Path
@@ -22,18 +22,14 @@ export function ClipLoopFlag({ mark }: { mark?: "A" | "B" }) {
       />
       <Path
         d="M3 3h18l-2.5 6.8L21 17H3Z"
-        fill={mark ? ink : "none"}
+        fill={awaitingB ? ink : "none"}
         stroke={ink}
         strokeWidth={1.8}
         strokeLinejoin="round"
       />
-      {mark && (
+      {awaitingB && (
         <Path
-          d={
-            mark === "A"
-              ? "M7 14.1l3.6-8.4h.5l3.6 8.4M8.2 11.6h5.3"
-              : "M8.5 5.8h3.4c3.4 0 3.5 4.1.1 4.1H8.5m0-4.1v8.4h3.8c3.7 0 3.7-4.3-.3-4.3"
-          }
+          d="M8.5 5.8h3.4c3.4 0 3.5 4.1.1 4.1H8.5m0-4.1v8.4h3.8c3.7 0 3.7-4.3-.3-4.3"
           fill="none"
           stroke={colors.action.primaryFg}
           strokeWidth={1.6}
