@@ -1,14 +1,7 @@
 import { useRef, type RefObject } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { ClipTimedSpans } from "@lumoralingo/shared";
-import {
-  EyeOff,
-  Headphones,
-  Pause,
-  Play,
-  RefreshCw,
-  RotateCcw,
-} from "lucide-react";
+import { Headphones, Pause, Play, RefreshCw, RotateCcw } from "lucide-react";
 import {
   ClipControlButton,
   ClipReviewSeekControls,
@@ -33,7 +26,7 @@ type PassageProps = {
   nextContext?: string;
   timedSpans?: ClipTimedSpans;
   audio?: RefObject<HTMLAudioElement | null>;
-  onToggleTranscript: () => void;
+  onRevealTranscript: () => void;
 };
 
 function ReviewPassage({
@@ -43,7 +36,7 @@ function ReviewPassage({
   nextContext,
   timedSpans,
   audio,
-  onToggleTranscript,
+  onRevealTranscript,
 }: PassageProps) {
   const { t } = useI18n();
   const viewport = useRef<HTMLDivElement>(null);
@@ -87,7 +80,7 @@ function ReviewPassage({
           type="button"
           aria-label={t("podcast:clip.revealTranscript")}
           title={t("podcast:clip.revealTranscript")}
-          onClick={onToggleTranscript}
+          onClick={onRevealTranscript}
           className="flex w-full flex-1 cursor-pointer items-center justify-center rounded-lg py-5 text-start focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus sm:py-7"
         >
           <span
@@ -161,29 +154,17 @@ export function PodcastClipReviewCard({
   onStillUnclear: () => void;
 }) {
   const { t, formatter } = useI18n();
-  const hasWords = Boolean(passage.transcript.trim());
   const unavailable = seek !== undefined && !seek.uri;
-  const passageActions = (
-    <>
-      {hasWords && passage.transcriptVisible && (
-        <ClipControlButton
-          label={t("podcast:clip.hideTranscript")}
-          onClick={passage.onToggleTranscript}
-        >
-          <EyeOff aria-hidden="true" size={18} />
-        </ClipControlButton>
-      )}
-      {!hasWords && onRetryTranscript && (
-        <ClipControlButton
-          label={t("podcast:review.mobile.retryTranscript")}
-          disabled={refreshingTranscript}
-          onClick={onRetryTranscript}
-        >
-          <RefreshCw aria-hidden="true" size={18} />
-        </ClipControlButton>
-      )}
-    </>
-  );
+  const transcriptRetry =
+    !passage.transcript.trim() && onRetryTranscript ? (
+      <ClipControlButton
+        label={t("podcast:review.mobile.retryTranscript")}
+        disabled={refreshingTranscript}
+        onClick={onRetryTranscript}
+      >
+        <RefreshCw aria-hidden="true" size={18} />
+      </ClipControlButton>
+    ) : null;
   const transport = {
     replay: (
       <ClipControlButton
@@ -261,7 +242,7 @@ export function PodcastClipReviewCard({
             onStart={seek.onStart}
             playing={playing}
             durationLabel={durationLabel}
-            passageActions={passageActions}
+            passageActions={transcriptRetry}
             transport={transport}
           />
         ) : (
@@ -270,7 +251,7 @@ export function PodcastClipReviewCard({
               <span className="text-sm tabular-nums text-text-secondary">
                 {durationLabel}
               </span>
-              <div className="flex">{passageActions}</div>
+              {transcriptRetry}
             </div>
             <div
               aria-hidden="true"

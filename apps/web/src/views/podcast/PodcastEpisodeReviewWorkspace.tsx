@@ -376,11 +376,7 @@ export function PodcastEpisodeReviewWorkspace({
                   if (audio.current) audio.current.playbackRate = next;
                   if (next < 1) actions.markAssistance("slow_playback");
                 }}
-                onToggleTranscript={() => {
-                  if (transcript) {
-                    setRevealedClipId(null);
-                    return;
-                  }
+                onRevealTranscript={() => {
                   actions.markAssistance("transcript");
                   if (previousContext || nextContext)
                     actions.markAssistance("context");

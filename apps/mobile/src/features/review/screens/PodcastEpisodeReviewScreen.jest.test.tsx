@@ -117,6 +117,7 @@ jest.mock("lucide-react-native", () => {
       "ChevronLeft",
       "ChevronRight",
       "ChevronUp",
+      "Flag",
       "Gauge",
       "Headphones",
       "Repeat2",
@@ -272,7 +273,7 @@ it("locks both answers, reconciles a failed save on the same clip, then saves th
   expect(mockReplace).toHaveBeenCalledWith("/review");
 });
 
-it("keeps the playing clip through transcript reflow and permits replay, not another grade, at completion", async () => {
+it("reveals the transcript without a hide action or interrupting playback, and permits replay after completion", async () => {
   Object.assign(mockData.clip, {
     transcript: "The saved passage.",
     timed_spans: [
@@ -316,17 +317,16 @@ it("keeps the playing clip through transcript reflow and permits replay, not ano
   expect(screen.queryByText("The saved passage.")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Show transcript"));
   expect(screen.getByText("The saved passage.")).toBeTruthy();
+  expect(screen.getByText("The preceding sentence.")).toBeTruthy();
   expect(screen.getByTestId("active-clip-transcript-span")).toHaveTextContent(
     "passage",
   );
+  expect(screen.queryByRole("button", { name: "Hide transcript" })).toBeNull();
   expect(screen.getByLabelText("Pause Clip")).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText("Hide transcript"));
-  expect(screen.queryByTestId("passage-reader")).toBeNull();
   expect(screen.getByTestId("local-time")).toHaveTextContent("0:03");
   expect(player.pause).not.toHaveBeenCalled();
   expect(player.seekTo).not.toHaveBeenCalled();
 
-  await fireEvent.press(screen.getByLabelText("Show transcript"));
   mockAnswer.mockResolvedValueOnce({ session: { items: [] } });
   await fireEvent.press(screen.getByText("Understood"));
   Object.assign(mockData, {
@@ -406,6 +406,7 @@ it("shows only the current clock format when entering and closing a loop", async
   expectListeningClock();
 
   await fireEvent.press(flag());
+  expect(within(flag()).getByText("B")).toBeVisible();
   expect(screen.getByTestId("local-time")).toHaveTextContent("0:00.00");
   expect(screen.getByText("/ 0:08.00")).toBeVisible();
   expect(screen.queryByText("0:08")).toBeNull();

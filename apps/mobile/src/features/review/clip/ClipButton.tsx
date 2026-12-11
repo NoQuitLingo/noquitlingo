@@ -1,7 +1,11 @@
 import { isValidElement, type ReactElement } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { SkipBack, SkipForward, type LucideIcon } from "lucide-react-native";
-import Svg, { Path } from "react-native-svg";
+import {
+  Flag,
+  SkipBack,
+  SkipForward,
+  type LucideIcon,
+} from "lucide-react-native";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   useMobileTheme,
@@ -11,33 +15,13 @@ import { styles } from "./styles";
 
 export function ClipLoopFlag({ awaitingB }: { awaitingB: boolean }) {
   const { colors } = useMobileTheme();
-  const ink = awaitingB ? colors.action.primaryBg : colors.text.primary;
+  const st = useThemedStyles(styles);
+  const ink = awaitingB ? colors.action.primaryBg : colors.text.secondary;
   return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
-      <Path
-        d="M3 21.5V2.5"
-        stroke={ink}
-        strokeWidth={2}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M3 3h18l-2.5 6.8L21 17H3Z"
-        fill={awaitingB ? ink : "none"}
-        stroke={ink}
-        strokeWidth={1.8}
-        strokeLinejoin="round"
-      />
-      {awaitingB && (
-        <Path
-          d="M8.5 5.8h3.4c3.4 0 3.5 4.1.1 4.1H8.5m0-4.1v8.4h3.8c3.7 0 3.7-4.3-.3-4.3"
-          fill="none"
-          stroke={colors.action.primaryFg}
-          strokeWidth={1.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-    </Svg>
+    <View style={st.loopFlag}>
+      <Flag size={22} color={ink} accessible={false} />
+      {awaitingB && <Text style={st.loopFlagLabel}>B</Text>}
+    </View>
   );
 }
 

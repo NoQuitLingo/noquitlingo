@@ -652,9 +652,7 @@ function FirstLearningFixture() {
               onToggleSpeed={() =>
                 setPlaybackRate((value) => (value === 1 ? 0.8 : 1))
               }
-              onToggleTranscript={() =>
-                setTranscriptVisible((visible) => !visible)
-              }
+              onRevealTranscript={() => setTranscriptVisible(true)}
               onUnderstood={() => answer("understood")}
               onStillUnclear={() => answer("unclear")}
             />

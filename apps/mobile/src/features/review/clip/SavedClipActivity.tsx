@@ -17,7 +17,6 @@ import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { ActionRail } from "../../../components/ui/ActionRail";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { useClipFailureNotice } from "./useClipFailureNotice";
-import { PodcastTranscriptIcon } from "../../podcast/PodcastControlIcons";
 import { PodcastPlaybackSpeedControl } from "../../podcast/PodcastPlaybackSpeedControl";
 import { getPodcastSpeedSteps } from "../../podcast/playerControls";
 import { usePodcastPlayerAdjustment } from "../../podcast/usePodcastPlayerAdjustment";
@@ -188,14 +187,13 @@ export function SavedClipActivity({
     setRate(next);
     if (current >= 1 && next < 1) onAssistance("slow_playback");
   };
-  const toggleTranscript = useCallback(async () => {
+  const revealTranscript = useCallback(async () => {
     collapseAdjustmentControl();
     if (!hasWords && (transcriptFlight.current || refreshing)) return;
-    const open = !readerOpen;
-    reveal.current = open;
-    if (open) manuallyScrolled.current = false;
-    memory.reader = open;
-    setRead(open);
+    reveal.current = true;
+    manuallyScrolled.current = false;
+    memory.reader = true;
+    setRead(true);
     if (hasWords) return;
     // Keep the listening layout until there is an actual passage to reveal.
     transcriptFlight.current = true;
@@ -211,7 +209,6 @@ export function SavedClipActivity({
     hasWords,
     memory,
     onReloadTranscript,
-    readerOpen,
     refreshing,
   ]);
   const nudge = (sign: -1 | 1) => (
@@ -295,19 +292,14 @@ export function SavedClipActivity({
   const openSpeed = () => expandAdjustmentControl("speed");
   const waveformControls = (
     <View testID="clip-utilities" style={st.waveActions}>
-      {(!hasWords || readerOpen) && (
+      {!hasWords && (
         <Button
-          id="transcript-toggle"
+          id="transcript-retry"
           kind="utility"
-          label={t(
-            hasWords
-              ? "podcast:clip.hideTranscript"
-              : "podcast:review.mobile.retryTranscript",
-          )}
-          expanded={hasWords ? readerOpen : undefined}
-          icon={hasWords ? <PodcastTranscriptIcon checked /> : RefreshCw}
+          label={t("podcast:review.mobile.retryTranscript")}
+          icon={RefreshCw}
           busy={transcriptBusy}
-          action={() => void toggleTranscript()}
+          action={() => void revealTranscript()}
         />
       )}
       <Button
@@ -369,7 +361,7 @@ export function SavedClipActivity({
                 clip={clip}
                 compact={(readerMaxHeight ?? 0) < 225 * fontScale}
                 fontScale={fontScale}
-                onReveal={toggleTranscript}
+                onReveal={revealTranscript}
               />
             )}
           </View>

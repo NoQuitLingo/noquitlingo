@@ -334,33 +334,44 @@ describe("Podcast Review V1 surfaces", () => {
     expect(onRetrySync).toHaveBeenCalledOnce();
   });
 
-  it("reveals transcript and keeps outcomes explicit", () => {
-    const onToggleTranscript = vi.fn();
+  it("reveals the Desktop transcript without a hide action and keeps outcomes explicit", () => {
+    const onRevealTranscript = vi.fn();
     const onUnderstood = vi.fn();
     const onStillUnclear = vi.fn();
-    render(
-      <PodcastClipReviewCard
-        title="Reduced sounds"
-        sourceTitle="Clear Speech Lab"
-        durationLabel="12 sec"
-        playing={false}
-        playbackRate={1}
-        transcriptVisible={false}
-        transcript="Listeners predict the reduced sounds."
-        onTogglePlay={vi.fn()}
-        onReplay={vi.fn()}
-        onToggleSpeed={vi.fn()}
-        onToggleTranscript={onToggleTranscript}
-        onUnderstood={onUnderstood}
-        onStillUnclear={onStillUnclear}
-      />,
+    const props = {
+      title: "Reduced sounds",
+      sourceTitle: "Clear Speech Lab",
+      durationLabel: "12 sec",
+      playing: false,
+      playbackRate: 1 as const,
+      transcript: "Listeners predict the reduced sounds.",
+      previousContext: "Listen to this example.",
+      audio: { current: null },
+      seek: { uri: "", onStart: vi.fn() },
+      onTogglePlay: vi.fn(),
+      onReplay: vi.fn(),
+      onToggleSpeed: vi.fn(),
+      onRevealTranscript,
+      onUnderstood,
+      onStillUnclear,
+    };
+    const { rerender } = render(
+      <PodcastClipReviewCard {...props} transcriptVisible={false} />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Reveal transcript" }));
+    expect(onRevealTranscript).toHaveBeenCalledOnce();
+
+    rerender(<PodcastClipReviewCard {...props} transcriptVisible />);
+    expect(screen.getByText(props.transcript)).toBeVisible();
+    expect(screen.getByText(props.previousContext)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Hide transcript" }),
+    ).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Still unclear" }));
     fireEvent.click(screen.getByRole("button", { name: "Understood" }));
 
-    expect(onToggleTranscript).toHaveBeenCalledOnce();
     expect(onStillUnclear).toHaveBeenCalledOnce();
     expect(onUnderstood).toHaveBeenCalledOnce();
   });
