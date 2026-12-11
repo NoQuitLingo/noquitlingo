@@ -1,25 +1,19 @@
 import { isValidElement, type ReactElement } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import type { LucideIcon } from "lucide-react-native";
+import { SkipBack, SkipForward, type LucideIcon } from "lucide-react-native";
 import Svg, { Path } from "react-native-svg";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
-import { podcastControlIconSize } from "../../podcast/PodcastControlIcons";
 import { styles } from "./styles";
 
 export function ClipLoopFlag({ mark }: { mark?: "A" | "B" }) {
   const { colors } = useMobileTheme();
-  const ink = mark ? colors.action.primaryBg : colors.text.muted;
+  const ink = mark ? colors.action.primaryBg : colors.text.primary;
   return (
-    <Svg
-      width={podcastControlIconSize}
-      height={podcastControlIconSize}
-      viewBox="0 0 24 24"
-      accessible={false}
-    >
+    <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}>
       <Path
         d="M3 21.5V2.5"
         stroke={ink}
@@ -92,7 +86,13 @@ export function ClipButton(
   // Keep the long-press handler installed through release. If it disappears on
   // cancel, Pressability dispatches a short press too and reopens the flag.
   const cancelAction = expanded ? cancel : undefined;
-  const utilityInk = active ? colors.action.primaryBg : colors.text.muted;
+  const utilityInk = active ? colors.action.primaryBg : colors.text.primary;
+  const Step =
+    props.kind === "step"
+      ? props.direction === "back"
+        ? SkipBack
+        : SkipForward
+      : null;
   const ink =
     kind === "utility"
       ? utilityInk
@@ -162,21 +162,8 @@ export function ClipButton(
               style={busyChoice ? StyleSheet.absoluteFill : undefined}
             />
           )}
-          {props.kind === "step" && !busy && (
-            <Svg width={24} height={24} viewBox="0 0 24 24">
-              <Path
-                d={
-                  props.direction === "back"
-                    ? "M16.7 3 L7 12 L16.7 21"
-                    : "M7.3 3 L17 12 L7.3 21"
-                }
-                fill="none"
-                stroke={ink}
-                strokeWidth={1.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
+          {Step && !busy && (
+            <Step size={23} color={ink} fill={ink} accessible={false} />
           )}
           {Icon &&
             !(iconOnly && busy) &&
@@ -184,13 +171,7 @@ export function ClipButton(
               Icon
             ) : (
               <Icon
-                size={
-                  kind === "utility"
-                    ? podcastControlIconSize
-                    : companion
-                      ? 17
-                      : 16
-                }
+                size={kind === "utility" ? 22 : companion ? 17 : 16}
                 color={ink}
               />
             ))}

@@ -1,14 +1,15 @@
+import { StyleSheet } from "react-native";
 import { createThemedStyles } from "../../../theme/mobileTheme";
-import { rgbaToken } from "../../../styles/tokens";
 
 import {
-  clipClockMinHeight,
+  clipControlTarget,
   readerWaveGap,
   waveformLead,
   workspaceInset,
 } from "./clipWorkspaceLayout";
 
-const clipCardInset = 12;
+const clipCardInset = 14;
+const divider = StyleSheet.hairlineWidth;
 
 export const styles = createThemedStyles(({ colors, surfaces }) => ({
   root: { flex: 1, backgroundColor: colors.surface.canvas },
@@ -23,9 +24,9 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 8,
-    minHeight: 56,
-    gap: 4,
+    paddingHorizontal: 10,
+    minHeight: 64,
+    gap: 6,
   },
   headerIdentity: {
     flex: 1,
@@ -36,93 +37,92 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     gap: 10,
     paddingVertical: 3,
   },
-  headerCover: { width: 40, height: 40, borderRadius: 8 },
+  headerCover: { width: 46, height: 46, borderRadius: 8 },
   waitingTrack: { height: 2, backgroundColor: colors.border.default },
   openingTransport: { alignItems: "center", paddingBottom: 68 },
   subtitle: { flexDirection: "row", alignItems: "center", gap: 4 },
   subtitleText: {
     flexShrink: 1,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 19,
     color: colors.text.secondary,
   },
   page: { flex: 1 },
-  cardStack: {
-    flex: 1,
-    marginHorizontal: clipCardInset,
-    paddingTop: 4,
-    paddingBottom: 8,
-    gap: 10,
-  },
   card: {
     ...surfaces.card,
-    borderWidth: 1,
+    flex: 1,
+    marginHorizontal: clipCardInset,
+    marginTop: 4,
+    marginBottom: 8,
+    paddingHorizontal: 18,
+    borderWidth: divider,
     borderRadius: 20,
     overflow: "hidden",
   },
-  cardContent: { paddingHorizontal: clipCardInset },
   episode: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: "600",
+    fontSize: 18,
+    lineHeight: 23,
+    fontWeight: "700",
     color: colors.text.primary,
   },
-  meta: { fontSize: 13, lineHeight: 19, color: colors.text.secondary },
   workspace: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingHorizontal: 20,
     paddingVertical: workspaceInset,
     gap: readerWaveGap,
   },
   passageArea: { flexGrow: 1, justifyContent: "center" },
   previewTarget: { minHeight: 48, justifyContent: "center" },
   waveAfterPassage: {
-    borderTopWidth: 1,
+    borderTopWidth: divider,
     borderColor: colors.border.default,
-    paddingTop: waveformLead - 1,
+    paddingTop: waveformLead - divider,
   },
-  controls: { gap: 6, paddingHorizontal: clipCardInset, paddingVertical: 10 },
-  // The four tools retain their touch targets even on narrow windows.
-  actionScroller: { flexGrow: 0, flexShrink: 0 },
-  actionRow: {
-    flexGrow: 1,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 12,
-  },
-  // Keep the other tools in view when the speed icon expands into three targets.
-  expandedSpeedRow: { gap: 4 },
+  transport: { flexShrink: 0, paddingTop: 2, paddingBottom: 14, gap: 6 },
+  compactTransport: { paddingTop: 0, paddingBottom: 4 },
+  speedAdjustments: { alignSelf: "flex-end" },
+  transportScroller: { flexGrow: 0, flexShrink: 0 },
   // Match the waveform's time axis, including in RTL locales.
   playRow: {
     direction: "ltr",
+    flexGrow: 1,
     flexDirection: "row",
-    alignSelf: "center",
     alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    maxWidth: 168,
   },
+  transportSlot: { flex: 1, minWidth: clipControlTarget, alignItems: "center" },
+  rateTarget: {
+    minHeight: clipControlTarget,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rateLabel: { fontSize: 16, fontWeight: "700", color: colors.text.primary },
   recoveryAction: { alignItems: "center" },
   waveTimes: {
-    minHeight: clipClockMinHeight,
+    minHeight: clipControlTarget,
     alignItems: "center",
     direction: "ltr",
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 8,
   },
-  centeredTimes: { justifyContent: "center" },
+  clock: {
+    flexShrink: 1,
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 5,
+  },
   clockText: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
     flexShrink: 1,
     color: colors.text.primary,
     fontVariant: ["tabular-nums"],
     writingDirection: "ltr",
   },
+  elapsed: { fontWeight: "700" },
   duration: { color: colors.text.secondary },
+  waveActions: { flexDirection: "row", alignItems: "center" },
   button: {
     minHeight: 48,
     minWidth: 48,
@@ -153,8 +153,8 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     gap: 5,
   },
   iconTarget: {
-    width: 48,
-    height: 48,
+    width: clipControlTarget,
+    height: clipControlTarget,
     flexShrink: 0,
     paddingHorizontal: 0,
     paddingVertical: 0,
@@ -172,18 +172,12 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     textAlign: "center",
   },
   quietText: { color: colors.text.secondary },
-  choiceText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.action.secondaryFg,
-  },
+  choiceText: { fontSize: 16, fontWeight: "700", color: colors.text.primary },
   hiddenChoiceLabel: { opacity: 0 },
   choice: {
     flex: 1,
     minHeight: 52,
     paddingHorizontal: 8,
-    borderRadius: 12,
-    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
   },
   emphasis: {
     backgroundColor: colors.action.secondaryBg,
@@ -206,7 +200,7 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
   readerInner: { gap: 10 },
   context: { fontSize: 15, lineHeight: 23, color: colors.text.secondary },
   passage: {
-    paddingStart: 12,
+    paddingStart: 16,
     borderStartWidth: 3,
     borderColor: colors.text.primary,
   },
@@ -223,7 +217,20 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
     textShadowRadius: 0.1,
   },
   upcomingSpan: { color: colors.text.muted },
-  decision: { gap: 8 },
-  answerPair: { flexDirection: "row", gap: 10 },
+  decision: {
+    flexShrink: 0,
+    borderTopWidth: divider,
+    borderColor: colors.border.default,
+    paddingVertical: 4,
+    gap: 8,
+  },
+  answerPair: { flexDirection: "row" },
+  answerDivider: {
+    alignSelf: "center",
+    width: divider,
+    height: 24,
+    backgroundColor: colors.border.strong,
+  },
   stack: { flexDirection: "column" },
+  stackedAnswerDivider: { width: "100%", height: divider },
 }));

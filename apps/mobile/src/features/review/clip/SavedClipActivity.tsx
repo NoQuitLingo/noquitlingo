@@ -5,13 +5,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ScrollView, View, useWindowDimensions } from "react-native";
+import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { X, RotateCcw, RefreshCw } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { PodcastReviewClipResponse } from "@lumoralingo/api";
 import { clipTranscriptPosition } from "@lumoralingo/shared";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { useClipFailureNotice } from "./useClipFailureNotice";
 import { PodcastTranscriptIcon } from "../../podcast/PodcastControlIcons";
 import { PodcastPlaybackSpeedControl } from "../../podcast/PodcastPlaybackSpeedControl";
@@ -23,7 +24,7 @@ import { ClipWaveform } from "./ClipWaveform";
 import { ClipTranscriptPreview } from "./ClipTranscriptPreview";
 import { styles } from "./styles";
 import {
-  clipClockMinHeight,
+  clipControlTarget,
   clipLineScrollOffset,
   clipPlaySize,
   fitClipWorkspace,
@@ -97,7 +98,7 @@ export function SavedClipActivity({
       if (hasContext) onAssistance("context");
     }
   }, [readerOpen, hasContext, onAssistance]);
-  const [viewport, setViewport] = useState(0),
+  const [viewport, setViewport] = useState({ height: 0, width: 0 }),
     [clock, setClock] = useState(0),
     [textHeight, setTextHeight] = useState(0);
   const page = useRef<ScrollView>(null),
@@ -121,17 +122,16 @@ export function SavedClipActivity({
               position,
               height,
               pageOffset.current,
-              viewport,
+              viewport.height,
             );
       if (Math.abs(next - pageOffset.current) < 1) return;
       page.current?.scrollTo({ y: next, animated: false });
     },
-    [viewport],
+    [viewport.height],
   );
   const { waveHeight, readerMaxHeight } = fitClipWorkspace(
-    viewport || 360,
-    (clock || clipClockMinHeight * Math.max(1, fontScale)) +
-      (hasWords ? waveformLead : 0),
+    viewport.height || 360,
+    (clock || clipControlTarget) + (hasWords ? waveformLead : 0),
     hasWords ? textHeight || 84 * fontScale : null,
     fontScale,
   );
@@ -228,10 +228,11 @@ export function SavedClipActivity({
     });
   }
   const footer = decision(audio.pause);
+  const playSize = clipPlaySize(windowHeight);
   const play = (
     <PodcastPlayButtonSurface
       appearance="bare"
-      size={clipPlaySize(windowHeight)}
+      size={playSize}
       isPlaying={f.playing}
       isBuffering={!f.ready && !f.error}
       showRetry={f.error}
@@ -264,149 +265,174 @@ export function SavedClipActivity({
       }}
     />
   );
-  const speed = (
-    <PodcastPlaybackSpeedControl
-      compact
-      expanded={speedOpen}
-      disabled={!f.ready}
-      rate={rate}
-      rateLabel={`${formatter.formatNumber(rate)}×`}
-      canDecrease={rate > speedSteps.slower}
-      canIncrease={rate < speedSteps.faster}
-      onExpand={() => expandAdjustmentControl("speed")}
-      onCollapse={collapseAdjustmentControl}
-      onDecrease={() => changeSpeed(-1)}
-      onIncrease={() => changeSpeed(1)}
-    />
+  const rateLabel = `${formatter.formatNumber(rate)}×`;
+  const openSpeed = () => expandAdjustmentControl("speed");
+  const waveformControls = (
+    <View testID="clip-utilities" style={st.waveActions}>
+      {(!hasWords || readerOpen) && (
+        <Button
+          id="transcript-toggle"
+          kind="utility"
+          label={t(
+            hasWords
+              ? "podcast:clip.hideTranscript"
+              : "podcast:review.mobile.retryTranscript",
+          )}
+          expanded={hasWords ? readerOpen : undefined}
+          icon={hasWords ? <PodcastTranscriptIcon checked /> : RefreshCw}
+          busy={transcriptBusy}
+          action={() => void toggleTranscript()}
+        />
+      )}
+      <Button
+        id="clip-loop"
+        kind="utility"
+        label={loopLabel}
+        expanded={loop.stage !== "off"}
+        icon={loop.stage === "active" ? X : <ClipLoopFlag mark={mark} />}
+        disabled={
+          loop.stage !== "active" &&
+          (!f.ready || clip.duration_seconds < minClipLoopSeconds)
+        }
+        cancel={{ label: t("common:actions.cancel"), action: audio.closeLoop }}
+        action={() => {
+          collapseAdjustmentControl();
+          void activateLoopOrSeek();
+        }}
+      />
+    </View>
   );
   return (
-    <View style={st.cardStack}>
-      <View style={[st.page, st.card]}>
-        <ScrollView
-          ref={page}
-          testID="review-page-scroll"
-          style={st.page}
-          contentContainerStyle={[st.workspace, st.cardContent]}
-          onLayout={({ nativeEvent: { layout } }) => setViewport(layout.height)}
-          scrollEnabled={!readerOpen || readerMaxHeight === undefined}
-          alwaysBounceVertical={false}
-          scrollEventThrottle={16}
-          onScroll={({ nativeEvent }) => {
-            pageOffset.current = nativeEvent.contentOffset.y;
-          }}
-          onScrollBeginDrag={() => {
-            if (readerOpen) manuallyScrolled.current = true;
-          }}
-        >
-          {hasWords && (
-            <View style={st.passageArea}>
-              {readerOpen ? (
-                <SavedClipReadingPane
-                  clip={clip}
-                  activeSpan={active}
-                  nextSpan={next}
-                  height={readerMaxHeight}
-                  manual={manuallyScrolled}
-                  onContentHeight={setTextHeight}
-                  onInlinePassage={onInlinePassage}
-                />
-              ) : (
-                <ClipTranscriptPreview
-                  clip={clip}
-                  compact={(readerMaxHeight ?? 0) < 225 * fontScale}
-                  fontScale={fontScale}
-                  onReveal={toggleTranscript}
-                />
-              )}
-            </View>
-          )}
-          <View style={hasWords ? st.waveAfterPassage : undefined}>
-            <ClipWaveform
-              duration={clip.duration_seconds}
-              position={f.position}
-              playing={f.playing}
-              peaks={audio.peaks}
-              height={waveHeight}
-              onClockHeight={setClock}
-              onTap={activateLoopOrSeek}
-              onSeek={audio.seek}
-              disabled={!f.ready}
-              label={mark ? loopLabel : t("player:actions.seekAudio")}
-              formatValue={seconds}
-              formatTime={clipClock}
-              onStep={audio.nudge}
-              loop={loop}
+    <View style={st.card}>
+      <ScrollView
+        ref={page}
+        testID="review-page-scroll"
+        style={st.page}
+        contentContainerStyle={st.workspace}
+        onLayout={({
+          nativeEvent: {
+            layout: { height, width },
+          },
+        }) => setViewport({ height, width })}
+        scrollEnabled={!readerOpen || readerMaxHeight === undefined}
+        alwaysBounceVertical={false}
+        scrollEventThrottle={16}
+        onScroll={({ nativeEvent }) => {
+          pageOffset.current = nativeEvent.contentOffset.y;
+        }}
+        onScrollBeginDrag={() => {
+          if (readerOpen) manuallyScrolled.current = true;
+        }}
+      >
+        {hasWords && (
+          <View style={st.passageArea}>
+            {readerOpen ? (
+              <SavedClipReadingPane
+                clip={clip}
+                activeSpan={active}
+                nextSpan={next}
+                height={readerMaxHeight}
+                manual={manuallyScrolled}
+                onContentHeight={setTextHeight}
+                onInlinePassage={onInlinePassage}
+              />
+            ) : (
+              <ClipTranscriptPreview
+                clip={clip}
+                compact={(readerMaxHeight ?? 0) < 225 * fontScale}
+                fontScale={fontScale}
+                onReveal={toggleTranscript}
+              />
+            )}
+          </View>
+        )}
+        <View style={hasWords ? st.waveAfterPassage : undefined}>
+          <ClipWaveform
+            duration={clip.duration_seconds}
+            position={f.position}
+            playing={f.playing}
+            peaks={audio.peaks}
+            height={waveHeight}
+            onClockHeight={setClock}
+            controls={waveformControls}
+            onTap={activateLoopOrSeek}
+            onSeek={audio.seek}
+            disabled={!f.ready}
+            label={mark ? loopLabel : t("player:actions.seekAudio")}
+            formatValue={seconds}
+            formatTime={clipClock}
+            onStep={audio.nudge}
+            loop={loop}
+          />
+        </View>
+      </ScrollView>
+      <TaskBlock
+        testID="listening-controls"
+        style={[st.transport, windowHeight < 460 && st.compactTransport]}
+      >
+        {speedOpen && (
+          <View style={st.speedAdjustments}>
+            <PodcastPlaybackSpeedControl
+              compact
+              expanded
+              rate={rate}
+              rateLabel={rateLabel}
+              canDecrease={rate > speedSteps.slower}
+              canIncrease={rate < speedSteps.faster}
+              onExpand={openSpeed}
+              onCollapse={collapseAdjustmentControl}
+              onDecrease={() => changeSpeed(-1)}
+              onIncrease={() => changeSpeed(1)}
             />
           </View>
-        </ScrollView>
-      </View>
-      <TaskBlock testID="listening-controls" style={[st.card, st.controls]}>
+        )}
         <ScrollView
-          testID="clip-utilities"
           horizontal
           bounces={false}
           overScrollMode="never"
           showsHorizontalScrollIndicator={false}
-          style={st.actionScroller}
+          style={st.transportScroller}
           contentContainerStyle={[
-            st.actionRow,
-            speedOpen && st.expandedSpeedRow,
+            st.playRow,
+            {
+              minWidth: Math.max(
+                viewport.width,
+                playSize + 4 * clipControlTarget,
+              ),
+            },
           ]}
         >
-          {replay}
-          {speed}
-          <Button
-            id="transcript-toggle"
-            kind="utility"
-            label={t(
-              !hasWords
-                ? "podcast:review.mobile.retryTranscript"
-                : readerOpen
-                  ? "podcast:clip.hideTranscript"
-                  : "podcast:clip.showTranscript",
-            )}
-            expanded={hasWords ? readerOpen : undefined}
-            icon={
-              hasWords ? (
-                <PodcastTranscriptIcon checked={readerOpen} />
-              ) : (
-                RefreshCw
-              )
-            }
-            busy={transcriptBusy}
-            action={() => void toggleTranscript()}
-          />
-          <Button
-            id="clip-loop"
-            kind="utility"
-            label={loopLabel}
-            expanded={loop.stage !== "off"}
-            icon={loop.stage === "active" ? X : <ClipLoopFlag mark={mark} />}
-            disabled={
-              loop.stage !== "active" &&
-              (!f.ready || clip.duration_seconds < minClipLoopSeconds)
-            }
-            cancel={{
-              label: t("common:actions.cancel"),
-              action: audio.closeLoop,
-            }}
-            action={() => {
-              collapseAdjustmentControl();
-              void activateLoopOrSeek();
-            }}
-          />
-        </ScrollView>
-        <View style={st.playRow}>
-          {nudge(-1)}
-          {play}
-          {nudge(1)}
-        </View>
-        {footer && (
-          <View testID="clip-decision" style={st.decision}>
-            {footer}
+          <View style={st.transportSlot}>{replay}</View>
+          <View style={st.transportSlot}>{nudge(-1)}</View>
+          <View style={[st.transportSlot, { minWidth: playSize }]}>{play}</View>
+          <View style={st.transportSlot}>{nudge(1)}</View>
+          <View style={st.transportSlot}>
+            <StyledPressable
+              accessibilityRole="button"
+              accessibilityLabel={t("podcast:player.playbackSpeed", {
+                rate: rateLabel,
+              })}
+              accessibilityState={{ disabled: !f.ready, expanded: speedOpen }}
+              disabled={!f.ready}
+              onPress={speedOpen ? collapseAdjustmentControl : openSpeed}
+              style={({ pressed }) => [
+                st.rateTarget,
+                pressed && st.iconPressed,
+                !f.ready && st.disabled,
+              ]}
+            >
+              <Text style={st.rateLabel} numberOfLines={1} adjustsFontSizeToFit>
+                {formatter.formatNumber(rate, { minimumFractionDigits: 1 })}×
+              </Text>
+            </StyledPressable>
           </View>
-        )}
+        </ScrollView>
       </TaskBlock>
+      {footer && (
+        <View testID="clip-decision" style={st.decision}>
+          {footer}
+        </View>
+      )}
     </View>
   );
 }

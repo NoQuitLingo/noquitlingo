@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { Check, RefreshCw } from "lucide-react-native";
@@ -251,13 +251,19 @@ export function PodcastEpisodeReviewScreen({
     playMobileHaptic("confirm", guard);
   };
   const done = data.completed && data.answeredHere;
-  const sourceTime = clip
-    ? t("podcast:review.activity.sourceTime", {
-        show: clip.source_title || t("podcast:clip.sourceFallback"),
+  const show = clip?.source_title || t("podcast:clip.sourceFallback");
+  const subtitle = done ? t("podcast:review.activity.episodeDone") : show;
+  const openEpisodeDetails = () => {
+    if (!clip) return;
+    void showNativeAlert({
+      title: clip.title,
+      message: t("podcast:review.activity.sourceTime", {
+        show,
         time: clipClock(clip.start_seconds),
-      })
-    : "";
-  const subtitle = done ? t("podcast:review.activity.episodeDone") : sourceTime;
+      }),
+      confirmLabel: message("common:actions.close"),
+    });
+  };
   // Choose the footer from the original selection, not the visible episode list.
   // This read cannot navigate or grade; an explicit Continue revalidates before
   // navigating in case eligibility changed while the learner replayed the clip.
@@ -291,6 +297,7 @@ export function PodcastEpisodeReviewScreen({
       );
     }
   };
+  const stackAnswers = width / fontScale < 205;
   const decision = (pause: () => void) => {
     if (data.scopeConflict) return queueFailure;
     if (done)
@@ -322,29 +329,38 @@ export function PodcastEpisodeReviewScreen({
       (data.submitting && !data.preparing)
     )
       return (
-        <View style={[st.answerPair, width / fontScale < 205 && st.stack]}>
-          {(["still_unclear", "understood"] as const).map((value) => (
-            <ClipButton
-              key={value}
-              id={`clip-answer-${value}`}
-              label={t(
-                value === "understood"
-                  ? "podcast:clip.understood"
-                  : "podcast:clip.stillUnclear",
+        <View style={[st.answerPair, stackAnswers && st.stack]}>
+          {(["still_unclear", "understood"] as const).map((value, index) => (
+            <Fragment key={value}>
+              {index > 0 && (
+                <View
+                  style={[
+                    st.answerDivider,
+                    stackAnswers && st.stackedAnswerDivider,
+                  ]}
+                />
               )}
-              kind="choice"
-              busy={
-                answerAttempt?.clipId === clip?.id &&
-                answerAttempt?.outcome === value
-              }
-              disabled={
-                !!answerAttempt ||
-                !data.canAnswer ||
-                data.submitting ||
-                data.retrying
-              }
-              action={() => void submit(value, pause)}
-            />
+              <ClipButton
+                id={`clip-answer-${value}`}
+                label={t(
+                  value === "understood"
+                    ? "podcast:clip.understood"
+                    : "podcast:clip.stillUnclear",
+                )}
+                kind="choice"
+                busy={
+                  answerAttempt?.clipId === clip?.id &&
+                  answerAttempt?.outcome === value
+                }
+                disabled={
+                  !!answerAttempt ||
+                  !data.canAnswer ||
+                  data.submitting ||
+                  data.retrying
+                }
+                action={() => void submit(value, pause)}
+              />
+            </Fragment>
           ))}
         </View>
       );
@@ -421,13 +437,7 @@ export function PodcastEpisodeReviewScreen({
                 type: "unit",
               })}
               accessibilityLiveRegion={done ? "polite" : "none"}
-              onPress={() =>
-                void showNativeAlert({
-                  title: clip.title,
-                  message: sourceTime,
-                  confirmLabel: message("common:actions.close"),
-                })
-              }
+              onPress={openEpisodeDetails}
               style={({ pressed }) => [
                 st.headerIdentity,
                 pressed && st.pressed,
@@ -469,7 +479,7 @@ export function PodcastEpisodeReviewScreen({
           )}
         </View>
         {body ?? (
-          <View style={st.page}>
+          <View style={st.card}>
             <View
               accessibilityRole="progressbar"
               accessibilityLabel={t("podcast:review.loadingClips")}

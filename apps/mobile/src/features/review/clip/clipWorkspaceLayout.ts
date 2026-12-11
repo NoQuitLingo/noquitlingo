@@ -1,7 +1,7 @@
 export const workspaceInset = 12;
 export const readerWaveGap = 12;
-export const waveformLead = 9;
-export const clipClockMinHeight = 32;
+export const waveformLead = 4;
+export const clipControlTarget = 48;
 export const clipPlaySize = (height: number) => (height < 360 ? 56 : 68);
 
 export function clipLineScrollOffset(
