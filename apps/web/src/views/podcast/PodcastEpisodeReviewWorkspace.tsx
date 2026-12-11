@@ -17,6 +17,7 @@ import { ClipReviewSeekControls } from "../../components/podcast/ClipReviewSeekC
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { BrowseMore, browseButton } from "../reviewWorkspace/ReviewBrowseParts";
 import { usePodcast } from "../../context/PodcastContext";
+import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 
 export function PodcastEpisodeReviewWorkspace({
   episodeId,
@@ -41,6 +42,7 @@ export function PodcastEpisodeReviewWorkspace({
     scope,
   });
   const { data, actions } = model;
+  useReviewActivityTracker({ item: data.reviewActivityItem });
   const { t, formatter } = useI18n();
   const navigate = useNavigate();
   const podcast = usePodcast();

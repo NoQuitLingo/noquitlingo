@@ -13541,6 +13541,11 @@ export interface components {
              */
             article_review_ms: number;
             /**
+             * Podcast Review Ms
+             * @default 0
+             */
+            podcast_review_ms: number;
+            /**
              * Podcast Normal
              * @default 0
              */
@@ -13679,6 +13684,11 @@ export interface components {
             sentence_review_ms: number;
             /** Article Review Ms */
             article_review_ms: number;
+            /**
+             * Podcast Review Ms
+             * @default 0
+             */
+            podcast_review_ms: number;
             totals: components["schemas"]["PerformanceResponse"];
         };
         /** StudyBasketItemReference */

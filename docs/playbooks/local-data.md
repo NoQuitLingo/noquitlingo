@@ -358,6 +358,9 @@ and acknowledges only after commit. V3 native progress facts cannot also enter t
 legacy position-based activity catch-up. Older shells retain the v2 path. A rebuilt
 native shell is required to qualify the new timing owner. Review-active v2 events
 use the activity journal, not both this journal and the general analytics queue.
+Reading Review and active Podcast Clip Review both contribute to the **Review**
+series. Clip-review intervals do not contribute to Podcast listening or its
+per-show ranking.
 
 Statistics snapshots use one database view for canonical daily data, daily feed
 records, window boundaries and positive matches for the client's unresolved event

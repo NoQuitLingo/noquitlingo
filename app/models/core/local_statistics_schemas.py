@@ -54,6 +54,7 @@ class StatisticsDailyRecord(BaseModel):
     voice: int = 0
     sentence_review_ms: int = 0
     article_review_ms: int = 0
+    podcast_review_ms: int = 0
     podcast_normal: int = 0
     podcast_intensive: int = 0
     podcast: int = 0
@@ -70,6 +71,7 @@ class StatisticsWindowContract(BaseModel):
     boundary_days: list[StatisticsDailyRecord]
     sentence_review_ms: int = Field(ge=0)
     article_review_ms: int = Field(ge=0)
+    podcast_review_ms: int = Field(default=0, ge=0)
     totals: PerformanceResponse
 
 

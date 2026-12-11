@@ -91,7 +91,9 @@ const fields = [
   "podcast",
   "sentence_review_ms",
   "article_review_ms",
+  "podcast_review_ms",
 ] as const;
+const reviewKinds = ["sentence", "article", "podcast"] as const;
 export type DailyActivity = { date: string } & Record<
   (typeof fields)[number],
   number
@@ -113,6 +115,7 @@ interface WindowContract {
   boundary_days: DailyActivity[];
   sentence_review_ms: number;
   article_review_ms: number;
+  podcast_review_ms?: number;
   totals: PerformanceData;
 }
 export interface StatisticsSnapshot {
@@ -197,6 +200,7 @@ export function projectStatisticsSnapshot(input: unknown): StatisticsSnapshot {
       boundary_days: array(row.boundary_days, 2).map(projectDailyActivity),
       sentence_review_ms: number(row.sentence_review_ms),
       article_review_ms: number(row.article_review_ms),
+      podcast_review_ms: number(row.podcast_review_ms ?? 0),
       totals: projectPerformanceTotals(row.totals),
     };
   });
@@ -803,16 +807,22 @@ export function aggregateStatisticsDays(
               label: granularity === "month" ? key.slice(0, 7) : key,
             }),
       };
-    for (const field of fields) value[field] += row[field];
+    for (const field of fields) value[field] += row[field] ?? 0;
     groups.set(key, value);
   }
   return [...groups.values()]
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     .map((value) => {
-      const { sentence_review_ms, article_review_ms, ...rest } = value;
+      const {
+        sentence_review_ms,
+        article_review_ms,
+        podcast_review_ms,
+        ...rest
+      } = value;
       const sentence_review = Math.floor(sentence_review_ms / 1000),
         article_review = Math.floor(article_review_ms / 1000);
-      const review = sentence_review + article_review;
+      const review =
+        sentence_review + article_review + Math.floor(podcast_review_ms / 1000);
       return {
         ...rest,
         ...(value.period_end ? { period_start: value.date } : {}),
@@ -968,8 +978,10 @@ export function statisticsLocalResource(options: {
           // Daily totals cannot recover a new rolling timestamp boundary. Keep
           // only known interior Voice/Review data and mark this window partial.
           // Missing boundary/new-day history is never asserted to be zero.
-          if (row.date <= instantStart)
-            row.voice = row.sentence_review_ms = row.article_review_ms = 0;
+          if (row.date <= instantStart) {
+            row.voice = 0;
+            for (const kind of reviewKinds) row[`${kind}_review_ms`] = 0;
+          }
           days.set(row.date, row);
         }
         if (!shifted)
@@ -981,13 +993,14 @@ export function statisticsLocalResource(options: {
         const serverReview = {
           sentence: window.sentence_review_ms,
           article: window.article_review_ms,
+          podcast: window.podcast_review_ms ?? 0,
         };
         if (shifted) {
           const raw = blank(options.dateKey);
           for (const row of days.values())
-            for (const field of fields) raw[field] += row[field];
-          serverReview.sentence = raw.sentence_review_ms;
-          serverReview.article = raw.article_review_ms;
+            for (const field of fields) raw[field] += row[field] ?? 0;
+          for (const kind of reviewKinds)
+            serverReview[kind] = raw[`${kind}_review_ms`];
           const sentence_review = Math.floor(serverReview.sentence / 1000),
             article_review = Math.floor(serverReview.article / 1000);
           const breakdown = {
@@ -999,7 +1012,10 @@ export function statisticsLocalResource(options: {
             podcast: raw.podcast,
             sentence_review,
             article_review,
-            review: sentence_review + article_review,
+            review:
+              sentence_review +
+              article_review +
+              Math.floor(serverReview.podcast / 1000),
           };
           const total =
             raw.reading +
@@ -1029,7 +1045,7 @@ export function statisticsLocalResource(options: {
           ).map((row) => (row.value as { eventId: string }).eventId),
         );
         const pendingPodcast = new Map<string, number>();
-        const reviewMilliseconds = { sentence: 0, article: 0 };
+        const reviewMilliseconds = { sentence: 0, article: 0, podcast: 0 };
         for (const event of events) {
           if ("kind" in event) {
             if (included.has(event.event.dedupe_key)) continue;
@@ -1037,11 +1053,16 @@ export function statisticsLocalResource(options: {
             if (instant < cutoff) continue;
             const date = getCalendarDateKey(instant, options.timezone);
             if (date > options.dateKey) continue;
-            const row = days.get(date) ?? blank(date),
-              kind = event.event.attributes.review_kind;
-            row[
-              kind === "article" ? "article_review_ms" : "sentence_review_ms"
-            ] += event.event.duration_ms;
+            const row = days.get(date) ?? blank(date);
+            const reviewKind = event.event.attributes.review_kind;
+            const kind =
+              reviewKind === "podcast_clip"
+                ? "podcast"
+                : reviewKind === "article"
+                  ? "article"
+                  : "sentence";
+            const field = `${kind}_review_ms` as const;
+            row[field] = (row[field] ?? 0) + event.event.duration_ms;
             reviewMilliseconds[kind] += event.event.duration_ms;
             days.set(date, row);
             continue;
@@ -1080,7 +1101,7 @@ export function statisticsLocalResource(options: {
               contribution.seconds;
           }
         }
-        for (const kind of ["sentence", "article"] as const) {
+        for (const kind of reviewKinds) {
           const serverMilliseconds = serverReview[kind];
           const seconds =
             Math.floor((serverMilliseconds + reviewMilliseconds[kind]) / 1000) -
@@ -1088,8 +1109,11 @@ export function statisticsLocalResource(options: {
           totals.study_time.total_seconds =
             (totals.study_time.total_seconds ?? 0) + seconds;
           totals.study_time.breakdown ??= {};
-          totals.study_time.breakdown[`${kind}_review`] =
-            (totals.study_time.breakdown[`${kind}_review`] ?? 0) + seconds;
+          if (kind !== "podcast") {
+            const field = `${kind}_review`;
+            totals.study_time.breakdown[field] =
+              (totals.study_time.breakdown[field] ?? 0) + seconds;
+          }
           totals.study_time.breakdown.review =
             (totals.study_time.breakdown.review ?? 0) + seconds;
         }

@@ -13,6 +13,7 @@ import {
   useReviewBrowseReadModel,
 } from "./useReviewBrowseReadModel";
 import { PodcastReviewScopeConflict } from "../localData/features/podcastClips";
+import type { ReviewActivityItem } from "../utils/reviewActivityTracker";
 import {
   usePodcastReview,
   type PodcastReviewOutcome,
@@ -426,6 +427,33 @@ export function usePodcastEpisodeReview({
       setRetrying(false);
     }
   };
+  const canAnswer =
+    !unconfirmed &&
+    !owner.data.error &&
+    membership?.status === "pending" &&
+    owner.data.currentItem?.id === membership.id;
+  const restoringPendingClip = restoringQueues || resumeClip !== undefined;
+  const activeReviewSession =
+    canAnswer &&
+    !restoringPendingClip &&
+    !entries.data.error &&
+    owner.data.session?.status === "active"
+      ? owner.data.session
+      : null;
+  const reviewActivityItem = useMemo<ReviewActivityItem | null>(
+    () =>
+      activeReviewSession && membership
+        ? {
+            reviewKind: "podcast_clip",
+            reviewItemId: String(membership.clip.id),
+            reviewMode: activeReviewSession.queue_kind,
+            sourceType: "podcast",
+            sourceId: `podcast:${episodeId}`,
+            reviewSessionId: String(activeReviewSession.id),
+          }
+        : null,
+    [activeReviewSession, episodeId, membership],
+  );
   return {
     data: {
       ...entries.data,
@@ -442,7 +470,7 @@ export function usePodcastEpisodeReview({
           ? current.clip
           : (membership?.clip ?? current?.clip),
       loading: entries.data.isLoading,
-      restoringPendingClip: restoringQueues || resumeClip !== undefined,
+      restoringPendingClip,
       submitting: owner.data.submitting || starting,
       preparing: owner.data.loading || starting,
       autoPreparing:
@@ -468,11 +496,8 @@ export function usePodcastEpisodeReview({
       scopeFinished,
       continuing,
       canContinueScope: Boolean(scope) && !scopeFinished,
-      canAnswer:
-        !unconfirmed &&
-        !owner.data.error &&
-        membership?.status === "pending" &&
-        owner.data.currentItem?.id === membership.id,
+      canAnswer,
+      reviewActivityItem,
       answeredIds,
       completed:
         !unconfirmed &&

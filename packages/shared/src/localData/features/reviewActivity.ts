@@ -41,6 +41,8 @@ export async function saveReviewActivity(
     context = await runtime.context();
   if (admission?.epoch !== runtime.getAdmission()?.epoch)
     throw new LocalDataError("retired");
+  const isPodcastClip = delta.reviewKind === "podcast_clip";
+  const alternateMode = isPodcastClip ? "new" : "random";
   if (
     !/^[a-zA-Z0-9._-]{1,128}$/.test(delta.sessionId) ||
     !Number.isSafeInteger(delta.sequence) ||
@@ -51,8 +53,9 @@ export async function saveReviewActivity(
     !Number.isSafeInteger(delta.durationMs) ||
     delta.durationMs < 1 ||
     delta.durationMs > 60000 ||
-    !["sentence", "article"].includes(delta.reviewKind) ||
-    !["due", "random"].includes(delta.reviewMode) ||
+    !["sentence", "article", "podcast_clip"].includes(delta.reviewKind) ||
+    (delta.reviewMode !== "due" && delta.reviewMode !== alternateMode) ||
+    (isPodcastClip && !delta.reviewSessionId?.trim()) ||
     !Number.isFinite(Date.parse(delta.occurredAt))
   )
     throw new LocalDataError("invalid-data");

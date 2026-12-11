@@ -59,6 +59,7 @@ const fixture = () => {
     items: [entry],
     totalCount: 1,
     canAnswer: true,
+    reviewActivityItem: null,
     submitting: false,
     preparing: false,
     completed: false,
@@ -71,6 +72,7 @@ const fixture = () => {
 };
 let mockData: ReturnType<typeof fixture>;
 jest.mock("@lumoralingo/shared", () => ({
+  ...jest.requireActual("@lumoralingo/shared"),
   usePodcastEpisodeReview: () => ({
     data: mockData,
     actions: {

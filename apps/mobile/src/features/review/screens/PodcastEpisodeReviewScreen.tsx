@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Text, View, useWindowDimensions } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { Check, RefreshCw } from "lucide-react-native";
 import {
   authService,
@@ -33,6 +33,7 @@ import {
 } from "../../../theme/mobileThemeContext";
 import { ClipButton } from "../clip/ClipButton";
 import { useClipFailureNotice } from "../clip/useClipFailureNotice";
+import { useMobileReviewActivityTracker } from "../hooks/useMobileReviewActivityTracker";
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { PodcastPlayButtonSurface } from "../../podcast/PodcastPlayButtonSurface";
@@ -89,6 +90,11 @@ export function PodcastEpisodeReviewScreen({
       query,
       scope,
     });
+  const focused = useIsFocused();
+  const { recordInteraction } = useMobileReviewActivityTracker({
+    item: data.reviewActivityItem,
+    enabled: focused,
+  });
   const { t, formatter } = useI18n(),
     router = useRouter(),
     st = useThemedStyles(styles),
@@ -399,7 +405,7 @@ export function PodcastEpisodeReviewScreen({
   }
   return (
     <SafeScreen edges={["top", "bottom", "left", "right"]} style={st.root}>
-      <View style={st.shell}>
+      <View style={st.shell} onTouchStart={recordInteraction}>
         <View style={st.header}>
           <HeaderBackButton
             accessibilityLabel={t("common:actions.back")}
