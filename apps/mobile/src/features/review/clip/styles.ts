@@ -24,8 +24,10 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 10,
-    minHeight: 64,
+    // Leave 6 points on both sides of the compact Back button for its hit slop.
+    paddingStart: 6,
+    paddingEnd: 10,
+    minHeight: 56,
     gap: 6,
   },
   headerIdentity: {

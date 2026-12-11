@@ -421,6 +421,7 @@ export function PodcastEpisodeReviewScreen({
       <View style={st.shell} onTouchStart={recordInteraction}>
         <View style={st.header}>
           <HeaderBackButton
+            compact
             accessibilityLabel={t("common:actions.back")}
             onPress={() => {
               if (!saving.current) exit();

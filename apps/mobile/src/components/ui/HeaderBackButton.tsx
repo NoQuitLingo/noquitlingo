@@ -10,6 +10,7 @@ import { BackChevronIcon } from "./DirectionalIcons";
 interface HeaderBackButtonProps {
   accessibilityLabel: string;
   className?: string;
+  compact?: boolean;
   onPress: () => void;
   onMediaCanvas?: boolean;
   testID?: string;
@@ -18,6 +19,7 @@ interface HeaderBackButtonProps {
 export function HeaderBackButton({
   accessibilityLabel,
   className,
+  compact = false,
   onPress,
   onMediaCanvas = false,
   testID,
@@ -33,10 +35,11 @@ export function HeaderBackButton({
       className={className}
       style={({ pressed }) => [
         themedStyles.button,
+        compact && themedStyles.compact,
         pressed &&
           (onMediaCanvas ? themedStyles.mediaPressed : themedStyles.pressed),
       ]}
-      hitSlop={4}
+      hitSlop={compact ? 6 : 4}
       onPress={onPress}
       testID={testID}
     >
@@ -57,6 +60,7 @@ const styles = createThemedStyles(({ colors }) => ({
     borderRadius: 8,
     backgroundColor: colors.action.ghostBg,
   },
+  compact: { width: 32, height: 32 },
   pressed: {
     backgroundColor: colors.action.ghostBgHover,
   },
