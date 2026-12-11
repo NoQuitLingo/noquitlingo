@@ -1375,6 +1375,18 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
                   />
                 </StateTransition>
               </TouchableOpacity>
+            ) : isBookmarked ? (
+              <View
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={t("player:basket.saved")}
+              >
+                <Bookmark
+                  size={13}
+                  color={colors.text.primary}
+                  fill={colors.text.primary}
+                />
+              </View>
             ) : null}
           </View>
         </View>

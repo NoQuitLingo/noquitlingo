@@ -305,6 +305,12 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
                   className={getSegmentBookmarkIconClass(bookmarked)}
                 />
               </button>
+            ) : bookmarked ? (
+              <Bookmark
+                role="img"
+                aria-label={t("player:basket.saved")}
+                className={getSegmentBookmarkIconClass(true)}
+              />
             ) : null}
             {onToggleClip ? (
               <button

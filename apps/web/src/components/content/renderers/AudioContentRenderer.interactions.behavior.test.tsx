@@ -110,6 +110,26 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe("Podcast intensive transcript interactions", () => {
+  it("shows a saved marker on the bookmarked row even when another sentence is playing", () => {
+    const player = (bookmarked: boolean) => (
+      <AudioPlayerUI
+        {...props}
+        transcriptVisibility="show"
+        state={{ ...state, currentTime: 15, activeSegmentIndex: 1 }}
+        getSentenceKey={(segment) => String(segment.index)}
+        bookmarkedSentenceKeys={new Set(bookmarked ? ["0"] : [])}
+      />
+    );
+    const { rerender } = render(player(true));
+
+    expect(row(0)).toContainElement(screen.getByRole("img", { name: "Saved" }));
+
+    rerender(player(false));
+    expect(
+      screen.queryByRole("img", { name: "Saved" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps manually revealed rows readable after time passes and sentence navigation", () => {
     vi.useFakeTimers();
     const { rerender } = render(<AudioPlayerUI {...props} />);

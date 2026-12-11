@@ -108,6 +108,26 @@ it("skips clock-only row work while lookup and seek read the latest committed pl
   expect(renderedText).toHaveBeenCalledTimes(3);
 });
 
+it("shows a saved marker on an inactive bookmarked row without a row action", () => {
+  const onPress = jest.fn();
+  const row = (isBookmarked: boolean) => (
+    <UnifiedPlayerSegmentRow
+      segment={segment}
+      selected={false}
+      isBookmarked={isBookmarked}
+      wordbookHighlights={wordbookHighlights}
+      transcriptVisibility="show"
+      onPress={onPress}
+    />
+  );
+  const { rerender } = render(row(true));
+
+  expect(screen.getByRole("image", { name: "Saved" })).toBeVisible();
+
+  rerender(row(false));
+  expect(screen.queryByRole("image", { name: "Saved" })).toBeNull();
+});
+
 it("excludes default masked text from accessibility", () => {
   render(
     <UnifiedPlayerSegmentRow
