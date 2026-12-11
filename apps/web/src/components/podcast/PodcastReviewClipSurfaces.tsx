@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
 import type { PodcastClipPlanResponse } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -11,10 +11,7 @@ import {
   Check,
   CloudUpload,
   ChevronDown,
-  Eye,
-  EyeOff,
   AlertTriangle,
-  Headphones,
   Info,
   ListMusic,
   Loader2,
@@ -40,9 +37,7 @@ export type {
   PodcastClipPlanSnapshot,
 } from "./podcastClipPlan";
 
-const WAVEFORM_HEIGHTS = [
-  28, 52, 76, 44, 88, 64, 36, 72, 48, 82, 56, 32, 68, 92, 58, 40, 74, 50,
-] as const;
+export { PodcastClipReviewCard } from "./PodcastClipReviewCard";
 
 export function PodcastClipButton({
   clipped,
@@ -678,229 +673,6 @@ export function PodcastReviewInventorySummary({
         </div>
       ) : null}
       <PodcastClipMaterializationStatus progress={syncProgress} />
-    </section>
-  );
-}
-
-function Waveform({ playing }: { playing: boolean }) {
-  return (
-    <div
-      className="flex h-16 items-center justify-center gap-1"
-      aria-hidden="true"
-      data-playing={playing ? "true" : "false"}
-    >
-      {WAVEFORM_HEIGHTS.map((height, index) => (
-        <span
-          key={`${height}-${index}`}
-          className={`w-1 rounded-full transition-all duration-300 ${
-            playing
-              ? "bg-action-primary-bg opacity-90"
-              : "bg-text-muted opacity-45"
-          }`}
-          style={{ height: `${height}%` }}
-        />
-      ))}
-    </div>
-  );
-}
-
-function ReviewAssistButton({
-  label,
-  active = false,
-  children,
-  onClick,
-}: {
-  label: string;
-  active?: boolean;
-  children: React.ReactNode;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active || undefined}
-      onClick={onClick}
-      className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 ${
-        active
-          ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-          : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover hover:text-text-primary"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-export function PodcastClipReviewCard({
-  title,
-  sourceTitle,
-  durationLabel,
-  playing,
-  submitting = false,
-  canAnswer = true,
-  playbackRate,
-  transcriptVisible,
-  contextVisible,
-  transcript,
-  previousContext,
-  nextContext,
-  seekControls,
-  onTogglePlay,
-  onReplay,
-  onToggleSpeed,
-  onToggleTranscript,
-  onToggleContext,
-  onUnderstood,
-  onStillUnclear,
-}: {
-  title: string;
-  sourceTitle: string;
-  durationLabel: string;
-  playing: boolean;
-  submitting?: boolean;
-  canAnswer?: boolean;
-  playbackRate: 0.8 | 1;
-  transcriptVisible: boolean;
-  contextVisible: boolean;
-  transcript: ReactNode;
-  previousContext?: string;
-  nextContext?: string;
-  seekControls?: ReactNode;
-  onTogglePlay: () => void;
-  onReplay: () => void;
-  onToggleSpeed: () => void;
-  onToggleTranscript: () => void;
-  onToggleContext: () => void;
-  onUnderstood: () => void;
-  onStillUnclear: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <section className="mx-auto w-full max-w-2xl rounded-[2rem] border border-border bg-surface-card p-5 shadow-card sm:p-7">
-      <div className="flex items-start gap-3">
-        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-action-primary-bg/10 text-action-primary-bg">
-          <Headphones className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold text-text-primary sm:text-lg">
-            {title}
-          </h2>
-          <p className="mt-0.5 truncate text-xs text-text-muted">
-            {sourceTitle} · {durationLabel}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-6 rounded-2xl border border-border-subtle bg-surface-canvas/65 px-4 py-5 text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-muted">
-          {t(
-            transcriptVisible
-              ? "podcast:clip.transcript"
-              : "podcast:clip.listenFirst",
-          )}
-        </p>
-        {seekControls ?? <Waveform playing={playing} />}
-        <button
-          type="button"
-          onClick={onTogglePlay}
-          aria-label={t(playing ? "podcast:clip.pause" : "podcast:clip.play")}
-          className="mx-auto mt-1 inline-flex h-14 w-14 items-center justify-center rounded-full bg-text-primary text-text-inverse shadow-soft transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas"
-        >
-          {playing ? (
-            <span className="flex gap-1" aria-hidden="true">
-              <span className="h-5 w-1.5 rounded-sm bg-current" />
-              <span className="h-5 w-1.5 rounded-sm bg-current" />
-            </span>
-          ) : (
-            <Play className="ml-0.5 h-5 w-5 fill-current" />
-          )}
-        </button>
-      </div>
-
-      <div className="mt-3 flex items-center justify-center gap-2">
-        <ReviewAssistButton label={t("podcast:clip.replay")} onClick={onReplay}>
-          <RotateCcw className="h-4 w-4" />
-        </ReviewAssistButton>
-        <ReviewAssistButton
-          label={t(
-            playbackRate === 1
-              ? "podcast:clip.slowSpeed"
-              : "podcast:clip.normalSpeed",
-          )}
-          active={playbackRate === 0.8}
-          onClick={onToggleSpeed}
-        >
-          {playbackRate === 1 ? "1×" : "0.8×"}
-        </ReviewAssistButton>
-        <ReviewAssistButton
-          label={t(
-            transcriptVisible
-              ? "podcast:clip.hideTranscript"
-              : "podcast:clip.revealTranscript",
-          )}
-          active={transcriptVisible}
-          onClick={onToggleTranscript}
-        >
-          {transcriptVisible ? (
-            <EyeOff className="h-4 w-4" />
-          ) : (
-            <Eye className="h-4 w-4" />
-          )}
-        </ReviewAssistButton>
-        <ReviewAssistButton
-          label={t(
-            contextVisible
-              ? "podcast:clip.hideContext"
-              : "podcast:clip.showContext",
-          )}
-          active={contextVisible}
-          onClick={onToggleContext}
-        >
-          <ListMusic className="h-4 w-4" />
-        </ReviewAssistButton>
-      </div>
-
-      {transcriptVisible || contextVisible ? (
-        <div className="mt-5 space-y-3 rounded-2xl border border-border-subtle bg-surface-canvas/55 p-4 text-center">
-          {contextVisible && previousContext ? (
-            <p className="text-xs leading-5 text-text-muted opacity-70">
-              {previousContext}
-            </p>
-          ) : null}
-          {transcriptVisible ? (
-            <p className="text-lg font-medium leading-8 text-text-primary sm:text-xl">
-              {transcript}
-            </p>
-          ) : (
-            <p className="text-sm text-text-muted">
-              {t("podcast:clip.transcriptHidden")}
-            </p>
-          )}
-          {contextVisible && nextContext ? (
-            <p className="text-xs leading-5 text-text-muted opacity-70">
-              {nextContext}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {canAnswer ? (
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={submitting}
-            onClick={onStillUnclear}
-          >
-            {t("podcast:clip.stillUnclear")}
-          </Button>
-          <Button type="button" disabled={submitting} onClick={onUnderstood}>
-            {t("podcast:clip.understood")}
-          </Button>
-        </div>
-      ) : null}
     </section>
   );
 }

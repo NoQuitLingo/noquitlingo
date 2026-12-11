@@ -346,13 +346,11 @@ describe("Podcast Review V1 surfaces", () => {
         playing={false}
         playbackRate={1}
         transcriptVisible={false}
-        contextVisible={false}
         transcript="Listeners predict the reduced sounds."
         onTogglePlay={vi.fn()}
         onReplay={vi.fn()}
         onToggleSpeed={vi.fn()}
         onToggleTranscript={onToggleTranscript}
-        onToggleContext={vi.fn()}
         onUnderstood={onUnderstood}
         onStillUnclear={onStillUnclear}
       />,

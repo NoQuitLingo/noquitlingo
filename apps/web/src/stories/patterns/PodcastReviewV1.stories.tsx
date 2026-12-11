@@ -574,7 +574,6 @@ function FirstLearningFixture() {
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<0.8 | 1>(1);
   const [transcriptVisible, setTranscriptVisible] = useState(false);
-  const [contextVisible, setContextVisible] = useState(false);
   const [answered, setAnswered] = useState<string[]>([]);
   const complete = index >= reviewClips.length;
   const clip = reviewClips[Math.min(index, reviewClips.length - 1)];
@@ -585,7 +584,6 @@ function FirstLearningFixture() {
     setPlaying(false);
     setPlaybackRate(1);
     setTranscriptVisible(false);
-    setContextVisible(false);
   };
 
   return (
@@ -646,7 +644,6 @@ function FirstLearningFixture() {
               playing={playing}
               playbackRate={playbackRate}
               transcriptVisible={transcriptVisible}
-              contextVisible={contextVisible}
               transcript={clip.transcript}
               previousContext={clip.previous}
               nextContext={clip.next}
@@ -658,7 +655,6 @@ function FirstLearningFixture() {
               onToggleTranscript={() =>
                 setTranscriptVisible((visible) => !visible)
               }
-              onToggleContext={() => setContextVisible((visible) => !visible)}
               onUnderstood={() => answer("understood")}
               onStillUnclear={() => answer("unclear")}
             />
