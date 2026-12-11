@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { Flag, SkipBack, SkipForward, X } from "lucide-react";
+import { SkipBack, SkipForward, X } from "lucide-react";
 import { formatTime } from "../content/renderers/audioContentRendererHelpers";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { ABLoopIcon } from "../ui/ABLoopIcon";
 import { useOptionalToast } from "../ui/Toast";
 import {
   PODCAST_CLIP_WAVEFORM_PEAKS as PEAKS,
@@ -17,6 +18,7 @@ export function ClipControlButton({
   pressed,
   disabled,
   large = false,
+  appearance = "bare",
 }: {
   label: string;
   onClick: () => void;
@@ -24,6 +26,7 @@ export function ClipControlButton({
   pressed?: boolean;
   disabled?: boolean;
   large?: boolean;
+  appearance?: "bare" | "quiet";
 }) {
   return (
     <button
@@ -33,7 +36,11 @@ export function ClipControlButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-xl px-1 text-text-primary transition-colors hover:bg-text-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus aria-pressed:bg-text-primary/10 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent ${large ? "size-14" : "min-h-11 min-w-11"}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-xl px-1 transition-colors hover:bg-text-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent ${
+        appearance === "quiet"
+          ? "text-text-secondary"
+          : "text-text-primary aria-pressed:bg-text-primary/10"
+      } ${large ? "size-14" : "min-h-11 min-w-11"}`}
     >
       {children}
     </button>
@@ -239,23 +246,16 @@ export function ClipReviewSeekControls({
           {passageActions}
           <ClipControlButton
             label={b === undefined ? markLabel : clearLabel}
+            pressed={b !== undefined}
+            appearance="quiet"
             disabled={b === undefined && duration < MIN_LOOP_SECONDS}
             onClick={b === undefined ? mark : () => setLoop(null)}
           >
-            {b === undefined ? (
-              <Flag size={18} aria-hidden="true" />
-            ) : (
-              <X size={18} aria-hidden="true" />
-            )}
-            {a !== undefined && (
-              <span
-                aria-hidden="true"
-                dir="ltr"
-                className="text-xs font-semibold"
-              >
-                {b === undefined ? "B" : "A–B"}
-              </span>
-            )}
+            <ABLoopIcon
+              mark={b !== undefined ? "AB" : a !== undefined ? "B" : "A"}
+              size={20}
+              emphasized={a !== undefined}
+            />
           </ClipControlButton>
           {a !== undefined && b === undefined && (
             <ClipControlButton label={clearLabel} onClick={() => setLoop(null)}>

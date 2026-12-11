@@ -726,13 +726,15 @@ it("shows the localized Loop button and exposes its selection without a status p
   expect(loop()).not.toBeSelected();
 });
 
-it("marks and clears an A–B range with one flag", async () => {
+it("marks and clears an A–B range with one repeat button", async () => {
   const player = await renderPlayer();
   const pointA = () => screen.getByRole("button", { name: "Set A point" });
   const pointB = () => screen.getByRole("button", { name: "Set B point" });
 
+  expect(pointA()).toHaveTextContent(/^A$/);
   expect(screen.queryByRole("button", { name: "Set B point" })).toBeNull();
   await act(async () => fireEvent.press(pointA()));
+  expect(pointB()).toHaveTextContent(/^B$/);
   expect(pointB()).toHaveAccessibilityValue({ text: "A 0:03" });
   expect(mockSeek).not.toHaveBeenCalled();
   expect(mockResume).not.toHaveBeenCalled();
@@ -744,13 +746,14 @@ it("marks and clears an A–B range with one flag", async () => {
   await player.tick(83);
   await act(async () => fireEvent.press(pointB()));
   const close = screen.getByRole("button", { name: "Close A–B loop" });
+  expect(close).toHaveTextContent(/^AB$/);
   expect(close).toBeSelected();
   expect(close).toHaveAccessibilityValue({ text: "0:03–1:23" });
   expect(mockSeek).toHaveBeenCalledWith(3, "replay");
   expect(mockResume).toHaveBeenCalledWith("play");
 
   await act(async () => fireEvent.press(close));
-  expect(pointA()).toBeVisible();
+  expect(pointA()).toHaveTextContent(/^A$/);
   expect(screen.queryByRole("button", { name: "Set B point" })).toBeNull();
 });
 

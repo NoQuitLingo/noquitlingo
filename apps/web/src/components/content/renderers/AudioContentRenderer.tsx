@@ -18,7 +18,6 @@ import {
   Loader2,
   Gauge,
   Bookmark,
-  Flag,
   Repeat,
   Scissors,
   Eye,
@@ -52,6 +51,7 @@ import {
   type PodcastTranscriptVisibility,
 } from "../../podcast/PodcastIntensiveControls";
 import { PodcastABLoopControl } from "../../podcast/PodcastABLoopControl";
+import { ABLoopIcon } from "../../ui/ABLoopIcon";
 import { reportWebActionFailure } from "../../../utils/actionFailureReporting";
 import {
   formatTime,
@@ -842,8 +842,8 @@ function PlayerControls({
                   }`}
                   title={setALabel}
                 >
-                  <Flag className="h-3 w-3" />
-                  <span dir="ltr">{startTime ? `A ${startTime}` : "A"}</span>
+                  <ABLoopIcon mark="A" />
+                  {startTime && <span dir="ltr">{startTime}</span>}
                 </button>
 
                 <button
@@ -856,8 +856,8 @@ function PlayerControls({
                   }`}
                   title={setBLabel}
                 >
-                  <Flag className="h-3 w-3" />
-                  <span dir="ltr">{endTime ? `B ${endTime}` : "B"}</span>
+                  <ABLoopIcon mark="B" />
+                  {endTime && <span dir="ltr">{endTime}</span>}
                 </button>
 
                 <button
@@ -865,15 +865,12 @@ function PlayerControls({
                   aria-label={t("player:loop.toggleAb")}
                   aria-pressed={abActive}
                   disabled={!hasABRange}
-                  className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
-                    abActive
-                      ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                      : "bg-surface-card text-text-secondary border-border hover:bg-surface-raisedHover"
+                  className={`inline-flex shrink-0 items-center rounded border bg-surface-card px-1.5 py-0.5 text-text-secondary transition-colors hover:bg-surface-raisedHover aria-pressed:text-text-primary disabled:opacity-40 sm:px-2 sm:py-1 ${
+                    abActive ? "border-border-strong" : "border-border"
                   }`}
                   title={t("player:loop.toggleAb")}
                 >
-                  <Repeat className="h-3 w-3" />
-                  <span>{t("player:loop.ab")}</span>
+                  <ABLoopIcon mark="AB" />
                 </button>
 
                 {(loopStart != null || loopEnd != null) && (

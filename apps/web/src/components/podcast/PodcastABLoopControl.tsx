@@ -5,8 +5,9 @@ import {
   type AudioPlayerActions,
   type AudioPlayerState,
 } from "@lumoralingo/shared";
-import { Flag, X } from "lucide-react";
+import { X } from "lucide-react";
 import { formatTime } from "../content/renderers/audioContentRendererHelpers";
+import { ABLoopIcon } from "../ui/ABLoopIcon";
 import { useOptionalToast } from "../ui/Toast";
 
 export function PodcastABLoopControl({
@@ -99,22 +100,12 @@ export function PodcastABLoopControl({
             duration < MIN_PODCAST_AB_LOOP_SECONDS)
         }
         onClick={advance}
-        className={`inline-flex min-h-6 min-w-7 shrink-0 items-center justify-center gap-1 rounded border px-1.5 py-0.5 text-xs transition-colors disabled:opacity-40 sm:px-2 sm:py-1 ${
-          start !== null
-            ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
-            : "border-border bg-surface-card text-text-secondary hover:bg-surface-raisedHover"
-        }`}
+        className="inline-flex min-w-8 shrink-0 items-center justify-center rounded border border-border bg-surface-card px-1.5 py-0.5 text-text-secondary transition-colors hover:bg-surface-raisedHover disabled:opacity-40 sm:px-2 sm:py-1"
       >
-        {active ? (
-          <X aria-hidden="true" className="h-3 w-3" />
-        ) : (
-          <Flag aria-hidden="true" className="h-3 w-3" />
-        )}
-        {start !== null && (
-          <span dir="ltr" aria-hidden="true">
-            {active ? t("player:loop.ab") : "B"}
-          </span>
-        )}
+        <ABLoopIcon
+          mark={active ? "AB" : awaitingB ? "B" : "A"}
+          emphasized={start !== null}
+        />
       </button>
       {awaitingB && (
         <button

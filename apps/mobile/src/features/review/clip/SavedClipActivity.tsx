@@ -6,13 +6,17 @@ import {
   type ReactNode,
 } from "react";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { X, RotateCcw, RefreshCw } from "lucide-react-native";
+import { RotateCcw, RefreshCw } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import type { PodcastReviewClipResponse } from "@lumoralingo/api";
 import { clipTranscriptPosition } from "@lumoralingo/shared";
 import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
 import { useFocusedActivitySource } from "../../../currentActivity/useFocusedActivitySource";
-import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { ABLoopIcon } from "../../../components/ui/ABLoopIcon";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { ActionRail } from "../../../components/ui/ActionRail";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
@@ -21,7 +25,7 @@ import { PodcastPlaybackSpeedControl } from "../../podcast/PodcastPlaybackSpeedC
 import { getPodcastSpeedSteps } from "../../podcast/playerControls";
 import { usePodcastPlayerAdjustment } from "../../podcast/usePodcastPlayerAdjustment";
 import { PodcastPlayButtonSurface } from "../../podcast/PodcastPlayButtonSurface";
-import { ClipButton as Button, ClipLoopFlag } from "./ClipButton";
+import { ClipButton as Button } from "./ClipButton";
 import { ClipWaveform } from "./ClipWaveform";
 import { ClipTranscriptPreview } from "./ClipTranscriptPreview";
 import { styles } from "./styles";
@@ -76,7 +80,8 @@ export function SavedClipActivity({
   decision,
 }: Props) {
   const st = useThemedStyles(styles),
-    { t, formatter } = useI18n();
+    { t, formatter } = useI18n(),
+    { colors } = useMobileTheme();
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const audio = useSavedClipAudio(clip, memory, () => onAssistance("replay")),
     f = audio.frame;
@@ -236,6 +241,7 @@ export function SavedClipActivity({
   );
   const { loop } = audio;
   const awaitingB = loop.stage === "setB";
+  const loopActive = loop.stage === "active";
   const loopLabel = t(loopActionLabels[loop.stage]);
   async function activateLoopOrSeek(waveTime?: number) {
     const blocked = await audio.activateLoopOrSeek(waveTime);
@@ -308,10 +314,16 @@ export function SavedClipActivity({
         label={loopLabel}
         expanded={loop.stage !== "off"}
         icon={
-          loop.stage === "active" ? X : <ClipLoopFlag awaitingB={awaitingB} />
+          <ABLoopIcon
+            mark={loopActive ? "AB" : awaitingB ? "B" : "A"}
+            color={
+              loop.stage === "off" ? colors.text.secondary : colors.text.primary
+            }
+            size={20}
+          />
         }
         disabled={
-          loop.stage !== "active" &&
+          !loopActive &&
           (!f.ready || clip.duration_seconds < minClipLoopSeconds)
         }
         cancel={{ label: t("common:actions.cancel"), action: audio.closeLoop }}

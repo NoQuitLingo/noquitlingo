@@ -125,12 +125,6 @@ export const styles = createThemedStyles(({ colors, surfaces }) => ({
   elapsed: { fontWeight: "700" },
   duration: { color: colors.text.secondary },
   waveActions: { flexDirection: "row", alignItems: "center" },
-  loopFlag: { flexDirection: "row", alignItems: "center", gap: 4 },
-  loopFlagLabel: {
-    color: colors.action.primaryBg,
-    fontSize: 12,
-    fontWeight: "700",
-  },
   button: {
     minHeight: 48,
     minWidth: 48,

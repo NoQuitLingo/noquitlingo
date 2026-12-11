@@ -122,7 +122,6 @@ jest.mock("lucide-react-native", () => {
       "ChevronLeft",
       "ChevronRight",
       "ChevronUp",
-      "Flag",
       "Gauge",
       "Headphones",
       "Repeat2",
@@ -442,7 +441,7 @@ it("reveals the transcript without a hide action or interrupting playback, and p
   expect(mockAnswer).toHaveBeenCalledTimes(1);
 });
 
-it("shows only the current clock format when entering and closing a loop", async () => {
+it("updates the repeat letters and clock format when setting and closing a loop", async () => {
   let ready!: () => void;
   mockAudio.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -462,17 +461,18 @@ it("shows only the current clock format when entering and closing a loop", async
   } as unknown as ReturnType<typeof createAudioPlayer>);
   await renderAsync(view());
   await act(async () => ready());
-  const flag = () => screen.getByTestId("clip-loop");
+  const repeat = () => screen.getByTestId("clip-loop");
   const expectListeningClock = () => {
     expect(screen.getByTestId("local-time")).toHaveTextContent(/^0:00$/);
     expect(screen.getByText("0:08")).toBeVisible();
     expect(screen.queryByText("/ 0:08.00")).toBeNull();
   };
-  await waitFor(() => expect(flag()).toBeEnabled());
+  await waitFor(() => expect(repeat()).toBeEnabled());
+  expect(repeat()).toHaveTextContent(/^A$/);
   expectListeningClock();
 
-  await fireEvent.press(flag());
-  expect(within(flag()).getByText("B")).toBeVisible();
+  await fireEvent.press(repeat());
+  expect(repeat()).toHaveTextContent(/^B$/);
   expect(screen.getByTestId("local-time")).toHaveTextContent("0:00.00");
   expect(screen.getByText("/ 0:08.00")).toBeVisible();
   expect(screen.queryByText("0:08")).toBeNull();
@@ -480,10 +480,13 @@ it("shows only the current clock format when entering and closing a loop", async
     await fireEvent.press(screen.getByTestId("clip-nudge-forward"));
   });
   await act(async () => {
-    await fireEvent.press(flag());
+    await fireEvent.press(repeat());
   });
-  await fireEvent.press(screen.getByRole("button", { name: "Close A–B loop" }));
+  const close = screen.getByRole("button", { name: "Close A–B loop" });
+  expect(close).toHaveTextContent(/^AB$/);
+  await fireEvent.press(close);
 
+  expect(repeat()).toHaveTextContent(/^A$/);
   expectListeningClock();
 });
 

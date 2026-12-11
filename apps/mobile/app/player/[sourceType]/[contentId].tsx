@@ -80,7 +80,6 @@ import {
   Bookmark,
   ChevronLeft,
   FileWarning,
-  Flag,
   ListChecks,
   LocateFixed,
   Repeat,
@@ -91,6 +90,7 @@ import { rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
 import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
+import { ABLoopIcon } from "../../../src/components/ui/ABLoopIcon";
 import {
   COMPACT_HEADER_BUTTON_HEIGHT,
   CompactHeaderButton,
@@ -3731,12 +3731,8 @@ export default function UnifiedPlayerRoute() {
                   onAccessibilityEscape={
                     awaitingABEnd ? clearABLoop : undefined
                   }
-                  className="h-7 min-w-8 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center justify-center gap-1"
-                  style={
-                    isABLoopActive || awaitingABEnd
-                      ? nativeWindFallbacks.primarySoft
-                      : nativeWindFallbacks.borderDefault
-                  }
+                  className="h-7 min-w-8 rounded border border-border-default bg-surface-card px-1.5 items-center justify-center"
+                  style={nativeWindFallbacks.borderDefault}
                   disabled={
                     !isABLoopActive &&
                     !awaitingABEnd &&
@@ -3748,26 +3744,14 @@ export default function UnifiedPlayerRoute() {
                     if (awaitingABEnd) clearABLoop();
                   }}
                 >
-                  {isABLoopActive ? (
-                    <X size={12} color={colors.action.primaryBg} />
-                  ) : (
-                    <Flag
-                      size={12}
-                      color={
-                        awaitingABEnd
-                          ? colors.action.primaryBg
-                          : colors.text.secondary
-                      }
-                    />
-                  )}
-                  {isABLoopActive || awaitingABEnd ? (
-                    <Text
-                      className="text-[10px] font-bold text-action-primary-bg"
-                      style={{ writingDirection: "ltr" }}
-                    >
-                      {isABLoopActive ? t("player:loop.ab") : "B"}
-                    </Text>
-                  ) : null}
+                  <ABLoopIcon
+                    mark={isABLoopActive ? "AB" : awaitingABEnd ? "B" : "A"}
+                    color={
+                      awaitingABEnd || isABLoopActive
+                        ? colors.text.primary
+                        : colors.text.secondary
+                    }
+                  />
                 </TouchableOpacity>
               </View>
             ) : null}

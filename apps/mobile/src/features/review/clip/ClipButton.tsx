@@ -1,29 +1,12 @@
 import { isValidElement, type ReactElement } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import {
-  Flag,
-  SkipBack,
-  SkipForward,
-  type LucideIcon,
-} from "lucide-react-native";
+import { SkipBack, SkipForward, type LucideIcon } from "lucide-react-native";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { styles } from "./styles";
-
-export function ClipLoopFlag({ awaitingB }: { awaitingB: boolean }) {
-  const { colors } = useMobileTheme();
-  const st = useThemedStyles(styles);
-  const ink = awaitingB ? colors.action.primaryBg : colors.text.secondary;
-  return (
-    <View style={st.loopFlag}>
-      <Flag size={22} color={ink} accessible={false} />
-      {awaitingB && <Text style={st.loopFlagLabel}>B</Text>}
-    </View>
-  );
-}
 
 export function ClipButton(
   props: {
@@ -64,7 +47,7 @@ export function ClipButton(
     quiet = kind === "quiet";
   const busyChoice = kind === "choice" && busy;
   // Keep the long-press handler installed through release. If it disappears on
-  // cancel, Pressability dispatches a short press too and reopens the flag.
+  // cancel, Pressability dispatches a short press too and sets A again.
   const cancelAction = expanded ? cancel : undefined;
   const utilityInk = active ? colors.action.primaryBg : colors.text.primary;
   const Step =

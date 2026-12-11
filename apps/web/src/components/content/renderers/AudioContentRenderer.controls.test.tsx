@@ -285,8 +285,11 @@ describe("AudioPlayerUI controls", () => {
     expect(
       segmentLoop.querySelector("[data-audio-loop-desktop-label]"),
     )?.toHaveProperty("textContent", "Loop");
-    expect(setA).toHaveTextContent("A 0:10");
-    expect(setB).toHaveTextContent("B 0:20");
+    expect(setA.querySelector("svg")).toHaveTextContent(/^A$/);
+    expect(setA).toHaveTextContent("0:10");
+    expect(setB.querySelector("svg")).toHaveTextContent(/^B$/);
+    expect(setB).toHaveTextContent("0:20");
+    expect(toggleAB).toHaveTextContent(/^AB$/);
     expect(container.querySelector("[data-audio-loop-status]")).toBeNull();
     fireEvent.click(clearAB);
     expect(clearABLoop).toHaveBeenCalledOnce();

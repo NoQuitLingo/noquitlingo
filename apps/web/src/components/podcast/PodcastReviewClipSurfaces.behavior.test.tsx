@@ -2,6 +2,7 @@ import { StrictMode, useState, type ComponentProps } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePodcastClipPlan } from "@lumoralingo/shared";
+import { ClipReviewSeekControls } from "./ClipReviewSeekControls";
 
 const planApiMocks = vi.hoisted(() => ({
   createPlan: vi.fn(),
@@ -332,6 +333,39 @@ describe("Podcast Review V1 surfaces", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry Clip sync" }));
     expect(onRetrySync).toHaveBeenCalledOnce();
+  });
+
+  it("cycles the saved Clip repeat button through A, B, AB, and back to A", () => {
+    const element = document.createElement("audio");
+    Object.defineProperty(element, "duration", { value: 8 });
+    const onStart = vi.fn();
+    render(
+      <ClipReviewSeekControls
+        audio={{ current: element }}
+        uri=""
+        onStart={onStart}
+        playing={false}
+        durationLabel="8 sec"
+        passageActions={null}
+        transport={{ replay: null, play: null, rate: null }}
+      />,
+    );
+    const button = (name: string) => screen.getByRole("button", { name });
+
+    expect(button("Set A point")).toHaveTextContent(/^A$/);
+    fireEvent.click(button("Set A point"));
+    expect(button("Set B point")).toHaveTextContent(/^B$/);
+
+    element.currentTime = 0.5;
+    fireEvent.click(button("Set B point"));
+    const close = button("Close A–B loop");
+    expect(close).toHaveTextContent(/^AB$/);
+    expect(close).toHaveAttribute("aria-pressed", "true");
+    expect(element.currentTime).toBe(0);
+    expect(onStart).toHaveBeenCalledOnce();
+
+    fireEvent.click(close);
+    expect(button("Set A point")).toHaveTextContent(/^A$/);
   });
 
   it("reveals the Desktop transcript without a hide action and keeps outcomes explicit", () => {

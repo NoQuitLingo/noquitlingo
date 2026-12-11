@@ -131,7 +131,7 @@ describe("Podcast intensive transcript interactions", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("uses one flag to mark A then B, and starts the range from A", () => {
+  it("shows A, B, and AB on one repeat button and starts the range from A", () => {
     const player = (overrides: Partial<AudioPlayerState> = {}) => (
       <ToastProvider>
         <AudioPlayerUI
@@ -148,6 +148,7 @@ describe("Podcast intensive transcript interactions", () => {
     expect(
       screen.queryByRole("button", { name: "Toggle A-B loop" }),
     ).toBeNull();
+    expect(button("Set A point")).toHaveTextContent(/^A$/);
     fireEvent.click(button("Set A point"));
     expect(actions.setABStart).toHaveBeenCalledOnce();
     expect(actions.seekTo).not.toHaveBeenCalled();
@@ -155,6 +156,7 @@ describe("Podcast intensive transcript interactions", () => {
 
     const pending = { loopMode: "ab", loopStart: 5 } as const;
     rerender(player(pending));
+    expect(button("Set B point")).toHaveTextContent(/^B$/);
     expect(button("Set B point")).toHaveAccessibleDescription("A 0:05");
     fireEvent.click(button("Clear A-B points"));
     expect(actions.clearABLoop).toHaveBeenCalledOnce();
@@ -170,9 +172,14 @@ describe("Podcast intensive transcript interactions", () => {
     expect(actions.play).toHaveBeenCalledOnce();
 
     rerender(player({ ...pending, loopEnd: 8 }));
-    expect(button("Close A–B loop")).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(button("Close A–B loop"));
+    const close = button("Close A–B loop");
+    expect(close).toHaveTextContent(/^AB$/);
+    expect(close).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(close);
     expect(actions.clearABLoop).toHaveBeenCalledTimes(2);
+
+    rerender(player());
+    expect(button("Set A point")).toHaveTextContent(/^A$/);
   });
 
   it("keeps manually revealed rows readable after time passes and sentence navigation", () => {
