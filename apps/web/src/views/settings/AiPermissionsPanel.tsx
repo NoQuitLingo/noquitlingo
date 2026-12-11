@@ -7,7 +7,8 @@ import { SettingsRow, SettingsSection, Toggle } from "./SettingsControls";
 export function AiPermissionsPanel() {
   const i18n = useI18n();
   const { t } = i18n;
-  const { scope, query, pending, save } = useAiPermissionEditor();
+  const { scope, query, pending, pendingFeature, save } =
+    useAiPermissionEditor();
 
   return (
     <SettingsSection
@@ -46,6 +47,7 @@ export function AiPermissionsPanel() {
                 ariaLabel={title}
                 value={choice.enabled}
                 disabled={pending}
+                dimWhenDisabled={pendingFeature === choice.feature}
                 onChange={(enabled) => void save(choice, enabled)}
               />
             </SettingsRow>

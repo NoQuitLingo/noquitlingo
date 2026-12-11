@@ -9,14 +9,17 @@ export function useAiPermissionEditor(active = true) {
   const notice = useOptionalToast();
   const { scope, client, query, queryKey, isCurrent } =
     useAiPermissions(active);
-  const [pending, setPending] = useState(false);
+  const [pendingFeature, setPendingFeature] = useState<
+    AiConsentChoice["feature"] | null
+  >(null);
+  // Each write returns the full permissions snapshot. Keep writes serialized.
   const saving = useRef(false);
 
   async function save(choice: AiConsentChoice, enabled: boolean) {
     if (!scope || !isCurrent() || !query.isSuccess || saving.current)
       return false;
     saving.current = true;
-    setPending(true);
+    setPendingFeature(choice.feature);
     const filter = { queryKey, exact: true } as const;
     try {
       const saved = await aiConsentApi.update(scope, {
@@ -44,9 +47,15 @@ export function useAiPermissionEditor(active = true) {
       return false;
     } finally {
       saving.current = false;
-      setPending(false);
+      setPendingFeature(null);
     }
   }
 
-  return { scope, query, pending, save };
+  return {
+    scope,
+    query,
+    pending: pendingFeature !== null,
+    pendingFeature,
+    save,
+  };
 }

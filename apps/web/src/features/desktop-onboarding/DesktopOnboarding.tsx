@@ -127,10 +127,12 @@ function BookSetup({
 function PermissionOption({
   choice,
   pending,
+  saving,
   onChange,
 }: {
   choice: AiConsentChoice;
   pending: boolean;
+  saving: boolean;
   onChange: (enabled: boolean) => void;
 }) {
   const i18n = useI18n();
@@ -155,6 +157,7 @@ function PermissionOption({
           ariaDescribedBy={disclosureId}
           value={choice.enabled}
           disabled={pending}
+          dimWhenDisabled={saving}
           onChange={onChange}
         />
       </div>
@@ -182,7 +185,9 @@ export default function DesktopOnboarding({
   const [madeChoice, setMadeChoice] = useState(false);
   const screenRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { query, pending, save } = useAiPermissionEditor(step !== "welcome");
+  const { query, pending, pendingFeature, save } = useAiPermissionEditor(
+    step !== "welcome",
+  );
   const choices = query.isSuccess ? query.data.choices : undefined;
   const permissionsUnavailable =
     choices?.length === 0 ||
@@ -371,6 +376,7 @@ export default function DesktopOnboarding({
                           key={choice.feature}
                           choice={choice}
                           pending={pending}
+                          saving={pendingFeature === choice.feature}
                           onChange={(enabled) => {
                             void save(choice, enabled).then((saved) => {
                               if (saved) setMadeChoice(true);

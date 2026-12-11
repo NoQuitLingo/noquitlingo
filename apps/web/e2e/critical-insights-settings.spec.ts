@@ -452,6 +452,51 @@ test("settings toggle responds to keyboard input and moves toward the inline end
   }
 });
 
+test("saving an AI permission only dims the edited switch", async ({
+  page,
+}) => {
+  await mockSettingsApis(page);
+  const { promise: pending, resolve: releaseSave } =
+    Promise.withResolvers<void>();
+  const choices = ["phrase", "library"].map((feature) => ({
+    feature,
+    enabled: true,
+    disclosure_version: "v1",
+    recipients: ["Fixture provider"],
+  }));
+  await page.route("**/api/settings/ai-consent", async (route) => {
+    if (route.request().method() === "GET") {
+      await fulfillJson(route, { choices });
+      return;
+    }
+    expect(route.request().method()).toBe("PATCH");
+    expect(route.request().postDataJSON()).toEqual({
+      feature: "phrase",
+      enabled: false,
+      disclosure_version: "v1",
+    });
+    await pending;
+    await fulfillJson(route, {
+      choices: choices.map((choice) =>
+        choice.feature === "phrase" ? { ...choice, enabled: false } : choice,
+      ),
+    });
+  });
+
+  await page.goto("/settings");
+  const edited = page.getByRole("button", { name: "Explain a phrase" });
+  const peer = page.getByRole("button", { name: "Organize your library" });
+  await edited.click();
+  try {
+    await expect(edited).toHaveCSS("opacity", "0.5");
+    await expect(peer).toHaveCSS("opacity", "1");
+  } finally {
+    releaseSave();
+  }
+  await expect(edited).toHaveAttribute("aria-pressed", "false");
+  await expect(peer).toHaveAttribute("aria-pressed", "true");
+});
+
 test("settings bounds language choices and persists other preferences", async ({
   page,
 }) => {
