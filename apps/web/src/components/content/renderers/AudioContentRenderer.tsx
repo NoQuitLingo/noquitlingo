@@ -307,7 +307,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
                   className={getSegmentBookmarkIconClass(bookmarked)}
                 />
               </button>
-            ) : bookmarked ? (
+            ) : transcriptVisible && bookmarked ? (
               <Bookmark
                 role="img"
                 aria-label={t("player:basket.saved")}

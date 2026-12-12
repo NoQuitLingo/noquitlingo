@@ -111,21 +111,29 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe("Podcast intensive transcript interactions", () => {
-  it("shows a saved marker on the bookmarked row even when another sentence is playing", () => {
-    const player = (bookmarked: boolean) => (
+  it("shows a saved marker only when the bookmarked sentence is visible, even off the playing row", () => {
+    const player = (
+      transcriptVisibility: "mask" | "show",
+      bookmarked = true,
+    ) => (
       <AudioPlayerUI
         {...props}
-        transcriptVisibility="show"
+        transcriptVisibility={transcriptVisibility}
         state={{ ...state, currentTime: 15, activeSegmentIndex: 1 }}
         getSentenceKey={(segment) => String(segment.index)}
         bookmarkedSentenceKeys={new Set(bookmarked ? ["0"] : [])}
       />
     );
-    const { rerender } = render(player(true));
-
+    const { rerender } = render(player("show"));
     expect(row(0)).toContainElement(screen.getByRole("img", { name: "Saved" }));
 
-    rerender(player(false));
+    rerender(player("mask"));
+    expect(screen.queryByRole("img", { name: "Saved" })).toBeNull();
+
+    fireEvent.click(row(0));
+    expect(row(0)).toContainElement(screen.getByRole("img", { name: "Saved" }));
+
+    rerender(player("show", false));
     expect(
       screen.queryByRole("img", { name: "Saved" }),
     ).not.toBeInTheDocument();

@@ -1375,7 +1375,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
                   />
                 </StateTransition>
               </TouchableOpacity>
-            ) : isBookmarked ? (
+            ) : transcriptVisible && isBookmarked ? (
               <View
                 accessible
                 accessibilityRole="image"

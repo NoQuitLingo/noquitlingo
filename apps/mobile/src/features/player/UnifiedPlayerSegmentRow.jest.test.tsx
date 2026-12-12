@@ -145,7 +145,7 @@ it("excludes default masked text from accessibility", () => {
   ).toBe(false);
 });
 
-it("preserves the text renderer and reveals timestamps with the masked sentence", () => {
+it("preserves the text renderer and reveals timestamps and the saved marker with the sentence", () => {
   const onMount = jest.fn();
   const onUnmount = jest.fn();
   function Sentence() {
@@ -176,6 +176,7 @@ it("preserves the text renderer and reveals timestamps with the masked sentence"
         <UnifiedPlayerSegmentRow
           segment={segment}
           selected
+          isBookmarked
           wordbookHighlights={wordbookHighlights}
           transcriptVisibility={visibility}
           transcriptRevealed={revealed}
@@ -227,6 +228,7 @@ it("preserves the text renderer and reveals timestamps with the masked sentence"
     expect(screen.getByText(segment.text)).toBeTruthy();
     expect(screen.getByText("12s")).toBeTruthy();
     expect(screen.getByText("18s")).toBeTruthy();
+    expect(screen.getByRole("image", { name: "Saved" })).toBeVisible();
     expect(screen.getByTestId("transcript-timeline-slot")).toBe(timeline);
     expect(screen.queryByLabelText("Masked transcript sentence")).toBeNull();
     expect(row.props.accessibilityLabel).toBe("");
@@ -235,9 +237,11 @@ it("preserves the text renderer and reveals timestamps with the masked sentence"
     expect(screen.queryByText(segment.text)).toBeNull();
     expect(screen.queryByText("12s")).toBeNull();
     expect(screen.queryByText("18s")).toBeNull();
+    expect(screen.queryByRole("image", { name: "Saved" })).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Masked transcript sentence"));
     expect(screen.getByText(segment.text)).toBeTruthy();
+    expect(screen.getByRole("image", { name: "Saved" })).toBeVisible();
     expect(screen.queryByLabelText("Masked transcript sentence")).toBeNull();
     expect(row.props.accessibilityLabel).toBe("");
     expect(screen.getByText("12s")).toBeTruthy();

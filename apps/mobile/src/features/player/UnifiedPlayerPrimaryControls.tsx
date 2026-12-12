@@ -42,7 +42,7 @@ export function LearningActions({
   onClip?: () => void;
 }) {
   const { t } = useI18n();
-  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { colors } = useMobileTheme();
   return (
     <>
       <PodcastMarkButton onPress={onMark} compact={compact} />
@@ -56,7 +56,6 @@ export function LearningActions({
               : "player:actions.saveCurrentSentence",
           )}
           accessibilityState={{ selected: bookmarked }}
-          style={bookmarked && nativeWindFallbacks.primarySoft}
           onPress={onSave}
         >
           <StateTransition stateKey={bookmarked}>
@@ -76,7 +75,6 @@ export function LearningActions({
             clipped ? "player:actions.removeClip" : "player:actions.clipMoment",
           )}
           accessibilityState={{ selected: clipped }}
-          style={clipped && nativeWindFallbacks.primarySoft}
           onPress={onClip}
         >
           <Scissors

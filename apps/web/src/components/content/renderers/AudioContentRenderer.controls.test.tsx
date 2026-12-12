@@ -182,14 +182,14 @@ describe("AudioPlayerUI controls", () => {
     const savedButton = screen.getByRole("button", {
       name: "Remove saved sentence (B)",
     });
-    expect(savedButton).toHaveAttribute("aria-pressed", "true");
-    expect(savedButton.className.split(/\s+/)).not.toContain(
-      "bg-action-primary-bg/10",
-    );
+    const clippedButton = screen.getByRole("button", {
+      name: "Remove Clip (C)",
+    });
+    for (const button of [savedButton, clippedButton]) {
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      expect(button).not.toHaveClass("bg-action-primary-bg/10");
+    }
     expect(savedButton.querySelector("svg")).toHaveClass("fill-current");
-    expect(
-      screen.getByRole("button", { name: "Remove Clip (C)" }),
-    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows shortcuts in tooltips for Podcast playback controls", () => {
