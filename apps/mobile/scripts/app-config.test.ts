@@ -1,5 +1,8 @@
 import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -116,6 +119,75 @@ describe("public podcast audio transport policy", () => {
         NSExceptionDomains: { "api.example.com": {} },
       },
     });
+  });
+});
+
+describe("Android release optimizations", () => {
+  it("enables bundle compression, shrinking and sufficient Gradle memory for R8", async () => {
+    const { exp } = getConfig(fileURLToPath(new URL("../", import.meta.url)), {
+      isModdedConfig: true,
+    });
+    const { modResults } = await exp.mods.android.gradleProperties({
+      ...exp,
+      modResults: [
+        {
+          type: "property",
+          key: "org.gradle.jvmargs",
+          value: "-Xmx2048m -XX:MaxMetaspaceSize=512m",
+        },
+      ],
+      modRequest: { platform: "android", modName: "gradleProperties" },
+    });
+    const properties = Object.fromEntries(
+      modResults.map(({ key, value }: { key: string; value: string }) => [
+        key,
+        value,
+      ]),
+    );
+    expect(properties).toMatchObject({
+      "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=1024m",
+      "android.enableBundleCompression": "true",
+      "android.enableMinifyInReleaseBuilds": "true",
+      "android.enableShrinkResourcesInReleaseBuilds": "true",
+      "expo.camera.barcode-scanner-enabled": "false",
+    });
+  });
+
+  it("adds scanner exceptions once and removes them if scanning returns", async ({
+    onTestFinished,
+  }) => {
+    const root = await mkdtemp(join(tmpdir(), "lumora-proguard-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    await mkdir(join(root, "app"));
+    const file = join(root, "app", "proguard-rules.pro");
+    const original = "-keep class example.Keep { *; }\n";
+    await writeFile(file, original);
+
+    const optimize = require("../plugins/with-android-release-optimizations.js");
+    const prebuild = async (config: ReturnType<typeof appConfig>) => {
+      const modified = optimize(config);
+      await modified.mods.android.dangerous({
+        ...modified,
+        modRequest: {
+          platformProjectRoot: root,
+          platform: "android",
+          modName: "dangerous",
+        },
+      });
+      return readFile(file, "utf8");
+    };
+    const rules = await prebuild(appConfig());
+    expect(rules).toContain(
+      "-dontwarn com.google.mlkit.vision.barcode.common.Barcode",
+    );
+    expect(rules).not.toContain("-dontwarn com.google.mlkit.**");
+    expect(await prebuild(appConfig())).toBe(rules);
+    expect(
+      await prebuild({
+        ...appConfig(),
+        plugins: [["expo-camera", { barcodeScannerEnabled: true }]],
+      }),
+    ).toBe(original);
   });
 });
 
@@ -283,6 +355,7 @@ describe("isolated linked dictionary acceptance identity", () => {
     expect(config.plugins).toEqual([
       ...base.plugins,
       "expo-web-browser",
+      "./plugins/with-android-release-optimizations",
       "./plugins/with-linked-dictionaries",
       "./plugins/with-standalone-lookup",
       "./plugins/with-native-tab-icons",

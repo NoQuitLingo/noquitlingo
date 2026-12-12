@@ -48,6 +48,7 @@ module.exports = ({ config: base }) => {
       ...base.plugins,
       ...(acceptance ? [] : ["expo-apple-authentication"]),
       "expo-web-browser",
+      "./plugins/with-android-release-optimizations",
       "./plugins/with-linked-dictionaries",
       "./plugins/with-standalone-lookup",
       "./plugins/with-native-tab-icons",
