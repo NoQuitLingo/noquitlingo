@@ -21,6 +21,7 @@ import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
 import {
   aiConsentApi,
   podcastApi,
+  podcastReviewApi,
   type AiConsentRead,
   type PodcastAlignmentResponse,
 } from "@lumoralingo/api";
@@ -33,6 +34,7 @@ import { I18nProvider } from "@lumoralingo/i18n/react";
 import { LegendList } from "@legendapp/list/react-native";
 
 import UnifiedPlayerRoute from "../../../app/player/[sourceType]/[contentId]";
+import * as podcastAudio from "../podcast/media3Audio";
 import type { InlineAudioObservation } from "./useInlineExpoAudioPlayer";
 import type { LookupItem, SegmentItem } from "./unifiedPlayerTypes";
 
@@ -609,6 +611,44 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   mockParams.contentId = "811";
   await player.tick(3);
   expect(screen.queryByText("listening")).toBeNull();
+});
+
+it("marks a podcast Clip on iOS only with a download and a native exporter", async () => {
+  mockPersistenceScope = "account-a";
+  const exporter = jest
+    .spyOn(podcastAudio, "isPodcastClipExportAvailable")
+    .mockReturnValue(true);
+  jest.spyOn(podcastReviewApi, "getEvidence").mockResolvedValue([]);
+  const mark = jest
+    .spyOn(podcastReviewApi, "putEvidence")
+    .mockImplementation(async (_, input) => ({
+      ...input,
+      id: 1,
+      episode_id: 810,
+    }));
+  const player = await renderPlayer();
+  const clip = { name: "Clip current moment" };
+  expect(screen.queryByRole("button", clip)).toBeNull();
+
+  mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+  exporter.mockReturnValue(false);
+  await player.tick(4);
+  expect(screen.queryByRole("button", clip)).toBeNull();
+
+  exporter.mockReturnValue(true);
+  await player.tick(12);
+  await act(async () => fireEvent.press(screen.getByRole("button", clip)));
+  expect(mark).toHaveBeenCalledWith(
+    810,
+    expect.objectContaining({
+      kind: "manual_clip",
+      sentence_index: 1,
+      metadata: { input_mode: "intensive_listening", client: "ios" },
+    }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Remove current Clip" }),
+  ).toBeVisible();
 });
 
 it.each([

@@ -309,15 +309,27 @@ export async function clearMedia3PodcastPlaybackCache(): Promise<Media3PodcastPl
   }
 }
 
+// iOS implements only the file exporter, not the Media3 playback service.
+const clipExporter =
+  Platform.OS === "ios"
+    ? requireOptionalNativeModule<
+        Pick<LumoraMedia3AudioNativeModuleContract, "exportPodcastClip">
+      >("LumoraPodcastClipExport")
+    : nativeModule;
+
+export function isPodcastClipExportAvailable(): boolean {
+  return typeof clipExporter?.exportPodcastClip === "function";
+}
+
 export async function exportDownloadedPodcastClip(
   options: PodcastClipExportOptions,
 ): Promise<PodcastClipExportResult> {
-  if (Platform.OS !== "android" || !nativeModule?.exportPodcastClip) {
+  if (!clipExporter?.exportPodcastClip) {
     throw new Error(
       "Downloaded Podcast Clip export is unavailable in this build.",
     );
   }
-  return nativeModule.exportPodcastClip(options);
+  return clipExporter.exportPodcastClip(options);
 }
 
 export async function getPendingMedia3AudiobookProgressSnapshots(): Promise<

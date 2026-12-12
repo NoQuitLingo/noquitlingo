@@ -187,6 +187,7 @@ import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMo
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
 import { useFocusedActivitySource } from "../../../src/currentActivity/useFocusedActivitySource";
 import { PodcastClipPlanCardView } from "../../../src/features/player/PodcastClipPlanCard";
+import { isPodcastClipExportAvailable } from "../../../src/features/podcast/media3Audio";
 import {
   flushPendingPodcastClipUploads,
   materializePodcastClipUploads,
@@ -1142,7 +1143,7 @@ export default function UnifiedPlayerRoute() {
     [adjustedSegments],
   );
   const podcastClipAvailable =
-    Platform.OS === "android" &&
+    isPodcastClipExportAvailable() &&
     normalizedSourceType === "podcast" &&
     Number.isInteger(podcastEpisodeId) &&
     podcastEpisodeId > 0 &&
@@ -1156,26 +1157,22 @@ export default function UnifiedPlayerRoute() {
   }, [podcastAccountScopeKey]);
 
   useEffect(() => {
-    if (
-      !podcastClipAvailable ||
-      !podcastClipScopeKey ||
-      !Number.isInteger(podcastEpisodeId) ||
-      podcastEpisodeId <= 0
-    ) {
-      setManualClipEvidenceBySegment(new Map());
-      return;
-    }
+    setManualClipEvidenceBySegment(new Map());
+    if (!podcastClipAvailable || !podcastClipScopeKey) return;
+    const current = authService.captureRuntimeGuard();
     let cancelled = false;
     void podcastReviewApi
       .getEvidence(podcastEpisodeId, podcastClipScopeKey)
       .then((evidence) => {
-        if (cancelled) return;
+        if (cancelled || !current()) return;
         setManualClipEvidenceBySegment(
           new Map(
             evidence
               .filter(
                 (item) =>
-                  item.kind === "manual_clip" && item.sentence_index != null,
+                  item.kind === "manual_clip" &&
+                  item.session_key === podcastClipScopeKey &&
+                  item.sentence_index != null,
               )
               .map((item) => [
                 item.sentence_index as number,
@@ -1188,7 +1185,7 @@ export default function UnifiedPlayerRoute() {
         );
       })
       .catch((clipError: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && current()) {
           reportMobileActionFailure(clipError, {
             operation: "podcast.clip_markers.load",
             severity: "warning",
@@ -1198,7 +1195,12 @@ export default function UnifiedPlayerRoute() {
     return () => {
       cancelled = true;
     };
-  }, [podcastClipAvailable, podcastClipScopeKey, podcastEpisodeId]);
+  }, [
+    podcastAccountScopeKey,
+    podcastClipAvailable,
+    podcastClipScopeKey,
+    podcastEpisodeId,
+  ]);
 
   const podcastClipPlanController = usePodcastClipPlan({
     episodeId: podcastEpisodeId,
@@ -2914,11 +2916,12 @@ export default function UnifiedPlayerRoute() {
             occurrence_count: 1,
             metadata: {
               input_mode: "intensive_listening",
-              client: "android",
+              client: Platform.OS,
             },
           });
       void request
         .then(() => {
+          if (!current()) return;
           playMobileHaptic("confirm", current);
           showNativeNotice({
             message: describeMessage(
@@ -2930,6 +2933,7 @@ export default function UnifiedPlayerRoute() {
           });
         })
         .catch((clipError: unknown) => {
+          if (!current()) return;
           setManualClipEvidenceBySegment((current) => {
             const next = new Map(current);
             if (existing) next.set(segmentIndex, existing);
