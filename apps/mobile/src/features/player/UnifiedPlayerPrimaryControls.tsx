@@ -4,12 +4,13 @@ import { StateTransition } from "../../components/ui/StateTransition";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import { PodcastActionButton } from "../podcast/PodcastListenLayout";
 import { PodcastPlayButtonSurface } from "../podcast/PodcastPlayButtonSurface";
+import type { SegmentItem } from "./unifiedPlayerTypes";
 
 export function PodcastMarkButton({
   onPress,
   compact,
 }: {
-  onPress: () => void;
+  onPress?: () => void;
   compact?: boolean;
 }) {
   const { t } = useI18n();
@@ -26,7 +27,10 @@ export function PodcastMarkButton({
   );
 }
 
+type SegmentAction = (segment: SegmentItem) => void;
+
 export function LearningActions({
+  segment,
   compact,
   bookmarked,
   clipped,
@@ -34,18 +38,21 @@ export function LearningActions({
   onSave,
   onClip,
 }: {
+  segment: SegmentItem | null;
   compact?: boolean;
   bookmarked: boolean;
   clipped: boolean;
-  onMark: () => void;
-  onSave?: () => void;
-  onClip?: () => void;
+  onMark: SegmentAction;
+  onSave?: SegmentAction;
+  onClip?: SegmentAction;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
+  const bindAction = (action: SegmentAction) =>
+    segment ? () => action(segment) : undefined;
   return (
     <>
-      <PodcastMarkButton onPress={onMark} compact={compact} />
+      <PodcastMarkButton onPress={bindAction(onMark)} compact={compact} />
       {onSave ? (
         <PodcastActionButton
           compact={compact}
@@ -56,7 +63,7 @@ export function LearningActions({
               : "player:actions.saveCurrentSentence",
           )}
           accessibilityState={{ selected: bookmarked }}
-          onPress={onSave}
+          onPress={bindAction(onSave)}
         >
           <StateTransition stateKey={bookmarked}>
             <Bookmark
@@ -75,7 +82,7 @@ export function LearningActions({
             clipped ? "player:actions.removeClip" : "player:actions.clipMoment",
           )}
           accessibilityState={{ selected: clipped }}
-          onPress={onClip}
+          onPress={bindAction(onClip)}
         >
           <Scissors
             size={16}

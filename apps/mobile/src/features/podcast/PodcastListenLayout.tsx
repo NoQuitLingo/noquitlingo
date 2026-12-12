@@ -339,11 +339,17 @@ export function PodcastActionButton({
 }) {
   const s = useThemedStyles(styles);
   const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
+  const unavailable = !buttonProps.onPress;
   return (
     <Pressable
       {...buttonProps}
       accessibilityRole="button"
-      style={[s.actionButton, compact && s.compactAction]}
+      disabled={unavailable || buttonProps.disabled}
+      style={[
+        s.actionButton,
+        compact && s.compactAction,
+        unavailable && s.unavailableAction,
+      ]}
     >
       {({ pressed }) => (
         <>
@@ -672,6 +678,7 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     width: 18,
   },
+  unavailableAction: { opacity: 0.48 },
   actionText: { color: colors.text.primary },
   actionPressed: { backgroundColor: colors.surface.raised },
   skipButton: {

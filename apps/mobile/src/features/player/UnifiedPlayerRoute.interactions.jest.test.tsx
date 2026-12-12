@@ -642,6 +642,44 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   expect(screen.queryByText("listening")).toBeNull();
 });
 
+it("shows disabled podcast actions until resume finds a sentence", async () => {
+  mockPersistenceScope = "account-a";
+  jest
+    .spyOn(podcastAudio, "isPodcastClipExportAvailable")
+    .mockReturnValue(true);
+  jest.spyOn(podcastReviewApi, "getEvidence").mockResolvedValue([]);
+  const transcript = [{ ...segments[0], startTime: 1 }, ...segments.slice(1)];
+  Object.assign(mockContent, {
+    segments: transcript,
+    adjustedSegments: transcript,
+    playbackUrl: fixtureDownloadPath,
+    downloadedPodcastAudioPath: fixtureDownloadPath,
+  });
+  mockAudio.isAudioReady = false;
+  mockAudio.currentAudioSeconds = 0;
+  mockAudio.audioPositionSecondsRef.current = 0;
+
+  const player = await renderPlayer();
+  const rail = within(screen.getByTestId("intensive-player-action-rail"));
+  const names = [
+    "Mark unclear",
+    "Save current sentence",
+    "Clip current moment",
+  ];
+  for (const name of names) {
+    const button = rail.getByRole("button", { name });
+    expect(button).toBeVisible();
+    expect(button).toBeDisabled();
+  }
+  expect(rail.getByRole("button", { name: "Playback speed 1×" })).toBeVisible();
+
+  mockAudio.isAudioReady = true;
+  await player.tick(15);
+  for (const name of names) {
+    expect(rail.getByRole("button", { name })).toBeEnabled();
+  }
+});
+
 it("marks a podcast Clip on iOS only with a download and a native exporter", async () => {
   mockPersistenceScope = "account-a";
   const exporter = jest

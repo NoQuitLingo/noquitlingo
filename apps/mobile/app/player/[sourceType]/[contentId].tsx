@@ -2350,16 +2350,7 @@ export default function UnifiedPlayerRoute() {
     [adjustedSegments, revealContextOnFinalReplay, transcriptVisibility],
   );
 
-  const markUnclear = () => {
-    const targetSegment = focusActionSegment;
-    if (!targetSegment) {
-      showNativeNotice({
-        message: describeMessage("player:errors.selectSentenceFirst"),
-        tone: "warning",
-      });
-      return;
-    }
-
+  const markUnclear = (targetSegment: SegmentItem) => {
     const duplicate = unclearMarks.some(
       (mark) =>
         mark.text === targetSegment.text &&
@@ -3265,6 +3256,10 @@ export default function UnifiedPlayerRoute() {
   const showSegmentLoop =
     showAudioControls &&
     mobileLayout.inlineToolSections.includes("segmentLoop");
+  // Reserve the podcast buttons before the resume seek finds a sentence.
+  const showLearningActions = isPodcast
+    ? hasTranscript
+    : Boolean(focusActionSegment);
   const canSaveFocus =
     !mobileLayout.requiresRevealToSave ||
     transcriptVisibility === "show" ||
@@ -3543,8 +3538,9 @@ export default function UnifiedPlayerRoute() {
               : undefined
           }
           actions={
-            focusActionSegment ? (
+            showLearningActions ? (
               <LearningActions
+                segment={focusActionSegment}
                 compact={
                   podcastClipAvailable &&
                   adjustment.activeAdjustment === "speed"
@@ -3552,16 +3548,8 @@ export default function UnifiedPlayerRoute() {
                 bookmarked={focusActionSegmentBookmarked}
                 clipped={focusActionSegmentClipped}
                 onMark={markUnclear}
-                onSave={
-                  canSaveFocus
-                    ? () => toggleSegmentBookmark(focusActionSegment)
-                    : undefined
-                }
-                onClip={
-                  podcastClipAvailable
-                    ? () => togglePodcastClip(focusActionSegment)
-                    : undefined
-                }
+                onSave={canSaveFocus ? toggleSegmentBookmark : undefined}
+                onClip={podcastClipAvailable ? togglePodcastClip : undefined}
               />
             ) : null
           }
