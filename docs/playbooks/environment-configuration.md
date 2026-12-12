@@ -423,6 +423,32 @@ session. The V1 client sends PCM16 little-endian, 16 kHz mono microphone frames
 and receives PCM16 little-endian, 24 kHz mono response frames. Provider errors
 never fall back to another provider.
 
+### Development Live Assistant v2
+
+Live Assistant uses a separate, self-hosted development allowlist. This does not
+change Voice Practice v1, Voice Lab transcription, pronunciation, or the primary
+and fallback chat models.
+
+```env
+# Empty or unset disables all live calls. To offer both: gemini,openai
+LIVE_ASSISTANT_ENABLED_PROVIDERS=openai
+# Server-side API key with Realtime access. A ChatGPT subscription is not an API key.
+OPENAI_API_KEY='<secret>'
+OPENAI_REALTIME_MODEL=gpt-realtime-2.1-mini
+```
+
+Use CSV or a JSON array of `gemini` and/or `openai`. Order does not select a
+default. **Existing Gemini installations must explicitly list `gemini`** and
+configure the Gemini key, voice and `gemini-4-live` above. OpenAI requires its
+own key and either `gpt-realtime-2.1-mini` or `gpt-realtime-2.1`; no Gemini
+key is needed. Restart after changing these values. Discovery checks local
+configuration, not upstream authorization or quota.
+
+Use the [development fixture](voice-integrations.md#development-live-assistant-protocol-v2)
+for current clients. `LIVE_ASSISTANT_DEV_ENABLED=true` separately mounts the
+self-hosted product v2 routes. Neither mode enables hosted access. Remove a
+provider from the allowlist and retire existing sessions to disable it.
+
 ### Interactive speech synthesis
 
 Interactive TTS is independent from the complete-text request API above. It is

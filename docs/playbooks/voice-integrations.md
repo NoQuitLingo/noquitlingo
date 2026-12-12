@@ -323,16 +323,22 @@ conversation transcripts; previously saved practice cards remain stored.
 ## Development Live Assistant (protocol v2)
 
 The assistant is opt-in. A self-hosted backend with
-`LIVE_ASSISTANT_DEV_ENABLED=true` mounts `/api/assistant/v2/query` and
-`/api/assistant/v2/ws`. Use an authenticated local development account.
+`LIVE_ASSISTANT_DEV_ENABLED=true` mounts `/api/assistant/v2/providers`,
+`/api/assistant/v2/query` and `/api/assistant/v2/ws`. Use an authenticated local
+development account. [Configure the allowlist and keys](environment-configuration.md#development-live-assistant-v2)
+first. An empty `LIVE_ASSISTANT_ENABLED_PROVIDERS` disables all live calls,
+including Gemini, without disabling the provider-free tools.
 
 **Live Assistant** floats over signed-in learning pages on Mobile, Web, and
 connected dev Electron when they use a local or private-network backend.
 Use **Show Live Assistant shortcut** below **Try Beta features** in app preferences
 to show or hide it on the current device. Hiding it ends any active floating
-conversation. **Connect to Gemini** starts the authenticated fixture session
-with the microphone off. Use **Message
-Gemini** or turn on the microphone after connection. Collapse the panel to
+conversation. **Assistant provider**, immediately below it, is the account’s
+synced choice for both surfaces. When multiple providers are offered, choose
+one before connecting. One available provider can be used without saving a
+preference, but an unavailable saved choice requires an explicit replacement.
+Connect names the recipient and starts the authenticated fixture session with
+the microphone off. Type a message or turn on the microphone. Collapse the panel to
 interact with the current page and keep the conversation open. Logout, runtime
 retirement, or backgrounding ends the conversation and withdraws its results.
 The standalone Lab is in **Stats → Assistant Lab** on Mobile and **Voice Lab →
@@ -345,15 +351,19 @@ Vite's `VITE_API_TARGET` at it.
 
 **Browse podcast episodes** lists transcribed episodes with HTTPS audio by title and show. Start with Recently played, or choose Saved episodes or a followed show and browse its pages. Only opening a title fetches the player bundle; browsing never starts playback or transcription. The Lab mounts its own player and transcript; it does not take over the app’s normal player.
 
-The live Lab uses the authenticated `/_fixture/assistant/v2/live` socket and
-shares the selected context and real tool results with Gemini. On iPhone and
-Android, **Connect to Gemini with mic** checks microphone permission before
+The floating panel and Lab discover provider IDs with authenticated
+`GET /_fixture/assistant/v2/providers` and use `/_fixture/assistant/v2/live`.
+Discovery does not contact providers. The socket rechecks the allowlist, model
+and matching session grant before sending selected context or tool results.
+Legacy Google grants only authorize an explicitly enabled Gemini. Changing
+Settings cannot change the recipient of a call in progress.
+
+On iPhone and Android, connecting **with mic** checks microphone permission before
 connecting. On Web and connected Electron it checks permission after the
 session is ready. Capture starts only with permission and a ready session.
-Automatic reconnection leaves the microphone off. **Message Gemini** sends a
-text turn. The standalone Lab offers **Share camera with Gemini** as a separate
-action when its development gate is enabled. The server owns provider
-configuration and credentials.
+Automatic reconnection leaves the microphone off. The standalone Lab offers
+**Share camera with Gemini** as a separate action when its development gate is
+enabled. Camera input is not enabled for OpenAI or the floating panel.
 
 Expand **tools selected** before connecting to choose from 12 client actions
 and eight server reads. Search by name, identifier, description, or execution
@@ -366,7 +376,7 @@ snapshot. `read_context` controls sharing of the page, text, and selection.
 Historical data and longer source passages are read on demand by their tools.
 
 For provider-free QA, open the standalone Lab, stay disconnected, and expand
-**Try a tool without Gemini**. Each of the 20 tools displays its prerequisites.
+**Try a tool without connecting**. Each of the 20 tools displays its prerequisites.
 **Open a result** uses a passage or report from a preceding check. Inspect the
 result beside the action or expand the full receipt in **Conversation**. Server
 reads use authenticated `POST /_fixture/assistant/v2/query`. Running a tool here
@@ -375,15 +385,15 @@ uses local client dispatch or the authenticated query with no device capture.
 Study Basket API to verify persistence.
 
 In an explicitly authorized live session, ask to open a saved passage. **Conversation** shows **You · Microphone** and
-the input transcript when Gemini supplies one. Gemini’s audio replies, streamed
+the input transcript when available. The provider’s audio replies, streamed
 text and tool calls appear in the same history. Audio-only turns have a label,
 not a stored recording. Tap `find_highlight` or `open_destination`
 to expand its **Input** (arguments) and **Output** (result, including failures).
 Server tools are shown the same way but never executed by the client. Cross-check against the Lab’s player, displayed sentence, dictionary, vocabulary, or dated report, not the receipt alone. With the camera off, history uses the main area. Sharing the camera fills
 that area with the live preview; the same scrollable history floats over its lower
 edge on a translucent panel. Stopping the camera restores full-height history.
-Back and the connection status are at the top. After Connect, the bottom bar keeps
-three buttons in place. On iPhone and Android these are speakerphone, camera, and red hang-up. Call audio normally uses the earpiece or selected headset. Tap Speaker to use the loudspeaker; tap again to return to normal routing. Its highlight follows the actual output, not microphone permission. After a reconnect or capture failure, **Resume call audio** requires a fresh tap before capture restarts. On other clients the first button is still the microphone. Audio and camera controls are disabled while connecting or reconnecting. Hang-up can cancel
+Back and the connection status are at the top. On iPhone and Android the
+bottom bar has speakerphone, camera (Gemini only), and red hang-up. Call audio normally uses the earpiece or selected headset. Tap Speaker to use the loudspeaker; tap again to return to normal routing. Its highlight follows the actual output, not microphone permission. After a reconnect or capture failure, **Resume call audio** requires a fresh tap before capture restarts. On other clients the first button is still the microphone. Audio and camera controls are disabled while connecting or reconnecting. Hang-up can cancel
 either wait or end a connected call. The larger preview does not change the JPEG
 or send cadence. History follows new turns at the bottom. When reading
 older content, **Jump to latest** floats over the history without resizing it.
@@ -428,14 +438,15 @@ socket uses synthetic records.
   to agree. Recorded-time results use the inclusive dates and IANA timezone.
 - `GET /_fixture/assistant-provider` returns `{"provider":"scripted"}` for the
   fixture's default receiver. This identifies the scripted path, not the separate
-  opt-in Gemini live route. The fixture does not mount the product V2 API. Reattachment
+  opt-in live route. The fixture does not mount the product V2 API. Reattachment
   is bound to the originating mode.
 - For an **authorized synthetic** provider-only check, run
-  `uv run python scripts/diagnose_live_assistant.py --send-synthetic`.
-  The probe replaces the tool catalog with the SDK's `send_context_update` and
-  checks a same-session call and result. Check catalog clearing (`tools=[]`)
-  separately; a successful send alone does not prove the provider applied it.
-  `--resume` also requires a *post-tool idle checkpoint* and recall of the prior
+  `uv run python scripts/diagnose_live_assistant.py --provider openai --send-synthetic`
+  or use `--provider gemini`. The probe replaces the tool catalog and checks
+  whether the reply contains three words known only from the `read_context`
+  result. Check catalog clearing (`tools=[]`) separately; a successful send
+  alone does not prove the provider applied it.
+  Gemini-only `--resume` requires a _post-tool idle checkpoint_ and recall of the prior
   tool result after rotation. A real transport close **before the first turn** can qualify
   renewal and fresh work on the replacement connection, but not retained
   memory. After a tool result, if no fresh idle checkpoint arrives, stop on
@@ -446,6 +457,19 @@ socket uses synthetic records.
   for 12 seconds. It reconciles committed receipts, not commands. After
   journal loss, show an unknown outcome for unconfirmed work. This does not
   establish that a **provider** connection resumed.
+- OpenAI uses a backend WebSocket. Keep client PCM16 mono at 16 kHz in and
+  24 kHz out; the adapter resamples input to 24 kHz. Interrupt by speaking or
+  selecting **Interrupt**, including after generation while audio is queued.
+  `playback.item` and `playback.report` associate the actual played duration
+  with an opaque ID. Only the adapter maps that ID to an upstream item and
+  truncates unheard audio. Never count received bytes as heard.
+- An idle, attached OpenAI session can replace its upstream connection once
+  after a transient drop or session expiry. This is not memory restoration:
+  reapply the same profile, current tools and fresh permitted context only.
+  Keep capture off. On a drop during input, a response, playback or uncertain
+  tool execution, end the call rather than replaying anything. Verify
+  interruption, receipt reconciliation and provider selection on each client
+  before rollout; a provider-only probe cannot qualify device behavior.
 - Check `recorded_study_time` against the **independently loaded report** opened by `open_destination`:
   both inclusive dates, IANA zone and recorded seconds must match the server
   receipt. Stop must withdraw the assistant-supplied period. For account isolation,
@@ -508,7 +532,7 @@ and assistant playback alone is not an image trigger. A fresh share during speec
 also satisfies the opening request. There is no motion sensor.
 
 The client compares a 16 × 12 thumbnail against the last **accepted** frame.
-A receipt releases the one outstanding upload. If a slot is busy, take the *current*
+A receipt releases the one outstanding upload. If a slot is busy, take the _current_
 view when eligible, not the picture that triggered the request. Discard work for an
 ended turn or retired grant. A very short question can end before a slot opens;
 never hold back the microphone to wait for a picture. Legacy camera revision 1
@@ -531,7 +555,7 @@ without resizing it, so the preview is not a byte-for-byte copy of provider inpu
 On Android with `expo-camera` 57.0.6, use processed `takePictureAsync` with
 quality 0.6, `exif: false` and `skipProcessing: false`. Its JPEG encoder uses
 quality 60. `PictureRef.savePictureAsync` on that version truncates 0.6 to zero
-*before* scaling, which can visibly degrade both the preview and the upload.
+_before_ scaling, which can visibly degrade both the preview and the upload.
 
 Only the four latest sent previews are kept in memory while sharing. Stopping
 camera sharing or losing the connection clears previews. The conversation inspector
