@@ -255,6 +255,8 @@ export default defineConfig({
       "pdfjs-dist",
       "pdfjs-dist/build/pdf.worker.mjs",
       "onnxruntime-web/wasm",
+      "fflate",
+      "compromise",
     ],
   },
   server: {
@@ -277,7 +279,12 @@ export default defineConfig({
         secure: false,
       },
       // Only the explicitly configured local fixture implements these authenticated lab sockets.
-      "/_fixture/assistant": { target: targetBase, changeOrigin: true, secure: false, ws: true },
+      "/_fixture/assistant": {
+        target: targetBase,
+        changeOrigin: true,
+        secure: false,
+        ws: true,
+      },
       "/api": {
         target: targetBase,
         changeOrigin: true,
