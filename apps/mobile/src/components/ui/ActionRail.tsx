@@ -133,7 +133,8 @@ function AndroidActionRail({
   const gesture = useMemo(
     () =>
       Gesture.Simultaneous(
-        Gesture.Native(),
+        // Keep a horizontal drag scrolling when the thumb drifts above or below the rail.
+        Gesture.Native().shouldCancelWhenOutside(false),
         Gesture.Pan()
           .enabled(!reducedMotion)
           .activeOffsetX([-6, 6])
