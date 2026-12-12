@@ -52,24 +52,18 @@ describe("Podcast detail performance contracts", () => {
     expect(playbackSurfaceSource).not.toContain("selectProgress");
   });
 
-  it("mounts the action row with the first player shell", () => {
+  it("keeps deferred work out of the player shell and retains the modal owners", () => {
     const routeSource = readMobileSource("app/podcast/player.tsx");
 
-    expect(routeSource).not.toContain(
-      "InteractionManager.runAfterInteractions",
-    );
-    expect(routeSource).not.toContain("isSecondaryPlayerUiReady");
-    expect(routeSource).not.toContain("deferredActionPlaceholder");
-    const layoutSource = readMobileSource(
-      "src/features/podcast/PodcastListenLayout.tsx",
-    );
-    expect(routeSource).toContain("<PodcastListenBody");
-    expect(routeSource).toContain("actions={");
-    expect(layoutSource).toMatch(
-      /<ScrollView\b[^>]*\bhorizontal\b[^>]*>\s*\{actions\}\s*<\/ScrollView>/,
-    );
-    expect(layoutSource).not.toContain("InteractionManager");
-    expect(layoutSource).not.toContain("isSecondaryPlayerUiReady");
+    for (const source of [
+      routeSource,
+      readMobileSource("src/features/player/NowPlayingLayout.tsx"),
+      readMobileSource("src/features/podcast/PodcastListenLayout.tsx"),
+    ]) {
+      expect(source).not.toContain("InteractionManager.runAfterInteractions");
+      expect(source).not.toContain("isSecondaryPlayerUiReady");
+      expect(source).not.toContain("deferredActionPlaceholder");
+    }
     expect(routeSource).toContain("visible={playlistModalOpen}");
     expect(routeSource).not.toContain("playlistModalOpen ? (");
     expect(routeSource).toContain("currentListModalOpen ? (");

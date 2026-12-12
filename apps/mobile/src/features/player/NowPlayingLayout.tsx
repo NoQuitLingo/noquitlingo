@@ -1,10 +1,12 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Text, View } from "react-native";
+import { ListMusic } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatDuration } from "@lumoralingo/shared";
 
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
+  PodcastActionButton,
   PodcastArtworkTitleStage,
   PodcastListenBody,
   PodcastListenHeader,
@@ -49,13 +51,11 @@ type NowPlayingProps = ComponentProps<typeof PodcastListenHeader> &
     transport: ComponentProps<typeof PlaybackButtons>;
     cover: Cover;
     liveStage?: ReactNode;
-    tools: NonNullable<Playback["tools"]> & {
-      list: PlaybackAction;
-    };
+    tools: NonNullable<Playback["tools"]>;
     children?: ReactNode;
   };
 
-/** Both normal players supply media and actions, never their placement. */
+/** The two sources share the player frame and choose their action order. */
 export function NowPlayingLayout({
   cover,
   liveStage,
@@ -104,6 +104,23 @@ export function NowPlayingLayout({
         {children}
       </View>
     </FullPlayerSurface>
+  );
+}
+
+export function NowPlayingListButton({
+  label,
+  accessibilityLabel = label,
+  onPress,
+}: PlaybackAction & { accessibilityLabel?: string }) {
+  const { colors } = useMobileTheme();
+  return (
+    <PodcastActionButton
+      label={label}
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+    >
+      <ListMusic color={colors.text.muted} size={16} />
+    </PodcastActionButton>
   );
 }
 

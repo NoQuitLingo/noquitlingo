@@ -15,6 +15,7 @@ import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { PlaybackSeekBar } from "../../player/PlaybackSeekBar";
 import {
   NowPlayingLayout,
+  NowPlayingListButton,
   NowPlayingStatus,
   NowPlayingTimeline,
 } from "../../player/NowPlayingLayout";
@@ -265,21 +266,26 @@ export default function AudiobookNowPlayingScreen() {
         adjustment,
         rate: playback.playbackRate,
         onRateChange: (rate) => audiobookPlaybackService.setPlaybackRate(rate),
-        list: {
-          label: t("content:audiobook.chapters"),
-          onPress: () => setChaptersOpen(true),
-        },
       }}
       actions={
-        currentChapter?.availability === "available" ? (
-          <TranscriptActionButton
-            label={transcriptLabel}
-            accessibilityLabel={transcriptLabel}
-            checked={currentChapter.transcript_status === "ready"}
-            busy={openingIntensive}
-            onPress={openIntensive}
+        <>
+          <NowPlayingListButton
+            label={t("content:audiobook.chapters")}
+            onPress={() => {
+              collapseAdjustmentControl();
+              setChaptersOpen(true);
+            }}
           />
-        ) : null
+          {currentChapter?.availability === "available" ? (
+            <TranscriptActionButton
+              label={transcriptLabel}
+              accessibilityLabel={transcriptLabel}
+              checked={currentChapter.transcript_status === "ready"}
+              busy={openingIntensive}
+              onPress={openIntensive}
+            />
+          ) : null}
+        </>
       }
       progress={
         <NowPlayingTimeline

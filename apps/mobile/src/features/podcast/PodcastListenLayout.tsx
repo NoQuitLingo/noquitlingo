@@ -20,12 +20,7 @@ import {
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { type AnimatedProps } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import {
-  ChevronDown,
-  ListMusic,
-  SkipBack,
-  SkipForward,
-} from "lucide-react-native";
+import { ChevronDown, SkipBack, SkipForward } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { ActionRail } from "../../components/ui/ActionRail";
@@ -385,25 +380,14 @@ export function PodcastActionButton({
 export function PodcastPlaybackTransport({
   children,
   fitWidth = false,
-  leading,
-  trailing,
 }: {
   children: ReactNode;
   fitWidth?: boolean;
-  leading?: ReactNode;
-  trailing?: ReactNode;
 }) {
   const s = useThemedStyles(styles);
-  if (fitWidth || (leading && trailing)) {
-    return (
-      <View style={s.transportRow}>
-        {leading}
-        <View style={s.centerTransport}>{children}</View>
-        {trailing}
-      </View>
-    );
-  }
-  return <View style={s.transport}>{children}</View>;
+  return (
+    <View style={fitWidth ? s.centerTransport : s.transport}>{children}</View>
+  );
 }
 
 export function PlaybackTimeline({
@@ -435,7 +419,6 @@ type PodcastPlaybackContent = {
     rate: number;
     speedDisabled?: boolean;
     onRateChange: (rate: number) => void;
-    list?: PlaybackAction;
   };
 };
 
@@ -451,11 +434,9 @@ export function PodcastPlaybackControls({
   intensive?: boolean;
 }) {
   const s = useThemedStyles(styles);
-  const { t, formatter } = useI18n();
+  const { formatter } = useI18n();
   const player = intensive ? "intensive" : "normal";
-  const list = tools?.list;
   const fullWidth = intensive || Boolean(tools);
-  const { colors } = useMobileTheme();
   const speedExpanded = tools?.adjustment.activeAdjustment === "speed";
   const { current, slower, faster } = getPodcastSpeedSteps(tools?.rate ?? 1);
   const rateLabel = tools
@@ -465,30 +446,24 @@ export function PodcastPlaybackControls({
     tools?.adjustment.resetAdjustmentAutoFold();
     tools?.onRateChange(rate);
   };
-  const railSpeed =
-    tools && (intensive || speedExpanded) ? (
-      <PodcastPlaybackSpeedControl
-        expanded={speedExpanded}
-        inActionRail
-        rateOnly
-        disabled={tools.speedDisabled}
-        rate={current}
-        rateLabel={rateLabel}
-        canDecrease={!tools.speedDisabled && slower < current}
-        canIncrease={!tools.speedDisabled && faster > current}
-        onExpand={() => tools.adjustment.expandAdjustmentControl("speed")}
-        onCollapse={tools.adjustment.collapseAdjustmentControl}
-        onDecrease={() => changeRate(slower)}
-        onIncrease={() => changeRate(faster)}
-      />
-    ) : null;
-  // Keep both step buttons visible even when the other actions need to scroll.
-  const stepper =
-    speedExpanded && actions ? (
-      <View style={intensive ? s.trailingStepper : s.speedStepper}>
-        {railSpeed}
-      </View>
-    ) : null;
+  const railSpeed = tools ? (
+    <PodcastPlaybackSpeedControl
+      expanded={speedExpanded}
+      inActionRail
+      rateOnly
+      disabled={tools.speedDisabled}
+      rate={current}
+      rateLabel={rateLabel}
+      canDecrease={!tools.speedDisabled && slower < current}
+      canIncrease={!tools.speedDisabled && faster > current}
+      onExpand={() => tools.adjustment.expandAdjustmentControl("speed")}
+      onCollapse={tools.adjustment.collapseAdjustmentControl}
+      onDecrease={() => changeRate(slower)}
+      onIncrease={() => changeRate(faster)}
+    />
+  ) : null;
+  // Only the trailing Intensive control needs pinning to expand into view.
+  const pinSpeed = intensive && speedExpanded && Boolean(actions);
   const controls = (
     <>
       {actions || railSpeed ? (
@@ -496,73 +471,25 @@ export function PodcastPlaybackControls({
           className={fullWidth ? "w-full" : "w-full mb-6"}
           style={s.actionStrip}
         >
-          {!intensive && stepper}
           <ActionRail
             testID={`${player}-player-action-rail`}
             contentContainerStyle={[
               s.actionRow,
-              fullWidth && !stepper && s.insetActions,
-              intensive && stepper && s.beforeStepper,
+              fullWidth && !pinSpeed && s.insetActions,
+              pinSpeed && s.beforeStepper,
             ]}
             style={s.actionScroller}
           >
+            {!intensive && railSpeed}
             {actions}
-            {!stepper && railSpeed}
+            {intensive && !pinSpeed && railSpeed}
           </ActionRail>
-          {intensive && stepper}
+          {pinSpeed && <View style={s.trailingStepper}>{railSpeed}</View>}
         </View>
       ) : null}
       {fullWidth ? <View style={s.insetProgress}>{progress}</View> : progress}
       {transport ? (
-        <PodcastPlaybackTransport
-          fitWidth={pinPlayback || intensive}
-          leading={
-            tools &&
-            list && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={t("podcast:player.playbackSpeed", {
-                  rate: rateLabel,
-                })}
-                accessibilityState={{
-                  expanded: speedExpanded,
-                  disabled: tools.speedDisabled,
-                }}
-                disabled={tools.speedDisabled}
-                onPress={() =>
-                  speedExpanded
-                    ? tools.adjustment.collapseAdjustmentControl()
-                    : tools.adjustment.expandAdjustmentControl("speed")
-                }
-                style={s.sideButton}
-              >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={[s.rate, tools.speedDisabled && s.disabledRate]}
-                >
-                  {rateLabel}
-                </Text>
-              </TouchableOpacity>
-            )
-          }
-          trailing={
-            tools &&
-            list && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={list.label}
-                onPress={() => {
-                  tools.adjustment.collapseAdjustmentControl();
-                  list.onPress();
-                }}
-                style={s.sideButton}
-              >
-                <ListMusic size={24} color={colors.text.primary} />
-              </TouchableOpacity>
-            )
-          }
-        >
+        <PodcastPlaybackTransport fitWidth={pinPlayback || intensive}>
           {transport}
         </PodcastPlaybackTransport>
       ) : null}
@@ -708,7 +635,6 @@ const styles = createThemedStyles(({ colors }) => ({
   fullWidthFooter: { paddingHorizontal: 0 },
   insetProgress: { width: "100%", paddingHorizontal: PODCAST_PLAYER_INSET },
   actionStrip: { flexDirection: "row", alignItems: "center" },
-  speedStepper: { marginStart: PODCAST_PLAYER_INSET, marginEnd: 6 },
   trailingStepper: { marginStart: 6, marginEnd: PODCAST_PLAYER_INSET },
   actionRow: {
     flexDirection: "row",
@@ -762,29 +688,13 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     columnGap: 40,
   },
-  transportRow: {
-    width: "100%",
-    maxWidth: 420,
-    alignSelf: "center",
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-  },
   // Preserve the original 108pt skip-to-play centers, yielding only on narrow screens.
   centerTransport: {
-    width: 272,
-    flexShrink: 1,
+    width: "100%",
+    maxWidth: 272,
+    alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  sideButton: {
-    flexBasis: 48,
-    flexGrow: 1,
-    height: 56,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rate: { fontWeight: "600", fontSize: 18, color: colors.text.primary },
-  disabledRate: { color: colors.text.muted },
 }));

@@ -215,26 +215,22 @@ describe("AudiobookNowPlayingScreen", () => {
     ).toContain("/api/content/audiobook/books/book-1/cover");
     const rail = screen.getByTestId("normal-player-action-rail");
     expect(rail).toHaveProp("horizontal", true);
-    expect(
-      within(rail).getByRole("button", { name: "Transcript" }),
-    ).toHaveStyle({
-      minWidth: 92,
-      height: 44,
-    });
-    const footer = within(screen.getByTestId("normal-player-footer"));
-    for (const name of ["Playback speed 1×", "Chapters"]) {
-      expect(footer.getByRole("button", { name })).toBeVisible();
-      expect(within(rail).queryByRole("button", { name })).toBeNull();
+    for (const name of ["Playback speed 1×", "Chapters", "Transcript"]) {
+      expect(within(rail).getByRole("button", { name })).toHaveStyle({
+        minWidth: 92,
+        height: 44,
+      });
     }
   });
 
   it("keeps the Podcast gauge visible when audiobook speed controls expand", () => {
     render(<AudiobookNowPlayingScreen />);
 
-    fireEvent.press(screen.getByRole("button", { name: /^Playback speed/ }));
+    const rail = within(screen.getByTestId("normal-player-action-rail"));
+    fireEvent.press(rail.getByRole("button", { name: /^Playback speed/ }));
 
     const expanded = within(
-      screen.getByRole("button", { name: "Collapse playback speed controls" }),
+      rail.getByRole("button", { name: "Collapse playback speed controls" }),
     );
     expect(expanded.getByTestId("playback-speed-gauge")).toBeOnTheScreen();
     expect(expanded.getByText("1×")).toBeOnTheScreen();

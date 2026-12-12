@@ -104,7 +104,10 @@ import {
 } from "../../src/features/podcast/downloadScope";
 import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
 import { CurrentPodcastArtworkImage } from "../../src/features/podcast/CurrentPodcastArtwork";
-import { NowPlayingLayout } from "../../src/features/player/NowPlayingLayout";
+import {
+  NowPlayingLayout,
+  NowPlayingListButton,
+} from "../../src/features/player/NowPlayingLayout";
 import { usePlayerCoverTransition } from "../../src/features/player/PlayerCoverTransition";
 import { podcastPlayerKey } from "../../src/features/player/normalPlayback";
 import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/playerRouteSync";
@@ -1590,10 +1593,6 @@ function PodcastPlayerScreen() {
         adjustment,
         rate: currentPlaybackRate,
         onRateChange: setPlaybackRate,
-        list: {
-          label: t("podcast:player.openList"),
-          onPress: () => setCurrentListModalOpen(true),
-        },
       }}
       actions={
         <>
@@ -1659,15 +1658,14 @@ function PodcastPlayerScreen() {
             </StateTransition>
           </PodcastActionButton>
 
-          <PodcastActionButton
-            label={t("podcast:player.playlist")}
-            accessibilityLabel={t("podcast:player.addToPlaylist")}
+          <NowPlayingListButton
+            label={t("podcast:player.list")}
+            accessibilityLabel={t("podcast:player.openList")}
             onPress={() => {
-              void handleAddToPlaylist();
+              collapseAdjustmentControl();
+              setCurrentListModalOpen(true);
             }}
-          >
-            <ListPlus size={15} color={colors.text.muted} />
-          </PodcastActionButton>
+          />
 
           <PodcastActionButton
             label={t(downloadPresentation.labelKey)}
@@ -1688,6 +1686,16 @@ function PodcastPlayerScreen() {
             ) : (
               <Download size={15} color={colors.text.muted} />
             )}
+          </PodcastActionButton>
+
+          <PodcastActionButton
+            label={t("podcast:player.playlist")}
+            accessibilityLabel={t("podcast:player.addToPlaylist")}
+            onPress={() => {
+              void handleAddToPlaylist();
+            }}
+          >
+            <ListPlus size={15} color={colors.text.muted} />
           </PodcastActionButton>
 
           <PodcastTranscriptActionButton

@@ -2164,6 +2164,38 @@ describe("PodcastPlayerScreen", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith("/nav");
   });
 
+  it("starts the rail with Speed and Live CC and keeps List between Favorite and Download", async () => {
+    mockPodcastState.currentEpisode = episode;
+    renderPlayer();
+
+    const rail = within(screen.getByTestId("normal-player-action-rail"));
+    const speed = screen.getByRole("button", { name: "Playback speed 1×" });
+    const list = screen.getByRole("button", {
+      name: "Open current podcast list",
+    });
+    const clip = await rail.findByRole("button", {
+      name: "Capture and transcribe the last 15 seconds",
+    });
+    expect(rail.getAllByRole("button").slice(0, 7)).toEqual([
+      speed,
+      rail.getByRole("button", { name: "Live CC" }),
+      clip,
+      rail.getByRole("button", { name: "Favorite podcast episode" }),
+      list,
+      rail.getByRole("button", { name: "Download podcast episode" }),
+      rail.getByRole("button", { name: "Add podcast episode to playlist" }),
+    ]);
+
+    fireEvent.press(speed);
+    expect(
+      rail.getByRole("button", { name: "Increase playback speed" }),
+    ).toBeVisible();
+    fireEvent.press(list);
+    expect(
+      rail.getByRole("button", { name: "Playback speed 1×" }),
+    ).not.toBeExpanded();
+  });
+
   it("keeps the episode title separate from the pinned playback controls", async () => {
     mockPodcastState.currentEpisode = episode;
     renderPlayer();
