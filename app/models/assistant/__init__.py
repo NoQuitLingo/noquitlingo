@@ -92,8 +92,41 @@ class WordCommand(Wire):
     word: Annotated[str, Field(min_length=1, max_length=96)]
 
 
-Action = SetSpeed | Seek | RepeatSegment | OpenDestination | ReadContext | FindHighlight | StudyTime | DeviceContext | LessonCommand | WordCommand | LearningAction
-Name = Literal["set_speed", "seek", "repeat_segment", "open_destination", "read_context", "find_highlight", "recorded_study_time", "device_context", "play", "pause", "next_sentence", "previous_sentence", "lookup_word", "save_word", "list_highlights", "read_chapter", "word_activity", "due_review_words", "podcast_history", "podcast_transcript"]
+Action = (
+    SetSpeed
+    | Seek
+    | RepeatSegment
+    | OpenDestination
+    | ReadContext
+    | FindHighlight
+    | StudyTime
+    | DeviceContext
+    | LessonCommand
+    | WordCommand
+    | LearningAction
+)
+Name = Literal[
+    "set_speed",
+    "seek",
+    "repeat_segment",
+    "open_destination",
+    "read_context",
+    "find_highlight",
+    "recorded_study_time",
+    "device_context",
+    "play",
+    "pause",
+    "next_sentence",
+    "previous_sentence",
+    "lookup_word",
+    "save_word",
+    "list_highlights",
+    "read_chapter",
+    "word_activity",
+    "due_review_words",
+    "podcast_history",
+    "podcast_transcript",
+]
 ServerAction = FindHighlight | StudyTime | LearningAction
 TOOL_COUNT = len(get_args(Name))
 ACTION = TypeAdapter(Action)
@@ -220,12 +253,44 @@ class SavedWord(Wire):
 
 class Success(Wire):
     status: Literal["succeeded"]
-    data: AppliedSpeed | AppliedSeek | PlayedSegment | Opened | ContextWindow | SearchResult | RecordedTime | DeviceReading | PlaybackState | SentencePosition | WordDefinition | SavedWord | LearningResult
+    data: (
+        AppliedSpeed
+        | AppliedSeek
+        | PlayedSegment
+        | Opened
+        | ContextWindow
+        | SearchResult
+        | RecordedTime
+        | DeviceReading
+        | PlaybackState
+        | SentencePosition
+        | WordDefinition
+        | SavedWord
+        | LearningResult
+    )
 
 
 class Failure(Wire):
-    status: Literal["failed", "denied", "unsupported", "stale", "cancelled", "timed_out", "outcome_unknown"]
-    code: Literal["invalid_arguments", "not_admitted", "not_available", "target_changed", "cancelled", "deadline", "unconfirmed", "capacity", "scope_retired"]
+    status: Literal[
+        "failed",
+        "denied",
+        "unsupported",
+        "stale",
+        "cancelled",
+        "timed_out",
+        "outcome_unknown",
+    ]
+    code: Literal[
+        "invalid_arguments",
+        "not_admitted",
+        "not_available",
+        "target_changed",
+        "cancelled",
+        "deadline",
+        "unconfirmed",
+        "capacity",
+        "scope_retired",
+    ]
 
 
 class ToolResult(Envelope):
@@ -234,12 +299,23 @@ class ToolResult(Envelope):
     result: Success | Failure
 
 
+ProviderId = Literal["gemini", "openai"]
+
+
+class Providers(Wire):
+    providers: list[ProviderId]
+
+
 class Start(Envelope):
     type: Literal["session.start"]
+    # Omitted only by older Google-only clients. Never infer from the allowlist.
+    provider: ProviderId = "gemini"
     platform: Literal["web", "desktop", "mobile"]
     capabilities: Annotated[list[Capability], Field(max_length=TOOL_COUNT)]
     available: Annotated[list[Name], Field(max_length=TOOL_COUNT)] | None = None
-    permission: Literal["allow_google_live_for_session"]
+    permission: Literal[
+        "allow_google_live_for_session", "allow_openai_realtime_for_session"
+    ]
     resume: bool
     camera_version: Literal[1, 2] | None = None
 
@@ -257,7 +333,9 @@ MAX_CAMERA_BASE64 = 4 * ((CAMERA_LIMITS.max_bytes + 2) // 3)
 
 class CameraStart(Envelope):
     type: Literal["camera.start"]
-    permission: Literal["share_camera_with_google_for_session"]
+    permission: Literal[
+        "share_camera_with_google_for_session", "share_camera_with_openai_for_session"
+    ]
 
 
 class CameraFrame(Envelope):
@@ -274,9 +352,11 @@ class FrameReceipt(Envelope):
 
 class UserSpeech(Envelope):
     """Server observation of microphone activity; never a grant or an instruction to open a sensor."""
+
     type: Literal["user.speech"]
     active: bool
     audio_offset_ms: Counter | None = None
+    utterance_id: Id | None = None
 
 
 class Ready(Envelope):
@@ -295,6 +375,18 @@ class Input(Envelope):
     text: Annotated[str, Field(min_length=1, max_length=2048)]
 
 
+class PlaybackItem(Envelope):
+    type: Literal["playback.item"]
+    playback_id: Id
+
+
+class PlaybackReport(Envelope):
+    type: Literal["playback.report"]
+    playback_id: Id
+    played_ms: Counter
+    interrupted: bool
+
+
 class Control(Envelope):
     type: Literal["response.interrupt", "session.stop", "input.end", "camera.stop"]
 
@@ -309,10 +401,35 @@ class Output(Envelope):
     type: Literal["transcript.delta"]
     role: Literal["user", "assistant"]
     text: Annotated[str, Field(min_length=1, max_length=4096)]
+    utterance_id: Id | None = None
 
 
 class State(Envelope):
-    type: Literal["response.done", "response.interrupted", "speech.done", "session.lost"]
+    type: Literal[
+        "response.done",
+        "response.interrupted",
+        "speech.done",
+        "session.lost",
+        "session.recovering",
+        "session.recovered",
+    ]
 
 
-MESSAGE = TypeAdapter(ToolCall | ToolResult | Start | Ready | Context | Input | Control | Cancel | Output | State | CameraStart | CameraFrame | FrameReceipt | UserSpeech)
+MESSAGE = TypeAdapter(
+    ToolCall
+    | ToolResult
+    | Start
+    | Ready
+    | Context
+    | Input
+    | Control
+    | Cancel
+    | Output
+    | State
+    | CameraStart
+    | CameraFrame
+    | FrameReceipt
+    | UserSpeech
+    | PlaybackItem
+    | PlaybackReport
+)

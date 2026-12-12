@@ -2,6 +2,9 @@
 
 import json
 
-from . import MESSAGE
+from . import MESSAGE, Providers
 
-print(json.dumps(MESSAGE.json_schema(), ensure_ascii=True))
+# Discovery is authenticated HTTP on the dev-only routers, not a socket message.
+schema = MESSAGE.json_schema()
+schema["$defs"]["Providers"] = Providers.model_json_schema()
+print(json.dumps(schema, ensure_ascii=True))

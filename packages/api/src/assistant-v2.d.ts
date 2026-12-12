@@ -214,9 +214,9 @@ export interface components {
             type: "camera.start";
             /**
              * Permission
-             * @constant
+             * @enum {string}
              */
-            permission: "share_camera_with_google_for_session";
+            permission: "share_camera_with_google_for_session" | "share_camera_with_openai_for_session";
         };
         /** Cancel */
         Cancel: {
@@ -706,6 +706,11 @@ export interface components {
             role: "user" | "assistant";
             /** Text */
             text: string;
+            /**
+             * Utterance Id
+             * @default null
+             */
+            utterance_id?: string | null;
         };
         /** Passage */
         Passage: {
@@ -722,6 +727,52 @@ export interface components {
             sentence_index: number;
             /** Quote */
             quote: string;
+        };
+        /** PlaybackItem */
+        PlaybackItem: {
+            /**
+             * Protocol Version
+             * @constant
+             */
+            protocol_version: 2;
+            /** Session Id */
+            session_id: string;
+            /** Generation */
+            generation: number;
+            /** Event Id */
+            event_id: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "playback.item";
+            /** Playback Id */
+            playback_id: string;
+        };
+        /** PlaybackReport */
+        PlaybackReport: {
+            /**
+             * Protocol Version
+             * @constant
+             */
+            protocol_version: 2;
+            /** Session Id */
+            session_id: string;
+            /** Generation */
+            generation: number;
+            /** Event Id */
+            event_id: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "playback.report";
+            /** Playback Id */
+            playback_id: string;
+            /** Played Ms */
+            played_ms: number;
+            /** Interrupted */
+            interrupted: boolean;
         };
         /** PlaybackState */
         PlaybackState: {
@@ -1025,6 +1076,12 @@ export interface components {
              */
             type: "session.start";
             /**
+             * Provider
+             * @default gemini
+             * @enum {string}
+             */
+            provider?: "gemini" | "openai";
+            /**
              * Platform
              * @enum {string}
              */
@@ -1038,9 +1095,9 @@ export interface components {
             available?: ("set_speed" | "seek" | "repeat_segment" | "open_destination" | "read_context" | "find_highlight" | "recorded_study_time" | "device_context" | "play" | "pause" | "next_sentence" | "previous_sentence" | "lookup_word" | "save_word" | "list_highlights" | "read_chapter" | "word_activity" | "due_review_words" | "podcast_history" | "podcast_transcript")[] | null;
             /**
              * Permission
-             * @constant
+             * @enum {string}
              */
-            permission: "allow_google_live_for_session";
+            permission: "allow_google_live_for_session" | "allow_openai_realtime_for_session";
             /** Resume */
             resume: boolean;
             /**
@@ -1066,7 +1123,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "response.done" | "response.interrupted" | "speech.done" | "session.lost";
+            type: "response.done" | "response.interrupted" | "speech.done" | "session.lost" | "session.recovering" | "session.recovered";
         };
         /** Statistics */
         Statistics: {
@@ -1235,6 +1292,11 @@ export interface components {
              * @default null
              */
             audio_offset_ms?: number | null;
+            /**
+             * Utterance Id
+             * @default null
+             */
+            utterance_id?: string | null;
         };
         /** VisibleSentence */
         VisibleSentence: {
@@ -1357,7 +1419,12 @@ export interface components {
              */
             coverage?: "vocabulary_lookup_logs";
         };
-        AssistantMessage: components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["Start"] | components["schemas"]["Ready"] | components["schemas"]["Context"] | components["schemas"]["Input"] | components["schemas"]["Control"] | components["schemas"]["Cancel"] | components["schemas"]["Output"] | components["schemas"]["State"] | components["schemas"]["CameraStart"] | components["schemas"]["CameraFrame"] | components["schemas"]["FrameReceipt"] | components["schemas"]["UserSpeech"];
+        /** Providers */
+        Providers: {
+            /** Providers */
+            providers: ("gemini" | "openai")[];
+        };
+        AssistantMessage: components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["Start"] | components["schemas"]["Ready"] | components["schemas"]["Context"] | components["schemas"]["Input"] | components["schemas"]["Control"] | components["schemas"]["Cancel"] | components["schemas"]["Output"] | components["schemas"]["State"] | components["schemas"]["CameraStart"] | components["schemas"]["CameraFrame"] | components["schemas"]["FrameReceipt"] | components["schemas"]["UserSpeech"] | components["schemas"]["PlaybackItem"] | components["schemas"]["PlaybackReport"];
     };
     responses: never;
     parameters: never;

@@ -84,6 +84,18 @@ class Settings(BaseSettings):
     # Local, explicitly opted-in development only. Never opens hosted admission.
     LIVE_ASSISTANT_DEV_ENABLED: bool = False
     LIVE_ASSISTANT_CAMERA_DEV_ENABLED: bool = False
+    LIVE_ASSISTANT_ENABLED_PROVIDERS: Annotated[
+        list[Literal["gemini", "openai"]], NoDecode
+    ] = []
+
+    @field_validator("LIVE_ASSISTANT_ENABLED_PROVIDERS", mode="before")
+    @classmethod
+    def parse_live_assistant_providers(cls, value):
+        providers = _parse_string_list(value)
+        if not isinstance(providers, list):
+            raise ValueError("Expected an assistant provider list")
+        return list(dict.fromkeys(str(item).strip().lower() for item in providers))
+
     # Server error reports are operator opt-in, never client analytics consent.
     # The environment currently named "prd" is staging; label it explicitly.
     SENTRY_ENABLED: bool = False
@@ -361,6 +373,8 @@ class Settings(BaseSettings):
     GEMINI_VOICE_MODEL_NAME: str = "gemini-4-live"
     GEMINI_AUDIO_UNDERSTANDING_MODEL_NAME: str = "gemini-3.7-flash"
     GEMINI_CONVERSATION_VOICE_NAME: str = "Puck"
+    OPENAI_API_KEY: SecretStr = SecretStr("")
+    OPENAI_REALTIME_MODEL: str = "gpt-realtime-2.1-mini"
 
     # SenseVoice Settings
     # default: iic/SenseVoice, can also be set to iic/SenseVoiceSmall(faster but without timestamps)
