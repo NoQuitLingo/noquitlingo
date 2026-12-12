@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
+from dataclasses import replace
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
@@ -115,6 +116,36 @@ def test_generic_cli_requires_configuration_before_commands():
     with pytest.raises(SystemExit) as exc:
         _MODULE.main(["--health"])
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "option", ["--non-interactive", "--health", "--build-only", "--drain"]
+)
+def test_admin_setup_rejects_non_deployment_modes(deployment_config, option, capsys):
+    with pytest.raises(SystemExit) as exc:
+        _MODULE.main(["--setup-admin", option], default_config=deployment_config)
+    assert exc.value.code == 2
+    assert "--setup-admin requires an interactive deployment" in capsys.readouterr().err
+
+
+def test_admin_setup_uses_a_separate_ssh_terminal_without_password_input(monkeypatch):
+    target = replace(TARGET, use_sudo=True, sudo_password="synthetic-sudo-secret")
+    calls = []
+    monkeypatch.setattr(
+        _MODULE.CommandRunner,
+        "run",
+        lambda self, command, **kwargs: calls.append((command, kwargs)),
+    )
+    _MODULE._setup_admin(_MODULE.CommandRunner(), target)
+    ((command, options),) = calls
+    assert command[-3:] == [
+        "-t",
+        target.host,
+        "sudo -- /usr/local/bin/lumora setup-admin",
+    ]
+    assert options["interactive"] is True
+    assert "input_bytes" not in options
+    assert target.sudo_password not in repr(calls)
 
 
 def test_unknown_target_fails_before_commands(deployment_config, capsys):

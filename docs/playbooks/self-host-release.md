@@ -498,6 +498,18 @@ sudo lumora install ./release-manifest.json \
   --env-file ./lumora.env
 ```
 
+After health checks (and guided HTTPS verification, if applicable), interactive
+installs offer [first-admin setup](user-administration.md#first-administrator).
+Unattended installs skip it. Run `sudo lumora setup-admin` on the host to
+finish later. This needs Runtime 1.0.13 or newer and an App image with
+`scripts/user_admin.py setup-admin`; publish both for the first rollout.
+
+The production helper updates an existing installation. To offer the same
+prompt after a successful full or backend-only deployment, add `--setup-admin`.
+It opens a separate SSH terminal on that target; sudo may prompt again. It
+does not pass account credentials through the helper, staging, or target JSON.
+Ordinary updates and unattended deployments do not prompt for an account.
+
 Update:
 
 ```bash

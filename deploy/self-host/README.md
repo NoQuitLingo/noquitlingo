@@ -78,12 +78,29 @@ already written configuration, inspect `lumora status` and the service logs
 rather than starting over. For stable releases, continue to use
 `sudo lumora update` without arguments.
 
+### First administrator
+
+After the checks pass, enter your admin email, then enter and confirm a new
+password. The password stays hidden. Sign in with those credentials right away:
+email verification is off by default. If you enabled it in your configuration,
+use an inbox you can access. Public registration can stay closed.
+
+Press Enter at the email prompt to skip. If you skipped setup or installed
+without a terminal, run this on the server:
+
+```bash
+sudo lumora setup-admin
+```
+
+Setup never changes an existing account or adds a second administrator.
+Regular updates do not prompt for credentials.
+
 ### Manual, offline, and unattended installs
 
-Explicit `--env-file` and local Release installs do not start the wizard. A
-non-interactive bare install of a signed Release retains the loopback-only HTTP
-configuration for automation. Prepare the operator-owned environment for a
-manual install:
+Explicit `--env-file` and local Release installs skip the HTTPS wizard but still
+offer first-admin setup in a terminal. A non-interactive bare install of a
+signed Release retains the loopback-only HTTP configuration for automation.
+Prepare the operator-owned environment for a manual install:
 
 ```bash
 cp .env.example lumora.env
@@ -163,6 +180,10 @@ used. See [adding deployment targets](../../docs/playbooks/self-host-release.md#
 for fields, SSH/sudo setup and validation. This helper updates an existing
 PostgreSQL 17 installation and currently supports `linux/amd64`; initialize a
 fresh host with [First Install](#first-install) before using it.
+
+If the server has no administrator, add `--setup-admin` to a full or backend-only
+deployment to open [first-admin setup](#first-administrator) over SSH after the
+deployment succeeds. This requires an interactive terminal.
 
 ```bash
 # In the source checkout; builds backend and reuses the current Gateway/Web:

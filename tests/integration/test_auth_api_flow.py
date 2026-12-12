@@ -3,14 +3,17 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from unittest.mock import AsyncMock
 import uuid
 
+from click.testing import CliRunner
 import pytest
 from PIL import Image
 
 from app.api.routers.core import auth as auth_router
 from app.models.auth.user_orm import AuthRetryLimit, User
 from app.services.core.signup_invites import issue_signup_invite, revoke_signup_invite
+from scripts import user_admin
 from sqlalchemy import select
 from httpx import ASGITransport, AsyncClient
 from tests.helpers.library_runtime import library_database  # noqa: F401
@@ -95,6 +98,65 @@ async def test_register_login_and_me_flow(db_only_client, db_session, monkeypatc
     )
     assert permissions.status_code == 200
     assert all(not choice["enabled"] for choice in permissions.json()["choices"])
+
+
+@pytest.mark.asyncio
+async def test_first_admin_can_sign_in_with_signup_closed_and_no_mail(
+    db_only_client, db_session, monkeypatch
+):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", False)
+    monkeypatch.setattr(
+        user_admin, "get_db_session", AsyncMock(return_value=db_session)
+    )
+    password = "Only-in-terminal$42"
+    answers = (
+        "not-an-email\nowner@EXAMPLE.COM\nshort1\nNoDigitsHere\n"
+        f"{password}\nMismatch1\n{password}\n{password}\n"
+    )
+    with CliRunner().isolation(answers) as (_, _, output):
+        await user_admin._setup_admin()
+    transcript = output.getvalue().decode()
+    assert "Admin account created" in transcript
+    for hidden in (password, "short1", "NoDigitsHere", "Mismatch1"):
+        assert hidden not in transcript
+
+    with CliRunner().isolation("") as (_, _, output):
+        await user_admin._setup_admin()
+    assert "already exists" in output.getvalue().decode()
+
+    login = await db_only_client.post(
+        "/api/auth/login", json={"email": "owner@example.com", "password": password}
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    profile = (await db_only_client.get("/api/auth/me", headers=headers)).json()
+    assert profile["role"] == "admin"
+    assert profile["email_verification_required"] is False
+    assert profile["is_verified"] is False
+    assert (
+        await db_only_client.get("/api/settings/ai-consent", headers=headers)
+    ).status_code == 200
+
+    monkeypatch.setattr(auth_router.settings, "AUTH_EMAIL_VERIFICATION_ENABLED", True)
+    assert (
+        await db_only_client.get("/api/settings/ai-consent", headers=headers)
+    ).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_setup_rejects_an_existing_email_and_allows_skipping(
+    db_session, monkeypatch
+):
+    db_session.add(User(email="taken@example.com", hashed_password="unchanged"))
+    await db_session.commit()
+    monkeypatch.setattr(
+        user_admin, "get_db_session", AsyncMock(return_value=db_session)
+    )
+    with CliRunner().isolation("taken@example.com\n\n") as (_, _, output):
+        await user_admin._setup_admin()
+    assert b"already in use" in output.getvalue()
+    user = (await db_session.scalars(select(User))).one()
+    assert (user.role, user.hashed_password) == ("user", "unchanged")
 
 
 @pytest.mark.asyncio

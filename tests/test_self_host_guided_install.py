@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
+import shlex
 import subprocess
 
 from cryptography import x509
@@ -26,16 +27,18 @@ def guided_shell(tmp_path):
     cron = tmp_path / "cron"
     host.mkdir()
 
-    def run(script, *, input_text="", **extra):
+    def run(script, *, input_text="", terminal=False, **extra):
+        command = [
+            "bash",
+            "-c",
+            'source "$1"; source "$RUNTIME_ROOT/scripts/guided-install.sh"\n' + script,
+            "guided-test",
+            str(library),
+        ]
+        if terminal:
+            command = ["script", "-qec", shlex.join(command), "/dev/null"]
         return subprocess.run(
-            [
-                "bash",
-                "-c",
-                'source "$1"; source "$RUNTIME_ROOT/scripts/guided-install.sh"\n'
-                + script,
-                "guided-test",
-                str(library),
-            ],
+            command,
             cwd=tmp_path,
             env=os.environ
             | {
@@ -209,6 +212,7 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
         result.stderr
     )
     settings = (host / "shared/.env").read_text().splitlines()
+    assert "AUTH_EMAIL_VERIFICATION_ENABLED=false" in settings
     assert "HTTPS_PORT=24567" in settings
     assert "LUMORA_GUIDED_PUBLISH=24567:443" in settings
     assert "LUMORA_GUIDED_AUTHORITY=45.32.123.45:24567" in settings
@@ -288,6 +292,7 @@ def test_supplied_certificate_checks_literal_ip_and_key(guided_shell, certs):
         ("route", "returned HTTP 308"),
         ("other-instance", "did not return this Lumora instance"),
         ("valid", None),
+        ("interactive", None),
     ],
 )
 def test_bare_install_only_retries_a_verified_local_install(
@@ -306,6 +311,11 @@ def test_bare_install_only_retries_a_verified_local_install(
         prepare_common_tools() { :; }
         docker() { fail 'resume must not call Docker directly'; }
         compose_for() {
+          if [[ "$*" == "$release exec app python /app/scripts/user_admin.py setup-admin" ]]; then
+            [[ ! -e "$GUIDED_INSTALL_STATE" ]] || fail 'connection not verified'
+            echo 'admin prompt'
+            return
+          fi
           [[ "$*" == "$release exec -T app curl --disable -fsS --max-time 5 --include http://127.0.0.1:8000/readyz" ]] || \\
             fail 'resume must not mutate the stack'
           printf 'HTTP/1.1 200 OK\\r\\nX-Lumora-Instance: ours\\r\\n\\r\\n{"status":"ready","db_connected":true}'
@@ -318,13 +328,14 @@ def test_bare_install_only_retries_a_verified_local_install(
             trust) return 60 ;;
             route) printf 'HTTP/1.1 308 Permanent Redirect\\r\\n\\r\\n\\n308'; return ;;
             other-instance) instance=theirs ;;
-            valid) instance=ours ;;
+            valid|interactive) instance=ours ;;
           esac
           printf 'HTTP/1.1 200 OK\\r\\nx-lumora-instance: %s\\r\\n\\r\\n{"status":"ready","db_connected":true}\\n200' "$instance"
         }
         main install
     """,
         PROBE=probe,
+        terminal=probe == "interactive",
     )
     marker = host / "connection/pending.sha256"
     if diagnostic:
@@ -337,6 +348,11 @@ def test_bare_install_only_retries_a_verified_local_install(
         assert result.returncode == 0, result.stderr
         assert "Server address: https://learn.example.test" in result.stdout
         assert "verified from this host" in result.stdout
+        if probe == "interactive":
+            assert "admin prompt" in result.stdout
+        else:
+            assert "admin prompt" not in result.stdout
+            assert "sudo lumora setup-admin" in result.stdout
         assert not marker.exists()
 
 

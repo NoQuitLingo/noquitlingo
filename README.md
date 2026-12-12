@@ -27,13 +27,15 @@ sudo bash lumora-install.sh
 sudo lumora install
 ```
 
-If asked for an HTTPS port, enter a free port or press Enter to let `lumora` choose one. Allow that port through your firewall. When setup finishes, copy the full HTTPS address printed after `Server address:`, including any port.
+If asked for an HTTPS port, enter a free port or press Enter to let `lumora` choose one. Allow that port through your firewall. Copy the full HTTPS address printed after `Server address:`, including any port.
+
+**4. Create your admin account.** Enter your email and type your new password twice. Email verification is off by default, so you can sign in immediately. To skip, press Enter at the email prompt and run `sudo lumora setup-admin` later.
 
 ### Connect to your server
 
-Use your HTTPS server address without `/api`.
+Use your HTTPS server address without `/api`. Sign in with the email and password you entered during setup.
 
-- **Browser:** Open the address and sign in (or register if enabled).
+- **Browser:** Open the server address and choose **Sign in**.
 - **Desktop:** Choose **Connect to my server** during setup.
 - **Android or iPhone:** Choose **Sign-in options → Self-hosted server**, enter the address, and tap **Save server**.
 

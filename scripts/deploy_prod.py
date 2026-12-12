@@ -270,22 +270,25 @@ class CommandRunner:
         self,
         command: list[str],
         *,
-        timeout: int,
+        timeout: int | None,
         capture_output: bool = False,
+        interactive: bool = False,
         cwd: Path | None = None,
         input_bytes: bytes | None = None,
         env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         print(f"  $ {shlex.join(command)}")
         # Binary stdin avoids Windows CRLF conversion of sudo passwords. Never
-        # log stdin, and do not let remote Docker commands consume local stdin.
+        # log stdin. Only an explicit interactive command may inherit the terminal.
         try:
             result = subprocess.run(
                 command,
                 check=True,
                 capture_output=capture_output,
                 input=input_bytes,
-                stdin=subprocess.DEVNULL if input_bytes is None else None,
+                stdin=None
+                if interactive or input_bytes is not None
+                else subprocess.DEVNULL,
                 timeout=timeout,
                 cwd=cwd,
                 env=env,
@@ -483,6 +486,25 @@ def _ssh(
         capture_output=capture_output,
         **input_options,
     )
+
+
+def _setup_admin(runner: CommandRunner, target: DeploymentTarget) -> None:
+    # Use a fresh PTY for sudo and the App's hidden prompts. Never mix account
+    # input with the sudo password pipe used by unattended lifecycle commands.
+    command = [LUMORA_BIN, "setup-admin"]
+    if target.use_sudo:
+        command = ["sudo", "--", *command]
+    try:
+        runner.run(
+            ["ssh", *SSH_OPTIONS, "-t", target.host, _remote_command(command)],
+            timeout=None,
+            interactive=True,
+        )
+    except (OSError, subprocess.CalledProcessError, KeyboardInterrupt) as exc:
+        raise DeployError(
+            "Deployment succeeded, but admin setup did not finish. "
+            "Run 'sudo lumora setup-admin' on the server to retry."
+        ) from exc
 
 
 def _authorize_sudo(
@@ -1582,6 +1604,11 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
         help="Disable prompts for sudo authentication and maintenance updates",
     )
     parser.add_argument(
+        "--setup-admin",
+        action="store_true",
+        help="Offer first-admin setup in an SSH terminal after deployment",
+    )
+    parser.add_argument(
         "version",
         nargs="?",
         help=(
@@ -1650,6 +1677,11 @@ def main(
 ) -> int:
     parser = _build_parser(default_config=default_config)
     args = parser.parse_args(argv)
+    if args.setup_admin:
+        if args.non_interactive or args.health or args.drain or args.build_only:
+            parser.error("--setup-admin requires an interactive deployment")
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            parser.error("--setup-admin requires an interactive terminal")
     if args.drain_timeout < 1:
         parser.error("--drain-timeout must be positive")
     if args.min_available_mb is not None and (
@@ -1851,6 +1883,8 @@ def main(
             deployed_version=descriptor.version,
         )
         print(f"Deployment complete: {descriptor.version}")
+        if args.setup_admin:
+            _setup_admin(runner, target)
         return 0
     except (DeployError, S3ArchiveError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

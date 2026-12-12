@@ -104,6 +104,7 @@ Usage: lumora <command> [options]
 Commands:
   version
   install [<local Release>] [--env-file <path>] [--image-archive <tar[.gz]>]
+  setup-admin
   update [<local Release>] [--image-archive <tar[.gz]>] [--blue-green] [--drain-timeout SECONDS] [--min-available-mb MIB] [--keep-maintenance [--defer-start]] [--yes]
   drain [--timeout SECONDS]
   resume
@@ -121,6 +122,8 @@ Without a local Release, install and update use the configured stable channel.
 On an interactive first install, bare install guides HTTPS setup. Rerun it to
 finish a saved connection check without reinstalling. Local installs require
 --env-file. --image-archive requires a local Release.
+Interactive installs offer to create the first administrator after the checks
+pass. Run setup-admin in a terminal to do this later.
 
 --keep-maintenance holds ingress but still starts services, checks internal health
 and performs normal Release/image cleanup. --defer-start requires --keep-maintenance;
@@ -1159,6 +1162,18 @@ generate_install_env() {
   ) || fail "Could not prepare the first-install configuration."
 }
 
+cmd_setup_admin() {
+  [[ $# == 0 ]] || fail 'setup-admin takes no arguments. Enter credentials only at the prompts.'
+  [[ -t 0 && -t 1 ]] || fail 'Run sudo lumora setup-admin in an interactive terminal.'
+  [[ ! -e "$MAINTENANCE_ROOT/enabled" && ! -e "$RECOVERY_INCOMPLETE" ]] || \
+    fail 'Finish maintenance or recovery before creating an administrator.'
+  local release
+  release=$(current_release) || fail 'No current Release is selected.'
+  validate_release_path "$release"
+  # Keep the terminal attached: the App reads the password, not the host shell.
+  compose_for "$release" exec app python /app/scripts/user_admin.py setup-admin
+}
+
 cmd_install() {
   local manifest='' env_file='' image_archive='' generated_env=false guided=false argc=$#
   while [[ $# -gt 0 ]]; do
@@ -2078,7 +2093,7 @@ main() {
         fi
       fi
       ;;
-    install|update|drain|resume|rollback|backup|restore|cleanup|compose)
+    install|setup-admin|update|drain|resume|rollback|backup|restore|cleanup|compose)
       acquire_lifecycle_lock
       case "$subcommand" in
         install|update|resume|rollback|backup|restore) require_backup_enable_complete ;;
@@ -2108,7 +2123,15 @@ main() {
   esac
   case "$subcommand" in
     version) cmd_version "$@" ;;
-    install) cmd_install "$@" ;;
+    install)
+      cmd_install "$@"
+      if [[ -t 0 && -t 1 ]]; then
+        cmd_setup_admin || warn 'LumoraLingo is installed, but admin setup did not finish. Retry with sudo lumora setup-admin.'
+      else
+        echo 'To create your first administrator, run sudo lumora setup-admin in a terminal.'
+      fi
+      ;;
+    setup-admin) cmd_setup_admin "$@" ;;
     update) cmd_update "$@" ;;
     drain) cmd_drain "$@" ;;
     resume) cmd_resume "$@" ;;
