@@ -61,7 +61,10 @@ function frameSize({ width, height }: SentFrame) {
 }
 export function frameLabel(f: SentFrame) {
   const status = {
-    accepted: `Forwarded to ${assistantName(f.provider)}`,
+    accepted:
+      f.provider === "openai_live"
+        ? "Forwarded to OpenAI GPT-Live’s vision backend"
+        : `Forwarded to ${assistantName(f.provider)}`,
     rate_limited: "Rate limited",
     sent: "Awaiting receipt",
     unconfirmed: "Not confirmed",

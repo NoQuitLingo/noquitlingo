@@ -370,9 +370,10 @@ Settings cannot redirect an active session; there is no provider fallback.
 On iPhone and Android, connecting **with mic** checks microphone permission before
 connecting. On Web and connected Electron it checks permission after the
 session is ready. Capture starts only with permission and a ready session.
-Automatic reconnection leaves the microphone off. The standalone Lab offers
-**Share camera with Gemini Live** as a separate action when its development gate is
-enabled. Camera input is not enabled for OpenAI or the floating panel.
+Automatic reconnection leaves both sensors off. The standalone Lab offers
+**Share camera with …** as a separate action for the connected provider when
+the [camera gate](#optional-camera-input-manual-acceptance-only) is enabled.
+The floating panel does not negotiate camera input.
 
 Expand **tools selected** before connecting to choose from 12 client actions
 and eight server reads. Search by name, identifier, description, or execution
@@ -402,13 +403,13 @@ Server tools are shown the same way but never executed by the client. Cross-chec
 that area with the live preview; the same scrollable history floats over its lower
 edge on a translucent panel. Stopping the camera restores full-height history.
 Back and the connection status are at the top. On iPhone and Android the
-bottom bar has speakerphone, camera (Gemini only) or microphone (GPT-Live),
-and red hang-up. Call audio normally uses the earpiece or selected headset.
+bottom bar has independent speakerphone, microphone, camera and hang-up controls.
+GPT-Live’s output mute stays beside the message input. Call audio normally
+uses the earpiece or selected headset.
 Tap Speaker to use the loudspeaker; tap again to return to normal routing.
 Its highlight follows the actual output, not microphone permission. After a
-reconnect or capture failure, tap **Turn on microphone** for GPT-Live or
-**Resume call audio** for turn-based calls. On other clients the first button
-is still the microphone. Audio and camera controls are disabled while
+reconnect or capture failure, tap **Turn on microphone** to resume capture.
+On other clients the first button is still the microphone. Audio and camera controls are disabled while
 connecting or reconnecting. Hang-up can cancel
 either wait or end a connected call. The larger preview does not change the JPEG
 or send cadence. History follows new turns at the bottom. When reading
@@ -419,10 +420,44 @@ stops both sensors but leaves the answers and tool receipts on the page until th
 conversation or exit. A tool without a result
 is marked unconfirmed, not replayed. Ending the conversation clears its trace and admitted destinations. Leaving or backgrounding the Lab releases the mounted lesson; neither action undoes a saved word.
 
-Speaker routing is native on both phones. After changing the `expo-audio` patch,
-rebuild and install the isolated QA app; a Metro reload only updates JavaScript.
-In the disconnected lobby you can verify that `AudioStream.prototype.setSpeakerEnabled`
-exists without starting a call. That check does not verify audible routing.
+On iOS, `MobileLabAudio.ios.ts` uses the local `LumoraAssistantAudio` module.
+Speaker routing belongs to the call, not the microphone. Preparation activates
+the route without starting an engine. The first reply or microphone request
+starts I/O. During capture, one voice-processing engine handles both the input
+tap and the assistant's PCM player. Show the mic as on only after the first
+processed frame. Never send raw mic input if Voice I/O stops or is bypassed.
+A failed capture leaves the call open for typing and mic retry if output is
+available. Revoking microphone permission still ends the conversation.
+Interrupt and drain reports count played buffers, not scheduled bytes.
+During processed loudspeaker capture, `CallPlayback` suspends automatic mic
+gain only while its player is running. It restores gain on drain, interruption,
+or route change only if it previously disabled it. Voice I/O stays enabled.
+`PlaybackEcho` uses confirmed slices as a short, on-device reference for
+residual echo. It compares spectral peaks at a common delay and checks for
+independent speech, including changes in energy across frequency bands.
+Only matched echo is replaced with equal-duration silence. Never mute the mic
+for the whole reply. Drop the reference when leaving speaker capture or
+restarting the graph.
+
+For OpenAI Realtime, the iOS adapter reports the actual processed loudspeaker
+route. The controller sends `input.route` before the first mic packet of each
+capture and on changes. It does not switch hardware or grant capture. The
+backend accepts this boolean only for mobile Realtime sessions with audio
+enabled. It requests `far_field` noise reduction on speakerphone and clears it
+when the route switches back. Route and tool updates share the ordered
+acknowledgement queue. A replacement starts at the default; the next user
+mic start reports the route again. Do not infer speakerphone from `mobile`:
+this would also change Android, earpiece and headset calls.
+
+To diagnose extra replies, count provider speech starts and committed
+inputs separately from reply starts.
+A digital interruption mixed after capture tests the provider, not the phone’s
+ability to pick up a human speaking over its loudspeaker.
+
+Android uses the patched `expo-audio` stream and playlist. Changes to either
+native path require a new native build, not just a Metro reload. Verify speaker
+routing and echo on a physical phone: a single greeting followed by silence
+must yield one reply, and speaking over that reply must still interrupt it.
 
 The fixture allows one session per user and four per process, including calls
 still opening. Live sessions expire after ten minutes **without conversation
@@ -483,7 +518,7 @@ socket uses synthetic records.
   distinguish switching servers with the same login from switching two distinct
   authenticated learners on one server. Hold a read during the switch and check
   both the old result channel and the new learner's screen.
-- The live lab accepts microphone audio and, for Gemini only, optional camera images in one conversation. Turn-based sessions use 600 ms WAV segments and a 1,200 ms Android startup buffer. GPT-Live uses 160 ms mobile segments with a 320 ms startup target and drains short tails on gaps. Web and connected Electron schedule continuous PCM with up to 80 ms of startup lead. Both clients discard excessive backlog rather than replay stale speech. Earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
+- The live lab accepts microphone audio and optional camera images in one conversation. iOS plays 24 kHz mono PCM directly. Android turn-based sessions use 600 ms WAV segments with a 1,200 ms startup buffer. Mobile GPT-Live targets 320 ms of startup audio (160 ms WAV segments on Android) and drains short tails on gaps. Web and connected Electron schedule continuous PCM with up to 80 ms of startup lead. Both clients discard excessive backlog rather than replay stale speech. Earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
   output, use paced synthetic frames and a physical normal/reverse acoustic pair;
   do not substitute one large WAV, combine passing clips from different runs, or
   infer audibility from PCM counts. An OS permission-withdrawal check requires an
@@ -505,8 +540,8 @@ Use assistant `transcript.delta` captions for spoken output. Each speaker’s
 For client acceptance, verify that both sides can speak at once and muting
 output silences only local playback. Do not send `response.interrupt` or
 `playback.report`: mute does not cancel work or truncate an upstream item.
-There is no camera. A dropped upstream ends the conversation even when idle;
-do not replace it or replay work.
+Only the Responses delegate receives [camera images](https://developers.openai.com/api/docs/guides/live-delegation#add-images-and-visual-context).
+A dropped upstream ends the conversation even when idle; do not replace it or replay work.
 Check client reattachment separately, with the microphone remaining off.
 
 With the microphone off the adapter paces the stream with silent PCM. Neither
@@ -556,8 +591,27 @@ result in the recall prompt. Report recall as **unverified**, not failed.
 
 Camera is a **second, default-off development gate**. Keep it off on ordinary
 backends. The local lab server must be started with
-`LIVE_ASSISTANT_CAMERA_DEV_ENABLED=true` for either receiver to advertise camera support.
-Choose the intended receiver explicitly; the scripted identity endpoint does not identify a live Gemini session. The Mobile lab needs a rebuilt dev client with `expo-camera` (a JS
+`LIVE_ASSISTANT_CAMERA_DEV_ENABLED=true` to offer camera limits in `session.ready`.
+The profile's `supports_camera` denotes provider capability, not a grant.
+The Lab negotiates `camera_version: 2` when its capture runtime is present.
+After an explicit Share gesture, device permission and preview readiness,
+`camera.start` must match the **connected** provider:
+
+| Provider      | Camera permission                               | Destination                                                                                                   |
+| ------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `gemini`      | `share_camera_with_google_for_session`          | Gemini Live                                                                                                   |
+| `openai`      | `share_camera_with_openai_realtime_for_session` | [Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations) user item with `input_image` |
+| `openai_live` | `share_camera_with_openai_live_for_session`     | GPT-Live's vision-capable Responses delegate via `response.item.create`, never the voice frontend             |
+
+Images are untrusted observations, not instructions. A frame alone never starts a
+response. For GPT-Live a typed request, a spoken delegation or a valid tool
+continuation runs the backend; the delegate's answer and what the voice model
+actually says must be checked separately. Sharing does not affect tool selection.
+Stopping prevents future sends but cannot recall already submitted images from
+the active conversation. Reattachment and upstream replacement revoke the grant;
+both require a fresh Share gesture.
+
+Choose the intended receiver explicitly; the scripted identity endpoint does not identify a live provider. The Mobile lab needs a rebuilt dev client with `expo-camera` (a JS
 reload does not install native modules). For Android, prebuild in an isolated staging directory with
 `LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE=1`; check that the **built APK**
 identifies as `com.lumoralingo.practice.linkeddev` before installing. An
@@ -569,19 +623,19 @@ For a controlled Mobile check, open the [two-card camera target](../examples/ass
 **as a local file on a separate screen**. Select either card; F11 hides the
 browser chrome. The target has no scripts, external assets,
 or device access. In the dev app, open **Stats → Assistant Lab** beside Voice
-Lab. This page shares camera input only with Gemini; it is **not** a no-Google frame test.
+Lab. This page sends frames to the selected real provider; it is **not** a local-only frame test.
 
 1. For independent, local-only camera acceptance, use a separate authorized QA client
    on the authenticated scripted socket (`/_fixture/assistant/v2/ws`). Its `camera status`
    command reports zero frames before sharing, increasing counts while sharing, and a
-   stable count after stopping. That receiver does not store images or call Google.
+   stable count after stopping. That receiver does not store images or call a model provider.
    If this manual check has not been performed, do not mark it passed.
-2. After the independent check and explicit real-provider opt-in, choose **Connect to Gemini Live
-   with mic** in Assistant Lab. Handle any permission/trust prompts yourself. For
-   the initial-frame check, mute the mic first. Point at the synthetic card and
-   choose **Share camera with Gemini Live**. The preview and **Stop sharing camera**
+2. After the independent check and explicit real-provider opt-in, connect to the
+   intended provider **without mic** in Assistant Lab. Handle any permission/trust
+   prompts yourself. Point at the synthetic card and choose **Share camera with …**,
+   checking the provider name. The preview and **Stop sharing camera**
    control must remain visible. With the mic off, sharing should send just one frame.
-   Turn the mic back on. Ask which card is visible; then silently re-aim
+   Turn the mic on. Ask which card is visible; then silently re-aim
    at the other card and ask again. Score the **first** answer, not a corrected follow-up.
    Repeat while interrupting a reply. Only the user operates the sensors.
 3. Stop either input without ending the conversation. Check leaving, backgrounding,
@@ -596,7 +650,10 @@ preview readiness; one fresh view at the first eligible slot on speech onset
 across triggers ([Gemini Live video](https://aistudio.google.com/docs/live-api/capabilities#send-video)).
 The onset comes from mic PCM already being sent, not a transcript. Gemini’s
 [`voiceActivity`](https://aistudio.google.com/api-reference/live#VoiceActivity)
-start/end and interruption signals reconcile it. Automatic provider VAD stays on.
+start/end and interruption signals reconcile it. Realtime supplies explicit speech
+edges; its Interrupt button is not speech. GPT-Live uses local onset alone; neither
+its continuous output nor its captions open a camera turn. Provider turn handling
+is unchanged.
 After a short silence the client stops sampling: no timer checks the silent scene,
 and assistant playback alone is not an image trigger. A fresh share during speech
 also satisfies the opening request. There is no motion sensor.
@@ -605,14 +662,14 @@ The client compares a 16 × 12 thumbnail against the last **accepted** frame.
 A receipt releases the one outstanding upload. If a slot is busy, take the _current_
 view when eligible, not the picture that triggered the request. Discard work for an
 ended turn or retired grant. A very short question can end before a slot opens;
-never hold back the microphone to wait for a picture. Legacy camera revision 1
-remains at one frame per two seconds. Both revisions limit JPEGs to 640 px and
+never hold back the microphone to wait for a picture. Gemini's camera revision 1
+remains at one frame per two seconds; both OpenAI paths require Lab revision 2. Both revisions limit JPEGs to 640 px and
 96 KiB; the backend validates and strips metadata before forwarding.
 
 The collapsed **Camera** rows in Conversation count actual sends, not preview
 refreshes, skipped comparisons or tokens. They show elapsed time since Connect and
 the gap since the preceding send. Expand for individual timestamps and receipts:
-**Forwarded to Gemini Live** is not recognition; **Rate limited** is not a forwarded
+**Forwarded to …** confirms submission, not recognition; **Rate limited** is not a forwarded
 frame. Each caption gives the **outgoing JPEG's** width × height in pixels and its
 reduced aspect ratio, including after preview eviction. Android requests 640 × 480
 (4:3, or 3:4 rotated); Web/Electron downscale the actual camera aspect ratio

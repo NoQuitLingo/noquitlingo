@@ -87,6 +87,7 @@ class PlaybackSession(LiveSession, Protocol):
 
     can_recover: Callable[[], bool] | None
 
+    async def set_speakerphone(self, enabled: bool) -> None: ...
     async def report_playback(
         self, playback_id: str, played_ms: int, interrupted: bool
     ) -> None: ...

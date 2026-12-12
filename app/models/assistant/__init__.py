@@ -334,7 +334,11 @@ MAX_CAMERA_BASE64 = 4 * ((CAMERA_LIMITS.max_bytes + 2) // 3)
 
 class CameraStart(Envelope):
     type: Literal["camera.start"]
-    permission: Literal["share_camera_with_google_for_session"]
+    permission: Literal[
+        "share_camera_with_google_for_session",
+        "share_camera_with_openai_realtime_for_session",
+        "share_camera_with_openai_live_for_session",
+    ]
 
 
 class CameraFrame(Envelope):
@@ -385,6 +389,13 @@ class Input(Envelope):
     text: Annotated[str, Field(min_length=1, max_length=2048)]
 
 
+class InputRoute(Envelope):
+    """Observed speaker route for microphone input, not a request to switch devices."""
+
+    type: Literal["input.route"]
+    speakerphone: bool
+
+
 class PlaybackItem(Envelope):
     type: Literal["playback.item"]
     playback_id: Id
@@ -432,6 +443,7 @@ MESSAGE = TypeAdapter(
     | Ready
     | Context
     | Input
+    | InputRoute
     | Control
     | Cancel
     | Output

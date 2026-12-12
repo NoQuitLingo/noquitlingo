@@ -3,8 +3,8 @@
     uv run python scripts/serve_assistant_fixture.py --port 18082
 
 All lab sockets authenticate normally. Scripted demos use synthetic data; the live Lab uses the learner's records. Only the live
-socket accepts microphone PCM and offers camera input to Gemini when the local
-camera development gate is enabled. The scripted receiver never contacts a provider.
+socket accepts microphone PCM. Camera input requires the separate local development
+gate and a provider-specific sharing grant. The scripted receiver never contacts a provider.
 """
 
 import argparse

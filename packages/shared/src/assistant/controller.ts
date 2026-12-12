@@ -24,8 +24,13 @@ export interface MediaPort {
   /** If supplied, ask during the original Connect gesture, before opening the socket. */
   requestMicrophonePermission?(): Promise<boolean>;
   prepare(onOutputError?: () => void): Promise<void>;
-  capture(send: (data: ArrayBuffer) => void, revoke: () => void): Promise<void>;
+  capture(
+    send: (data: ArrayBuffer) => void,
+    revoke: (reason?: "capture") => void,
+  ): Promise<void>;
   releaseCapture(): void;
+  /** Actual loudspeaker route during processed capture, when observable. */
+  readonly speakerphone?: boolean;
   output(data: ArrayBuffer, continuous?: boolean): void;
   playing?(): boolean;
   /** Tracked playback requires a device clock and interruption feedback. */
@@ -74,6 +79,15 @@ const permissions: Record<
   gemini: "allow_google_live_for_session",
   openai: "allow_openai_realtime_for_session",
   openai_live: "allow_openai_live_for_session",
+};
+
+const cameraPermissions: Record<
+  LiveAssistantProviderId,
+  components["schemas"]["CameraStart"]["permission"]
+> = {
+  gemini: "share_camera_with_google_for_session",
+  openai: "share_camera_with_openai_realtime_for_session",
+  openai_live: "share_camera_with_openai_live_for_session",
 };
 
 const idle = (): View => ({
@@ -393,6 +407,7 @@ export class AssistantController {
   private async connect(
     g: number,
     mode: "start" | "start-with-mic" | "resume",
+    waitedForGrace = false,
   ) {
     const ws = await this.ports.socket();
     if (!this.live(g)) {
@@ -421,7 +436,7 @@ export class AssistantController {
             : {}),
           permission: permissions[provider],
           resume: mode === "resume",
-          ...(provider === "gemini" && this.ports.cameraCapable?.()
+          ...(this.ports.cameraCapable?.()
             ? { camera_version: 2 as const }
             : {}),
         });
@@ -492,6 +507,29 @@ export class AssistantController {
       this.interruptPending = false;
       this.ports.media.silence();
       if (e.code === 4404) this.onUnavailable?.();
+      // A dropped call temporarily owns its journal. Keep this explicit Connect
+      // cancellable, without taking over a live call or replaying a turn.
+      if (
+        e.code === 4429 &&
+        !waitedForGrace &&
+        mode !== "resume" &&
+        this.view.state === "connecting"
+      ) {
+        const grace = /^reattach_grace:(\d{1,5})$/.exec(e.reason);
+        if (grace && Number(grace[1]) <= 12_000) {
+          this.timer = setTimeout(
+            () => {
+              if (!this.live(g)) return;
+              void this.connect(g, mode, true).catch(() => {
+                if (this.live(g))
+                  this.fail("Could not connect to the local lab. Try again.");
+              });
+            },
+            Number(grace[1]) + 100,
+          );
+          return;
+        }
+      }
       if (
         this.view.state === "ready" &&
         [1001, 1006, 1012, 4000].includes(e.code)
@@ -595,10 +633,16 @@ export class AssistantController {
       case "session.ready": {
         clearTimeout(this.timer);
         this.assistantResponding = false;
-        if (msg.profile.playback_mode === "stream") {
+        const cameraLimits =
+          msg.profile.supports_camera && this.ports.cameraCapable?.()
+            ? (msg.camera ?? null)
+            : null;
+        const stream = msg.profile.playback_mode === "stream";
+        if (stream || cameraLimits) {
           this.speech ??= new UserSpeechActivity((active) => {
             this.view.camera?.setSpeaking(active);
-            if (!active) return;
+            // OpenAI history is keyed by provider utterance, not local VAD.
+            if (!active || !stream) return;
             if (this.assistantResponding) this.bargeObserved = true;
             this.history.inputAudio();
           });
@@ -607,10 +651,7 @@ export class AssistantController {
           state: "ready",
           profile: msg.profile,
           textPending: false,
-          cameraLimits:
-            msg.profile.supports_camera && this.ports.cameraCapable?.()
-              ? (msg.camera ?? null)
-              : null,
+          cameraLimits,
         });
         for (const id of msg.reconcile)
           this.report(
@@ -642,7 +683,7 @@ export class AssistantController {
         this.publish({ state: "ready", textPending: false });
         this.context();
         this.ports.notice(
-          `Reconnected to ${assistantName(this.view.provider)}. Earlier conversation may be lost. The microphone is off.`,
+          `Reconnected to ${assistantName(this.view.provider)}. Earlier conversation may be lost. The microphone and camera are off.`,
         );
         break;
       case "playback.item": {
@@ -724,7 +765,12 @@ export class AssistantController {
         const interrupted = msg.type === "response.interrupted";
         if (interrupted) {
           this.stopPlayback();
-          if (this.micSent && !this.bargeObserved)
+          // Realtime has explicit speech edges; Interrupt is also a button.
+          if (
+            profile?.playback_mode === "stream" &&
+            this.micSent &&
+            !this.bargeObserved
+          )
             this.speech?.interrupted(this.assistantResponding);
         } else this.ports.media.flush();
         this.assistantResponding = false;
@@ -797,10 +843,11 @@ export class AssistantController {
     }
   }
   cameraOn() {
-    const limits = this.view.cameraLimits;
+    const { cameraLimits: limits, provider } = this.view;
     if (
       this.view.state !== "ready" ||
       this.view.camera ||
+      !provider ||
       !limits ||
       !this.guard()
     )
@@ -821,7 +868,7 @@ export class AssistantController {
           !available() ||
           !this.send({
             type: "camera.start",
-            permission: "share_camera_with_google_for_session",
+            permission: cameraPermissions[provider],
           })
         )
           return false;
@@ -888,6 +935,7 @@ export class AssistantController {
         if (!this.live(g) || epoch !== this.captureEpoch) return;
         if (!granted) throw Error("microphone_denied");
       }
+      let sentRoute: boolean | undefined;
       await this.ports.media.capture(
         (data) => {
           const ws = this.ws;
@@ -906,6 +954,17 @@ export class AssistantController {
             (ws.bufferedAmount ?? 0) < 65536 + this.frameSlot.imageWireBytes;
             pos += 32768
           ) {
+            // Report the actual route before its first PCM, also after mic restart.
+            const { speakerphone } = this.ports.media;
+            if (
+              this.view.provider === "openai" &&
+              this.ports.platform === "mobile" &&
+              speakerphone !== undefined &&
+              speakerphone !== sentRoute
+            ) {
+              if (!this.send({ type: "input.route", speakerphone })) return;
+              sentRoute = speakerphone;
+            }
             const chunk =
               data.byteLength <= 32768 ? data : data.slice(pos, pos + 32768);
             ws.send(chunk);
@@ -916,13 +975,19 @@ export class AssistantController {
             );
           }
         },
-        () => {
-          if (this.live(g) && epoch === this.captureEpoch) {
-            this.stop();
+        (reason) => {
+          if (!this.live(g) || epoch !== this.captureEpoch) return;
+          if (reason === "capture") {
+            this.micOff();
             this.ports.notice(
-              "Microphone access changed. The conversation ended.",
+              "Microphone unavailable. Tap the mic to try again.",
             );
+            return;
           }
+          this.stop();
+          this.ports.notice(
+            "Microphone access changed. The conversation ended.",
+          );
         },
       );
       if (this.live(g) && epoch === this.captureEpoch)

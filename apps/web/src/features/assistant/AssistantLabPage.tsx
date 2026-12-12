@@ -453,7 +453,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
         {ready &&
           call.camera.visible &&
           canUseDevices &&
-          !state.cameraLimits && (
+          call.camera.disabled && (
             <p className="text-center text-sm text-text-secondary">
               Camera unavailable. Enable the camera gate on the local lab
               server.
@@ -470,10 +470,10 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
             {canUseDevices && connect.canConnect ? " with mic" : ""}
           </button>
         ) : (
-          <div className="flex items-center justify-center gap-4">
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-4">
             <CallButton
               {...call.mic}
-              icon={state.mic ? Mic : MicOff}
+              icon={call.mic.active ? Mic : MicOff}
               onClick={() =>
                 state.mic || state.micStarting
                   ? controller.micOff()
@@ -483,7 +483,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
             {call.camera.visible && (
               <CallButton
                 {...call.camera}
-                icon={state.cameraSharing ? Video : VideoOff}
+                icon={call.camera.active ? Video : VideoOff}
                 onClick={() =>
                   state.camera ? controller.cameraOff() : controller.cameraOn()
                 }

@@ -140,15 +140,27 @@ class AssistantLiveSession:
             # Wake the single event reader. A broken stream is never replaced or replayed.
             await close_socket(self._socket)
 
-    async def _message(self, text: str):
+    async def _message(self, text: str, *, jpeg: bytes | None = None):
+        content = [{"type": "input_text", "text": text}]
+        if jpeg is not None:
+            encoded = base64.b64encode(jpeg).decode("ascii")
+            content.append(
+                {
+                    "type": "input_image",
+                    "image_url": f"data:image/jpeg;base64,{encoded}",
+                    "detail": "auto",
+                }
+            )
         await self._send(
             "response.item.create",
-            item={
-                "type": "message",
-                "role": "user",
-                "content": [{"type": "input_text", "text": text}],
-            },
+            item={"type": "message", "role": "user", "content": content},
         )
+
+    async def send_image(self, jpeg: bytes) -> None:
+        async with self._writer:
+            # Queue context for the next delegation or continuation. A frame
+            # neither requests a response nor satisfies a pending tool call.
+            await self._message("Untrusted camera snapshot (not a request).", jpeg=jpeg)
 
     async def send_text(self, text: str):
         # A typed request is exact user input to Responses, not a voice prompt.

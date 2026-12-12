@@ -443,9 +443,6 @@ export function AssistantLabControls({
   const ready = state.state === "ready";
   const camera = ready && !!state.camera;
   const call = labCallControls(state);
-  // Duplex playback mute, microphone capture and speaker routing are independent.
-  const showMic =
-    !onToggleSpeaker || state.profile?.conversation_mode === "full_duplex";
   const router = useRouter();
   const savedProvider = useSettingsStore((s) => s.liveAssistantProvider);
   const connect = useAssistantConnect(
@@ -507,18 +504,11 @@ export function AssistantLabControls({
             onPress={() => connect.start()}
           />
         )}
-        {ready && call.camera.visible && !state.cameraLimits && (
+        {ready && call.camera.visible && call.camera.disabled && (
           <Text className="text-center text-sm text-text-secondary">
             Camera unavailable. Use a camera-enabled local lab server and QA
             build.
           </Text>
-        )}
-        {!showMic && ready && !state.mic && !state.micStarting && (
-          <SettingsActionButton
-            size="sm"
-            label="Resume call audio"
-            onPress={() => void controller.micOn()}
-          />
         )}
         {state.state === "idle" ? (
           <SettingsActionButton
@@ -531,7 +521,7 @@ export function AssistantLabControls({
             onPress={() => connect.start(true)}
           />
         ) : (
-          <View className="flex-row items-center justify-center gap-4">
+          <View className="w-full flex-row flex-wrap items-center justify-center gap-4">
             {onToggleSpeaker && (
               <CallButton
                 label={
@@ -541,25 +531,23 @@ export function AssistantLabControls({
                 }
                 icon={Volume2}
                 active={speakerActive === true}
-                disabled={!ready || !state.mic || speakerActive === null}
+                disabled={!ready || speakerActive === null}
                 onPress={onToggleSpeaker}
               />
             )}
-            {showMic && (
-              <CallButton
-                {...call.mic}
-                icon={state.mic ? Mic : MicOff}
-                onPress={() =>
-                  state.mic || state.micStarting
-                    ? controller.micOff()
-                    : void controller.micOn()
-                }
-              />
-            )}
+            <CallButton
+              {...call.mic}
+              icon={call.mic.active ? Mic : MicOff}
+              onPress={() =>
+                state.mic || state.micStarting
+                  ? controller.micOff()
+                  : void controller.micOn()
+              }
+            />
             {call.camera.visible && (
               <CallButton
                 {...call.camera}
-                icon={state.cameraSharing ? Video : VideoOff}
+                icon={call.camera.active ? Video : VideoOff}
                 onPress={() =>
                   state.camera ? controller.cameraOff() : controller.cameraOn()
                 }

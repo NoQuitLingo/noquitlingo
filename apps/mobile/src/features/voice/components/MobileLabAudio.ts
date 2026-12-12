@@ -10,8 +10,8 @@ import type { MediaPort } from "@lumoralingo/shared/assistant";
 import { normalizePcm16Mono } from "../../../services/voice/pcmAudio";
 import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPlayer";
 
-export const usesLabSpeakerphone =
-  Platform.OS === "ios" || Platform.OS === "android";
+// iOS supplies its own full-duplex adapter in MobileLabAudio.ios.ts.
+export const usesLabSpeakerphone = Platform.OS === "android";
 
 type RoutedAudioStream = AudioStream & {
   setSpeakerEnabled?(enabled: boolean): void;
@@ -108,7 +108,6 @@ export class MobileLabAudio implements MediaPort {
         sampleRate: 16000,
         channels: 1,
         encoding: "int16",
-        ...(Platform.OS === "ios" ? { iosVoiceProcessing: true } : {}),
       });
       this.recording = stream;
       this.buffers = stream.addListener("audioStreamBuffer", (buffer) => {

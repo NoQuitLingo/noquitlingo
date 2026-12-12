@@ -26,14 +26,14 @@ PROFILES: dict[ProviderId, SessionProfile] = {
         conversation_mode="turn_based",
         tool_mode="native",
         playback_mode="tracked_items",
-        supports_camera=False,
+        supports_camera=True,
         supports_recovery=True,
     ),
     "openai_live": SessionProfile(
         conversation_mode="full_duplex",
         tool_mode="delegated",
         playback_mode="continuous",
-        supports_camera=False,
+        supports_camera=True,
         supports_recovery=False,
     ),
 }

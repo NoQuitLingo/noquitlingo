@@ -86,7 +86,7 @@ export function labCallControls(view: View, devicesAvailable = true) {
       disabled: !ready || !devicesAvailable,
     },
     camera: {
-      visible: view.profile?.supports_camera ?? view.provider === "gemini",
+      visible: view.profile?.supports_camera ?? !!view.provider,
       label:
         ready && !cameraAvailable
           ? "Camera unavailable"

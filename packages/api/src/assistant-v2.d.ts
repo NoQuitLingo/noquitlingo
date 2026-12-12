@@ -214,9 +214,9 @@ export interface components {
             type: "camera.start";
             /**
              * Permission
-             * @constant
+             * @enum {string}
              */
-            permission: "share_camera_with_google_for_session";
+            permission: "share_camera_with_google_for_session" | "share_camera_with_openai_realtime_for_session" | "share_camera_with_openai_live_for_session";
         };
         /** Cancel */
         Cancel: {
@@ -591,6 +591,30 @@ export interface components {
             type: "input.text";
             /** Text */
             text: string;
+        };
+        /**
+         * InputRoute
+         * @description Observed speaker route for microphone input, not a request to switch devices.
+         */
+        InputRoute: {
+            /**
+             * Protocol Version
+             * @constant
+             */
+            protocol_version: 2;
+            /** Session Id */
+            session_id: string;
+            /** Generation */
+            generation: number;
+            /** Event Id */
+            event_id: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "input.route";
+            /** Speakerphone */
+            speakerphone: boolean;
         };
         /** LessonCommand */
         LessonCommand: {
@@ -1449,7 +1473,7 @@ export interface components {
             /** Providers */
             providers: ("gemini" | "openai" | "openai_live")[];
         };
-        AssistantMessage: components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["Start"] | components["schemas"]["Ready"] | components["schemas"]["Context"] | components["schemas"]["Input"] | components["schemas"]["Control"] | components["schemas"]["Cancel"] | components["schemas"]["Output"] | components["schemas"]["State"] | components["schemas"]["CameraStart"] | components["schemas"]["CameraFrame"] | components["schemas"]["FrameReceipt"] | components["schemas"]["UserSpeech"] | components["schemas"]["PlaybackItem"] | components["schemas"]["PlaybackReport"];
+        AssistantMessage: components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["Start"] | components["schemas"]["Ready"] | components["schemas"]["Context"] | components["schemas"]["Input"] | components["schemas"]["InputRoute"] | components["schemas"]["Control"] | components["schemas"]["Cancel"] | components["schemas"]["Output"] | components["schemas"]["State"] | components["schemas"]["CameraStart"] | components["schemas"]["CameraFrame"] | components["schemas"]["FrameReceipt"] | components["schemas"]["UserSpeech"] | components["schemas"]["PlaybackItem"] | components["schemas"]["PlaybackReport"];
     };
     responses: never;
     parameters: never;

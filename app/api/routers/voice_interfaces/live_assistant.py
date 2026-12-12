@@ -95,6 +95,50 @@ async def retire_if_detached(s: Conversation, ws: WebSocket):
         await retire(s)
 
 
+async def open_while_connected(ws: WebSocket, start: m.Start, opening):
+    # Cancel can arrive while the provider is still negotiating. Nothing except
+    # session.stop is valid before session.ready, and there is no journal yet.
+    connect = asyncio.create_task(opening)
+    incoming = asyncio.create_task(ws.receive())
+    handed_off = False
+    try:
+        done, _ = await asyncio.wait(
+            (connect, incoming), timeout=15, return_when=asyncio.FIRST_COMPLETED
+        )
+        if not done:
+            raise TimeoutError
+        if incoming not in done:
+            # Release the socket's single reader before entering the receive loop.
+            incoming.cancel()
+            await asyncio.gather(incoming, return_exceptions=True)
+            provider = connect.result()
+            handed_off = True
+            return provider
+        connect.cancel()
+        message = incoming.result()
+        if message["type"] != "websocket.disconnect":
+            text = message.get("text") or ""
+            if not 0 < len(text) <= 4096:
+                raise ValueError("invalid_control")
+            stop = m.Control.model_validate_json(text)
+            if (
+                stop.type != "session.stop"
+                or stop.session_id != start.session_id
+                or stop.generation != start.generation
+            ):
+                raise ValueError("unexpected_message_during_start")
+            await ws.close()
+        return None
+    finally:
+        incoming.cancel()
+        if not handed_off:
+            # A disconnect can win on the same loop tick as a successful open.
+            connect.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                provider = await connect
+                await provider.close()
+
+
 @router.websocket("/ws")
 async def socket(ws: WebSocket):
     await serve_socket(
@@ -157,9 +201,12 @@ async def serve_socket(
             raise ValueError("wrong_recipient")
         if scope in {"lab-chat", "lab-scripted"} and start.provider != "gemini":
             raise ValueError("wrong_mode")
-        if (
-            start.camera_version is not None
-            and not PROFILES[start.provider].supports_camera
+        if start.camera_version is not None and (
+            not PROFILES[start.provider].supports_camera
+            or (
+                start.provider != "gemini"
+                and (scope != "lab-live" or start.camera_version != 2)
+            )
         ):
             raise ValueError("camera_not_admitted")
         models = None
@@ -191,6 +238,19 @@ async def serve_socket(
             s = existing
             s.execute_server = server_executor
         else:
+            grace = getattr(existing, "grace", None)
+            if (
+                existing
+                and existing.scope == scope == "lab-live"
+                and existing.socket is None
+                and grace
+                and not grace.cancelled()
+            ):
+                remaining = max(0, grace.when() - asyncio.get_running_loop().time())
+                await ws.close(
+                    code=4429, reason=f"reattach_grace:{int(remaining * 1000)}"
+                )
+                return
             if existing or user in _opening or len(_opening) + len(_sessions) >= 4:
                 await ws.close(code=4429, reason="capacity")
                 return
@@ -208,7 +268,12 @@ async def serve_socket(
                         diagnostic_usage=scope == "lab-live",
                     )
                 )
-                provider = await asyncio.wait_for(opening, 15)
+                if scope == "lab-live":
+                    provider = await open_while_connected(ws, start, opening)
+                    if provider is None:
+                        return
+                else:
+                    provider = await asyncio.wait_for(opening, 15)
                 s = Conversation(
                     user,
                     start,
@@ -253,7 +318,12 @@ async def serve_socket(
             else:
                 text = incoming.get("text") or ""
                 controls += 1
-                limit = m.MAX_CAMERA_BASE64 + 2048 if s.camera_active else 32768
+                # A final in-flight frame can arrive while the client learns
+                # of an upstream replacement. Validate it, but never replay it.
+                accept_frame = s.camera_active or (
+                    s.recovering and s.camera_limits is not None
+                )
+                limit = m.MAX_CAMERA_BASE64 + 2048 if accept_frame else 32768
                 if controls > 48:
                     await ws.close(code=1008, reason="input_rate")
                     break
@@ -288,7 +358,13 @@ async def serve_socket(
     finally:
         if s and (s.transport_owner is ws or s.closed):
             s.detach(ws)
-            if retryable_drop and not s.closed and not s.recovering:
+            # Only a connection that reached session.ready can be resumed.
+            if (
+                retryable_drop
+                and s.output_task is not None
+                and not s.closed
+                and not s.recovering
+            ):
                 s.grace = asyncio.get_running_loop().call_later(
                     12, lambda: asyncio.create_task(retire_if_detached(s, ws))
                 )

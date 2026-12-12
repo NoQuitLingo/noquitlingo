@@ -38,6 +38,12 @@ from .provider import (
     UserSpeech,
 )
 
+CAMERA_PERMISSIONS: dict[m.ProviderId, str] = {
+    "gemini": "share_camera_with_google_for_session",
+    "openai": "share_camera_with_openai_realtime_for_session",
+    "openai_live": "share_camera_with_openai_live_for_session",
+}
+
 PLAYBACK_TOOLS = {"play", "pause", "seek", "set_speed", "repeat_segment"}
 SOURCE_TOOLS = PLAYBACK_TOOLS | {
     "previous_sentence",
@@ -200,7 +206,7 @@ class Conversation:
         self.usage = {}
         self.camera_limits = None
         if self.profile.supports_camera and camera_enabled:
-            if start.camera_version == 1:
+            if start.camera_version == 1 and start.provider == "gemini":
                 self.camera_limits = m.CAMERA_LIMITS
             elif start.camera_version == 2 and scope == "lab-live":
                 self.camera_limits = m.SPEECH_CAMERA_LIMITS
@@ -494,9 +500,12 @@ class Conversation:
         if msg.event_id in self.seen:
             return
         self.seen.append(msg.event_id)
-        if self.recovering and isinstance(msg, (m.Input, m.Context)):
+        if self.recovering and isinstance(
+            msg, (m.Input, m.Context, m.CameraStart, m.CameraFrame)
+        ):
             # In-flight text cannot be replayed or silently acknowledged. Context
-            # is requested afresh after the replacement handshake.
+            # is requested afresh after the replacement handshake. Drop camera
+            # messages from the old grant; recovery releases the client's slot.
             if isinstance(msg, m.Input):
                 await self.close(1011, "provider_ended")
             return
@@ -552,7 +561,7 @@ class Conversation:
             if (
                 self.camera_limits is None
                 or self.camera_active
-                or msg.permission != "share_camera_with_google_for_session"
+                or msg.permission != CAMERA_PERMISSIONS[self.start.provider]
             ):
                 raise ValueError("camera_not_admitted")
             self.camera_active = True
@@ -593,6 +602,16 @@ class Conversation:
             else:
                 self.active_turn = True
                 await self.provider.send_text(msg.text)
+        elif isinstance(msg, m.InputRoute):
+            if (
+                not self.audio_enabled
+                or self.start.platform != "mobile"
+                or self.start.provider != "openai"
+                or not self.clocked
+            ):
+                raise ValueError("unexpected_input_route")
+            if not self.recovering:
+                await self.clocked.set_speakerphone(msg.speakerphone)
         elif isinstance(msg, m.Control) and msg.type == "input.end":
             if not self.audio_enabled:
                 raise ValueError("audio_not_admitted")
@@ -638,6 +657,7 @@ class Conversation:
                     if not self.can_recover():
                         raise ConnectionError
                     self.recovering = True
+                    self.camera_active = False
                     if not await self.emit(
                         m.State(**self.envelope(), type="session.recovering")
                     ):
