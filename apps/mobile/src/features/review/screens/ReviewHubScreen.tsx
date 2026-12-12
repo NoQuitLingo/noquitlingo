@@ -85,6 +85,10 @@ import { StyledPressable } from "../../../components/ui/StyledPressable";
 import { resolveSourceCoverUrl } from "../../sources/sourceCoverUrl";
 import { ReviewSourceIndex, useReviewIndexRail } from "../ReviewSourceIndex";
 import { ReviewRailViewport } from "../ReviewRailViewport";
+import {
+  REVIEW_BOOKS_PAGE_SIZE as SOURCE_PAGE_SIZE,
+  REVIEW_DIRECTORY_SIZE,
+} from "../reviewLanding";
 import { createReviewRailPreview } from "../reviewRailPreview";
 import { ReviewRailCoverHandoff } from "../reviewRailCoverHandoff";
 import {
@@ -96,7 +100,6 @@ import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { rgbaToken } from "../../../styles/tokens";
 
-const SOURCE_PAGE_SIZE = 6;
 const BROWSE_BATCH_SIZE = 6;
 const SCRUB_HEAD_ROWS = 2; // First source and its first chapter (or the next source).
 const MIN_BROWSE_ROW_HEIGHT = 52;
@@ -865,7 +868,11 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
         Math.ceil(viewportHeight / MIN_BROWSE_ROW_HEIGHT),
       )
     : BROWSE_BATCH_SIZE;
-  const checkpoint = useReviewBrowseCheckpoint(cache, value);
+  const checkpoint = useReviewBrowseCheckpoint(
+    cache,
+    value,
+    entry?.restore === true,
+  );
   // Only an explicit chapter/session return restores a saved list position.
   // A fresh tab visit must not fetch extra pages to reach an old scroll anchor.
   const restoreIdentity = useRef(entry?.restore ? checkpoint.identity : null);
@@ -988,7 +995,7 @@ const ReviewCategoryPage = memo(function ReviewCategoryPage({
     view: "sources",
     scope: { category: value.category },
     // The directory supplies alphabet counts and covers for the source rows.
-    pageSize: 32,
+    pageSize: REVIEW_DIRECTORY_SIZE,
     active: focused,
   });
   const browse = useReviewBrowseReadModel({

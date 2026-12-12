@@ -843,11 +843,11 @@ export function aggregateStatisticsDays(
 async function readStableStatistics<T>(
   context: LocalReadContext,
   checkpointId: string,
-  read: () => Promise<T>,
+  read: (active: LocalCheckpoint | null) => Promise<T>,
 ): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const before = await context.checkpoint(checkpointId);
-    const result = await read();
+    const result = await read(before);
     const after = await context.checkpoint(checkpointId);
     // A superseded snapshot may be collected between any two awaited reads.
     // Never publish a mixture of its totals and a partially removed inclusion
@@ -861,6 +861,9 @@ export function statisticsLocalResource(options: {
   days: number;
   granularity: PerformanceGranularity;
   dateKey: string;
+  /** An optional warmup can yield between durable pages. A screen joining
+   * its flight checks publication and resumes from the same checkpoint. */
+  continuePreparation?: () => boolean;
 }): LocalResource<{
   detail: StatisticsDetail;
   totals: PerformanceData;
@@ -920,8 +923,7 @@ export function statisticsLocalResource(options: {
       );
     },
     async read(context) {
-      return readStableStatistics(context, id, async () => {
-        const active = await context.checkpoint(id);
+      return readStableStatistics(context, id, async (active) => {
         const cursor = active?.cursor as { id: string } | undefined;
         const snapshot = cursor
           ? ((
@@ -941,17 +943,10 @@ export function statisticsLocalResource(options: {
           ? new Date(cutoff).toISOString().slice(0, 10)
           : window.feed_start_inclusive;
         const instantStart = getCalendarDateKey(cutoff, options.timezone);
-        const savedDays = (
-          await readLocalWindow(
-            context,
-            { collection: "statistics-days", parent: cursor.id },
-            snapshot.daily.length,
-          )
-        ).records.map((row) => row.value as unknown as DailyActivity);
-        if (savedDays.length !== snapshot.daily.length)
-          return { complete: false };
+        // The validated immutable metadata already contains these exact daily
+        // rows. Only the active pointer admits them, after every page commits.
         const days = new Map<string, DailyActivity>();
-        for (const saved of savedDays) {
+        for (const saved of snapshot.daily) {
           if (saved.date > options.dateKey) continue;
           if (!shifted) {
             if (
@@ -1123,7 +1118,13 @@ export function statisticsLocalResource(options: {
         const feeds = (
           await readLocalWindow(
             context,
-            { collection: "statistics-feeds", parent: cursor.id },
+            {
+              collection: "statistics-feeds",
+              parent: cursor.id,
+              // Feed order is `YYYY-MM-DD:feedId`: the bare start date is
+              // strictly before every row on that date, including the first.
+              after: { order: feedStart, id: cursor.id },
+            },
             snapshot.feed_rows,
           )
         ).records.map((row) => row.value as unknown as DailyFeed);
@@ -1242,7 +1243,7 @@ export function statisticsLocalResource(options: {
         return;
       let conflicts = 0;
       let restartedExpired = statisticsAcquisitionExpired(initial);
-      for (;;) {
+      while (options.continuePreparation?.() !== false) {
         // Bound acquisition between completed pages, not the lifetime of actual
         // native commits. Partial pages retain their original resumable cursor.
         const remaining = 30_000 - (performance.now() - startedAt);

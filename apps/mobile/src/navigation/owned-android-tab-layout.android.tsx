@@ -1,5 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAuthStore } from "@lumoralingo/store";
 import {
   ActivityIndicator,
@@ -19,6 +19,7 @@ import {
 } from "lucide-react-native";
 
 import { useMobileContentUploadSnapshot } from "../features/content-upload/MobileContentUploadProvider";
+import { startDefaultReviewLanding } from "../features/review/reviewLanding";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 import { getFloatingTabBarInset } from "./tabBarStyle";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
@@ -34,6 +35,7 @@ function OwnedTabsContent({
   const { colors } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const uploads = useMobileContentUploadSnapshot();
+  const hasEnteredReview = useRef(false);
 
   return (
     <OwnedTabs
@@ -88,6 +90,22 @@ function OwnedTabsContent({
       />
       <OwnedTabs.Screen
         name="index"
+        listeners={({ route, navigation }) => ({
+          focus: () => {
+            // Only accepted focus can acquire the initial Reading window. A
+            // retained pager may be on a different category, so never guess
+            // its selection on return or for an explicit route command.
+            if (
+              hasEnteredReview.current ||
+              !isAdmitted() ||
+              !navigation.isFocused()
+            )
+              return;
+            hasEnteredReview.current = true;
+            if (route.params && Object.keys(route.params).length) return;
+            startDefaultReviewLanding();
+          },
+        })}
         options={{
           title: t("navigation:tabs.review"),
           tabBarButtonTestID: "mobile-tab-review",

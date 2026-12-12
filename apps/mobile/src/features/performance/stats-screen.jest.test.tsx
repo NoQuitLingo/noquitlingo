@@ -1,6 +1,6 @@
 import "react-native-gesture-handler/jestSetup";
 import React from "react";
-import { Dimensions, I18nManager, StyleSheet } from "react-native";
+import { Dimensions, I18nManager, Platform, StyleSheet } from "react-native";
 import {
   GestureHandlerRootView,
   State,
@@ -1206,6 +1206,26 @@ describe("StatsScreen", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByText(/loading/i)).toBeNull();
     held.release();
+  });
+  it("keeps the chart reveal on Android when swiping to a saved Week or Month", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      await seed();
+      realSummary();
+      render(<StatsScreen />);
+      await screen.findByText(currentLabel());
+      for (const range of ["week", "month"]) {
+        swipePeriod(-160);
+        const page = within(screen.getByTestId(`stats-report-${range}`));
+        expect(
+          await page.findByTestId("daily-trend-plot-mask", {
+            includeHiddenElements: true,
+          }),
+        ).toBeTruthy();
+      }
+    } finally {
+      platform.restore();
+    }
   });
   it("retains loaded trend hosts and their selections across period changes", async () => {
     await seed();

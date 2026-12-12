@@ -315,6 +315,20 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
     queryKey: `${id}:window:${windowSize}`,
     collections: ["resource-snapshots", "review-items", "review-sessions"],
     checkpoints: [id],
+    // Membership, admission and all stored rows belong to this workspace.
+    // Keep journal, mixed and unknown notifications conservative.
+    shouldReread(change) {
+      return (
+        !change.records?.length ||
+        change.checkpoints?.includes(id) === true ||
+        change.collections.some(
+          (collection) => collection !== "resource-snapshots",
+        ) ||
+        change.records.some(
+          (record) => record.id === id || record.id.startsWith(`${id}:`),
+        )
+      );
+    },
     refreshMs: 30_000,
     async isSynchronizationComplete(context) {
       const saved = await membership(context);
@@ -462,15 +476,22 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
       };
     },
     async synchronize(context) {
+      const state = await readRecords(context, "resource-snapshots", [
+        id,
+        admissionId,
+      ]);
       if (
         !context.refreshRequested &&
-        (await readRecord(context, "resource-snapshots", admissionId))
+        state.some((row) => row.id === admissionId)
       )
         throw new LocalDataError("restricted");
-      let saved = await membership(context);
-      const candidates = await reviewCountCandidates(context, scope.category);
+      let saved = state.find((row) => row.id === id)?.value as unknown as
+        Membership | undefined;
+      const [candidates, checkpoint] = await Promise.all([
+        reviewCountCandidates(context, scope.category),
+        context.checkpoint(id),
+      ]);
       const probeKeys = candidates.slice(0, 100);
-      const checkpoint = await context.checkpoint(id);
       const refreshHead =
         context.refreshRequested ||
         !saved ||

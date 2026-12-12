@@ -1,26 +1,38 @@
 import { memo, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { authFetch } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   usePerformanceStatsWarmup,
+  usePerformanceSwipeRangesWarmup,
+  type PerformanceReadRuntime,
   useReviewBrowseWarmup,
   useStatisticsCalendar,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { SavedLibraryEntryWarmup } from "./SavedLibraryEntryWarmup";
 
-function SavedTabQueries() {
+function SwipeRangesWarmup({ runtime }: { runtime: PerformanceReadRuntime }) {
+  usePerformanceSwipeRangesWarmup(runtime);
+  return null;
+}
+
+function SavedTabQueries({
+  prepareMissingStats,
+}: {
+  prepareMissingStats: boolean;
+}) {
   const { locale } = useI18n();
   const calendar = useStatisticsCalendar();
   const cache = getMobileClientCache();
   useReviewBrowseWarmup({ cache, browseView: "books" });
-  usePerformanceStatsWarmup({
-    cache,
-    request: authFetch,
-    calendar,
-    locale,
+  const runtime = { cache, request: authFetch, calendar, locale };
+  usePerformanceStatsWarmup(runtime, {
+    prepareMissingReport: Platform.OS === "android" && prepareMissingStats,
   });
-  return null;
+  return Platform.OS === "android" ? (
+    <SwipeRangesWarmup runtime={runtime} />
+  ) : null;
 }
 
 /** Library uses the admitted startup window for local-only reads. Review/Stats
@@ -28,7 +40,8 @@ function SavedTabQueries() {
 export const SavedTabQueriesWarmup = memo(function SavedTabQueriesWarmup({
   secondaryReady = true,
 }: {
-  secondaryReady?: boolean;
+  /** A hidden Home may restore saved tabs, but must yield optional acquisition. */
+  secondaryReady?: boolean | "local-only";
 }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -53,7 +66,9 @@ export const SavedTabQueriesWarmup = memo(function SavedTabQueriesWarmup({
   return (
     <>
       <SavedLibraryEntryWarmup />
-      {ready ? <SavedTabQueries /> : null}
+      {ready ? (
+        <SavedTabQueries prepareMissingStats={secondaryReady === true} />
+      ) : null}
     </>
   );
 });

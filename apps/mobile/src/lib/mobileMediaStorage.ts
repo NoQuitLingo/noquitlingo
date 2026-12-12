@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import {
   createFileMediaStorage,
   createSqliteMediaIndex,
@@ -22,7 +23,10 @@ export async function createMobileMediaStorage(
       if (kind === "covers") await removeLegacyCoverCache();
       else await removeLegacyPageImageCache();
       const files = await createMobileMediaFiles(kind);
-      const storage = createFileMediaStorage(index, files, { limits });
+      const storage = createFileMediaStorage(index, files, {
+        limits,
+        openOnCommit: kind === "covers" && Platform.OS === "android",
+      });
       await storage.repair(Date.now());
       return storage;
     },

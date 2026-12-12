@@ -87,6 +87,8 @@ export interface MediaInvalidation {
   reason?: CacheDenialReason;
 }
 
+export type MediaWriteStatus = "stored" | "obsolete" | "rejected";
+
 export interface MediaStorage {
   read(
     scope: string,
@@ -104,7 +106,12 @@ export interface MediaStorage {
     bytes: Uint8Array,
     generation: number,
     now: number,
-  ): Promise<"stored" | "obsolete" | "rejected">;
+  ): Promise<MediaWriteStatus>;
+  /** On a successful durable write, open the published file before releasing
+   * the storage queue. A status alone keeps the ordinary fenced reread. */
+  commitAndOpen?(
+    ...args: Parameters<MediaStorage["commit"]>
+  ): Promise<MediaWriteStatus | MediaFile>;
   revalidate(
     entry: MediaEntry,
     generation: number,

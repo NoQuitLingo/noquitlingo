@@ -26,6 +26,7 @@ import { getStatisticsCalendar } from "./useStatisticsCalendar";
 import {
   usePerformanceStats,
   usePerformanceStatsWarmup,
+  usePerformanceSwipeRangesWarmup,
   useStudyTimeDetail,
   type PerformanceReadRuntime,
 } from "./usePerformanceStats";
@@ -222,15 +223,52 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-function Warmup() {
-  usePerformanceStatsWarmup(runtime);
+function Warmup({
+  prepareMissingReport = true,
+}: {
+  prepareMissingReport?: boolean;
+}) {
+  usePerformanceStatsWarmup(runtime, { prepareMissingReport });
+  usePerformanceSwipeRangesWarmup(runtime);
   return null;
 }
 
-describe("local-only statistics warmup", () => {
-  it("restores saved screen queries before the first visit without remote work", async () => {
+describe("statistics warmup", () => {
+  it("shares a single missing first report with the screen only when opted in", async () => {
+    local.runtime.setAvailable(true);
+    let publish!: () => void;
+    vi.mocked(apiPost).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          publish = () => resolve(snapshot("UTC") as never);
+        }),
+    );
+    await act(async () => {
+      renderer = create(<Warmup prepareMissingReport={false} />);
+    });
+    await flush();
+    expect(apiPost).not.toHaveBeenCalled();
+    await act(async () => renderer!.update(<Warmup />));
+    await flush();
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      renderer!.update(
+        <>
+          <Warmup />
+          <Harness />
+        </>,
+      ),
+    );
+    await act(async () => publish());
+    await flush();
+    expect(values()).toEqual([10, 1, 10, 10]);
+    expect(apiPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores even stale saved screen queries before the first visit without remote work", async () => {
     await prepare();
     await restart();
+    vi.setSystemTime(Date.parse(asOf) + 6 * 60_000);
     local.runtime.setAvailable(true);
     const synchronize = vi.spyOn(local.runtime, "synchronize");
     await act(async () => {
@@ -245,10 +283,21 @@ describe("local-only statistics warmup", () => {
         "statistics",
       ],
     });
-    expect(warmed).toHaveLength(2);
-    expect(
-      warmed.every(([, result]) => (result as { data?: unknown }).data),
-    ).toBe(true);
+    const ranges = warmed.map(([key, result]) => {
+      const [, days, granularity] = JSON.parse(String(key.at(-1)));
+      const { data } = result as {
+        data: { detail: { daily: { date: string }[] } };
+      };
+      return [days, granularity, data.detail.daily[0].date];
+    });
+    expect(ranges.sort()).toEqual(
+      [
+        [30, "day", "2026-09-08"],
+        [365, "day", "2026-09-08"],
+        [84, "week", "2026-09-07"],
+        [365, "month", "2026-09-01"],
+      ].sort(),
+    );
     expect(synchronize).not.toHaveBeenCalled();
     expect(apiPost).toHaveBeenCalledTimes(1);
     expect(request).not.toHaveBeenCalled();

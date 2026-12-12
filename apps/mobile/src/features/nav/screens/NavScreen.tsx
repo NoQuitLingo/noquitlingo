@@ -27,7 +27,13 @@ import { PullProgressAffordance } from "../../../components/PullProgressAffordan
 import { useHomeLookupPull } from "../useHomeLookupPull";
 import { MobileTabScreen } from "../../../navigation/MobileTabScreen";
 import { FocusedScreenContent } from "../../../navigation/FocusedScreenContent";
-import { Redirect, useFocusEffect, useIsFocused, useRouter } from "expo-router";
+import {
+  Redirect,
+  useFocusEffect,
+  useIsFocused,
+  usePathname,
+  useRouter,
+} from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { authFetch, authService } from "@lumoralingo/api";
 import {
@@ -232,16 +238,41 @@ export default function NavScreen() {
 
 function ScopedNavContent({ scope }: { scope: string | null }) {
   const focused = useIsFocused();
+  const pathname = usePathname();
   const [homeReady, setHomeReady] = useState(false);
+  const [statsWindowOpen, setStatsWindowOpen] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    if (!focused || !homeReady || !scope) {
+      setStatsWindowOpen(false);
+      return;
+    }
+    // A quick tab change should not compete with even the Stats snapshot header.
+    // This timer belongs to Home, not to a shared acquisition or the Stats screen.
+    const timer = setTimeout(() => setStatsWindowOpen(true), 2_000);
+    return () => clearTimeout(timer);
+  }, [focused, homeReady, scope]);
+  // An accepted Stats destination already owns the missing report, even
+  // while its cold native page is being constructed. Keep the Day observer's
+  // grant across that handoff only; every other destination still preempts it.
+  const statsSelected =
+    Platform.OS === "android" && !focused && pathname === "/stats";
+  const restoreOnly =
+    !focused || (homeReady && Platform.OS === "android" && !statsWindowOpen);
   useAnalyticsStoppingPoint(!!scope && homeReady);
   const onHomeReady = useCallback(() => setHomeReady(true), []);
   return (
     <>
       {/* Start the bounded local Library restore at admission, so a quick tab
           switch does not miss its opportunity. Secondary warmups still wait
-          for usable Home data; retain these non-visual owners while hidden. */}
+          for usable Home data; hidden tabs retain local readers, not a claim
+          to keep acquiring a missing Stats report. */}
       {scope ? (
-        <SavedTabQueriesWarmup secondaryReady={homeReady || !focused} />
+        <SavedTabQueriesWarmup
+          secondaryReady={
+            statsSelected || (restoreOnly ? "local-only" : homeReady)
+          }
+        />
       ) : null}
       <FocusedScreenContent>
         <NavDashboard scope={scope} onHomeReady={onHomeReady} />

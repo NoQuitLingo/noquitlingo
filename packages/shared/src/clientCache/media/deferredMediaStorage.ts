@@ -47,6 +47,10 @@ export function deferMediaStorage(
     },
     read: async (...args) => (await get()).read(...args),
     commit: async (...args) => (await get()).commit(...args),
+    commitAndOpen: async (...args) => {
+      const storage = await get();
+      return storage.commitAndOpen?.(...args) ?? storage.commit(...args);
+    },
     revalidate: async (...args) => (await get()).revalidate(...args),
     invalidate: async (...args) => (await get()).invalidate(...args),
     usage: async (...args) => (await get()).usage(...args),

@@ -17,6 +17,8 @@ import {
 } from "../contracts";
 import {
   projectedRecord,
+  publishMembershipPage,
+  readCheckpointRecords,
   readLocalWindow,
   readRecords,
   readRecord,
@@ -144,11 +146,15 @@ export function libraryDirectoryLocalResource(
     collections: ["library-sources"],
     checkpoints: [directoryId],
     async read(context) {
-      const checkpoint = await context.checkpoint(directoryId);
+      const { checkpoint, records } = await readCheckpointRecords(
+        context,
+        directoryId,
+        "library-sources",
+      );
       if (!checkpoint) return { complete: false };
       const ids = (checkpoint.cursor as { ids: string[] }).ids;
       const rows = new Map(
-        (await readRecords(context, "library-sources", ids)).map((row) => [
+        records.map((row) => [
           row.id,
           row.value as unknown as LocalSourceLibrarySource,
         ]),
@@ -168,26 +174,25 @@ export function libraryDirectoryLocalResource(
       if (response.status !== "modified")
         throw new LocalDataError("invalid-data");
       const sources = response.data.sources;
-      for (let offset = 0; offset < sources.length; offset += 100)
-        await context.commit({
-          origin: "remote",
-          upserts: sources.slice(offset, offset + 100).map((source) =>
-            projectedRecord("library-sources", source.source_id, source, {
-              search: source.title,
-              order: source.title,
-            }),
-          ),
-        });
-      await context.commit({
-        origin: "remote",
-        checkpoint: {
-          id: directoryId,
-          recipe: 1,
-          cursor: { ids: sources.map((source) => source.source_id) },
-          coverage: "complete",
-          snapshot: null,
-          synchronizedAt: Date.now(),
-        },
+      const sourceRows = (offset: number) =>
+        sources.slice(offset, offset + 100).map((source) =>
+          projectedRecord("library-sources", source.source_id, source, {
+            search: source.title,
+            order: source.title,
+          }),
+        );
+      let offset = 0;
+      for (; offset + 100 < sources.length; offset += 100)
+        await context.commit({ origin: "remote", upserts: sourceRows(offset) });
+      // Publish the final (usually only) directory rows with their membership.
+      // Books needn't reread an unadmitted directory before the useful commit.
+      await publishMembershipPage(context, sourceRows(offset), {
+        id: directoryId,
+        recipe: 1,
+        cursor: { ids: sources.map((source) => source.source_id) },
+        coverage: "complete",
+        snapshot: null,
+        synchronizedAt: Date.now(),
       });
     },
   };

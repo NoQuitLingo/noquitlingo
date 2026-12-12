@@ -12,7 +12,10 @@ import { useLocalDataResource } from "./useLocalDataResource";
 import { CacheReadError } from "../clientCache/errors";
 import { LocalDataError, type LocalResource } from "../localData/contracts";
 import { projectedRecord, readRecord } from "../localData/records";
-import type { PerformanceGranularity } from "../utils/performanceGranularity";
+import {
+  getPerformanceWindowDays,
+  type PerformanceGranularity,
+} from "../utils/performanceGranularity";
 import type { getStatisticsCalendar } from "./useStatisticsCalendar";
 import { useLocalResourceModel } from "./useLocalSnapshotModel";
 export type {
@@ -32,6 +35,7 @@ function useStatisticsResource(
   days: number,
   granularity: PerformanceGranularity,
   runtime: PerformanceReadRuntime,
+  continuePreparation?: () => boolean,
 ) {
   const { timezone, dateKey } = runtime.calendar;
   const resource = useMemo(() => {
@@ -40,6 +44,7 @@ function useStatisticsResource(
       dateKey,
       days,
       granularity,
+      continuePreparation,
     });
     const admissionId = `statistics:admission:${timezone}`;
     return {
@@ -103,7 +108,7 @@ function useStatisticsResource(
     } satisfies LocalResource<
       NonNullable<Awaited<ReturnType<typeof owner.read>>["data"]>
     >;
-  }, [timezone, dateKey, days, granularity]);
+  }, [timezone, dateKey, days, granularity, continuePreparation]);
   return resource;
 }
 function useStatistics(
@@ -119,21 +124,58 @@ function useStatistics(
   );
 }
 
-/** Restore the initial screen's exact Query identities from durable records.
- * This has no transport/preparation side effects and no screen rendering. The
- * observers keep activity, publication and denial changes current while idle. */
-export function usePerformanceStatsWarmup(runtime: PerformanceReadRuntime) {
+/** Observe the screen's own query, with the same publication and admission fences. */
+function useWarmStatisticsRange(
+  days: number,
+  granularity: PerformanceGranularity,
+  runtime: PerformanceReadRuntime,
+  continuePreparation?: () => boolean,
+) {
   const local = getLocalDataRuntime(runtime.cache);
   if (!local) throw new Error("Local data unavailable");
-  const selected = useStatisticsResource(30, "day", runtime);
-  const annual = useStatisticsResource(365, "day", runtime);
-  const options = {
+  useLocalDataResource({
     runtime: local,
+    resource: useStatisticsResource(
+      days,
+      granularity,
+      runtime,
+      continuePreparation,
+    ),
     queryClient: runtime.queryClient,
-    synchronize: false,
-  };
-  useLocalDataResource({ ...options, resource: selected });
-  useLocalDataResource({ ...options, resource: annual });
+    synchronize: continuePreparation ? "if-missing" : false,
+  });
+}
+
+export function usePerformanceStatsWarmup(
+  runtime: PerformanceReadRuntime,
+  { prepareMissingReport = false }: { prepareMissingReport?: boolean } = {},
+) {
+  // Native commits already in flight must settle. Relinquish only the next
+  // page when this warmup loses its opportunity; Stats itself never yields.
+  const preparing = useRef(false);
+  useLayoutEffect(() => {
+    preparing.current = prepareMissingReport;
+    return () => {
+      preparing.current = false;
+    };
+  }, [prepareMissingReport]);
+  const continuePreparation = useCallback(() => preparing.current, []);
+  // Only a successful empty Day read may start first publication.
+  useWarmStatisticsRange(
+    getPerformanceWindowDays("day"),
+    "day",
+    runtime,
+    prepareMissingReport ? continuePreparation : undefined,
+  );
+  useWarmStatisticsRange(365, "day", runtime);
+}
+
+/** Android pages mount on demand; restore their data ahead of the gesture. */
+export function usePerformanceSwipeRangesWarmup(
+  runtime: PerformanceReadRuntime,
+) {
+  useWarmStatisticsRange(getPerformanceWindowDays("week"), "week", runtime);
+  useWarmStatisticsRange(getPerformanceWindowDays("month"), "month", runtime);
 }
 
 export function usePerformanceStats(
