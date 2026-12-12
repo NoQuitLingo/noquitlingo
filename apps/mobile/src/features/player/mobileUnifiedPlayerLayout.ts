@@ -20,7 +20,8 @@ const collocationLoaderOptions = {
 
 export type MobileUnifiedPlayerPrimarySection = "playback";
 
-export type MobileUnifiedPlayerToolSection = "loopControls" | "focusUnclear";
+export type MobileUnifiedPlayerToolSection =
+  "segmentLoop" | "abLoop" | "focusUnclear";
 
 export function getMobileUnifiedPlayerLayout({
   sourceType,
@@ -33,21 +34,23 @@ export function getMobileUnifiedPlayerLayout({
   inlineToolSections: MobileUnifiedPlayerToolSection[];
   modalToolSections: MobileUnifiedPlayerToolSection[];
   showsHeaderModeBadge: boolean;
+  requiresRevealToSave: boolean;
 } {
   return {
     primaryHeaderSections: ["playback"],
     headerControlRows: ["sessionControls"],
-    footerControlRows: sourceType === "podcast" ? ["loopControls"] : [],
-    inlineToolSections: [],
+    footerControlRows: [],
+    inlineToolSections: ["segmentLoop"],
     modalToolSections: [],
     showsHeaderModeBadge: false,
+    requiresRevealToSave: sourceType === "audiobook",
   };
 }
 
 export function getMobileUnifiedInitialTranscriptVisibility(
-  sourceType: UnifiedSourceType,
+  _sourceType: UnifiedSourceType,
 ): MobileTranscriptVisibility {
-  return sourceType === "podcast" ? "mask" : "show";
+  return "mask";
 }
 
 export function getMobileReplayTotalPlays(configuredCount: number): number {

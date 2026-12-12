@@ -132,7 +132,8 @@ const mockAudio = {
   pauseAudio: jest.fn(async () => true),
   resumeAudio: mockResume,
   seekAudio: mockSeek,
-  setAudioPlaybackRate: jest.fn(),
+  audioPlaybackRate: 1,
+  setAudioPlaybackRate: jest.fn(() => true),
   retryAudioLoad: jest.fn(),
   toggleAudioPlay: jest.fn(),
   canCaptureRecentAudio: true,
@@ -421,19 +422,24 @@ jest.mock("lucide-react-native", () =>
       "ChevronDown",
       "ChevronLeft",
       "ChevronRight",
+      "ChevronUp",
       "CircleAlert",
       "Eye",
       "EyeOff",
       "FileWarning",
       "Flag",
+      "Gauge",
+      "Headphones",
       "ListChecks",
       "LocateFixed",
+      "Minus",
       "MoreHorizontal",
       "Pause",
       "Play",
       "Plus",
       "RefreshCw",
       "Repeat",
+      "Repeat1",
       "Scissors",
       "SkipBack",
       "SkipForward",
@@ -477,6 +483,14 @@ const renderPlayer = async (runtime?: I18nRuntime) => {
       await act(async () => undefined);
     },
   };
+};
+
+const toggleListeningControls = (name = "Listening controls") =>
+  fireEvent.press(screen.getByRole("button", { name }));
+
+const showTranscript = () => {
+  toggleListeningControls();
+  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
 };
 
 const layoutTranscript = () => {
@@ -546,18 +560,33 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("keeps the episode title without a Podcast label and places Show above Locate", async () => {
+it("keeps the episode title without a redundant Podcast label", async () => {
   await renderPlayer();
-
   expect(screen.getByText("Mobile intensive interactions")).toBeVisible();
   expect(screen.queryByText(/^Podcast$/i)).toBeNull();
-
-  const actions = within(screen.getByTestId("intensive-transcript-actions"));
-  expect(actions.getAllByRole("button")).toEqual([
-    screen.getByRole("button", { name: "Show transcript" }),
-    screen.getByRole("button", { name: "Back to playing sentence" }),
-  ]);
 });
+
+it.each(["podcast", "audiobook"])(
+  "folds %s transcript tools by default and keeps A–B hidden",
+  async (sourceType) => {
+    mockParams.sourceType = sourceType;
+    mockContent.normalizedSourceType = sourceType;
+    await renderPlayer();
+    const chevron = screen.getByRole("button", { name: "Listening controls" });
+    expect(chevron).not.toBeExpanded();
+    expect(screen.queryByTestId("intensive-transcript-actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set A point" })).toBeNull();
+    fireEvent.press(chevron);
+    expect(chevron).toBeExpanded();
+    const actions = within(screen.getByTestId("intensive-transcript-actions"));
+    expect(actions.getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: "Loop current subtitle segment" }),
+      screen.getByRole("button", { name: "Show transcript" }),
+      screen.getByRole("button", { name: "Back to playing sentence" }),
+    ]);
+    expect(screen.queryByRole("button", { name: "Set A point" })).toBeNull();
+  },
+);
 
 it("dismisses Session Tools on an outside tap without clearing a replay choice", async () => {
   await renderPlayer();
@@ -600,7 +629,7 @@ it("keeps multiple manually revealed rows visible through time/navigation and re
   expect(screen.getByText("Another")).toBeVisible();
   expect(screen.getByText("listening")).toBeVisible();
 
-  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+  showTranscript();
   expect(screen.getByText("third")).toBeVisible();
   fireEvent.press(screen.getByRole("button", { name: "Mask transcript" }));
   expect(screen.queryByText("third")).toBeNull();
@@ -680,7 +709,7 @@ it.each([
       expect(mockUseInlineAudio).toHaveBeenLastCalledWith(
         expect.objectContaining({ initialPositionSeconds: savedPosition }),
       );
-      fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+      showTranscript();
       fireEvent.press(screen.getAllByTestId("transcript-start-time")[4]);
       await act(async () => jest.advanceTimersByTime(20));
       expect(mockSeek).toHaveBeenCalledWith(40);
@@ -735,6 +764,7 @@ it("shows a busy Play control, not an unavailable message, while the media URL r
   expect(
     screen.getByRole("button", { name: "Skip forward 15 seconds" }),
   ).toBeDisabled();
+  toggleListeningControls();
   expect(
     screen.getByRole("button", { name: "Loop current subtitle segment" }),
   ).toBeDisabled();
@@ -750,51 +780,23 @@ it("shows a busy Play control, not an unavailable message, while the media URL r
   expect(mockAudio.toggleAudioPlay).toHaveBeenCalledTimes(1);
 });
 
-it("shows the localized Loop button and exposes its selection without a status pill", async () => {
+it("keeps icon-only Loop selected when the listening controls fold", async () => {
   const runtime = await createI18nRuntime({ locale: "zh-CN" });
   await renderPlayer(runtime);
-
+  toggleListeningControls("听力控制");
   const loop = () => screen.getByRole("button", { name: "循环当前字幕片段" });
-  expect(within(loop()).getByText("循环")).toBeVisible();
+  expect(within(loop()).queryByText("循环")).toBeNull();
   expect(loop()).not.toBeSelected();
 
   await act(async () => fireEvent.press(loop()));
   expect(loop()).toBeSelected();
+  toggleListeningControls("听力控制");
+  expect(screen.queryByRole("button", { name: "循环当前字幕片段" })).toBeNull();
+  toggleListeningControls("听力控制");
+  expect(loop()).toBeSelected();
   expect(screen.queryByText(/^循环：/)).toBeNull();
-
   await act(async () => fireEvent.press(loop()));
   expect(loop()).not.toBeSelected();
-});
-
-it("marks and clears an A–B range with one repeat button", async () => {
-  const player = await renderPlayer();
-  const pointA = () => screen.getByRole("button", { name: "Set A point" });
-  const pointB = () => screen.getByRole("button", { name: "Set B point" });
-
-  expect(pointA()).toHaveTextContent(/^A$/);
-  expect(screen.queryByRole("button", { name: "Set B point" })).toBeNull();
-  await act(async () => fireEvent.press(pointA()));
-  expect(pointB()).toHaveTextContent(/^B$/);
-  expect(pointB()).toHaveAccessibilityValue({ text: "A 0:03" });
-  expect(mockSeek).not.toHaveBeenCalled();
-  expect(mockResume).not.toHaveBeenCalled();
-
-  await act(async () => fireEvent(pointB(), "longPress"));
-  expect(pointA()).toBeVisible();
-  await act(async () => fireEvent.press(pointA()));
-
-  await player.tick(83);
-  await act(async () => fireEvent.press(pointB()));
-  const close = screen.getByRole("button", { name: "Close A–B loop" });
-  expect(close).toHaveTextContent(/^AB$/);
-  expect(close).toBeSelected();
-  expect(close).toHaveAccessibilityValue({ text: "0:03–1:23" });
-  expect(mockSeek).toHaveBeenCalledWith(3, "replay");
-  expect(mockResume).toHaveBeenCalledWith("play");
-
-  await act(async () => fireEvent.press(close));
-  expect(pointA()).toHaveTextContent(/^A$/);
-  expect(screen.queryByRole("button", { name: "Set B point" })).toBeNull();
 });
 
 it.each(["podcast", "audiobook"])(
@@ -834,17 +836,42 @@ it("keeps audiobook playback and transcription available without a line-selectio
   await renderPlayer();
 
   expect(screen.getByRole("button", { name: "Transcribe" })).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Listening controls" }),
+  ).toBeNull();
   expect(screen.getByRole("button", { name: "Play audio" })).toBeVisible();
   expect(screen.queryByText("Select a transcript line to focus.")).toBeNull();
 });
 
-it("leaves the active audiobook line in the transcript instead of repeating it near playback", async () => {
+it("offers audiobook Save only after revealing the active sentence", async () => {
   mockParams.sourceType = "audiobook";
   Object.assign(mockContent, { normalizedSourceType: "audiobook" });
   const player = await renderPlayer();
   await player.tick(3);
   expect(screen.getByTestId("intensive-transcript")).toBeVisible();
   expect(screen.queryByText(/^now playing$/i)).toBeNull();
+  const save = { name: "Save current sentence" };
+  expect(screen.queryByRole("button", save)).toBeNull();
+  fireEvent.press(
+    screen.getAllByRole("button", { name: "Masked transcript sentence" })[0],
+  );
+  expect(screen.getByRole("button", save)).toBeVisible();
+  await player.tick(15);
+  expect(screen.queryByRole("button", save)).toBeNull();
+});
+
+it("adjusts audiobook Intensive speed independently of the podcast preference", async () => {
+  mockParams.sourceType = "audiobook";
+  mockContent.normalizedSourceType = "audiobook";
+  const podcastSpeed = useSettingsStore.getState().podcastSpeed;
+  await renderPlayer();
+  const rail = within(screen.getByTestId("intensive-player-action-rail"));
+  fireEvent.press(rail.getByRole("button", { name: "Playback speed 1×" }));
+  fireEvent.press(
+    screen.getByRole("button", { name: "Increase playback speed" }),
+  );
+  expect(mockAudio.setAudioPlaybackRate).toHaveBeenCalledWith(1.1);
+  expect(useSettingsStore.getState().podcastSpeed).toBe(podcastSpeed);
 });
 
 it("keeps audiobook playback available without presenting or resolving a progress conflict", async () => {
@@ -1123,7 +1150,7 @@ it("underlines collocations in the visible downloaded transcript without startin
 
   try {
     await renderPlayer();
-    fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+    showTranscript();
     expect(screen.getByText("Take")).toBeVisible();
     expect(isUnderlined("Take")).toBe(true);
 
@@ -1159,7 +1186,7 @@ it("underlines collocations in the visible downloaded transcript without startin
 
 it("joins collocation underline edges across words and spaces in the real transcript renderer", async () => {
   await renderPlayer();
-  fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+  showTranscript();
 
   const underlinedTokens = getUnderlinedTokens();
   const firstWord = underlinedTokens.find((token) =>
@@ -1254,7 +1281,7 @@ it.each([0, 1])(
     mockAudio.isAudioPlaying = true;
     mockAudio.isAudioPlayingRef.current = true;
     const player = await renderPlayer();
-    fireEvent.press(screen.getByRole("button", { name: "Show transcript" }));
+    showTranscript();
     browseTranscript();
     const scroll = mockScrollToTranscriptIndex;
     scroll.mockClear();
@@ -1492,6 +1519,7 @@ it("cancels a pending transcript jump on browse and resumes follow with Back to 
   await player.tick(15);
   expect(scroll).not.toHaveBeenCalled();
 
+  toggleListeningControls();
   fireEvent.press(
     screen.getByRole("button", { name: "Back to playing sentence" }),
   );

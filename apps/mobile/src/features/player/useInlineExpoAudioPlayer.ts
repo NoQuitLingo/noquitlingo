@@ -84,6 +84,7 @@ export function useInlineExpoAudioPlayer({
   onResetReplay,
 }: UseInlineExpoAudioPlayerOptions) {
   const [isAudioReady, setIsAudioReady] = useState(false);
+  const [audioPlaybackRate, setAppliedRate] = useState(1);
   const [supportsRecentAudio, setSupportsRecentAudio] = useState(false);
   const [audioLoadFailed, setAudioLoadFailed] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
@@ -184,6 +185,7 @@ export function useInlineExpoAudioPlayer({
     try {
       player.shouldCorrectPitch = true;
       player.setPlaybackRate(safeRate);
+      setAppliedRate(safeRate);
       return true;
     } catch (error) {
       reportMobileActionFailure(error, {
@@ -709,6 +711,7 @@ export function useInlineExpoAudioPlayer({
           };
         }
         soundRef.current = sound;
+        setAppliedRate(1);
         soundStatusSubscriptionRef.current = subscription;
         setSupportsRecentAudio(
           sourceType === "podcast" &&
@@ -850,6 +853,7 @@ export function useInlineExpoAudioPlayer({
     pauseAudio,
     resumeAudio,
     seekAudio,
+    audioPlaybackRate,
     setAudioPlaybackRate,
     retryAudioLoad,
     canCaptureRecentAudio: isAudioReady && supportsRecentAudio,

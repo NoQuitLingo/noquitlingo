@@ -7,28 +7,23 @@ import {
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
-import { BookOpen, Headphones, ListMusic } from "lucide-react-native";
+import { Headphones } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { PlaybackSeekBar } from "../../player/PlaybackSeekBar";
 import {
-  FullPlayerSurface,
-  useFullPlayerCover,
-  usePlayerCoverTransition,
-} from "../../player/PlayerCoverTransition";
+  NowPlayingLayout,
+  NowPlayingStatus,
+  NowPlayingTimeline,
+} from "../../player/NowPlayingLayout";
+import { usePlayerCoverTransition } from "../../player/PlayerCoverTransition";
 import { audiobookPlayerKey } from "../../player/normalPlayback";
-import { PodcastPlaybackSpeedControl } from "../../podcast/PodcastPlaybackSpeedControl";
 import { PodcastPlayButtonSurface } from "../../podcast/PodcastPlayButtonSurface";
-import {
-  PodcastArtworkTitleStage,
-  PodcastListenBody,
-  PodcastListenHeader,
-  PodcastSkipButton,
-} from "../../podcast/PodcastListenLayout";
+import { TranscriptActionButton } from "../../podcast/PodcastTranscriptActionButton";
+import { AUDIOBOOK_COVER_ASPECT_RATIO } from "../../podcast/playerLayout";
 import { usePodcastPlayerAdjustment } from "../../podcast/usePodcastPlayerAdjustment";
-import { usePodcastStyles } from "../../../components/podcast/podcastStyles";
 import {
   getAudiobookPlayerCollapseFallback,
   mobileRoutes,
@@ -44,66 +39,6 @@ import { useAudiobookPlayback } from "../useAudiobookPlayback";
 import { AudiobookPlaybackChaptersSheet } from "./AudiobookPlaybackChaptersSheet";
 import { retryAudiobookPlayback } from "../audiobookPlayerActions";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
-
-const SPEED_MIN = 0.5;
-const SPEED_MAX = 2;
-const SPEED_STEP = 0.1;
-
-const normalizeRate = (rate: number) =>
-  Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(rate * 10) / 10));
-
-function AudiobookArtworkTitleStage({
-  bookId,
-  title,
-  bookTitle,
-  artworkUrl,
-  artworkHeightBudget,
-  onCollapse,
-}: {
-  bookId: string;
-  title: string;
-  bookTitle: string;
-  artworkUrl: string | null;
-  artworkHeightBudget: number;
-  onCollapse: () => void;
-}) {
-  const { colors } = useMobileTheme();
-  const styles = useThemedStyles(nowPlayingStyles);
-  const {
-    artworkRef,
-    onArtworkLayout,
-    artworkVisibilityStyle,
-    onArtworkDisplay,
-  } = useFullPlayerCover(audiobookPlayerKey(bookId), artworkUrl);
-  return (
-    <PodcastArtworkTitleStage
-      artworkAspectRatio={2 / 3}
-      artworkHeightBudget={artworkHeightBudget}
-      artworkRef={artworkRef}
-      onArtworkLayout={onArtworkLayout}
-      artworkVisibilityStyle={artworkVisibilityStyle}
-      onSwipeToCollapse={onCollapse}
-      title={title}
-      subtitle={bookTitle}
-      artwork={
-        artworkUrl ? (
-          <CachedCoverImage
-            accessibilityIgnoresInvertColors
-            contentFit="cover"
-            source={{ uri: artworkUrl }}
-            style={styles.artwork}
-            transition={0}
-            onDisplay={onArtworkDisplay}
-          />
-        ) : (
-          <View style={styles.artworkFallback}>
-            <Headphones color={colors.text.muted} size={52} />
-          </View>
-        )
-      }
-    />
-  );
-}
 
 export default function AudiobookNowPlayingScreen() {
   const { bookId: rawBookId, returnTo } = useLocalSearchParams<{
@@ -127,24 +62,13 @@ export default function AudiobookNowPlayingScreen() {
   const currentChapter = activeBook?.chapters.find(
     (chapter) => chapter.track_id === playback.currentTrackId,
   );
-  const { formatter, t } = useI18n();
+  const { t } = useI18n();
   const transcriptLabel = t("podcast:transcription.action.label");
   const { colors, surfaces } = useMobileTheme();
   const styles = useThemedStyles(nowPlayingStyles);
-  const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
-  const {
-    activeAdjustment,
-    collapseAdjustmentControl,
-    expandAdjustmentControl,
-    resetAdjustmentAutoFold,
-  } = usePodcastPlayerAdjustment();
-
+  const adjustment = usePodcastPlayerAdjustment();
+  const { collapseAdjustmentControl } = adjustment;
   const ownsRoute = Boolean(bookId && playback.activeBookId === bookId);
-  const playbackRate = normalizeRate(playback.playbackRate);
-  const rateLabel = `${formatter.formatNumber(playbackRate, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })}×`;
 
   useEffect(() => {
     if (playback.errorCode !== "next_chapter_offline") return;
@@ -158,11 +82,6 @@ export default function AudiobookNowPlayingScreen() {
   const openLibrary = useCallback(() => {
     router.replace(mobileRoutes.audiobookLibrary() as never);
   }, [router]);
-
-  const openChapters = () => {
-    collapseAdjustmentControl();
-    setChaptersOpen(true);
-  };
 
   const openIntensive = async () => {
     if (
@@ -261,11 +180,9 @@ export default function AudiobookNowPlayingScreen() {
     }
   };
 
-  const stepRate = (direction: -1 | 1) => {
-    resetAdjustmentAutoFold();
-    const next = normalizeRate(playbackRate + direction * SPEED_STEP);
-    if (next === playbackRate) return;
-    audiobookPlaybackService.setPlaybackRate(next);
+  const seek = (millis: number) => {
+    collapseAdjustmentControl();
+    void audiobookPlaybackService.seek(millis / 1000);
   };
 
   const trackTitle = playback.currentTrackTitle;
@@ -313,182 +230,117 @@ export default function AudiobookNowPlayingScreen() {
       : null;
 
   return (
-    <FullPlayerSurface>
-      <SafeAreaView style={[surfaces.page, styles.page]}>
-        <PodcastListenHeader
-          collapseLabel={t("common:actions.back")}
-          onCollapse={collapse}
-          onSwipeToCollapse={collapse}
-          status={
-            playbackStatus ? (
-              <Text
-                accessibilityLiveRegion="polite"
-                numberOfLines={1}
-                style={styles.status}
-              >
-                {playbackStatus}
-              </Text>
-            ) : null
-          }
-        />
-        <PodcastListenBody
-          pinPlayback
-          stage={(artworkHeightBudget) => (
-            <AudiobookArtworkTitleStage
-              bookId={bookId}
-              artworkHeightBudget={artworkHeightBudget}
-              title={trackTitle}
-              bookTitle={playback.bookTitle || t("content:audiobook.singular")}
-              artworkUrl={playback.artworkUrl}
-              onCollapse={collapse}
+    <NowPlayingLayout
+      collapseLabel={t("common:actions.back")}
+      onCollapse={collapse}
+      onSwipeToCollapse={collapse}
+      status={
+        playbackStatus ? (
+          <NowPlayingStatus>{playbackStatus}</NowPlayingStatus>
+        ) : null
+      }
+      cover={{
+        mediaKey: audiobookPlayerKey(bookId),
+        artworkUrl: playback.artworkUrl,
+        artworkAspectRatio: AUDIOBOOK_COVER_ASPECT_RATIO,
+        title: trackTitle,
+        subtitle: playback.bookTitle || t("content:audiobook.singular"),
+        renderArtwork: (onDisplay) =>
+          playback.artworkUrl ? (
+            <CachedCoverImage
+              accessibilityIgnoresInvertColors
+              contentFit="cover"
+              source={{ uri: playback.artworkUrl }}
+              style={styles.artwork}
+              transition={0}
+              onDisplay={onDisplay}
             />
-          )}
-          actions={
-            <>
-              <PodcastPlaybackSpeedControl
-                rateOnly
-                expanded={activeAdjustment === "speed"}
-                rate={playbackRate}
-                rateLabel={rateLabel}
-                canDecrease={playbackRate > SPEED_MIN}
-                canIncrease={playbackRate < SPEED_MAX}
-                onExpand={() => expandAdjustmentControl("speed")}
-                onCollapse={collapseAdjustmentControl}
-                onDecrease={() => stepRate(-1)}
-                onIncrease={() => stepRate(1)}
-              />
-              <TouchableOpacity
-                accessibilityLabel={t("content:audiobook.chapters")}
-                accessibilityRole="button"
-                onPress={openChapters}
-                style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
-              >
-                <ListMusic color={colors.text.muted} size={16} />
-                <Text numberOfLines={1} style={styles.actionText}>
-                  {t("content:audiobook.chapters")}
-                </Text>
-              </TouchableOpacity>
-              {currentChapter?.availability === "available" ? (
-                <TouchableOpacity
-                  accessibilityLabel={transcriptLabel}
-                  accessibilityRole="button"
-                  accessibilityState={{ busy: openingIntensive }}
-                  disabled={openingIntensive}
-                  onPress={() => void openIntensive()}
-                  style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
-                >
-                  <BookOpen color={colors.text.muted} size={16} />
-                  <Text numberOfLines={1} style={styles.actionText}>
-                    {transcriptLabel}
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-            </>
-          }
-          progress={
-            <View style={styles.progress}>
-              <PlaybackSeekBar
-                accessibilityLabel={t("content:audiobook.seek")}
-                durationMillis={playback.audioDurationMillis}
-                onSeek={(millis) => {
-                  void audiobookPlaybackService.seek(millis / 1000);
-                }}
-                positionMillis={playback.audioPositionMillis}
-                syncBlocked={playback.isAudioBuffering}
-                testIDPrefix="audiobook-now-playing-seek"
-              />
-              <View style={styles.progressLabels}>
-                <Text style={styles.progressLabel}>
-                  {formatter.formatDuration(
-                    Math.floor(playback.audioPositionMillis / 1000),
-                    { maxUnits: 2, unitDisplay: "narrow" },
-                  )}
-                </Text>
-                <Text style={styles.progressLabel}>
-                  {formatter.formatDuration(
-                    Math.floor(playback.audioDurationMillis / 1000),
-                    { maxUnits: 2, unitDisplay: "narrow" },
-                  )}
-                </Text>
-              </View>
+          ) : (
+            <View style={styles.artworkFallback}>
+              <Headphones color={colors.text.muted} size={52} />
             </View>
-          }
-          transport={
-            <>
-              <PodcastSkipButton
-                direction="back"
-                label={t("content:audiobook.skipBack")}
-                onPress={() => {
-                  collapseAdjustmentControl();
-                  void audiobookPlaybackService.seek(
-                    playback.audioPositionMillis / 1000 - 10,
-                  );
-                }}
-              />
-              <PodcastPlayButtonSurface
-                isPlaying={playback.isAudioPlaying}
-                isBuffering={playback.isAudioBuffering}
-                disabled={
-                  !playback.isAudioReady &&
-                  !playback.isAudioBuffering &&
-                  !playback.errorCode
-                }
-                label={t(
-                  playback.errorCode
-                    ? "content:audiobook.tryAudioAgain"
-                    : playback.isAudioPlaying || playback.isAudioBuffering
-                      ? "content:audiobook.pauseAudiobook"
-                      : "content:audiobook.playAudiobook",
-                )}
-                onPress={togglePlayback}
-              />
-              <PodcastSkipButton
-                direction="forward"
-                label={t("content:audiobook.skipForward")}
-                onPress={() => {
-                  collapseAdjustmentControl();
-                  void audiobookPlaybackService.seek(
-                    playback.audioPositionMillis / 1000 + 15,
-                  );
-                }}
-              />
-            </>
-          }
-        />
-        {chaptersOpen ? (
-          <AudiobookPlaybackChaptersSheet
-            bookId={bookId}
-            onDismiss={() => setChaptersOpen(false)}
-            onRemoved={() => {
-              setChaptersOpen(false);
-              openLibrary();
-            }}
+          ),
+      }}
+      tools={{
+        adjustment,
+        rate: playback.playbackRate,
+        onRateChange: (rate) => audiobookPlaybackService.setPlaybackRate(rate),
+        list: {
+          label: t("content:audiobook.chapters"),
+          onPress: () => setChaptersOpen(true),
+        },
+      }}
+      actions={
+        currentChapter?.availability === "available" ? (
+          <TranscriptActionButton
+            label={transcriptLabel}
+            accessibilityLabel={transcriptLabel}
+            checked={currentChapter.transcript_status === "ready"}
+            busy={openingIntensive}
+            onPress={openIntensive}
           />
-        ) : null}
-      </SafeAreaView>
-    </FullPlayerSurface>
+        ) : null
+      }
+      progress={
+        <NowPlayingTimeline
+          durationMillis={playback.audioDurationMillis}
+          positionMillis={playback.audioPositionMillis}
+        >
+          <PlaybackSeekBar
+            accessibilityLabel={t("content:audiobook.seek")}
+            durationMillis={playback.audioDurationMillis}
+            onSeek={seek}
+            positionMillis={playback.audioPositionMillis}
+            syncBlocked={playback.isAudioBuffering}
+            testIDPrefix="audiobook-now-playing-seek"
+          />
+        </NowPlayingTimeline>
+      }
+      transport={{
+        back: {
+          label: t("content:audiobook.skipBack"),
+          onPress: () => seek(playback.audioPositionMillis - 10_000),
+        },
+        play: (
+          <PodcastPlayButtonSurface
+            isPlaying={playback.isAudioPlaying}
+            isBuffering={playback.isAudioBuffering}
+            disabled={
+              !playback.isAudioReady &&
+              !playback.isAudioBuffering &&
+              !playback.errorCode
+            }
+            label={t(
+              playback.errorCode
+                ? "content:audiobook.tryAudioAgain"
+                : playback.isAudioPlaying || playback.isAudioBuffering
+                  ? "content:audiobook.pauseAudiobook"
+                  : "content:audiobook.playAudiobook",
+            )}
+            onPress={togglePlayback}
+          />
+        ),
+        forward: {
+          label: t("content:audiobook.skipForward"),
+          onPress: () => seek(playback.audioPositionMillis + 15_000),
+        },
+      }}
+    >
+      {chaptersOpen ? (
+        <AudiobookPlaybackChaptersSheet
+          bookId={bookId}
+          onDismiss={() => setChaptersOpen(false)}
+          onRemoved={() => {
+            setChaptersOpen(false);
+            openLibrary();
+          }}
+        />
+      ) : null}
+    </NowPlayingLayout>
   );
 }
 
 const nowPlayingStyles = createThemedStyles(({ colors }) => ({
-  actionButton: {
-    alignItems: "center",
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: "row",
-    flexShrink: 0,
-    gap: 4,
-    height: 44,
-    justifyContent: "center",
-    minWidth: 92,
-    paddingHorizontal: 8,
-  },
-  actionText: {
-    color: colors.text.primary,
-    fontFamily: "JetBrains Mono-Bold",
-    fontSize: 11,
-    fontWeight: "700",
-  },
   artwork: { height: "100%", width: "100%" },
   artworkFallback: {
     alignItems: "center",
@@ -544,26 +396,5 @@ const nowPlayingStyles = createThemedStyles(({ colors }) => ({
     fontSize: 20,
     fontWeight: "700",
     textAlign: "center",
-  },
-  page: { backgroundColor: colors.surface.canvas, flex: 1 },
-  progress: { marginBottom: 28, width: "100%" },
-  progressLabel: {
-    color: colors.text.muted,
-    fontFamily: "JetBrains Mono",
-    fontSize: 11,
-  },
-  progressLabels: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 3,
-  },
-  status: {
-    color: colors.text.muted,
-    flex: 1,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1.1,
-    textAlign: "right",
-    textTransform: "uppercase",
   },
 }));

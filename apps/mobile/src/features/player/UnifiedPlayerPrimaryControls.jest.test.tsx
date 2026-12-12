@@ -49,22 +49,17 @@ it.each(["light", "dark"] as const)(
       </MobileThemeScope>,
     );
     const button = screen.getByRole("button", { name: "Mark unclear" });
-    const background = StyleSheet.flatten(button.props.style)
-      .backgroundColor as string;
+    const colors = colorTokensByTheme[theme];
     const foreground = StyleSheet.flatten(
       screen.getByTestId("podcast-mark-icon").props.style,
     ).color as string;
-    expectLegible(foreground, background);
-    expect(foreground).toBe(colorTokensByTheme[theme].action.primaryFg);
-    expect(StyleSheet.flatten(screen.getByText("Mark").props.style).color).toBe(
-      foreground,
-    );
-    fireEvent(button, "pressIn");
-    expect(button).toHaveStyle({
-      backgroundColor: colorTokensByTheme[theme].action.primaryBgPressed,
+    expect(foreground).toBe(colors.text.muted);
+    expectLegible(foreground, colors.surface.canvas);
+    expectLegible(foreground, colors.surface.raised);
+    expect(screen.getByText("Mark")).toHaveStyle({
+      color: colors.text.primary,
     });
-    fireEvent(button, "pressOut");
-    expect(button).toHaveStyle({ backgroundColor: background });
+    expect(button).toHaveStyle({ minWidth: 92, height: 44 });
     fireEvent.press(button);
     expect(onPress).toHaveBeenCalledTimes(1);
   },

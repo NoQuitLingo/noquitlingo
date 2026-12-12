@@ -78,6 +78,7 @@ jest.mock("lucide-react-native", () => {
     ReactRuntime.createElement("Icon", props);
   return {
     BookOpen: Icon,
+    BookOpenCheck: Icon,
     Check: Icon,
     Download: Icon,
     RefreshCw: Icon,
@@ -214,17 +215,16 @@ describe("AudiobookNowPlayingScreen", () => {
     ).toContain("/api/content/audiobook/books/book-1/cover");
     const rail = screen.getByTestId("normal-player-action-rail");
     expect(rail).toHaveProp("horizontal", true);
-    expect(StyleSheet.flatten(rail.props.contentContainerStyle)).toMatchObject({
-      gap: 6,
-      paddingLeft: 1,
-      paddingRight: 1,
+    expect(
+      within(rail).getByRole("button", { name: "Transcript" }),
+    ).toHaveStyle({
+      minWidth: 92,
+      height: 44,
     });
-    for (const name of [/^Playback speed/, "Chapters", "Transcript"]) {
-      expect(within(rail).getByRole("button", { name })).toHaveStyle({
-        minWidth: 92,
-        height: 44,
-        paddingHorizontal: 8,
-      });
+    const footer = within(screen.getByTestId("normal-player-footer"));
+    for (const name of ["Playback speed 1×", "Chapters"]) {
+      expect(footer.getByRole("button", { name })).toBeVisible();
+      expect(within(rail).queryByRole("button", { name })).toBeNull();
     }
   });
 
@@ -237,7 +237,7 @@ describe("AudiobookNowPlayingScreen", () => {
       screen.getByRole("button", { name: "Collapse playback speed controls" }),
     );
     expect(expanded.getByTestId("playback-speed-gauge")).toBeOnTheScreen();
-    expect(expanded.getByText("1.0×")).toBeOnTheScreen();
+    expect(expanded.getByText("1×")).toBeOnTheScreen();
 
     fireEvent.press(
       screen.getByRole("button", { name: "Increase playback speed" }),

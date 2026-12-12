@@ -22,40 +22,19 @@ import {
 } from "./mobileUnifiedPlayerLayout";
 
 describe("mobile unified player layout", () => {
-  it("keeps global collocation preferences out of podcast session tools", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-    });
-
-    expect(layout.primaryHeaderSections).toEqual(["playback"]);
-    expect(layout.inlineToolSections).toEqual([]);
-    expect(layout.footerControlRows).toEqual(["loopControls"]);
-    expect(layout.modalToolSections).toEqual([]);
-  });
-
-  it("keeps global collocation preferences out of audiobook session tools", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "audiobook",
-    });
-
-    expect(layout.primaryHeaderSections).toEqual(["playback"]);
-    expect(layout.inlineToolSections).toEqual([]);
-    expect(layout.modalToolSections).toEqual([]);
-  });
-
-  it("defaults Podcast to Mask and keeps Audiobook visible", () => {
-    expect(getMobileUnifiedInitialTranscriptVisibility("podcast")).toBe("mask");
-    expect(getMobileUnifiedInitialTranscriptVisibility("audiobook")).toBe(
-      "show",
-    );
-  });
-
   it.each(["podcast", "audiobook"] as const)(
-    "keeps only Session Tools in the %s player header",
+    "starts %s masked with segment Loop in the transcript, not the footer",
     (sourceType) => {
       const layout = getMobileUnifiedPlayerLayout({ sourceType });
 
+      expect(getMobileUnifiedInitialTranscriptVisibility(sourceType)).toBe(
+        "mask",
+      );
+      expect(layout.primaryHeaderSections).toEqual(["playback"]);
       expect(layout.headerControlRows).toEqual(["sessionControls"]);
+      expect(layout.inlineToolSections).toEqual(["segmentLoop"]);
+      expect(layout.footerControlRows).toEqual([]);
+      expect(layout.modalToolSections).toEqual([]);
     },
   );
 

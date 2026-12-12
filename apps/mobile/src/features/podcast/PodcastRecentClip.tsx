@@ -49,7 +49,7 @@ import { mobileStorage } from "../../lib/mmkvStorage";
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { playMobileHaptic } from "../../lib/mobileHaptics";
-import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { PodcastActionButton } from "./PodcastListenLayout";
 import { rgbaToken } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
 import {
@@ -114,8 +114,6 @@ function PermittedPodcastRecentClip({
 }: ClipProps & { canUse: () => boolean; confirm: () => Promise<boolean> }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const styles = useThemedStyles(panelStyles);
-  const { STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
   const scope = useActiveMobilePersistenceScopeKey();
   const currentEpisodeId = usePodcastStore((state) => state.currentEpisode?.id);
   const isPlaying = usePodcastStore(
@@ -284,9 +282,9 @@ function PermittedPodcastRecentClip({
   };
   return (
     <>
-      <Pressable
+      <PodcastActionButton
         testID="podcast-recent-clip-action"
-        accessibilityRole="button"
+        label={t("player:actions.clip")}
         accessibilityLabel={t("player:recentTranscription.action")}
         onPress={() => {
           if (!canUse()) return;
@@ -299,17 +297,9 @@ function PermittedPodcastRecentClip({
               },
             });
         }}
-        style={[STYLE_PLAYER_SPEED_OPTION, styles.trigger]}
       >
         <AudioLines size={18} color={colors.text.muted} />
-        <Text
-          className="font-mono text-[11px] font-bold"
-          style={styles.triggerLabel}
-          numberOfLines={1}
-        >
-          {t("player:actions.clip")}
-        </Text>
-      </Pressable>
+      </PodcastActionButton>
       {state.status !== "idle" && state.status !== "notReady" ? (
         <RecentClipSheet
           controller={controller}
@@ -671,19 +661,6 @@ function RecentClipSheet({
 const panelStyles = createThemedStyles(({ colors }) => ({
   sheetContent: { flexShrink: 1 },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  trigger: {
-    flexDirection: "row",
-    flexShrink: 0,
-    gap: 4,
-    minWidth: 92,
-    paddingHorizontal: 8,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-  },
-  triggerLabel: { color: colors.text.primary },
   header: {
     flexDirection: "row",
     alignItems: "center",

@@ -51,6 +51,7 @@ import { CurrentPodcastArtworkImage } from "../podcast/CurrentPodcastArtwork";
 import {
   getPodcastCoverCornerRadius,
   getPodcastPlayerArtworkSize,
+  PODCAST_FULL_COVER_RADIUS,
 } from "../podcast/playerLayout";
 import { getNormalPlayerPresentation } from "./normalPlayerPresentation";
 import {
@@ -69,6 +70,7 @@ type CoverTarget = {
   visible: boolean;
   circular: boolean;
   cornerRadiusRatio?: number;
+  cornerRadius?: number;
   layoutKey: string;
   ready?: boolean;
 };
@@ -159,6 +161,7 @@ export function useFullPlayerCover(
       view: artworkRef,
       visible: focused,
       circular: false,
+      cornerRadius: PODCAST_FULL_COVER_RADIUS,
       layoutKey,
       ready,
     });
@@ -207,8 +210,8 @@ export function PlayerCoverTransitionProvider({
   const root = useAnimatedRef<View>();
   const viewport = useWindowDimensions();
   const viewportKey = `${viewport.width}:${viewport.height}:${viewport.fontScale}`;
-  const imageSize = Math.max(1, getPodcastPlayerArtworkSize(viewport));
   const kind = useNormalPlaybackKind();
+  const imageSize = Math.max(1, getPodcastPlayerArtworkSize(viewport, true));
   const episode = usePodcastStore((state) =>
     kind === "podcast" ? state.currentEpisode : null,
   );
@@ -543,6 +546,7 @@ export function PlayerCoverTransitionProvider({
       const sourceShape = {
         circular: targets.current[from]?.circular ?? false,
         cornerRadiusRatio: targets.current[from]?.cornerRadiusRatio,
+        cornerRadius: targets.current[from]?.cornerRadius,
       };
       // Capture the source before navigation. Cold opens keep the complete mini
       // painted until destination layout starts motion; returns retain the cover.

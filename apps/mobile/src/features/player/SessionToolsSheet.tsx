@@ -24,8 +24,8 @@ interface SessionToolsSheetProps {
   offsetSeconds: number;
   onOffsetChange: (seconds: number) => void;
   onChooseTranscript?: () => void;
+  replay?: ComponentProps<typeof PodcastReplayControls>;
   podcast?: {
-    replay: ComponentProps<typeof PodcastReplayControls>;
     alignmentBusy: boolean;
     onAlign?: () => void;
   };
@@ -37,6 +37,7 @@ export function SessionToolsSheet({
   offsetSeconds,
   onOffsetChange,
   onChooseTranscript,
+  replay,
   podcast,
 }: SessionToolsSheetProps) {
   const { formatter, t } = useI18n();
@@ -78,9 +79,9 @@ export function SessionToolsSheet({
           </Pressable>
         </View>
 
-        {podcast ? (
+        {replay ? (
           <>
-            <PodcastReplayControls {...podcast.replay} />
+            <PodcastReplayControls {...replay} />
             <View style={styles.divider} />
           </>
         ) : null}

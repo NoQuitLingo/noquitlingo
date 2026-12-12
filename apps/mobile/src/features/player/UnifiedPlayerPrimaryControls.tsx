@@ -1,42 +1,91 @@
-import { Text } from "react-native";
-import { Flag } from "lucide-react-native";
+import { Bookmark, Flag, Scissors } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { StyledPressable } from "../../components/ui/StyledPressable";
+import { StateTransition } from "../../components/ui/StateTransition";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { PodcastActionButton } from "../podcast/PodcastListenLayout";
 import { PodcastPlayButtonSurface } from "../podcast/PodcastPlayButtonSurface";
 
-import { createThemedStyles } from "../../theme/mobileTheme";
-import {
-  useMobileTheme,
-  useThemedStyles,
-} from "../../theme/mobileThemeContext";
-
-const primaryControlStyles = createThemedStyles(({ colors }) => ({
-  button: { backgroundColor: colors.action.primaryBg },
-  pressed: { backgroundColor: colors.action.primaryBgPressed },
-  label: { color: colors.action.primaryFg },
-}));
-
-export function PodcastMarkButton({ onPress }: { onPress: () => void }) {
+export function PodcastMarkButton({
+  onPress,
+  compact,
+}: {
+  onPress: () => void;
+  compact?: boolean;
+}) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
-  const styles = useThemedStyles(primaryControlStyles);
   return (
-    <StyledPressable
-      accessibilityRole="button"
+    <PodcastActionButton
+      compact={compact}
+      label={t("player:actions.mark")}
       accessibilityLabel={t("player:hotkeys.markUnclear")}
       onPress={onPress}
-      className="h-9 flex-1 rounded-lg flex-row items-center justify-center gap-1.5"
-      style={({ pressed }) => [styles.button, pressed ? styles.pressed : null]}
     >
-      <Flag
-        testID="podcast-mark-icon"
-        size={14}
-        color={colors.action.primaryFg}
-      />
-      <Text className="text-[10px] font-bold uppercase" style={styles.label}>
-        {t("player:actions.mark")}
-      </Text>
-    </StyledPressable>
+      <Flag testID="podcast-mark-icon" size={16} color={colors.text.muted} />
+    </PodcastActionButton>
+  );
+}
+
+export function LearningActions({
+  compact,
+  bookmarked,
+  clipped,
+  onMark,
+  onSave,
+  onClip,
+}: {
+  compact?: boolean;
+  bookmarked: boolean;
+  clipped: boolean;
+  onMark: () => void;
+  onSave?: () => void;
+  onClip?: () => void;
+}) {
+  const { t } = useI18n();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  return (
+    <>
+      <PodcastMarkButton onPress={onMark} compact={compact} />
+      {onSave ? (
+        <PodcastActionButton
+          compact={compact}
+          label={t("player:actions.save")}
+          accessibilityLabel={t(
+            bookmarked
+              ? "player:actions.removeSavedSentence"
+              : "player:actions.saveCurrentSentence",
+          )}
+          accessibilityState={{ selected: bookmarked }}
+          style={bookmarked && nativeWindFallbacks.primarySoft}
+          onPress={onSave}
+        >
+          <StateTransition stateKey={bookmarked}>
+            <Bookmark
+              size={16}
+              color={bookmarked ? colors.action.primaryBg : colors.text.muted}
+              fill={bookmarked ? colors.action.primaryBg : "none"}
+            />
+          </StateTransition>
+        </PodcastActionButton>
+      ) : null}
+      {onClip ? (
+        <PodcastActionButton
+          compact={compact}
+          label={t("player:actions.clip")}
+          accessibilityLabel={t(
+            clipped ? "player:actions.removeClip" : "player:actions.clipMoment",
+          )}
+          accessibilityState={{ selected: clipped }}
+          style={clipped && nativeWindFallbacks.primarySoft}
+          onPress={onClip}
+        >
+          <Scissors
+            size={16}
+            color={clipped ? colors.action.primaryBg : colors.text.muted}
+          />
+        </PodcastActionButton>
+      ) : null}
+    </>
   );
 }
 

@@ -26,6 +26,7 @@ import { useSettingsStore } from "@lumoralingo/store";
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
 import { mobileStorage } from "../../lib/mmkvStorage";
+import { defaultMobileTheme } from "../../theme/mobileTheme";
 import { downloadService } from "../../services/DownloadService";
 import {
   bindActiveWordbookSnapshot,
@@ -1048,25 +1049,24 @@ describe("PodcastPlayerScreen", () => {
     const enable = await screen.findByRole("button", { name: "Live CC" });
     expect(enable).not.toBeSelected();
     expect(enable).not.toBeExpanded();
-    const speedBorder = StyleSheet.flatten(
-      screen.getByRole("button", { name: /Playback speed/ }).props.style,
-    ).borderColor;
-    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle({
+    const outline = {
       backgroundColor: "transparent",
-      borderColor: speedBorder,
+      borderColor: defaultMobileTheme.colors.border.default,
       borderWidth: 1,
-    });
+      height: 38,
+    };
+    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle(
+      outline,
+    );
     expect(screen.queryByTestId("podcast-live-caption-stop-icon")).toBeNull();
 
     await user.press(enable);
     expect(mockCaptionStart).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Listening for speech…")).toBeTruthy();
     expect(screen.getByTestId("podcast-live-caption-stop-icon")).toBeTruthy();
-    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle({
-      backgroundColor: "transparent",
-      borderColor: speedBorder,
-      borderWidth: 1,
-    });
+    expect(screen.getByTestId("podcast-live-caption-control")).toHaveStyle(
+      outline,
+    );
     expect(screen.queryByText("Live CC timing")).toBeNull();
     const center = screen.getByRole("button", { name: "Turn off Live CC" });
     expect(center).toBeSelected();

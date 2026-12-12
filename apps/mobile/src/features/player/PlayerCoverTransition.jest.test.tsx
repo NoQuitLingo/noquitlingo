@@ -120,8 +120,9 @@ async function prepareReturn() {
   };
   const full = {
     mediaKey: "podcast:42",
-    // A 320pt full frame contains a 318pt face inset by its 1pt border.
-    view: targetRef({ x: 36, y: 201, width: 318, height: 318 }),
+    // A 390pt phone leaves a borderless 350pt face between the 20pt insets.
+    view: targetRef({ x: 20, y: 201, width: 350, height: 350 }),
+    cornerRadius: 14,
     visible: true,
     circular: false,
     layoutKey: "full",
@@ -196,12 +197,13 @@ it("lands the opening cover on the full image face with matching corners", async
   rerender(undefined);
   expect(result.current.handoff.active.value).toBe(true);
   expect(navigate).not.toHaveBeenCalled();
-  expect(floatingStyle().borderRadius * (50 / 320)).toBeCloseTo(12);
+  const size = floatingStyle().width;
+  expect(floatingStyle().borderRadius * (50 / size)).toBeCloseTo(12);
   expect(floatingStyle().transform).toEqual([
     { translateX: 16 },
     { translateY: 700 },
-    { scaleX: 50 / 320 },
-    { scaleY: 50 / 320 },
+    { scaleX: 50 / size },
+    { scaleY: 50 / size },
   ]);
 
   act(() => {
@@ -209,12 +211,12 @@ it("lands the opening cover on the full image face with matching corners", async
     mockTimings[0](true);
   });
   rerender(undefined);
-  expect(floatingStyle().borderRadius * (318 / 320)).toBeCloseTo(19);
+  expect(floatingStyle().borderRadius * (350 / size)).toBeCloseTo(14);
   expect(floatingStyle().transform).toEqual([
-    { translateX: 36 },
+    { translateX: 20 },
     { translateY: 201 },
-    { scaleX: 318 / 320 },
-    { scaleY: 318 / 320 },
+    { scaleX: 350 / size },
+    { scaleY: 350 / size },
   ]);
   act(() => pendingRN.shift()!());
   expect(navigate).toHaveBeenCalledTimes(1);
@@ -249,7 +251,8 @@ it("starts opening at destination layout without waiting for its image decode", 
   expect(result.current.handoff.active.value).toBe(true);
   expect(result.current.handoff.preparing?.value).toBe(true);
   expect(floatingOpacity()).toBe(0);
-  expect(floatingStyle().transform).toContainEqual({ scaleX: 56 / 320 });
+  const size = floatingStyle().width;
+  expect(floatingStyle().transform).toContainEqual({ scaleX: 56 / size });
   act(() => pendingRN.shift()!());
   expect(navigate).toHaveBeenCalledTimes(1);
   expect(mockTimings).toHaveLength(0);
@@ -273,7 +276,7 @@ it("starts opening at destination layout without waiting for its image decode", 
     mockTimings[0](true);
   });
   rerender(undefined);
-  expect(floatingStyle().transform).toContainEqual({ scaleX: 318 / 320 });
+  expect(floatingStyle().transform).toContainEqual({ scaleX: 318 / size });
   expect(result.current.handoff.active.value).toBe(true);
   expect(floatingOpacity()).toBe(1);
   act(() => pendingRN.shift()!());

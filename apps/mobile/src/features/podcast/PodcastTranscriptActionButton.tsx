@@ -1,15 +1,12 @@
 import React from "react";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, StyleSheet } from "react-native";
 import { PodcastTranscriptIcon } from "./PodcastControlIcons";
+import { PodcastActionButton } from "./PodcastListenLayout";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastTranscriptAction } from "./transcriptionAction";
-import {
-  useMobileTheme,
-  useThemedStyles,
-} from "../../theme/mobileThemeContext";
-import { createThemedStyles } from "../../theme/mobileTheme";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 type PodcastTranscriptActionButtonProps = {
   action: PodcastTranscriptAction;
@@ -22,10 +19,8 @@ export function PodcastTranscriptActionButton({
   isStarting = false,
   onPress,
 }: PodcastTranscriptActionButtonProps) {
-  const { STYLE_TINT_DANGER, STYLE_PLAYER_SPEED_OPTION } = usePodcastStyles();
-  const { colors } = useMobileTheme();
+  const { STYLE_TINT_DANGER } = usePodcastStyles();
   const { formatMessage, t } = useI18n();
-  const themedStyles = useThemedStyles(styles);
   const isBusy = isStarting || action.kind === "wait";
 
   const isDisabled = isStarting || action.disabled;
@@ -38,68 +33,68 @@ export function PodcastTranscriptActionButton({
         : t("podcast:transcription.action.ai");
   const label = formatMessage(action.labelDescriptor);
   const description = formatMessage(action.descriptionDescriptor);
-  const actionStyle =
-    action.kind === "retry" ? STYLE_TINT_DANGER : STYLE_PLAYER_SPEED_OPTION;
 
   return (
-    <TouchableOpacity
+    <TranscriptActionButton
       testID="podcast-transcript-action"
-      accessibilityRole="button"
+      checked={isReady}
+      busy={isBusy}
+      label={label}
+      statusLabel={stateLabel}
       accessibilityLabel={t(
         stateLabel
           ? "podcast:transcription.action.a11y"
           : "podcast:transcription.action.a11yNoState",
         { label, description, state: stateLabel || undefined },
       )}
-      accessibilityState={{ disabled: isDisabled, busy: isBusy }}
       disabled={isDisabled}
-      onPress={() => {
-        void onPress();
-      }}
-      className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-      style={[actionStyle, themedStyles.actionButton]}
-    >
-      <View
-        testID="podcast-transcript-action-icon-slot"
-        style={themedStyles.actionIconSlot}
-      >
-        {isBusy ? (
-          <ActivityIndicator size="small" color={colors.text.muted} />
-        ) : (
-          <PodcastTranscriptIcon checked={isReady} />
-        )}
-      </View>
-      <Text
-        className="font-mono text-[11px] font-bold"
-        style={themedStyles.primaryActionText}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-      {stateLabel ? (
-        <Text className="font-mono text-[9px] font-bold uppercase text-text-muted">
-          {stateLabel}
-        </Text>
-      ) : null}
-    </TouchableOpacity>
+      onPress={onPress}
+      style={action.kind === "retry" && STYLE_TINT_DANGER}
+    />
   );
 }
 
-const styles = createThemedStyles(({ colors }) => ({
-  actionButton: {
-    backgroundColor: "transparent",
-    flexGrow: 0,
-    flexShrink: 0,
-    minWidth: 92,
-    paddingHorizontal: 8,
-  },
-  actionIconSlot: {
-    alignItems: "center",
-    height: 18,
-    justifyContent: "center",
-    width: 18,
-  },
-  primaryActionText: {
-    color: colors.text.primary,
-  },
-}));
+export function TranscriptActionButton({
+  testID,
+  checked,
+  busy,
+  onPress,
+  disabled = busy,
+  style,
+  ...labels
+}: Pick<
+  React.ComponentProps<typeof PodcastActionButton>,
+  | "label"
+  | "accessibilityLabel"
+  | "statusLabel"
+  | "style"
+  | "testID"
+  | "disabled"
+> & {
+  checked: boolean;
+  busy: boolean;
+  onPress: () => void | Promise<void>;
+}) {
+  const { colors } = useMobileTheme();
+  return (
+    <PodcastActionButton
+      {...labels}
+      testID={testID}
+      iconSlotTestID={testID && `${testID}-icon-slot`}
+      accessibilityState={{ disabled, busy }}
+      disabled={disabled}
+      onPress={() => void onPress()}
+      style={[style, styles.outline]}
+    >
+      {busy ? (
+        <ActivityIndicator size="small" color={colors.text.muted} />
+      ) : (
+        <PodcastTranscriptIcon checked={checked} />
+      )}
+    </PodcastActionButton>
+  );
+}
+
+const styles = StyleSheet.create({
+  outline: { backgroundColor: "transparent" },
+});

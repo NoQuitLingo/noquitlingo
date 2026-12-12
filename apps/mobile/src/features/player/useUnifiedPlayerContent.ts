@@ -552,16 +552,19 @@ export function useUnifiedPlayerContent({
     audiobookProgressQuery.isLoading,
   ]);
 
+  const bookCover = coreQuery.data?.metadata?.cover_url;
   const artworkUrl = useMemo(() => {
     if (!normalizedSourceType) return null;
-    if (isRssAudiobook && rssBook?.cover_image_url) {
-      return resolveAssetUrl(rssBook.cover_image_url);
+    if (normalizedSourceType === "audiobook") {
+      const cover = isRssAudiobook ? rssBook?.cover_image_url : bookCover;
+      return typeof cover === "string" ? resolveAssetUrl(cover) : null;
     }
     return resolveUnifiedPlayerArtworkUrl({
       sourceType: normalizedSourceType,
       contentId,
     });
   }, [
+    bookCover,
     contentId,
     isRssAudiobook,
     normalizedSourceType,
