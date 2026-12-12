@@ -353,16 +353,25 @@ Vite's `VITE_API_TARGET` at it.
 
 The floating panel and Lab discover provider IDs with authenticated
 `GET /_fixture/assistant/v2/providers` and use `/_fixture/assistant/v2/live`.
-Discovery does not contact providers. The socket rechecks the allowlist, model
-and matching session grant before sending selected context or tool results.
-Legacy Google grants only authorize an explicitly enabled Gemini. Changing
-Settings cannot change the recipient of a call in progress.
+Discovery does not contact providers. Every `session.start`, including a
+reattachment, must explicitly pair `provider` with its `permission`:
+
+| Provider      | Service                            | Session permission                  |
+| ------------- | ---------------------------------- | ----------------------------------- |
+| `gemini`      | Gemini Live                        | `allow_google_live_for_session`     |
+| `openai`      | OpenAI Realtime                    | `allow_openai_realtime_for_session` |
+| `openai_live` | GPT-Live with Responses delegation | `allow_openai_live_for_session`     |
+
+The socket checks the allowlist, model selection and grant before sending
+selected context or tool results. The two OpenAI services share a backend key,
+not consent. A missing or mismatched choice cannot start a call. Changing
+Settings cannot redirect an active session; there is no provider fallback.
 
 On iPhone and Android, connecting **with mic** checks microphone permission before
 connecting. On Web and connected Electron it checks permission after the
 session is ready. Capture starts only with permission and a ready session.
 Automatic reconnection leaves the microphone off. The standalone Lab offers
-**Share camera with Gemini** as a separate action when its development gate is
+**Share camera with Gemini Live** as a separate action when its development gate is
 enabled. Camera input is not enabled for OpenAI or the floating panel.
 
 Expand **tools selected** before connecting to choose from 12 client actions
@@ -393,7 +402,14 @@ Server tools are shown the same way but never executed by the client. Cross-chec
 that area with the live preview; the same scrollable history floats over its lower
 edge on a translucent panel. Stopping the camera restores full-height history.
 Back and the connection status are at the top. On iPhone and Android the
-bottom bar has speakerphone, camera (Gemini only), and red hang-up. Call audio normally uses the earpiece or selected headset. Tap Speaker to use the loudspeaker; tap again to return to normal routing. Its highlight follows the actual output, not microphone permission. After a reconnect or capture failure, **Resume call audio** requires a fresh tap before capture restarts. On other clients the first button is still the microphone. Audio and camera controls are disabled while connecting or reconnecting. Hang-up can cancel
+bottom bar has speakerphone, camera (Gemini only) or microphone (GPT-Live),
+and red hang-up. Call audio normally uses the earpiece or selected headset.
+Tap Speaker to use the loudspeaker; tap again to return to normal routing.
+Its highlight follows the actual output, not microphone permission. After a
+reconnect or capture failure, tap **Turn on microphone** for GPT-Live or
+**Resume call audio** for turn-based calls. On other clients the first button
+is still the microphone. Audio and camera controls are disabled while
+connecting or reconnecting. Hang-up can cancel
 either wait or end a connected call. The larger preview does not change the JPEG
 or send cadence. History follows new turns at the bottom. When reading
 older content, **Jump to latest** floats over the history without resizing it.
@@ -408,10 +424,13 @@ rebuild and install the isolated QA app; a Metro reload only updates JavaScript.
 In the disconnected lobby you can verify that `AudioStream.prototype.setSpeakerEnabled`
 exists without starting a call. That check does not verify audible routing.
 
-The live fixture expires after ten minutes **without a conversation turn**, not
-ten minutes after connecting. Raw microphone or camera samples alone do not renew
-it. If Gemini omits an optional token breakdown, the live fixture keeps the reply
-and skips the incomplete usage receipt. Hosted metering is unchanged.
+The fixture allows one session per user and four per process, including calls
+still opening. Live sessions expire after ten minutes **without conversation
+activity**, not ten minutes after connecting. For GPT-Live, typed input,
+captions and tool requests count; continuous PCM alone does not. Raw microphone
+or camera samples alone do not renew the session. If Gemini omits an optional
+token breakdown, the live fixture keeps the reply and skips the incomplete
+usage receipt. Hosted metering is unchanged.
 
 The standalone Lab binds its actual HTML or Expo player through
 `packages/shared/src/assistant/lesson.ts`. The floating panel reads the Current
@@ -440,30 +459,18 @@ socket uses synthetic records.
   fixture's default receiver. This identifies the scripted path, not the separate
   opt-in live route. The fixture does not mount the product V2 API. Reattachment
   is bound to the originating mode.
-- For an **authorized synthetic** provider-only check, run
-  `uv run python scripts/diagnose_live_assistant.py --provider openai --send-synthetic`
-  or use `--provider gemini`. The probe replaces the tool catalog and checks
-  whether the reply contains three words known only from the `read_context`
-  result. Check catalog clearing (`tools=[]`) separately; a successful send
-  alone does not prove the provider applied it.
-  Gemini-only `--resume` requires a _post-tool idle checkpoint_ and recall of the prior
-  tool result after rotation. A real transport close **before the first turn** can qualify
-  renewal and fresh work on the replacement connection, but not retained
-  memory. After a tool result, if no fresh idle checkpoint arrives, stop on
-  transport loss; do not reuse a pre-tool handle, replay the tool or put its
-  result in the recall prompt. Report recall as **unverified**, not failed.
-  Do not log provider handles, session credentials, raw audio or SDK frames.
-- A dropped **client** transport can reattach to the same in-memory journal
-  for 12 seconds. It reconciles committed receipts, not commands. After
-  journal loss, show an unknown outcome for unconfirmed work. This does not
-  establish that a **provider** connection resumed.
-- OpenAI uses a backend WebSocket. Keep client PCM16 mono at 16 kHz in and
+- After a retryable **client** transport drop, all three providers allow
+  12 seconds to reattach to the same in-memory session, pinned models and
+  journal. Reconcile committed receipts, not commands. After journal loss,
+  show an unknown outcome for unconfirmed work. This is not **provider**
+  recovery.
+- OpenAI Realtime (`openai`) uses a backend WebSocket. Keep client PCM16 mono at 16 kHz in and
   24 kHz out; the adapter resamples input to 24 kHz. Interrupt by speaking or
   selecting **Interrupt**, including after generation while audio is queued.
   `playback.item` and `playback.report` associate the actual played duration
   with an opaque ID. Only the adapter maps that ID to an upstream item and
   truncates unheard audio. Never count received bytes as heard.
-- An idle, attached OpenAI session can replace its upstream connection once
+- An idle, attached OpenAI Realtime session can replace its upstream connection once
   after a transient drop or session expiry. This is not memory restoration:
   reapply the same profile, current tools and fresh permitted context only.
   Keep capture off. On a drop during input, a response, playback or uncertain
@@ -476,11 +483,74 @@ socket uses synthetic records.
   distinguish switching servers with the same login from switching two distinct
   authenticated learners on one server. Hold a read during the switch and check
   both the old result channel and the new learner's screen.
-- The live lab accepts microphone audio and optional camera images in one conversation. It uses the earlier mobile playback settings (600 ms WAV segments, 1,200 ms Android startup buffer); the earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
+- The live lab accepts microphone audio and, for Gemini only, optional camera images in one conversation. Turn-based sessions use 600 ms WAV segments and a 1,200 ms Android startup buffer. GPT-Live uses 160 ms mobile segments with a 320 ms startup target and drains short tails on gaps. Web and connected Electron schedule continuous PCM with up to 80 ms of startup lead. Both clients discard excessive backlog rather than replay stale speech. Earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
   output, use paced synthetic frames and a physical normal/reverse acoustic pair;
   do not substitute one large WAV, combine passing clips from different runs, or
   infer audibility from PCM counts. An OS permission-withdrawal check requires an
   actual grant change; track termination and backgrounding are separate checks.
+
+### GPT-Live (`openai_live`)
+
+The server advertises `full_duplex`, `delegated` and `continuous` in
+`session.ready.profile`. [GPT-Live](https://developers.openai.com/api/docs/guides/live)
+handles simultaneous speech. Typed messages go directly to the
+[Responses delegate](https://developers.openai.com/api/docs/guides/live-delegation).
+Typed and spoken requests use the same negotiated subset of the 20 tools,
+execution owners and receipts. A delegate answer is not evidence that GPT-Live
+spoke it.
+Use assistant `transcript.delta` captions for spoken output. Each speaker’s
+`utterance_id` groups overlapping captions by session time. There is no per-turn
+`response.done` or `speech.done` to wait for or synthesize.
+
+For client acceptance, verify that both sides can speak at once and muting
+output silences only local playback. Do not send `response.interrupt` or
+`playback.report`: mute does not cancel work or truncate an upstream item.
+There is no camera. A dropped upstream ends the conversation even when idle;
+do not replace it or replay work.
+Check client reattachment separately, with the microphone remaining off.
+
+With the microphone off the adapter paces the stream with silent PCM. Neither
+that nor local mute pauses duration billing; hang up when finished. Count
+Live duration separately from **each** Responses request, including sequential
+calls to finish a tool exchange. On graceful close, `session.closed` confirms
+finalization; its `usage.seconds` becomes `duration_ms`. Missing usage is
+unknown, not zero. Do not sum cumulative snapshots or infer duration from PCM.
+
+### Authorized synthetic provider check
+
+Only with explicit approval to make **billable** calls, run one provider at a
+time, for example:
+
+```bash
+uv run python scripts/diagnose_live_assistant.py --provider openai_live --send-synthetic
+```
+
+Use `--provider openai` for Realtime or `--provider gemini` for Gemini. The
+probe replaces `set_speed` with `read_context`, submits synthetic text and
+returns three random words only in the single matching tool result. It requires
+both the phrase in subsequent assistant captions and audio after the result.
+For GPT-Live, all-zero PCM does not count. `calls` counts tool requests, not
+Responses submissions. The diagnostic includes `backend_input_tokens` and
+`backend_output_tokens` when reported.
+
+GPT-Live stops as soon as it observes both signals, without using backend
+text or inventing a turn terminal. It allows up to 50 seconds for the exchange
+and a separate 20 seconds for close, even after timeout. Require `closed`,
+`finalized` and a reported `duration_ms`; a local socket close alone or backend
+token usage is not a Live usage receipt.
+
+This checks the adapter, not product authorization, all 20 tools, audible
+playback, client behavior or cost reconciliation. Check catalog clearing
+(`tools=[]`) separately; a successful send alone does not prove the provider
+applied it. Keep only the redacted summary, never transcripts, tool data,
+provider handles, credentials, raw audio or SDK frames.
+
+Gemini-only `--resume` requires a _post-tool idle checkpoint_ and recall of the
+prior tool result after rotation. A real transport close **before the first turn**
+can qualify renewal and fresh work on the replacement connection, but not retained
+memory. After a tool result, if no fresh idle checkpoint arrives, stop on
+transport loss; do not reuse a pre-tool handle, replay the tool or put its
+result in the recall prompt. Report recall as **unverified**, not failed.
 
 ### Optional camera input (manual acceptance only)
 
@@ -506,10 +576,10 @@ Lab. This page shares camera input only with Gemini; it is **not** a no-Google f
    command reports zero frames before sharing, increasing counts while sharing, and a
    stable count after stopping. That receiver does not store images or call Google.
    If this manual check has not been performed, do not mark it passed.
-2. After the independent check and explicit real-provider opt-in, choose **Connect to Gemini
+2. After the independent check and explicit real-provider opt-in, choose **Connect to Gemini Live
    with mic** in Assistant Lab. Handle any permission/trust prompts yourself. For
    the initial-frame check, mute the mic first. Point at the synthetic card and
-   choose **Share camera with Gemini**. The preview and **Stop sharing camera**
+   choose **Share camera with Gemini Live**. The preview and **Stop sharing camera**
    control must remain visible. With the mic off, sharing should send just one frame.
    Turn the mic back on. Ask which card is visible; then silently re-aim
    at the other card and ask again. Score the **first** answer, not a corrected follow-up.
@@ -542,7 +612,7 @@ remains at one frame per two seconds. Both revisions limit JPEGs to 640 px and
 The collapsed **Camera** rows in Conversation count actual sends, not preview
 refreshes, skipped comparisons or tokens. They show elapsed time since Connect and
 the gap since the preceding send. Expand for individual timestamps and receipts:
-**Forwarded to Gemini** is not recognition; **Rate limited** is not a forwarded
+**Forwarded to Gemini Live** is not recognition; **Rate limited** is not a forwarded
 frame. Each caption gives the **outgoing JPEG's** width × height in pixels and its
 reduced aspect ratio, including after preview eviction. Android requests 640 × 480
 (4:3, or 3:4 rotated); Web/Electron downscale the actual camera aspect ratio

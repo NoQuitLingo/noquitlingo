@@ -14,7 +14,7 @@ Create a `.env` file in the project root. Use `.env.example` for the full option
 DEEPSEEK_API_KEY=your_key
 MODEL_NAME=deepseek-v4-flash
 
-# Required for Voice feature
+# Required for Gemini Voice Practice
 GEMINI_API_KEY=your_key
 
 # Database
@@ -430,19 +430,32 @@ change Voice Practice v1, Voice Lab transcription, pronunciation, or the primary
 and fallback chat models.
 
 ```env
-# Empty or unset disables all live calls. To offer both: gemini,openai
-LIVE_ASSISTANT_ENABLED_PROVIDERS=openai
-# Server-side API key with Realtime access. A ChatGPT subscription is not an API key.
+# Example with all three choices. Empty or unset disables all Live Assistant calls.
+LIVE_ASSISTANT_ENABLED_PROVIDERS=gemini,openai,openai_live
+# Backend-only API key shared by the two OpenAI choices.
 OPENAI_API_KEY='<secret>'
 OPENAI_REALTIME_MODEL=gpt-realtime-2.1-mini
+OPENAI_LIVE_MODEL=gpt-live-1.1
+OPENAI_LIVE_BACKEND_MODEL=gpt-6-luna
 ```
 
-Use CSV or a JSON array of `gemini` and/or `openai`. Order does not select a
-default. **Existing Gemini installations must explicitly list `gemini`** and
-configure the Gemini key, voice and `gemini-4-live` above. OpenAI requires its
-own key and either `gpt-realtime-2.1-mini` or `gpt-realtime-2.1`; no Gemini
-key is needed. Restart after changing these values. Discovery checks local
-configuration, not upstream authorization or quota.
+List only approved providers (CSV or JSON array). Order selects neither a
+preferred provider nor a fallback. Each session names one provider and needs
+its own matching grant, even when two providers share a key.
+
+- `gemini` requires the Gemini key, voice and `gemini-4-live` above.
+- `openai` is OpenAI Realtime. Set `OPENAI_REALTIME_MODEL` to
+  `gpt-realtime-2.1-mini` (default) or `gpt-realtime-2.1`.
+- `openai_live` is GPT-Live. To offer it alone, use
+  `LIVE_ASSISTANT_ENABLED_PROVIDERS=openai_live`. The key needs access to both
+  `gpt-live-1.1` for voice and the Responses backend `gpt-6-luna` (default) or
+  `gpt-6-sol`. Budget for Live session duration **and** separate Responses
+  calls. Neither OpenAI choice requires a Gemini key.
+
+A ChatGPT subscription is not an API key. Restart the development backend or
+fixture after changes. Discovery checks local configuration, not upstream
+model access or quota. The voice and backend models are pinned for the session;
+clients cannot supply a key, endpoint or model override.
 
 Use the [development fixture](voice-integrations.md#development-live-assistant-protocol-v2)
 for current clients. `LIVE_ASSISTANT_DEV_ENABLED=true` separately mounts the
