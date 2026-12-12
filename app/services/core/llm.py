@@ -202,6 +202,26 @@ class LLMService:
     def get_voice_client(self) -> Optional[genai.Client]:
         return self.voice_client
 
+    async def open_realtime_socket(self, model: str):
+        """Realtime has its own fixed recipient and never uses the chat fallback chain."""
+        from app.services.assistant.configured import available_models
+        from app.services.voice.realtime_caption.providers._connection import (
+            FixedEndpointConnect,
+        )
+
+        if available_models().get("openai") != model:
+            raise ValueError("provider_unavailable")
+        key = settings.OPENAI_API_KEY.get_secret_value().strip()
+        # websockets debug logs include handshake headers and complete media frames.
+        return await FixedEndpointConnect(
+            f"wss://api.openai.com/v1/realtime?model={model}",
+            additional_headers={"Authorization": f"Bearer {key}"},
+            open_timeout=10,
+            close_timeout=2,
+            max_size=4 * 1024 * 1024,
+            logger=logging.Logger("assistant.realtime", level=logging.CRITICAL + 1),
+        )
+
     def get_dashscope_client(self) -> Optional[AsyncOpenAI]:
         return self.dashscope_client
 
