@@ -236,10 +236,7 @@ function AssistantPanel({
             )}
           </div>
           {ready && (
-            <AssistantMessageInput
-              controller={controller}
-              pending={state.textPending}
-            />
+            <AssistantMessageInput controller={controller} {...call.input} />
           )}
           <div className="flex flex-wrap items-center gap-2">
             {state.state === "idle" ? (

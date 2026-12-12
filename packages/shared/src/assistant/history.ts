@@ -124,10 +124,10 @@ export class ConversationHistory {
     this.message("user", "", true);
   }
 
-  // Server VAD and input transcription share an opaque ID. Transcripts can
-  // arrive after the response or after the next question has already started.
-  utterance(id: string, text = "") {
-    const key = `speech:${id}`;
+  // The two speakers can overlap, and captions can arrive long after the
+  // corresponding speech. Neither a turn cursor nor the ID alone identifies a row.
+  utterance(role: Role, id: string, text = "") {
+    const key = `speech:${role}:${id}`;
     const existing = this.rows.find(
       (r) => r.kind === "message" && r.id === key,
     );
@@ -135,7 +135,14 @@ export class ConversationHistory {
       if (text)
         this.put({ ...existing, text: (existing.text + text).slice(0, 16384) });
     } else {
-      this.put({ kind: "message", id: key, role: "user", audio: true, text });
+      this.put({
+        kind: "message",
+        id: key,
+        role,
+        audio: true,
+        text,
+        provider: this.provider,
+      });
     }
   }
 
@@ -152,7 +159,8 @@ export class ConversationHistory {
   }
 
   message(role: Role, text: string, audio = false) {
-    const id = this.cursor[role];
+    // Every typed send is distinct, even when there are no turn boundaries.
+    const id = role === "user" && !audio ? undefined : this.cursor[role];
     const row =
       id && this.rows.find((r) => r.kind === "message" && r.id === id);
     if (

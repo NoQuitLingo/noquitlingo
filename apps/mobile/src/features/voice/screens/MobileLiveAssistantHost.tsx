@@ -226,10 +226,7 @@ function AssistantPanel({ route, origin }: { route: string; origin: string }) {
             )}
           </ScrollView>
           {ready && (
-            <AssistantMessageInput
-              controller={controller}
-              pending={state.textPending}
-            />
+            <AssistantMessageInput controller={controller} {...call.input} />
           )}
           <View className="flex-row flex-wrap items-center gap-2">
             {state.state === "idle" ? (

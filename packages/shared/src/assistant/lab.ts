@@ -50,11 +50,26 @@ export function useAssistantConnect(
 export function labCallControls(view: View, devicesAvailable = true) {
   const ready = view.state === "ready";
   const cameraAvailable = devicesAvailable && !!view.cameraLimits;
+  const name = assistantName(view.provider);
   return {
+    input: {
+      label: `Message ${name}`,
+      pending: view.textPending,
+      canInterrupt: view.canInterrupt,
+      mute:
+        ready && view.profile?.conversation_mode === "full_duplex"
+          ? {
+              label: view.outputMuted
+                ? "Unmute assistant audio"
+                : "Mute assistant audio",
+              muted: view.outputMuted,
+            }
+          : null,
+    },
     status: {
       idle: "",
       connecting: "Connecting…",
-      ready: `Connected to ${assistantName(view.provider)}`,
+      ready: `Connected to ${name}`,
       reconnecting: "Reconnecting…",
       recovering: "Restoring connection…",
     }[view.state],
@@ -71,6 +86,7 @@ export function labCallControls(view: View, devicesAvailable = true) {
       disabled: !ready || !devicesAvailable,
     },
     camera: {
+      visible: view.profile?.supports_camera ?? view.provider === "gemini",
       label:
         ready && !cameraAvailable
           ? "Camera unavailable"
@@ -78,7 +94,7 @@ export function labCallControls(view: View, devicesAvailable = true) {
             ? "Stop sharing camera"
             : view.camera
               ? "Cancel camera request"
-              : `Share camera with ${assistantName(view.provider)}`,
+              : `Share camera with ${name}`,
       active: view.cameraSharing,
       busy: !!view.camera && !view.cameraSharing,
       disabled: !ready || !cameraAvailable,
@@ -86,6 +102,10 @@ export function labCallControls(view: View, devicesAvailable = true) {
     hangUpLabel: ready ? "End conversation" : "Cancel connection",
   };
 }
+
+export type AssistantMessageInputProps = {
+  controller: AssistantController;
+} & ReturnType<typeof labCallControls>["input"];
 
 interface LabOptions {
   platform: SessionPorts["platform"];

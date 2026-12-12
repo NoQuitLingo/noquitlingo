@@ -1,5 +1,8 @@
 import { authService, type LiveAssistantProviderId } from "@lumoralingo/api";
-import { isAssistantMessage } from "@lumoralingo/api/src/assistant-v2";
+import {
+  isAssistantMessage,
+  type components,
+} from "@lumoralingo/api/src/assistant-v2";
 import { newLocalEvidenceId } from "../localData/identity";
 import { CameraCapture, CameraSlot, type CameraLimits } from "./camera";
 import { UserSpeechActivity } from "./speechActivity";
@@ -23,9 +26,9 @@ export interface MediaPort {
   prepare(onOutputError?: () => void): Promise<void>;
   capture(send: (data: ArrayBuffer) => void, revoke: () => void): Promise<void>;
   releaseCapture(): void;
-  output(data: ArrayBuffer): void;
+  output(data: ArrayBuffer, continuous?: boolean): void;
   playing?(): boolean;
-  /** Required for OpenAI; local checks and Gemini need no playback feedback. */
+  /** Tracked playback requires a device clock and interruption feedback. */
   beginPlaybackItem?(
     id: string,
     onDrained: (id: string, playedMs: number) => void,
@@ -48,6 +51,8 @@ export interface SessionPorts extends ClientPorts {
 export type View = {
   state: "idle" | "connecting" | "ready" | "reconnecting" | "recovering";
   provider: LiveAssistantProviderId | null;
+  profile: components["schemas"]["SessionProfile"] | null;
+  outputMuted: boolean;
   canInterrupt: boolean;
   mic: boolean;
   micStarting: boolean;
@@ -62,9 +67,20 @@ export type View = {
 type Payload<F = Frame> = F extends Frame
   ? Omit<F, "protocol_version" | "session_id" | "generation" | "event_id">
   : never;
+const permissions: Record<
+  LiveAssistantProviderId,
+  components["schemas"]["Start"]["permission"]
+> = {
+  gemini: "allow_google_live_for_session",
+  openai: "allow_openai_realtime_for_session",
+  openai_live: "allow_openai_live_for_session",
+};
+
 const idle = (): View => ({
   state: "idle",
   provider: null,
+  profile: null,
+  outputMuted: false,
   canInterrupt: false,
   mic: false,
   micStarting: false,
@@ -194,7 +210,7 @@ export class AssistantController {
     const next = { ...this.view, ...delta };
     next.canInterrupt =
       next.state === "ready" &&
-      next.provider === "openai" &&
+      next.profile?.playback_mode === "tracked_items" &&
       !this.interruptPending &&
       (this.assistantResponding || next.textPending || this.playback.size > 0);
     this.view = next;
@@ -285,6 +301,7 @@ export class AssistantController {
   }) {
     if (this.view.state !== "idle") return;
     if (this.localCheck) return;
+    // Reject an unsupported Realtime device before permission prompts or a paid connection.
     if (
       provider === "openai" &&
       (!this.ports.media.beginPlaybackItem ||
@@ -321,13 +338,6 @@ export class AssistantController {
     this.signature = "";
     this.onUnavailable = onUnavailable;
     this.history.start(provider);
-    this.speech = new UserSpeechActivity((active) => {
-      this.view.camera?.setSpeaking(active);
-      if (active) {
-        if (this.assistantResponding) this.bargeObserved = true;
-        if (provider === "gemini") this.history.inputAudio();
-      }
-    });
     this.off ??= authService.subscribeRuntimeRetirement(() => this.stop());
     const media = this.ports.media;
     this.publish({
@@ -409,10 +419,7 @@ export class AssistantController {
           ...(this.ports.followNavigation
             ? { available: this.sceneContext().snapshot.actions }
             : {}),
-          permission:
-            provider === "openai"
-              ? "allow_openai_realtime_for_session"
-              : "allow_google_live_for_session",
+          permission: permissions[provider],
           resume: mode === "resume",
           ...(provider === "gemini" && this.ports.cameraCapable?.()
             ? { camera_version: 2 as const }
@@ -427,23 +434,28 @@ export class AssistantController {
     ws.onmessage = (event) => {
       if (!valid()) return;
       if (event.data instanceof ArrayBuffer) {
+        const { state, profile, outputMuted } = this.view;
         if (
-          this.view.state === "ready" &&
-          !this.interruptPending &&
-          (provider === "gemini" || this.playback.size)
-        ) {
-          try {
-            this.ports.media.output(event.data);
-          } catch {
-            this.fail(
-              "Audio playback failed. Check your audio device and connect again.",
-            );
-            return;
-          }
-          if (valid()) {
-            this.modelOutput();
-            this.history.message("assistant", "", true);
-          }
+          state !== "ready" ||
+          !profile ||
+          outputMuted ||
+          this.interruptPending ||
+          (profile.playback_mode === "tracked_items" && !this.playback.size)
+        )
+          return;
+        const continuous = profile.playback_mode === "continuous";
+        try {
+          this.ports.media.output(event.data, continuous);
+        } catch {
+          this.fail(
+            "Audio playback failed. Check your audio device and connect again.",
+          );
+          return;
+        }
+        // Continuous PCM includes silence. Only captions identify speakers.
+        if (!continuous && valid()) {
+          this.modelOutput();
+          this.history.message("assistant", "", true);
         }
         return;
       }
@@ -507,21 +519,34 @@ export class AssistantController {
   }
   sendText(text: string) {
     const input = text.trim();
+    const turnBased = this.view.profile?.conversation_mode === "turn_based";
     if (
       this.view.state !== "ready" ||
-      this.view.textPending ||
-      this.assistantResponding ||
-      this.interruptPending ||
+      (turnBased &&
+        (this.view.textPending ||
+          this.assistantResponding ||
+          this.interruptPending)) ||
       !input ||
       input.length > 2048
     )
       return false;
-    if (this.playback.size) this.stopPlayback();
+    if (turnBased && this.playback.size) this.stopPlayback();
     this.context();
     if (!this.send({ type: "input.text", text: input })) return false;
     this.history.message("user", input);
-    this.publish({ textPending: true });
+    if (turnBased) this.publish({ textPending: true });
     return true;
+  }
+  toggleOutputMute() {
+    if (
+      this.view.state !== "ready" ||
+      this.view.profile?.conversation_mode !== "full_duplex" ||
+      !this.guard()
+    )
+      return;
+    const outputMuted = !this.view.outputMuted;
+    if (outputMuted) this.ports.media.silence();
+    this.publish({ outputMuted });
   }
   private playbackReport(id: string, playedMs: number, interrupted: boolean) {
     if (!this.playback.delete(id)) return;
@@ -537,7 +562,7 @@ export class AssistantController {
     this.publish({});
   }
   private stopPlayback() {
-    if (this.view.provider !== "openai") {
+    if (this.view.profile?.playback_mode !== "tracked_items") {
       this.ports.media.silence();
       return;
     }
@@ -565,15 +590,25 @@ export class AssistantController {
     }
   }
   private receive(msg: Frame, g: number) {
+    const { profile } = this.view;
     switch (msg.type) {
       case "session.ready": {
         clearTimeout(this.timer);
         this.assistantResponding = false;
+        if (msg.profile.playback_mode === "stream") {
+          this.speech ??= new UserSpeechActivity((active) => {
+            this.view.camera?.setSpeaking(active);
+            if (!active) return;
+            if (this.assistantResponding) this.bargeObserved = true;
+            this.history.inputAudio();
+          });
+        }
         this.publish({
           state: "ready",
+          profile: msg.profile,
           textPending: false,
           cameraLimits:
-            this.view.provider === "gemini" && this.ports.cameraCapable?.()
+            msg.profile.supports_camera && this.ports.cameraCapable?.()
               ? (msg.camera ?? null)
               : null,
         });
@@ -591,7 +626,7 @@ export class AssistantController {
         break;
       }
       case "session.recovering":
-        if (this.view.state !== "ready" || this.view.provider !== "openai")
+        if (this.view.state !== "ready" || !profile?.supports_recovery)
           throw Error("invalid_recovery");
         this.publish({ state: "recovering" });
         this.micSent = false;
@@ -607,11 +642,14 @@ export class AssistantController {
         this.publish({ state: "ready", textPending: false });
         this.context();
         this.ports.notice(
-          "Reconnected to OpenAI Realtime. Earlier conversation may be lost. The microphone is off.",
+          `Reconnected to ${assistantName(this.view.provider)}. Earlier conversation may be lost. The microphone is off.`,
         );
         break;
       case "playback.item": {
-        if (this.view.state !== "ready" || this.view.provider !== "openai")
+        if (
+          this.view.state !== "ready" ||
+          profile?.playback_mode !== "tracked_items"
+        )
           throw Error("invalid_playback");
         const socket = this.ws;
         this.playback.add(msg.playback_id);
@@ -640,7 +678,7 @@ export class AssistantController {
           });
           break;
         }
-        this.modelOutput();
+        if (profile?.tool_mode === "native") this.modelOutput();
         this.recordTool(msg.call_id, msg.action);
         // Server-owned calls appear in the timeline but are never executed on the device.
         if (clientTools.includes(msg.action.name) && this.executor)
@@ -655,9 +693,10 @@ export class AssistantController {
         this.history.receipt(msg.frame_id, msg.status);
         break;
       case "user.speech":
-        if (this.view.provider === "openai" && msg.active) {
+        if (profile?.playback_mode === "tracked_items" && msg.active) {
           if (this.playback.size) this.stopPlayback();
-          if (msg.utterance_id) this.history.utterance(msg.utterance_id);
+          if (msg.utterance_id)
+            this.history.utterance("user", msg.utterance_id);
         }
         if (this.micSent) this.speech?.remote(msg.active, msg.audio_offset_ms);
         break;
@@ -665,41 +704,36 @@ export class AssistantController {
         this.executor?.cancel(msg.call_id);
         break;
       case "transcript.delta":
-        if (this.view.state === "ready") {
-          if (msg.role === "user" && msg.utterance_id) {
-            this.history.utterance(msg.utterance_id, msg.text);
-            break;
-          }
-          if (msg.role === "assistant" && this.interruptPending) break;
+        if (this.view.state !== "ready") break;
+        if (msg.role === "assistant" && this.interruptPending) break;
+        if (msg.utterance_id) {
+          this.history.utterance(msg.role, msg.utterance_id, msg.text);
+        } else {
+          if (profile?.conversation_mode === "full_duplex")
+            throw Error("missing_utterance");
           if (msg.role === "assistant") this.modelOutput();
           this.history.message(msg.role, msg.text, msg.role === "user");
         }
         break;
       case "speech.done":
-        this.ports.media.flush();
+        if (profile?.playback_mode !== "continuous") this.ports.media.flush();
         break;
       case "response.done":
+      case "response.interrupted": {
+        if (profile?.conversation_mode !== "turn_based") break;
+        const interrupted = msg.type === "response.interrupted";
+        if (interrupted) {
+          this.stopPlayback();
+          if (this.micSent && !this.bargeObserved)
+            this.speech?.interrupted(this.assistantResponding);
+        } else this.ports.media.flush();
         this.assistantResponding = false;
         this.interruptPending = false;
-        this.ports.media.flush();
-        this.history.responseEnded(false);
+        this.history.responseEnded(interrupted);
         this.publish({ textPending: false });
         this.context();
         break;
-      case "response.interrupted":
-        this.stopPlayback();
-        if (
-          this.view.provider === "gemini" &&
-          this.micSent &&
-          !this.bargeObserved
-        )
-          this.speech?.interrupted(this.assistantResponding);
-        this.assistantResponding = false;
-        this.interruptPending = false;
-        this.history.responseEnded(true);
-        this.publish({ textPending: false });
-        this.context();
-        break;
+      }
       case "session.lost":
         this.fail(
           `The ${assistantName(this.view.provider)} connection ended. Connect again to start a new conversation.`,

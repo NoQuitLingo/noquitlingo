@@ -15,10 +15,12 @@ import {
   Phone,
   Video,
   VideoOff,
+  Volume2,
+  VolumeX,
   type LucideIcon,
 } from "lucide-react";
 import {
-  assistantName,
+  type AssistantMessageInputProps,
   useAssistantConnect,
   cameraGroupLabel,
   cameraPreviewHint,
@@ -439,18 +441,17 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
         className="flex shrink-0 flex-col items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
         {ready && (
-          <AssistantMessageInput
-            controller={controller}
-            pending={state.textPending}
-          />
+          <AssistantMessageInput controller={controller} {...call.input} />
         )}
         {ready && !canUseDevices && (
           <p className="text-center text-sm text-text-secondary">
-            Open the lab on localhost or HTTPS to use your microphone or camera.
+            {call.camera.visible
+              ? "Open the lab on localhost or HTTPS to use your microphone or camera."
+              : "Open the lab on localhost or HTTPS to use your microphone."}
           </p>
         )}
         {ready &&
-          state.provider === "gemini" &&
+          call.camera.visible &&
           canUseDevices &&
           !state.cameraLimits && (
             <p className="text-center text-sm text-text-secondary">
@@ -479,7 +480,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
                   : void controller.micOn()
               }
             />
-            {state.provider === "gemini" && (
+            {call.camera.visible && (
               <CallButton
                 {...call.camera}
                 icon={state.cameraSharing ? Video : VideoOff}
@@ -512,14 +513,12 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
 
 export function AssistantMessageInput({
   controller,
+  label,
   pending,
-}: {
-  controller: AssistantController;
-  pending: boolean;
-}) {
+  canInterrupt,
+  mute,
+}: AssistantMessageInputProps) {
   const [message, setMessage] = useState("");
-  const { provider, canInterrupt } = controller.get();
-  const label = `Message ${assistantName(provider)}`;
   return (
     <form
       className="flex w-full max-w-lg gap-2"
@@ -536,6 +535,13 @@ export function AssistantMessageInput({
         onChange={(event) => setMessage(event.target.value)}
         placeholder={label}
       />
+      {mute && (
+        <CallButton
+          label={mute.label}
+          icon={mute.muted ? VolumeX : Volume2}
+          onClick={() => controller.toggleOutputMute()}
+        />
+      )}
       {canInterrupt ? (
         <button
           type="button"

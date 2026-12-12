@@ -26,14 +26,16 @@ import {
   Phone,
   Video,
   VideoOff,
+  Volume1,
   Volume2,
+  VolumeX,
   type LucideIcon,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useSettingsStore } from "@lumoralingo/store";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import {
-  assistantName,
+  type AssistantMessageInputProps,
   useAssistantConnect,
   cameraGroupLabel,
   cameraPreviewHint,
@@ -372,14 +374,12 @@ function HistoryPane({
 
 export function AssistantMessageInput({
   controller,
+  label,
   pending,
-}: {
-  controller: AssistantController;
-  pending: boolean;
-}) {
+  canInterrupt,
+  mute,
+}: AssistantMessageInputProps) {
   const [message, setMessage] = useState("");
-  const { provider, canInterrupt } = controller.get();
-  const label = `Message ${assistantName(provider)}`;
   const { colors } = useMobileTheme();
   const send = () => {
     if (controller.sendText(message)) setMessage("");
@@ -397,6 +397,13 @@ export function AssistantMessageInput({
         returnKeyType="send"
         onSubmitEditing={send}
       />
+      {mute && (
+        <CallButton
+          label={mute.label}
+          icon={mute.muted ? VolumeX : Volume1}
+          onPress={() => controller.toggleOutputMute()}
+        />
+      )}
       {canInterrupt ? (
         <SettingsActionButton
           size="sm"
@@ -436,6 +443,9 @@ export function AssistantLabControls({
   const ready = state.state === "ready";
   const camera = ready && !!state.camera;
   const call = labCallControls(state);
+  // Duplex playback mute, microphone capture and speaker routing are independent.
+  const showMic =
+    !onToggleSpeaker || state.profile?.conversation_mode === "full_duplex";
   const router = useRouter();
   const savedProvider = useSettingsStore((s) => s.liveAssistantProvider);
   const connect = useAssistantConnect(
@@ -488,10 +498,7 @@ export function AssistantLabControls({
         style={{ paddingBottom: Math.max(8, insets.bottom) }}
       >
         {ready && (
-          <AssistantMessageInput
-            controller={controller}
-            pending={state.textPending}
-          />
+          <AssistantMessageInput controller={controller} {...call.input} />
         )}
         {state.state === "idle" && connect.canConnect && (
           <SettingsActionButton
@@ -500,13 +507,13 @@ export function AssistantLabControls({
             onPress={() => connect.start()}
           />
         )}
-        {ready && state.provider === "gemini" && !state.cameraLimits && (
+        {ready && call.camera.visible && !state.cameraLimits && (
           <Text className="text-center text-sm text-text-secondary">
             Camera unavailable. Use a camera-enabled local lab server and QA
             build.
           </Text>
         )}
-        {onToggleSpeaker && ready && !state.mic && !state.micStarting && (
+        {!showMic && ready && !state.mic && !state.micStarting && (
           <SettingsActionButton
             size="sm"
             label="Resume call audio"
@@ -525,7 +532,7 @@ export function AssistantLabControls({
           />
         ) : (
           <View className="flex-row items-center justify-center gap-4">
-            {onToggleSpeaker ? (
+            {onToggleSpeaker && (
               <CallButton
                 label={
                   speakerActive
@@ -537,7 +544,8 @@ export function AssistantLabControls({
                 disabled={!ready || !state.mic || speakerActive === null}
                 onPress={onToggleSpeaker}
               />
-            ) : (
+            )}
+            {showMic && (
               <CallButton
                 {...call.mic}
                 icon={state.mic ? Mic : MicOff}
@@ -548,7 +556,7 @@ export function AssistantLabControls({
                 }
               />
             )}
-            {state.provider === "gemini" && (
+            {call.camera.visible && (
               <CallButton
                 {...call.camera}
                 icon={state.cameraSharing ? Video : VideoOff}
