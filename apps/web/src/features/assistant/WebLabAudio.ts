@@ -13,8 +13,8 @@ export class WebLabAudio implements MediaPort {
   prepare() {
     return this.player.resume();
   }
-  output(data: ArrayBuffer) {
-    this.player.enqueue(data);
+  output(data: ArrayBuffer, continuous?: boolean) {
+    this.player.enqueue(data, continuous);
   }
   playing() {
     return this.player.playing;

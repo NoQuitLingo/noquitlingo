@@ -8,6 +8,8 @@ export interface InteractivePcmPlayer {
 type AudioContextFactory = () => AudioContext;
 
 const SAMPLE_RATE = 24_000;
+const MAX_LIVE_SAMPLES = SAMPLE_RATE; // One second, even if the audio clock stalls.
+const MAX_LIVE_SOURCES = 128;
 
 interface PlaybackItem {
   id: string;
@@ -89,23 +91,44 @@ export class Pcm16StreamPlayer implements InteractivePcmPlayer {
     if (this.items.delete(item)) item.onDrained(item.id, playedMs(item));
   }
 
-  enqueue(chunk: ArrayBuffer): void {
-    if (
-      this.inputItem === null ||
-      !chunk.byteLength ||
-      chunk.byteLength % 2 !== 0
-    )
+  enqueue(chunk: ArrayBuffer, continuous = false): void {
+    if (this.inputItem === null || !chunk.byteLength || chunk.byteLength % 2)
       return;
+    const live = continuous && !this.inputItem;
+    // The server sends only whole PCM16 samples, including at the live edge.
+    const offset = live
+      ? Math.max(0, chunk.byteLength - MAX_LIVE_SAMPLES * 2)
+      : 0;
+    const bytes = new Uint8Array(chunk, offset);
     const context = this.ensureContext();
-    const sampleCount = chunk.byteLength / 2;
-    const samples = new Float32Array(sampleCount);
-    const view = new DataView(chunk);
-    for (let index = 0; index < sampleCount; index += 1) {
-      samples[index] = view.getInt16(index * 2, true) / 32_768;
+    const sampleCount = bytes.length / 2;
+    if (live) {
+      const now = context.currentTime;
+      const limit = now + MAX_LIVE_SAMPLES / SAMPLE_RATE;
+      const end = this.nextStartTime + sampleCount / SAMPLE_RATE;
+      // Preserve pauses on the audio clock without scheduling silent nodes.
+      if (!bytes.some(Boolean)) {
+        if (this.sources.size && this.nextStartTime > now)
+          this.nextStartTime = Math.min(end, limit);
+        return;
+      }
+      if (
+        end > limit + 1 / SAMPLE_RATE ||
+        this.sources.size >= MAX_LIVE_SOURCES
+      )
+        this.clearSchedule();
+      // Give a new burst a small jitter cushion, without moving an active clock.
+      if (this.nextStartTime <= now)
+        this.nextStartTime =
+          now + Math.min(0.08, (MAX_LIVE_SAMPLES - sampleCount) / SAMPLE_RATE);
     }
 
     const buffer = context.createBuffer(1, sampleCount, SAMPLE_RATE);
-    buffer.getChannelData(0).set(samples);
+    const samples = buffer.getChannelData(0);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    for (let index = 0; index < sampleCount; index += 1) {
+      samples[index] = view.getInt16(index * 2, true) / 32_768;
+    }
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(context.destination);
@@ -153,6 +176,10 @@ export class Pcm16StreamPlayer implements InteractivePcmPlayer {
   stop(): void {
     this.inputItem = undefined;
     this.items.clear();
+    this.clearSchedule();
+  }
+
+  private clearSchedule(): void {
     for (const source of this.sources.keys()) {
       source.onended = null;
       try {

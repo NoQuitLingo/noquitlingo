@@ -75,8 +75,8 @@ export class MobileLabAudio implements MediaPort {
       if (this.player === player) await player.prepare();
     });
   }
-  output(data: ArrayBuffer) {
-    this.player?.enqueue(data);
+  output(data: ArrayBuffer, continuous?: boolean) {
+    this.player?.enqueue(data, continuous);
   }
   beginPlaybackItem(
     id: string,
