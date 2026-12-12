@@ -24,10 +24,10 @@ from app.services.voice.shared.errors import (
 )
 from .camera import prepare_jpeg
 from .catalog import SERVER, admitted, failure
-from .configured import available_models
+from .configured import PROFILES, AssistantModels, available_models
 from .provider import (
+    CameraSession,
     Cancelled,
-    InputTranscript,
     LiveSession,
     PlaybackItem,
     PlaybackSession,
@@ -150,7 +150,7 @@ class Conversation:
         provider: LiveSession,
         *,
         server_executor,
-        model=None,
+        models: AssistantModels | None = None,
         camera_enabled=False,
         audio_enabled=True,
         scope="product",
@@ -160,12 +160,16 @@ class Conversation:
         self.user = user_id
         self.start = start
         self.provider = provider
-        self.model = model
+        self.models = models
+        self.profile = PROFILES[start.provider]
+        self.duplex = self.profile.conversation_mode == "full_duplex"
         self.recovering = False
         self.playback: set[str] = set()
         self.output_item = None
         self.clocked = (
-            cast(PlaybackSession, provider) if start.provider == "openai" else None
+            cast(PlaybackSession, provider)
+            if self.profile.playback_mode == "tracked_items"
+            else None
         )
         if self.clocked:
             self.clocked.can_recover = self.can_recover
@@ -195,11 +199,7 @@ class Conversation:
         self.output_task = None
         self.usage = {}
         self.camera_limits = None
-        if (
-            start.provider == "gemini"
-            and camera_enabled
-            and callable(getattr(provider, "send_image", None))
-        ):
+        if self.profile.supports_camera and camera_enabled:
             if start.camera_version == 1:
                 self.camera_limits = m.CAMERA_LIMITS
             elif start.camera_version == 2 and scope == "lab-live":
@@ -211,14 +211,15 @@ class Conversation:
     def can_recover(self):
         # The adapter also checks its own input buffer, responses and tool batches.
         return (
-            not self.closed
+            self.profile.supports_recovery
+            and not self.closed
             and self.attached.is_set()
             and not self.active_turn
             and not self.muted
             and not self.waiting_text
             and not self.playback
-            and self.model is not None
-            and available_models().get(self.start.provider) == self.model
+            and self.models is not None
+            and available_models().get(self.start.provider) == self.models
             and all(
                 e.result is not None
                 and e.result.status != "outcome_unknown"
@@ -292,7 +293,13 @@ class Conversation:
         ]
         offer = {"camera": self.camera_limits} if self.camera_limits else {}
         if not await self.emit(
-            m.Ready(**self.envelope(), type="session.ready", reconcile=ids, **offer)
+            m.Ready(
+                **self.envelope(),
+                type="session.ready",
+                profile=self.profile,
+                reconcile=ids,
+                **offer,
+            )
         ):
             raise WebSocketDisconnect(code=1006)
         self.attached.set()
@@ -312,6 +319,8 @@ class Conversation:
             self.targets.append(data.target)
 
     async def request(self, request):
+        if self.profile.tool_mode == "delegated" and request.group_id is None:
+            raise ProviderProtocolError()
         existing = self.by_provider.get(request.id)
         if existing:
             if existing.request != request:
@@ -357,7 +366,7 @@ class Conversation:
             **self.envelope(),
             type="tool.call",
             call_id=uid(),
-            turn_id=self.turn,
+            turn_id=request.group_id or self.turn,
             tool_version=1,
             deadline_ms=int((time.time() + deadline) * 1000),
             action=action,
@@ -557,7 +566,9 @@ class Conversation:
             if (now - self.last_frame) * 1000 >= self.camera_limits.min_interval_ms:
                 self.last_frame = now
                 jpeg = prepare_jpeg(msg.data)
-                await asyncio.wait_for(self.provider.send_image(jpeg), timeout=4)
+                await asyncio.wait_for(
+                    cast(CameraSession, self.provider).send_image(jpeg), timeout=4
+                )
                 self.camera_frames += 1
                 self.camera_bytes += len(jpeg)
                 status = "accepted"
@@ -571,7 +582,10 @@ class Conversation:
             )
         elif isinstance(msg, m.Input):
             self.last_turn_activity = time.monotonic()
-            if self.muted or self.waiting_text:
+            if self.duplex:
+                # Typed corrections and speech can arrive while a tool is running.
+                await self.provider.send_text(msg.text)
+            elif self.muted or self.waiting_text:
                 if len(self.waiting_text) >= 4:
                     raise ValueError("input_capacity")
                 self.waiting_text.append(msg.text)
@@ -585,6 +599,9 @@ class Conversation:
             if not self.recovering:
                 await self.provider.finish_input()
         elif isinstance(msg, m.Control) and msg.type == "response.interrupt":
+            if self.duplex:
+                # Local output mute is not a request to cancel delegated work.
+                raise ValueError("not_turn_based")
             self.waiting_text.clear()
             if self.clocked:
                 if not self.recovering:
@@ -608,14 +625,13 @@ class Conversation:
             async for e in self.provider.events():
                 if self.closed:
                     return
-                if isinstance(
-                    e,
-                    (
-                        Requested,
-                        ConversationTranscriptDelta,
-                        ConversationAudioChunk,
-                        ConversationResponseTerminal,
-                    ),
+                # A continuous stream may carry silence indefinitely. Only user/assistant
+                # captions and actual work indicate activity in a duplex session.
+                if isinstance(e, (Requested, ConversationTranscriptDelta)) or (
+                    not self.duplex
+                    and isinstance(
+                        e, (ConversationAudioChunk, ConversationResponseTerminal)
+                    )
                 ):
                     self.last_turn_activity = time.monotonic()
                 if isinstance(e, Recovering):
@@ -650,20 +666,9 @@ class Conversation:
                     ):
                         self.playback.discard(e.id)
                         await self.clocked.report_playback(e.id, 0, True)
-                elif isinstance(e, InputTranscript):
-                    if e.text:
-                        await self.emit(
-                            m.Output(
-                                **self.envelope(),
-                                type="transcript.delta",
-                                role="user",
-                                text=e.text[:4096],
-                                utterance_id=e.utterance_id,
-                            )
-                        )
                 elif isinstance(e, UserSpeech):
                     # This observation never grants microphone or camera permission.
-                    if self.start.provider == "openai" or (
+                    if self.clocked or (
                         self.scope == "lab-live" and self.start.camera_version == 2
                     ):
                         identity = (
@@ -679,7 +684,8 @@ class Conversation:
                             )
                         )
                 elif isinstance(e, Requested):
-                    self.active_turn = True
+                    if not self.duplex:
+                        self.active_turn = True
                     await self.request(e)
                 elif isinstance(e, Cancelled):
                     for id_ in e.ids:
@@ -690,7 +696,7 @@ class Conversation:
                     for meter, quantity in e.quantities.items():
                         self.usage[meter] = self.usage.get(meter, 0) + quantity
                 elif isinstance(e, ConversationResponseTerminal):
-                    if self.clocked and e.status == "failed":
+                    if self.duplex or (self.clocked and e.status == "failed"):
                         raise ProviderProtocolError()
                     self.muted = False
                     self.active_turn = False
@@ -702,11 +708,14 @@ class Conversation:
                     await self.emit(m.State(**self.envelope(), type=kind))
                     await self.send_waiting_text()
                 elif not self.muted:
-                    self.active_turn = True
+                    # User ASR can arrive after the reply. It never starts a new turn.
+                    if not self.duplex and not (
+                        isinstance(e, ConversationTranscriptDelta) and e.role == "user"
+                    ):
+                        self.active_turn = True
                     if isinstance(e, ConversationAudioChunk):
                         if self.audio_enabled and (
-                            self.start.provider != "openai"
-                            or self.output_item in self.playback
+                            not self.clocked or self.output_item in self.playback
                         ):
                             await self.emit(e.pcm16_24khz_mono)
                     elif isinstance(e, ConversationTranscriptDelta):
@@ -716,6 +725,11 @@ class Conversation:
                                 type="transcript.delta",
                                 role=e.role,
                                 text=e.text[:4096],
+                                **(
+                                    {"utterance_id": e.utterance_id}
+                                    if e.utterance_id
+                                    else {}
+                                ),
                             )
                         )
                     elif isinstance(e, SpeechDone):
@@ -767,7 +781,9 @@ class Conversation:
                 await ws.close(code=code, reason=reason)
         await asyncio.gather(*tasks, return_exceptions=True)
         try:
-            await self.provider.close()
+            totals = await self.provider.close()
+            if totals is not None:
+                self.usage.update(totals)
         finally:
             self.by_call.clear()
             self.by_provider.clear()

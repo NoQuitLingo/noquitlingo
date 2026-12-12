@@ -19,7 +19,11 @@ from app.api.deps.auth import get_current_user_id
 from app.api.security.websocket_auth import require_websocket_auth
 from app.config import settings
 from app.models import assistant as m
-from app.services.assistant.configured import available_models, open_live_session
+from app.services.assistant.configured import (
+    PROFILES,
+    available_models,
+    open_live_session,
+)
 from app.services.assistant.queries import bind_learning_queries
 from app.services.assistant.session import Conversation, initial_tools, provider_close
 
@@ -147,15 +151,21 @@ async def serve_socket(
         grant = {
             "gemini": "allow_google_live_for_session",
             "openai": "allow_openai_realtime_for_session",
+            "openai_live": "allow_openai_live_for_session",
         }
         if start.permission != grant[start.provider]:
             raise ValueError("wrong_recipient")
         if scope in {"lab-chat", "lab-scripted"} and start.provider != "gemini":
-            raise ValueError("legacy_mode")
-        model = None
+            raise ValueError("wrong_mode")
+        if (
+            start.camera_version is not None
+            and not PROFILES[start.provider].supports_camera
+        ):
+            raise ValueError("camera_not_admitted")
+        models = None
         if scope != "lab-scripted":
-            model = available_models().get(start.provider)
-            if not model:
+            models = available_models().get(start.provider)
+            if not models:
                 await ws.close(code=4404, reason="provider_unavailable")
                 return
         existing = _sessions.get(user)
@@ -168,7 +178,7 @@ async def serve_socket(
                 or existing.scope != scope
                 or existing.socket is not None
                 or existing.recovering
-                or existing.model != model
+                or existing.models != models
                 or existing.start.provider != start.provider
                 or existing.start.session_id != start.session_id
                 or existing.start.generation != start.generation
@@ -194,6 +204,7 @@ async def serve_socket(
                         start.provider,
                         user,
                         tools,
+                        models=models,
                         diagnostic_usage=scope == "lab-live",
                     )
                 )
@@ -203,7 +214,7 @@ async def serve_socket(
                     start,
                     provider,
                     scope=scope,
-                    model=model,
+                    models=models,
                     camera_enabled=camera_enabled,
                     server_executor=server_executor,
                     audio_enabled=audio_enabled,

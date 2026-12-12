@@ -3,12 +3,24 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Optional, Dict, Any, List, AsyncGenerator, cast
+from typing import (
+    TYPE_CHECKING,
+    Optional,
+    Dict,
+    Any,
+    List,
+    AsyncGenerator,
+    Literal,
+    cast,
+)
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from google import genai
 from app.config import settings
 from app.services.core.ai_consent import has_bound_consent
 from app.services.core.llm_routing import ChatEndpoint, LLMRouter, UnusableLLMResponse
+
+if TYPE_CHECKING:
+    from app.services.assistant.configured import AssistantModels
 
 logger = logging.getLogger(__name__)
 
@@ -202,24 +214,30 @@ class LLMService:
     def get_voice_client(self) -> Optional[genai.Client]:
         return self.voice_client
 
-    async def open_realtime_socket(self, model: str):
-        """Realtime has its own fixed recipient and never uses the chat fallback chain."""
+    async def open_assistant_socket(
+        self, provider: Literal["openai", "openai_live"], models: AssistantModels
+    ):
+        """Use the selected voice protocol only, never the chat fallback chain."""
         from app.services.assistant.configured import available_models
         from app.services.voice.realtime_caption.providers._connection import (
             FixedEndpointConnect,
         )
 
-        if available_models().get("openai") != model:
+        if available_models().get(provider) != models:
             raise ValueError("provider_unavailable")
+        endpoint = {
+            "openai": f"wss://api.openai.com/v1/realtime?model={models.voice}",
+            "openai_live": "wss://api.openai.com/v1/live/sessions",
+        }[provider]
         key = settings.OPENAI_API_KEY.get_secret_value().strip()
         # websockets debug logs include handshake headers and complete media frames.
         return await FixedEndpointConnect(
-            f"wss://api.openai.com/v1/realtime?model={model}",
+            endpoint,
             additional_headers={"Authorization": f"Bearer {key}"},
             open_timeout=10,
             close_timeout=2,
             max_size=4 * 1024 * 1024,
-            logger=logging.Logger("assistant.realtime", level=logging.CRITICAL + 1),
+            logger=logging.Logger("assistant.voice", level=logging.CRITICAL + 1),
         )
 
     def get_dashscope_client(self) -> Optional[AsyncOpenAI]:

@@ -1,4 +1,4 @@
-"""Opt-in provider-only integration probe. Synthetic text only, no device or learner data."""
+"""Opt-in, billable provider probe. Synthetic input only; no devices or learner data."""
 
 import argparse
 import asyncio
@@ -14,10 +14,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 logging.disable(logging.CRITICAL)
 
 
+def contains_phrase(spoken: str, phrase: str) -> bool:
+    words = " ".join("".join(c if c.isalpha() else " " for c in spoken.lower()).split())
+    return f" {phrase} " in f" {words} "
+
+
 async def run(*, provider, resume=False):
     from app.models import assistant as m
     from app.services.assistant.catalog import CATALOG
-    from app.services.assistant.configured import available_models, open_live_session
+    from app.services.assistant.configured import (
+        PROFILES,
+        available_models,
+        open_live_session,
+    )
     from app.services.assistant.provider import Requested
     from app.services.voice.realtime_conversation.models import (
         ConversationAudioChunk,
@@ -42,16 +51,21 @@ async def run(*, provider, resume=False):
             ["velvet", "marble", "sunset", "garden", "pebble", "willow"], 3
         )
     )
+    duplex = PROFILES[provider].conversation_mode == "full_duplex"
+    models = available_models().get(provider)
     receipt = {
         "provider": provider,
-        "model": available_models().get(provider),
+        "model": models.voice if models else None,
+        "backend_model": models.backend if models else None,
         "calls": 0,
         "audio_bytes": 0,
-        "usage": None,
         "echo": False,
-        "turn_complete": False,
         "closed": False,
     }
+    if duplex:
+        receipt.update(finalized=False, duration_ms=None)
+    else:
+        receipt.update(turn_complete=False, usage=None)
     if provider == "gemini":
         receipt.update(sdk=version("google-genai"), api="v1beta", thinking="omitted")
     session = reader = None
@@ -61,10 +75,14 @@ async def run(*, provider, resume=False):
         spoken = ""
         async for event in session.events():
             if isinstance(event, Requested):
-                if not event.id or event.name != "read_context" or event.arguments:
-                    raise ValueError("call_mismatch")
                 receipt["calls"] += 1
-                await asyncio.sleep(0.2)
+                if (
+                    receipt["calls"] != 1
+                    or not event.id
+                    or event.name != "read_context"
+                    or event.arguments != {}
+                ):
+                    raise ValueError("call_mismatch")
                 await session.submit(
                     event,
                     m.Success(
@@ -76,26 +94,41 @@ async def run(*, provider, resume=False):
                         ),
                     ),
                 )
+            elif isinstance(event, ConversationUsage) and not duplex:
+                receipt["usage"] = (receipt["usage"] or 0) + 1
+            elif isinstance(event, ConversationResponseTerminal) and not duplex:
+                completed.put_nowait(
+                    (event.status == "completed", contains_phrase(spoken, phrase))
+                )
+                spoken = ""
+            elif not receipt["calls"]:
+                # Neither a spoken preamble nor continuous PCM proves tool use.
+                continue
             elif isinstance(event, ConversationAudioChunk):
-                receipt["audio_bytes"] += len(event.pcm16_24khz_mono)
+                # A continuous stream can carry nothing but silence.
+                if not duplex or any(event.pcm16_24khz_mono):
+                    receipt["audio_bytes"] += len(event.pcm16_24khz_mono)
             elif (
                 isinstance(event, ConversationTranscriptDelta)
                 and event.role == "assistant"
             ):
                 spoken += event.text
-            elif isinstance(event, ConversationUsage):
-                receipt["usage"] = (receipt["usage"] or 0) + 1
-            elif isinstance(event, ConversationResponseTerminal):
-                words = " ".join(
-                    "".join(c if c.isalpha() else " " for c in spoken.lower()).split()
-                )
-                completed.put_nowait((event.status == "completed", phrase in words))
-                spoken = ""
+                if duplex:
+                    # Only GPT-Live's spoken captions, not the delegate's text.
+                    receipt["echo"] = contains_phrase(spoken, phrase)
+            if duplex and receipt["echo"] and receipt["audio_bytes"]:
+                return  # Continuous speech has no response or speech terminal.
+        raise ConnectionError("provider_stream_ended")
 
     try:
         async with asyncio.timeout(95 if resume else 50):
+            if models is None:
+                raise ValueError("provider_unavailable")
             session = await open_live_session(
-                provider, "synthetic", {"set_speed": CATALOG["set_speed"]}
+                provider,
+                "synthetic",
+                {"set_speed": CATALOG["set_speed"]},
+                models=models,
             )
             await session.replace_tools(1, {"read_context": CATALOG["read_context"]})
             await session.append_context(snapshot)
@@ -103,7 +136,10 @@ async def run(*, provider, resume=False):
             await session.send_text(
                 "Call read_context now, then say only the three words from the returned sentence in order."
             )
-            receipt["turn_complete"], receipt["echo"] = await completed.get()
+            if duplex:
+                await reader
+            else:
+                receipt["turn_complete"], receipt["echo"] = await completed.get()
             if resume:
                 # Give the provider an ordinary post-tool observation while idle. A
                 # handle preceding the tool result is never safe to resume from.
@@ -135,14 +171,34 @@ async def run(*, provider, resume=False):
             with suppress(asyncio.CancelledError, Exception):
                 await reader
         if session:
-            await session.close()
-            receipt["closed"] = True
+            try:
+                # Leave a separate budget for session.closed, even on probe timeout.
+                async with asyncio.timeout(20):
+                    await session.close()
+                receipt["closed"] = True
+                if duplex:
+                    receipt["finalized"] = session.finalized
+                    for key in (
+                        "duration_ms",
+                        "backend_input_tokens",
+                        "backend_output_tokens",
+                    ):
+                        if key in session.usage:
+                            receipt[key] = session.usage[key]
+            except Exception as exc:
+                receipt["close_error_type"] = type(exc).__name__
     print(json.dumps(receipt))
+    confirmed = (
+        receipt["finalized"] and receipt["duration_ms"] is not None
+        if duplex
+        else receipt["turn_complete"] and receipt["usage"]
+    )
     return bool(
-        receipt["calls"] == 1
+        confirmed
+        and "error_type" not in receipt
+        and "close_error_type" not in receipt
+        and receipt["calls"] == 1
         and receipt["echo"]
-        and receipt["turn_complete"]
-        and receipt["usage"]
         and receipt["closed"]
         and receipt["audio_bytes"]
         and (not resume or receipt.get("restored_memory"))
@@ -150,9 +206,11 @@ async def run(*, provider, resume=False):
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--send-synthetic", action="store_true", required=True)
-    p.add_argument("--provider", choices=["gemini", "openai"], required=True)
+    p.add_argument(
+        "--provider", choices=["gemini", "openai", "openai_live"], required=True
+    )
     p.add_argument(
         "--resume",
         action="store_true",

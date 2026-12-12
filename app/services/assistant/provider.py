@@ -14,6 +14,8 @@ class Requested:
     id: str
     name: str
     arguments: dict[str, Any]
+    # A delegated task can span backend responses and overlap other speech.
+    group_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -31,12 +33,6 @@ class UserSpeech:
     active: bool
     audio_offset_ms: int | None
     utterance_id: str | None = None
-
-
-@dataclass(frozen=True)
-class InputTranscript:
-    utterance_id: str
-    text: str
 
 
 @dataclass(frozen=True)
@@ -60,7 +56,6 @@ Event = (
     | Cancelled
     | SpeechDone
     | UserSpeech
-    | InputTranscript
     | PlaybackItem
     | Recovering
     | Recovered
@@ -68,11 +63,10 @@ Event = (
 
 
 class LiveSession(Protocol):
-    checkpoint: str | None
+    """Audio and work are independent; not every session produces turn terminals."""
 
     async def send_text(self, text: str) -> None: ...
     async def send_audio(self, data: bytes) -> None: ...
-    async def send_image(self, jpeg: bytes) -> None: ...
     async def finish_input(self) -> None: ...
     async def append_context(self, snapshot: m.Snapshot) -> None: ...
     async def replace_tools(self, revision: int, tools: Mapping[str, Tool]) -> None: ...
@@ -80,7 +74,12 @@ class LiveSession(Protocol):
         self, request: Requested, result: m.Success | m.Failure
     ) -> None: ...
     def events(self) -> AsyncIterator[Event]: ...
-    async def close(self) -> None: ...
+    # Some providers only finalize cumulative usage during graceful close.
+    async def close(self) -> Mapping[str, int] | None: ...
+
+
+class CameraSession(LiveSession, Protocol):
+    async def send_image(self, jpeg: bytes) -> None: ...
 
 
 class PlaybackSession(LiveSession, Protocol):

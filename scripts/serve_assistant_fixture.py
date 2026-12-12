@@ -75,8 +75,6 @@ async def lab_server_tool(action, _user):
 
 
 class FixtureSession:
-    checkpoint = None
-
     def __init__(self):
         self.out = asyncio.Queue()
         self.camera_frames = self.camera_bytes = 0
@@ -272,7 +270,7 @@ if __name__ == "__main__":
     # marker ahead of it to identify the scripted receiver (not the live route).
     app.router.routes.insert(0, Route("/_fixture/assistant-provider", fixture_identity))
 
-    # The route owns the mode; only the live socket accepts either allowlisted provider.
+    # The route owns the mode; only the live socket accepts all configured providers.
     async def scripted_lab(ws):
         await live_assistant.serve_socket(
             ws,
@@ -284,7 +282,7 @@ if __name__ == "__main__":
         )
 
     async def gemini_chat(ws):
-        # Old typed-only clients must never acquire media capabilities on reconnect.
+        # Text-only Gemini with synthetic server data is isolated from the live route.
         await live_assistant.serve_socket(
             ws,
             scope="lab-chat",

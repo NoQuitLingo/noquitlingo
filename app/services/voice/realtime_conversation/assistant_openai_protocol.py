@@ -1,10 +1,12 @@
-"""Wire conversions private to the OpenAI Realtime v2 assistant adapter."""
+"""Shared OpenAI voice wire primitives and the Realtime session configuration."""
 
+import asyncio
 import json
 import ssl
 import sys
 from array import array
 from collections.abc import Mapping
+from contextlib import suppress
 
 from app.services.assistant.catalog import INSTRUCTIONS, Tool
 from app.services.voice.shared.errors import (
@@ -14,6 +16,18 @@ from app.services.voice.shared.errors import (
     ProviderUnavailableError,
     ProviderVoiceError,
 )
+
+
+async def close_socket(socket):
+    with suppress(Exception):
+        async with asyncio.timeout(2):
+            await socket.close()
+
+
+def identity(value) -> str:
+    if not isinstance(value, str) or not value:
+        raise ProviderProtocolError()
+    return value
 
 
 class Resampler:
