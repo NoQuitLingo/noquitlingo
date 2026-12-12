@@ -52,7 +52,7 @@ patchedDependencies:
   expo-file-system@57.0.7: dfcbae5c1322fd4ca64cc4217ad3f496c448fefbe5bc4f015c29b53e0dec82f8
   expo-sensors@57.0.3: afc7922d1beda806321543c2bedea31ff74638b855059092bca4b5e9319dd9d9
   mediabunny@1.55.2: eb31e15f7182e4c82c50cc1a4fc7493ccde5e0b14a051d985cf4e02821722d83
-  onnxruntime-react-native@1.24.3: 1121aeecb94466d089043653c312f9e5c905f10fe3c8d4d144a6e526cf3aca32
+  onnxruntime-react-native@1.24.3: 226f454475419000516fa49768ccda05235ee6a12e6aa14a64e652fdd10ab7ff
   pdfjs-dist@6.2.108: f92ca5fed47a1defb0422865dbf91512d9c84c3337dfd1e4ddd1fbd05840a4d1
   query-string@7.1.3: 26035ca14cc168b9ee3ea4afabacacbd696efdbc92fc6842dad45899287b2003
   react-native-audio-api@0.13.3: 5875750f67a8f21e3101a256aa0019969cb1604d46efed236a360d0e61ad012e
@@ -282,7 +282,7 @@ importers:
         version: 4.2.7(559b6ff932bfadbbdda126323759b683)
       onnxruntime-react-native:
         specifier: 1.24.3
-        version: 1.24.3(patch_hash=1121aeecb94466d089043653c312f9e5c905f10fe3c8d4d144a6e526cf3aca32)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
+        version: 1.24.3(patch_hash=226f454475419000516fa49768ccda05235ee6a12e6aa14a64e652fdd10ab7ff)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -23158,7 +23158,7 @@ snapshots:
 
   onnxruntime-common@1.24.3: {}
 
-  onnxruntime-react-native@1.24.3(patch_hash=1121aeecb94466d089043653c312f9e5c905f10fe3c8d4d144a6e526cf3aca32)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3):
+  onnxruntime-react-native@1.24.3(patch_hash=226f454475419000516fa49768ccda05235ee6a12e6aa14a64e652fdd10ab7ff)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/jest-preset@0.86.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3):
     dependencies:
       onnxruntime-common: 1.24.3
       react: 19.2.3

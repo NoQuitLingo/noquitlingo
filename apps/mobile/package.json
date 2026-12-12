@@ -153,6 +153,7 @@
           "expo-speech-recognition"
         ],
         "buildFromSource": [
+          "expo-camera",
           "expo-file-system",
           "expo-sensors"
         ]
