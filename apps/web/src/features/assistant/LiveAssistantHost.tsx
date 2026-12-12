@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { authService } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -7,6 +13,7 @@ import {
   createAssistantLab,
   isLocalAssistantOrigin,
   labCallControls,
+  useAssistantConnect,
   messageLabel,
   type Target,
 } from "@lumoralingo/shared/assistant";
@@ -15,6 +22,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast } from "../../components/ui/Toast";
+import { getWebClientCache } from "../../lib/webClientCache";
 import { getAccessToken } from "../../api/auth";
 import { resolveBackendOrigin } from "../../utils/backendEndpoint";
 import { AssistantMessageInput, AssistantToolRow } from "./AssistantLabPage";
@@ -34,6 +42,7 @@ export default function LiveAssistantHost() {
   if (
     !settings.showLiveAssistantShortcut ||
     !isAuthenticated ||
+    desktop.loading ||
     desktop.desktopRuntimeMode === "local-only" ||
     /^\/(?:login|register|auth(?:\/|$)|debug\/assistant-lab)/.test(pathname)
   )
@@ -62,16 +71,16 @@ function AssistantPanel({
   const { locale } = useI18n();
   const { addToast } = useToast();
   const navigate = useNavigate();
-  const input = useRef({ locale, pathname, navigate });
-  input.current = { locale, pathname, navigate };
-  const readingEntry = useRef(0);
   const [expanded, setExpanded] = useState(false);
   const [report, setReport] = useState<{
     target: Extract<Target, { kind: "statistics" }>;
     seconds: number;
   } | null>(null);
-  const [controller] = useState(() =>
-    createAssistantLab({
+  const [{ controller, updateInput }] = useState(() => {
+    // Keep the call across navigation, but expose only committed routes to tools.
+    let input = { locale, pathname, navigate };
+    let readingEntry = 0;
+    const controller = createAssistantLab({
       platform: desktop ? "desktop" : "web",
       origin,
       currentOrigin: resolveBackendOrigin,
@@ -82,17 +91,17 @@ function AssistantPanel({
       notice: (message) => addToast(message, "warning"),
       lesson: new ActivityAssistant(
         desktop ? "desktop" : "web",
-        () => input.current.locale,
-        () => input.current.pathname,
+        () => input.locale,
+        () => input.pathname,
         (target, seconds) => {
           if (target.kind === "passage") {
             const search = new URLSearchParams({ source_id: target.source_id });
-            input.current.navigate(
+            input.navigate(
               { pathname: "/reading", search: search.toString() },
               {
                 state: {
                   assistantPassage: target,
-                  readingSessionKey: ++readingEntry.current,
+                  readingSessionKey: ++readingEntry,
                 },
               },
             );
@@ -103,10 +112,35 @@ function AssistantPanel({
           }
         },
       ),
-    }),
-  );
+    });
+    return {
+      controller,
+      updateInput(next: typeof input) {
+        input = next;
+      },
+    };
+  });
+  useLayoutEffect(() => {
+    updateInput({ locale, pathname, navigate });
+  }, [updateInput, locale, pathname, navigate]);
   const state = useSyncExternalStore(controller.subscribe, controller.get);
   const ready = state.state === "ready";
+  const {
+    state: { settings, preferencesHydrated },
+  } = useGlobalState();
+  const connect = useAssistantConnect(
+    controller,
+    {
+      cache: getWebClientCache(),
+      savedProvider: settings.liveAssistantProvider,
+      enabled:
+        preferencesHydrated !== false && expanded && state.state === "idle",
+    },
+    () => {
+      setExpanded(false);
+      navigate("/settings");
+    },
+  );
   const traceTail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const stop = () => {
@@ -128,7 +162,9 @@ function AssistantPanel({
       controller.stop();
     };
   }, [controller]);
-  useEffect(controller.refreshScene, [controller, pathname]);
+  useEffect(() => {
+    controller.refreshScene();
+  }, [controller, pathname]);
   useEffect(() => {
     const scroll = traceTail.current;
     if (
@@ -210,12 +246,13 @@ function AssistantPanel({
               <button
                 type="button"
                 className={button}
+                disabled={connect.disabled}
                 onClick={() => {
                   setReport(null);
-                  void controller.start();
+                  connect.start();
                 }}
               >
-                Connect to Gemini
+                {connect.label}
               </button>
             ) : (
               <>

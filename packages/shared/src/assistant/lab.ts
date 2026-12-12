@@ -1,73 +1,169 @@
 import { apiPost, authService } from "@lumoralingo/api";
-import { AssistantController, isLocalAssistantOrigin, type MediaPort, type SessionPorts, type View } from "./controller";
-import type { ClientPorts, Outcome } from "./domain";
+import {
+  AssistantController,
+  isLocalAssistantOrigin,
+  type MediaPort,
+  type SessionPorts,
+  type View,
+} from "./controller";
+import { assistantName, type ClientPorts, type Outcome } from "./domain";
+import { useLiveAssistantProviders } from "./useLiveAssistantProviders";
 
 const TOKEN_RENEWAL_LEAD_MS = 90_000;
+
+/** Only the named Connect action grants access. Inferred choices are never saved. */
+export function useAssistantConnect(
+  controller: AssistantController,
+  options: Parameters<typeof useLiveAssistantProviders>[0],
+  openSettings: () => void,
+) {
+  const { status, providers, selectedProvider, isSelectable, retry } =
+    useLiveAssistantProviders(options);
+  const label =
+    status === "error"
+      ? "Retry provider lookup"
+      : status !== "ready"
+        ? "Checking providers…"
+        : !providers.length
+          ? "No live providers available"
+          : !selectedProvider
+            ? "Choose a provider in Settings"
+            : `Connect to ${assistantName(selectedProvider)}`;
+  return {
+    label,
+    disabled: status !== "error" && (status !== "ready" || !providers.length),
+    canConnect: !!selectedProvider,
+    start(withMicrophone = false) {
+      if (status === "error") return retry();
+      if (status !== "ready" || !providers.length) return;
+      if (!selectedProvider) return openSettings();
+      if (!isSelectable(selectedProvider)) return retry();
+      void controller.start({
+        provider: selectedProvider,
+        withMicrophone,
+        onUnavailable: retry,
+      });
+    },
+  };
+}
 
 export function labCallControls(view: View, devicesAvailable = true) {
   const ready = view.state === "ready";
   const cameraAvailable = devicesAvailable && !!view.cameraLimits;
   return {
-    status: {idle:"", connecting:"Connecting…", ready:"Connected to Gemini", reconnecting:"Reconnecting…"}[view.state],
+    status: {
+      idle: "",
+      connecting: "Connecting…",
+      ready: `Connected to ${assistantName(view.provider)}`,
+      reconnecting: "Reconnecting…",
+      recovering: "Restoring connection…",
+    }[view.state],
     mic: {
-      label: !devicesAvailable ? "Microphone unavailable" : view.mic ? "Turn off microphone" : view.micStarting ? "Cancel microphone request" : "Turn on microphone",
-      active: view.mic, busy: view.micStarting, disabled: !ready || !devicesAvailable,
+      label: !devicesAvailable
+        ? "Microphone unavailable"
+        : view.mic
+          ? "Turn off microphone"
+          : view.micStarting
+            ? "Cancel microphone request"
+            : "Turn on microphone",
+      active: view.mic,
+      busy: view.micStarting,
+      disabled: !ready || !devicesAvailable,
     },
     camera: {
-      label: ready && !cameraAvailable ? "Camera unavailable" : view.cameraSharing ? "Stop sharing camera" : view.camera ? "Cancel camera request" : "Share camera with Gemini",
-      active: view.cameraSharing, busy: !!view.camera && !view.cameraSharing, disabled: !ready || !cameraAvailable,
+      label:
+        ready && !cameraAvailable
+          ? "Camera unavailable"
+          : view.cameraSharing
+            ? "Stop sharing camera"
+            : view.camera
+              ? "Cancel camera request"
+              : `Share camera with ${assistantName(view.provider)}`,
+      active: view.cameraSharing,
+      busy: !!view.camera && !view.cameraSharing,
+      disabled: !ready || !cameraAvailable,
     },
     hangUpLabel: ready ? "End conversation" : "Cancel connection",
   };
 }
 
 interface LabOptions {
-  platform: SessionPorts["platform"]; origin: string; currentOrigin(): string; getToken(): Promise<string | null>;
-  cameraAvailable: boolean; liveAudio: MediaPort; notice(message: string): void;
+  platform: SessionPorts["platform"];
+  origin: string;
+  currentOrigin(): string;
+  getToken(): Promise<string | null>;
+  cameraAvailable: boolean;
+  liveAudio: MediaPort;
+  notice(message: string): void;
   lesson: ClientPorts & { clearEvidence(): void };
   followNavigation?: boolean;
 }
 export function createAssistantLab(options: LabOptions) {
-  const {lesson}=options;
+  const { lesson } = options;
   return new AssistantController({
-    platform:options.platform, followNavigation:options.followNavigation, media:options.liveAudio, cameraCapable:() => options.cameraAvailable,
-    readContext:lesson.readContext, executeTool:(call,signal)=>lesson.executeTool(call,signal), observeResult:lesson.observeResult,
-    onSessionEnd:()=>lesson.clearEvidence(),
-    queryServer:(action,signal)=>apiPost<Outcome>("/_fixture/assistant/v2/query",action,{signal}),
-    notice:options.notice,
-    socket:async () => {
-      const {origin} = options;
-      if (!isLocalAssistantOrigin(origin) || options.currentOrigin() !== origin) throw Error("local_only");
+    platform: options.platform,
+    followNavigation: options.followNavigation,
+    media: options.liveAudio,
+    cameraCapable: () => options.cameraAvailable,
+    readContext: lesson.readContext,
+    executeTool: (call, signal) => lesson.executeTool(call, signal),
+    observeResult: lesson.observeResult,
+    onSessionEnd: () => lesson.clearEvidence(),
+    queryServer: (action, signal) =>
+      apiPost<Outcome>("/_fixture/assistant/v2/query", action, { signal }),
+    notice: options.notice,
+    socket: async () => {
+      const { origin } = options;
+      if (!isLocalAssistantOrigin(origin) || options.currentOrigin() !== origin)
+        throw Error("local_only");
       const runtime = authService.captureRuntimeGuard();
       const current = () => runtime() && options.currentOrigin() === origin;
       let credential = await authService.getStoredAccessTokenProjection();
       if (!credential && !(await options.getToken())) throw Error("retired");
       if (!current()) throw Error("retired");
       // Renew a nearly expired token before the handshake can be interrupted.
-      if (!credential || credential.expiresAt - Date.now() <= TOKEN_RENEWAL_LEAD_MS) {
+      if (
+        !credential ||
+        credential.expiresAt - Date.now() <= TOKEN_RENEWAL_LEAD_MS
+      ) {
         await authService.refreshAccessToken();
         credential = await authService.getStoredAccessTokenProjection();
       }
       if (!credential || !current()) throw Error("retired");
 
-      const url = new URL("/_fixture/assistant/v2/live", origin).href.replace(/^http/, "ws");
-      const socket = new WebSocket(url, ["lumora-assistant-lab-v2", "lumora-assistant-v2", `bearer.${credential.accessToken}`]);
+      const url = new URL("/_fixture/assistant/v2/live", origin).href.replace(
+        /^http/,
+        "ws",
+      );
+      const socket = new WebSocket(url, [
+        "lumora-assistant-lab-v2",
+        "lumora-assistant-v2",
+        `bearer.${credential.accessToken}`,
+      ]);
       const accessToken = credential.accessToken;
       const remaining = credential.expiresAt - Date.now();
       // Retain the conversation and reconcile in-flight receipts on the normal
       // resume path. Never send refreshed credentials as model-facing frames.
-      const renewal = setTimeout(() => {
-        void (async () => {
-          if (!current() || socket.readyState !== 1) return;
-          const fresh = await authService.getStoredAccessTokenProjection();
-          if (!current() || socket.readyState !== 1) return;
-          if (!fresh || fresh.accessToken === accessToken) await authService.refreshAccessToken();
-          if (current() && socket.readyState === 1) socket.close(4000, "access_token_rotated");
-        })().catch(() => {
-          if (current() && socket.readyState === 1) socket.close(4001, "access_token_expired");
-        });
-      }, Math.max(remaining / 2, remaining - TOKEN_RENEWAL_LEAD_MS));
-      socket.addEventListener("close", () => clearTimeout(renewal), { once: true });
+      const renewal = setTimeout(
+        () => {
+          void (async () => {
+            if (!current() || socket.readyState !== 1) return;
+            const fresh = await authService.getStoredAccessTokenProjection();
+            if (!current() || socket.readyState !== 1) return;
+            if (!fresh || fresh.accessToken === accessToken)
+              await authService.refreshAccessToken();
+            if (current() && socket.readyState === 1)
+              socket.close(4000, "access_token_rotated");
+          })().catch(() => {
+            if (current() && socket.readyState === 1)
+              socket.close(4001, "access_token_expired");
+          });
+        },
+        Math.max(remaining / 2, remaining - TOKEN_RENEWAL_LEAD_MS),
+      );
+      socket.addEventListener("close", () => clearTimeout(renewal), {
+        once: true,
+      });
       return socket;
     },
   });

@@ -17,11 +17,13 @@ import {
   createAssistantLab,
   isLocalAssistantOrigin,
   labCallControls,
+  useAssistantConnect,
   messageLabel,
   type Target,
 } from "@lumoralingo/shared/assistant";
 import { subscribeCurrentActivity } from "@lumoralingo/shared/current-activity";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { getApiBaseUrl } from "../../../lib/platform-init";
 import { SettingsActionButton } from "../../settings/ExpoSettingsControls";
 import {
@@ -113,6 +115,19 @@ function AssistantPanel({ route, origin }: { route: string; origin: string }) {
   );
   const state = useSyncExternalStore(controller.subscribe, controller.get);
   const ready = state.state === "ready";
+  const savedProvider = useSettingsStore((s) => s.liveAssistantProvider);
+  const connect = useAssistantConnect(
+    controller,
+    {
+      cache: getMobileClientCache(),
+      savedProvider,
+      enabled: expanded && state.state === "idle",
+    },
+    () => {
+      setExpanded(false);
+      router.push("/settings/preferences");
+    },
+  );
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   useEffect(() => {
@@ -220,10 +235,11 @@ function AssistantPanel({ route, origin }: { route: string; origin: string }) {
             {state.state === "idle" ? (
               <SettingsActionButton
                 size="sm"
-                label="Connect to Gemini"
+                label={connect.label}
+                disabled={connect.disabled}
                 onPress={() => {
                   setReport(null);
-                  void controller.start();
+                  connect.start();
                 }}
               />
             ) : (

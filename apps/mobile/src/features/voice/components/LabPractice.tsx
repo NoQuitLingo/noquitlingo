@@ -185,7 +185,7 @@ export function LabToolBench({ w }: { w: LabWorkbench }) {
   return (
     <Panel
       kind="check"
-      title="Try a tool without Gemini"
+      title="Try a tool without connecting"
       open={w.checks}
       onToggle={w.toggleChecks}
     >
