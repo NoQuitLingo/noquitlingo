@@ -108,7 +108,11 @@ import {
   type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
-import { isLocalAssistantOrigin } from "@lumoralingo/shared/assistant";
+import {
+  assistantName,
+  isLocalAssistantOrigin,
+  useLiveAssistantProviders,
+} from "@lumoralingo/shared/assistant";
 import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
 import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
 import {
@@ -703,6 +707,93 @@ function BetaFeaturesSetting() {
       <Text className="text-text-muted text-sm pb-4">
         {t("settings:betaFeatures.description")}
       </Text>
+    </>
+  );
+}
+
+function LiveAssistantProviderSetting() {
+  const { t } = useI18n();
+  const savedProvider = useSettingsStore(
+    (state) => state.liveAssistantProvider,
+  );
+  const setProvider = useSettingsStore(
+    (state) => state.setLiveAssistantProvider,
+  );
+  const {
+    status,
+    providers,
+    selectedProvider,
+    unavailableSelection,
+    isSelectable,
+    retry,
+  } = useLiveAssistantProviders({
+    cache: getMobileClientCache(),
+    enabled: true,
+    savedProvider,
+  });
+  const title = t("settings:liveAssistant.providerTitle");
+
+  if (providers.length === 1 && selectedProvider) {
+    return (
+      <Item
+        icon={Cloud}
+        label={title}
+        value={assistantName(selectedProvider)}
+        showChevron={false}
+      />
+    );
+  }
+
+  return (
+    <>
+      {providers.length > 0 ? (
+        <Item
+          icon={Cloud}
+          label={title}
+          pickerValue={selectedProvider ?? ""}
+          pickerPlaceholder={t("settings:liveAssistant.chooseProvider")}
+          pickerOptions={providers.map((value) => ({
+            value,
+            label: assistantName(value),
+          }))}
+          onPickerChange={(value: unknown) => {
+            if (isSelectable(value)) setProvider(value);
+          }}
+          controlTestID="settings-live-assistant-provider-picker"
+        />
+      ) : (
+        <View className="py-3 gap-2">
+          <Text className="text-text-primary font-medium">{title}</Text>
+          {status === "error" ? (
+            <ReadFailureRow
+              message={t("settings:liveAssistant.providersLoadFailed")}
+              retryAccessibilityLabel={t(
+                "settings:liveAssistant.retryProviders",
+              )}
+              onRetry={retry}
+            />
+          ) : (
+            <Text
+              className="text-text-muted text-sm"
+              accessibilityLiveRegion="polite"
+            >
+              {status === "ready"
+                ? t("settings:liveAssistant.noProviders")
+                : t("common:status.loading")}
+            </Text>
+          )}
+        </View>
+      )}
+      {unavailableSelection && savedProvider ? (
+        <Text
+          className="text-text-muted text-xs leading-5 pt-2"
+          accessibilityLiveRegion="polite"
+        >
+          {t("settings:liveAssistant.providerUnavailable", {
+            provider: assistantName(savedProvider),
+          })}
+        </Text>
+      ) : null}
     </>
   );
 }
@@ -1986,14 +2077,17 @@ function SettingsScreen({
         user &&
         activeServerAddress &&
         isLocalAssistantOrigin(activeServerAddress) ? (
-          <Item
-            icon={MessagesSquare}
-            label={t("settings:developer.showLiveAssistantShortcut")}
-            isSwitch
-            switchValue={showLiveAssistantShortcut}
-            onSwitch={setShowLiveAssistantShortcut}
-            controlTestID="settings-live-assistant-shortcut"
-          />
+          <>
+            <Item
+              icon={MessagesSquare}
+              label={t("settings:developer.showLiveAssistantShortcut")}
+              isSwitch
+              switchValue={showLiveAssistantShortcut}
+              onSwitch={setShowLiveAssistantShortcut}
+              controlTestID="settings-live-assistant-shortcut"
+            />
+            <LiveAssistantProviderSetting />
+          </>
         ) : null}
         <Item
           icon={Volume2}

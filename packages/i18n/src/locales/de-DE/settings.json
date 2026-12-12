@@ -394,6 +394,14 @@
     "enable": "Aktivieren",
     "activeHighlightedWords": "Aktiv hervorgehobene Wörter: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "Assistentenanbieter",
+    "chooseProvider": "Anbieter auswählen",
+    "providerUnavailable": "Der gewählte Anbieter {{provider}} ist nicht verfügbar.",
+    "noProviders": "Auf diesem Server sind keine Assistentenanbieter verfügbar.",
+    "providersLoadFailed": "Die Assistentenanbieter konnten nicht geladen werden.",
+    "retryProviders": "Assistentenanbieter neu laden"
+  },
   "developer": {
     "showLiveAssistantShortcut": "Live Assistant schwebend anzeigen",
     "designSystemTitle": "Designsystem",

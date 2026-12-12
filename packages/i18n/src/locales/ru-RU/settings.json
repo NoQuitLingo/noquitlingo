@@ -414,6 +414,14 @@
     "enable": "Включить",
     "activeHighlightedWords": "Активно выделяемых слов: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "Провайдер ассистента",
+    "chooseProvider": "Выберите провайдера",
+    "providerUnavailable": "Выбранный провайдер {{provider}} недоступен.",
+    "noProviders": "На этом сервере нет доступных провайдеров ассистента.",
+    "providersLoadFailed": "Не удалось загрузить список провайдеров ассистента.",
+    "retryProviders": "Загрузить список провайдеров ассистента ещё раз"
+  },
   "developer": {
     "showLiveAssistantShortcut": "Показывать кнопку Live Assistant",
     "designSystemTitle": "Система дизайна",

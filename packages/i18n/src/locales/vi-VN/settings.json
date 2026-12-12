@@ -384,6 +384,14 @@
     "enable": "Bật",
     "activeHighlightedWords": "Từ đang được tô sáng: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "Nhà cung cấp trợ lý",
+    "chooseProvider": "Chọn nhà cung cấp",
+    "providerUnavailable": "Nhà cung cấp bạn đã chọn ({{provider}}) hiện không khả dụng.",
+    "noProviders": "Không có nhà cung cấp trợ lý nào trên máy chủ này.",
+    "providersLoadFailed": "Không thể tải danh sách nhà cung cấp trợ lý.",
+    "retryProviders": "Tải lại danh sách nhà cung cấp trợ lý"
+  },
   "developer": {
     "showLiveAssistantShortcut": "Hiện nút nổi Live Assistant",
     "designSystemTitle": "Hệ thống Thiết kế",

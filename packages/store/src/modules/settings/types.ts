@@ -3,6 +3,7 @@ import type {
   LookupPronunciationServerProvider,
   PodcastClipShakeStrength,
 } from "@lumoralingo/shared";
+import type { LiveAssistantProviderId } from "@lumoralingo/api";
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ExplanationLocale } from "@lumoralingo/shared/language";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
@@ -13,6 +14,8 @@ export interface SettingsState {
   setBetaFeaturesEnabled: (enabled: boolean) => void;
   showLiveAssistantShortcut: boolean;
   setShowLiveAssistantShortcut: (visible: boolean) => void;
+  liveAssistantProvider: LiveAssistantProviderId | null;
+  setLiveAssistantProvider: (provider: LiveAssistantProviderId | null) => void;
   theme: ThemePreference;
   uiLocalePreference: UiLocalePreference;
   /** Device-local iOS dictation language; automatic follows explanation locale. */

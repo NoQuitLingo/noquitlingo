@@ -70,6 +70,7 @@ def normalize_explanation_locale(value: Any) -> str | None:
 
 PreferenceKey = Literal[
     "betaFeaturesEnabled",
+    "liveAssistantProvider",
     "theme",
     "uiLocalePreference",
     "ttsRate",
@@ -100,6 +101,7 @@ PreferenceKey = Literal[
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "betaFeaturesEnabled": False,
+    "liveAssistantProvider": None,
     "theme": "system",
     "uiLocalePreference": DEFAULT_UI_LOCALE_PREFERENCE,
     "ttsRate": 1.0,
@@ -143,6 +145,7 @@ LOCAL_ONLY_PREFERENCE_KEYS = {
     "desktopContentDownloadDir",
     "dictionaryArtifactDir",
     "providerSettings",
+    "showLiveAssistantShortcut",
     "transcriptionRemoteUrl",
     "notificationsEnabled",
     "reminderTime",
@@ -215,6 +218,10 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
                 else {"default", "edge", "deepgram", "kitten", "worker"}
             )
             if not isinstance(value, str) or value not in allowed:
+                raise ValueError(f"Invalid value for {key}")
+            normalized[key] = value
+        elif key == "liveAssistantProvider":
+            if value is not None and value not in ("gemini", "openai"):
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
         elif key == "lookupPronunciationClientVoice":

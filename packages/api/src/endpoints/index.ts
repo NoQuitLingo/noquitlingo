@@ -26,6 +26,7 @@ export * from "./contentOcr";
 export * from "./highlight-state";
 export * from "./contextualLookup";
 export * from "./speechSynthesis";
+export * from "./liveAssistant";
 export * from "./preview-diagnostics";
 export * from "./usage";
 export * from "./feedback";

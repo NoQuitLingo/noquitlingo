@@ -13,6 +13,7 @@ import {
 } from "@lumoralingo/shared/theme";
 import {
   DEFAULT_PODCAST_CLIP_SHAKE_STRENGTH,
+  isLiveAssistantProvider,
   isLookupPronunciationSource,
   isLookupPronunciationServerProvider,
   isPodcastClipShakeStrength,
@@ -66,6 +67,15 @@ export const useSettingsStore = create<SettingsState>()(
       showLiveAssistantShortcut: true,
       setShowLiveAssistantShortcut: (showLiveAssistantShortcut) =>
         set({ showLiveAssistantShortcut }),
+      liveAssistantProvider: null,
+      setLiveAssistantProvider: (liveAssistantProvider) => {
+        if (
+          liveAssistantProvider === null ||
+          isLiveAssistantProvider(liveAssistantProvider)
+        ) {
+          set({ liveAssistantProvider });
+        }
+      },
       theme: DEFAULT_THEME_PREFERENCE,
       uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
       iosDictationLocale: "explanation",
@@ -189,6 +199,8 @@ export const useSettingsStore = create<SettingsState>()(
       name: "lumoralingo-settings",
       storage: createJSONStorage(() => zustandStorage),
       version: SETTINGS_PERSIST_VERSION,
+      // Only the account-scoped preference journal owns the live recipient.
+      partialize: ({ liveAssistantProvider: _, ...settings }) => settings,
       migrate: (persistedState) =>
         stripDeprecatedSettings(persistedState) as unknown as SettingsState,
       merge: (persisted, current) => {
@@ -196,6 +208,7 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...current,
           ...supportedPersisted,
+          liveAssistantProvider: current.liveAssistantProvider,
           betaFeaturesEnabled: supportedPersisted.betaFeaturesEnabled === true,
           showLiveAssistantShortcut:
             typeof supportedPersisted.showLiveAssistantShortcut === "boolean"

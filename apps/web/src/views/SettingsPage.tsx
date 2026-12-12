@@ -135,6 +135,7 @@ import { useDictionarySourceSelection } from "./settings/useDictionarySourceSele
 import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
+import { LiveAssistantProviderSetting } from "./settings/LiveAssistantProviderSetting";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import { AiPermissionsPanel } from "./settings/AiPermissionsPanel";
@@ -1043,6 +1044,7 @@ const SettingsPage = () => {
   const showLiveAssistantSetting =
     import.meta.env.DEV &&
     isAuthenticated &&
+    !desktopRuntime?.loading &&
     (desktopRuntime?.desktopRuntimeMode ?? desktopInfo?.desktopRuntimeMode) !==
       "local-only" &&
     isLocalAssistantOrigin(resolveBackendOrigin());
@@ -2448,20 +2450,23 @@ const SettingsPage = () => {
                   </SettingsRow>
                 ) : null}
                 {showLiveAssistantSetting ? (
-                  <SettingsRow
-                    title={t("settings:developer.showLiveAssistantShortcut")}
-                    layout="inline"
-                  >
-                    <Toggle
-                      ariaLabel={t(
-                        "settings:developer.showLiveAssistantShortcut",
-                      )}
-                      value={settings.showLiveAssistantShortcut}
-                      onChange={(visible) =>
-                        updateSetting("showLiveAssistantShortcut", visible)
-                      }
-                    />
-                  </SettingsRow>
+                  <>
+                    <SettingsRow
+                      title={t("settings:developer.showLiveAssistantShortcut")}
+                      layout="inline"
+                    >
+                      <Toggle
+                        ariaLabel={t(
+                          "settings:developer.showLiveAssistantShortcut",
+                        )}
+                        value={settings.showLiveAssistantShortcut}
+                        onChange={(visible) =>
+                          updateSetting("showLiveAssistantShortcut", visible)
+                        }
+                      />
+                    </SettingsRow>
+                    <LiveAssistantProviderSetting />
+                  </>
                 ) : null}
                 <SettingsRow
                   title={t("settings:preferences.autoPronounce")}

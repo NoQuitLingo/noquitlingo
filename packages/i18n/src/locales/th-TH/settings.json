@@ -384,6 +384,14 @@
     "enable": "เปิดใช้งาน",
     "activeHighlightedWords": "คำที่ไฮไลต์และเปิดใช้งาน: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "ผู้ให้บริการผู้ช่วย",
+    "chooseProvider": "เลือกผู้ให้บริการ",
+    "providerUnavailable": "ผู้ให้บริการที่คุณเลือกไว้ ({{provider}}) ไม่พร้อมใช้งาน",
+    "noProviders": "ไม่มีผู้ให้บริการผู้ช่วยที่พร้อมใช้งานบนเซิร์ฟเวอร์นี้",
+    "providersLoadFailed": "โหลดรายชื่อผู้ให้บริการผู้ช่วยไม่ได้",
+    "retryProviders": "โหลดรายชื่อผู้ให้บริการผู้ช่วยอีกครั้ง"
+  },
   "developer": {
     "showLiveAssistantShortcut": "แสดงปุ่มลอย Live Assistant",
     "designSystemTitle": "ระบบออกแบบ",

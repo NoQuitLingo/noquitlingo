@@ -434,6 +434,14 @@
     "enable": "تفعيل",
     "activeHighlightedWords": "الكلمات المميزة النشطة: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "مزوّد المساعد",
+    "chooseProvider": "اختر مزوّدًا",
+    "providerUnavailable": "المزوّد المحفوظ ({{provider}}) غير متاح.",
+    "noProviders": "لا يتوفر أي مزوّد للمساعد على هذا الخادم.",
+    "providersLoadFailed": "تعذّر تحميل قائمة مزوّدي المساعد.",
+    "retryProviders": "إعادة تحميل قائمة مزوّدي المساعد"
+  },
   "developer": {
     "showLiveAssistantShortcut": "إظهار زر Live Assistant العائم",
     "designSystemTitle": "نظام التصميم",

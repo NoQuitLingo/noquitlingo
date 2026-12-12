@@ -404,6 +404,14 @@
     "enable": "Ativar",
     "activeHighlightedWords": "Palavras destacadas ativas: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "Provedor do assistente",
+    "chooseProvider": "Escolha um provedor",
+    "providerUnavailable": "O provedor salvo, {{provider}}, não está disponível.",
+    "noProviders": "Não há provedores do assistente disponíveis neste servidor.",
+    "providersLoadFailed": "Não foi possível carregar os provedores do assistente.",
+    "retryProviders": "Recarregar provedores do assistente"
+  },
   "developer": {
     "showLiveAssistantShortcut": "Mostrar Live Assistant flutuante",
     "designSystemTitle": "Sistema de design",

@@ -384,6 +384,14 @@
     "enable": "Aktifkan",
     "activeHighlightedWords": "Kata sorotan aktif: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "Penyedia asisten",
+    "chooseProvider": "Pilih penyedia",
+    "providerUnavailable": "Penyedia yang Anda pilih, {{provider}}, tidak tersedia.",
+    "noProviders": "Tidak ada penyedia asisten yang tersedia di server ini.",
+    "providersLoadFailed": "Daftar penyedia asisten gagal dimuat.",
+    "retryProviders": "Muat ulang daftar penyedia asisten"
+  },
   "developer": {
     "showLiveAssistantShortcut": "Tampilkan pintasan Live Assistant",
     "designSystemTitle": "Sistem Desain",

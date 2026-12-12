@@ -394,6 +394,14 @@
     "enable": "सक्रिय करें",
     "activeHighlightedWords": "सक्रिय हाइलाइट किए शब्द: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "असिस्टेंट का प्रदाता",
+    "chooseProvider": "प्रदाता चुनें",
+    "providerUnavailable": "आपने जिस प्रदाता को चुना था, वह उपलब्ध नहीं है ({{provider}})।",
+    "noProviders": "इस सर्वर पर असिस्टेंट का कोई प्रदाता उपलब्ध नहीं है।",
+    "providersLoadFailed": "असिस्टेंट के प्रदाताओं की सूची लोड नहीं हो सकी।",
+    "retryProviders": "असिस्टेंट के प्रदाताओं की सूची फिर से लोड करें"
+  },
   "developer": {
     "showLiveAssistantShortcut": "फ़्लोटिंग Live Assistant दिखाएँ",
     "designSystemTitle": "डिज़ाइन सिस्टम",

@@ -384,6 +384,14 @@
     "enable": "啟用",
     "activeHighlightedWords": "已啟用的醒目提示單字：{{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "助理服務供應商",
+    "chooseProvider": "請選擇供應商",
+    "providerUnavailable": "已選的 {{provider}} 目前無法使用。",
+    "noProviders": "此伺服器沒有可用的助理服務供應商。",
+    "providersLoadFailed": "無法載入助理服務供應商。",
+    "retryProviders": "重新載入助理服務供應商"
+  },
   "developer": {
     "showLiveAssistantShortcut": "顯示 Live Assistant 浮動捷徑",
     "designSystemTitle": "設計系統",

@@ -384,6 +384,14 @@
     "enable": "启用",
     "activeHighlightedWords": "已启用的高亮单词：{{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "助手服务提供商",
+    "chooseProvider": "请选择服务提供商",
+    "providerUnavailable": "已选的 {{provider}} 暂不可用。",
+    "noProviders": "此服务器没有可用的助手服务提供商。",
+    "providersLoadFailed": "无法加载助手服务提供商。",
+    "retryProviders": "重新加载助手服务提供商"
+  },
   "developer": {
     "showLiveAssistantShortcut": "显示 Live Assistant 悬浮入口",
     "designSystemTitle": "设计系统",

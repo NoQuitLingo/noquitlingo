@@ -221,9 +221,14 @@ function getMobileAccountScopeKey(active: MobileAccountScope) {
 }
 
 function retireMobilePreferences() {
-  runtime.activeMobilePreferences?.unsubscribe();
-  runtime.activeMobilePreferences?.owner.retire();
+  if (!runtime.activeMobilePreferences) return;
+  runtime.activeMobilePreferences.unsubscribe();
+  runtime.activeMobilePreferences.owner.retire();
   runtime.activeMobilePreferences = null;
+  if (useSettingsStore.getState().liveAssistantProvider != null) {
+    // Withdraw the previous account's recipient without journaling a reset.
+    applySyncedPreferencesToSettingsStore({ liveAssistantProvider: null });
+  }
 }
 
 function bindMobilePreferences(active: MobileAccountScope) {

@@ -393,6 +393,14 @@
     "enable": "有効にする",
     "activeHighlightedWords": "有効なハイライト単語：{{formattedCount}}語"
   },
+  "liveAssistant": {
+    "providerTitle": "アシスタントのプロバイダー",
+    "chooseProvider": "プロバイダーを選択",
+    "providerUnavailable": "選択済みの {{provider}} は利用できません。",
+    "noProviders": "このサーバーではアシスタントのプロバイダーを利用できません。",
+    "providersLoadFailed": "アシスタントのプロバイダーを読み込めませんでした。",
+    "retryProviders": "アシスタントのプロバイダーを再読み込み"
+  },
   "developer": {
     "showLiveAssistantShortcut": "Live Assistant をフロート表示",
     "designSystemTitle": "デザインシステム",

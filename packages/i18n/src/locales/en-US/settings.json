@@ -394,6 +394,14 @@
     "enable": "Enable",
     "activeHighlightedWords": "Active highlighted words: {{formattedCount}}"
   },
+  "liveAssistant": {
+    "providerTitle": "Assistant provider",
+    "chooseProvider": "Choose a provider",
+    "providerUnavailable": "Your saved choice, {{provider}}, is unavailable.",
+    "noProviders": "No assistant providers are available on this server.",
+    "providersLoadFailed": "Couldn't load assistant providers.",
+    "retryProviders": "Reload assistant providers"
+  },
   "developer": {
     "showLiveAssistantShortcut": "Show Live Assistant shortcut",
     "designSystemTitle": "Design System",
