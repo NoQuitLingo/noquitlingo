@@ -214,9 +214,9 @@ export interface components {
             type: "camera.start";
             /**
              * Permission
-             * @enum {string}
+             * @constant
              */
-            permission: "share_camera_with_google_for_session" | "share_camera_with_openai_for_session";
+            permission: "share_camera_with_google_for_session";
         };
         /** Cancel */
         Cancel: {
@@ -928,6 +928,7 @@ export interface components {
              * @constant
              */
             type: "session.ready";
+            profile: components["schemas"]["SessionProfile"];
             /** Reconcile */
             reconcile: string[];
             /** @default null */
@@ -1023,6 +1024,31 @@ export interface components {
             name: "next_sentence" | "previous_sentence";
             target: components["schemas"]["Passage"];
         };
+        /**
+         * SessionProfile
+         * @description Server-selected behavior, not client authorization or model configuration.
+         */
+        SessionProfile: {
+            /**
+             * Conversation Mode
+             * @enum {string}
+             */
+            conversation_mode: "turn_based" | "full_duplex";
+            /**
+             * Tool Mode
+             * @enum {string}
+             */
+            tool_mode: "native" | "delegated";
+            /**
+             * Playback Mode
+             * @enum {string}
+             */
+            playback_mode: "stream" | "tracked_items" | "continuous";
+            /** Supports Camera */
+            supports_camera: boolean;
+            /** Supports Recovery */
+            supports_recovery: boolean;
+        };
         /** SetSpeed */
         SetSpeed: {
             /**
@@ -1077,10 +1103,9 @@ export interface components {
             type: "session.start";
             /**
              * Provider
-             * @default gemini
              * @enum {string}
              */
-            provider?: "gemini" | "openai";
+            provider: "gemini" | "openai" | "openai_live";
             /**
              * Platform
              * @enum {string}
@@ -1097,7 +1122,7 @@ export interface components {
              * Permission
              * @enum {string}
              */
-            permission: "allow_google_live_for_session" | "allow_openai_realtime_for_session";
+            permission: "allow_google_live_for_session" | "allow_openai_realtime_for_session" | "allow_openai_live_for_session";
             /** Resume */
             resume: boolean;
             /**
@@ -1422,7 +1447,7 @@ export interface components {
         /** Providers */
         Providers: {
             /** Providers */
-            providers: ("gemini" | "openai")[];
+            providers: ("gemini" | "openai" | "openai_live")[];
         };
         AssistantMessage: components["schemas"]["ToolCall"] | components["schemas"]["ToolResult"] | components["schemas"]["Start"] | components["schemas"]["Ready"] | components["schemas"]["Context"] | components["schemas"]["Input"] | components["schemas"]["Control"] | components["schemas"]["Cancel"] | components["schemas"]["Output"] | components["schemas"]["State"] | components["schemas"]["CameraStart"] | components["schemas"]["CameraFrame"] | components["schemas"]["FrameReceipt"] | components["schemas"]["UserSpeech"] | components["schemas"]["PlaybackItem"] | components["schemas"]["PlaybackReport"];
     };

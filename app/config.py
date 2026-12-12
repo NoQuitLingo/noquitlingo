@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     LIVE_ASSISTANT_DEV_ENABLED: bool = False
     LIVE_ASSISTANT_CAMERA_DEV_ENABLED: bool = False
     LIVE_ASSISTANT_ENABLED_PROVIDERS: Annotated[
-        list[Literal["gemini", "openai"]], NoDecode
+        list[Literal["gemini", "openai", "openai_live"]], NoDecode
     ] = []
 
     @field_validator("LIVE_ASSISTANT_ENABLED_PROVIDERS", mode="before")
@@ -375,6 +375,8 @@ class Settings(BaseSettings):
     GEMINI_CONVERSATION_VOICE_NAME: str = "Puck"
     OPENAI_API_KEY: SecretStr = SecretStr("")
     OPENAI_REALTIME_MODEL: str = "gpt-realtime-2.1-mini"
+    OPENAI_LIVE_MODEL: str = "gpt-live-1.1"
+    OPENAI_LIVE_BACKEND_MODEL: str = "gpt-6-luna"
 
     # SenseVoice Settings
     # default: iic/SenseVoice, can also be set to iic/SenseVoiceSmall(faster but without timestamps)

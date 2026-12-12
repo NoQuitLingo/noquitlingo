@@ -6,6 +6,12 @@ export type LiveAssistantProviders = components["schemas"]["Providers"];
 export type LiveAssistantProviderId =
   LiveAssistantProviders["providers"][number];
 
+export function isLiveAssistantProvider(
+  value: unknown,
+): value is LiveAssistantProviderId {
+  return value === "gemini" || value === "openai" || value === "openai_live";
+}
+
 export const liveAssistantApi = {
   listProviders(
     options: { signal?: AbortSignal; surface?: "fixture" | "api" } = {},
@@ -24,7 +30,7 @@ export const liveAssistantApi = {
         });
         if (
           !Array.isArray(data?.providers) ||
-          !data.providers.every((id) => id === "gemini" || id === "openai")
+          !data.providers.every(isLiveAssistantProvider)
         ) {
           throw new Error("Invalid assistant provider configuration");
         }

@@ -299,7 +299,7 @@ class ToolResult(Envelope):
     result: Success | Failure
 
 
-ProviderId = Literal["gemini", "openai"]
+ProviderId = Literal["gemini", "openai", "openai_live"]
 
 
 class Providers(Wire):
@@ -308,13 +308,14 @@ class Providers(Wire):
 
 class Start(Envelope):
     type: Literal["session.start"]
-    # Omitted only by older Google-only clients. Never infer from the allowlist.
-    provider: ProviderId = "gemini"
+    provider: ProviderId
     platform: Literal["web", "desktop", "mobile"]
     capabilities: Annotated[list[Capability], Field(max_length=TOOL_COUNT)]
     available: Annotated[list[Name], Field(max_length=TOOL_COUNT)] | None = None
     permission: Literal[
-        "allow_google_live_for_session", "allow_openai_realtime_for_session"
+        "allow_google_live_for_session",
+        "allow_openai_realtime_for_session",
+        "allow_openai_live_for_session",
     ]
     resume: bool
     camera_version: Literal[1, 2] | None = None
@@ -333,9 +334,7 @@ MAX_CAMERA_BASE64 = 4 * ((CAMERA_LIMITS.max_bytes + 2) // 3)
 
 class CameraStart(Envelope):
     type: Literal["camera.start"]
-    permission: Literal[
-        "share_camera_with_google_for_session", "share_camera_with_openai_for_session"
-    ]
+    permission: Literal["share_camera_with_google_for_session"]
 
 
 class CameraFrame(Envelope):
@@ -359,8 +358,19 @@ class UserSpeech(Envelope):
     utterance_id: Id | None = None
 
 
+class SessionProfile(Wire):
+    """Server-selected behavior, not client authorization or model configuration."""
+
+    conversation_mode: Literal["turn_based", "full_duplex"]
+    tool_mode: Literal["native", "delegated"]
+    playback_mode: Literal["stream", "tracked_items", "continuous"]
+    supports_camera: bool
+    supports_recovery: bool
+
+
 class Ready(Envelope):
     type: Literal["session.ready"]
+    profile: SessionProfile
     reconcile: Annotated[list[Id], Field(max_length=8)]
     camera: CameraLimits | None = None
 

@@ -2,12 +2,13 @@ import type { LiveAssistantProviderId } from "@lumoralingo/api";
 import type { components } from "@lumoralingo/api/src/assistant-v2";
 
 type S = components["schemas"];
+const assistantNames: Record<LiveAssistantProviderId, string> = {
+  gemini: "Gemini Live",
+  openai: "OpenAI Realtime",
+  openai_live: "OpenAI GPT-Live",
+};
 export function assistantName(provider?: LiveAssistantProviderId | null) {
-  return provider === "openai"
-    ? "OpenAI Realtime"
-    : provider === "gemini"
-      ? "Gemini"
-      : "Live Assistant";
+  return provider ? assistantNames[provider] : "Live Assistant";
 }
 export type Call = S["ToolCall"];
 export type Outcome = S["ToolResult"]["result"];

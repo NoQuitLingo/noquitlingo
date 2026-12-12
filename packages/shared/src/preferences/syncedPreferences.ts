@@ -1,4 +1,4 @@
-import type { LiveAssistantProviderId } from "@lumoralingo/api";
+import { isLiveAssistantProvider } from "@lumoralingo/api";
 import {
   CONTEXTUAL_LOOKUP_MAX_TURNS,
   CONTEXTUAL_LOOKUP_MIN_TURNS,
@@ -15,11 +15,7 @@ import {
 import { DEFAULT_THEME_PREFERENCE, isThemePreference } from "../theme";
 import { DEFAULT_NANO_VOICE, isNanoVoice } from "../speech/nano/catalog";
 
-export function isLiveAssistantProvider(
-  value: unknown,
-): value is LiveAssistantProviderId {
-  return value === "gemini" || value === "openai";
-}
+export { isLiveAssistantProvider };
 
 export const LOOKUP_PRONUNCIATION_SOURCES = ["client", "server"] as const;
 export type LookupPronunciationSource =

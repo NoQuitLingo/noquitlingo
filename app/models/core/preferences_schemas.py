@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
+from app.models.assistant import ProviderId
 from app.models.core.language_schemas import (
     DEFAULT_LEARNING_LANGUAGE,
     SUPPORTED_LOCALE_SET,
@@ -221,7 +222,7 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
         elif key == "liveAssistantProvider":
-            if value is not None and value not in ("gemini", "openai"):
+            if value is not None and value not in get_args(ProviderId):
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
         elif key == "lookupPronunciationClientVoice":
