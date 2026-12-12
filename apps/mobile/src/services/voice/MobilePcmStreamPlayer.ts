@@ -17,6 +17,26 @@ interface RemovableSubscription {
   remove(): void;
 }
 
+interface PlaybackItem {
+  id: string;
+  onDrained: (id: string, playedMs: number) => void;
+  samples: number;
+  playedSamples: number;
+}
+
+interface Track {
+  file: File;
+  item?: PlaybackItem;
+  samples: number;
+  positionSamples: number;
+}
+
+function playedMs(item: PlaybackItem): number {
+  return Math.floor(
+    (item.playedSamples * 1_000) / VOICE_OUTPUT_SAMPLE_RATE_HZ + 1e-7,
+  );
+}
+
 let nextPlayerInstanceId = 1;
 
 interface MobilePcmStreamPlayerOptions {
@@ -39,7 +59,10 @@ export class MobilePcmStreamPlayer {
   private readonly onPlaybackChange?: (playing: boolean) => void;
   private playlist: AudioPlaylist | null = null;
   private subscriptions: RemovableSubscription[] = [];
-  private filesByTrackIndex = new Map<number, File>();
+  private readonly tracks = new Map<number, Track>();
+  private readonly items = new Set<PlaybackItem>();
+  // undefined: ordinary PCM; null: sealed input waiting for the next item.
+  private inputItem?: PlaybackItem | null;
   private readonly instanceId = nextPlayerInstanceId++;
   private sequence = 0;
   private prepared = false;
@@ -58,7 +81,10 @@ export class MobilePcmStreamPlayer {
     );
     this.accumulator = new PcmChunkAccumulator(targetBytes);
     this.startupBufferBytes = Math.round(
-      (VOICE_OUTPUT_SAMPLE_RATE_HZ * PCM16_BYTES_PER_SAMPLE * (options.startupBufferMs ?? 0)) / 1_000,
+      (VOICE_OUTPUT_SAMPLE_RATE_HZ *
+        PCM16_BYTES_PER_SAMPLE *
+        (options.startupBufferMs ?? 0)) /
+        1_000,
     );
     this.duplex = options.duplex ?? false;
     this.preferEarpiece = options.preferEarpiece ?? false;
@@ -80,8 +106,25 @@ export class MobilePcmStreamPlayer {
     this.prepared = true;
   }
 
+  beginPlaybackItem(id: string, onDrained: PlaybackItem["onDrained"]): void {
+    if (this.inputItem?.id === id) return;
+    // A WAV must never straddle two items, even when the first tail is short.
+    if (this.inputItem) this.finish();
+    this.inputItem = { id, onDrained, samples: 0, playedSamples: 0 };
+    this.items.add(this.inputItem);
+  }
+
+  private drainIfComplete(item: PlaybackItem): void {
+    if (item === this.inputItem || item.playedSamples < item.samples) return;
+    if (this.items.delete(item)) item.onDrained(item.id, playedMs(item));
+  }
+
   enqueue(chunk: ArrayBuffer): void {
-    if (!chunk.byteLength || chunk.byteLength % PCM16_BYTES_PER_SAMPLE !== 0) {
+    if (
+      this.inputItem === null ||
+      !chunk.byteLength ||
+      chunk.byteLength % PCM16_BYTES_PER_SAMPLE !== 0
+    ) {
       return;
     }
     try {
@@ -93,18 +136,64 @@ export class MobilePcmStreamPlayer {
   }
 
   finish(): void {
+    if (this.inputItem === null) return;
     try {
       const segment = this.accumulator.flush();
       if (segment) this.enqueueSegment(segment);
-      if (this.playlist && this.bytesBeforeStart !== null && this.bytesBeforeStart > 0) {
+      if (
+        this.playlist &&
+        this.bytesBeforeStart !== null &&
+        this.bytesBeforeStart > 0
+      ) {
         this.play(this.playlist);
       }
     } catch (error) {
       this.handleError(error);
+      return;
+    }
+    const item = this.inputItem;
+    if (item) {
+      this.inputItem = null;
+      this.drainIfComplete(item);
+    }
+  }
+
+  interruptPlayback(): { id: string; playedMs: number }[] {
+    try {
+      const playlist = this.playlist;
+      if (playlist && this.bytesBeforeStart === null && this.items.size) {
+        // Read index and track-relative seconds together, before pause/clear.
+        // During the Android startup lead no track has been released to play.
+        let position:
+          Pick<AudioPlaylist, "currentIndex" | "currentTime"> | undefined;
+        try {
+          const { currentIndex, currentTime } =
+            playlist.currentStatus ?? playlist;
+          position = { currentIndex, currentTime };
+        } catch {
+          // A released native player leaves only the last confirmed status.
+        }
+        if (position)
+          this.observePosition(position.currentIndex, position.currentTime);
+        const current = this.tracks.values().next().value;
+        if (current?.item)
+          current.item.playedSamples += current.positionSamples;
+      }
+      for (const item of this.items) this.drainIfComplete(item);
+      return Array.from(this.items, (item) => ({
+        id: item.id,
+        playedMs: playedMs(item),
+      }));
+    } finally {
+      this.stop();
+      this.inputItem = null; // Ignore trailing PCM until the next item marker.
     }
   }
 
   stop(): void {
+    const tracked = this.inputItem !== undefined;
+    this.inputItem = undefined;
+    this.items.clear();
     this.accumulator.reset();
     this.bytesBeforeStart = 0;
     const playlist = this.playlist;
@@ -116,21 +205,30 @@ export class MobilePcmStreamPlayer {
         // Native ownership may already have ended while tearing down.
       }
     }
+    // Native events can already be in flight for the old track indices.
+    if (tracked) this.releasePlaylist();
     this.deleteAllFiles();
     this.playbackEnded = false;
     this.onPlaybackChange?.(false);
   }
 
-  async close(): Promise<void> {
-    this.stop();
-    for (const subscription of this.subscriptions) subscription.remove();
+  private releasePlaylist(): void {
+    const playlist = this.playlist;
+    this.playlist = null;
+    const subscriptions = this.subscriptions;
     this.subscriptions = [];
     try {
-      this.playlist?.destroy();
+      for (const subscription of subscriptions) subscription.remove();
+      playlist?.destroy();
+      playlist?.release();
     } catch {
       // The native object may already have been released during app teardown.
     }
-    this.playlist = null;
+  }
+
+  async close(): Promise<void> {
+    this.stop();
+    this.releasePlaylist();
     this.prepared = false;
     if (this.duplex) {
       await setAudioModeAsync({
@@ -150,15 +248,52 @@ export class MobilePcmStreamPlayer {
       updateInterval: 50,
       loop: "none",
     });
-    this.subscriptions.push(
-      playlist.addListener("trackChanged", ({ previousIndex }) => {
-        this.deleteTrackFile(previousIndex);
-      }),
+    const subscriptions = this.subscriptions;
+    subscriptions.push(
+      playlist.addListener(
+        "trackChanged",
+        ({ previousIndex, currentIndex }) => {
+          if (
+            subscriptions !== this.subscriptions ||
+            this.bytesBeforeStart !== null
+          )
+            return;
+          if (currentIndex > previousIndex) this.completeThrough(previousIndex);
+        },
+      ),
       playlist.addListener("playlistStatusUpdate", (status) => {
+        if (subscriptions !== this.subscriptions || status.trackCount === 0)
+          return;
         this.onPlaybackChange?.(status.playing);
+        if (
+          this.bytesBeforeStart !== null ||
+          !this.tracks.has(status.currentIndex)
+        )
+          return;
         if (status.didJustFinish) {
-          this.playbackEnded = true;
-          this.deleteTrackFile(status.currentIndex);
+          // A new segment may have been added while the terminal event was queued.
+          this.playbackEnded = status.currentIndex === playlist.trackCount - 1;
+          this.completeThrough(status.currentIndex);
+          if (
+            Platform.OS !== "android" ||
+            !this.items.size ||
+            this.playbackEnded
+          )
+            return;
+          // A late append can leave ExoPlayer parked on the ended track.
+          try {
+            if (
+              this.tracks.has(status.currentIndex + 1) &&
+              playlist.currentIndex === status.currentIndex
+            ) {
+              playlist.skipTo(status.currentIndex + 1);
+              this.play(playlist);
+            }
+          } catch (error) {
+            this.handleError(error);
+          }
+        } else if (this.items.size) {
+          this.observePosition(status.currentIndex, status.currentTime);
         }
       }),
     );
@@ -167,13 +302,14 @@ export class MobilePcmStreamPlayer {
   }
 
   private enqueueSegment(pcm: Uint8Array): void {
-    const playlist = this.ensurePlaylist();
     if (this.playbackEnded) {
       this.bytesBeforeStart = 0;
-      playlist.clear();
+      this.playlist?.clear();
+      if (this.inputItem) this.releasePlaylist();
       this.deleteAllFiles();
       this.playbackEnded = false;
     }
+    const playlist = this.ensurePlaylist();
     const file = new File(
       Paths.cache,
       `lumora_voice_pcm_${this.instanceId}_${Date.now()}_${this.sequence++}.wav`,
@@ -199,7 +335,10 @@ export class MobilePcmStreamPlayer {
     }
 
     const trackIndex = playlist.trackCount;
-    this.filesByTrackIndex.set(trackIndex, file);
+    const item = this.inputItem ?? undefined;
+    const samples = pcm.byteLength / PCM16_BYTES_PER_SAMPLE;
+    this.tracks.set(trackIndex, { file, item, samples, positionSamples: 0 });
+    if (item) item.samples += samples;
     try {
       playlist.add({ uri: file.uri });
       this.playbackEnded = false;
@@ -209,7 +348,7 @@ export class MobilePcmStreamPlayer {
       }
       this.play(playlist);
     } catch (error) {
-      this.filesByTrackIndex.delete(trackIndex);
+      this.tracks.delete(trackIndex);
       deleteFile(file);
       throw error;
     }
@@ -221,16 +360,34 @@ export class MobilePcmStreamPlayer {
     this.onPlaybackChange?.(true);
   }
 
-  private deleteTrackFile(index: number): void {
-    const file = this.filesByTrackIndex.get(index);
-    if (!file) return;
-    this.filesByTrackIndex.delete(index);
-    deleteFile(file);
+  private observePosition(index: number, seconds: number): void {
+    const track = this.tracks.get(index);
+    if (!track) return;
+    // A native snapshot can advance before the trackChanged event reaches JS.
+    this.completeThrough(index - 1);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      track.positionSamples = Math.min(
+        track.samples,
+        seconds * VOICE_OUTPUT_SAMPLE_RATE_HZ,
+      );
+    }
+  }
+
+  private completeThrough(index: number): void {
+    for (const [key, track] of this.tracks) {
+      if (key > index) break;
+      this.tracks.delete(key);
+      deleteFile(track.file);
+      if (track.item) {
+        track.item.playedSamples += track.samples;
+        this.drainIfComplete(track.item);
+      }
+    }
   }
 
   private deleteAllFiles(): void {
-    for (const file of this.filesByTrackIndex.values()) deleteFile(file);
-    this.filesByTrackIndex.clear();
+    for (const track of this.tracks.values()) deleteFile(track.file);
+    this.tracks.clear();
   }
 
   private handleError(error: unknown): void {

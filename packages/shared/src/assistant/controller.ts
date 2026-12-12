@@ -9,11 +9,17 @@ import { ClientExecutor, allTools, clientTools, shareContext, type Call, type Cl
 export interface MediaPort {
   /** If supplied, ask during the original Connect gesture, before opening the socket. */
   requestMicrophonePermission?(): Promise<boolean>;
-  prepare(): Promise<void>;
+  prepare(onOutputError?: () => void): Promise<void>;
   capture(send: (data: ArrayBuffer) => void, revoke: () => void): Promise<void>;
   releaseCapture(): void;
   output(data: ArrayBuffer): void;
   playing?(): boolean;
+  /** Required for OpenAI; local checks and Gemini need no playback feedback. */
+  beginPlaybackItem?(
+    id: string,
+    onDrained: (id: string, playedMs: number) => void,
+  ): void;
+  interruptPlayback?(): { id: string; playedMs: number }[];
   flush(): void;
   silence(): void;
   close(): void;
