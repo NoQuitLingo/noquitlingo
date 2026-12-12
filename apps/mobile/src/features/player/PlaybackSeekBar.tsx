@@ -35,8 +35,6 @@ type PlaybackSeekBarProps = {
   positionMillis: number;
   syncBlocked?: boolean;
   testIDPrefix: string;
-  thumbTone?: "primary" | "foreground";
-  trackTone?: "primary" | "subtle";
 };
 
 /**
@@ -52,8 +50,6 @@ export function PlaybackSeekBar({
   positionMillis,
   syncBlocked: isExternalSyncBlocked = false,
   testIDPrefix,
-  thumbTone = "primary",
-  trackTone = "primary",
 }: PlaybackSeekBarProps) {
   // Some playback owners use 1 ms as the unknown-duration sentinel.
   const hasDuration = Number.isFinite(durationMillis) && durationMillis > 1;
@@ -211,7 +207,7 @@ export function PlaybackSeekBar({
   const fillStyle = useAnimatedStyle(() => {
     const width = Math.max(trackWidth.value, 0);
     return {
-      // The fill itself is full width and moves behind the clipped track.
+      // The full-width fill moves inside its own clip.
       // Hide it until layout is known; translateX=0 at width 0 would
       // otherwise flash a completely filled black track during startup.
       opacity: width > 0 ? 1 : 0,
@@ -265,14 +261,10 @@ export function PlaybackSeekBar({
         style={styles.touchTarget}
       >
         <PlaybackSeekTrack
-          {...{
-            testIDPrefix,
-            trackTone,
-            thumbTone,
-            fillStyle,
-            thumbStyle,
-            nativeViewGeneration,
-          }}
+          testIDPrefix={testIDPrefix}
+          fillStyle={fillStyle}
+          thumbStyle={thumbStyle}
+          nativeViewGeneration={nativeViewGeneration}
         />
       </View>
     </GestureDetector>

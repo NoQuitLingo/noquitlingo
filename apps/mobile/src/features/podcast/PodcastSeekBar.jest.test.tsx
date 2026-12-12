@@ -1,5 +1,4 @@
 import React from "react";
-import { StyleSheet } from "react-native";
 import { MobileThemeScope } from "../../theme/MobileThemeScope";
 import { getMobileTheme } from "../../theme/mobileTheme";
 import { act, render, screen } from "@testing-library/react-native";
@@ -24,7 +23,7 @@ type MockSeekGesture = {
 
 describe("PodcastSeekBar under Jest", () => {
   it.each(["light", "dark"] as const)(
-    "uses a distinct track and foreground handle in %s mode",
+    "renders the fine line and a full-size touch target in %s mode",
     (theme) => {
       render(
         <MobileThemeScope theme={theme}>
@@ -36,28 +35,23 @@ describe("PodcastSeekBar under Jest", () => {
         </MobileThemeScope>,
       );
       const colors = getMobileTheme(theme).colors;
-      const track = StyleSheet.flatten(
-        screen.getByTestId("podcast-seek-bar-track").props.style,
-      );
-      const fill = StyleSheet.flatten(
-        screen.getByTestId("podcast-seek-bar-fill").props.style,
-      );
-      const thumb = StyleSheet.flatten(
-        screen.getByTestId("podcast-seek-bar-thumb").props.style,
-      );
-      expect(track.backgroundColor).toBe(colors.border.strong);
-      expect(track.backgroundColor).not.toBe(colors.text.muted);
-      expect(fill.backgroundColor).toBe(colors.action.primaryBg);
-      expect(thumb.backgroundColor).toBe(colors.text.primary);
-      expect(track.backgroundColor).not.toBe(colors.surface.canvas);
-      expect(track.backgroundColor).not.toBe(colors.surface.raised);
-      expect(track.backgroundColor).not.toBe(fill.backgroundColor);
-      expect(track.height).toBeGreaterThanOrEqual(6);
-      expect(
-        StyleSheet.flatten(
-          screen.getByTestId("podcast-seek-bar-touch-target").props.style,
-        ).height,
-      ).toBeGreaterThanOrEqual(44);
+      expect(screen.getByTestId("podcast-seek-bar-track")).toHaveStyle({
+        height: 3,
+        backgroundColor: colors.border.default,
+      });
+      expect(screen.getByTestId("podcast-seek-bar-fill")).toHaveStyle({
+        height: 4,
+        backgroundColor: colors.action.primaryBg,
+      });
+      expect(screen.getByTestId("podcast-seek-bar-thumb")).toHaveStyle({
+        width: 12,
+        height: 12,
+        borderRadius: 6,
+        backgroundColor: colors.action.primaryBg,
+      });
+      expect(screen.getByTestId("podcast-seek-bar-touch-target")).toHaveStyle({
+        height: 44,
+      });
     },
   );
   it("commits the seek position from a horizontal drag", () => {

@@ -311,6 +311,9 @@ describe("PlaybackSeekBar under Jest", () => {
       pan.__handlers.onUpdate({ x: 150 });
     });
     expect(readFillTranslateX()).toBeCloseTo(-50);
+    expect(readAnimatedStyle("test-seek-bar-thumb").transform).toContainEqual({
+      scale: 1.2,
+    });
 
     act(() => {
       pan.__handlers.onEnd({ x: 150 }, false);
@@ -318,6 +321,9 @@ describe("PlaybackSeekBar under Jest", () => {
     });
     expect(onSeek).not.toHaveBeenCalled();
     expect(readFillTranslateX()).toBeCloseTo(-150);
+    expect(readAnimatedStyle("test-seek-bar-thumb").transform).toContainEqual({
+      scale: 1,
+    });
   });
 
   it("holds the released preview while the native seek is pending", async () => {

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import CachedImage from "../CachedImage";
+import { PlaybackSeekTrack } from "../audio/PlaybackSeekTrack";
 import { ActionRail } from "../ui/ActionRail";
 import { CoverRevealPlaceholder } from "../ui/CoverRevealPlaceholder";
 import { OverflowMarquee } from "../ui/OverflowMarquee";
@@ -121,10 +122,8 @@ export function DesktopAudioProgressBar({
 
   return (
     <div
-      className={`group relative h-1 bg-surface-raised transition-all duration-300 ${
-        unavailable
-          ? "cursor-not-allowed opacity-60"
-          : "cursor-pointer hover:h-2"
+      className={`relative z-10 -my-1.5 h-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-action-primary-bg ${
+        unavailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"
       }`}
       role="slider"
       tabIndex={unavailable ? -1 : 0}
@@ -145,31 +144,15 @@ export function DesktopAudioProgressBar({
       onKeyDown={seekFromKeyboard}
       onClick={seekFromPointer}
     >
-      <div
-        className="relative h-full bg-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-[width] duration-100 ease-linear"
-        style={{ width: `${safeProgress}%` }}
-      >
-        <div className="absolute bottom-0 end-0 top-0 w-4 bg-gradient-to-r from-transparent to-surface-card/80 rtl:bg-gradient-to-l" />
-      </div>
-
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute top-1/2 h-3 w-3 rounded-full bg-surface-card shadow-[0_0_15px_rgb(var(--color-action-primary-bg-rgb)/0.18)] transition-all duration-200 ${
-          preview ? "scale-100 opacity-100" : "scale-0 opacity-0"
-        }`}
-        style={{
-          left: `${safeProgress}%`,
-          transform: "translate(-50%, -50%)",
-        }}
-      />
+      <PlaybackSeekTrack progressPercent={safeProgress} animateProgress />
 
       {preview ? (
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 z-10 h-3 w-3 rounded-full border-2 border-surface-card bg-action-primary-bg shadow-lg"
+            className="pointer-events-none absolute top-1/2 z-10 size-2 rounded-full border border-surface-card bg-action-primary-bg"
             style={{
-              left: `${preview.percent}%`,
+              left: `clamp(4px, ${preview.percent}%, calc(100% - 4px))`,
               transform: "translate(-50%, -50%)",
             }}
           />
@@ -288,7 +271,7 @@ export function DesktopAudioPlayerBar({
 }) {
   return (
     <div
-      className={`fixed inset-x-0 bottom-0 z-50 border-t border-border-default bg-surface-canvas shadow-2xl shadow-action-primary-bg/20 ${className}`}
+      className={`fixed inset-x-0 bottom-0 z-50 bg-surface-canvas shadow-2xl shadow-action-primary-bg/20 ${className}`}
     >
       <DesktopAudioProgressBar
         currentTime={currentTime}

@@ -183,7 +183,9 @@ export function NarrowAudioPlayer({
             key={playerView ? "player" : "menu"}
             className="relative animate-in rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 motion-reduce:animate-none"
           >
-            <div className="flex items-center justify-between rounded-t-2xl border-b border-border-default/70 bg-surface-raised/70 px-3 py-1.5">
+            <div
+              className={`flex items-center justify-between rounded-t-2xl bg-surface-raised/70 px-3 py-1.5 ${playerView ? "" : "border-b border-border-default/70"}`}
+            >
               {playerView ? (
                 <button
                   ref={viewEntry}
