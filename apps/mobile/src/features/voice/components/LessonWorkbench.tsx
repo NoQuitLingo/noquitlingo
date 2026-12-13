@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { Text, View } from "react-native";
-import { useAudioPlayer } from "expo-audio";
+import { Platform, Text, View } from "react-native";
+import { useAudioPlayer, type AudioStatus } from "expo-audio";
 import {
   useLabWorkbench,
   type AssistantController,
@@ -11,6 +11,10 @@ import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { SettingsActionButton } from "../../settings/ExpoSettingsControls";
 import { LabLessonChooser, LabToolBench } from "./LabPractice";
 import { LabToolPicker } from "./LabToolPicker";
+
+// Expo Audio schedules iOS session deactivation 100 ms after pause or EOF.
+// On device it could still stop a new play at 133 ms. Let that release finish.
+const IOS_PAUSE_SETTLE_MS = 200;
 
 type Lesson = NonNullable<ReturnType<AssistantLesson["get"]>["lesson"]>;
 function Transport({
@@ -23,25 +27,55 @@ function Transport({
   const p = useAudioPlayer(lesson.audio, { updateInterval: 150 });
   useEffect(() => {
     let restored = false;
-    const update = () => {
-      if (!restored && p.isLoaded) {
-        restored = true;
-        if (lesson.resume > 0 && p.duration > 0)
-          void p.seekTo(Math.min(lesson.resume, p.duration)).catch(() => {});
+    let playAfter = 0;
+    const markPause = () => {
+      if (Platform.OS === "ios")
+        playAfter = performance.now() + IOS_PAUSE_SETTLE_MS;
+    };
+    const observe = () => {
+      // On Android p.isLoaded excludes STATE_ENDED, but the item is still seekable.
+      const s = p.currentStatus;
+      return {
+        ready:
+          s.isLoaded &&
+          !s.error &&
+          Number.isFinite(s.duration) &&
+          s.duration > 0,
+        ended:
+          s.playbackState === "ended" ||
+          (s.duration > 0 && s.currentTime >= s.duration),
+        settling: playAfter > 0 && performance.now() < playAfter,
+        playing: p.playing,
+        position: s.currentTime,
+        duration: s.duration,
+        speed: s.playbackRate,
+      };
+    };
+    const seek = (seconds: number) => {
+      // ExoPlayer can retain play intent at EOF. Seeking alone must not restart it.
+      if (Platform.OS === "android" && observe().ended) p.pause();
+      return p.seekTo(seconds, 0, 0);
+    };
+    const update = (status?: AudioStatus) => {
+      if (status?.didJustFinish) markPause();
+      if (!restored) {
+        const { ready, duration } = observe();
+        if (ready) {
+          restored = true;
+          if (lesson.resume > 0)
+            void seek(Math.min(lesson.resume, duration)).catch(() => {});
+        }
       }
       owner.observe();
     };
     const detach = owner.attach(lesson, {
-      observe: () => ({
-        ready: p.isLoaded && p.duration > 0,
-        playing: p.playing,
-        position: p.currentTime,
-        duration: p.duration,
-        speed: p.playbackRate,
-      }),
+      observe,
       play: () => p.play(),
-      pause: () => p.pause(),
-      seek: (s) => p.seekTo(s, 0, 0),
+      pause: () => {
+        p.pause();
+        markPause();
+      },
+      seek,
       rate: (s) => p.setPlaybackRate(s),
     });
     const sub = p.addListener("playbackStatusUpdate", update);

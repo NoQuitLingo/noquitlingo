@@ -45,6 +45,10 @@ export async function readRecordedStudyTime(
     .reduce((total, row) => total + row.total, 0);
 }
 export type TransportState = {
+  /** Native players can keep a seekable item at EOF until explicitly rewound. */
+  ended?: boolean;
+  /** A native pause is still releasing the session; seeking remains available. */
+  settling?: boolean;
   playing: boolean;
   position: number;
   duration: number;
@@ -546,7 +550,8 @@ export class AssistantLesson implements ClientPorts {
         next >= (reader?.sentences.length ?? lesson?.segments.length ?? 0))
     )
       return unavailable;
-    if (reader || !p?.observe().ready) {
+    const transport = reader ? null : p?.observe();
+    if (!p || !transport?.ready) {
       if (!step) return unavailable;
       this.publish(
         reader
@@ -560,20 +565,35 @@ export class AssistantLesson implements ClientPorts {
     }
     if (!lesson || this.moving) return unavailable;
     this.moving = true;
+    const current = () => live() && this.player === p;
     const wait = async (condition: (s: TransportState) => boolean) => {
-      while (live() && this.player === p) {
+      while (current()) {
         if (condition(p.observe())) return true;
         await tick();
       }
       return false;
     };
+    const start = async () => {
+      // A native seek can resolve while still buffering. Don't queue play
+      // until the player can start and the command is still current.
+      if (!current()) return false;
+      const canStart = (s: TransportState) =>
+        s.ready && !s.ended && !s.settling;
+      if (!canStart(p.observe())) {
+        if (!(await wait(canStart)) || !current()) return false;
+      }
+      await p.play();
+      return wait((s) => s.playing && s.ready);
+    };
     try {
       if (action.name === "play" || action.name === "pause") {
-        const playing = action.name === "play";
-        if (playing) await p.play();
-        else p.pause();
-        if (!(await wait((s) => s.playing === playing && s.ready)))
-          return unconfirmed;
+        if (action.name === "play") {
+          if (transport.ended) await p.seek(0);
+          if (!(await start())) return unconfirmed;
+        } else {
+          p.pause();
+          if (!(await wait((s) => !s.playing && s.ready))) return unconfirmed;
+        }
         this.observe();
         return success({
           name: action.name,
@@ -633,9 +653,8 @@ export class AssistantLesson implements ClientPorts {
           position_sec: p.observe().position,
         });
       try {
-        await p.play();
         if (
-          !(await wait((s) => s.playing)) ||
+          !(await start()) ||
           !(await wait((s) => s.position >= segment.end_sec - 0.025))
         )
           return unconfirmed;
