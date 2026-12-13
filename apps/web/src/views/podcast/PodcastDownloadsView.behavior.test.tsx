@@ -84,6 +84,7 @@ vi.mock("../../utils/desktopBridge", () => ({
 }));
 
 import PodcastDownloadsView from "./PodcastDownloadsView";
+import * as desktopTranscription from "./runDesktopPodcastTranscription";
 
 beforeEach(() => {
   mocks.readPodcastLibraryEpisodes.mockImplementation(
@@ -772,6 +773,39 @@ describe("PodcastDownloadsView", () => {
     );
     expect(mocks.usePodcast().cancelDownload).toHaveBeenCalledWith(42);
     expect(mocks.usePodcast().removeDownload).not.toHaveBeenCalled();
+  });
+
+  it("announces transcription completion without a saving notice", async () => {
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      downloadState: {},
+    });
+    vi.spyOn(
+      desktopTranscription,
+      "runDesktopPodcastTranscription",
+    ).mockImplementationOnce(async ({ onAccepted, onStage }) => {
+      onAccepted("desktop_local");
+      onStage?.("saving");
+      return true;
+    });
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Generate transcript for intensive listening",
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.addToast).toHaveBeenCalledExactlyOnceWith(
+        "Transcript ready.",
+        "success",
+      ),
+    );
   });
 
   it("stops a hydrated transcription spinner after the durable job fails", async () => {

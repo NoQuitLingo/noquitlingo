@@ -1126,16 +1126,7 @@ export default function PodcastFeedDetailView() {
                 ),
                 "info",
               );
-              return;
             }
-            addToast(
-              t(
-                forceRestart
-                  ? "podcast:feed.transcript.savingAgain"
-                  : "podcast:feed.transcript.saving",
-              ),
-              "info",
-            );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
           activity: {

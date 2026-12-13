@@ -772,16 +772,7 @@ export default function PodcastFavoritesView() {
                 ),
                 "info",
               );
-              return;
             }
-            addToast(
-              t(
-                forceRestart
-                  ? "podcast:feed.transcript.savingAgain"
-                  : "podcast:feed.transcript.saving",
-              ),
-              "info",
-            );
           },
           transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
           activity: {
