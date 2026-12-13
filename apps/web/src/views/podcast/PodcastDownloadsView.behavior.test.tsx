@@ -7,8 +7,15 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { authService } from "@lumoralingo/api";
+import * as api from "@lumoralingo/api";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  ClientReadCache,
+  createCacheScope,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createWebLocalFixture } from "../../test/localDataFixture";
 
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
@@ -143,7 +150,7 @@ describe("PodcastDownloadsView", () => {
   });
 
   afterEach(() => {
-    authService.setSessionScope(null);
+    api.authService.setSessionScope(null);
     vi.restoreAllMocks();
   });
 
@@ -388,7 +395,7 @@ describe("PodcastDownloadsView", () => {
 
   it("opens a scoped desktop download before a cold metadata read completes", async () => {
     const scope = "test-backend/download-owner";
-    authService.setSessionScope(scope);
+    api.authService.setSessionScope(scope);
     localStorage.setItem(
       `desktop_exported_audio_map_v2::${encodeURIComponent(scope)}`,
       JSON.stringify({
@@ -455,6 +462,73 @@ describe("PodcastDownloadsView", () => {
     );
     expect(mocks.usePodcast().cancelDownload).toHaveBeenCalledWith(42);
     expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
+  });
+
+  it("follows saved, refreshed and late completion progress without reopening Downloads", async () => {
+    const local = await vi.importActual<
+      typeof import("@lumoralingo/shared/local-data")
+    >("@lumoralingo/shared/local-data");
+    mocks.readPodcastLibraryEpisodes.mockImplementation(
+      local.readPodcastLibraryEpisodes,
+    );
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      downloadState: {},
+    });
+    const scope = createCacheScope("https://backend.test", "listener");
+    api.authService.setSessionScope(scope);
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(scope);
+    const fixture = await createWebLocalFixture(cache);
+    const record = (position_seconds: number, is_finished = false) => ({
+      episode: {
+        id: 42,
+        title: "Science Hour",
+        audio_url: "https://example.com/science.mp3",
+        duration_seconds: 100,
+        position_seconds,
+        progress_percent: position_seconds,
+        is_finished,
+      },
+      feed: { id: 7, title: "Learning Feed" },
+    });
+    try {
+      await local.ingestPodcastRecords(await fixture.runtime.context(), [
+        record(54),
+      ]);
+      const refresh = Promise.withResolvers<ReturnType<typeof record>[]>();
+      vi.spyOn(api, "apiPost")
+        .mockReturnValueOnce(refresh.promise)
+        .mockResolvedValue([record(100, true)]);
+      const { unmount } = render(
+        <MemoryRouter>
+          <PodcastDownloadsView />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText("54% complete")).toBeVisible();
+      refresh.resolve([record(100)]);
+      expect(await screen.findByText("100% complete")).toBeVisible();
+
+      act(() =>
+        notifyContentProgressChanged({
+          sourceType: "podcast",
+          contentId: "42",
+          status: "finished",
+          origin: "web",
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTitle("Play")).toHaveAccessibleDescription(
+          "Completed",
+        ),
+      );
+      expect(screen.queryByText("100% complete")).not.toBeInTheDocument();
+      unmount();
+    } finally {
+      fixture.dispose();
+      cache.dispose();
+    }
   });
 
   it("asks the player to resolve saved progress for a downloaded episode", async () => {

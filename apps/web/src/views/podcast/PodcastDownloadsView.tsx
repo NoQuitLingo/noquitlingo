@@ -8,6 +8,7 @@ import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { subscribeContentProgressChanged } from "@lumoralingo/shared";
 import { readPodcastLibraryEpisodes } from "@lumoralingo/shared/local-data";
 import { useNavigate } from "react-router-dom";
 import {
@@ -297,159 +298,187 @@ export default function PodcastDownloadsView() {
   }, []);
 
   // Load offline episodes
-  const loadEpisodes = useCallback(async () => {
-    const loadVersion = ++metadataLoadVersionRef.current;
-    if (!runtimeReady || offlineEpisodesLoading || offlineEpisodesError) {
-      return;
-    }
-    const isCurrentRuntime = authService.captureRuntimeGuard();
-    const isCurrent = () =>
-      isCurrentRuntime() && metadataLoadVersionRef.current === loadVersion;
-    const scope = authService.getSessionScope();
-    if (metadataScopeRef.current !== scope) {
-      metadataScopeRef.current = scope;
-      setEpisodes([]);
-    }
-    const allIds = episodeMetadataIdsKey
-      ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
-      : [];
+  const loadEpisodes = useCallback(
+    async (refreshProgress = true) => {
+      const loadVersion = ++metadataLoadVersionRef.current;
+      if (!runtimeReady || offlineEpisodesLoading || offlineEpisodesError) {
+        return;
+      }
+      const isCurrentRuntime = authService.captureRuntimeGuard();
+      const isCurrent = () =>
+        isCurrentRuntime() && metadataLoadVersionRef.current === loadVersion;
+      const scope = authService.getSessionScope();
+      if (metadataScopeRef.current !== scope) {
+        metadataScopeRef.current = scope;
+        setEpisodes([]);
+      }
+      const allIds = episodeMetadataIdsKey
+        ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
+        : [];
 
-    if (allIds.length === 0) {
-      setEpisodes([]);
-      setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+      if (allIds.length === 0) {
+        setEpisodes([]);
+        setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+        setLoadError(null);
+        setLoading(false);
+        return;
+      }
+
+      const sortEpisodes = (items: Map<number, EpisodeBatchItem>) =>
+        [...allIds]
+          .reverse()
+          .map((id) => items.get(id))
+          .filter((item): item is EpisodeBatchItem => Boolean(item));
+      const retained = new Map<number, EpisodeBatchItem>();
+      setLoading(true);
       setLoadError(null);
-      setLoading(false);
-      return;
-    }
-
-    const sortEpisodes = (items: Map<number, EpisodeBatchItem>) =>
-      [...allIds]
-        .reverse()
-        .map((id) => items.get(id))
-        .filter((item): item is EpisodeBatchItem => Boolean(item));
-    const retained = new Map<number, EpisodeBatchItem>();
-    setLoading(true);
-    setLoadError(null);
-    try {
-      if (desktopRuntime && !localOnlyMode && scope) {
-        const records = await listDesktopExportedAudioRecordsAsync().catch(
-          () => [],
-        );
-        if (!isCurrent()) return;
-        const requestedIds = new Set(allIds);
-        for (const { episodeId, record } of records) {
-          if (!requestedIds.has(episodeId) || !record.sourceTitle) continue;
-          // The index owns the file and title, not publisher URLs or feeds.
-          retained.set(episodeId, {
-            episode: {
-              id: episodeId,
-              title: record.sourceTitle,
-              audio_url: "",
-            },
-            feed: null,
-          });
+      try {
+        if (desktopRuntime && !localOnlyMode && scope) {
+          const records = await listDesktopExportedAudioRecordsAsync().catch(
+            () => [],
+          );
+          if (!isCurrent()) return;
+          const requestedIds = new Set(allIds);
+          for (const { episodeId, record } of records) {
+            if (!requestedIds.has(episodeId) || !record.sourceTitle) continue;
+            // The index owns the file and title, not publisher URLs or feeds.
+            retained.set(episodeId, {
+              episode: {
+                id: episodeId,
+                title: record.sourceTitle,
+                audio_url: "",
+              },
+              feed: null,
+            });
+          }
+          if (retained.size) {
+            setEpisodes((previous) =>
+              sortEpisodes(
+                new Map([
+                  ...retained,
+                  ...previous.map((item) => [item.episode.id, item] as const),
+                ]),
+              ),
+            );
+            setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+            setLoading(false);
+          }
         }
-        if (retained.size) {
-          setEpisodes((previous) =>
-            sortEpisodes(
-              new Map([
-                ...retained,
-                ...previous.map((item) => [item.episode.id, item] as const),
+
+        const episodesData = localOnlyMode
+          ? await getLocalPodcastEpisodesBatch(allIds)
+          : (
+              await readPodcastLibraryEpisodes(allIds, {
+                // Show saved rows immediately, then apply fresh playback positions.
+                // Transcript polls keep the normal metadata refresh interval.
+                force: refreshProgress,
+                onCached: ({ data }) => {
+                  if (!refreshProgress || !isCurrent() || !data.length) return;
+                  for (const item of data) retained.set(item.episode.id, item);
+                  setEpisodes(sortEpisodes(retained));
+                  setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+                  setLoading(false);
+                },
+              })
+            ).data;
+        if (!isCurrent()) return;
+        const sortedEpisodes = sortEpisodes(
+          new Map([
+            ...retained,
+            ...episodesData.map((item) => [item.episode.id, item] as const),
+          ]),
+        );
+        const nextEpisodes = localOnlyMode
+          ? sortedEpisodes.map((item) => ({
+              ...item,
+              episode: {
+                ...item.episode,
+                transcript_status: resolveLocalOnlyTranscriptStatus(
+                  item.episode.id,
+                  item.episode.transcript_status,
+                ),
+              },
+            }))
+          : sortedEpisodes;
+
+        setEpisodes(nextEpisodes);
+        setLoadedMetadataIdsKey(episodeMetadataIdsKey);
+        setLoading(false);
+        let activeJobStatuses: Record<number, string> = {};
+        if (!localOnlyMode && nextEpisodes.length > 0) {
+          // Online transcription status must not hide saved episodes offline.
+          const jobs = await podcastApi
+            .getPodcastTranscriptionJobsBatch(
+              nextEpisodes.map((item) => item.episode.id),
+            )
+            .catch(() => ({ jobs: {} }));
+          if (!isCurrent()) return;
+          activeJobStatuses =
+            mapActiveTranscriptionJobsToTranscriptStatus(jobs);
+        }
+        if (nextEpisodes.length > 0) {
+          setTranscriptStatus((prev) => ({
+            ...prev,
+            ...Object.fromEntries(
+              nextEpisodes.map((item) => [
+                item.episode.id,
+                activeJobStatuses[item.episode.id] ||
+                  item.episode.transcript_status ||
+                  item.transcript_status ||
+                  "none",
               ]),
             ),
-          );
-          setLoadedMetadataIdsKey(episodeMetadataIdsKey);
-          setLoading(false);
+          }));
         }
-      }
-
-      const episodesData = localOnlyMode
-        ? await getLocalPodcastEpisodesBatch(allIds)
-        : ((await readPodcastLibraryEpisodes(allIds))
-            .data as EpisodeBatchItem[]);
-      if (!isCurrent()) return;
-      const sortedEpisodes = sortEpisodes(
-        new Map([
-          ...retained,
-          ...episodesData.map((item) => [item.episode.id, item] as const),
-        ]),
-      );
-      const nextEpisodes = localOnlyMode
-        ? sortedEpisodes.map((item) => ({
-            ...item,
-            episode: {
-              ...item.episode,
-              transcript_status: resolveLocalOnlyTranscriptStatus(
-                item.episode.id,
-                item.episode.transcript_status,
+      } catch (e: unknown) {
+        if (!isCurrent() || retained.size) return;
+        setLoadError(
+          getErrorMessage(
+            e,
+            {
+              titleDescriptor: describeMessage(
+                "podcast:downloads.unavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:downloads.unavailableMessage",
               ),
             },
-          }))
-        : sortedEpisodes;
-
-      setEpisodes(nextEpisodes);
-      setLoadedMetadataIdsKey(episodeMetadataIdsKey);
-      setLoading(false);
-      let activeJobStatuses: Record<number, string> = {};
-      if (!localOnlyMode && nextEpisodes.length > 0) {
-        // Online transcription status must not hide saved episodes offline.
-        const jobs = await podcastApi
-          .getPodcastTranscriptionJobsBatch(
-            nextEpisodes.map((item) => item.episode.id),
-          )
-          .catch(() => ({ jobs: {} }));
-        if (!isCurrent()) return;
-        activeJobStatuses = mapActiveTranscriptionJobsToTranscriptStatus(jobs);
-      }
-      if (nextEpisodes.length > 0) {
-        setTranscriptStatus((prev) => ({
-          ...prev,
-          ...Object.fromEntries(
-            nextEpisodes.map((item) => [
-              item.episode.id,
-              activeJobStatuses[item.episode.id] ||
-                item.episode.transcript_status ||
-                item.transcript_status ||
-                "none",
-            ]),
+            "podcast.downloads.load",
           ),
-        }));
+        );
+      } finally {
+        if (isCurrent()) setLoading(false);
       }
-    } catch (e: unknown) {
-      if (!isCurrent() || retained.size) return;
-      setLoadError(
-        getErrorMessage(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:downloads.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:downloads.unavailableMessage",
-            ),
-          },
-          "podcast.downloads.load",
-        ),
-      );
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
-  }, [
-    desktopRuntime,
-    episodeMetadataIdsKey,
-    localOnlyMode,
-    runtimeReady,
-    offlineEpisodesLoading,
-    offlineEpisodesError,
-  ]);
+    },
+    [
+      desktopRuntime,
+      episodeMetadataIdsKey,
+      localOnlyMode,
+      runtimeReady,
+      offlineEpisodesLoading,
+      offlineEpisodesError,
+    ],
+  );
 
   useEffect(() => {
-    // Metadata reloads only when the ordered episode ID set changes; progress renders from downloadState.
     void loadEpisodes();
+    // The final write can settle after the learner has already returned.
+    const ids = new Set(episodeMetadataIdsKey.split(","));
+    const unsubscribe = subscribeContentProgressChanged((event) => {
+      if (
+        event.sourceType === "podcast" &&
+        event.status === "finished" &&
+        event.contentId &&
+        ids.has(event.contentId)
+      ) {
+        void loadEpisodes();
+      }
+    });
     return () => {
+      unsubscribe();
       metadataLoadVersionRef.current += 1;
     };
-  }, [loadEpisodes]);
+  }, [episodeMetadataIdsKey, loadEpisodes]);
 
   const retryDownloads = () => {
     if (offlineEpisodesError) reloadOfflineEpisodes();
@@ -478,7 +507,7 @@ export default function PodcastDownloadsView() {
     }
 
     const interval = window.setInterval(() => {
-      void loadEpisodes();
+      void loadEpisodes(false);
     }, TRANSCRIPTION_STATUS_POLL_INTERVAL_MS);
 
     return () => window.clearInterval(interval);

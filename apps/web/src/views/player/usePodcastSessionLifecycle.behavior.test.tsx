@@ -270,6 +270,51 @@ describe("intensive podcast progress", () => {
     expect(mocks.savePositionLocal).not.toHaveBeenCalled();
   });
 
+  it("records completion on the replacement audio when a Desktop download resolves after the transcript", async () => {
+    const pending = audio;
+    const { result, rerender } = renderHook(
+      (ready: boolean) => {
+        const player = useAudioPlayer({
+          audioUrl: ready ? "blob:desktop-download" : "",
+          sourcePending: !ready,
+          crossOrigin: ready ? "anonymous" : undefined,
+        });
+        usePodcastSessionLifecycle({
+          sourceType: "podcast",
+          bundle,
+          audioState: player.state,
+          audioActions: player.actions,
+          audioRef: player.audioRef,
+          podcastAudioSource: ready ? "desktop-file" : null,
+        });
+        return player;
+      },
+      { initialProps: false },
+    );
+    audio = new TestAudio();
+    rerender(true);
+    await act(async () => {
+      pending.dispatchEvent(new Event("ended"));
+      audio.dispatchEvent(new Event("loadedmetadata"));
+      await result.current.actions.play();
+    });
+    expect(mocks.syncCompletionPosition).not.toHaveBeenCalled();
+    act(() => result.current.actions.setPlaybackRate(1.5));
+    await act(async () => {
+      audio.currentTime = audio.duration;
+      audio.paused = true;
+      audio.ended = true;
+      audio.dispatchEvent(new Event("ended"));
+    });
+    expect(mocks.syncCompletionPosition).toHaveBeenCalledExactlyOnceWith(
+      42,
+      expect.objectContaining({
+        position_seconds: audio.duration,
+        playback_rate: 1.5,
+      }),
+    );
+  });
+
   it("persists native completion independently of a missing listening session", async () => {
     mocks.start.mockRejectedValue(new Error("session unavailable"));
     const { result } = renderPlayer();
