@@ -1,6 +1,9 @@
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
-import type { LocalDataStorage } from "@lumoralingo/shared/local-data";
+import type {
+  LocalCommit,
+  LocalDataStorage,
+} from "@lumoralingo/shared/local-data";
 import type {
   CacheEntry,
   CacheDomain,
@@ -398,7 +401,12 @@ export type LumoraDesktopApi = {
     usage(scope?: string): Promise<CacheUsage>;
     repair(): Promise<void>;
   };
-  localData: LocalDataStorage;
+  localData: Omit<LocalDataStorage, "apply"> & {
+    // Electron does not preserve custom Error types across the IPC boundary.
+    apply(
+      ...args: Parameters<LocalDataStorage["apply"]>
+    ): Promise<LocalCommit | { status: "conflict" }>;
+  };
   clientCache: {
     read: (
       scope: string,

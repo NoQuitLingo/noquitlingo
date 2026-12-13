@@ -310,6 +310,7 @@ function getDesktopSettingsStore(): DesktopSettingsStore {
   if (!desktopSettingsStore) {
     desktopSettingsStore = createDesktopSettingsStore({
       settingsPath: getDesktopSettingsPath(),
+      getPreferredSystemLanguages: () => app.getPreferredSystemLanguages(),
       logDesktop,
       onDidCommit: async (previousSettings, nextSettings) => {
         try {
@@ -780,6 +781,7 @@ function getDesktopReadCacheStore() {
 }
 
 registerLocalDataIpcHandlers({
+  logDesktop,
   handle: (channel, listener) => ipcMain.handle(channel, listener),
   assertTrusted: assertTrustedIpcSender,
   getStore: () => {
@@ -1982,22 +1984,7 @@ async function commitDesktopSettingsPatch(rawPatch: unknown) {
   }
 
   try {
-    const currentSettings = readDesktopSettingsSnapshot();
-    const preference = Object.prototype.hasOwnProperty.call(
-      rawPatch,
-      "uiLocalePreference",
-    )
-      ? rawPatch.uiLocalePreference
-      : currentSettings.uiLocalePreference;
-    const localeResolution = resolveUiLocale({
-      preference,
-      preferredLanguages: app.getPreferredSystemLanguages(),
-    });
-    return await getDesktopSettingsStore().patchSettingsSnapshot({
-      ...rawPatch,
-      uiLocalePreference: localeResolution.preference,
-      resolvedUiLocale: localeResolution.locale,
-    });
+    return await getDesktopSettingsStore().patchSettingsSnapshot(rawPatch);
   } catch (error) {
     logDesktop(
       `Failed to patch desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,

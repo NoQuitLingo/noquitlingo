@@ -22,6 +22,8 @@ import {
 } from "@lumoralingo/shared/local-data";
 import {
   bindLocalDataRuntime,
+  LocalDataError,
+  type LocalDataStorage,
   createIndexedDbLocalDataStorage,
   registerPodcastPreparation,
   registerLibraryPreparation,
@@ -120,7 +122,16 @@ export function getWebClientCache(): ClientReadCache {
     if (isDesktopRuntime()) {
       const bridge = window.lumoraDesktop?.localData;
       if (!bridge) throw new Error("Local data unavailable");
-      return bridge;
+      return {
+        ...bridge,
+        async apply(...args) {
+          const result = await bridge.apply(...args);
+          // Only the feature owner can reacquire a superseded snapshot.
+          if (result.status === "conflict")
+            throw new LocalDataError("conflict");
+          return result;
+        },
+      } satisfies LocalDataStorage;
     }
     return createIndexedDbLocalDataStorage();
   });

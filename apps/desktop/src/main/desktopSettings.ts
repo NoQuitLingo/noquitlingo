@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { normalizeDesktopNetworkSettings } from "./outboundNetworkPolicy";
 import {
   DEFAULT_UI_LOCALE,
   DEFAULT_UI_LOCALE_PREFERENCE,
   isSupportedUiLocale,
   normalizeUiLocalePreference,
+  resolveUiLocale,
 } from "@lumoralingo/i18n";
 import type {
   DesktopProviderConfig,
@@ -159,12 +161,9 @@ export function normalizeDictionaryArtifactDirFromSettings(
 export function readDesktopSettingsSnapshotFromPath(
   settingsPath: string,
   logDesktop?: (message: string) => void,
+  purpose: "read" | "patch" = "read",
 ): DesktopSettingsSnapshot {
   try {
-    if (!existsSync(settingsPath)) {
-      return { ...DEFAULT_DESKTOP_SETTINGS_SNAPSHOT };
-    }
-
     const raw = JSON.parse(readFileSync(settingsPath, "utf8"));
     if (isRecord(raw) && raw.network !== undefined) {
       try {
@@ -179,10 +178,38 @@ export function readDesktopSettingsSnapshotFromPath(
     }
     return normalizeDesktopSettingsSnapshot(raw);
   } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT") return { ...DEFAULT_DESKTOP_SETTINGS_SNAPSHOT };
+    // A read fallback is not a safe merge base for an existing locked file.
+    if (purpose === "patch" && code) throw error;
     logDesktop?.(
       `Failed to read desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
     );
     return { ...DEFAULT_DESKTOP_SETTINGS_SNAPSHOT };
+  }
+}
+
+// Windows handles can briefly deny reads or atomic replacement. Keep the
+// patch queue held and retry only the blocked operation, never the commit hook.
+const WINDOWS_SETTINGS_BACKOFF_MS = [25, 50, 100, 200];
+
+async function retrySettingsFileAccess<T>(
+  work: () => T | Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      const wait = WINDOWS_SETTINGS_BACKOFF_MS[attempt];
+      const code = (error as NodeJS.ErrnoException)?.code;
+      if (
+        process.platform !== "win32" ||
+        wait === undefined ||
+        (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")
+      )
+        throw error;
+      await delay(wait);
+    }
   }
 }
 
@@ -204,7 +231,7 @@ async function writeNormalizedDesktopSettingsAtomically(
       flag: "wx",
       mode: 0o600,
     });
-    await rename(temporaryPath, settingsPath);
+    await retrySettingsFileAccess(() => rename(temporaryPath, settingsPath));
   } catch (error) {
     await unlink(temporaryPath).catch(() => undefined);
     throw error;
@@ -273,6 +300,7 @@ export type DesktopSettingsCommitHook = (
 
 export type DesktopSettingsStoreOptions = {
   settingsPath: string;
+  getPreferredSystemLanguages?: () => readonly string[];
   logDesktop?: (message: string) => void;
   onDidCommit?: DesktopSettingsCommitHook;
 };
@@ -287,6 +315,7 @@ export type DesktopSettingsStore = {
 
 export function createDesktopSettingsStore({
   settingsPath,
+  getPreferredSystemLanguages,
   logDesktop,
   onDidCommit,
 }: DesktopSettingsStoreOptions): DesktopSettingsStore {
@@ -302,8 +331,17 @@ export function createDesktopSettingsStore({
     if (writesFrozen)
       return Promise.reject(new Error("recovery.settings_busy"));
     const pendingPatch = patchQueue.then(async () => {
-      const previousSettings = readSettingsSnapshot();
+      const previousSettings = await retrySettingsFileAccess(() =>
+        readDesktopSettingsSnapshotFromPath(settingsPath, logDesktop, "patch"),
+      );
       const nextSettings = mergeDesktopSettingsPatch(previousSettings, patch);
+      // Resolve against this queued patch, not an earlier best-effort read.
+      if (getPreferredSystemLanguages) {
+        nextSettings.resolvedUiLocale = resolveUiLocale({
+          preference: nextSettings.uiLocalePreference,
+          preferredLanguages: getPreferredSystemLanguages(),
+        }).locale;
+      }
       await writeNormalizedDesktopSettingsAtomically(
         settingsPath,
         nextSettings,
