@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -59,7 +59,16 @@ export function MobileReviewChapterWorkspace({
         : null,
     enabled: !unresolved && Boolean(current?.task.eligible),
   });
-  if (!current || unresolved)
+  // The route already identifies the chapter. Let its reader load the material
+  // while the session resolves the selection, behind the reader's single cover.
+  const waitingForSelection =
+    !route.invalid &&
+    !session.data.invalidSelection &&
+    !session.data.error &&
+    (session.data.isLoading ||
+      session.data.isRefreshing ||
+      session.data.hasMore);
+  if (unresolved || (!current && !waitingForSelection))
     return (
       <View
         style={{
@@ -69,27 +78,23 @@ export function MobileReviewChapterWorkspace({
           backgroundColor: colors.surface.canvas,
         }}
       >
-        {!unresolved && session.data.isLoading ? (
-          <ActivityIndicator color={colors.text.primary} />
-        ) : (
-          <Text
-            style={{
-              color: colors.text.secondary,
-              paddingHorizontal: 24,
-              textAlign: "center",
-            }}
-          >
-            {t(
-              unresolved
-                ? "learning:reviewWorkspace.unresolvedMessage"
-                : route.invalid || session.data.invalidSelection
-                  ? "learning:reviewWorkspace.selectionUnavailable"
-                  : session.data.completed
-                    ? "learning:reviewWorkspace.finished"
-                    : "learning:reviewWorkspace.empty",
-            )}
-          </Text>
-        )}
+        <Text
+          style={{
+            color: colors.text.secondary,
+            paddingHorizontal: 24,
+            textAlign: "center",
+          }}
+        >
+          {t(
+            unresolved
+              ? "learning:reviewWorkspace.unresolvedMessage"
+              : route.invalid || session.data.invalidSelection
+                ? "learning:reviewWorkspace.selectionUnavailable"
+                : session.data.completed
+                  ? "learning:reviewWorkspace.finished"
+                  : "learning:reviewWorkspace.empty",
+          )}
+        </Text>
         <Pressable onPress={() => router.replace(route.returnTo as never)}>
           <Text style={{ padding: 16, color: colors.action.primaryBg }}>
             {t("learning:reviewWorkspace.back")}

@@ -446,16 +446,23 @@ function ScopedReadingScreen() {
   }>();
   const router = useRouter();
   const { retire } = useReadingNavigationFlow();
-  const id = chapter?.session.data.current?.task.unit_id ?? routeId;
+  const reviewEntry = chapter?.session.data.current;
+  const id = reviewEntry?.task.unit_id ?? chapter?.route.unitId ?? routeId;
   const review = Boolean(chapter);
-  useLearningAttempt(chapter ? "review" : "reading", id, Boolean(id));
+  const reviewSelectionPending = review && !reviewEntry;
+  useLearningAttempt(
+    review ? "review" : "reading",
+    id,
+    Boolean(id) && !reviewSelectionPending,
+  );
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <ReadingCacheBoundary
         sourceId={id || ""}
         trackingOwner={review ? "review" : "reading"}
-        preserveReviewReader={Boolean(chapter)}
+        preserveReviewReader={review}
+        reviewSelectionPending={reviewSelectionPending}
         isResumeEntry={resume === "1" || Boolean(resume_nonce)}
         includeCollocationBootstrap={shouldUseReadingCollocationBootstrap({
           sourceId: id || "",
@@ -463,13 +470,14 @@ function ScopedReadingScreen() {
         })}
         onBack={() => {
           retire();
-          router.back();
+          if (chapter) router.replace(chapter.route.returnTo as never);
+          else router.back();
         }}
       >
-        {(reader, onResumeReadyChange) => (
+        {(reader, onEntryReadyChange) => (
           <ReadyReadingScreen
             reader={reader}
-            onResumeReadyChange={onResumeReadyChange}
+            onEntryReadyChange={onEntryReadyChange}
           />
         )}
       </ReadingCacheBoundary>
@@ -479,10 +487,10 @@ function ScopedReadingScreen() {
 
 function ReadyReadingScreen({
   reader,
-  onResumeReadyChange,
+  onEntryReadyChange,
 }: {
   reader: CachedMobileReader;
-  onResumeReadyChange?: (ready: boolean) => void;
+  onEntryReadyChange?: (ready: boolean) => void;
 }) {
   const chapter = useMobileReviewChapter();
   const [selectedHelpSentence, setSelectedHelpSentence] =
@@ -580,14 +588,18 @@ function ReadyReadingScreen({
       "",
   );
   const preparedReviewTarget = chapter?.targetReview.data.target;
-  const targetLocatorReady = Boolean(
+  const reviewEntryMatchesMaterial = Boolean(
     currentReviewEntry &&
     currentReviewEntry.task.unit_id === articleSourceId &&
     currentReviewEntry.sentence_index != null &&
     allSentences[currentReviewEntry.sentence_index] ===
       currentReviewEntry.context &&
     (!currentReviewEntry.revision ||
-      currentReviewEntry.revision === reviewContentRevision) &&
+      currentReviewEntry.revision === reviewContentRevision),
+  );
+  const targetLocatorReady = Boolean(
+    reviewEntryMatchesMaterial &&
+    currentReviewEntry &&
     (!currentReviewEntry.task.eligible ||
       (chapter?.targetReview.data.ready &&
         preparedReviewTarget?.id === String(currentReviewEntry.task.item_id) &&
@@ -603,7 +615,14 @@ function ReadyReadingScreen({
   );
   const [positionedReviewTarget, setPositionedReviewTarget] =
     useState<NativeReadingReviewPosition | null>(null);
+  const [reviewEntryReady, setReviewEntryReady] = useState(false);
   const reviewPositionRef = useRef<NativeReadingReviewPosition | null>(null);
+  const finishOpeningReviewPosition = useCallback(
+    (position: NativeReadingReviewPosition) => {
+      if (reviewPositionRef.current === position) setReviewEntryReady(true);
+    },
+    [],
+  );
   const reviewPosition = useMemo(() => {
     if (
       !targetLocatorReady ||
@@ -1489,7 +1508,9 @@ function ReadyReadingScreen({
             selectedLookup: explainer.selectedWord
               ? {
                   term: explainer.selectedWord,
-                  sentenceIndex: explainer.contextualLookupSession?.context.selection.sentence_index,
+                  sentenceIndex:
+                    explainer.contextualLookupSession?.context.selection
+                      .sentence_index,
                   sentenceText: explainer.currentSentenceContext,
                   sourceId: articleSourceId,
                 }
@@ -1567,19 +1588,23 @@ function ReadyReadingScreen({
   );
   const isPageReader = readerChromeState.readerMode === "page";
 
-  const requestedSentence = typeof assistant_sentence === "string" && /^\d+$/.test(assistant_sentence)
-    ? Number(assistant_sentence)
-    : undefined;
-  const assistantSentenceIndex = requestedSentence !== undefined &&
-    assistant_revision && assistant_revision === coreRevision &&
-    Number.isSafeInteger(requestedSentence) && allSentences[requestedSentence]
-    ? requestedSentence
-    : undefined;
+  const requestedSentence =
+    typeof assistant_sentence === "string" && /^\d+$/.test(assistant_sentence)
+      ? Number(assistant_sentence)
+      : undefined;
+  const assistantSentenceIndex =
+    requestedSentence !== undefined &&
+    assistant_revision &&
+    assistant_revision === coreRevision &&
+    Number.isSafeInteger(requestedSentence) &&
+    allSentences[requestedSentence]
+      ? requestedSentence
+      : undefined;
   const resumeAnchor = useMemo(() => {
     if (isContentReviewMode) return null;
     return assistantSentenceIndex === undefined
       ? getResumeAnchor(article)
-      : {kind: "sentence" as const, index: assistantSentenceIndex};
+      : { kind: "sentence" as const, index: assistantSentenceIndex };
   }, [article, assistantSentenceIndex, isContentReviewMode]);
   const resumeSentenceIndex = isContentReviewMode
     ? reviewResumeSentenceIndex
@@ -2303,6 +2328,28 @@ function ReadyReadingScreen({
   const [positionedResumeKey, setPositionedResumeKey] = useState("");
   const preparingResume =
     stageProseResume && positionedResumeKey !== restoreRequestKey;
+  const stageReviewEntry =
+    Boolean(onEntryReadyChange && chapter) &&
+    !reviewEntryReady &&
+    !isPageReader &&
+    !shouldUsePinnedReadingRenderer;
+  const preparingReviewTarget =
+    stageReviewEntry &&
+    reviewEntryMatchesMaterial &&
+    currentReviewEntry?.task.kind === "reading_target" &&
+    currentReviewEntry.task.eligible &&
+    !preparedReviewTarget &&
+    !chapter?.targetReview.data.error;
+  const positioningOpeningReview =
+    stageReviewEntry &&
+    reviewPosition &&
+    (reviewPosition.target.kind === "sentence" ||
+      reviewPosition.target.range) &&
+    normalizedArticleNodes.sentenceToNodeIndex[reviewPosition.sentenceIndex] !=
+      null;
+  const preparingEntry = Boolean(
+    preparingResume || preparingReviewTarget || positioningOpeningReview,
+  );
   const warmReaderSpeech = useCallback(() => {
     // A native scroll/blur can arrive before the React effect cleans up.
     if (!isReaderScrollingRef.current && chapterNavigation.isFocused())
@@ -2321,10 +2368,13 @@ function ReadyReadingScreen({
     warmReaderSpeech,
   );
   useLayoutEffect(() => {
-    if (preparingResume || !onResumeReadyChange) return;
-    onResumeReadyChange(true);
-    return () => onResumeReadyChange(false);
-  }, [onResumeReadyChange, preparingResume]);
+    if (preparingEntry || !onEntryReadyChange) return;
+    // Reveal once per visit. Advancing to another target in this reader
+    // should not bring the entry cover back.
+    if (isContentReviewMode) setReviewEntryReady(true);
+    onEntryReadyChange(true);
+    return () => onEntryReadyChange(false);
+  }, [isContentReviewMode, onEntryReadyChange, preparingEntry]);
   const {
     data: { controller: wordWise },
   } = useReadingWordWise({
@@ -4257,6 +4307,11 @@ function ReadyReadingScreen({
                   collocationStore={filteredCollocationStore}
                   contentBottomInset={chapter ? reviewDockInset : undefined}
                   reviewPosition={reviewPosition}
+                  onOpeningReviewPositionSettled={
+                    positioningOpeningReview
+                      ? finishOpeningReviewPosition
+                      : undefined
+                  }
                   selectedHelpSentenceIndex={
                     (isCurrentSentenceHelp
                       ? selectedHelpSentence?.sentenceIndex

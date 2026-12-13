@@ -528,6 +528,49 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     storage.getItem.mockImplementation(async (key) => saved.get(key) ?? null);
   });
 
+  it("keeps one cover through Review selection, chapter loading, and positioning", async () => {
+    const live = deferred<Response>();
+    liveRequest.mockReturnValueOnce(live.promise);
+    let reportEntryReady: ((ready: boolean) => void) | undefined;
+    const chapter = (reviewSelectionPending: boolean) => (
+      <QueryClientProvider client={queries.client}>
+        <ReadingCacheBoundary
+          sourceId={id}
+          trackingOwner="review"
+          preserveReviewReader
+          reviewSelectionPending={reviewSelectionPending}
+          includeCollocationBootstrap={false}
+          onBack={vi.fn()}
+        >
+          {(reader, onEntryReadyChange) => {
+            reportEntryReady = onEntryReadyChange;
+            return <InteractiveReader reader={reader} />;
+          }}
+        </ReadingCacheBoundary>
+      </QueryClientProvider>
+    );
+    const rendered = render(chapter(true));
+    await waitFor(() => expect(coreRequest).toHaveBeenCalledOnce());
+    await waitFor(() => expect(liveRequest).toHaveBeenCalledOnce());
+    const loading = screen.getByLabelText("Loading book");
+    await act(async () => live.resolve(Response.json(state())));
+    await waitFor(() => expect(queries.client.isFetching()).toBe(0));
+    await rendered.rerender(chapter(true));
+    expect(screen.getByLabelText("Loading book")).toBe(loading);
+    expect(fixture.mounted).not.toHaveBeenCalled();
+
+    await rendered.rerender(chapter(false));
+    await waitFor(() => expect(fixture.mounted).toHaveBeenCalledOnce());
+    expect(screen.getByLabelText("Loading book")).toBe(loading);
+    expect(screen.queryByTestId("interactive-reader")).toBeNull();
+
+    await act(async () => reportEntryReady!(true));
+    expect(screen.getByTestId("interactive-reader")).toBeTruthy();
+    expect(screen.queryByLabelText("Loading book")).toBeNull();
+    expect(coreRequest).toHaveBeenCalledOnce();
+    expect(liveRequest).toHaveBeenCalledOnce();
+  });
+
   it("keeps the same reader and cursor through unrelated write failure, progress refresh and idle refresh", async () => {
     queries.dispose();
     fixture.cache.dispose();

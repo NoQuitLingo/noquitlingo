@@ -72,6 +72,9 @@ export interface NativeReadingReviewPosition {
 
 interface NativeReadingRendererProps {
   reviewPosition?: NativeReadingReviewPosition | null;
+  onOpeningReviewPositionSettled?: (
+    position: NativeReadingReviewPosition,
+  ) => void;
   selectedHelpSentenceIndex?: number | null;
   onReviewSelect?: (sentence: string, index: number, reveal?: boolean) => void;
   nodes: NativeReadingNode[];
@@ -144,6 +147,7 @@ type SentenceJumpOptions = {
   align?: SentenceJumpAlign;
   preferItemIndex?: boolean;
   waitForTargetLayout?: boolean;
+  openingReview?: NativeReadingReviewPosition;
   onSettled?: () => void;
 };
 
@@ -164,6 +168,7 @@ type PendingJump = {
   settledNotified: boolean;
   waitForTargetLayout: boolean;
   coveredResume: boolean;
+  openingReview?: NativeReadingReviewPosition;
   requestedOffset?: number;
 };
 
@@ -332,6 +337,7 @@ const NativeReadingRendererBase = forwardRef<
     onSentencePress,
     selectedHelpSentenceIndex,
     reviewPosition,
+    onOpeningReviewPositionSettled,
     onReviewSelect,
     onImagePress,
     onVisibleSentenceChange,
@@ -1251,7 +1257,11 @@ const NativeReadingRendererBase = forwardRef<
           return;
         }
         if (Date.now() < latestPendingJump.expiresAt) {
-          const { coveredResume, requestedOffset } = latestPendingJump;
+          const { coveredResume, openingReview, requestedOffset } =
+            latestPendingJump;
+          const waitingForReviewViewport =
+            openingReview &&
+            (requestedOffset == null || !openingReview.isVisible());
           const offTarget =
             coveredResume &&
             requestedOffset != null &&
@@ -1264,7 +1274,7 @@ const NativeReadingRendererBase = forwardRef<
           }
           if (
             coveredResume
-              ? offTarget
+              ? offTarget || waitingForReviewViewport
               : isScrollActiveRef.current ||
                 pendingCollocationListenersRef.current.size > 0
           ) {
@@ -1528,7 +1538,8 @@ const NativeReadingRendererBase = forwardRef<
   const jumpToSentence = useCallback(
     (sentenceIndex: number, options?: SentenceJumpOptions) => {
       const coveredResume =
-        preparingResume && options?.waitForTargetLayout === true;
+        Boolean(options?.openingReview) ||
+        (preparingResume && options?.waitForTargetLayout === true);
       const animated = options?.animated ?? true;
       const align = options?.align ?? "start";
       const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
@@ -1565,6 +1576,7 @@ const NativeReadingRendererBase = forwardRef<
         settledNotified: false,
         waitForTargetLayout: options?.waitForTargetLayout ?? false,
         coveredResume,
+        openingReview: options?.openingReview,
       };
       if (pendingJumpSettleTimerRef.current !== null) {
         clearTimeout(pendingJumpSettleTimerRef.current);
@@ -1639,16 +1651,27 @@ const NativeReadingRendererBase = forwardRef<
     ],
   );
 
+  const openingReviewRef = useRef<NativeReadingReviewPosition | null>(null);
   useEffect(() => {
-    if (!reviewPosition) return;
+    // Don't reissue the opening jump when its cover comes off or the reader
+    // receives late decorations. Subsequent selections still jump as before.
+    if (!reviewPosition || openingReviewRef.current === reviewPosition) return;
+    if (onOpeningReviewPositionSettled)
+      openingReviewRef.current = reviewPosition;
     jumpToSentence(reviewPosition.sentenceIndex, {
       animated: false,
       align: "center",
       preferItemIndex: true,
+      openingReview: onOpeningReviewPositionSettled
+        ? reviewPosition
+        : undefined,
+      onSettled: onOpeningReviewPositionSettled
+        ? () => onOpeningReviewPositionSettled(reviewPosition)
+        : undefined,
     });
-    // A sent scroll command (or a failed/expired one) never grants readiness.
-    // Native onScroll + measured sentence/cell layouts acknowledge visibility.
-  }, [reviewPosition, jumpToSentence]);
+    // Expiry can release the entry cover if positioning fails, but never enables
+    // Continue. Only measured sentence/cell and viewport layouts do that.
+  }, [reviewPosition, jumpToSentence, onOpeningReviewPositionSettled]);
 
   const handleSentenceLayout = useCallback(
     (sentenceIndex: number, localY: number, height?: number) => {

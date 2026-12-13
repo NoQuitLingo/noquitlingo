@@ -45,6 +45,7 @@ export function useCachedArticleReader(
     queryClient?: QueryClient;
     navigationIntent?: ReadingNavigationIntent;
     reviewItemId?: string | number;
+    prepareOnOpen?: boolean;
   },
 ) {
   const { cache, request, delivery, locale, queryClient, navigationIntent } =
@@ -193,6 +194,7 @@ export function useCachedArticleReader(
     prepareProgress,
     createBookmark: trackingOwner === "reading" ? createBookmark : undefined,
     reviewItemId: trackingOwner === "review" ? options.reviewItemId : undefined,
+    prepareOnOpen: options.prepareOnOpen,
     enabled: Boolean(binding?.isCurrent()),
     ownerEpoch: epoch,
     navigationIntent:

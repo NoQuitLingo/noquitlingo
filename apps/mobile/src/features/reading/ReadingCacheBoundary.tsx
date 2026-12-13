@@ -24,12 +24,13 @@ type Props = {
   trackingOwner: ArticleReaderTrackingOwner;
   reviewItemId?: string | number;
   preserveReviewReader?: boolean;
+  reviewSelectionPending?: boolean;
   includeCollocationBootstrap: boolean;
   isResumeEntry?: boolean;
   onBack: () => void;
   children: (
     reader: CachedMobileReader,
-    onResumeReadyChange?: (ready: boolean) => void,
+    onEntryReadyChange?: (ready: boolean) => void,
   ) => React.ReactNode;
 };
 
@@ -55,6 +56,7 @@ function ScopedReadingCacheBoundary({
   trackingOwner,
   reviewItemId,
   preserveReviewReader = false,
+  reviewSelectionPending = false,
   includeCollocationBootstrap,
   isResumeEntry = false,
   onBack,
@@ -75,8 +77,9 @@ function ScopedReadingCacheBoundary({
     includeCollocationBootstrap,
     includeSentences: false,
     navigationIntent,
+    prepareOnOpen: !reviewSelectionPending,
   });
-  const [resumeReady, setResumeReady] = useState(false);
+  const [entryReady, setEntryReady] = useState(false);
   const readyRevision = useRef<string | null>(null);
   const revision = reader.article
     ? JSON.stringify([
@@ -88,7 +91,11 @@ function ScopedReadingCacheBoundary({
   if (reader.stateReady) readyRevision.current = revision;
   const entryState = (
     <ReadingEntryState
-      error={reader.stateReady ? null : reader.errorDescriptor}
+      error={
+        reader.stateReady || reviewSelectionPending
+          ? null
+          : reader.errorDescriptor
+      }
       isMigrationBlocked={reader.errorCode === "epub.migration.blocked"}
       onBack={onBack}
       onRetry={reader.refetch}
@@ -100,12 +107,12 @@ function ScopedReadingCacheBoundary({
     return reader.stateReady ? children(reader) : entryState;
   }
 
-  // Review retains its canonical reader while preparing new evidence. Resume
-  // mounts the reader for native layout behind the *same* entry indicator.
+  // Keep the entry indicator mounted through native layout. After entry,
+  // Review retains its canonical reader while preparing new evidence.
   const mountReader = retainReview
     ? revision != null && readyRevision.current === revision
     : reader.stateReady;
-  const visible = reader.stateReady && (!resume || resumeReady);
+  const visible = reader.stateReady && !reviewSelectionPending && entryReady;
   return (
     <View style={{ flex: 1 }}>
       <View
@@ -114,8 +121,8 @@ function ScopedReadingCacheBoundary({
         accessibilityElementsHidden={!visible}
         importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
       >
-        {mountReader
-          ? children(reader, resume ? setResumeReady : undefined)
+        {mountReader && !reviewSelectionPending
+          ? children(reader, setEntryReady)
           : null}
       </View>
       {!visible ? (

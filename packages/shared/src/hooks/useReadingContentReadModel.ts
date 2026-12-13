@@ -84,6 +84,7 @@ export function useReadingContentReadModel({
   prepareProgress,
   createBookmark,
   reviewItemId,
+  prepareOnOpen = true,
   enabled = true,
   ownerEpoch = 0,
   queryClient,
@@ -100,6 +101,8 @@ export function useReadingContentReadModel({
   prepareProgress?: PrepareReadingProgress;
   createBookmark?: ReadingBookmarkFactory;
   reviewItemId?: string | number;
+  /** Provisional loads can read material without registering it for offline preparation. */
+  prepareOnOpen?: boolean;
   enabled?: boolean;
   ownerEpoch?: number;
   queryClient?: QueryClient;
@@ -161,7 +164,7 @@ export function useReadingContentReadModel({
     [cache, identity, navigationIntent],
   );
   useEffect(() => {
-    if (active && scope && core.data) {
+    if (active && prepareOnOpen && scope && core.data) {
       void rememberActiveReading(core.data, scope).catch(() => undefined);
       if (reviewItemId == null && isSentenceStudyCapableBundle(core.data))
         void prepareLearningContent(
@@ -173,7 +176,7 @@ export function useReadingContentReadModel({
           ),
         ).catch(() => undefined);
     }
-  }, [active, scope, core.data?.id, core.data?.core_revision]);
+  }, [active, prepareOnOpen, scope, core.data?.id, core.data?.core_revision]);
   const pendingSource: Source = {
     source_id: core.data?.id ?? sourceId,
     source_type: sourceId.startsWith("plain_text:") ? "plain_text" : "epub",

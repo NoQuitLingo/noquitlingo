@@ -107,6 +107,7 @@ import {
   getBoundedReadingRetentionRange,
   NativeReadingRenderer,
   type NativeReadingRendererHandle,
+  type NativeReadingReviewPosition,
 } from "./NativeReadingRenderer";
 import type { NativeReadingNode } from "./types";
 
@@ -1827,6 +1828,64 @@ describe("NativeReadingRenderer", () => {
 
       expect(onSettled).toHaveBeenCalledTimes(1);
       expect(onVisibleSentenceChange).toHaveBeenCalledWith(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the opening Review covered until the measured target is in the viewport", () => {
+    vi.useFakeTimers();
+    try {
+      const sentence = "Big deal thinking matters.";
+      const position: NativeReadingReviewPosition = {
+        sentenceIndex: 1,
+        target: {
+          kind: "sentence",
+          text: sentence,
+          sentenceText: sentence,
+          range: null,
+        },
+        isVisible: () => false,
+        onVisibilityChange: vi.fn(),
+      };
+      const onSettled = vi.fn();
+      renderTree(
+        <NativeReadingRenderer
+          nodes={nodes}
+          sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+          reviewPosition={position}
+          onOpeningReviewPositionSettled={onSettled}
+        />,
+      );
+      const scroll = (y: number) =>
+        latestFlatListProps().onScroll({
+          nativeEvent: {
+            contentOffset: { y },
+            layoutMeasurement: { width: 360, height: 160 },
+            contentSize: { width: 360, height: 900 },
+          },
+        });
+      act(() => {
+        scroll(0);
+        const Cell = latestFlatListProps().CellRendererComponent;
+        Cell({ index: 1, children: null }).props.onLayout({
+          nativeEvent: { layout: { y: 280, height: 160 } },
+        });
+        fireSentenceLayout("sentence-1", { y: 30, height: 40 });
+        latestFlatListProps().onViewableItemsChanged({
+          viewableItems: [{ index: 1, item: nodes[1] }],
+        });
+        vi.advanceTimersByTime(850);
+      });
+      expect(onSettled).not.toHaveBeenCalled();
+
+      act(() => {
+        // A sentence centered at y=330 needs scroll offset 250 in a 160pt viewport.
+        scroll(250);
+        vi.advanceTimersByTime(200);
+      });
+      expect(position.isVisible()).toBe(true);
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(position);
     } finally {
       vi.useRealTimers();
     }
