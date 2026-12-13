@@ -1443,10 +1443,8 @@ export default function PodcastDownloadsView() {
                         )}
 
                         {shouldRenderTranscriptBadge(mobileTranscriptStatus) &&
-                          !(
-                            desktopRuntime &&
-                            mobileTranscriptStatus === "completed"
-                          ) && (
+                          (!desktopRuntime ||
+                            mobileTranscriptStatus === "failed") && (
                             <span
                               className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
                             >

@@ -867,54 +867,63 @@ describe("PodcastDownloadsView desktop transcript badge visibility", () => {
     mocks.saveTranscriptionResult.mockResolvedValue(undefined);
   });
 
-  it("hides 'Transcript Ready' badge on desktop runtime for completed transcripts", async () => {
-    mocks.isDesktopRuntime.mockReturnValue(true);
+  it.each([
+    [
+      "completed",
+      "Transcript Ready",
+      "Click to enter intensive listening. Press and hold to retranscribe.",
+    ],
+    [
+      "processing",
+      "Transcribing",
+      "Transcription in progress. Press and hold to force restart if it seems stuck.",
+    ],
+  ])(
+    "hides the %s badge on desktop and keeps the transcript action",
+    async (status, badge, actionTitle) => {
+      mocks.isDesktopRuntime.mockReturnValue(true);
 
-    mocks.getEpisodesBatch.mockResolvedValue([
-      {
-        episode: {
-          id: 42,
-          title: "Science Hour",
-          audio_url: "https://example.com/science.mp3",
-          transcript_status: "completed",
+      mocks.getEpisodesBatch.mockResolvedValue([
+        {
+          episode: {
+            id: 42,
+            title: "Science Hour",
+            audio_url: "https://example.com/science.mp3",
+            transcript_status: status,
+          },
+          feed: { id: 7, title: "Learning Feed" },
         },
-        feed: { id: 7, title: "Learning Feed" },
-      },
-    ]);
-    mocks.usePodcast.mockReturnValue({
-      currentEpisode: null,
-      playbackErrorEpisodeId: null,
-      isPlaying: false,
-      playEpisode: vi.fn(),
-      togglePlayPause: vi.fn(),
-      offlineEpisodes: new Set([42]),
-      storageInfo: {
-        used: 1048576,
-        quota: 10485760,
-        usedMB: "1.0",
-      },
-      downloadState: {},
-      finishedEpisodes: new Set(),
-      startDownload: vi.fn(),
-      removeDownload: vi.fn(),
-      cancelDownload: vi.fn(),
-    });
+      ]);
+      mocks.usePodcast.mockReturnValue({
+        currentEpisode: null,
+        playbackErrorEpisodeId: null,
+        isPlaying: false,
+        playEpisode: vi.fn(),
+        togglePlayPause: vi.fn(),
+        offlineEpisodes: new Set([42]),
+        storageInfo: {
+          used: 1048576,
+          quota: 10485760,
+          usedMB: "1.0",
+        },
+        downloadState: {},
+        finishedEpisodes: new Set(),
+        startDownload: vi.fn(),
+        removeDownload: vi.fn(),
+        cancelDownload: vi.fn(),
+      });
 
-    render(
-      <MemoryRouter>
-        <PodcastDownloadsView />
-      </MemoryRouter>,
-    );
+      render(
+        <MemoryRouter>
+          <PodcastDownloadsView />
+        </MemoryRouter>,
+      );
 
-    await waitFor(() => {
-      expect(screen.getByText("Science Hour")).toBeInTheDocument();
-    });
-
-    expect(screen.queryByText("Transcript Ready")).not.toBeInTheDocument();
-    expect(
-      screen.getAllByTitle(
-        "Click to enter intensive listening. Press and hold to retranscribe.",
-      ).length,
-    ).toBeGreaterThan(0);
-  });
+      await screen.findByText("Science Hour");
+      expect(screen.queryByText(badge)).not.toBeInTheDocument();
+      expect(
+        screen.getAllByRole("button", { name: actionTitle }),
+      ).not.toHaveLength(0);
+    },
+  );
 });
