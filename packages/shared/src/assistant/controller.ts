@@ -658,13 +658,20 @@ export class AssistantController {
             : null;
         const stream = msg.profile.playback_mode === "stream";
         if (stream || cameraLimits) {
-          this.speech ??= new UserSpeechActivity((active) => {
-            this.view.camera?.setSpeaking(active);
-            // OpenAI history is keyed by provider utterance, not local VAD.
-            if (!active || !stream) return;
-            if (this.assistantResponding) this.bargeObserved = true;
-            this.history.inputAudio();
-          });
+          const providerOnly =
+            this.ports.platform === "mobile" &&
+            (this.view.provider === "openai" ||
+              this.view.provider === "gemini");
+          this.speech ??= new UserSpeechActivity(
+            providerOnly ? "provider" : "hybrid",
+            (active) => {
+              this.view.camera?.setSpeaking(active);
+              // OpenAI history is keyed by provider utterance, not local VAD.
+              if (!active || !stream) return;
+              if (this.assistantResponding) this.bargeObserved = true;
+              this.history.inputAudio();
+            },
+          );
         }
         this.publish({
           state: "ready",

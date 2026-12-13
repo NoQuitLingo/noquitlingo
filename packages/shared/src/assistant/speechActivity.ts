@@ -20,10 +20,15 @@ export class UserSpeechActivity {
   private lastInputAt = -Infinity;
   private lease?: ReturnType<typeof setTimeout>;
 
-  constructor(private changed: (active: boolean) => void) {}
+  constructor(
+    private readonly mode: "provider" | "hybrid",
+    private readonly changed: (active: boolean) => void,
+  ) {}
 
   pcm(data: ArrayBuffer, assistantResponding: boolean) {
     this.lastInputAt = performance.now();
+    // In provider mode, sent audio only keeps the microphone lease fresh.
+    if (this.mode === "provider") return;
     const pcm = new Int16Array(data);
     for (let i = 0; i < pcm.length; i++) {
       this.energy += pcm[i] * pcm[i];
@@ -52,16 +57,23 @@ export class UserSpeechActivity {
   }
 
   remote(active: boolean, offset?: number | null) {
-    if (performance.now() - this.lastInputAt > INPUT_LEASE_MS) return;
-    // Audio offsets are stream-relative, not device wall time. Never reopen a
-    // locally finished utterance or let a delayed END close a newer one.
+    const stale = performance.now() - this.lastInputAt > INPUT_LEASE_MS;
+    if (this.mode === "hybrid" && stale) return;
+    // Never let an out-of-order END close a newer utterance.
     if (offset != null) {
       if (offset < this.lastRemoteMs) return;
       this.lastRemoteMs = offset;
-      // Some streams continue the server clock across audioStreamEnd. Only
-      // compare against this mic grant's sample clock when their origins fit.
-      if (offset > this.samples / 16 + 20) offset = undefined;
     }
+    if (this.mode === "provider") {
+      // Only START requires fresh input. There is no local sample clock or
+      // quiet period against which to filter the provider's next utterance.
+      if (!active) this.end();
+      else if (!stale) this.begin(offset ?? 0);
+      return;
+    }
+    // Some streams continue the server clock across audioStreamEnd. Only
+    // compare against this mic grant's sample clock when their origins fit.
+    if (offset != null && offset > this.samples / 16 + 20) offset = undefined;
     if (active) {
       if (
         this.active ||
@@ -79,7 +91,7 @@ export class UserSpeechActivity {
   }
 
   interrupted(knownReply: boolean) {
-    if (!knownReply) {
+    if (this.mode === "provider" || !knownReply) {
       this.remote(true);
       return;
     }

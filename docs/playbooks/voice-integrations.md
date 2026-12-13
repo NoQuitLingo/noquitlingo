@@ -666,15 +666,20 @@ The live lab negotiates camera revision 2: one JPEG after Share, permission and
 preview readiness; one fresh view at the first eligible slot on speech onset
 (including barge-in); then changed views only, at most **one upload per second**
 across triggers ([Gemini Live video](https://aistudio.google.com/docs/live-api/capabilities#send-video)).
-The onset comes from mic PCM already being sent, not a transcript. Gemini’s
+On Android and iOS, OpenAI Realtime and Gemini Live use provider speech events
+for camera sampling and conversation history. Realtime supplies explicit speech
+edges; its Interrupt button is not speech. Gemini uses
 [`voiceActivity`](https://aistudio.google.com/api-reference/live#VoiceActivity)
-start/end and interruption signals reconcile it. Realtime supplies explicit speech
-edges; its Interrupt button is not speech. GPT-Live uses local onset alone; neither
-its continuous output nor its captions open a camera turn. Provider turn handling
-is unchanged.
-After a short silence the client stops sampling: no timer checks the silent scene,
-and assistant playback alone is not an image trigger. A fresh share during speech
-also satisfies the opening request. There is no motion sensor.
+start/end and interruption signals. Both send microphone audio continuously while
+capture is on. Local volume neither starts a turn nor pauses playback. A speech
+onset requires audio sent within the last 900 ms; loss of input ends sampling.
+
+Web and desktop still reconcile local speech detection with provider events.
+GPT-Live uses local onset alone on every platform; neither its continuous output
+nor its captions open a camera turn. Once speech ends, the client stops sampling:
+no timer checks the silent scene, and assistant playback alone is not an image
+trigger. A fresh share during speech also satisfies the opening request. There is
+no motion sensor.
 
 The client compares a 16 × 12 thumbnail against the last **accepted** frame.
 A receipt releases the one outstanding upload. If a slot is busy, take the _current_
