@@ -180,8 +180,9 @@ export class AssistantController {
   private playback = new Set<string>();
   private interruptPending = false;
   private onUnavailable?: () => void;
-  private history = new ConversationHistory((timeline) =>
-    this.publish({ timeline }),
+  private captionTimer?: ReturnType<typeof setTimeout>;
+  private history = new ConversationHistory((timeline, captionDelta) =>
+    this.publish({ timeline }, captionDelta),
   );
   private speech?: UserSpeechActivity;
   private frameSlot = new CameraSlot();
@@ -220,14 +221,27 @@ export class AssistantController {
       this.listeners.delete(listener);
     };
   };
-  private publish(delta: Partial<View>) {
+  private publish(delta: Partial<View>, captionDelta = false) {
     const next = { ...this.view, ...delta };
     next.canInterrupt =
       next.state === "ready" &&
       next.profile?.playback_mode === "tracked_items" &&
       !this.interruptPending &&
       (this.assistantResponding || next.textPending || this.playback.size > 0);
+    const batch =
+      captionDelta &&
+      this.ports.platform === "mobile" &&
+      next.canInterrupt === this.view.canInterrupt;
     this.view = next;
+    // Keep every delta, but don't make audio and input wait for a render per
+    // token. New rows, controls and session changes flush immediately.
+    if (batch) {
+      this.captionTimer ??= setTimeout(() => this.notify(), 90);
+    } else this.notify();
+  }
+  private notify() {
+    clearTimeout(this.captionTimer);
+    this.captionTimer = undefined;
     for (const f of this.listeners) f();
   }
   private live = (generation: number) =>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { Redirect, useIsFocused, useRouter } from "expo-router";
@@ -7,6 +7,8 @@ import { useAuthStore } from "@lumoralingo/store";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   AssistantLesson,
+  type AssistantController,
+  type View as AssistantView,
   createAssistantLab,
   isLocalAssistantOrigin,
 } from "@lumoralingo/shared/assistant";
@@ -31,7 +33,6 @@ export function AssistantLabScreen() {
 }
 
 function Session({ origin }: { origin: string }) {
-  const router = useRouter();
   const [speakerActive, setSpeakerActive] = useState<boolean | null>(null);
   const { locale } = useI18n();
   const lang = useRef(locale);
@@ -61,7 +62,10 @@ function Session({ origin }: { origin: string }) {
         }),
     }),
   );
-  const state = useSyncExternalStore(controller.subscribe, controller.get);
+  const { timeline: _, ...session } = useSyncExternalStore(
+    controller.subscribe,
+    controller.get,
+  );
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") return;
@@ -86,6 +90,31 @@ function Session({ origin }: { origin: string }) {
       lesson.close();
     };
   }, [controller, lesson]);
+  return (
+    <LabSession
+      {...session}
+      controller={controller}
+      lesson={lesson}
+      audio={audio}
+      speakerActive={speakerActive}
+    />
+  );
+}
+
+// Pass session fields separately so streaming captions redraw only HistoryPane.
+const LabSession = memo(function LabSession({
+  controller,
+  lesson,
+  audio,
+  speakerActive,
+  ...state
+}: Omit<AssistantView, "timeline"> & {
+  controller: AssistantController;
+  lesson: AssistantLesson;
+  audio: MobileLabAudio;
+  speakerActive: boolean | null;
+}) {
+  const router = useRouter();
   const Preview = state.camera
     ? (
         require("../components/MobileCameraPreview") as typeof import("../components/MobileCameraPreview")
@@ -124,4 +153,4 @@ function Session({ origin }: { origin: string }) {
       {Preview && state.camera && <Preview capture={state.camera} />}
     </AssistantLabControls>
   );
-}
+});

@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -252,16 +253,15 @@ function CallButton({
 }
 
 function HistoryPane({
-  state,
   floating,
   lesson,
   controller,
 }: {
-  state: AssistantView;
   floating: boolean;
   lesson: AssistantLesson;
   controller: AssistantController;
 }) {
+  const state = useSyncExternalStore(controller.subscribe, controller.get);
   const { surfaces } = useMobileTheme();
   const scroll = useRef<ScrollView>(null);
   useEffect(() => {
@@ -433,7 +433,7 @@ export function AssistantLabControls({
 }: {
   controller: AssistantController;
   lesson: AssistantLesson;
-  state: AssistantView;
+  state: Omit<AssistantView, "timeline">;
   speakerActive: boolean | null;
   onToggleSpeaker?(): void;
   onBack(): void;
@@ -485,7 +485,6 @@ export function AssistantLabControls({
         <HistoryPane
           lesson={lesson}
           controller={controller}
-          state={state}
           floating={camera}
         />
       </View>

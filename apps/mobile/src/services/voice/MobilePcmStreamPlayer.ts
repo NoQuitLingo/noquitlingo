@@ -58,7 +58,7 @@ interface MobilePcmStreamPlayerOptions {
   duplex?: boolean;
   preferEarpiece?: boolean;
   segmentDurationMs?: number;
-  /** Initial audio lead before starting a playlist. finish() releases short turns. */
+  /** Initial lead for untracked turns. finish() releases short turns. */
   startupBufferMs?: number;
   onError?: (error: Error) => void;
   onPlaybackChange?: (playing: boolean) => void;
@@ -434,6 +434,12 @@ export class MobilePcmStreamPlayer {
     try {
       playlist.add({ uri: file.uri });
       this.playbackEnded = false;
+      if (item) {
+        // Start tracked playback on the first WAV, not on every append.
+        // The status listener handles recovery after an ended track.
+        if (this.bytesBeforeStart !== null) this.play(playlist);
+        return;
+      }
       if (this.bytesBeforeStart !== null) {
         this.bytesBeforeStart += pcm.byteLength;
         const lead = live ? LIVE_SEGMENT_BYTES * 2 : this.startupBufferBytes;

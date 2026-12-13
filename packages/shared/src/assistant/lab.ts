@@ -47,7 +47,10 @@ export function useAssistantConnect(
   };
 }
 
-export function labCallControls(view: View, devicesAvailable = true) {
+export function labCallControls(
+  view: Omit<View, "timeline">,
+  devicesAvailable = true,
+) {
   const ready = view.state === "ready";
   const cameraAvailable = devicesAvailable && !!view.cameraLimits;
   const name = assistantName(view.provider);

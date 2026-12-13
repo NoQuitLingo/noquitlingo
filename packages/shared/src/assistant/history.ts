@@ -88,7 +88,9 @@ export class ConversationHistory {
   private origin = 0;
   private lastSend?: number;
 
-  constructor(private changed: (rows: TimelineEntry[]) => void) {}
+  constructor(
+    private changed: (rows: TimelineEntry[], captionDelta?: boolean) => void,
+  ) {}
 
   start(provider: LiveAssistantProviderId) {
     this.provider = provider;
@@ -116,7 +118,7 @@ export class ConversationHistory {
         if (oldest >= 0) this.rows.splice(oldest, 1);
       }
     }
-    this.changed(this.rows);
+    this.changed(this.rows, index >= 0 && row.kind === "message");
   }
 
   inputAudio() {
