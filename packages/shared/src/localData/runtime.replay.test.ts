@@ -167,6 +167,77 @@ const acknowledged = { status: "acknowledged" as const };
 
 for (const adapter of ["sqlite", "indexeddb"] as const) {
   describe(`bounded command replay on ${adapter}`, () => {
+    it("delivers a completion queued while another command is in flight without waiting for a new focus", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      const started = deferred(),
+        release = deferred();
+      const delivered: string[] = [];
+      f.runtime.registerCommand({
+        id: "test.replay",
+        async execute(operation) {
+          delivered.push(operation.id);
+          if (operation.id === ids[0]) {
+            started.resolve();
+            await release.promise;
+          }
+          return acknowledged;
+        },
+      });
+      await append(context, ids[0], "activity");
+      const active = f.flush();
+      await started.promise;
+      await append(context, ids[1], "position");
+      const pending = f.runtime.flush();
+      release.resolve();
+      await Promise.all([active, pending]);
+      await vi.waitFor(async () =>
+        expect(await f.storage.operations(scopeA, 10)).toEqual([]),
+      );
+      expect(delivered).toEqual([ids[0], ids[1]]);
+    });
+
+    it("drains a full offline batch with a final command on the next page", async () => {
+      const f = await fixture(adapter);
+      const context = await f.runtime.context();
+      const execute = vi.fn().mockResolvedValue(acknowledged);
+      f.runtime.registerCommand({ id: "test.replay", execute });
+      for (let index = 0; index < 101; index++) {
+        await append(
+          context,
+          `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        );
+      }
+      await f.flush();
+      await vi.waitFor(async () =>
+        expect(await f.storage.operations(scopeA, 10)).toEqual([]),
+      );
+      expect(execute).toHaveBeenCalledTimes(101);
+    });
+
+    it("retries a transient failure in a quiet foreground without requiring another flush", async () => {
+      let now = 0;
+      const f = await fixture(adapter, () => now);
+      await append(await f.runtime.context(), ids[0]);
+      const execute = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValue(acknowledged);
+      f.runtime.registerCommand({ id: "test.replay", execute });
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      await f.flush();
+      now = 1999;
+      await vi.advanceTimersByTimeAsync(now);
+      expect(execute).toHaveBeenCalledTimes(1);
+      now++;
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.waitFor(async () =>
+        expect(await f.storage.operations(scopeA, 10)).toEqual([]),
+      );
+      expect(execute).toHaveBeenCalledTimes(2);
+    });
+
     it("backs off failed intent across repeated flushes without blocking unrelated entities or losing order", async () => {
       let now = 0;
       vi.spyOn(Math, "random").mockReturnValue(0.5);

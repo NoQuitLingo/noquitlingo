@@ -26,7 +26,7 @@ import {
   type PositionSyncResponse,
 } from "@lumoralingo/api";
 import {
-  captureIosPodcastPositionWriter,
+  captureMobilePodcastPositionWriter,
   getLocalDataRuntime,
   readIosPodcastDownloadResumeEpisode,
   saveNativePodcastActivity,
@@ -222,7 +222,7 @@ class AudioService {
   private nativeActivityTracking = false;
   private lastApiSyncTimestamp = 0; // For throttling API calls
   private iosPositionWriter?: ReturnType<
-    typeof captureIosPodcastPositionWriter
+    typeof captureMobilePodcastPositionWriter
   >;
   private lastLocalSaveTimestamp = 0; // For throttling local storage writes
   private deviceId: string | null = null;
@@ -445,10 +445,19 @@ class AudioService {
     const player = this.player;
     const media3 = this.media3PlaybackSession;
     return {
-      ready: state.currentEpisode?.id === episodeId && this.isLoaded && !state.playbackError,
-      playing: media3 ? state.isPlaying : (player?.currentStatus?.playing ?? false),
+      ready:
+        state.currentEpisode?.id === episodeId &&
+        this.isLoaded &&
+        !state.playbackError,
+      playing: media3
+        ? state.isPlaying
+        : (player?.currentStatus?.playing ?? false),
       position: this.getActivePlaybackPositionSeconds(),
-      duration: media3 ? this.media3PlaybackDurationSeconds : player ? this.getPlayerDurationSeconds(player) : 0,
+      duration: media3
+        ? this.media3PlaybackDurationSeconds
+        : player
+          ? this.getPlayerDurationSeconds(player)
+          : 0,
       speed: player?.playbackRate ?? state.playbackRate,
     };
   }
@@ -1461,7 +1470,7 @@ class AudioService {
           this.player = createdPlayer;
           this.iosPositionWriter =
             Platform.OS === "ios"
-              ? captureIosPodcastPositionWriter(episode.id, () =>
+              ? captureMobilePodcastPositionWriter(episode.id, "ios", () =>
                   this.getDeviceId(),
                 )
               : undefined;
@@ -2729,7 +2738,7 @@ class AudioService {
     }
   }
 
-  private async getDeviceId(): Promise<string> {
+  async getDeviceId(): Promise<string> {
     if (this.deviceId) return this.deviceId;
     let id = await mobileStorageAsync.getItem("device_unique_id");
     if (!id) {
@@ -4101,6 +4110,7 @@ class AudioService {
           : {}),
       },
       this.currentPlaybackScopeId || undefined,
+      "server",
     );
   }
 

@@ -132,6 +132,7 @@ import {
 } from "../../../src/features/player/activeSegmentLookup";
 import { useMobilePodcastAlignmentOffset } from "../../../src/features/player/useMobilePodcastAlignmentOffset";
 import { usePodcastDownloadPosition } from "../../../src/features/player/usePodcastDownloadPosition";
+import { usePodcastIntensiveProgress } from "../../../src/features/player/usePodcastIntensiveProgress";
 import { usePodcastIntensiveSessionTracking } from "../../../src/features/player/usePodcastIntensiveSessionTracking";
 import {
   clamp,
@@ -1033,9 +1034,26 @@ export default function UnifiedPlayerRoute() {
     sessionKey: playbackSessionKey,
   });
 
+  const isABLoopActive =
+    loopMode === "ab" &&
+    loopStart !== null &&
+    loopEnd !== null &&
+    loopEnd > loopStart;
+  const podcastProgress = usePodcastIntensiveProgress({
+    episodeId: normalizedSourceType === "podcast" ? podcastEpisodeId : null,
+    sessionKey: playbackSessionKey,
+    repeating:
+      loopMode === "segment" ||
+      isABLoopActive ||
+      Boolean(activeReplayInfo) ||
+      replayTransitionActive,
+    saveDownload: savePodcastDownloadPosition,
+  });
+
   const {
     audioObservationRef,
     audioPositionSecondsRef,
+    audioPlaybackRateRef,
     isAudioPlayingRef,
     isAudioReady,
     audioLoadFailed,
@@ -1074,15 +1092,17 @@ export default function UnifiedPlayerRoute() {
           )
         : podcastDownloadPosition,
     savedPodcastDurationSeconds: podcastDownloadDuration,
+    onPodcastPlayback: podcastProgress.onPlayback,
     onResetReplay: resetReplay,
   });
 
   // Checkpoint when playback pauses or the route leaves, even without a
   // server listening session. Opening a download alone does not move it.
   useEffect(() => {
-    if (!isAudioPlaying || !savePodcastDownloadPosition) return;
-    return () => savePodcastDownloadPosition(audioObservationRef.current);
-  }, [audioObservationRef, isAudioPlaying, savePodcastDownloadPosition]);
+    const pause = podcastProgress.onPause;
+    if (!isAudioPlaying || !pause) return;
+    return pause;
+  }, [isAudioPlaying, podcastProgress.onPause]);
 
   const alignmentEpisodeId =
     normalizedSourceType === "podcast" && canCaptureRecentAudio
@@ -1156,9 +1176,9 @@ export default function UnifiedPlayerRoute() {
       sourceType: normalizedSourceType,
       contentId,
       isAudioPlaying,
-      currentAudioSeconds,
-      totalAudioSeconds,
+      isFinished: podcastProgress.isFinished,
       audioPositionSecondsRef,
+      audioPlaybackRateRef,
       isAudioPlayingRef,
     });
   const podcastAnalyticsSessionId = podcastTrackingSessionKey?.startsWith(
@@ -1535,11 +1555,6 @@ export default function UnifiedPlayerRoute() {
       : null,
   );
 
-  const isABLoopActive =
-    loopMode === "ab" &&
-    loopStart !== null &&
-    loopEnd !== null &&
-    loopEnd > loopStart;
   const awaitingABEnd =
     loopMode === "ab" && loopStart !== null && !isABLoopActive;
   const abLoopIntentRef = useRef(0);

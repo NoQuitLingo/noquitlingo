@@ -29,6 +29,7 @@ import {
   classifyPodcastSearchInput,
   usePodcastSearch,
 } from "@lumoralingo/shared";
+import { readAcknowledgedPodcastPositions } from "@lumoralingo/shared/local-data";
 import { useMobilePodcastSubscriptions } from "../subscriptionQueries";
 import {
   useMobilePodcastCategories as usePodcastCategories,
@@ -862,6 +863,20 @@ function PodcastHomeContent() {
     const isCurrent = authService.captureRuntimeGuard();
     const downloadsAtRequest = useDownloadStore.getState().downloads;
     try {
+      const unconfirmed = selectScopedPodcastDownloads(
+        downloadsAtRequest,
+        downloadScopeKey,
+      ).filter((item) => item.positionConfirmed === false);
+      const acknowledged = await readAcknowledgedPodcastPositions(
+        unconfirmed.map((item) => item.episode.id),
+        getMobileClientCache().getScope(),
+      ).catch(() => new Map<number, number>());
+      if (
+        !isCurrent() ||
+        !isMountedRef.current ||
+        latestDownloadScopeKeyRef.current !== downloadScopeKey
+      )
+        return;
       const items = await podcastApi.getEpisodesBatch(episodeIds);
       if (
         !isCurrent() ||
@@ -909,17 +924,44 @@ function PodcastHomeContent() {
           resolveAssetUrl,
         );
         const update: Partial<PodcastEpisode> = {};
+        const initial = getScopedPodcastDownload(
+          downloadsAtRequest,
+          item.episode.id,
+          downloadScopeKey,
+        );
+        if (item.episode.is_finished && !current.episode.is_finished) {
+          update.is_finished = true;
+        }
+        // Batch responses have no observation time. Only move a confirmed
+        // cursor, and never overwrite playback that changed during this read.
+        const remotePosition = item.episode.position_seconds;
+        const localPosition = current.episode.position_seconds;
+        const canRefreshPosition =
+          current.positionConfirmed ||
+          localPosition == null ||
+          localPosition === remotePosition ||
+          acknowledged.get(item.episode.id) === localPosition;
+        if (
+          initial === current &&
+          canRefreshPosition &&
+          typeof remotePosition === "number" &&
+          Number.isFinite(remotePosition) &&
+          remotePosition >= 0 &&
+          (!current.episode.is_finished || item.episode.is_finished) &&
+          (!current.positionConfirmed ||
+            localPosition !== remotePosition ||
+            current.episode.progress_percent !== item.episode.progress_percent)
+        ) {
+          update.position_seconds = remotePosition;
+          update.progress_percent = item.episode.progress_percent;
+        }
         if (
           nextMetadata.image_url &&
           nextMetadata.image_url !== current.episode.image_url?.trim()
         ) {
           update.image_url = nextMetadata.image_url;
         }
-        const initialStatus = getScopedPodcastDownload(
-          downloadsAtRequest,
-          item.episode.id,
-          downloadScopeKey,
-        )?.episode.transcript_status;
+        const initialStatus = initial?.episode.transcript_status;
         const currentStatus = current.episode.transcript_status;
         const nextStatus = item.episode.transcript_status;
         // An episode batch can begin before a job is accepted or finish after
@@ -941,6 +983,7 @@ function PodcastHomeContent() {
             item.episode.id,
             update,
             downloadScopeKey,
+            "server",
           );
         }
       }

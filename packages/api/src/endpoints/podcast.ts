@@ -1139,6 +1139,7 @@ export const podcastApi = {
   async syncCompletionPosition(
     episodeId: number,
     payload: PodcastCompletionSyncPayload,
+    options?: Pick<RequestInit, "signal">,
   ) {
     return apiPost(
       `/api/podcast/episode/${episodeId}/position/completion-sync`,
@@ -1152,6 +1153,7 @@ export const podcastApi = {
         device_type: payload.device_type ?? "mobile",
         playback_rate: payload.playback_rate ?? 1,
       },
+      options,
     ) as Promise<PositionSyncResponse>;
   },
 

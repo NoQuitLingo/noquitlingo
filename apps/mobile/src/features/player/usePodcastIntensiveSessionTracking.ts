@@ -12,9 +12,9 @@ type UsePodcastIntensiveSessionTrackingOptions = {
   sourceType: UnifiedSourceType | null;
   contentId?: string | null;
   isAudioPlaying: boolean;
-  currentAudioSeconds: number;
-  totalAudioSeconds: number;
+  isFinished?: () => boolean;
   audioPositionSecondsRef: RefObject<number>;
+  audioPlaybackRateRef: RefObject<number>;
   isAudioPlayingRef: RefObject<boolean>;
 };
 
@@ -22,24 +22,18 @@ export function usePodcastIntensiveSessionTracking({
   sourceType,
   contentId,
   isAudioPlaying,
-  currentAudioSeconds,
-  totalAudioSeconds,
+  isFinished,
+  audioPlaybackRateRef,
   audioPositionSecondsRef,
   isAudioPlayingRef,
 }: UsePodcastIntensiveSessionTrackingOptions) {
   const podcastSessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
-  const podcastSessionStartInFlightRef = useRef(false);
-  const podcastSessionFinalizedRef = useRef(false);
-  const podcastSessionPendingFinalizeRef = useRef(false);
   const podcastWasPlayingRef = useRef(false);
   const lastInteractionSnapshotMsRef = useRef(0);
   const [sessionKey, setSessionKey] = useState<string | null>(null);
 
   useEffect(() => {
     podcastSessionTrackerRef.current = null;
-    podcastSessionStartInFlightRef.current = false;
-    podcastSessionFinalizedRef.current = false;
-    podcastSessionPendingFinalizeRef.current = false;
     podcastWasPlayingRef.current = false;
     lastInteractionSnapshotMsRef.current = 0;
     setSessionKey(null);
@@ -49,23 +43,18 @@ export function usePodcastIntensiveSessionTracking({
     if (sourceType !== "podcast" || !contentId) return;
     const episodeId = Number(contentId);
     if (!Number.isFinite(episodeId) || episodeId <= 0) return;
-    if (!isAudioPlaying) return;
-    if (podcastSessionFinalizedRef.current) return;
-    if (
-      podcastSessionTrackerRef.current ||
-      podcastSessionStartInFlightRef.current
-    ) {
-      return;
-    }
+    if (!isAudioPlaying || podcastSessionTrackerRef.current) return;
 
+    // A late start belongs to this play attempt, even if the same episode
+    // has already finished and started again.
     let cancelled = false;
-    podcastSessionStartInFlightRef.current = true;
+    let finishedOnClose = false;
     const tracker = new PodcastSessionTracker({
       episodeId,
       listeningMode: "intensive",
       getSnapshot: () => ({
         positionSeconds: audioPositionSecondsRef.current || 0,
-        playbackRate: 1,
+        playbackRate: audioPlaybackRateRef.current,
         isPlaying: isAudioPlayingRef.current,
       }),
     });
@@ -73,16 +62,8 @@ export function usePodcastIntensiveSessionTracking({
     void tracker
       .start()
       .then((response) => {
+        if (cancelled) return tracker.end(finishedOnClose);
         setSessionKey(`podcast-session:${response.session_id}`);
-        if (podcastSessionPendingFinalizeRef.current) {
-          podcastSessionPendingFinalizeRef.current = false;
-          podcastSessionFinalizedRef.current = true;
-          return tracker.end(true);
-        }
-        if (cancelled) {
-          void tracker.end(false).catch(() => undefined);
-          return null;
-        }
         podcastSessionTrackerRef.current = tracker;
         return tracker.ingest("manual");
       })
@@ -92,19 +73,19 @@ export function usePodcastIntensiveSessionTracking({
           operation: "podcast.intensive_session.start",
           severity: "warning",
         });
-      })
-      .finally(() => {
-        podcastSessionStartInFlightRef.current = false;
       });
 
     return () => {
       cancelled = true;
+      finishedOnClose = Boolean(isFinished?.());
     };
   }, [
+    audioPlaybackRateRef,
     audioPositionSecondsRef,
     contentId,
     isAudioPlaying,
     isAudioPlayingRef,
+    isFinished,
     sourceType,
   ]);
 
@@ -116,7 +97,7 @@ export function usePodcastIntensiveSessionTracking({
 
     const justPaused = podcastWasPlayingRef.current && !isAudioPlaying;
     podcastWasPlayingRef.current = isAudioPlaying;
-    if (!justPaused || podcastSessionFinalizedRef.current) return;
+    if (!justPaused || isFinished?.()) return;
 
     const tracker = podcastSessionTrackerRef.current;
     if (!tracker) return;
@@ -126,7 +107,7 @@ export function usePodcastIntensiveSessionTracking({
         severity: "warning",
       });
     });
-  }, [contentId, isAudioPlaying, sourceType]);
+  }, [contentId, isAudioPlaying, isFinished, sourceType]);
 
   useEffect(() => {
     if (sourceType !== "podcast" || !contentId) return;
@@ -136,7 +117,7 @@ export function usePodcastIntensiveSessionTracking({
       if (!tracker) return;
       const shouldHeartbeat =
         isAudioPlayingRef.current || tracker.isInteractionActive();
-      if (!shouldHeartbeat || podcastSessionFinalizedRef.current) return;
+      if (!shouldHeartbeat) return;
       void tracker.ingest("heartbeat").catch((sessionError) => {
         reportMobileActionFailure(sessionError, {
           operation: "podcast.intensive_session.heartbeat",
@@ -152,19 +133,9 @@ export function usePodcastIntensiveSessionTracking({
 
   useEffect(() => {
     if (sourceType !== "podcast" || !contentId) return;
-    if (podcastSessionFinalizedRef.current) return;
-    if (totalAudioSeconds <= 1) return;
+    if (isAudioPlaying || !isFinished?.()) return;
 
-    const reachedEnd =
-      currentAudioSeconds >= totalAudioSeconds - 0.5 && !isAudioPlaying;
-    if (!reachedEnd) return;
-
-    podcastSessionFinalizedRef.current = true;
     const tracker = podcastSessionTrackerRef.current;
-    if (!tracker && podcastSessionStartInFlightRef.current) {
-      podcastSessionPendingFinalizeRef.current = true;
-      return;
-    }
     podcastSessionTrackerRef.current = null;
     void tracker?.end(true).catch((sessionError) => {
       reportMobileActionFailure(sessionError, {
@@ -172,28 +143,21 @@ export function usePodcastIntensiveSessionTracking({
         severity: "warning",
       });
     });
-  }, [
-    contentId,
-    currentAudioSeconds,
-    isAudioPlaying,
-    sourceType,
-    totalAudioSeconds,
-  ]);
+  }, [contentId, isAudioPlaying, isFinished, sourceType]);
 
   useEffect(() => {
     return () => {
       if (sourceType !== "podcast") return;
-      if (podcastSessionFinalizedRef.current) return;
       const tracker = podcastSessionTrackerRef.current;
       podcastSessionTrackerRef.current = null;
-      void tracker?.end(false).catch((sessionError) => {
+      void tracker?.end(Boolean(isFinished?.())).catch((sessionError) => {
         reportMobileActionFailure(sessionError, {
           operation: "podcast.intensive_session.close",
           severity: "warning",
         });
       });
     };
-  }, [contentId, sourceType]);
+  }, [contentId, isFinished, sourceType]);
 
   return {
     sessionKey,

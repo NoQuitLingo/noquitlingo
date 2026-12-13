@@ -454,14 +454,19 @@ describe("podcastApi", () => {
       },
     });
 
-    const response = await podcastApi.syncCompletionPosition(42, {
-      position_seconds: 99,
-      duration_seconds: 100,
-      timestamp: 1780653600000,
-      device_id: "android",
-      device_type: "mobile",
-      playback_rate: 1.25,
-    });
+    const { signal } = new AbortController();
+    const response = await podcastApi.syncCompletionPosition(
+      42,
+      {
+        position_seconds: 99,
+        duration_seconds: 100,
+        timestamp: 1780653600000,
+        device_id: "android",
+        device_type: "mobile",
+        playback_rate: 1.25,
+      },
+      { signal },
+    );
 
     expect(response.applied).toBe(true);
     expect(response.state.is_finished).toBe(true);
@@ -477,6 +482,7 @@ describe("podcastApi", () => {
         device_type: "mobile",
         playback_rate: 1.25,
       },
+      { signal },
     );
   });
 

@@ -485,6 +485,19 @@ const renderPlayer = async (runtime?: I18nRuntime) => {
   };
 };
 
+function observePodcastPlayback(positionSeconds: number, ended = false) {
+  const { onPodcastPlayback } = mockUseInlineAudio.mock.calls.at(-1)![0] as {
+    onPodcastPlayback: (value: InlineAudioObservation, ended: boolean) => void;
+  };
+  const observation = {
+    sessionKey: mockContent.playbackSessionKey,
+    positionSeconds,
+    durationSeconds: 120,
+  };
+  mockAudio.audioObservationRef.current = observation;
+  act(() => onPodcastPlayback(observation, ended));
+}
+
 const toggleListeningControls = (name = "Listening controls") =>
   fireEvent.press(screen.getByRole("button", { name }));
 
@@ -718,6 +731,48 @@ it("marks a podcast Clip on iOS only with a download and a native exporter", asy
   ).toBeVisible();
 });
 
+it("retains completion and the full download duration on immediate exit, then saves a partial replay", async () => {
+  const store = useDownloadStore.getState();
+  const downloads = store.downloads;
+  mockPersistenceScope = "account-a";
+  store.addDownload(
+    fixtureDownloadEpisode,
+    fixtureDownloadPath,
+    1024,
+    mockPersistenceScope,
+  );
+  mockContent.downloadedPodcastAudioPath = fixtureDownloadPath;
+  mockContent.playbackUrl = fixtureDownloadPath;
+  const download = () =>
+    useDownloadStore.getState().downloads["account-a:810"].episode;
+  try {
+    const player = await renderPlayer();
+    mockAudio.isAudioPlaying = true;
+    await player.tick(116);
+    observePodcastPlayback(116);
+    expect(download().is_finished).toBe(true);
+    observePodcastPlayback(0, true);
+    player.unmount();
+    expect(download()).toMatchObject({
+      is_finished: true,
+      position_seconds: 120,
+      progress_percent: 100,
+    });
+
+    const replay = await renderPlayer();
+    await replay.tick(12);
+    observePodcastPlayback(12);
+    replay.unmount();
+    expect(download()).toMatchObject({
+      is_finished: true,
+      position_seconds: 12,
+      progress_percent: 10,
+    });
+  } finally {
+    useDownloadStore.setState({ downloads });
+  }
+});
+
 it.each([
   { exitAction: "pause first", savedPosition: 0 },
   { exitAction: "go back while playing", savedPosition: 65 },
@@ -754,12 +809,13 @@ it.each([
       fireEvent.press(screen.getByRole("button", { name: "Play audio" }));
       mockAudio.isAudioPlaying = true;
       mockAudio.isAudioPlayingRef.current = true;
-      mockAudio.audioObservationRef.current = {
-        sessionKey: mockContent.playbackSessionKey,
-        positionSeconds: 43.25,
-        durationSeconds: 120,
-      };
       await player.tick(43.25);
+      observePodcastPlayback(43.25);
+      // The seek thumb alone is not an acknowledged playback observation.
+      mockAudio.audioObservationRef.current = {
+        ...mockAudio.audioObservationRef.current!,
+        positionSeconds: 119,
+      };
       if (exitAction === "pause first") {
         fireEvent.press(screen.getByRole("button", { name: "Pause audio" }));
         mockAudio.isAudioPlaying = false;

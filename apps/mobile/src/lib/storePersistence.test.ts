@@ -157,6 +157,17 @@ describe("Zustand persisted-store upgrade compatibility", () => {
     const downloads = stores.useDownloadStore.getState();
     downloads.addDownload(episode, "file:///fixture/a.mp3", 1024, "scope-a");
     downloads.addDownload(episode, "file:///fixture/b.mp3", 2048, "scope-b");
+    const saved = () =>
+      stores.useDownloadStore.getState().downloads["scope-b:42"];
+    expect(saved().positionConfirmed).toBe(true);
+    downloads.updateDownloadEpisode(42, { position_seconds: 9 }, "scope-b");
+    expect(saved().positionConfirmed).toBe(false);
+    downloads.updateDownloadEpisode(
+      42,
+      { position_seconds: 9 },
+      "scope-b",
+      "server",
+    );
     downloads.updateDownloadEpisode(
       42,
       { title: "Account B episode" },
@@ -205,7 +216,10 @@ describe("Zustand persisted-store upgrade compatibility", () => {
       version: 0,
       state: {
         downloads: {
-          "scope-b:42": { episode: { title: "Account B episode" } },
+          "scope-b:42": {
+            episode: { title: "Account B episode", position_seconds: 9 },
+            positionConfirmed: true,
+          },
         },
         activeDownloads: {
           "scope-b:42": { progress: 0.75, resumeData: "resume-b" },

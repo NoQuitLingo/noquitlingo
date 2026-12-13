@@ -57,6 +57,8 @@ export class LocalDataRuntime {
   private unsubscribe?: () => void;
   private cacheSubscription?: () => void;
   private replay?: Promise<void>;
+  private replayRequested = false;
+  private replayTimer?: ReturnType<typeof setTimeout>;
   private replayRetries = new Map<string, { due: number; failures: number }>();
   private featureRegistry?: {
     registry: ReturnType<typeof createFeatureRegistry>;
@@ -131,7 +133,7 @@ export class LocalDataRuntime {
               };
               this.flights.clear();
               this.refreshes.clear();
-              this.replayRetries.clear();
+              this.resetReplaySchedule();
             }
             this.emit(change);
           });
@@ -163,6 +165,12 @@ export class LocalDataRuntime {
       ? { scope: this.admission.scope, epoch: this.admission.epoch }
       : null;
   }
+  private resetReplaySchedule() {
+    this.replayRetries.clear();
+    this.replayRequested = false;
+    if (this.replayTimer) clearTimeout(this.replayTimer);
+    this.replayTimer = undefined;
+  }
   private retire() {
     this.admission?.controller.abort();
     this.admission = null;
@@ -172,7 +180,7 @@ export class LocalDataRuntime {
     this.recipeDue.clear();
     this.featureRefreshRevisions.clear();
     this.targetRefreshRevisions.clear();
-    this.replayRetries.clear();
+    this.resetReplaySchedule();
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
   }
@@ -302,6 +310,9 @@ export class LocalDataRuntime {
         );
         check();
         if (result.status === "obsolete") throw new LocalDataError("retired");
+        // A concurrent flush has already taken (or is taking) its snapshot.
+        // Coalesce writes that could otherwise miss that batch.
+        if (batch.operation && this.replay) this.replayRequested = true;
         // SQL/IndexedDB already publish this exact receipt. IPC can subscribe
         // only to peers, and still requires the caller's local notification.
         if (!storage.publishesOwnCommits || !storage.subscribe)
@@ -553,6 +564,10 @@ export class LocalDataRuntime {
     const changed = this.enabled !== available;
     this.enabled = available;
     this.localPreparationEnabled = localPreparation;
+    if (!available && this.replayTimer) {
+      clearTimeout(this.replayTimer);
+      this.replayTimer = undefined;
+    }
     if (available || localPreparation) this.wakeSoon();
     if (changed) this.emit();
   }
@@ -656,11 +671,13 @@ export class LocalDataRuntime {
     if (this.replay) return this.replay;
     const admission = this.admission;
     if (!this.enabled || !admission) return Promise.resolve();
+    let retryAt = Infinity;
     const work = (async () => {
       const storage = await this.storage();
       const context = this.scopedContext(admission, storage);
       const blockedEntities = new Set<string>();
-      const operations = await storage.operations(context.scope, 100);
+      const batchSize = 100;
+      const operations = await storage.operations(context.scope, batchSize);
       if (context.signal.aborted) return;
       // Keep retry bookkeeping bounded to this pending batch. Peer receipts and
       // quarantines may have retired operations since our last turn.
@@ -669,11 +686,12 @@ export class LocalDataRuntime {
         if (!pending.has(id)) this.replayRetries.delete(id);
       }
       for (const operation of operations) {
-        if (context.signal.aborted) return;
+        if (context.signal.aborted || !this.enabled) return;
         const key = `${operation.collection}\0${operation.entityId}`;
         if (blockedEntities.has(key)) continue;
         const retry = this.replayRetries.get(operation.id);
         if (retry && retry.due > this.now()) {
+          retryAt = Math.min(retryAt, retry.due);
           blockedEntities.add(key);
           continue;
         }
@@ -712,25 +730,45 @@ export class LocalDataRuntime {
             blockedEntities.add(key);
           }
           this.replayRetries.delete(operation.id);
+          // A long offline session can fill the page with superseded ticks.
+          // Read the next page only if this one actually retired some work.
+          if (operations.length === batchSize) this.replayRequested = true;
         } catch {
           if (context.signal.aborted) return;
           // Every preparation turn and local write can flush. Back off the
           // unchanged intent here, not only on the background preparation timer.
           const failures = (retry?.failures ?? 0) + 1;
-          this.replayRetries.set(operation.id, {
-            failures,
-            due:
-              this.now() +
-              Math.min(
-                300_000,
-                1000 * 2 ** Math.min(failures, 9) * (0.8 + Math.random() * 0.4),
-              ),
-          });
+          const due =
+            this.now() +
+            Math.min(
+              300_000,
+              1000 * 2 ** Math.min(failures, 9) * (0.8 + Math.random() * 0.4),
+            );
+          this.replayRetries.set(operation.id, { failures, due });
+          retryAt = Math.min(retryAt, due);
           blockedEntities.add(key);
         }
       }
     })().finally(() => {
-      if (this.replay === work) this.replay = undefined;
+      if (this.replay !== work) return;
+      this.replay = undefined;
+      if (this.replayRequested) {
+        this.replayRequested = false;
+        void this.flush().catch(() => undefined);
+      } else if (this.enabled && this.admission === admission) {
+        // A quiet foreground app may have no preparation due for minutes.
+        // Retry only the pending work, without waking any metadata owners.
+        if (this.replayTimer) clearTimeout(this.replayTimer);
+        this.replayTimer = Number.isFinite(retryAt)
+          ? setTimeout(
+              () => {
+                this.replayTimer = undefined;
+                void this.flush().catch(() => undefined);
+              },
+              Math.max(0, retryAt - this.now()),
+            )
+          : undefined;
+      }
     });
     this.replay = work;
     return work;

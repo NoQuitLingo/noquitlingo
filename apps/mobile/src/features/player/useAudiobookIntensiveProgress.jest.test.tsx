@@ -95,13 +95,19 @@ function nativePlayer() {
         return player.subscription;
       },
     ),
-    emit: (position: number, playing = true, duration = 120) =>
+    emit: (
+      position: number,
+      playing = true,
+      duration = 120,
+      status: Partial<AudioStatus> = {},
+    ) =>
       listener?.({
         isLoaded: true,
         currentTime: position,
         duration,
         playing,
         isBuffering: false,
+        ...status,
       } as AudioStatus),
   };
   return player;
@@ -408,6 +414,63 @@ it("plays Podcast Intensive only after the displaced audiobook stops", async () 
   expect(player.play).toHaveBeenCalledTimes(1);
   expect(view.result.current.isAudioPlaying).toBe(true);
   expect(mobileAudioOwnership.getSnapshot()?.kind).toBe("unified-intensive");
+});
+
+it("reports Podcast Intensive progress only for owned native playback and one actual end", async () => {
+  const onPlayback = jest.fn();
+  const player = nativePlayer();
+  mockCreate.mockReturnValueOnce(player);
+  const view = renderHook(() =>
+    useInlineExpoAudioPlayer({
+      sourceType: "podcast",
+      contentId: "7",
+      playbackUrl: "file:///downloads/episode.mp3",
+      sessionKey: "podcast/7",
+      onResetReplay: mockReset,
+      onPodcastPlayback: onPlayback,
+    }),
+  );
+  await waitFor(() => expect(view.result.current.isAudioReady).toBe(true));
+  await act(async () => {
+    await view.result.current.seekAudio(120);
+    player.emit(120, false, 120, { didJustFinish: true });
+    await view.result.current.seekAudio(10);
+    await view.result.current.resumeAudio("play");
+    player.emit(119, true);
+    player.emit(10, true, 120, { isBuffering: true });
+  });
+  expect(onPlayback).not.toHaveBeenCalled();
+  await act(async () => {
+    player.emit(14);
+    player.emit(120, false, 120, { didJustFinish: true });
+    player.emit(0, false, 120, { didJustFinish: true });
+  });
+  expect(onPlayback).toHaveBeenCalledTimes(2);
+  expect(onPlayback).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ positionSeconds: 14 }),
+    false,
+  );
+  expect(onPlayback).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ positionSeconds: 120 }),
+    true,
+  );
+  expect(view.result.current.isAudioPlaying).toBe(false);
+
+  await act(async () => view.result.current.toggleAudioPlay());
+  expect(player.seekTo).toHaveBeenLastCalledWith(0);
+  expect(player.play).toHaveBeenCalledTimes(2);
+  act(() => {
+    player.emit(0.2);
+    player.emit(120, false, 120, { didJustFinish: true });
+  });
+  await act(async () => {
+    await view.result.current.seekAudio(42);
+    await view.result.current.toggleAudioPlay();
+  });
+  expect(player.seekTo).toHaveBeenLastCalledWith(42);
+  expect(player.play).toHaveBeenCalledTimes(3);
 });
 
 it("retains URL-bound replacement for external Podcast recordings", async () => {
