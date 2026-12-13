@@ -439,25 +439,33 @@ Only matched echo is replaced with equal-duration silence. Never mute the mic
 for the whole reply. Drop the reference when leaving speaker capture or
 restarting the graph.
 
-For OpenAI Realtime, the iOS adapter reports the actual processed loudspeaker
-route. The controller sends `input.route` before the first mic packet of each
-capture and on changes. It does not switch hardware or grant capture. The
-backend accepts this boolean only for mobile Realtime sessions with audio
-enabled. It requests `far_field` noise reduction on speakerphone and clears it
-when the route switches back. Route and tool updates share the ordered
-acknowledgement queue. A replacement starts at the default; the next user
-mic start reports the route again. Do not infer speakerphone from `mobile`:
-this would also change Android, earpiece and headset calls.
+For OpenAI Realtime, Android reports speakerphone only when the running
+capture stream confirms the loudspeaker; iOS also requires voice processing.
+The controller sends `input.route` before the first mic packet of each capture
+and before the next packet after a change. It does not switch hardware or grant
+capture. The backend accepts this boolean only for mobile Realtime sessions
+with audio enabled. It requests `far_field` noise reduction on speakerphone
+and clears it on route loss or return to the earpiece or a headset. Route and
+tool updates share the ordered acknowledgement queue. A replacement starts
+at the default; the next user mic start reports the route again. Do not infer
+the route from the button press or the `mobile` platform.
 
-To diagnose extra replies, count provider speech starts and committed
-inputs separately from reply starts.
+To diagnose extra replies, count speech starts, distinct input commits,
+response requests, tool continuations and playback items separately. OpenAI
+Realtime requests a reply on commit, not transcription. Replaying one of the
+last 64 committed item IDs on that provider connection does not request another
+reply, even after transcription finishes. A blank microphone row means speech
+was detected without visible words; it does not prove silence or echo.
 A digital interruption mixed after capture tests the provider, not the phone’s
 ability to pick up a human speaking over its loudspeaker.
 
-Android uses the patched `expo-audio` stream and playlist. Changes to either
-native path require a new native build, not just a Metro reload. Verify speaker
-routing and echo on a physical phone: a single greeting followed by silence
-must yield one reply, and speaking over that reply must still interrupt it.
+Android uses the patched `expo-audio` stream and playlist. Discard microphone
+buffers more than 600 ms behind the fastest observed delivery and limit bursts
+to 600 ms of audio. Never queue stale input for replay after a stall or mute.
+Changes to either native path require a new native build, not just a Metro
+reload. Verify speaker routing and echo on a physical phone: a single greeting
+followed by silence must yield one reply, and speaking over that reply must
+still interrupt it.
 
 The fixture allows one session per user and four per process, including calls
 still opening. Live sessions expire after ten minutes **without conversation

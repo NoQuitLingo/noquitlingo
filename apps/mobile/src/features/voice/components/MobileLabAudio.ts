@@ -7,11 +7,19 @@ import {
 } from "expo-audio";
 import { AppState, Platform } from "react-native";
 import type { MediaPort } from "@lumoralingo/shared/assistant";
-import { normalizePcm16Mono } from "../../../services/voice/pcmAudio";
+import {
+  CONVERSATION_INPUT_SAMPLE_RATE_HZ,
+  normalizePcm16Mono,
+  PCM16_BYTES_PER_SAMPLE,
+} from "../../../services/voice/pcmAudio";
 import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPlayer";
 
 // iOS supplies its own full-duplex adapter in MobileLabAudio.ios.ts.
 export const usesLabSpeakerphone = Platform.OS === "android";
+
+const MAX_MIC_BACKLOG_MS = 600;
+const INPUT_BYTES_PER_MS =
+  (CONVERSATION_INPUT_SAMPLE_RATE_HZ * PCM16_BYTES_PER_SAMPLE) / 1_000;
 
 type RoutedAudioStream = AudioStream & {
   setSpeakerEnabled?(enabled: boolean): void;
@@ -26,6 +34,7 @@ function changeAudio(work: () => Promise<void>) {
 }
 
 export class MobileLabAudio implements MediaPort {
+  speakerphone?: boolean;
   private player?: MobilePcmStreamPlayer;
   private speakerPlaying = false;
   playing() {
@@ -105,34 +114,52 @@ export class MobileLabAudio implements MediaPort {
     await changeAudio(async () => {
       if (generation !== this.generation) return;
       const stream = new AudioModule.AudioStream({
-        sampleRate: 16000,
+        sampleRate: CONVERSATION_INPUT_SAMPLE_RATE_HZ,
         channels: 1,
         encoding: "int16",
       });
       this.recording = stream;
+      let streamOriginMs = Infinity;
+      let sentThroughMs = 0;
       this.buffers = stream.addListener("audioStreamBuffer", (buffer) => {
         if (
           this.generation !== generation ||
           AppState.currentState !== "active"
         )
           return;
+        // Expo timestamps each read before it queues the callback. Use the
+        // shortest observed delivery delay to align the native and JS clocks.
+        const now = performance.now();
+        const originMs = now - buffer.timestamp * 1_000;
+        streamOriginMs = Math.min(streamOriginMs, originMs);
+        if (originMs - streamOriginMs > MAX_MIC_BACKLOG_MS) return;
+
         const pcm = normalizePcm16Mono(
           buffer.data,
           buffer.sampleRate,
           buffer.channels,
         );
-        if (pcm.byteLength) send(pcm);
+        // Even the first callbacks can arrive together, before clock alignment.
+        // Bound the burst without queuing audio for replay after a stall or mute.
+        const throughMs =
+          Math.max(now, sentThroughMs) + pcm.byteLength / INPUT_BYTES_PER_MS;
+        if (!pcm.byteLength || throughMs - now > MAX_MIC_BACKLOG_MS) return;
+        sentThroughMs = throughMs;
+        send(pcm);
       });
       if (usesLabSpeakerphone) {
         // prepare() configured the call route before any reply could play.
         this.routeStatus = stream.addListener("audioStreamStatus", (status) => {
           if (this.generation !== generation) return;
           const speaker =
+            status.isStreaming &&
             "speakerActive" in status &&
             typeof status.speakerActive === "boolean"
               ? status.speakerActive
               : null;
-          this.onSpeakerChange(status.isStreaming ? speaker : null);
+          // Only a confirmed loudspeaker route should enable far-field filtering.
+          this.speakerphone = speaker === true;
+          this.onSpeakerChange(speaker);
         });
       } else {
         await setAudioModeAsync({
@@ -165,7 +192,10 @@ export class MobileLabAudio implements MediaPort {
     this.buffers = undefined;
     this.routeStatus?.remove();
     this.routeStatus = undefined;
-    if (usesLabSpeakerphone) this.onSpeakerChange(null);
+    if (usesLabSpeakerphone) {
+      this.speakerphone = false;
+      this.onSpeakerChange(null);
+    }
     const stream = this.recording;
     this.recording = undefined;
     if (!stream) return;

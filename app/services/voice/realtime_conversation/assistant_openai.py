@@ -93,6 +93,7 @@ class AssistantOpenAISession:
         self._clears: deque[bool] = deque()
         self._uncommitted: str | None = None
         self._inputs: dict[str, _Utterance] = {}
+        self._recent_commits: deque[str] = deque(maxlen=64)
         self._response: _Response | None = None
         self._requested = False
         self._pending: dict[str, Requested] = {}
@@ -132,6 +133,7 @@ class AssistantOpenAISession:
                 if self.closed:
                     raise ProviderUnavailableError()
                 self._socket = socket
+                self._recent_commits.clear()
                 # A replacement has no live mic. The next capture reports its own route.
                 self._speakerphone = False
                 socket = None
@@ -488,11 +490,17 @@ class AssistantOpenAISession:
             self._committing = True
             self._end_speech(frame.get("audio_end_ms"))
         elif kind == "input_audio_buffer.committed":
+            # ASR retires _inputs independently. A replay must neither request
+            # another reply nor consume a newer, still-speaking turn.
+            item_id = identity(item_id)
+            if item_id in self._recent_commits:
+                return
+            self._recent_commits.append(item_id)
             self._end_speech()
             # A manual commit can rename the VAD item. Move, don't copy, its
             # correlation; only ASR completion retires it, not response.done.
             self._buffered = 0
-            self._inputs[identity(item_id)] = self._take_input() or _Utterance()
+            self._inputs[item_id] = self._take_input() or _Utterance()
             if len(self._inputs) > 64:
                 raise ProviderProtocolError()
             self._requested = True
@@ -654,6 +662,7 @@ class AssistantOpenAISession:
         self._clears.clear()
         self._playback.clear()
         self._inputs.clear()
+        self._recent_commits.clear()
         self._response = self._uncommitted = None
         self._resampler = Resampler()
         await close_socket(self._socket)
