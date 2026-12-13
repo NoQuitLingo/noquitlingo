@@ -245,6 +245,13 @@ if __name__ == "__main__":
         include_in_schema=False,
     )
 
+    checks.add_api_route(
+        "/_fixture/assistant/v2/renew",
+        live_assistant.renew_lab_access,
+        methods=["POST"],
+        include_in_schema=False,
+    )
+
     @checks.post("/_fixture/assistant/v2/query", response_model=m.Success | m.Failure)
     async def local_query(
         action: m.ServerAction,

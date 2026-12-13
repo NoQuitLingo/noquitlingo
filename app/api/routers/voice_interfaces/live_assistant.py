@@ -3,9 +3,11 @@
 import asyncio
 import time
 from contextlib import suppress
+from dataclasses import dataclass
 
 from fastapi import (
     APIRouter,
+    Body,
     Depends,
     HTTPException,
     Request,
@@ -15,7 +17,11 @@ from fastapi import (
 )
 from pydantic import ValidationError
 
-from app.api.deps.auth import get_current_user_id
+from app.api.deps.auth import (
+    AuthenticatedPrincipal,
+    get_current_user_id,
+    require_current_user,
+)
 from app.api.security.websocket_auth import require_websocket_auth
 from app.config import settings
 from app.models import assistant as m
@@ -26,6 +32,7 @@ from app.services.assistant.configured import (
 )
 from app.services.assistant.queries import bind_learning_queries
 from app.services.assistant.session import Conversation, initial_tools, provider_close
+from app.services.core.auth import verify_token
 
 router = APIRouter(prefix="/api/assistant/v2", include_in_schema=False)
 _sessions: dict[str, Conversation] = {}
@@ -57,6 +64,7 @@ async def query(
 
 
 SESSION_TIMEOUT_SECONDS = 600
+TERMINAL_DISCONNECTS = {1000, 1008, 4001, 4401, 4403}
 
 
 async def retire(s: Conversation, code=1000, reason=""):
@@ -88,6 +96,59 @@ def schedule_expiry(s: Conversation):
             asyncio.create_task(retire(s))
 
     s.expiry = loop.call_later(SESSION_TIMEOUT_SECONDS, expire)
+
+
+@dataclass
+class _LabAccess:
+    start_event_id: str
+    token_version: int
+    expires_at: int
+    timer: asyncio.TimerHandle | None = None
+
+    def arm(self, s: Conversation, ws: WebSocket):
+        if self.timer:
+            self.timer.cancel()
+
+        async def expire():
+            # A queued callback cannot retire a renewed or reattached transport.
+            if s.socket is ws and self.timer is timer:
+                await retire(s, 4401, "access_token_expired")
+
+        timer = self.timer = asyncio.get_running_loop().call_later(
+            self.expires_at - time.time(), lambda: asyncio.create_task(expire())
+        )
+
+
+async def renew_lab_access(
+    request: Request,
+    start_event_id: m.Id = Body(embed=True),
+    principal: AuthenticatedPrincipal = Depends(require_current_user),
+) -> int:
+    # Only the live fixture mounts this endpoint. Authority comes from the
+    # authenticated HTTP request, never from an assistant frame or a cookie.
+    s = _sessions.get(str(principal.user_id))
+    if not s or s.scope != "lab-live" or s.closed or not s.attached.is_set():
+        raise HTTPException(409, "not_attached")
+    ws = s.socket
+    if ws is None or ws.state.lab_access.start_event_id != start_event_id:
+        raise HTTPException(409, "not_attached")
+    access: _LabAccess = ws.state.lab_access
+    now = int(time.time())
+    expires_at = principal.token_expires_at
+    if (
+        principal.token_version != access.token_version
+        or access.expires_at <= now
+        or not expires_at
+        or expires_at <= access.expires_at
+    ):
+        raise HTTPException(403, "access_not_renewed")
+    # No await between checking ownership and replacing the read authority.
+    s.execute_server = bind_learning_queries(
+        ws.app, {"authorization": request.headers["authorization"]}
+    )
+    access.expires_at = expires_at
+    access.arm(s, ws)
+    return expires_at - now
 
 
 async def retire_if_detached(s: Conversation, ws: WebSocket):
@@ -175,21 +236,40 @@ async def serve_socket(
     user = await require_websocket_auth(ws, bearer=bearer)
     if not user:
         return
+    authorization = (
+        f"Bearer {bearer}" if bearer else ws.headers.get("authorization", "")
+    )
+    access = None
     if server_executor is None:
-        authorization = (
-            f"Bearer {bearer}" if bearer else ws.headers.get("authorization", "")
-        )
         server_executor = bind_learning_queries(
             ws.app, {"authorization": authorization}
         )
     await ws.accept(subprotocol=protocol)
     s = None
     retryable_drop = False
+
+    async def fail(code: int, reason: str):
+        # A client can reconnect as soon as it sees the close frame, before
+        # ws.close() returns. Retire only the conversation this socket owns.
+        if s and s.transport_owner is ws:
+            await s.close(code, reason)
+        else:
+            with suppress(Exception):
+                await ws.close(code=code, reason=reason)
+
     try:
         raw = await asyncio.wait_for(ws.receive_text(), 6)
         if len(raw) > 4096:
             raise ValueError
         start = m.Start.model_validate_json(raw)
+        if scope == "lab-live":
+            # The handshake checked the account. Pin its signed bounds to this
+            # particular start, separately from the conversation idle clock.
+            claims = verify_token(authorization.partition(" ")[2].strip())
+            if not claims or not claims.expires_at or str(claims.user_id) != user:
+                await ws.close(code=4401, reason="access_token_expired")
+                return
+            access = _LabAccess(start.event_id, claims.token_version, claims.expires_at)
         if scope == "lab-chat" and start.camera_version is not None:
             raise ValueError("text_only")
         grant = {
@@ -223,7 +303,7 @@ async def serve_socket(
             if (
                 not existing
                 or existing.scope != scope
-                or existing.socket is not None
+                or existing.output_task is None
                 or existing.recovering
                 or existing.models != models
                 or existing.start.provider != start.provider
@@ -232,8 +312,30 @@ async def serve_socket(
                 or existing.start.capabilities != start.capabilities
                 or existing.start.platform != start.platform
                 or existing.start.camera_version != start.camera_version
+                or (
+                    access
+                    and existing.transport_owner.state.lab_access.token_version
+                    != access.token_version
+                )
             ):
                 await ws.close(code=4409, reason="journal_unavailable")
+                return
+            # A matching resume can beat the old reader to its disconnect
+            # while it awaits an image or audio send. Never force a handoff.
+            if scope == "lab-live" and existing.socket is not None:
+                with suppress(TimeoutError):
+                    async with asyncio.timeout(5):
+                        await existing.detached.wait()
+            if (
+                existing.socket is not None
+                or existing.closed
+                or existing.recovering
+                or _sessions.get(user) is not existing
+            ):
+                await ws.close(code=4409, reason="journal_unavailable")
+                return
+            if access and access.expires_at <= time.time():
+                await ws.close(code=4401, reason="access_token_expired")
                 return
             s = existing
             s.execute_server = server_executor
@@ -272,6 +374,10 @@ async def serve_socket(
                     provider = await open_while_connected(ws, start, opening)
                     if provider is None:
                         return
+                    if access and access.expires_at <= time.time():
+                        await provider.close()
+                        await ws.close(code=4401, reason="access_token_expired")
+                        return
                 else:
                     provider = await asyncio.wait_for(opening, 15)
                 s = Conversation(
@@ -291,13 +397,16 @@ async def serve_socket(
         grace = getattr(s, "grace", None)
         if grace:
             grace.cancel()
+        if access:
+            ws.state.lab_access = access
+            access.arm(s, ws)
         await s.attach(ws, trace_server_calls=protocol == "lumora-assistant-lab-v2")
         window = time.monotonic()
         byte_count = controls = 0
         while not s.closed:
             incoming = await ws.receive()
             if incoming["type"] == "websocket.disconnect":
-                retryable_drop = incoming.get("code") not in (1000, 1008, 4401, 4403)
+                retryable_drop = incoming.get("code") not in TERMINAL_DISCONNECTS
                 break
             if s.socket is not ws:
                 retryable_drop = True
@@ -311,7 +420,7 @@ async def serve_socket(
                 if not s.audio_enabled or not 0 < len(pcm) <= 32768 or len(pcm) % 2:
                     raise ValueError
                 if byte_count > 98304:
-                    await ws.close(code=1008, reason="input_rate")
+                    await fail(1008, "input_rate")
                     break
                 if not s.recovering:
                     await s.provider.send_audio(pcm)
@@ -325,7 +434,7 @@ async def serve_socket(
                 )
                 limit = m.MAX_CAMERA_BASE64 + 2048 if accept_frame else 32768
                 if controls > 48:
-                    await ws.close(code=1008, reason="input_rate")
+                    await fail(1008, "input_rate")
                     break
                 if not 0 < len(text) <= limit:
                     raise ValueError
@@ -335,27 +444,26 @@ async def serve_socket(
                 await s.receive(msg)
                 del incoming, msg, text
     except WebSocketDisconnect as exc:
-        retryable_drop = exc.code not in (1000, 1008, 4401, 4403)
+        retryable_drop = exc.code not in TERMINAL_DISCONNECTS
     except TimeoutError:
         code, reason = (
             (1011, "session_timeout")
             if scope == "lab-live"
             else (1008, "invalid_session")
         )
-        with suppress(Exception):
-            await ws.close(code=code, reason=reason)
+        await fail(code, reason)
     except (ValidationError, ValueError):
-        with suppress(Exception):
-            await ws.close(code=1008, reason="invalid_session")
+        await fail(1008, "invalid_session")
     except Exception as exc:
         code, reason = (
             provider_close(exc)
             if scope == "lab-live"
             else (1011, "session_unavailable")
         )
-        with suppress(Exception):
-            await ws.close(code=code, reason=reason)
+        await fail(code, reason)
     finally:
+        if access and access.timer:
+            access.timer.cancel()
         if s and (s.transport_owner is ws or s.closed):
             s.detach(ws)
             # Only a connection that reached session.ready can be resumed.

@@ -1,4 +1,4 @@
-import { apiPost, authService } from "@lumoralingo/api";
+import { apiPost, authService, liveAssistantApi } from "@lumoralingo/api";
 import {
   AssistantController,
   isLocalAssistantOrigin,
@@ -132,7 +132,7 @@ export function createAssistantLab(options: LabOptions) {
     queryServer: (action, signal) =>
       apiPost<Outcome>("/_fixture/assistant/v2/query", action, { signal }),
     notice: options.notice,
-    socket: async () => {
+    socket: async (startEventId) => {
       const { origin } = options;
       if (!isLocalAssistantOrigin(origin) || options.currentOrigin() !== origin)
         throw Error("local_only");
@@ -160,30 +160,50 @@ export function createAssistantLab(options: LabOptions) {
         "lumora-assistant-v2",
         `bearer.${credential.accessToken}`,
       ]);
-      const accessToken = credential.accessToken;
-      const remaining = credential.expiresAt - Date.now();
-      // Retain the conversation and reconcile in-flight receipts on the normal
-      // resume path. Never send refreshed credentials as model-facing frames.
-      const renewal = setTimeout(
+      // Keep authorization out of assistant frames. Only an authenticated
+      // acknowledgement for this transport extends its deadline.
+      const active = () => current() && socket.readyState === 1;
+      const abort = new AbortController();
+      let accessToken = credential.accessToken;
+      let renewal: ReturnType<typeof setTimeout>;
+      function schedule(remaining: number) {
+        renewal = setTimeout(
+          () => {
+            void renew().catch(() => {
+              if (socket.readyState === 1)
+                socket.close(4001, "access_token_expired");
+            });
+          },
+          Math.max(remaining / 2, remaining - TOKEN_RENEWAL_LEAD_MS),
+        );
+      }
+      async function renew() {
+        if (!active()) throw Error("retired");
+        let fresh = await authService.getStoredAccessTokenProjection();
+        if (!active()) throw Error("retired");
+        if (!fresh || fresh.accessToken === accessToken) {
+          await authService.refreshAccessToken();
+          fresh = await authService.getStoredAccessTokenProjection();
+        }
+        if (!fresh || !active()) throw Error("retired");
+        const remaining = await liveAssistantApi.renewLabAccess(
+          startEventId,
+          active,
+          abort.signal,
+        );
+        if (!active()) return;
+        accessToken = fresh.accessToken;
+        schedule(remaining);
+      }
+      schedule(credential.expiresAt - Date.now());
+      socket.addEventListener(
+        "close",
         () => {
-          void (async () => {
-            if (!current() || socket.readyState !== 1) return;
-            const fresh = await authService.getStoredAccessTokenProjection();
-            if (!current() || socket.readyState !== 1) return;
-            if (!fresh || fresh.accessToken === accessToken)
-              await authService.refreshAccessToken();
-            if (current() && socket.readyState === 1)
-              socket.close(4000, "access_token_rotated");
-          })().catch(() => {
-            if (current() && socket.readyState === 1)
-              socket.close(4001, "access_token_expired");
-          });
+          clearTimeout(renewal);
+          abort.abort();
         },
-        Math.max(remaining / 2, remaining - TOKEN_RENEWAL_LEAD_MS),
+        { once: true },
       );
-      socket.addEventListener("close", () => clearTimeout(renewal), {
-        once: true,
-      });
       return socket;
     },
   });

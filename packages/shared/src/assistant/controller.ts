@@ -46,7 +46,7 @@ export interface MediaPort {
 export interface SessionPorts extends ClientPorts {
   platform: "web" | "desktop" | "mobile";
   followNavigation?: boolean;
-  socket(): Promise<WebSocket>;
+  socket(startEventId: string): Promise<WebSocket>;
   media: MediaPort;
   cameraCapable?(): boolean;
   queryServer?(action: Call["action"], signal: AbortSignal): Promise<Outcome>;
@@ -409,7 +409,9 @@ export class AssistantController {
     mode: "start" | "start-with-mic" | "resume",
     waitedForGrace = false,
   ) {
-    const ws = await this.ports.socket();
+    // Reattachment keeps the journal identity, but gets a new transport ID.
+    const startEventId = newLocalEvidenceId();
+    const ws = await this.ports.socket(startEventId);
     if (!this.live(g)) {
       ws.close();
       return;
@@ -426,20 +428,26 @@ export class AssistantController {
     ws.onopen = () => {
       if (!valid()) return;
       try {
-        this.send({
-          type: "session.start",
-          provider,
-          platform: this.ports.platform,
-          capabilities: this.sessionTools.map((name) => ({ name, version: 1 })),
-          ...(this.ports.followNavigation
-            ? { available: this.sceneContext().snapshot.actions }
-            : {}),
-          permission: permissions[provider],
-          resume: mode === "resume",
-          ...(this.ports.cameraCapable?.()
-            ? { camera_version: 2 as const }
-            : {}),
-        });
+        this.send(
+          {
+            type: "session.start",
+            provider,
+            platform: this.ports.platform,
+            capabilities: this.sessionTools.map((name) => ({
+              name,
+              version: 1,
+            })),
+            ...(this.ports.followNavigation
+              ? { available: this.sceneContext().snapshot.actions }
+              : {}),
+            permission: permissions[provider],
+            resume: mode === "resume",
+            ...(this.ports.cameraCapable?.()
+              ? { camera_version: 2 as const }
+              : {}),
+          },
+          startEventId,
+        );
       } catch {
         this.fail(
           "The lab could not start this conversation. Try connecting again.",
@@ -530,10 +538,7 @@ export class AssistantController {
           return;
         }
       }
-      if (
-        this.view.state === "ready" &&
-        [1001, 1006, 1012, 4000].includes(e.code)
-      ) {
+      if (this.view.state === "ready" && [1001, 1006, 1012].includes(e.code)) {
         this.signature = "";
         this.publish({ state: "reconnecting" });
         void this.connect(g, "resume").catch(() => {

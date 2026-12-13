@@ -494,11 +494,21 @@ socket uses synthetic records.
   fixture's default receiver. This identifies the scripted path, not the separate
   opt-in live route. The fixture does not mount the product V2 API. Reattachment
   is bound to the originating mode.
+- Routine sign-in renewal is **not** a reconnect. The live Lab uses authenticated
+  `POST /_fixture/assistant/v2/renew` with the current `session.start` event ID.
+  Only a later expiry for the same account, security version and attached socket
+  can renew access and the credentials for subsequent learning reads. Never put
+  credentials in assistant messages. Renewal keeps existing sensor choices and
+  does not reset the conversation inactivity clock. Expired access is terminal.
 - After a retryable **client** transport drop, all three providers allow
   12 seconds to reattach to the same in-memory session, pinned models and
-  journal. Reconcile committed receipts, not commands. After journal loss,
-  show an unknown outcome for unconfirmed work. This is not **provider**
-  recovery.
+  journal. A matching live Lab resume can arrive while the old reader is still
+  forwarding a camera frame or audio. Allow up to five seconds for that reader
+  to detach, never evict a connected owner, and keep both sensors off on resume.
+  A terminal close must retire the conversation before announcing the failure
+  so an immediate new Connect is not refused as busy. Reconcile committed
+  receipts, not commands. After journal loss, show an unknown outcome for
+  unconfirmed work. This is not **provider** recovery.
 - OpenAI Realtime (`openai`) uses a backend WebSocket. Keep client PCM16 mono at 16 kHz in and
   24 kHz out; the adapter resamples input to 24 kHz. Interrupt by speaking or
   selecting **Interrupt**, including after generation while audio is queued.

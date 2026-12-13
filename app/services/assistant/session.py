@@ -200,6 +200,7 @@ class Conversation:
             None  # retained during grace; an older handler cannot retire a reattachment
         )
         self.attached = asyncio.Event()
+        self.detached = asyncio.Event()
         self.trace_server_calls = False
         self.writer = asyncio.Lock()
         self.output_task = None
@@ -266,6 +267,7 @@ class Conversation:
             self.socket = None
             self.camera_active = False  # reattachment never restores a camera grant
             self.attached.clear()
+            self.detached.set()
             self.output_item = None
 
     async def send_waiting_text(self):
@@ -285,6 +287,7 @@ class Conversation:
             raise ValueError("session_busy")
         self.trace_server_calls = trace_server_calls
         self.socket = self.transport_owner = ws
+        self.detached.clear()
         # No clock survives a socket drop. Never acknowledge unheard audio or
         # resume binary output in the middle of a playback item.
         if self.clocked and self.output_task is not None:
@@ -786,6 +789,7 @@ class Conversation:
         self.waiting_text.clear()
         self.playback.clear()
         self.attached.set()
+        self.detached.set()
         ws, self.socket = self.socket, None
         self.transport_owner = None
         tasks = [

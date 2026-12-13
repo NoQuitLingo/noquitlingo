@@ -1,5 +1,5 @@
 import type { components } from "../assistant-v2";
-import { apiGet } from "../auth";
+import { apiGet, apiPost } from "../auth";
 import { runWithRequestDeadline } from "../requestDeadline";
 
 export type LiveAssistantProviders = components["schemas"]["Providers"];
@@ -13,6 +13,27 @@ export function isLiveAssistantProvider(
 }
 
 export const liveAssistantApi = {
+  /** Renew only the attached Lab transport. The server returns its remaining lifetime. */
+  renewLabAccess(
+    startEventId: string,
+    isCurrent: () => boolean,
+    signal: AbortSignal,
+  ) {
+    return runWithRequestDeadline(
+      async (signal) => {
+        const seconds = await apiPost<number>(
+          "/_fixture/assistant/v2/renew",
+          { start_event_id: startEventId },
+          { signal, isCurrent, mutationNotification: "none" },
+        );
+        if (!Number.isSafeInteger(seconds) || seconds <= 0)
+          throw new Error("Invalid assistant renewal");
+        return seconds * 1000;
+      },
+      10_000,
+      signal,
+    );
+  },
   listProviders(
     options: { signal?: AbortSignal; surface?: "fixture" | "api" } = {},
   ): Promise<LiveAssistantProviders> {
