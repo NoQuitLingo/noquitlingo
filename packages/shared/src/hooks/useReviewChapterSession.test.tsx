@@ -4,7 +4,11 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
-import { authService, type ReviewWorkspaceEntry } from "@lumoralingo/api";
+import {
+  apiGet,
+  authService,
+  type ReviewWorkspaceEntry,
+} from "@lumoralingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { createCacheScope } from "../clientCache/identity";
@@ -17,6 +21,10 @@ import { useReviewBrowseCheckpoint } from "./useReviewBrowseCheckpoint";
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  apiGet: vi.fn(),
+}));
 let cache: ClientReadCache;
 let local: Awaited<ReturnType<typeof createHookLocalDataFixture>>;
 let renderer: ReactTestRenderer | undefined;
@@ -53,7 +61,10 @@ const request = vi.fn(async (path: string) => {
     failNext = false;
     throw new Error("offline");
   }
-  const items = availableEntries;
+  const unit = new URL(path, "https://review.test").searchParams.get("unit_id");
+  const items = availableEntries.filter(
+    (row) => !unit || row.task.unit_id === unit,
+  );
   return Response.json({
     items: taskRead ? items.map((row) => row.task) : items,
     total_count: items.length,
@@ -64,11 +75,15 @@ const request = vi.fn(async (path: string) => {
     complete: true,
   });
 });
-function Harness() {
+function Harness({ preload = false }: { preload?: boolean }) {
   session = useReviewChapterSession({
     cache,
     request,
-    scope: { category: "reading", unit_id: "epub:book:0" },
+    preload,
+    initialTaskKey: preload ? entry(1).task.key : undefined,
+    scope: preload
+      ? { category: "reading", query: "sentence" }
+      : { category: "reading", unit_id: "epub:book:0" },
     initialUnitId: "epub:book:0",
   });
   checkpoint = useReviewBrowseCheckpoint(cache, {
@@ -95,6 +110,7 @@ beforeEach(async () => {
   failNext = false;
   availableEntries = [entry(1), entry(2)];
   request.mockClear();
+  vi.mocked(apiGet).mockReset();
   await act(async () => {
     renderer = create(
       <QueryClientProvider client={queries.client}>
@@ -114,6 +130,9 @@ afterEach(async () => {
 
 it("holds the accepted task through an advance failure and retries without leaving controls busy", async () => {
   expect(session.data.current?.task.item_id).toBe(targetId(1));
+  // Default consumers (including Web) do not acquire the next target.
+  expect(session.data.nextChapter).toBeUndefined();
+  expect(apiGet).not.toHaveBeenCalled();
   request.mockClear();
   await act(async () => session.actions.advance());
   await flush();
@@ -154,6 +173,88 @@ it("holds the accepted task through an advance failure and retries without leavi
     new Set([`reading_target:${targetId(1)}`, `reading_target:${targetId(2)}`]),
   );
 });
+
+it.each([false, true])(
+  "prepares the next chapter without answering and rechecks local eligibility (blocked: %s)",
+  async (blocked) => {
+    const destination = entry(3);
+    destination.task.unit_id = "epub:book:1";
+    availableEntries = [entry(1), destination];
+    vi.mocked(apiGet).mockResolvedValue({
+      protocol_version: 2,
+      domain: "reading-target",
+      target: targetId(3),
+      content_revision: "version",
+      basis: "sha256:" + "a".repeat(64),
+      data: {
+        target: {
+          id: targetId(3),
+          source_type: "epub",
+          source_id: destination.task.unit_id,
+          kind: "sentence",
+          sentence_index: 3,
+          sentence_text: destination.context,
+          text: destination.text,
+        },
+        eligible: true,
+        cycle: 0,
+        attempt: null,
+      },
+    });
+    await act(async () =>
+      renderer!.update(
+        <QueryClientProvider client={queries.client}>
+          <Harness preload />
+        </QueryClientProvider>,
+      ),
+    );
+    await flush();
+    expect(session.data.current?.id).toBe("entry:1");
+    expect(session.data.nextChapter?.id).toBe("entry:3");
+    expect(vi.mocked(apiGet).mock.calls.map(([path]) => path)).toEqual([
+      `/api/learning/local/prepare/reading-target/${targetId(3)}`,
+    ]);
+    const context = await local.runtime.context();
+    expect(await local.storage.operations(context.scope, 100)).toEqual([]);
+    if (blocked) {
+      await act(async () => {
+        await context.commit({
+          origin: "local",
+          upserts: [
+            projectedRecord(
+              "review-items",
+              `reading-target:${localInputDigest(targetId(3))}`,
+              {
+                completed: true,
+                head: "10000000-0000-4000-8000-000000000003",
+                data: { cycle: 0 },
+              },
+            ),
+          ],
+        });
+      });
+    }
+    request.mockClear();
+    if (!blocked) {
+      await act(async () => session.actions.advance(async () => false));
+      await flush();
+      expect(session.data.current?.id).toBe("entry:1");
+      expect(session.data.currentCompleted).toBe(false);
+    }
+    await act(async () => session.actions.advance(async () => true));
+    await flush();
+    if (blocked) {
+      expect(session.data.completed).toBe(true);
+      expect(session.data.current?.id).toBe("entry:1");
+      expect(request.mock.calls.some(([url]) => url.includes("/tasks?"))).toBe(
+        true,
+      );
+    } else {
+      expect(session.data.current?.id).toBe("entry:3");
+      expect(request).not.toHaveBeenCalled();
+    }
+  },
+);
 
 it("advances offline using the entry window already retained by the chapter", async () => {
   expect(session.data.current?.task.item_id).toBe(targetId(1));

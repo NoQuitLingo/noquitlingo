@@ -1,5 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
+import { useEventCallback } from "../../../hooks/useEventCallback";
 import { getNativeSourceTextStyle } from "./sourceTextLayout";
 import React, {
   forwardRef,
@@ -1246,7 +1247,29 @@ const NativeReadingRendererBase = forwardRef<
         clearTimeout(pendingJumpSettleTimerRef.current);
       }
 
-      const settleWhenIdle = () => {
+      // An opening Review has exact token/sentence and viewport proof.
+      // Recheck it promptly; the longer quiet period is for bookmark reflow.
+      const quietMs = pendingJump.openingReview
+        ? PENDING_JUMP_SETTLE_RETRY_MS
+        : PENDING_JUMP_SETTLE_QUIET_MS;
+      const settleWhenIdle = (afterLayout = false) => {
+        // On Android the quiet timer can run just before Fabric delivers a
+        // batch of cell layouts. Let that batch correct the bookmark before
+        // revealing it. A new offset, a drag or unmount retires this timer.
+        if (
+          !afterLayout &&
+          Platform.OS === "android" &&
+          pendingJump.coveredResume &&
+          !pendingJump.openingReview &&
+          typeof requestAnimationFrame === "function"
+        ) {
+          const timer = pendingJumpSettleTimerRef.current;
+          requestAnimationFrame(() => {
+            if (pendingJumpSettleTimerRef.current === timer)
+              settleWhenIdle(true);
+          });
+          return;
+        }
         pendingJumpSettleTimerRef.current = null;
         const latestPendingJump = pendingJumpRef.current;
         if (
@@ -1280,9 +1303,7 @@ const NativeReadingRendererBase = forwardRef<
           ) {
             pendingJumpSettleTimerRef.current = setTimeout(
               settleWhenIdle,
-              offTarget
-                ? PENDING_JUMP_SETTLE_QUIET_MS
-                : PENDING_JUMP_SETTLE_RETRY_MS,
+              offTarget ? quietMs : PENDING_JUMP_SETTLE_RETRY_MS,
             );
             return;
           }
@@ -1293,10 +1314,7 @@ const NativeReadingRendererBase = forwardRef<
       pendingJumpSettleTimerRef.current = setTimeout(
         settleWhenIdle,
         pendingJump.coveredResume
-          ? Math.min(
-              PENDING_JUMP_SETTLE_QUIET_MS,
-              Math.max(0, pendingJump.expiresAt - Date.now()),
-            )
+          ? Math.min(quietMs, Math.max(0, pendingJump.expiresAt - Date.now()))
           : PENDING_JUMP_SETTLE_QUIET_MS,
       );
     },
@@ -1703,6 +1721,15 @@ const NativeReadingRendererBase = forwardRef<
       schedulePostLayoutAnchorReport,
     ],
   );
+
+  // New Review visibility reporters must not invalidate every mounted token
+  // tree. Dispatch layout and tap events to the latest committed callbacks.
+  const reviewLayout = useEventCallback(handleSentenceLayout);
+  const reviewBenchmark = useEventCallback(emitBenchmarkEvent);
+  const sentenceLayout = onReviewSelect ? reviewLayout : handleSentenceLayout;
+  const sentenceBenchmark = onReviewSelect
+    ? reviewBenchmark
+    : emitBenchmarkEvent;
 
   const reviewGeometry = useMemo<NativeReviewTargetGeometry | undefined>(() => {
     if (
@@ -2124,17 +2151,18 @@ const NativeReadingRendererBase = forwardRef<
           lightweightRowIndicesRef.current.delete(index);
         }
 
+        const geometry =
+          reviewGeometry &&
+          reviewGeometry.sentenceIndex >= item.sentenceStartIndex &&
+          reviewGeometry.sentenceIndex <= item.sentenceEndIndex
+            ? reviewGeometry
+            : undefined;
+        const emphasize = !onReviewSelect || geometry;
         return (
           <View key={item.nodeId}>
             <NativeParagraphBlock
               node={item}
-              reviewGeometry={
-                reviewGeometry &&
-                reviewGeometry.sentenceIndex >= item.sentenceStartIndex &&
-                reviewGeometry.sentenceIndex <= item.sentenceEndIndex
-                  ? reviewGeometry
-                  : undefined
-              }
+              reviewGeometry={geometry}
               mathImageUrl={
                 item.mathImage
                   ? buildReadingAssetUrl({
@@ -2150,8 +2178,12 @@ const NativeReadingRendererBase = forwardRef<
               itemIndex={index}
               showHighlights={showHighlights}
               interactiveLookupScope={interactiveLookupScope}
-              emphasizedStudyWordSet={emphasizedStudyWordSet}
-              emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
+              emphasizedStudyWordSet={
+                emphasize ? emphasizedStudyWordSet : undefined
+              }
+              emphasizedStudyPhraseSet={
+                emphasize ? emphasizedStudyPhraseSet : undefined
+              }
               lightweight={lightweight}
               decorationsFrozen={decorationsFrozen}
               isScrolling={isScrollActiveRef.current}
@@ -2166,8 +2198,8 @@ const NativeReadingRendererBase = forwardRef<
               getCollocations={legacyGetCollocations}
               getScrollTouchState={getScrollTouchState}
               onLookupTouchStart={beginLookupPriorityWindow}
-              onBenchmarkEvent={emitBenchmarkEvent}
-              onSentenceLayout={handleSentenceLayout}
+              onBenchmarkEvent={sentenceBenchmark}
+              onSentenceLayout={sentenceLayout}
               onWordPress={onWordPress}
               onSentencePress={onSentencePress}
               selectedHelpSentenceIndex={
@@ -2347,7 +2379,8 @@ const NativeReadingRendererBase = forwardRef<
       collocationStore,
       colors,
       criticalSentenceRange,
-      handleSentenceLayout,
+      sentenceLayout,
+      sentenceBenchmark,
       reviewGeometry,
       intersectsSentenceRange,
       beginLookupPriorityWindow,
@@ -2402,10 +2435,13 @@ const NativeReadingRendererBase = forwardRef<
         scrollEventThrottle={16}
         updateCellsBatchingPeriod={100}
         windowSize={5}
-        // While covered, the measured bookmark owns scroll corrections. Native
-        // anchoring would apply the same upstream height change a second time.
+        // Keep Android anchored across reveal, including any upstream layout
+        // committed before JS receives onLayout. Bookmark corrections use
+        // absolute offsets. iOS owns its own paragraph displacement.
         maintainVisibleContentPosition={
-          preparingResume ? undefined : { minIndexForVisible: 0 }
+          preparingResume && Platform.OS !== "android"
+            ? undefined
+            : { minIndexForVisible: 0 }
         }
         ListFooterComponent={
           nextSection ? (

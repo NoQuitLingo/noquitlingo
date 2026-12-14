@@ -72,6 +72,16 @@ jest.mock("expo-router", () => {
     useRouter: () => ({ push: mockHub.push }),
   };
 });
+// Keep the measured pager width and the settled page across React renders.
+jest.mock("react-native-reanimated", () => {
+  const mock = require("react-native-reanimated/mock");
+  const { useRef } = require("react");
+  return {
+    ...mock,
+    useSharedValue: (value: unknown) =>
+      useRef(mock.useSharedValue(value)).current,
+  };
+});
 // Exercise native gestures and the semantic rail without the GPU surface.
 jest.mock("@shopify/react-native-skia", () => ({
   Skia: { Surface: { Make: () => null } },
@@ -446,7 +456,7 @@ it("retains the chapter and cover through blur and a quiet background refresh fa
   expect(screen.queryByText("private network error")).toBeNull();
 });
 
-it("totals matching chapter items on the cover and keeps chapter disclosure counts", async () => {
+it("totals matching items on the cover and keeps each chapter count on its row", async () => {
   mockHub.request.mockImplementation(async (path: string) => {
     const body = reviewWorkspaceFixture(path);
     if (new URL(path, mockHub.host).pathname.endsWith("/books")) {
@@ -496,19 +506,16 @@ it("totals matching chapter items on the cover and keeps chapter disclosure coun
   );
   expect(screen.getByText("13")).toBeTruthy();
   expect(screen.queryByText("13 items")).toBeNull();
-  const agenda = screen.getByRole("button", {
-    name: "Chapter agenda · Chapter one",
-  });
-  expect(agenda.props.accessibilityValue.text).toBe("2 items");
-  fireEvent.press(agenda);
-  await screen.findByText("curious");
+  const chapter = screen.getByRole("button", { name: "Chapter one" });
+  expect(chapter.props.accessibilityValue.text).toBe("2 items");
+  expect(chapter.props.accessibilityState.expanded).toBeUndefined();
 
   fireEvent.press(screen.getByRole("button", { name: "Book one" }));
   expect(screen.queryByText("Chapter one")).toBeNull();
-  expect(screen.queryByText("curious")).toBeNull();
   expect(images()[0] === cover).toBe(true);
   fireEvent.press(screen.getByRole("button", { name: "Book one" }));
-  await screen.findByText("curious");
+  const reopened = await screen.findByRole("button", { name: "Chapter one" });
+  expect(within(reopened).getByText("2")).toBeTruthy();
   expect(images()[0] === cover).toBe(true);
   fireEvent.press(screen.getByRole("button", { name: "Book one" }));
   expect(screen.queryByText("Chapter one")).toBeNull();

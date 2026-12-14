@@ -244,6 +244,7 @@ export interface LocalCommand {
         status: "acknowledged";
         records?: readonly LocalRecord[];
         checkpoint?: LocalCheckpoint;
+        ifCheckpoint?: LocalBatch["ifCheckpoint"];
       }
     | { status: "conflict" | "restricted" }
   >;

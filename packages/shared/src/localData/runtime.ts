@@ -719,6 +719,9 @@ export class LocalDataRuntime {
               origin: "remote",
               upserts: response.records,
               checkpoint: response.checkpoint,
+              ...(response.ifCheckpoint
+                ? { ifCheckpoint: response.ifCheckpoint }
+                : {}),
               receipt: { id: operation.id, sequence: operation.sequence },
             });
           } else {

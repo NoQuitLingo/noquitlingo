@@ -7,7 +7,7 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 export function useFocusedActivitySource(
-  ownerId: string,
+  ownerId: string | null,
   input: ActivitySourceInput,
 ): void {
   const latestInput = useRef(input);
@@ -17,11 +17,12 @@ export function useFocusedActivitySource(
   // the store's signature dedupe and briefly publish an empty activity context.
   useEffect(() => {
     latestInput.current = input;
-    if (focusedOwner.current === ownerId) publish(ownerId, input);
+    if (ownerId && focusedOwner.current === ownerId) publish(ownerId, input);
   }, [input, ownerId]);
 
   useFocusEffect(
     useCallback(() => {
+      if (!ownerId) return;
       focusedOwner.current = ownerId;
       publish(ownerId, latestInput.current);
       return () => {

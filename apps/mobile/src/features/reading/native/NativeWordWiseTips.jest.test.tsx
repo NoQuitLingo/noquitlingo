@@ -81,9 +81,14 @@ function renderSentence(
       }),
     },
   );
+  let rowWidth = 300;
   for (const node of result.UNSAFE_root.findAll(
     (node) => typeof node.instance?.measureLayout === "function",
   )) {
+    if (node.props.testID === "native-token-row-0") {
+      node.instance.measure = (measured: MeasureOnSuccessCallback) =>
+        measured(0, 0, rowWidth, 60, 0, 0);
+    }
     node.instance.measureLayout = (
       _row: unknown,
       success: (x: number, y: number, width: number, height: number) => void,
@@ -106,10 +111,14 @@ function renderSentence(
       }
     };
   }
-  fireEvent(screen.getByTestId("native-token-row-0"), "layout", {
-    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 60 } },
-  });
-  return result;
+  const layoutSentenceRow = (width: number) => {
+    rowWidth = width;
+    fireEvent(screen.getByTestId("native-token-row-0"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 60 } },
+    });
+  };
+  layoutSentenceRow(rowWidth);
+  return layoutSentenceRow;
 }
 
 it("centers measured gloss text and only shifts enough to fit the row edge", async () => {
@@ -127,7 +136,7 @@ it("centers measured gloss text and only shifts enough to fit the row edge", asy
   const controller = createReadingWordWise(client);
   controller.configure({ autoEnabled: true, active: true });
   controller.setVisibleRange({ start: 0, end: 0 });
-  renderSentence(controller, {
+  const layoutSentenceRow = renderSentence(controller, {
     text: "excruciating. rebelling.",
     studyWordSet: new Set(Object.keys(meanings)),
   });
@@ -157,9 +166,7 @@ it("centers measured gloss text and only shifts enough to fit the row edge", asy
     includeHiddenElements: true,
   }).props.onLayout;
   // Row width must update even when native token measurements are unchanged.
-  fireEvent(screen.getByTestId("native-token-row-0"), "layout", {
-    nativeEvent: { layout: { x: 0, y: 0, width: 250, height: 60 } },
-  });
+  layoutSentenceRow(250);
   await settle();
   const resized = screen.getByRole("button", {
     name: "rebelling: resisting or protesting",

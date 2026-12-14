@@ -103,6 +103,7 @@ export function useLocalResourceModel<T>(
       value: local.data,
       error,
       isLoading: local.isLoading,
+      isSettling: local.isSettling,
       isRefreshing: enabled && local.refreshStatus === "running",
       isDeferred: enabled && local.refreshStatus === "deferred",
       availability: local.availability,

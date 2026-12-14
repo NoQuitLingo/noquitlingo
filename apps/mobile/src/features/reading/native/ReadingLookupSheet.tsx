@@ -182,7 +182,9 @@ function ReadingLookupList({
       contentContainerStyle={{ paddingBottom: listBottomPadding }}
       ListEmptyComponent={
         isLoading ? (
+          // Android can retain the progress label if the empty state reuses this host.
           <View
+            key="loading"
             testID="lookup-loading-state"
             accessible
             accessibilityLabel={t("dictionary:readingLookups.loadingA11y")}

@@ -64,9 +64,10 @@ import {
   recordMobileReadingAssistanceActivity,
   recordMobileReadingLookupActivity,
 } from "../../src/currentActivity/mobileReadingActivity";
+import { useEventCallback } from "../../src/hooks/useEventCallback";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import { useAiFeaturePermission } from "../../src/features/ai-consent/useAiPermissions";
-import { vocabularyApi } from "@lumoralingo/api";
+import { vocabularyApi, type ReviewWorkspaceEntry } from "@lumoralingo/api";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
   lexicalMasteryApi,
@@ -450,46 +451,70 @@ function ScopedReadingScreen() {
   const id = reviewEntry?.task.unit_id ?? chapter?.route.unitId ?? routeId;
   const review = Boolean(chapter);
   const reviewSelectionPending = review && !reviewEntry;
+  const nextChapter = chapter?.session.data.nextChapter;
+  const upcomingId =
+    nextChapter?.material_status !== "unresolved"
+      ? nextChapter?.task.unit_id
+      : undefined;
+  const sourceId = id || "";
   useLearningAttempt(
     review ? "review" : "reading",
     id,
     Boolean(id) && !reviewSelectionPending,
   );
+  const renderChapter = (
+    sourceId: string,
+    preloadEntry?: ReviewWorkspaceEntry,
+  ) => (
+    <ReadingCacheBoundary
+      key={review ? sourceId : undefined}
+      sourceId={sourceId}
+      preloadOnly={Boolean(preloadEntry)}
+      trackingOwner={review ? "review" : "reading"}
+      preserveReviewReader={review}
+      reviewSelectionPending={reviewSelectionPending}
+      isResumeEntry={resume === "1" || Boolean(resume_nonce)}
+      includeCollocationBootstrap={shouldUseReadingCollocationBootstrap({
+        sourceId,
+        isReviewMode: review,
+      })}
+      onBack={() => {
+        retire();
+        if (chapter) router.replace(chapter.route.returnTo as never);
+        else router.back();
+      }}
+    >
+      {(reader, onEntryReadyChange) => (
+        <ReadyReadingScreen
+          reader={reader}
+          preloadEntry={preloadEntry}
+          onEntryReadyChange={onEntryReadyChange}
+        />
+      )}
+    </ReadingCacheBoundary>
+  );
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <ReadingCacheBoundary
-        sourceId={id || ""}
-        trackingOwner={review ? "review" : "reading"}
-        preserveReviewReader={review}
-        reviewSelectionPending={reviewSelectionPending}
-        isResumeEntry={resume === "1" || Boolean(resume_nonce)}
-        includeCollocationBootstrap={shouldUseReadingCollocationBootstrap({
-          sourceId: id || "",
-          isReviewMode: review,
-        })}
-        onBack={() => {
-          retire();
-          if (chapter) router.replace(chapter.route.returnTo as never);
-          else router.back();
-        }}
-      >
-        {(reader, onEntryReadyChange) => (
-          <ReadyReadingScreen
-            reader={reader}
-            onEntryReadyChange={onEntryReadyChange}
-          />
-        )}
-      </ReadingCacheBoundary>
+      {review
+        ? [
+            renderChapter(sourceId),
+            upcomingId && upcomingId !== sourceId
+              ? renderChapter(upcomingId, nextChapter)
+              : null,
+          ]
+        : renderChapter(sourceId)}
     </>
   );
 }
 
 function ReadyReadingScreen({
   reader,
+  preloadEntry,
   onEntryReadyChange,
 }: {
   reader: CachedMobileReader;
+  preloadEntry?: ReviewWorkspaceEntry;
   onEntryReadyChange?: (ready: boolean) => void;
 }) {
   const chapter = useMobileReviewChapter();
@@ -497,7 +522,8 @@ function ReadyReadingScreen({
     useState<SentenceHelpTarget | null>(null);
   const [reviewHelpOpen, setReviewHelpOpen] = useState(false);
   const closeReviewHelp = useCallback(() => setReviewHelpOpen(false), []);
-  const currentReviewEntry = chapter?.session.data.current;
+  const preloading = Boolean(preloadEntry);
+  const currentReviewEntry = preloadEntry ?? chapter?.session.data.current;
   const reviewTaskKey = currentReviewEntry
     ? `${currentReviewEntry.task.key}@${currentReviewEntry.task.cycle ?? 0}`
     : undefined;
@@ -531,7 +557,7 @@ function ReadyReadingScreen({
   const exitReading = useReadingFlowExit();
   const { prepareChapterNavigation, retire: retireNavigation } =
     useReadingNavigationFlow();
-  const id = chapter?.session.data.current?.task.unit_id ?? routeId;
+  const id = currentReviewEntry?.task.unit_id ?? routeId;
   const isContentReviewMode = Boolean(chapter);
   const routeMarkerModeEnabled =
     !isContentReviewMode && isReadingMarkerModeRouteEnabled(marker_mode);
@@ -539,6 +565,7 @@ function ReadyReadingScreen({
     id && id.includes(":") ? id.split(":", 1)[0] || "epub" : "epub";
 
   useEffect(() => {
+    if (preloading) return;
     const session = ensureReadingPreviewDiagnosticsSession(
       id || "",
       previewDiagnosticsSourceType,
@@ -549,12 +576,12 @@ function ReadyReadingScreen({
         void endReadingPreviewDiagnosticsSession("unmount", sessionKey);
       }
     };
-  }, [id, previewDiagnosticsSourceType]);
+  }, [id, preloading, previewDiagnosticsSourceType]);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || preloading) return;
     trackScreenView("reading_detail", { content_id: id });
-  }, [id]);
+  }, [id, preloading]);
 
   const readingCollocationBootstrapEligible =
     isReadingCollocationBootstrapEligible(id || "");
@@ -587,7 +614,9 @@ function ReadyReadingScreen({
       article?.metadata?.document_revision ??
       "",
   );
-  const preparedReviewTarget = chapter?.targetReview.data.target;
+  const preparedReviewTarget = preloading
+    ? null
+    : chapter?.targetReview.data.target;
   const reviewEntryMatchesMaterial = Boolean(
     currentReviewEntry &&
     currentReviewEntry.task.unit_id === articleSourceId &&
@@ -617,15 +646,25 @@ function ReadyReadingScreen({
     useState<NativeReadingReviewPosition | null>(null);
   const [reviewEntryReady, setReviewEntryReady] = useState(false);
   const reviewPositionRef = useRef<NativeReadingReviewPosition | null>(null);
+  const [settledOpening, setSettledOpening] =
+    useState<NativeReadingReviewPosition | null>(null);
   const finishOpeningReviewPosition = useCallback(
     (position: NativeReadingReviewPosition) => {
-      if (reviewPositionRef.current === position) setReviewEntryReady(true);
+      if (reviewPositionRef.current === position) setSettledOpening(position);
     },
     [],
   );
+  // Layout and preparation can overlap even on the first frame of a chapter.
+  // The cover still waits for both, and geometry never authorizes an action.
+  const canPositionReviewTarget =
+    targetLocatorReady ||
+    (reviewEntryMatchesMaterial &&
+      (preloading ||
+        chapter?.targetReview.data.accepted ||
+        (!preparedReviewTarget && !chapter?.targetReview.data.error)));
   const reviewPosition = useMemo(() => {
     if (
-      !targetLocatorReady ||
+      !canPositionReviewTarget ||
       currentReviewEntry?.sentence_index == null ||
       currentReviewEntry.kind === "clip"
     )
@@ -645,7 +684,7 @@ function ReadyReadingScreen({
     };
     return position;
   }, [
-    targetLocatorReady,
+    canPositionReviewTarget,
     reviewTaskKey,
     currentReviewEntry?.id,
     currentReviewEntry?.sentence_index,
@@ -654,10 +693,9 @@ function ReadyReadingScreen({
     currentReviewEntry?.text,
     articleSourceId,
     reviewContentRevision,
-    chapter?.targetReview.data.attemptId,
-    chapter?.targetReview.data.helpExposureKey,
   ]);
-  // Withdraw readiness synchronously for every target/material/cycle visit.
+  // Geometry belongs to this selection and material, not to the asynchronous
+  // attempt receipt. A different target, cycle or revision needs fresh proof.
   reviewPositionRef.current = reviewPosition;
   const targetPositionReady = Boolean(
     reviewPosition && positionedReviewTarget === reviewPosition,
@@ -717,7 +755,13 @@ function ReadyReadingScreen({
   );
   const highlightState = useEffectiveHighlightSets();
   const activeWordbookPhraseSet = highlightState.wordbookPhraseSet;
-  const phrasePermission = useAiFeaturePermission("phrase", !!article);
+  // A staged chapter needs native geometry only. Don't generate phrases or
+  // fetch the full lookup history for a chapter the learner may never open.
+  const deferReviewExtras = isContentReviewMode && !reviewEntryReady;
+  const phrasePermission = useAiFeaturePermission(
+    "phrase",
+    !!article && !deferReviewExtras,
+  );
   const {
     collocationStore,
     loadCollocations,
@@ -788,7 +832,6 @@ function ReadyReadingScreen({
   const [lookupLoadedSourceId, setLookupLoadedSourceId] = useState("");
   const [lookupHasMore, setLookupHasMore] = useState(false);
   const [isLookupItemsLoading, setIsLookupItemsLoading] = useState(false);
-  const [reviewDockInset, setReviewDockInset] = useState(96);
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
     [],
   );
@@ -1537,7 +1580,7 @@ function ReadyReadingScreen({
   );
 
   useFocusedActivitySource(
-    "mobile:reading",
+    preloading ? null : "mobile:reading",
     readingActivityContribution
       ? {
           contribution: readingActivityContribution,
@@ -1685,15 +1728,17 @@ function ReadyReadingScreen({
 
   useFocusEffect(
     useCallback(() => {
+      if (preloading) return;
       setIsReaderFocused(true);
       return () => {
         setIsReaderFocused(false);
         flushReadingOnBlur({ flushProgress, flushActivity });
       };
-    }, [flushActivity, flushProgress]),
+    }, [flushActivity, flushProgress, preloading]),
   );
 
   useEffect(() => {
+    if (preloading) return;
     let cancelled = false;
 
     if (!articleSourceId) {
@@ -1729,7 +1774,7 @@ function ReadyReadingScreen({
     return () => {
       cancelled = true;
     };
-  }, [articleSourceId]);
+  }, [articleSourceId, preloading]);
 
   const isArticleFetchSettled = Boolean(
     article && articleSourceId.trim() && reader.stateReady,
@@ -1751,7 +1796,13 @@ function ReadyReadingScreen({
   }, [articleSourceId]);
 
   useEffect(() => {
-    if (!article || !isArticleFetchSettled || !articleSourceId) return;
+    if (
+      deferReviewExtras ||
+      !article ||
+      !isArticleFetchSettled ||
+      !articleSourceId
+    )
+      return;
     if (isContentReviewMode) {
       if (lookupLoadedSourceId !== articleSourceId.trim()) {
         void loadLookupItems(articleSourceId, { loadAll: true });
@@ -1766,6 +1817,7 @@ function ReadyReadingScreen({
     articleSourceId,
     isArticleFetchSettled,
     isContentReviewMode,
+    deferReviewExtras,
     loadLookupItems,
     lookupLoadedSourceId,
     lookupVisible,
@@ -1775,6 +1827,7 @@ function ReadyReadingScreen({
     if (
       !article ||
       !isArticleFetchSettled ||
+      preloading ||
       diagnosedArticleSourceRef.current === articleSourceId
     ) {
       return;
@@ -1823,20 +1876,23 @@ function ReadyReadingScreen({
     article,
     articleSourceId,
     isArticleFetchSettled,
+    preloading,
     previewDiagnosticsSourceType,
     readingCollocationBootstrapEnabled,
   ]);
 
   useEffect(() => {
+    if (preloading) return;
     recordReadingPreviewDiagnostic("restore.phase", {
       dimensions: { phase: restorePhase },
       measurements: {
         visible_sentence_index: visibleSentenceIndexRef.current,
       },
     });
-  }, [restorePhase]);
+  }, [preloading, restorePhase]);
 
   useEffect(() => {
+    if (preloading) return;
     recordReadingPreviewDiagnostic("collocation.state", {
       dimensions: {
         collocation_mode: readingCollocationBootstrapEnabled ? "on" : "off",
@@ -1851,6 +1907,7 @@ function ReadyReadingScreen({
     collocationLoaderDiagnostics.foregroundRequestCount,
     collocationLoaderDiagnostics.initialEntryCount,
     collocationLoaderDiagnostics.publishWaveCount,
+    preloading,
     readingCollocationBootstrapEnabled,
   ]);
 
@@ -1885,16 +1942,17 @@ function ReadyReadingScreen({
   ]);
 
   useEffect(() => {
-    if (!errorDescriptor) return;
+    if (!errorDescriptor || preloading) return;
     recordReadingPreviewDiagnostic("article.error", {
       dimensions: {
         error_kind: "ArticleLoadError",
       },
     });
-  }, [errorDescriptor]);
+  }, [errorDescriptor, preloading]);
 
   const readerBootstrapReady = isArticleFetchSettled;
   const readerPositionReady =
+    !preloading &&
     readerBootstrapReady &&
     !shouldSuppressAnchorReportForRestore(restorePhase) &&
     (!isContentReviewMode || targetLocatorReady) &&
@@ -2013,7 +2071,7 @@ function ReadyReadingScreen({
       sentenceIndex: number | null | undefined,
       options: { reason?: string; scope?: "full" | "near" } = {},
     ) => {
-      if (isPageReader || !allSentences.length) {
+      if (deferReviewExtras || isPageReader || !allSentences.length) {
         return;
       }
 
@@ -2064,6 +2122,7 @@ function ReadyReadingScreen({
     [
       allSentences,
       articleSourceId,
+      deferReviewExtras,
       isPageReader,
       loadCollocations,
       prefetchCollocations,
@@ -2078,6 +2137,7 @@ function ReadyReadingScreen({
 
     if (
       !isReaderFocused ||
+      deferReviewExtras ||
       isPageReader ||
       !readerBootstrapReady ||
       !allSentences.length
@@ -2113,6 +2173,7 @@ function ReadyReadingScreen({
     loadReaderCollocationWindowAtIndex(anchor, { reason: "bootstrap" });
   }, [
     allSentences.length,
+    deferReviewExtras,
     isPageReader,
     isReaderFocused,
     loadReaderCollocationWindowAtIndex,
@@ -2343,12 +2404,16 @@ function ReadyReadingScreen({
   const positioningOpeningReview =
     stageReviewEntry &&
     reviewPosition &&
+    settledOpening !== reviewPosition &&
     (reviewPosition.target.kind === "sentence" ||
       reviewPosition.target.range) &&
     normalizedArticleNodes.sentenceToNodeIndex[reviewPosition.sentenceIndex] !=
       null;
   const preparingEntry = Boolean(
-    preparingResume || preparingReviewTarget || positioningOpeningReview,
+    preloading ||
+    preparingResume ||
+    preparingReviewTarget ||
+    positioningOpeningReview,
   );
   const warmReaderSpeech = useCallback(() => {
     // A native scroll/blur can arrive before the React effect cleans up.
@@ -2435,7 +2500,7 @@ function ReadyReadingScreen({
       firstIndex,
       lastIndex,
     }: PendingReaderCollocationWindow) => {
-      if (isPageReader || !allSentences.length) {
+      if (deferReviewExtras || isPageReader || !allSentences.length) {
         return;
       }
 
@@ -2498,6 +2563,7 @@ function ReadyReadingScreen({
     [
       allSentences.length,
       articleSourceId,
+      deferReviewExtras,
       isPageReader,
       loadCollocations,
       normalizedArticleNodes.nodes,
@@ -2814,6 +2880,7 @@ function ReadyReadingScreen({
   );
   const handleVisiblePageChange = useCallback(
     (event: VisiblePageProgressEvent) => {
+      if (preloading) return;
       recordReadingPreviewDiagnostic("page.visible", {
         measurements: {
           page_index: event.pageIndex,
@@ -2840,6 +2907,7 @@ function ReadyReadingScreen({
     [
       articleSourceId,
       isContentReviewMode,
+      preloading,
       setTrackerContentSource,
       trackPageView,
     ],
@@ -3206,6 +3274,11 @@ function ReadyReadingScreen({
     ],
   );
 
+  // Review publishes several preparation and receipt updates per selection.
+  // Keep memoized sentences subscribed to visual changes only; a tap must
+  // still use the latest committed target and disclosure checks.
+  const handleReviewWordClick = useEventCallback(handleWordClick);
+
   const handleRelatedTermLookup = useCallback(
     (term: string, origin?: LookupOrigin) => {
       const context = explainer.contextualLookupSession?.context;
@@ -3502,7 +3575,7 @@ function ReadyReadingScreen({
   );
   useEffect(() => {
     if (!chapter) return;
-    const current = chapter.session.data.current;
+    const current = currentReviewEntry;
     const index = current?.sentence_index;
     if (index == null || index < 0 || !allSentences[index]) return;
     if (current?.context !== allSentences[index]) return;
@@ -3513,7 +3586,7 @@ function ReadyReadingScreen({
       setReviewHelpOpen(false);
     }
   }, [
-    chapter?.session.data.current?.id,
+    currentReviewEntry?.id,
     reviewTaskKey,
     allSentences,
     selectReviewSentence,
@@ -4099,6 +4172,7 @@ function ReadyReadingScreen({
   };
 
   if (fallbackReason !== "ready") {
+    if (preloading) return null;
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
@@ -4123,7 +4197,7 @@ function ReadyReadingScreen({
         recordActiveLearning();
       }}
     >
-      <Stack.Screen options={{ headerShown: false }} />
+      {!preloading && <Stack.Screen options={{ headerShown: false }} />}
 
       <ReadingFinale
         key={articleSourceId}
@@ -4305,7 +4379,9 @@ function ReadyReadingScreen({
                     normalizedArticleNodes.sentenceToNodeIndex
                   }
                   collocationStore={filteredCollocationStore}
-                  contentBottomInset={chapter ? reviewDockInset : undefined}
+                  contentBottomInset={
+                    chapter ? chapter.dockHeight + 64 : undefined
+                  }
                   reviewPosition={reviewPosition}
                   onOpeningReviewPositionSettled={
                     positioningOpeningReview
@@ -4338,7 +4414,9 @@ function ReadyReadingScreen({
                   wordbookPhraseSet={activeWordbookPhraseSet}
                   knownWords={effectiveKnownWords}
                   unclearSentenceMap={renderArticle?.unclearSentenceMap}
-                  onWordPress={handleWordClick}
+                  onWordPress={
+                    chapter ? handleReviewWordClick : handleWordClick
+                  }
                   onSentencePress={handleRendererSentencePress}
                   onImagePress={handleImagePress}
                   onVisibleSentenceChange={handleVisibleSentenceChange}
@@ -4349,7 +4427,7 @@ function ReadyReadingScreen({
                   onScrollActivityChange={handleReaderScrollActivityChange}
                   onScrollPositionChange={chrome.actions.scrollTo}
                   onBenchmarkEvent={
-                    READING_PREVIEW_DIAGNOSTICS_ENABLED
+                    READING_PREVIEW_DIAGNOSTICS_ENABLED && !preloading
                       ? handlePreviewBenchmarkEvent
                       : undefined
                   }
@@ -4362,11 +4440,16 @@ function ReadyReadingScreen({
           </ReadingWordWiseContext.Provider>
         </ReadingLexicalGestureContext.Provider>
 
-        {chapter ? (
+        {chapter && !preloading ? (
           <MobileReviewChapterDock
             title={article?.title ?? ""}
-            onBottomInsetChange={setReviewDockInset}
             materialReady={targetLocatorReady}
+            targetOccurrenceMissing={Boolean(
+              targetLocatorReady &&
+              reviewPosition &&
+              reviewPosition.target.kind !== "sentence" &&
+              !reviewPosition.target.range,
+            )}
             positionReady={targetPositionReady}
             isPositionReady={isTargetPositionReady}
             onRetryMaterial={() => void refetch()}

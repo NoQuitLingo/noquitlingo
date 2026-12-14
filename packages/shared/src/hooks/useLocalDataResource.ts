@@ -331,6 +331,8 @@ export function useLocalDataResource<T>({
     ...state,
     refreshStatus: state.refresh,
     isLoading,
+    // A retained page can render during this work, but absence in it is not final.
+    isSettling: enabled && (!scope || pending),
     isPlaceholderData: query.isPlaceholderData,
     failure,
     refresh,

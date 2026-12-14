@@ -571,6 +571,38 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     expect(liveRequest).toHaveBeenCalledOnce();
   });
 
+  it("promotes a preloaded Review chapter without exposing a second reader or reloading its state", async () => {
+    let ready: ((visible: boolean) => void) | undefined;
+    const chapter = (preloadOnly: boolean) => (
+      <QueryClientProvider client={queries.client}>
+        <ReadingCacheBoundary
+          sourceId={id}
+          trackingOwner="review"
+          preserveReviewReader
+          preloadOnly={preloadOnly}
+          includeCollocationBootstrap={false}
+          onBack={vi.fn()}
+        >
+          {(reader, reportReady) => {
+            ready = reportReady;
+            return <InteractiveReader reader={reader} />;
+          }}
+        </ReadingCacheBoundary>
+      </QueryClientProvider>
+    );
+    const rendered = render(chapter(true));
+    await waitFor(() => expect(liveRequest).toHaveBeenCalledOnce());
+    await waitFor(() => expect(fixture.mounted).toHaveBeenCalledOnce());
+    await act(async () => ready!(true));
+    expect(screen.queryByLabelText("Loading book")).toBeNull();
+    expect(screen.queryByTestId("interactive-reader")).toBeNull();
+    await rendered.rerender(chapter(false));
+    expect(screen.getByTestId("interactive-reader")).toBeTruthy();
+    expect(fixture.mounted).toHaveBeenCalledOnce();
+    expect(coreRequest).toHaveBeenCalledOnce();
+    expect(liveRequest).toHaveBeenCalledOnce();
+  });
+
   it("keeps the same reader and cursor through unrelated write failure, progress refresh and idle refresh", async () => {
     queries.dispose();
     fixture.cache.dispose();

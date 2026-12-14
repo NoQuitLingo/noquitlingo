@@ -218,16 +218,12 @@ export function useReviewBrowseReadModel<V extends ReviewWorkspaceView>({
   ]);
   const page = model.data.value;
   const pagePending = Boolean(page?.hasMore && page.items.length < windowSize);
+  const missingCountProof =
+    page?.eligibleCountReady === false ? page.countSignature : undefined;
   useEffect(() => {
-    if (enabled && active && page?.eligibleCountReady === false)
+    if (enabled && active && missingCountProof !== undefined)
       void model.actions.revalidate().catch(() => undefined);
-  }, [
-    enabled,
-    active,
-    page?.eligibleCountReady,
-    page?.countSignature,
-    model.actions.revalidate,
-  ]);
+  }, [enabled, active, missingCountProof, model.actions.revalidate]);
   const loadMore = useCallback(() => {
     if (
       !active ||

@@ -530,6 +530,14 @@ function NativeWordWiseLayer({
             numberOfLines={1}
             onLayout={(event) => {
               if (currentProbes.current.get(hintId)?.key !== probe.key) return;
+              // Retain the text probe across reflow, but don't let a queued
+              // measurement from the previous row overwrite the new layout.
+              // The first probe can arrive before the row has a width.
+              if (
+                width > 0 &&
+                width !== geometry.rowWidth - 2 * geometry.horizontalInset
+              )
+                return;
               const measuredWidth = Math.ceil(event.nativeEvent.layout.width);
               const valid = Number.isFinite(measuredWidth) && measuredWidth > 0;
               if (WORDWISE_TRACE_ENABLED) {

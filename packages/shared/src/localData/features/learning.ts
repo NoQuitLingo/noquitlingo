@@ -797,6 +797,7 @@ export function registerLearning(
     target: string,
     command: LearningCommand,
     version?: LearningVersion,
+    retryReceiptRace = true,
   ): Promise<LocalLearningSaved> {
     const id = subjectId(domain, target);
     const fence = {
@@ -868,6 +869,7 @@ export function registerLearning(
             return {
               status: "saved-local",
               operation_id: old.targetStartOperationId,
+              target_attempt: attempt,
             };
           throw new LocalDataError("conflict");
         }
@@ -1020,27 +1022,47 @@ export function registerLearning(
       }
     }
     value.head = operationId;
-    await context.commit({
-      origin: "local",
-      ifCheckpoint: fence,
-      checkpoint: marker(id, operationId),
-      upserts: [subjectRecord(value), ...upserts],
-      operation: {
-        id: operationId,
-        command: "learning.evidence",
-        collection: "review-items",
-        entityId: id,
-        basis,
-        payload: {
-          protocol_version: domain === "reading-target" ? 2 : 1,
-          domain,
-          target,
-          content_revision: old.snapshot.content_revision,
+    const committed = await context
+      .commit({
+        origin: "local",
+        ifCheckpoint: fence,
+        checkpoint: marker(id, operationId),
+        upserts: [subjectRecord(value), ...upserts],
+        operation: {
+          id: operationId,
+          command: "learning.evidence",
+          collection: "review-items",
+          entityId: id,
           basis,
-          command,
-        } as never,
-      },
-    });
+          payload: {
+            protocol_version: domain === "reading-target" ? 2 : 1,
+            domain,
+            target,
+            content_revision: old.snapshot.content_revision,
+            basis,
+            command,
+          } as never,
+        },
+      })
+      .catch(async (error: unknown) => {
+        if (
+          retryReceiptRace &&
+          type === "target.complete" &&
+          !context.signal.aborted &&
+          error instanceof LocalDataError &&
+          error.code === "conflict"
+        ) {
+          const latest = (await context.checkpoint(fence.id))?.snapshot;
+          if (latest?.endsWith(":ack") && latest !== fence.snapshot)
+            return null;
+        }
+        throw error;
+      });
+    // An acknowledgement can win the local checkpoint race after the tap.
+    // No operation was saved; read the same subject once more and recheck the
+    // original material, attempt and evidence watermark before committing it.
+    if (committed === null)
+      return saveIn(context, domain, target, command, version, false);
     void runtime.flush().catch(() => undefined);
     return {
       status: "saved-local",
@@ -1210,17 +1232,29 @@ export function registerLearning(
           let value = old;
           if (!old?.head && !old?.failure && !request.localOnly) {
             try {
-              value = await readLocalResource(
-                runtime,
-                learningSubjectResource("reading-target", request.targetId),
-                {
-                  signal: context.signal,
-                  refresh:
-                    request.refresh ||
-                    old?.completed ||
-                    old?.data.eligible === false,
-                },
+              const resource = learningSubjectResource(
+                "reading-target",
+                request.targetId,
               );
+              const refresh = Boolean(
+                request.refresh ||
+                old?.completed ||
+                old?.data.eligible === false,
+              );
+              // We already opened the durable owner above. Match the normal
+              // local-first read rule without queuing the same read twice.
+              const sync = runtime.synchronize(resource, refresh);
+              if (!old || refresh) {
+                await sync;
+                check();
+                value = await subject(
+                  context,
+                  "reading-target",
+                  request.targetId,
+                );
+              } else {
+                void sync.catch(() => undefined);
+              }
             } catch (error) {
               if (!old?.completed) throw error;
               // A failed acquisition cannot undo an already durable completion.
@@ -1451,6 +1485,15 @@ export function registerLearning(
           !/^sha256:[a-f0-9]{64}$/.test(receipt.basis)
         )
           throw new LocalDataError("invalid-data");
+        const receiptFence =
+          payload.domain === "reading-target"
+            ? {
+                id: fenceId(operation.entityId),
+                snapshot:
+                  (await context.checkpoint(fenceId(operation.entityId)))
+                    ?.snapshot ?? null,
+              }
+            : undefined;
         const old = await subject(context, payload.domain, payload.target);
         const records: LocalRecord[] = [];
         // Enrollment is still protocol 1, but its new owner is a UUID target.
@@ -1555,6 +1598,9 @@ export function registerLearning(
           status: "acknowledged",
           records,
           checkpoint: marker(operation.entityId, `${operation.id}:ack`),
+          // Replaying the exact receipt may retry; an obsolete projection
+          // must not replace a newer local help or completion.
+          ...(receiptFence ? { ifCheckpoint: receiptFence } : {}),
         };
       } catch (error) {
         if (

@@ -629,6 +629,11 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         { type: "target.start", attempt_id: attemptId },
         version,
       );
+      expect(first.target_attempt).toEqual({
+        id: attemptId,
+        evidence_count: 0,
+        strongest_help: "none",
+      });
       runtime.setScope(createCacheScope("https://learning.test", "b"));
       expect(
         (
@@ -646,6 +651,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
         version,
       );
       expect(resumed.operation_id).toBe(first.operation_id);
+      expect(resumed.target_attempt).toEqual(first.target_attempt);
       const result = await access.save(
         "reading-target",
         targetId,

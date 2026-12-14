@@ -342,6 +342,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
 
   const sentenceContent = node.sentences.map((sentence, offset) => {
     const sentenceIndex = node.sentenceStartIndex + offset;
+    // Only the exact target sentence receives the active emphasis. Other
+    // sentences retain their normal study marks and memoized token trees.
+    const emphasize =
+      !onReviewSelect || reviewGeometry?.sentenceIndex === sentenceIndex;
 
     const unclearInfo = unclearSentenceMap?.[sentenceIndex];
     const sentenceCollocations =
@@ -377,8 +381,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         textAlign={node.textAlign}
         showHighlights={decorationsFrozen ? false : showHighlights}
         interactiveLookupScope={interactiveLookupScope}
-        emphasizedStudyWordSet={emphasizedStudyWordSet}
-        emphasizedStudyPhraseSet={emphasizedStudyPhraseSet}
+        emphasizedStudyWordSet={emphasize ? emphasizedStudyWordSet : undefined}
+        emphasizedStudyPhraseSet={
+          emphasize ? emphasizedStudyPhraseSet : undefined
+        }
         lightweight={
           reviewGeometry?.sentenceIndex === sentenceIndex ? false : lightweight
         }

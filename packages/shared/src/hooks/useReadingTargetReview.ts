@@ -53,6 +53,7 @@ interface Owner {
   >;
   read: number;
   error: unknown;
+  completionError: unknown;
 }
 // A receipt can rotate the basis without changing the admitted attempt. Keep UI
 // callbacks stable across that sync; saves read the current learning_version.
@@ -75,6 +76,8 @@ const empty: ReadingTargetReviewData = {
   attemptId: null,
   helpExposureKey: null,
 };
+
+const preparing = { ...empty, busy: true };
 
 /** Durable assistance facts and completion only. The server owns every grade/date. */
 export function useReadingTargetReview({
@@ -107,6 +110,7 @@ export function useReadingTargetReview({
       failedHelps: new Map(),
       read: 0,
       error: null,
+      completionError: null,
     }),
     [runtime, admission, targetId, enabled],
   );
@@ -135,7 +139,8 @@ export function useReadingTargetReview({
         busy: owner.loading || owner.completing || owner.helps > 0,
         error: model?.failure
           ? new LocalDataError(model.failure)
-          : (owner.error ??
+          : ((model?.completed ? null : owner.completionError) ??
+            owner.error ??
             owner.failedHelps.values().next().value?.error ??
             null),
         evidenceCount: model?.attempt?.evidence_count ?? 0,
@@ -164,6 +169,7 @@ export function useReadingTargetReview({
         };
       } else if (old) {
         owner.failedHelps.clear();
+        owner.completionError = null;
       }
       owner.model = next;
     },
@@ -175,7 +181,9 @@ export function useReadingTargetReview({
       const read = ++owner.read;
       if (!localOnly) owner.loading = true;
       if (!localOnly && !owner.failedHelps.size) owner.error = null;
-      publish();
+      // The initial render already shows preparation. Background receipt
+      // reads leave the current attempt usable and do not change its status.
+      if (!localOnly && owner.model) publish();
       const current = () => owner.current() && owner.read === read;
       try {
         let model = await owner.access.read<ReadingTargetReviewState>({
@@ -191,24 +199,26 @@ export function useReadingTargetReview({
           !model.failure &&
           !model.attempt
         ) {
-          owner.loading = true;
-          publish();
-          await owner.access.save(
+          if (!owner.loading) {
+            owner.loading = true;
+            publish();
+          }
+          const attemptId = newLocalEvidenceId();
+          const saved = await owner.access.save(
             "reading-target",
             targetId,
-            {
-              type: "target.start",
-              attempt_id: newLocalEvidenceId(),
-            },
+            { type: "target.start", attempt_id: attemptId },
             model.learning_version,
           );
           if (!current()) return;
-          model = await owner.access.read<ReadingTargetReviewState>({
-            type: "target.item",
-            targetId,
-            localOnly: true,
-          });
-          if (!current()) return;
+          // Like target.help, start returns the committed attempt. Do not
+          // wait for a second SQLite read before publishing its watermark.
+          if (
+            saved.status !== "saved-local" ||
+            saved.target_attempt?.id !== attemptId
+          )
+            throw new LocalDataError("invalid-data");
+          model = { ...model, attempt: saved.target_attempt };
         }
         acceptModel(model);
         if (!owner.failedHelps.size) owner.error = null;
@@ -370,6 +380,7 @@ export function useReadingTargetReview({
     if (model.completed) return true;
     if (!model.eligible) return false;
     owner.completing = true;
+    owner.completionError = null;
     owner.error = null;
     publish();
     const current = () => owner.current() && bindingOf(owner.model) === binding;
@@ -390,7 +401,9 @@ export function useReadingTargetReview({
       owner.model = { ...owner.model!, completed: true };
       return true;
     } catch (error) {
-      if (current()) owner.error = error;
+      // An observer reread (for example, after a receipt) does not recover
+      // an unsaved user action. Keep Retry until the learner acts again.
+      if (current()) owner.completionError = error;
       return false;
     } finally {
       owner.completing = false;
@@ -417,6 +430,7 @@ export function useReadingTargetReview({
     // A closed inspector may have retired the response UI, but not its failed
     // evidence admission. Retry that exact event, never a replacement response.
     owner.helps++;
+    owner.completionError = null;
     publish();
     try {
       await load(true);
@@ -444,7 +458,12 @@ export function useReadingTargetReview({
     [complete, recordHelp, retry],
   );
   return {
-    data: state?.owner === owner && enabled ? state.data : empty,
+    data:
+      !enabled || !targetId
+        ? empty
+        : state?.owner === owner
+          ? state.data
+          : preparing,
     actions,
   };
 }

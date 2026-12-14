@@ -259,6 +259,11 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
       : 40,
 ): LocalResource<ReviewWorkspaceWindow<ReviewWorkspaceRows[V]>> {
   const identity = reviewWorkspacePath(view, scope, null, pageSize);
+  // Reading navigation only consumes the per-row eligibility. Reconcile the
+  // full scope count where it is displayed or gates the toolbar, not on each
+  // agenda/window read while moving through targets.
+  const reconcileCount =
+    scope.category !== "reading" || (view !== "entries" && view !== "tasks");
   const id = `learning:workspace:v3:${localInputDigest(identity)}`;
   const admissionId = `${id}:admission`;
   const rowId = (key: string) => `${id}:row:${localInputDigest(key)}`;
@@ -334,6 +339,7 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
       const saved = await membership(context);
       if (!saved || (saved.page.next_cursor && saved.ids.length < windowSize))
         return false;
+      if (!reconcileCount) return true;
       const proven = new Set(
         saved.page.contributions?.map((proof) => proof.key),
       );
@@ -368,7 +374,10 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
         });
       const summary = (volatile ?? saved?.page)!;
       const proofs = new Map(
-        (summary.contributions ?? []).map((proof) => [proof.key, proof]),
+        (reconcileCount ? (summary.contributions ?? []) : []).map((proof) => [
+          proof.key,
+          proof,
+        ]),
       );
       const visibleTasks =
         view === "entries" || view === "tasks"
@@ -415,8 +424,11 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
           (blockedUnits.get(task.unit_id) ?? 0) + 1,
         );
       }
-      const candidates = await reviewCountCandidates(context, scope.category);
-      const eligibleCountReady = candidates.every((key) => proofs.has(key));
+      const candidates = reconcileCount
+        ? await reviewCountCandidates(context, scope.category)
+        : null;
+      const eligibleCountReady =
+        candidates?.every((key) => proofs.has(key)) ?? false;
       items = items.map((row, index) => {
         if (view === "entries" || view === "tasks") {
           const current = visibleTasks[index];
@@ -469,7 +481,9 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
             summary.eligible_task_count - blocked.length,
           ),
           eligibleCountReady,
-          countSignature: localInputDigest(candidates),
+          ...(candidates
+            ? { countSignature: localInputDigest(candidates) }
+            : {}),
         },
         complete:
           !hasMore && (Boolean(volatile) || items.length === saved!.ids.length),
@@ -488,7 +502,7 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
       let saved = state.find((row) => row.id === id)?.value as unknown as
         Membership | undefined;
       const [candidates, checkpoint] = await Promise.all([
-        reviewCountCandidates(context, scope.category),
+        reconcileCount ? reviewCountCandidates(context, scope.category) : [],
         context.checkpoint(id),
       ]);
       const probeKeys = candidates.slice(0, 100);
@@ -522,7 +536,7 @@ export function reviewWorkspaceResource<V extends ReviewWorkspaceView>(
           throw new LocalDataError("invalid-data");
         const page = response.data;
         const proofs = new Map<string, ReviewWorkspaceContribution>([
-          ...(saved?.page.version === page.version
+          ...(reconcileCount && saved?.page.version === page.version
             ? (saved.page.contributions ?? []).map(
                 (proof) => [proof.key, proof] as const,
               )

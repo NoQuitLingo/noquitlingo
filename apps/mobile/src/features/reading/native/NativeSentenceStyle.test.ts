@@ -1,25 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("react-native", async () => {
-  const React = await import("react");
-
-  const createHostComponent = (name: string) => {
-    const Component = React.forwardRef<any, any>((props, ref) =>
-      React.createElement(name, { ...props, ref }, props.children),
-    );
-    Component.displayName = name;
-    return Component;
-  };
-
-  return {
-    View: createHostComponent("View"),
-    Text: createHostComponent("Text"),
-    Pressable: createHostComponent("Pressable"),
-    StyleSheet: {
-      create: (styles: Record<string, unknown>) => styles,
-    },
-  };
-});
+import { describe, expect, it } from "vitest";
 
 import {
   getNativeInlineSemanticStyle as getNativeInlineSemanticStyleForTheme,

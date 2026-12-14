@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, Text } from "react-native";
+import { Platform, StyleSheet, Text } from "react-native";
 import {
   act,
   cleanup,
@@ -1729,6 +1729,82 @@ describe("NativeReadingRenderer", () => {
     expect(onUserScrollBegin).toHaveBeenCalledTimes(1);
     expect(legendListApi.scrollToOffset).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["reflow", "drag"])(
+    "hands off an Android bookmark after the last queued %s",
+    (event) => {
+      const previousOS = Platform.OS;
+      Object.assign(Platform, { OS: "android" });
+      vi.useFakeTimers();
+      vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+        setTimeout(() => callback(Date.now()), 16),
+      );
+      try {
+        const onSettled = vi.fn();
+        const rendererRef = React.createRef<NativeReadingRendererHandle>();
+        renderTree(
+          <NativeReadingRenderer
+            ref={rendererRef}
+            nodes={nodes}
+            sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+            preparingResume
+          />,
+        );
+        const layoutCell = (y: number) => {
+          const Cell = latestFlatListProps().CellRendererComponent;
+          Cell({ index: 1, children: null }).props.onLayout({
+            nativeEvent: { layout: { y, height: 200 } },
+          });
+        };
+        const scroll = (y: number) =>
+          latestFlatListProps().onScroll({
+            nativeEvent: { contentOffset: { y } },
+          });
+        act(() => {
+          latestFlatListProps().onLayout({
+            nativeEvent: { layout: { height: 300 } },
+          });
+          latestFlatListProps().onContentSizeChange(360, 1600);
+          layoutCell(500);
+          fireSentenceLayout("sentence-1", { y: 80, height: 40 });
+          rendererRef.current?.jumpToSentence(1, {
+            animated: false,
+            align: "center",
+            waitForTargetLayout: true,
+            onSettled,
+          });
+          scroll(450);
+          vi.advanceTimersByTime(500);
+        });
+        // The original offset was reached, but a Fabric batch is still queued.
+        expect(onSettled).not.toHaveBeenCalled();
+        legendListApi.scrollToOffset.mockClear();
+        act(() => {
+          if (event === "drag") latestFlatListProps().onScrollBeginDrag();
+          layoutCell(850);
+          vi.advanceTimersByTime(32);
+        });
+        if (event === "drag") {
+          expect(legendListApi.scrollToOffset).not.toHaveBeenCalled();
+        } else {
+          expect(legendListApi.scrollToOffset).toHaveBeenLastCalledWith({
+            animated: false,
+            offset: 800,
+          });
+          expect(onSettled).not.toHaveBeenCalled();
+          act(() => {
+            scroll(800);
+            vi.advanceTimersByTime(600);
+          });
+        }
+        expect(onSettled).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+        Object.assign(Platform, { OS: previousOS });
+      }
+    },
+  );
 
   it("notifies restored jumps only after measured geometry stays quiet", () => {
     vi.useFakeTimers();

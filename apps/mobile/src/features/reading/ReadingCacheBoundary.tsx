@@ -25,6 +25,7 @@ type Props = {
   reviewItemId?: string | number;
   preserveReviewReader?: boolean;
   reviewSelectionPending?: boolean;
+  preloadOnly?: boolean;
   includeCollocationBootstrap: boolean;
   isResumeEntry?: boolean;
   onBack: () => void;
@@ -57,6 +58,7 @@ function ScopedReadingCacheBoundary({
   reviewItemId,
   preserveReviewReader = false,
   reviewSelectionPending = false,
+  preloadOnly = false,
   includeCollocationBootstrap,
   isResumeEntry = false,
   onBack,
@@ -67,6 +69,8 @@ function ScopedReadingCacheBoundary({
     sourceId,
     trackingOwner === "reading" && !isResumeEntry,
   );
+  const [entryReady, setEntryReady] = useState(false);
+  const retainReview = preserveReviewReader && trackingOwner === "review";
   const reader = useCachedArticleReader(sourceId, {
     cache: getMobileClientCache(),
     request: mobileReadingRequest,
@@ -77,9 +81,10 @@ function ScopedReadingCacheBoundary({
     includeCollocationBootstrap,
     includeSentences: false,
     navigationIntent,
-    prepareOnOpen: !reviewSelectionPending,
+    // Don't compete with target.start for storage while promoting a chapter.
+    prepareOnOpen:
+      !preloadOnly && !reviewSelectionPending && (!retainReview || entryReady),
   });
-  const [entryReady, setEntryReady] = useState(false);
   const readyRevision = useRef<string | null>(null);
   const revision = reader.article
     ? JSON.stringify([
@@ -102,7 +107,6 @@ function ScopedReadingCacheBoundary({
     />
   );
   const resume = isResumeEntry && trackingOwner === "reading";
-  const retainReview = preserveReviewReader && trackingOwner === "review";
   if (!resume && !retainReview) {
     return reader.stateReady ? children(reader) : entryState;
   }
@@ -112,9 +116,15 @@ function ScopedReadingCacheBoundary({
   const mountReader = retainReview
     ? revision != null && readyRevision.current === revision
     : reader.stateReady;
-  const visible = reader.stateReady && !reviewSelectionPending && entryReady;
+  // Let the next chapter measure its real cells at full size without
+  // occupying space, intercepting input or painting another entry cover.
+  const visible =
+    !preloadOnly && reader.stateReady && !reviewSelectionPending && entryReady;
   return (
-    <View style={{ flex: 1 }}>
+    <View
+      style={preloadOnly ? StyleSheet.absoluteFill : { flex: 1 }}
+      pointerEvents={preloadOnly ? "none" : "auto"}
+    >
       <View
         style={{ flex: 1, opacity: visible ? 1 : 0 }}
         pointerEvents={visible ? "auto" : "none"}
@@ -125,7 +135,7 @@ function ScopedReadingCacheBoundary({
           ? children(reader, setEntryReady)
           : null}
       </View>
-      {!visible ? (
+      {!visible && !preloadOnly ? (
         <View style={StyleSheet.absoluteFill}>{entryState}</View>
       ) : null}
     </View>
