@@ -249,7 +249,7 @@ export function PodcastEpisodeReviewWorkspace({
             </div>
           </nav>
         </aside>
-        <main className="min-h-0 min-w-0 overflow-y-auto overscroll-contain px-1 pb-2">
+        <main className="flex min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain px-1 pb-2">
           {data.loading || data.restoringPendingClip ? (
             <Loader2 className="mx-auto my-12 animate-spin" />
           ) : null}

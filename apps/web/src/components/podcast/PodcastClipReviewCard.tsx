@@ -45,7 +45,7 @@ function ReviewPassage({
   return (
     <div
       ref={viewport}
-      className="flex max-h-[clamp(12rem,40vh,24rem)] min-h-[clamp(11rem,32vh,19rem)] flex-col overflow-y-auto overscroll-contain border-b border-border-subtle"
+      className="flex h-[clamp(12rem,40vh,24rem)] min-h-24 flex-col overflow-y-auto overscroll-contain border-b border-border-subtle"
     >
       {transcriptVisible ? (
         <div className="m-auto w-full max-w-xl space-y-3 px-1 py-5 sm:py-7">
@@ -81,7 +81,7 @@ function ReviewPassage({
           aria-label={t("podcast:clip.revealTranscript")}
           title={t("podcast:clip.revealTranscript")}
           onClick={onRevealTranscript}
-          className="flex w-full flex-1 cursor-pointer items-center justify-center rounded-lg py-5 text-start focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus sm:py-7"
+          className="flex w-full flex-1 cursor-pointer items-center justify-center overflow-hidden rounded-lg py-5 text-start focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus sm:py-7"
         >
           <span
             aria-hidden="true"
@@ -208,8 +208,8 @@ export function PodcastClipReviewCard({
   };
 
   return (
-    <div className="w-full min-w-0">
-      <header className="mb-5 flex min-h-14 items-center gap-4 md:mb-7 md:min-h-16">
+    <div className="flex min-h-0 w-full min-w-0 flex-col">
+      <header className="mb-5 flex min-h-14 shrink-0 items-center gap-4 md:mb-7 md:min-h-16">
         <span
           aria-hidden="true"
           className="grid size-12 shrink-0 place-items-center rounded-2xl border border-border-subtle bg-surface-card text-text-secondary"
@@ -232,7 +232,7 @@ export function PodcastClipReviewCard({
       </header>
       <section
         aria-label={t("podcast:review.activity.title")}
-        className="rounded-3xl border border-border-default bg-surface-card px-4 sm:px-8 lg:px-10"
+        className="flex min-h-0 flex-col rounded-3xl border border-border-default bg-surface-card px-4 sm:px-8 lg:px-10"
       >
         <ReviewPassage {...passage} />
         {seek && passage.audio ? (
