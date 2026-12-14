@@ -70,6 +70,8 @@ allowBuilds:
 patchedDependencies:
   expo-android-glass-view@1.0.2: patches/expo-android-glass-view@1.0.2.patch
   "@bottom-tabs/react-navigation@1.5.0": patches/@bottom-tabs__react-navigation@1.5.0.patch
+  "@legendapp/list@3.3.3": patches/@legendapp__list@3.3.3.patch
+  "@react-native/virtualized-lists@0.86.3": patches/@react-native__virtualized-lists@0.86.3.patch
   app-builder-lib@26.15.6: patches/app-builder-lib@26.15.6.patch
   expo-audio@57.0.5: patches/expo-audio@57.0.5.patch
   expo-file-system@57.0.7: patches/expo-file-system@57.0.7.patch
@@ -80,5 +82,6 @@ patchedDependencies:
   react-native-audio-api@0.13.3: patches/react-native-audio-api@0.13.3.patch
   react-native-css-interop@0.2.7: patches/react-native-css-interop@0.2.7.patch
   react-native-reanimated@4.5.1: patches/react-native-reanimated@4.5.1.patch
+  react-native-safe-area-context@5.7.0: patches/react-native-safe-area-context@5.7.0.patch
   react-native-screens@4.26.2: patches/react-native-screens@4.26.2.patch
   onnxruntime-react-native@1.24.3: patches/onnxruntime-react-native@1.24.3.patch

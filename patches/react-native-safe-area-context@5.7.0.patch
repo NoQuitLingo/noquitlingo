@@ -1,0 +1,74 @@
+diff --git a/common/cpp/react/renderer/components/safeareacontext/RNCSafeAreaViewShadowNode.cpp b/common/cpp/react/renderer/components/safeareacontext/RNCSafeAreaViewShadowNode.cpp
+--- a/common/cpp/react/renderer/components/safeareacontext/RNCSafeAreaViewShadowNode.cpp
++++ b/common/cpp/react/renderer/components/safeareacontext/RNCSafeAreaViewShadowNode.cpp
+@@ -89,3 +89,18 @@
+   }
+ 
++  auto leftEdge = Edge::Left;
++  auto rightEdge = Edge::Right;
++#ifdef __APPLE__
++  // UIKit publishes physical edges after mount. In RTL, Fabric normally
++  // maps left/right style props to start/end, but a state-only clone can
++  // skip that pass. Resolve the style values against the physical edge
++  // masks, then write logical edges directly for both kinds of commit.
++  // Neither provider events nor the stored insets are mirrored.
++  if (getLayoutMetrics().wasLeftAndRightSwapped) {
++    std::swap(left, right);
++    leftEdge = Edge::End;
++    rightEdge = Edge::Start;
++  }
++#endif
++
+   top = Style::Length::points(getEdgeValue(
+@@ -102,24 +117,32 @@
+   yoga::Style adjustedStyle = getConcreteProps().yogaStyle;
+   if (props.mode == RNCSafeAreaViewMode::Padding) {
+     adjustedStyle.setPadding(Edge::Top, top);
+-    adjustedStyle.setPadding(Edge::Left, left);
+-    adjustedStyle.setPadding(Edge::Right, right);
++    if (leftEdge != Edge::Left) {
++      adjustedStyle.setPadding(Edge::Left, Style::Length::undefined());
++      adjustedStyle.setPadding(Edge::Right, Style::Length::undefined());
++    }
++    adjustedStyle.setPadding(leftEdge, left);
++    adjustedStyle.setPadding(rightEdge, right);
+     adjustedStyle.setPadding(Edge::Bottom, bottom);
+   } else {
+     adjustedStyle.setMargin(Edge::Top, top);
+-    adjustedStyle.setMargin(Edge::Left, left);
+-    adjustedStyle.setMargin(Edge::Right, right);
++    if (leftEdge != Edge::Left) {
++      adjustedStyle.setMargin(Edge::Left, Style::Length::undefined());
++      adjustedStyle.setMargin(Edge::Right, Style::Length::undefined());
++    }
++    adjustedStyle.setMargin(leftEdge, left);
++    adjustedStyle.setMargin(rightEdge, right);
+     adjustedStyle.setMargin(Edge::Bottom, bottom);
+   }
+ 
+   auto currentStyle = yogaNode_.style();
+   if (adjustedStyle.padding(Edge::Top) != currentStyle.padding(Edge::Top) ||
+-      adjustedStyle.padding(Edge::Left) != currentStyle.padding(Edge::Left) ||
+-      adjustedStyle.padding(Edge::Right) != currentStyle.padding(Edge::Right) ||
++      adjustedStyle.padding(leftEdge) != currentStyle.padding(leftEdge) ||
++      adjustedStyle.padding(rightEdge) != currentStyle.padding(rightEdge) ||
+       adjustedStyle.padding(Edge::Bottom) !=
+           currentStyle.padding(Edge::Bottom) ||
+       adjustedStyle.margin(Edge::Top) != currentStyle.margin(Edge::Top) ||
+-      adjustedStyle.margin(Edge::Left) != currentStyle.margin(Edge::Left) ||
+-      adjustedStyle.margin(Edge::Right) != currentStyle.margin(Edge::Right) ||
++      adjustedStyle.margin(leftEdge) != currentStyle.margin(leftEdge) ||
++      adjustedStyle.margin(rightEdge) != currentStyle.margin(rightEdge) ||
+       adjustedStyle.margin(Edge::Bottom) != currentStyle.margin(Edge::Bottom)) {
+     yogaNode_.setStyle(adjustedStyle);
+diff --git a/ios/Fabric/RNCSafeAreaViewComponentView.mm b/ios/Fabric/RNCSafeAreaViewComponentView.mm
+--- a/ios/Fabric/RNCSafeAreaViewComponentView.mm
++++ b/ios/Fabric/RNCSafeAreaViewComponentView.mm
+@@ -138,3 +138,6 @@
+         return std::make_shared<RNCSafeAreaViewShadowNode::ConcreteState::Data const>(newData);
+-      });
++      },
++      // Match native screens: don't carry the old physical edges into
++      // the resized surface while waiting for the next JS event beat.
++      EventQueue::UpdateMode::unstable_Immediate);
+ }

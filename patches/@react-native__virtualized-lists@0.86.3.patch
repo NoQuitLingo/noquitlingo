@@ -1,0 +1,48 @@
+diff --git a/Lists/VirtualizedList.d.ts b/Lists/VirtualizedList.d.ts
+--- a/Lists/VirtualizedList.d.ts
++++ b/Lists/VirtualizedList.d.ts
+@@ -253,6 +253,9 @@
+    * to improve perceived performance of scroll-to-top actions.
+    */
+   initialNumToRender?: number | undefined;
++
++  /** Inclusive region to keep mounted independently of the scroll window. */
++  retainedCellRange?: {first: number; last: number} | undefined;
+ 
+   /**
+    * Instead of starting at the top with the first item, start at `initialScrollIndex`. This
+diff --git a/Lists/VirtualizedList.js b/Lists/VirtualizedList.js
+--- a/Lists/VirtualizedList.js
++++ b/Lists/VirtualizedList.js
+@@ -528,6 +528,20 @@
+         renderMask.addCells(region);
+       }
+ 
++      // Keep a reflow anchor mounted even when the last scroll event uses
++      // pre-reflow offsets and the newly measured window is disjoint.
++      const retained = props.retainedCellRange;
++      if (
++        retained != null &&
++        Number.isInteger(retained.first) &&
++        Number.isInteger(retained.last) &&
++        retained.first >= 0 &&
++        retained.first <= retained.last &&
++        retained.last < itemCount
++      ) {
++        renderMask.addCells(retained);
++      }
++
+       // The initially rendered cells are retained as part of the
+       // "scroll-to-top" optimization
+       if (props.initialScrollIndex == null || props.initialScrollIndex <= 0) {
+diff --git a/Lists/VirtualizedListProps.js b/Lists/VirtualizedListProps.js
+--- a/Lists/VirtualizedListProps.js
++++ b/Lists/VirtualizedListProps.js
+@@ -104,6 +104,7 @@
+    * to improve perceived performance of scroll-to-top actions.
+    */
+   initialNumToRender?: ?number,
++  retainedCellRange?: ?{first: number, last: number},
+   /**
+    * Instead of starting at the top with the first item, start at `initialScrollIndex`. This
+    * disables the "scroll to top" optimization that keeps the first `initialNumToRender` items
