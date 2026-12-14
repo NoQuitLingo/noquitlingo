@@ -28,6 +28,7 @@ export function useMobileTopTabMotion({
   initialIndex,
   width,
   pageCount,
+  relativeTrack = false,
   reducedMotion,
   onSettled,
   onCommitted,
@@ -38,6 +39,7 @@ export function useMobileTopTabMotion({
   initialIndex: number;
   width: number;
   pageCount: number;
+  relativeTrack?: boolean;
   reducedMotion: boolean;
   onSettled: (index: number) => void;
   /** Optional work to overlap with settling after a deliberate page commit. */
@@ -146,19 +148,25 @@ export function useMobileTopTabMotion({
     [dragging, generation, intent, notify, position, settle],
   );
 
-  const previousWidth = useRef(width);
-  useLayoutEffect(() => {
-    if (previousWidth.current === width) return;
-    previousWidth.current = width;
+  // A percentage track resizes without React. Retain its recognizer and
+  // page trees; only the gesture coordinate system needs the new width.
+  const gestureWidth = useSharedValue(width);
+  const resize = useCallback((next: number) => {
+    if (next <= 0) return;
     runOnUI(() => {
       "worklet";
+      if (gestureWidth.value === next) return;
+      gestureWidth.value = next;
       generation.value += 1;
       dragging.value = false;
       cancelAnimation(position);
       // Preserve an unacknowledged native destination through rotation/resizing.
       settle(target.value, 0, false);
     })();
-  }, [dragging, generation, position, settle, target, width]);
+  }, [dragging, generation, gestureWidth, position, settle, target]);
+  useLayoutEffect(() => {
+    if (!relativeTrack) resize(width);
+  }, [relativeTrack, resize, width]);
 
   const gesture = useMemo(
     () =>
@@ -188,7 +196,7 @@ export function useMobileTopTabMotion({
             0,
             Math.min(
               pageCount - 1,
-              dragOrigin.value - event.translationX / width,
+              dragOrigin.value - event.translationX / gestureWidth.value,
             ),
           );
         })
@@ -215,7 +223,7 @@ export function useMobileTopTabMotion({
             origin - 1,
             Math.min(pageCount - 1, origin + 1, destination),
           );
-          settle(index, velocity / width, true, true);
+          settle(index, velocity / gestureWidth.value, true, true);
         })
         .onFinalize(() => {
           if (!dragging.value) return;
@@ -234,11 +242,16 @@ export function useMobileTopTabMotion({
       position,
       settle,
       target,
+      gestureWidth,
       width,
     ],
   );
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: -position.value * width }],
+    transform: [{
+      translateX: relativeTrack
+        ? `${(-100 * position.value) / Math.max(1, pageCount)}%` as const
+        : -position.value * width,
+    }],
   }));
-  return { position, requestPage, gesture, animatedStyle };
+  return { position, requestPage, gesture, animatedStyle, resize };
 }

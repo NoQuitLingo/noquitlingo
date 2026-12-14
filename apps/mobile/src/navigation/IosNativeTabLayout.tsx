@@ -1,3 +1,4 @@
+import { I18nManager } from "react-native";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -8,7 +9,9 @@ import { iosTabIconMotion } from "./iosTabIconMotion";
 
 export default function IosNativeTabLayout() {
   const { t } = useI18n();
-  const { colors } = useMobileTheme();
+  // An unvisited tab can expose the native wrapper for a frame before
+  // FocusedScreenContent mounts. Use the app theme, not the device default.
+  const { colors, surfaces } = useMobileTheme();
   const setupVisible = useIsHomeSetupVisible();
   const { isActive, failedCount } = useMobileContentUploadSnapshot();
   const libraryAccessibilityLabel = isActive
@@ -19,9 +22,14 @@ export default function IosNativeTabLayout() {
 
   // Keep the native material and automatic ScrollView insets owned by iOS.
   return (
-    <NativeTabs tintColor={colors.text.primary} hidden={setupVisible}>
+    <NativeTabs
+      tintColor={colors.text.primary}
+      hidden={setupVisible}
+      unstable_nativeProps={{ direction: I18nManager.isRTL ? "rtl" : "ltr" }}
+    >
       <NativeTabs.Trigger
         name="nav"
+        contentStyle={surfaces.pageBackground}
         testID="mobile-tab-home"
         unstable_nativeProps={iosTabIconMotion("home")}
       >
@@ -34,6 +42,7 @@ export default function IosNativeTabLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
         name="library"
+        contentStyle={surfaces.pageBackground}
         testID="mobile-tab-library"
         unstable_nativeProps={iosTabIconMotion("library")}
         accessibilityLabel={libraryAccessibilityLabel}
@@ -50,6 +59,7 @@ export default function IosNativeTabLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
         name="podcast"
+        contentStyle={surfaces.pageBackground}
         testID="mobile-tab-podcast"
         unstable_nativeProps={iosTabIconMotion("podcast")}
       >
@@ -60,6 +70,7 @@ export default function IosNativeTabLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
         name="index"
+        contentStyle={surfaces.pageBackground}
         testID="mobile-tab-review"
         unstable_nativeProps={iosTabIconMotion("review")}
       >
@@ -72,6 +83,7 @@ export default function IosNativeTabLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
         name="stats"
+        contentStyle={surfaces.pageBackground}
         testID="mobile-tab-stats"
         unstable_nativeProps={iosTabIconMotion("stats")}
       >

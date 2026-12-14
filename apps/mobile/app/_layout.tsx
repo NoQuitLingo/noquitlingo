@@ -1,6 +1,9 @@
 import "react-native-gesture-handler";
 import {
+  DarkTheme,
+  DefaultTheme,
   Stack,
+  ThemeProvider,
   useGlobalSearchParams,
   usePathname,
   useSegments,
@@ -8,7 +11,6 @@ import {
 import "../global.css";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
-  SafeAreaProvider,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { getPlayerBarBottomOffset } from "../src/navigation/tabBarStyle";
@@ -250,7 +252,16 @@ function RootContent() {
     if (noticePathname === "/library")
       markStartupPhase("books-route-selected", false);
   }, [noticePathname]);
-  const { colors, surfaces } = useMobileTheme();
+  const { colors, colorScheme, surfaces } = useMobileTheme();
+  // iOS reveals the native stack between rounded cards during push/pop.
+  // Screen contentStyle alone doesn't paint that backing surface.
+  const navigationTheme = useMemo(() => {
+    const base = colorScheme === "dark" ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, background: colors.surface.canvas },
+    };
+  }, [colorScheme, colors.surface.canvas]);
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
   const authSessionScope = useAuthStore((state) => state.sessionScope);
@@ -557,7 +568,13 @@ function RootContent() {
     );
   }
 
-  return <ReadyAppShell onLayout={onReadyShellLayout} />;
+  // The root index is a redirect with no native content. On iOS its empty
+  // layout precedes the first real route by an entire navigation commit.
+  const redirecting = Platform.OS === "ios" && !segments[0];
+  const shell = <ReadyAppShell onLayout={redirecting ? undefined : onReadyShellLayout} />;
+  return Platform.OS === "ios" ? (
+    <ThemeProvider value={navigationTheme}>{shell}</ThemeProvider>
+  ) : shell;
 }
 
 // Auth/route guards update on every navigation. Keep those updates from
@@ -565,7 +582,7 @@ function RootContent() {
 const ReadyAppShell = memo(function ReadyAppShell({
   onLayout,
 }: {
-  onLayout: () => void;
+  onLayout?: () => void;
 }) {
   const { surfaces } = useMobileTheme();
   // Optional composition starts after the ready shell, never gates its paint.
@@ -586,7 +603,7 @@ const ReadyAppShell = memo(function ReadyAppShell({
       <BookFinaleProvider>
         <CurrentPodcastArtworkProvider>
           <PlayerCoverTransitionProvider>
-            <View style={surfaces.appRoot} onLayout={onLayout}>
+            <View style={surfaces.appRoot}>
               <Stack
                 screenOptions={{
                   headerShown: false,
@@ -631,6 +648,13 @@ const ReadyAppShell = memo(function ReadyAppShell({
                   <Stack.Screen name="player/[sourceType]/[contentId]" />
                 </Stack.Protected>
               </Stack>
+              {onLayout ? (
+                <View
+                  pointerEvents="none"
+                  style={{ position: "absolute", width: 1, height: 1 }}
+                  onLayout={onLayout}
+                />
+              ) : null}
               {!requiresVerification ? (
                 <>
                   <NanoPreparationHost />
@@ -765,20 +789,21 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <I18nProvider runtime={i18nRuntime}>
         <QueryClientProvider client={queryClient}>
-          <SafeAreaProvider>
-            {directionRestartFailed ? (
-              <MobileAppThemeScope
-                preference={useSettingsStore.getState().theme}
-                style={{ flex: 1 }}
-              >
-                <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
-              </MobileAppThemeScope>
-            ) : (
-              <MobileWindowInsetProvider>
-                <LocaleSynchronizedApp />
-              </MobileWindowInsetProvider>
-            )}
-          </SafeAreaProvider>
+          {/* Expo Router already provides the window safe area. A second JSX
+              provider broadcasts every inset change as NativeWind variables
+              to every retained screen. Insets here are consumed natively. */}
+          {directionRestartFailed ? (
+            <MobileAppThemeScope
+              preference={useSettingsStore.getState().theme}
+              style={{ flex: 1 }}
+            >
+              <MobileLayoutDirectionRecovery onLayout={onRecoveryLayout} />
+            </MobileAppThemeScope>
+          ) : (
+            <MobileWindowInsetProvider>
+              <LocaleSynchronizedApp />
+            </MobileWindowInsetProvider>
+          )}
         </QueryClientProvider>
       </I18nProvider>
     </GestureHandlerRootView>

@@ -7,6 +7,7 @@ import {
 } from "react-native";
 
 import { rgbaToken } from "../../styles/tokens";
+import { modalSupportedOrientations, useModalInsets } from "./modalLayout";
 import type { NativeBottomSheetProps } from "./NativeBottomSheet.types";
 import {
   useMobileTheme,
@@ -30,6 +31,7 @@ export function NativeBottomSheet({
   const resolvedBackgroundColor = backgroundColor ?? colors.surface.card;
   const themedStyles = useThemedStyles(styles);
   const { height: windowHeight } = useWindowDimensions();
+  const insets = useModalInsets();
   const requestsFullHeight = snapPoints?.some(
     (point) => point === "100%" || point === 1,
   );
@@ -40,6 +42,7 @@ export function NativeBottomSheet({
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       animationType="none"
       onRequestClose={dismissible ? onDismiss : undefined}
       transparent
@@ -57,6 +60,7 @@ export function NativeBottomSheet({
         <View
           style={[
             themedStyles.sheet,
+            insets.sidePadding,
             { backgroundColor: resolvedBackgroundColor },
             maxHeight == null ? null : { maxHeight },
             requestsFullHeight ? themedStyles.fullSheet : null,

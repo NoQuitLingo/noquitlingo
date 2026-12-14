@@ -4,6 +4,8 @@ import type { ColorValue } from "react-native";
 export interface NativeBottomSheetProps {
   visible: boolean;
   onDismiss: () => void;
+  /** Single fixed-height iOS sheet: close the presentation before releasing its owner. */
+  iosRequestClose?: () => void;
   children: ReactNode;
   snapPoints?: Array<string | number>;
   initialIndex?: number;

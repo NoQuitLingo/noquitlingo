@@ -2,13 +2,14 @@ import { useCallback, useRef } from "react";
 import {
   AccessibilityInfo,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { modalSupportedOrientations, useModalInsets } from "./modalLayout";
 
 import { radiusTokens, rgbaToken, spacingTokens } from "../../styles/tokens";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -30,7 +31,7 @@ export function ScrollableNativeAlert({
   onResolve: (confirmed: boolean) => void;
 }) {
   const styles = useThemedStyles(alertStyles);
-  const insets = useSafeAreaInsets();
+  const insets = useModalInsets(spacingTokens.xxl);
   const { height, fontScale } = useWindowDimensions();
   const heading = useRef<Text>(null);
   const focusHeading = useCallback(() => {
@@ -42,6 +43,7 @@ export function ScrollableNativeAlert({
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       visible
       transparent
       animationType="fade"
@@ -59,6 +61,8 @@ export function ScrollableNativeAlert({
           {
             paddingTop: Math.max(insets.top, spacingTokens.lg),
             paddingBottom: Math.max(insets.bottom, spacingTokens.lg),
+          },
+          insets.sidePadding ?? {
             paddingLeft: Math.max(insets.left, spacingTokens.xxl),
             paddingRight: Math.max(insets.right, spacingTokens.xxl),
           },
@@ -68,6 +72,7 @@ export function ScrollableNativeAlert({
           style={[
             styles.card,
             { maxHeight: getScrollableAlertMaxHeight(height, fontScale) },
+            Platform.OS === "ios" && { flexShrink: 1 },
           ]}
         >
           <Text ref={heading} accessibilityRole="header" style={styles.title}>

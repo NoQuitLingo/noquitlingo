@@ -2,6 +2,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import {
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,15 +13,16 @@ import {
 import {
   AccessibilityInfo,
   I18nManager,
+  Platform,
   type LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  useWindowDimensions,
+  Dimensions,
   View,
   type ViewStyle,
 } from "react-native";
+import { ChromeFontScale, ChromeText as Text } from "./ChromeText";
 import {
   Gesture,
   GestureDetector,
@@ -90,6 +92,7 @@ const TabLabel = memo(function TabLabel({
   testIDPrefix: string;
 }) {
   const { colors } = useMobileTheme();
+  const labelScale = Icon && Platform.OS === "ios" ? 2.5 : undefined;
   const highlightStyle = useAnimatedStyle(() => ({
     opacity: position ? Math.max(0, 1 - Math.abs(position.value - index)) : 0,
   }));
@@ -113,6 +116,7 @@ const TabLabel = memo(function TabLabel({
       <View>
         <Text
           testID={`${testIDPrefix}-tab-${key}-label`}
+          maxFontSizeMultiplier={labelScale}
           style={[styles.label, { color: colors.text.muted }]}
         >
           {label}
@@ -124,7 +128,7 @@ const TabLabel = memo(function TabLabel({
           importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFill, highlightStyle]}
         >
-          <Text style={[styles.label, { color: colors.text.primary }]}>
+          <Text maxFontSizeMultiplier={labelScale} style={[styles.label, { color: colors.text.primary }]}>
             {label}
           </Text>
         </Animated.View>
@@ -132,6 +136,13 @@ const TabLabel = memo(function TabLabel({
     </>
   );
 });
+
+// Trade padding for label space before making an enlarged tab strip
+// scroll. Keep full-size type and minimum hit areas in every locale.
+function useCompactTabSpacing() {
+  const scale = useContext(ChromeFontScale);
+  return Platform.OS === "ios" && scale > 1.6;
+}
 
 export function MobileTopTabButton({
   tab,
@@ -152,6 +163,7 @@ export function MobileTopTabButton({
   onLayout?: (event: LayoutChangeEvent) => void;
   testIDPrefix: string;
 }) {
+  const compact = useCompactTabSpacing();
   return (
     <Pressable
       accessible
@@ -162,7 +174,7 @@ export function MobileTopTabButton({
       testID={tab.testID ?? `${testIDPrefix}-tab-${tab.key}`}
       onLayout={onLayout}
       onPress={onPress}
-      style={[styles.tab, { flexDirection: rtl ? "row-reverse" : "row" }]}
+      style={[styles.tab, compact && styles.compactTab, { flexDirection: rtl ? "row-reverse" : "row" }]}
     >
       <TabLabel
         tab={tab}
@@ -232,6 +244,7 @@ export function MobileTopTabPager({
   navigationRequest,
   onTabChange,
   onTabSettled,
+  onVisibleTabsChange,
   renderPage,
   testIDPrefix,
   onTouchesDown,
@@ -248,6 +261,8 @@ export function MobileTopTabPager({
   onTabChange: (tab: string) => void;
   /** Reports the visible page after a swipe, tap, or explicit navigation. */
   onTabSettled?: (tab: string) => void;
+  /** Includes both sides of a drag or spring, independently of selection. */
+  onVisibleTabsChange?: (tabs: string[]) => void;
   renderPage: (
     tab: string,
     minimumHeight?: number,
@@ -278,6 +293,7 @@ export function MobileTopTabPager({
     };
   }, []);
   const rtl = I18nManager.isRTL;
+  const compact = useCompactTabSpacing();
   const physicalTabs = useMemo(
     () => (rtl ? [...tabs].reverse() : tabs),
     [rtl, tabs],
@@ -286,8 +302,8 @@ export function MobileTopTabPager({
     0,
     physicalTabs.findIndex((tab) => tab.key === activeTab),
   );
-  const { width: windowWidth } = useWindowDimensions();
-  const [width, setWidth] = useState(windowWidth);
+  // After first paint the measured pane, not the raw display, owns motion.
+  const [width, setWidth] = useState(() => Dimensions.get("window").width);
   const [tabBarHeight, setTabBarHeight] = useState(44);
   const [pageHeights, setPageHeights] = useState<Record<string, number>>({});
   const contentHeight = availableHeight !== undefined;
@@ -333,8 +349,9 @@ export function MobileTopTabPager({
         }
       }
       if (changed) setMountVersion((version) => version + 1);
+      onVisibleTabsChange?.(physicalTabs.slice(first, last + 1).map((tab) => tab.key));
     },
-    [physicalTabs],
+    [onVisibleTabsChange, physicalTabs],
   );
   const tabBar = useAnimatedRef<ScrollView>();
   const lastNavigationRequest = useRef(navigationRequest);
@@ -353,11 +370,12 @@ export function MobileTopTabPager({
     }
     latest.current.onTabSettled?.(tab);
   }, []);
-  const { position, requestPage, gesture, animatedStyle } =
+  const { position, requestPage, gesture, animatedStyle, resize } =
     useMobileTopTabMotion({
       initialIndex: selectedIndex,
       width,
       pageCount: physicalTabs.length,
+      relativeTrack: Platform.OS === "ios",
       reducedMotion,
       onSettled: handleSettled,
       onTouchesDown,
@@ -372,12 +390,13 @@ export function MobileTopTabPager({
   );
 
   const pageCount = physicalTabs.length;
+  const trackExposure = Boolean(onVisibleTabsChange) || (!mountAllPages && !mountAdjacentPages);
   // User-driven motion may expose a page before the settled selection reaches
   // React. Mount it at that point, not on app startup or after the spring ends.
   // Notify only when the exposed page interval changes, not on every frame.
   useAnimatedReaction(
     () => {
-      if (mountAllPages || mountAdjacentPages || pageCount === 0) return -1;
+      if (!trackExposure || pageCount === 0) return -1;
       const page = Math.max(0, Math.min(pageCount - 1, position.value));
       return Math.floor(page) * pageCount + Math.ceil(page);
     },
@@ -459,6 +478,7 @@ export function MobileTopTabPager({
         (tabCenters[right]! - tabCenters[left]!) * (page - left);
       return {
         page,
+        viewport: tabViewportWidth,
         offset: Math.max(
           0,
           Math.min(
@@ -471,7 +491,10 @@ export function MobileTopTabPager({
     (next, previous) => {
       if (
         next !== null &&
-        (next.page !== previous?.page || next.offset !== previous?.offset)
+        // A manual strip drag may have moved the selected tab offscreen
+        // even when the new calculated destination is still zero.
+        (next.page !== previous?.page || next.offset !== previous?.offset ||
+          next.viewport !== previous?.viewport)
       ) {
         manuallyScrollingTabs.value = false;
         tabScrollOffset.value = next.offset;
@@ -482,7 +505,7 @@ export function MobileTopTabPager({
 
   const tabBarContent = (
     <View
-      style={[styles.tabBar, tabBarAccessory && styles.tabBarWithAccessory]}
+      style={[styles.tabBar, compact && styles.compactBar, tabBarAccessory && styles.tabBarWithAccessory]}
       onLayout={
         contentHeight
           ? ({ nativeEvent }) =>
@@ -492,12 +515,13 @@ export function MobileTopTabPager({
     >
       <Animated.ScrollView
         ref={tabBar}
+        scrollsToTop={false}
         horizontal
         style={[
           styles.tabScroll,
           tabBarAccessory && styles.tabScrollWithAccessory,
         ]}
-        contentContainerStyle={styles.tabContent}
+        contentContainerStyle={[styles.tabContent, rtl && styles.rtlTabContent]}
         showsHorizontalScrollIndicator={false}
         onScroll={handleTabScroll}
         scrollEventThrottle={16}
@@ -563,8 +587,9 @@ export function MobileTopTabPager({
       ]}
       removeClippedSubviews={false}
       onLayout={(event) => {
-        if (event.nativeEvent.layout.width > 0)
-          setWidth(event.nativeEvent.layout.width);
+        const next = event.nativeEvent.layout.width;
+        if (Platform.OS === "ios") resize(next);
+        else if (next > 0) setWidth(next);
       }}
     >
       <GestureDetector gesture={gesture}>
@@ -574,7 +599,9 @@ export function MobileTopTabPager({
           style={[
             styles.pages,
             contentHeight && styles.contentHeightPages,
-            { width: width * physicalTabs.length },
+            // The viewport can grow before JS receives onLayout. Size the
+            // track and each page from the same native bounds as its clip.
+            { width: Platform.OS === "ios" ? `${100 * physicalTabs.length}%` : width * physicalTabs.length },
             contentHeight && { height: activePageHeight },
             animatedStyle,
           ]}
@@ -586,7 +613,10 @@ export function MobileTopTabPager({
               collapsable={false}
               style={[
                 styles.page,
-                { width, direction: rtl ? "rtl" : "ltr" },
+                {
+                  width: Platform.OS === "ios" ? `${100 / physicalTabs.length}%` : width,
+                  direction: rtl ? "rtl" : "ltr",
+                },
                 contentHeight && styles.contentHeightPage,
               ]}
               onLayout={
@@ -658,10 +688,13 @@ const styles = StyleSheet.create({
   contentHeightPage: { height: "auto" },
   pendingPage: { flex: 1, alignItems: "center", justifyContent: "center" },
   tabBar: { direction: "ltr", marginHorizontal: 16, overflow: "hidden" },
+  compactBar: { marginHorizontal: 6 },
+  compactTab: { paddingHorizontal: 8, minWidth: 44 },
   tabScroll: { flexGrow: 0 },
   tabBarWithAccessory: { flexDirection: "row", alignItems: "center" },
   tabScrollWithAccessory: { flexBasis: 0, flexGrow: 1, flexShrink: 1 },
   tabContent: { flexDirection: "row", direction: "ltr" },
+  rtlTabContent: { flexGrow: 1, justifyContent: "flex-end" },
   tab: {
     alignItems: "center",
     gap: 6,
@@ -678,7 +711,7 @@ const styles = StyleSheet.create({
     width: 1,
     height: 2,
   },
-  viewport: { flex: 1, overflow: "hidden" },
+  viewport: { flex: 1, overflow: "hidden", direction: "ltr" },
   pages: { flex: 1, flexDirection: "row", direction: "ltr" },
   page: { height: "100%", flexShrink: 0 },
 });

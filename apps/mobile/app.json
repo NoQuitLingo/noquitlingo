@@ -140,7 +140,8 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#ffffff",
+          "ios": { "dark": { "backgroundColor": "#0C0C0F" } }
         }
       ],
       "expo-status-bar"

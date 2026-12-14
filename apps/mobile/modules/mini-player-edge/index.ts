@@ -1,5 +1,5 @@
 import { requireNativeView, requireOptionalNativeModule } from "expo";
-import { Platform, type ViewProps } from "react-native";
+import { Platform, View, type ViewProps } from "react-native";
 
 export type MiniPlayerEdgeViewProps = ViewProps & { active?: boolean };
 
@@ -11,11 +11,42 @@ export const MiniPlayerEdgeView =
     ? requireNativeView<MiniPlayerEdgeViewProps>("MiniPlayerEdge")
     : null;
 
+type TabFrame = {
+  width: number;
+  height: number;
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+  bar: number;
+};
+
+const scrollEdge = Platform.OS === "ios" && !Platform.isPad
+  ? requireOptionalNativeModule<{
+      measureTabFrame?: () => Promise<TabFrame | null>;
+      supportsTabTransitions?: boolean;
+      supportsDockViewport?: boolean;
+    }>(
+      "MiniPlayerScrollEdge",
+    )
+  : null;
+
+export const TabContentView = scrollEdge?.supportsTabTransitions
+  ? requireNativeView<ViewProps>("MiniPlayerScrollEdge", "TabContentView")
+  : View;
+
+export const PlayerDockViewport = scrollEdge?.supportsDockViewport
+  ? requireNativeView<ViewProps & { tabBottom: number | null; measuredWidth: number }>(
+      "MiniPlayerScrollEdge", "PlayerDockViewport",
+    )
+  : null;
+
+export function measureTabFrame() {
+  return scrollEdge?.measureTabFrame?.();
+}
+
 // A client built before the iPhone scroll-edge host keeps its existing glass.
-export const MiniPlayerScrollEdgeView =
-  Platform.OS === "ios" &&
-  !Platform.isPad &&
-  requireOptionalNativeModule("MiniPlayerScrollEdge")
+export const MiniPlayerScrollEdgeView = scrollEdge
     ? requireNativeView<
         ViewProps & { activeRoute: string | null; cornerRadius: number }
       >("MiniPlayerScrollEdge")

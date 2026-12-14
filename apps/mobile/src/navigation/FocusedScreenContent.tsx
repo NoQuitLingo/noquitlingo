@@ -5,7 +5,15 @@ import { Freeze } from "react-freeze";
 import { ScreenContentActivityContext } from "./ScreenContentActivityContext";
 
 /** Keep account/security owners above this boundary and key it by admission epoch. */
-export function FocusedScreenContent({ children }: { children: ReactNode }) {
+export function FocusedScreenContent({
+  children,
+  placeholder,
+  retainPresented = false,
+}: {
+  children: ReactNode;
+  placeholder?: ReactNode;
+  retainPresented?: boolean;
+}) {
   const focused = useIsFocused();
   const pathname = usePathname();
   const isPlayer = pathname.startsWith("/podcast/player");
@@ -33,10 +41,11 @@ export function FocusedScreenContent({ children }: { children: ReactNode }) {
   const [frozen, setFrozen] = useState(!active);
   const hasPresented = useRef(active);
   if (active) hasPresented.current = true;
-  // UIKit reveals the retained destination before focus changes during an edge
-  // swipe. Suspense hides native views, so keep a presented iOS page painted.
-  // A new admission must still wait for focus before mounting hidden content.
-  const retainNativeView = Platform.OS === "ios" && hasPresented.current;
+  // Native navigation can reveal a page before JS focus changes. Suspense
+  // hides its native views. Keep paint separate from activity: hidden covers
+  // remain cache-only and a new admission still waits for its first focus.
+  const retainNativeView =
+    hasPresented.current && (Platform.OS === "ios" || retainPresented);
 
   useEffect(() => {
     // Defer from actual visibility, not focus alone: the global route may move
@@ -47,7 +56,10 @@ export function FocusedScreenContent({ children }: { children: ReactNode }) {
 
   return (
     <ScreenContentActivityContext.Provider value={active}>
-      <Freeze freeze={!active && frozen && !retainNativeView}>
+      <Freeze
+        freeze={!active && frozen && !retainNativeView}
+        placeholder={Platform.OS === "ios" ? placeholder : null}
+      >
         {children}
       </Freeze>
     </ScreenContentActivityContext.Provider>
