@@ -990,7 +990,12 @@ function ScopedReviewHub({
                               density={value.density}
                               disabled={!unitsAdmitted}
                               expanded={expanded.includes(unit.id)}
-                              onExpand={() => toggleExpanded(unit.id)}
+                              onExpand={
+                                runtime?.isDesktop &&
+                                unit.material_status !== "unresolved"
+                                  ? undefined
+                                  : () => toggleExpanded(unit.id)
+                              }
                               onOpen={(entry) => open(unit, entry)}
                             />
                           ))}

@@ -420,7 +420,7 @@ export function ReviewUnitCard({
   scope,
   density,
   disabled = false,
-  expanded,
+  expanded: requestedExpanded,
   onExpand,
   onOpen,
   onSource,
@@ -431,13 +431,15 @@ export function ReviewUnitCard({
   density: ReviewBrowseLocation["density"];
   disabled?: boolean;
   expanded: boolean;
-  onExpand: () => void;
+  onExpand?: () => void;
   onOpen: (entry?: ReviewWorkspaceEntry) => void;
   onSource?: () => void;
 }) {
   const { t } = useI18n();
   const isPodcast = scope.category === "podcast";
   const unresolved = unit.material_status === "unresolved";
+  // A saved checkpoint can predate direct navigation on Desktop.
+  const expanded = onExpand !== undefined && requestedExpanded;
   // The paginated directory may not have loaded the neutral Source yet.
   const unresolvedSource =
     sourceMaterialStatus === "unresolved" ||
@@ -446,6 +448,11 @@ export function ReviewUnitCard({
   const title = unresolved
     ? t("learning:reviewWorkspace.unresolvedTitle")
     : unit.title;
+  const count = (
+    <span className="mt-1 block text-xs font-normal text-text-muted">
+      {t("learning:reviewWorkspace.entries", { count: unit.entry_count })}
+    </span>
+  );
   const entries = useReviewBrowseReadModel({
     cache: getWebClientCache(),
     view: "entries",
@@ -485,35 +492,36 @@ export function ReviewUnitCard({
             onClick={unresolved ? onExpand : () => onOpen()}
             disabled={disabled}
             aria-expanded={unresolved ? expanded : undefined}
-            className="block text-start text-base font-semibold leading-6 text-text-primary hover:text-action-primary-bg"
+            className={`block text-start text-base font-semibold leading-6 text-text-primary hover:text-action-primary-bg ${onExpand ? "" : "w-full"}`}
           >
             {title}
+            {!onExpand ? count : null}
           </button>
-          <p className="mt-1 text-xs text-text-muted">
-            {t("learning:reviewWorkspace.entries", { count: unit.entry_count })}
-          </p>
+          {onExpand ? count : null}
           {unresolved ? (
             <p className="mt-2 text-sm leading-6 text-text-secondary">
               {t("learning:reviewWorkspace.unresolvedMessage")}
             </p>
           ) : null}
         </div>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={onExpand}
-          disabled={disabled}
-          aria-label={t("learning:reviewWorkspace.agendaForChapter", {
-            title,
-          })}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-surface-raised"
-        >
-          {expanded ? (
-            <ChevronDown className="h-4 w-4" />
-          ) : (
-            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
-          )}
-        </button>
+        {onExpand ? (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={onExpand}
+            disabled={disabled}
+            aria-label={t("learning:reviewWorkspace.agendaForChapter", {
+              title,
+            })}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-surface-raised"
+          >
+            {expanded ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+            )}
+          </button>
+        ) : null}
       </div>
       {density === "context" && !expanded && unit.preview ? (
         <button
