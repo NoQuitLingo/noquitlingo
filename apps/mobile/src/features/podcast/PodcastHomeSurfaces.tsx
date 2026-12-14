@@ -8,7 +8,6 @@ import {
   View,
 } from "react-native";
 import {
-  BookOpen,
   Clock,
   CheckCheck,
   CloudOff,
@@ -37,6 +36,10 @@ import {
 import { SurfaceCard } from "../../components/ui";
 import { rgbaToken } from "../../styles/tokens";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import {
+  episodeActionIconSize,
+  PodcastEpisodeTranscriptIcon,
+} from "./PodcastControlIcons";
 import { resolvePodcastFavoritePlaybackBadgeState } from "./podcastHomeHelpers";
 import {
   useMobileTheme,
@@ -640,7 +643,7 @@ function PodcastHomeEpisodeRow({
                 <ActivityIndicator size="small" color={colors.text.muted} />
               ) : (
                 <Heart
-                  size={16}
+                  size={episodeActionIconSize}
                   color={isFavorite ? colors.status.error : colors.text.muted}
                   fill={isFavorite ? colors.status.error : "none"}
                 />
@@ -656,7 +659,7 @@ function PodcastHomeEpisodeRow({
             onPress={onAddToPlaylist}
             style={themedStyles.episodeActionButton}
           >
-            <ListPlus size={16} color={colors.text.muted} />
+            <ListPlus size={episodeActionIconSize} color={colors.text.muted} />
           </Pressable>
           <Pressable
             accessibilityLabel={t("podcast:actions.openNamedIntensive", {
@@ -683,14 +686,7 @@ function PodcastHomeEpisodeRow({
                 testID={testID ? `${testID}-transcript-spinner` : undefined}
               />
             ) : (
-              <BookOpen
-                size={16}
-                color={
-                  transcriptAction.kind === "open"
-                    ? colors.action.primaryBg
-                    : colors.text.muted
-                }
-              />
+              <PodcastEpisodeTranscriptIcon kind={transcriptAction.kind} />
             )}
           </Pressable>
           <Pressable
@@ -714,13 +710,25 @@ function PodcastHomeEpisodeRow({
             {downloadBusy ? (
               <ActivityIndicator size="small" color={colors.text.muted} />
             ) : downloadRetry ? (
-              <RefreshCw size={16} color={colors.text.muted} />
+              <RefreshCw
+                size={episodeActionIconSize}
+                color={colors.text.muted}
+              />
             ) : downloadAction === "delete" ? (
-              <Trash2 size={16} color={colors.status.error} />
+              <Trash2
+                size={episodeActionIconSize}
+                color={colors.status.error}
+              />
             ) : downloadAction === "downloaded" ? (
-              <CheckCheck size={19} color={colors.status.success} />
+              <CheckCheck
+                size={episodeActionIconSize}
+                color={colors.status.success}
+              />
             ) : (
-              <Download size={16} color={colors.text.muted} />
+              <Download
+                size={episodeActionIconSize}
+                color={colors.text.muted}
+              />
             )}
           </Pressable>
         </View>

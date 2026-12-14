@@ -51,7 +51,6 @@ import {
   CheckCheck,
   HardDrive,
   Plus,
-  BookOpen,
   Heart,
   ListPlus,
   RefreshCw,
@@ -80,19 +79,20 @@ import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloa
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_NEUTRAL_ACTION_CLASS,
+  PODCAST_EPISODE_SWIPE_ICON_CLASS,
 } from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
+import { PodcastEpisodeTranscriptIcon } from "../../components/podcast/PodcastEpisodeTranscriptIcon";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import {
   getTranscriptDesktopButtonClass,
-  getTranscriptActionIconKind,
   getTranscriptActionMeta,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
-  shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
@@ -1396,14 +1396,7 @@ export default function PodcastFeedDetailView() {
         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass} disabled:opacity-60`}
         title={title}
       >
-        {preparing || shouldRenderTranscriptSpinner(status) ? (
-          <Loader2
-            aria-hidden="true"
-            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} motion-safe:animate-spin`}
-          />
-        ) : (
-          <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
-        )}
+        <PodcastEpisodeTranscriptIcon status={status} preparing={preparing} />
       </button>
     );
   };
@@ -1566,7 +1559,7 @@ export default function PodcastFeedDetailView() {
           e.stopPropagation();
           handleDownloadClick(episode);
         }}
-        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${PODCAST_EPISODE_NEUTRAL_ACTION_CLASS}`}
         title={t("podcast:feed.download.offline")}
       >
         <Download className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
@@ -1985,9 +1978,6 @@ export default function PodcastFeedDetailView() {
               const transcriptActionMeta = getTranscriptActionMeta(
                 episodeTranscriptStatus,
               );
-              const transcriptActionIconKind = getTranscriptActionIconKind(
-                episodeTranscriptStatus,
-              );
               const mobileTranscriptPressHandlers =
                 createTranscriptPressHandlers(
                   episode,
@@ -1999,7 +1989,7 @@ export default function PodcastFeedDetailView() {
                 {
                   icon: (
                     <Heart
-                      className="w-4 h-4"
+                      className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
                       fill={
                         favoriteEpisodeIds.has(episode.id)
                           ? "currentColor"
@@ -2021,23 +2011,22 @@ export default function PodcastFeedDetailView() {
                   ),
                 },
                 {
-                  icon: <ListPlus className="w-4 h-4" />,
+                  icon: (
+                    <ListPlus className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
+                  ),
                   onClick: () => setPlaylistDialogEpisode(episode),
                   className:
                     "text-text-secondary bg-surface-raised border-border border",
                   title: t("podcast:actions.addEpisodeToPlaylist"),
                 },
                 {
-                  icon:
-                    preparingTranscript ||
-                    transcriptActionIconKind === "loader" ? (
-                      <Loader2
-                        aria-hidden="true"
-                        className="w-4 h-4 motion-safe:animate-spin"
-                      />
-                    ) : (
-                      <BookOpen className="w-4 h-4" />
-                    ),
+                  icon: (
+                    <PodcastEpisodeTranscriptIcon
+                      compact
+                      status={episodeTranscriptStatus}
+                      preparing={preparingTranscript}
+                    />
+                  ),
                   onClick: mobileTranscriptPressHandlers.onClick,
                   onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
                   onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
@@ -2058,11 +2047,13 @@ export default function PodcastFeedDetailView() {
                 },
                 {
                   icon: isDownloading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2
+                      className={`${PODCAST_EPISODE_SWIPE_ICON_CLASS} animate-spin`}
+                    />
                   ) : isOffline ? (
-                    <CheckCheck className="h-[19px] w-[19px]" />
+                    <CheckCheck className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
                   ) : (
-                    <Download className="w-4 h-4" />
+                    <Download className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
                   ),
                   onClick: () => handleDownloadClick(episode),
                   show: terminalDownloadMessage === null,

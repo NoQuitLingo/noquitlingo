@@ -114,6 +114,7 @@ import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import { PodcastTranscriptActionButton } from "../../src/features/podcast/PodcastTranscriptActionButton";
+import { episodeActionIconSize } from "../../src/features/podcast/PodcastControlIcons";
 import { PodcastActionButton } from "../../src/features/podcast/PodcastListenLayout";
 import {
   createInitialMobileLiveCaptionState,
@@ -1650,7 +1651,7 @@ function PodcastPlayerScreen() {
                 <ActivityIndicator size="small" color={colors.text.muted} />
               ) : (
                 <Heart
-                  size={15}
+                  size={episodeActionIconSize}
                   color={colors.text.muted}
                   fill={isFavorite ? colors.text.muted : "none"}
                 />
@@ -1682,9 +1683,15 @@ function PodcastPlayerScreen() {
             {downloadPresentation.busy ? (
               <ActivityIndicator size="small" color={colors.text.muted} />
             ) : downloadPresentation.selected ? (
-              <CircleCheck size={15} color={colors.text.primary} />
+              <CircleCheck
+                size={episodeActionIconSize}
+                color={colors.text.primary}
+              />
             ) : (
-              <Download size={15} color={colors.text.muted} />
+              <Download
+                size={episodeActionIconSize}
+                color={colors.text.muted}
+              />
             )}
           </PodcastActionButton>
 
@@ -1695,7 +1702,7 @@ function PodcastPlayerScreen() {
               void handleAddToPlaylist();
             }}
           >
-            <ListPlus size={15} color={colors.text.muted} />
+            <ListPlus size={episodeActionIconSize} color={colors.text.muted} />
           </PodcastActionButton>
 
           <PodcastTranscriptActionButton

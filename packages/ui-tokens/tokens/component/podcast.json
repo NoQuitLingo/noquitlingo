@@ -2,21 +2,42 @@
   "component": {
     "podcast": {
       "activeLine": {
-        "bg": { "$value": "{color.learning.audioActiveLine.bg}", "$type": "color" },
+        "bg": {
+          "$value": "{color.learning.audioActiveLine.bg}",
+          "$type": "color"
+        },
         "fg": { "$value": "{color.text.primary}", "$type": "color" },
-        "border": { "$value": "{color.learning.audioActiveLine.border}", "$type": "color" }
+        "border": {
+          "$value": "{color.learning.audioActiveLine.border}",
+          "$type": "color"
+        }
       },
       "transcriptMuted": {
         "fg": { "$value": "{color.text.muted}", "$type": "color" }
       },
+      "transcriptIcon": {
+        "readyFg": {
+          "$value": "{color.action.ghost.fgSubtle}",
+          "$type": "color"
+        }
+      },
       "episode": {
         "bg": { "$value": "{color.category.podcast.bg}", "$type": "color" },
         "fg": { "$value": "{color.category.podcast.fg}", "$type": "color" },
-        "border": { "$value": "{color.category.podcast.border}", "$type": "color" }
+        "border": {
+          "$value": "{color.category.podcast.border}",
+          "$type": "color"
+        }
       },
       "currentEpisode": {
-        "bg": { "$value": "{color.status.info.subtleContainer}", "$type": "color" },
-        "border": { "$value": "{color.status.info.subtleBorder}", "$type": "color" }
+        "bg": {
+          "$value": "{color.status.info.subtleContainer}",
+          "$type": "color"
+        },
+        "border": {
+          "$value": "{color.status.info.subtleBorder}",
+          "$type": "color"
+        }
       }
     }
   }

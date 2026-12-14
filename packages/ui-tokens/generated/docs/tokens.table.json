@@ -2331,6 +2331,43 @@
     "source": "tokens/component/podcast.json"
   },
   {
+    "name": "component-podcast-transcriptIcon-readyFg",
+    "path": "component.podcast.transcriptIcon.readyFg",
+    "tokenPath": "component.podcast.transcriptIcon.readyFg",
+    "layer": "component",
+    "type": "color",
+    "canonicalValue": "{color.action.ghost.fgSubtle}",
+    "value": "{color.action.ghost.fgSubtle}",
+    "resolvedValue": "#525252",
+    "resolvedValues": {
+      "light": "#525252",
+      "dark": "#d4d4d4"
+    },
+    "webValue": "#525252",
+    "rnValue": "#525252",
+    "webValuesByTheme": {
+      "light": "#525252",
+      "dark": "#d4d4d4"
+    },
+    "rnValuesByTheme": {
+      "light": "#525252",
+      "dark": "#d4d4d4"
+    },
+    "webCssVar": "--component-podcast-transcriptIcon-readyFg",
+    "webRgbVar": "--component-podcast-transcriptIcon-readyFg-rgb",
+    "description": "",
+    "extensions": {},
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/component/podcast.json"
+  },
+  {
     "name": "component-podcast-episode-bg",
     "path": "component.podcast.episode.bg",
     "tokenPath": "component.podcast.episode.bg",
@@ -17927,6 +17964,49 @@
       "com.lumoralingo": {
         "themes": {
           "dark": "{color.hue.blue.500}"
+        }
+      }
+    },
+    "generatedOutputs": [
+      "css",
+      "tailwind",
+      "ts",
+      "docs",
+      "rn"
+    ],
+    "status": "active",
+    "source": "tokens/semantic/color.json"
+  },
+  {
+    "name": "color-action-ghost-fgSubtle",
+    "path": "color.action.ghost.fgSubtle",
+    "tokenPath": "color.action.ghost.fgSubtle",
+    "layer": "semantic",
+    "type": "color",
+    "canonicalValue": "{color.neutral.725}",
+    "value": "{color.neutral.725}",
+    "resolvedValue": "#525252",
+    "resolvedValues": {
+      "light": "#525252",
+      "dark": "#d4d4d4"
+    },
+    "webValue": "#525252",
+    "rnValue": "#525252",
+    "webValuesByTheme": {
+      "light": "#525252",
+      "dark": "#d4d4d4"
+    },
+    "rnValuesByTheme": {
+      "light": "#525252",
+      "dark": "#d4d4d4"
+    },
+    "webCssVar": "--color-action-ghost-fgSubtle",
+    "webRgbVar": "--color-action-ghost-fgSubtle-rgb",
+    "description": "",
+    "extensions": {
+      "com.lumoralingo": {
+        "themes": {
+          "dark": "{color.neutral.275}"
         }
       }
     },

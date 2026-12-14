@@ -6,6 +6,7 @@ import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_NEUTRAL_ACTION_CLASS,
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
@@ -233,7 +234,7 @@ export default function PodcastEpisodeListItem({
                 e.stopPropagation();
                 onOpenPlaylist();
               }}
-              className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
+              className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${PODCAST_EPISODE_NEUTRAL_ACTION_CLASS}`}
               title={t("podcast:actions.addEpisodeToPlaylist")}
             >
               <ListPlus className={PODCAST_EPISODE_ACTION_ICON_CLASS} />

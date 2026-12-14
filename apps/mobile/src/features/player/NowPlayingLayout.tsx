@@ -14,6 +14,7 @@ import {
   PlaybackTimeline,
   type PlaybackAction,
 } from "../podcast/PodcastListenLayout";
+import { episodeActionIconSize } from "../podcast/PodcastControlIcons";
 import { FullPlayerSurface, useFullPlayerCover } from "./PlayerCoverTransition";
 
 type Cover = {
@@ -119,7 +120,7 @@ export function NowPlayingListButton({
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
     >
-      <ListMusic color={colors.text.muted} size={16} />
+      <ListMusic color={colors.text.muted} size={episodeActionIconSize} />
     </PodcastActionButton>
   );
 }

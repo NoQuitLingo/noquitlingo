@@ -1,29 +1,41 @@
 import { BookOpen, BookOpenCheck, Gauge } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { Path } from "react-native-svg";
+import { themeVariablesByTheme } from "../../styles/tokens";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
+import type { PodcastTranscriptActionKind } from "./transcriptionAction";
 
 export const podcastControlIconSize = 18;
 
+export const episodeActionIconSize = 16;
+
+function useTranscriptIconColor(kind: PodcastTranscriptActionKind) {
+  const { colors, themeId } = useMobileTheme();
+  if (kind === "retry") return colors.status.error;
+  if (kind !== "open") return colors.text.muted;
+  const readyFg =
+    themeVariablesByTheme[themeId][
+      "--component-podcast-transcriptIcon-readyFg"
+    ];
+  return typeof readyFg === "string" ? readyFg : colors.text.muted;
+}
+
+export function PodcastEpisodeTranscriptIcon({
+  kind,
+}: {
+  kind: PodcastTranscriptActionKind;
+}) {
+  const color = useTranscriptIconColor(kind);
+  return <BookOpen size={episodeActionIconSize} color={color} />;
+}
+
 export function PodcastTranscriptIcon({ checked }: { checked: boolean }) {
-  const { colors } = useMobileTheme();
   const Book = checked ? BookOpenCheck : BookOpen;
-  const color = checked ? colors.action.primaryBg : colors.text.muted;
+  const color = useTranscriptIconColor(checked ? "open" : "start");
   return (
-    <Book
-      size={podcastControlIconSize}
-      color={color}
-      fill="none"
-      strokeWidth={1.5}
-    >
+    <Book size={episodeActionIconSize} color={color} fill="none">
       {checked && (
-        <Path
-          d="M3 5v12"
-          fill="none"
-          stroke={color}
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
+        <Path d="M3 5v12" fill="none" stroke={color} strokeLinecap="round" />
       )}
     </Book>
   );

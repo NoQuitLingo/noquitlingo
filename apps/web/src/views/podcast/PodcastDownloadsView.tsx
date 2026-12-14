@@ -16,7 +16,6 @@ import {
   Loader2,
   AlertCircle,
   Music,
-  BookOpen,
   CheckCircle2,
   Heart,
   ListPlus,
@@ -32,6 +31,8 @@ import { PodcastDownloadTaskRow } from "../../components/podcast/PodcastDownload
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_NEUTRAL_ACTION_CLASS,
+  PODCAST_EPISODE_SWIPE_ICON_CLASS,
   PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
   PODCAST_EPISODE_COVER_ICON_CLASS,
   PODCAST_EPISODE_COVER_SIZE_CLASS,
@@ -43,6 +44,7 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
+import { PodcastEpisodeTranscriptIcon } from "../../components/podcast/PodcastEpisodeTranscriptIcon";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import {
   usePodcast,
@@ -59,14 +61,12 @@ import {
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
   getTranscriptDesktopButtonClass,
-  getTranscriptActionIconKind,
   getTranscriptActionMeta,
   getTranscriptBadgeMeta,
   getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
   shouldRenderTranscriptBadge,
-  shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import {
@@ -1077,13 +1077,7 @@ export default function PodcastDownloadsView() {
         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass}`}
         title={title}
       >
-        {shouldRenderTranscriptSpinner(status) ? (
-          <Loader2
-            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
-          />
-        ) : (
-          <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
-        )}
+        <PodcastEpisodeTranscriptIcon status={status} />
       </button>
     );
   };
@@ -1285,9 +1279,6 @@ export default function PodcastDownloadsView() {
               const transcriptBadgeMeta = getTranscriptBadgeMeta(
                 mobileTranscriptStatus,
               );
-              const transcriptActionIconKind = getTranscriptActionIconKind(
-                mobileTranscriptStatus,
-              );
               const transcriptStatusIconKind = getTranscriptStatusIconKind(
                 mobileTranscriptStatus,
               );
@@ -1315,7 +1306,7 @@ export default function PodcastDownloadsView() {
                 {
                   icon: (
                     <Heart
-                      className="w-4 h-4"
+                      className={PODCAST_EPISODE_SWIPE_ICON_CLASS}
                       fill={
                         favoriteEpisodeIds.has(ep.id) ? "currentColor" : "none"
                       }
@@ -1335,19 +1326,21 @@ export default function PodcastDownloadsView() {
                   ),
                 },
                 {
-                  icon: <ListPlus className="w-4 h-4" />,
+                  icon: (
+                    <ListPlus className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
+                  ),
                   onClick: () => setPlaylistDialogEpisode(ep),
                   className:
                     "text-text-secondary bg-surface-raised border-border border",
                   title: t("podcast:actions.addEpisodeToPlaylist"),
                 },
                 {
-                  icon:
-                    transcriptActionIconKind === "loader" ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <BookOpen className="w-4 h-4" />
-                    ),
+                  icon: (
+                    <PodcastEpisodeTranscriptIcon
+                      compact
+                      status={mobileTranscriptStatus}
+                    />
+                  ),
                   onClick: mobileTranscriptPressHandlers.onClick,
                   onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
                   onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
@@ -1362,9 +1355,11 @@ export default function PodcastDownloadsView() {
                 },
                 {
                   icon: deleting[ep.id] ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2
+                      className={`${PODCAST_EPISODE_SWIPE_ICON_CLASS} animate-spin`}
+                    />
                   ) : (
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className={PODCAST_EPISODE_SWIPE_ICON_CLASS} />
                   ),
                   onClick: () => void handleDelete(item),
                   disabled: deleting[ep.id],
@@ -1501,7 +1496,7 @@ export default function PodcastDownloadsView() {
                           e.stopPropagation();
                           setPlaylistDialogEpisode(ep);
                         }}
-                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
+                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${PODCAST_EPISODE_NEUTRAL_ACTION_CLASS}`}
                         title={t("podcast:actions.addEpisodeToPlaylist")}
                       >
                         <ListPlus
@@ -1518,7 +1513,7 @@ export default function PodcastDownloadsView() {
                           handleDelete(item);
                         }}
                         disabled={deleting[ep.id]}
-                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} relative z-10 text-text-muted/70 hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg`}
+                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} relative z-10 text-text-muted hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg`}
                         title={t("podcast:actions.deleteDownloadedEpisode")}
                       >
                         {deleting[ep.id] ? (
