@@ -58,6 +58,8 @@ import {
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { playMobileHaptic } from "../../../lib/mobileHaptics";
 import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
+import { preparePodcastArtworkPreview } from "../../podcast/podcastArtworkPreview";
+import { usePlayerCoverTransition } from "../../player/PlayerCoverTransition";
 import { startAudiobookListening } from "../../audiobook/startAudiobookListening";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import {
@@ -311,6 +313,7 @@ const NavDashboard = memo(function NavDashboard({
   const { formatMessage, formatter, locale, t } = useI18n();
   const router = useRouter();
   const playIntent = useRef(0);
+  const setOpeningAudiobook = usePlayerCoverTransition()?.setOpeningAudiobook;
   const resumeInFlight = useRef<string | null>(null);
   const [resolvingAudiobookId, setResolvingAudiobookId] = useState<
     string | null
@@ -371,9 +374,10 @@ const NavDashboard = memo(function NavDashboard({
       return () => {
         playIntent.current += 1;
         resumeInFlight.current = null;
+        setOpeningAudiobook?.(null);
         setResolvingAudiobookId(null);
       };
-    }, []),
+    }, [setOpeningAudiobook]),
   );
 
   const betaEnabled = useBetaFeaturesEnabled();
@@ -523,9 +527,18 @@ const NavDashboard = memo(function NavDashboard({
   }, []);
 
   const openPath = useCallback(
-    (path: string, origin = "nav", libraryEntry?: number) => {
+    (path: string, origin = "nav", libraryEntry?: number, cover?: string) => {
       let mobilePath =
         origin === "continue_card" ? mapBackendRouteToMobile(path) : path;
+      // Reuse the already admitted Continue cover, never a raw URL or
+      // another episode's artwork. Preserve source and resume parameters.
+      if (Platform.OS === "ios" && cover && mobilePath.startsWith("/podcast/player?")) {
+        const episodeId = Number(new URLSearchParams(mobilePath.split("?")[1]).get("episodeId"));
+        if (Number.isSafeInteger(episodeId) && episodeId > 0) {
+          const preview = preparePodcastArtworkPreview(episodeId, cover);
+          if (preview) mobilePath += `&artworkPreview=${preview}`;
+        }
+      }
       if (origin === "continue_card" && mobilePath.startsWith("/reading/")) {
         const separator = mobilePath.includes("?") ? "&" : "?";
         mobilePath = `${mobilePath}${separator}resume=1&resume_nonce=${Date.now()}`;
@@ -561,8 +574,12 @@ const NavDashboard = memo(function NavDashboard({
       const isCurrent = authService.captureRuntimeGuard();
       resumeInFlight.current = bookId;
       setResolvingAudiobookId(bookId);
+      let navigating = false;
       try {
         const playback = audiobookPlaybackService.getSnapshot();
+        if (Platform.OS === "ios") {
+          setOpeningAudiobook?.(playback.activeBookId === bookId ? null : bookId);
+        }
         if (playback.activeBookId === bookId) {
           if (!playback.isAudioPlaying && !playback.isAudioBuffering)
             await audiobookPlaybackService.resume();
@@ -575,6 +592,7 @@ const NavDashboard = memo(function NavDashboard({
         }
         if (intent !== playIntent.current || !isCurrent()) return;
         router.push(mobileRoutes.audiobookNowPlaying(bookId) as never);
+        navigating = true;
       } catch (error) {
         if (intent !== playIntent.current || !isCurrent()) return;
         reportMobileActionFailure(error, {
@@ -587,12 +605,13 @@ const NavDashboard = memo(function NavDashboard({
         });
       } finally {
         if (intent === playIntent.current) {
+          if (!navigating) setOpeningAudiobook?.(null);
           resumeInFlight.current = null;
           setResolvingAudiobookId(null);
         }
       }
     },
-    [router, t],
+    [router, setOpeningAudiobook, t],
   );
 
   const openCollection = useCallback(
@@ -993,7 +1012,7 @@ const NavDashboard = memo(function NavDashboard({
                                 onPress={() => {
                                   if (record?.mode === "audiobook_casual")
                                     void resumeAudiobook(record.content_id);
-                                  else openPath(item.path, "continue_card");
+                                  else openPath(item.path, "continue_card", undefined, item.coverImage);
                                   deferNavSideEffect(() => {
                                     trackEvent({
                                       event_name: "nav_continue_open",

@@ -10,11 +10,14 @@ import {
 } from "expo-router";
 import "../global.css";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import {
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
-import { getPlayerBarBottomOffset } from "../src/navigation/tabBarStyle";
-import { MobileWindowInsetProvider } from "../src/lib/mobileWindowInsets";
+  MobileWindowInsetProvider,
+  useBoundedViewport,
+  useMiniPlayerHeight,
+  useMobileOverlayLayout,
+  useUploadClearance,
+} from "../src/lib/mobileWindowInsets";
 // Package-root imports make Metro bundle every weight and style.
 import { Merriweather_400Regular } from "@expo-google-fonts/merriweather/400Regular";
 import { Merriweather_700Bold } from "@expo-google-fonts/merriweather/700Bold";
@@ -47,6 +50,7 @@ import { CurrentPodcastArtworkProvider } from "../src/features/podcast/CurrentPo
 import { getNormalPlayerPresentation } from "../src/features/player/normalPlayerPresentation";
 import {
   PlayerCoverTransitionProvider,
+  PlayerFeedbackFrame,
   PlayerSurfaceHost,
 } from "../src/features/player/PlayerCoverTransition";
 import { BookFinaleProvider } from "../src/features/reading/native/BookFinaleProvider";
@@ -65,8 +69,6 @@ import {
 import { audioService } from "../src/services/AudioService";
 import { NanoPreparationHost } from "../src/services/NanoPreparationHost";
 import { audiobookPlaybackService } from "../src/services/AudiobookPlaybackService";
-import { useAudiobookPlaybackValue } from "../src/features/audiobook/useAudiobookPlayback";
-import { useNormalPlaybackKind } from "../src/features/player/normalPlayback";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { audiobookDownloadService } from "../src/services/AudiobookDownloadService";
@@ -100,7 +102,6 @@ import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcas
 import { MobileAudiobookActivityBridge } from "../src/currentActivity/MobileAudiobookActivityBridge";
 import {
   MobileContentUploadProvider,
-  useMobileContentUploadSnapshot,
 } from "../src/features/content-upload/MobileContentUploadProvider";
 import { MobileContentUploadProgressBubble } from "../src/features/content-upload/MobileContentUploadProgressBubble";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
@@ -158,42 +159,38 @@ function MobileGlobalFeedbackHosts() {
     review_workspace?: string | string[];
   }>();
   const segments = useSegments();
-  const kind = useNormalPlaybackKind();
-  const hasPlayerEpisode = usePodcastStore(
-    (state) => kind === "podcast" && Boolean(state.currentEpisode),
-  );
-  const hasPlayerChapter = useAudiobookPlaybackValue(
-    (state) =>
-      kind === "audiobook" &&
-      Boolean(
-        state.activeBookId && state.currentTrackId && state.currentTrackTitle,
-      ),
-  );
-  const hasGlobalPlayer = hasPlayerEpisode || hasPlayerChapter;
-  const insets = useSafeAreaInsets();
+  const playerHeight = useMiniPlayerHeight();
   const setupVisible = useIsHomeSetupVisible();
   const isTabScreen = !setupVisible && isTabNavigatorPath(pathname, segments);
+  const { insets, bottomOffset: playerOffset } = useMobileOverlayLayout(isTabScreen);
   const bottomOffset =
-    getPlayerBarBottomOffset(insets.bottom, isTabScreen) +
+    playerOffset +
     (isTabScreen ? 12 : 0) +
-    (hasGlobalPlayer && !shouldHideGlobalPlayerBar(pathname, review_workspace)
-      ? 76
+    (playerHeight > 0 && !shouldHideGlobalPlayerBar(pathname, review_workspace)
+      ? playerHeight + 18
       : 0);
-  const uploadSnapshot = useMobileContentUploadSnapshot();
+  const uploadClearance = useUploadClearance();
   const hasAccount = useAuthStore((state) => Boolean(state.user));
   const showUploadFeedback =
     hasAccount && !setupVisible && !pathname.startsWith("/auth/");
+  const upload = showUploadFeedback ? (
+    <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
+  ) : null;
   const noticeBottomOffset =
     bottomOffset +
-    (showUploadFeedback && uploadSnapshot.totalCount > 0 ? 88 : 0);
+    (showUploadFeedback ? uploadClearance : 0);
 
   return (
-    <>
+    <SafeAreaInsetsContext.Provider value={insets}>
       <ReauthenticationNoticeHost bottomOffset={noticeBottomOffset} />
-      {showUploadFeedback ? (
-        <MobileContentUploadProgressBubble bottomOffset={bottomOffset} />
-      ) : null}
-    </>
+      {upload && Platform.OS === "ios" ? (
+        <PlayerFeedbackFrame
+          overPlayer={pathname === "/podcast/player" || pathname.startsWith("/audiobook/listen/")}
+        >
+          {upload}
+        </PlayerFeedbackFrame>
+      ) : upload}
+    </SafeAreaInsetsContext.Provider>
   );
 }
 
@@ -593,10 +590,20 @@ const ReadyAppShell = memo(function ReadyAppShell({
       state.user.is_verified !== true,
     ),
   );
-  const playerStackOptions = {
-    animation: "none" as const,
-    presentation: getNormalPlayerPresentation(Platform.OS).presentation,
-    contentStyle: { backgroundColor: "transparent" },
+  const bounded = useBoundedViewport();
+  const playerStackOptions = ({ route }: { route: { params?: object } }) => {
+    // The native card has no body: the full player lives above the stack.
+    // Keep its source painted while either a direct open or a mini-player
+    // flight mounts and measures the destination.
+    const target = route.params as { screen?: string } | undefined;
+    const player = Platform.OS === "ios" &&
+      (target?.screen === "player" || target?.screen === "listen/[bookId]");
+    return {
+      animation: bounded && player ? "fade" as const : "none" as const,
+      ...(bounded && player && { animationDuration: 160 }),
+      presentation: getNormalPlayerPresentation(Platform.OS).presentation,
+      contentStyle: Platform.OS === "ios" && !player ? surfaces.page : { backgroundColor: "transparent" },
+    };
   };
   return (
     <MobileContentUploadProvider>
@@ -628,7 +635,11 @@ const ReadyAppShell = memo(function ReadyAppShell({
                     name="welcome"
                     options={{ animation: "none" }}
                   />
-                  <Stack.Screen name="(tabs)" dangerouslySingular />
+                  <Stack.Screen
+                    name="(tabs)"
+                    dangerouslySingular
+                    options={bounded ? { animation: "none" } : undefined}
+                  />
                   <Stack.Screen name="reading" />
                   {/* Keep the cover destination still while the full player lands. */}
                   <Stack.Screen name="podcast" options={playerStackOptions} />

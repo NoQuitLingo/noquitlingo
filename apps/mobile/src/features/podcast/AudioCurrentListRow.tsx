@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { useContext, type ReactNode } from "react";
+import { TouchableOpacity, View } from "react-native";
+import { ChromeFontScale, LayoutText as Text } from "../../components/ui/ChromeText";
 import { createThemedStyles, useThemedStyles } from "../../theme";
 
 /** Compact current-list presentation; the domain owns selection and actions. */
@@ -27,6 +28,7 @@ export function AudioCurrentListRow({
   testID?: string;
 }) {
   const s = useThemedStyles(styles);
+  const lines = useContext(ChromeFontScale) > 1.6 ? 2 : 1;
   return (
     <View
       testID={testID}
@@ -42,10 +44,10 @@ export function AudioCurrentListRow({
       >
         <View style={s.leading}>{leading}</View>
         <View style={s.text}>
-          <Text style={s.title} numberOfLines={1}>
+          <Text style={s.title} numberOfLines={lines}>
             {title}
           </Text>
-          <Text style={s.subtitle} numberOfLines={1}>
+          <Text style={s.subtitle} numberOfLines={lines}>
             {subtitle}
           </Text>
         </View>

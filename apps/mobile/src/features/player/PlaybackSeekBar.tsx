@@ -204,6 +204,10 @@ export function PlaybackSeekBar({
     trackWidth,
   ]);
 
+  // A flex-sized fill can resize before onLayout updates the thumb. Keep
+  // both on the same measured track during a panel change. Only this style
+  // depends on layout; position updates remain transform-only.
+  const fillBounds = useAnimatedStyle(() => ({ width: trackWidth.value }));
   const fillStyle = useAnimatedStyle(() => {
     const width = Math.max(trackWidth.value, 0);
     return {
@@ -221,7 +225,7 @@ export function PlaybackSeekBar({
     return {
       // Zero can be placed without a measurement. A resumed thumb cannot:
       // painting it at translateX=0 would briefly show a false rewind.
-      opacity: width > 0 || progress.value === 0 ? 1 : 0,
+      opacity: hasDuration && (width > 0 || progress.value === 0) ? 1 : 0,
       transform: [
         {
           translateX: Math.max(
@@ -245,8 +249,22 @@ export function PlaybackSeekBar({
     <GestureDetector gesture={seekGesture}>
       <View
         testID={`${testIDPrefix}-touch-target`}
+        accessible
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="adjustable"
+        accessibilityActions={canSeek ? [{ name: "increment" }, { name: "decrement" }] : []}
+        onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+          if (!canSeek || isDragging.value || isSeekPending.value ||
+              (actionName !== "increment" && actionName !== "decrement")) return;
+          const current = livePositionMillis?.value ?? syncedPositionMillis.value;
+          const step = actionName === "increment" ? 10000 : -10000;
+          const next = Math.max(0, Math.min(durationMillis, current + step));
+          if (next === current) return;
+          isSeekPending.value = true;
+          hasCommittedSeekPreview.value = true;
+          progress.value = next / durationMillis;
+          void commitSeek(next);
+        }}
         accessibilityState={{ disabled: !canSeek }}
         accessibilityValue={
           hasDuration
@@ -262,7 +280,7 @@ export function PlaybackSeekBar({
       >
         <PlaybackSeekTrack
           testIDPrefix={testIDPrefix}
-          fillStyle={fillStyle}
+          fillStyle={[fillBounds, fillStyle]}
           thumbStyle={thumbStyle}
           nativeViewGeneration={nativeViewGeneration}
         />

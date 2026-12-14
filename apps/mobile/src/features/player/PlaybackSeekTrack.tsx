@@ -42,6 +42,8 @@ export function PlaybackSeekTrack({
 
 const styles = createThemedStyles(({ colors }) => ({
   trackContainer: {
+    // Time and gesture X both increase from the physical left, also in RTL.
+    direction: "ltr",
     position: "relative",
     height: SEEK_THUMB_SIZE,
     justifyContent: "center",

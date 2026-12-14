@@ -1,5 +1,6 @@
 import { playMobileHaptic } from "../../lib/mobileHaptics";
-import { Text, TouchableOpacity, View } from "react-native";
+import { TouchableOpacity, View } from "react-native";
+import { LayoutText as Text } from "../../components/ui/ChromeText";
 import { Minus, Plus } from "lucide-react-native";
 import { PodcastSpeedIcon } from "./PodcastControlIcons";
 import {
@@ -102,7 +103,7 @@ export function PodcastPlaybackSpeedControl({
         <View style={s.icon}>
           <PodcastSpeedIcon rate={rate} />
         </View>
-        <Text className="font-mono" style={s.label} numberOfLines={1}>
+        <Text className="font-mono" style={s.label} maxFontSizeMultiplier={1.7} numberOfLines={1}>
           {compact || rateOnly
             ? rateLabel
             : t("podcast:player.speedWithRate", { rate: rateLabel })}
@@ -150,7 +151,7 @@ export function PodcastPlaybackSpeedControl({
         <PodcastSpeedIcon rate={rate} />
       </View>
       {!compact && (
-        <Text className="font-mono" style={s.label} numberOfLines={1}>
+        <Text className="font-mono" style={s.label} maxFontSizeMultiplier={1.7} numberOfLines={1}>
           {inActionRail ? rateLabel : t("podcast:player.speed")}
         </Text>
       )}

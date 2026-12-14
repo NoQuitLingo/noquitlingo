@@ -7,8 +7,7 @@ import {
 import { useAnimatedReaction, useAnimatedRef } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { getPlayerBarBottomOffset } from "../navigation/tabBarStyle";
+import { useMobileOverlayLayout } from "../lib/mobileWindowInsets";
 import {
   usePodcastStore,
   selectIsPlaying,
@@ -200,8 +199,7 @@ export default function PlayerBarContent() {
     playerBarPathname,
     isFullPodcastPlayer || isFullAudiobookPlayer ? [] : segments,
   );
-  const insets = useSafeAreaInsets();
-  const bottomOffset = getPlayerBarBottomOffset(insets.bottom, isTabScreen);
+  const { insets, bottomOffset, tabBottom } = useMobileOverlayLayout(isTabScreen);
   const currentEpisodeId = currentEpisode?.id;
   const audiobookId =
     kind === "audiobook" &&
@@ -334,7 +332,10 @@ export default function PlayerBarContent() {
   );
 
   // Keep the same bar and its image mounted while a full player covers it.
-  if (!mediaKey || isDismissed || deferHiddenPodcastMount) return null;
+  if (!mediaKey || isDismissed || deferHiddenPodcastMount ||
+      (audiobookId && coverReturn?.openingAudiobook === audiobookId && !isHidden)) {
+    return null;
+  }
 
   const title = audiobookId
     ? audiobookPlayback.currentTrackTitle!
@@ -477,6 +478,8 @@ export default function PlayerBarContent() {
         canRetryPlaybackError={canRetry}
         shouldPauseOnToggle={shouldPauseOnToggle}
         bottomOffset={bottomOffset}
+        tabBottom={tabBottom}
+        sideInsets={insets}
         collapsed={miniPlayerCollapsed}
         onCollapsedChange={handleCollapsedChange}
         showSwipeHint={!hasUsedMiniPlayerSwipe}

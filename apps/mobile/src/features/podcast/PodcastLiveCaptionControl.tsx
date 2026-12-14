@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
+import { LayoutText as Text } from "../../components/ui/ChromeText";
 import { Minus, Plus, Square } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -128,8 +129,9 @@ export function PodcastLiveCaptionControl({
           )}
         </View>
         <Text
-          className="font-mono text-[11px] font-bold"
+          className="font-mono font-bold"
           style={styles.label}
+          maxFontSizeMultiplier={1.7}
           numberOfLines={1}
         >
           {showStepper ? timingLabel : t("podcast:player.liveCaptions.label")}
@@ -221,6 +223,7 @@ const controlStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.action.primaryFg,
   },
   label: {
+    fontSize: 11,
     color: colors.text.primary,
   },
 }));

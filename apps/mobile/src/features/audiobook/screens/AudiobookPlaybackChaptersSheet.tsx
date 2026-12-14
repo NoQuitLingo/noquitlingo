@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import type { AudiobookChapter } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { audiobookPlaybackService } from "../../../services/AudiobookPlaybackService";
@@ -22,6 +23,11 @@ export function AudiobookPlaybackChaptersSheet({
   );
   const book = audiobookPlaybackService.getActiveBook();
   const [selectingTrackId, setSelectingTrackId] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  const requestClose = () => {
+    if (Platform.OS === "ios") setClosing(true);
+    else onDismiss();
+  };
   const selecting = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -34,7 +40,7 @@ export function AudiobookPlaybackChaptersSheet({
   if (!book || book.id !== bookId || !currentTrackId) return null;
 
   const selectChapter = async (chapter: AudiobookChapter) => {
-    if (selecting.current || chapter.availability !== "available") return;
+    if (closing || selecting.current || chapter.availability !== "available") return;
     const generation = mobileAudioOwnership.getSnapshot()?.generation;
     const isCurrent = () =>
       mounted.current &&
@@ -63,7 +69,7 @@ export function AudiobookPlaybackChaptersSheet({
         mounted.current &&
         audiobookPlaybackService.getActiveBook() === book
       ) {
-        onDismiss();
+        requestClose();
       }
     } catch (error) {
       if (isCurrent()) {
@@ -80,6 +86,8 @@ export function AudiobookPlaybackChaptersSheet({
       book={book}
       currentTrackId={currentTrackId}
       selectingTrackId={selectingTrackId}
+      visible={!closing}
+      onRequestClose={requestClose}
       onDismiss={onDismiss}
       onRemoved={onRemoved}
       onSelect={(chapter) => void selectChapter(chapter)}

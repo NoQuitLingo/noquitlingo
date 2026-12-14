@@ -232,6 +232,7 @@ export default function AudiobookNowPlayingScreen() {
 
   return (
     <NowPlayingLayout
+      shortActionRail
       collapseLabel={t("common:actions.back")}
       onCollapse={collapse}
       onSwipeToCollapse={collapse}

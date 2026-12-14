@@ -115,7 +115,7 @@ import { resolveTranscriptStatus } from "../../src/components/podcast/transcript
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import { PodcastTranscriptActionButton } from "../../src/features/podcast/PodcastTranscriptActionButton";
 import { episodeActionIconSize } from "../../src/features/podcast/PodcastControlIcons";
-import { PodcastActionButton } from "../../src/features/podcast/PodcastListenLayout";
+import { PodcastActionButton, PodcastListenHeader } from "../../src/features/podcast/PodcastListenLayout";
 import {
   createInitialMobileLiveCaptionState,
   reduceMobileLiveCaptionState,
@@ -455,6 +455,7 @@ function PodcastPlayerScreen() {
   // A scoped download can paint the full player immediately without letting its
   // stale progress start playback. Only routeEpisode drives initialization below.
   const displayEpisode = routeEpisode ?? download?.episode;
+  const showEntryLoading = useDelayedPending(!displayEpisode && isEpisodeFetching);
   const isEpisodeInitializing = Boolean(download && currentEpisode?.id !== id);
   const episodePositionMillis =
     Number(displayEpisode?.position_seconds ?? 0) * 1000;
@@ -1490,6 +1491,27 @@ function PodcastPlayerScreen() {
   if (!displayEpisode) {
     // Resume can wait for fresh progress even when cached data makes
     // isLoading false. A paused/offline request is not actively loading.
+    if (Platform.OS === "ios" && isResumeRoute && isEpisodeFetching) {
+      // Use the player's own exit control while fresh progress is pending.
+      // A fast refresh should not flash a separate Loading / Go Back page.
+      return (
+        <SafeAreaView style={surfaces.page}>
+          <PodcastListenHeader
+            collapseLabel={t("podcast:player.goBack")}
+            onCollapse={handleCollapse}
+            status={
+              <View
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel={t("podcast:player.status.loading")}
+              >
+                {showEntryLoading && <ActivityIndicator color={colors.text.primary} />}
+              </View>
+            }
+          />
+        </SafeAreaView>
+      );
+    }
     return (
       <SafeAreaView style={[surfaces.page, themedStyles.entryState]}>
         {isEpisodeFetching ? (
@@ -1763,6 +1785,7 @@ function PodcastPlayerScreen() {
       }}
     >
       <PodcastPlaylistModal
+        inPlayer
         visible={playlistModalOpen}
         episodeId={id}
         playlists={playlists}
@@ -1773,9 +1796,11 @@ function PodcastPlayerScreen() {
         onCreatePlaylist={handleCreatePlaylistFromModal}
         onSelectPlaylist={handleSelectPlaylist}
       />
-      {currentListModalOpen ? (
+      {/* Keep the iOS presentation host and its detents alive through dismissal,
+          just as the mini-player does. Removing it mid-close flashes a blank sheet. */}
+      {Platform.OS === "ios" || currentListModalOpen ? (
         <PodcastCurrentListModal
-          visible={true}
+          visible={currentListModalOpen}
           currentEpisodeId={currentEpisode?.id ?? id}
           onClose={() => setCurrentListModalOpen(false)}
           onSelectItem={handleSelectCurrentListItem}

@@ -7,8 +7,9 @@ import {
   type Ref,
 } from "react";
 import {
+  I18nManager,
+  Platform,
   Pressable,
-  Text,
   TouchableOpacity,
   ScrollView,
   View,
@@ -17,6 +18,8 @@ import {
   type PressableProps,
   type ViewProps,
 } from "react-native";
+import { useModalFrame } from "../../components/ui/modalLayout";
+import { LayoutText as Text } from "../../components/ui/ChromeText";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { type AnimatedProps } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -24,7 +27,7 @@ import { ChevronDown, SkipBack, SkipForward } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { ActionRail } from "../../components/ui/ActionRail";
-import { spacingTokens } from "../../styles/tokens";
+import { rgbaToken, spacingTokens } from "../../styles/tokens";
 import {
   useMobileTheme,
   createThemedStyles,
@@ -51,6 +54,13 @@ const COVER_TITLE_GAP = 26;
 const TITLE_ACTION_GAP = 22;
 const STAGE_SIDE_PADDING = 32;
 const MIN_ARTWORK_HEIGHT = 96;
+// Keep the transport and its scrollable actions usable even on a short
+// landscape display, with enough room for the cover and title beside them.
+const MIN_PLAYBACK_WIDTH = 352;
+const PLAYER_COLUMN = PODCAST_FULL_COVER_MAX_SIZE + 2 * PODCAST_PLAYER_INSET;
+const WIDE_PLAYBACK_WIDTH = 432;
+
+type StageViewport = { width: number; height: number };
 
 function PodcastCollapseSwipe({
   children,
@@ -170,6 +180,44 @@ export function PodcastSkipButton({
     </TouchableOpacity>
   );
 }
+export function PlaybackIdentity({
+  title,
+  subtitle,
+  compact = false,
+}: {
+  title: string;
+  subtitle?: string;
+  compact?: boolean;
+}) {
+  const s = useThemedStyles(styles);
+  const { height, width } = useModalFrame();
+  const bounded = Platform.OS === "ios" && (width > height || compact);
+  return (
+    <View style={s.playbackIdentity}>
+      <Text
+        style={s.fullTitle}
+        numberOfLines={compact ? 1 : bounded ? 2 : 3}
+        maxFontSizeMultiplier={compact ? 1.9 : bounded ? 2.2 : undefined}
+        adjustsFontSizeToFit={compact}
+        minimumFontScale={0.72}
+      >
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text
+          style={s.fullSubtitle}
+          numberOfLines={1}
+          maxFontSizeMultiplier={compact ? 1.7 : bounded ? 1.9 : undefined}
+          adjustsFontSizeToFit={compact || bounded}
+          minimumFontScale={0.75}
+        >
+          {subtitle}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 export function PodcastArtworkTitleStage({
   artwork,
   artworkRef,
@@ -177,6 +225,9 @@ export function PodcastArtworkTitleStage({
   artworkVisibilityStyle,
   artworkAspectRatio = 1,
   fullWidth = false,
+  artworkOnly = false,
+  compactIdentity = false,
+  maxArtworkHeight,
   artworkViewport,
   artworkHeightBudget,
   title,
@@ -192,8 +243,11 @@ export function PodcastArtworkTitleStage({
   artworkVisibilityStyle?: AnimatedProps<ViewProps>["style"];
   artworkAspectRatio?: number;
   fullWidth?: boolean;
-  /** The surrounding viewport when the player is embedded instead of full-screen. */
-  artworkViewport?: { width: number; height: number };
+  artworkOnly?: boolean;
+  compactIdentity?: boolean;
+  maxArtworkHeight?: number;
+  /** Measured stage bounds when the window isn't the artwork's viewport. */
+  artworkViewport?: StageViewport;
   /** Available stage height after the fixed header, actions and playback footer. */
   artworkHeightBudget?: number;
   title: string;
@@ -220,7 +274,11 @@ export function PodcastArtworkTitleStage({
   const onIdentityLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     setIdentityHeight(nativeEvent.layout.height);
   }, []);
-  const preferredHeight = size / Math.max(1, safeArtworkAspectRatio);
+  const preferredHeight = Math.max(0, Math.min(
+    size / Math.max(1, safeArtworkAspectRatio),
+    maxArtworkHeight ?? Infinity,
+    fullWidth && artworkViewport ? artworkViewport.height : Infinity,
+  ));
   // The title measures independently of the cover, so changing cover size
   // can't feed back into its own budget. If even a small cover doesn't fit,
   // the stage still scrolls without moving the playback controls.
@@ -231,35 +289,21 @@ export function PodcastArtworkTitleStage({
           preferredHeight,
           Math.max(
             MIN_ARTWORK_HEIGHT,
-            artworkHeightBudget - identityHeight - stageGaps,
+            artworkHeightBudget - (artworkOnly ? 0 : identityHeight + stageGaps),
           ),
         );
   const identityLayout =
     artworkHeightBudget === undefined ? undefined : onIdentityLayout;
   const identityStyle = fullWidth ? s.fullIdentity : s.identity;
-  const identity = (
+  const identity = fullWidth ? (
+    <PlaybackIdentity title={title} subtitle={subtitle} compact={compactIdentity} />
+  ) : (
     <>
-      <Text
-        className={
-          fullWidth
-            ? undefined
-            : "text-text-primary text-2xl font-bold font-serif text-center"
-        }
-        style={fullWidth ? s.fullTitle : undefined}
-        numberOfLines={3}
-      >
+      <Text className="text-text-primary text-2xl font-bold font-serif text-center" numberOfLines={3}>
         {title}
       </Text>
       {subtitle ? (
-        <Text
-          className={
-            fullWidth
-              ? undefined
-              : "text-text-secondary text-sm text-center mt-2"
-          }
-          style={fullWidth ? s.fullSubtitle : undefined}
-          numberOfLines={1}
-        >
+        <Text className="text-text-secondary text-sm text-center mt-2" numberOfLines={1}>
           {subtitle}
         </Text>
       ) : null}
@@ -279,9 +323,17 @@ export function PodcastArtworkTitleStage({
           }
           style={[
             fullWidth ? s.fullCover : [s.artworkFrame, STYLE_BORDER_DEFAULT],
+            artworkOnly && { marginBottom: 0 },
+            compactIdentity && { marginBottom: 10 },
             {
               height: artworkHeight,
-              width: artworkHeight * safeArtworkAspectRatio,
+              // In the bounded stage Yoga shrinks the cover and derives its
+              // width in the same pass as the title, even midway through rotation.
+              ...(fullWidth && artworkHeightBudget === undefined
+                ? { flexShrink: 1 }
+                : { width: artworkHeight * safeArtworkAspectRatio }),
+              maxWidth: "100%",
+              aspectRatio: safeArtworkAspectRatio,
             },
             artworkVisibilityStyle,
           ]}
@@ -296,7 +348,7 @@ export function PodcastArtworkTitleStage({
           </View>
         </Animated.View>
       </PodcastCollapseSwipe>
-      {onTitlePress ? (
+      {artworkOnly ? null : onTitlePress ? (
         <TouchableOpacity
           style={identityStyle}
           onLayout={identityLayout}
@@ -307,7 +359,7 @@ export function PodcastArtworkTitleStage({
           {identity}
         </TouchableOpacity>
       ) : (
-        <View style={identityStyle} onLayout={identityLayout}>
+        <View style={[identityStyle, compactIdentity && { marginBottom: 0 }]} onLayout={identityLayout}>
           {identity}
         </View>
       )}
@@ -366,14 +418,20 @@ export function PodcastActionButton({
             {children}
           </View>
           <Text
-            className="font-mono text-[11px] font-bold"
+            className="font-mono font-bold"
             style={s.actionText}
+            maxFontSizeMultiplier={1.7}
             numberOfLines={1}
           >
             {label}
           </Text>
           {statusLabel ? (
-            <Text className="font-mono text-[9px] font-bold uppercase text-text-muted">
+            <Text
+              className="font-mono font-bold uppercase text-text-muted"
+              style={{ fontSize: 9 }}
+              maxFontSizeMultiplier={1.7}
+              numberOfLines={1}
+            >
               {statusLabel}
             </Text>
           ) : null}
@@ -405,18 +463,26 @@ export function PlaybackTimeline({
   elapsed: string;
   end: string;
 }) {
+  const { height } = useModalFrame();
+  const compact = Platform.OS === "ios" && height < 500;
+  const clock = { fontSize: 10.5, lineHeight: 14 };
   return (
-    <View className="w-full mb-8">
+    <View className="w-full" style={{ marginBottom: compact ? 10 : 28 }}>
       {children}
-      <View className="flex-row justify-between">
-        <Text className="text-text-muted text-xs font-mono">{elapsed}</Text>
-        <Text className="text-text-muted text-xs font-mono">{end}</Text>
+      <View className="flex-row justify-between" style={{ direction: "ltr" }}>
+        <Text className="text-text-muted font-mono" style={clock} maxFontSizeMultiplier={1.8}>{elapsed}</Text>
+        <Text className="text-text-muted font-mono" style={clock} maxFontSizeMultiplier={1.8}>{end}</Text>
       </View>
     </View>
   );
 }
 
 type PodcastPlaybackContent = {
+  sideBySide?: boolean;
+  roomy?: boolean;
+  widePane?: boolean;
+  captionPane?: boolean;
+  playbackTitle?: ReactNode;
   actions: ReactNode;
   progress: ReactNode;
   transport: ReactNode;
@@ -435,6 +501,11 @@ export function PodcastPlaybackControls({
   tools,
   pinPlayback = false,
   intensive = false,
+  sideBySide = false,
+  roomy = false,
+  widePane = roomy,
+  captionPane = false,
+  playbackTitle,
 }: PodcastPlaybackContent & {
   pinPlayback?: boolean;
   intensive?: boolean;
@@ -470,8 +541,11 @@ export function PodcastPlaybackControls({
   ) : null;
   // Only the trailing Intensive control needs pinning to expand into view.
   const pinSpeed = intensive && speedExpanded && Boolean(actions);
+  const scrollHint =
+    (sideBySide || roomy) && pinPlayback && Boolean(tools) && !intensive;
   const controls = (
     <>
+      {playbackTitle ? <View style={s.paneTitle}>{playbackTitle}</View> : null}
       {actions || railSpeed ? (
         <View
           className={fullWidth ? "w-full" : "w-full mb-6"}
@@ -484,12 +558,13 @@ export function PodcastPlaybackControls({
               fullWidth && !pinSpeed && s.insetActions,
               pinSpeed && s.beforeStepper,
             ]}
-            style={s.actionScroller}
+            style={roomy ? s.fittedScroller : s.actionScroller}
           >
             {!intensive && railSpeed}
             {actions}
             {intensive && !pinSpeed && railSpeed}
           </ActionRail>
+          {scrollHint && <View pointerEvents="none" style={s.railFade} />}
           {pinSpeed && <View style={s.trailingStepper}>{railSpeed}</View>}
         </View>
       ) : null}
@@ -504,7 +579,14 @@ export function PodcastPlaybackControls({
   return pinPlayback ? (
     <View
       testID={`${player}-player-footer`}
-      style={[s.playbackFooter, fullWidth && s.fullWidthFooter]}
+      style={[
+        s.playbackFooter,
+        fullWidth && s.fullWidthFooter,
+        tools && !intensive && s.centerColumn,
+        sideBySide && s.playbackPane,
+        sideBySide && widePane && { minWidth: WIDE_PLAYBACK_WIDTH },
+        captionPane && { minWidth: 292 },
+      ]}
     >
       {controls}
     </View>
@@ -520,37 +602,82 @@ export function PodcastListenBody({
   transport,
   tools,
   liveCaptionsVisible = false,
+  fitWidth,
   pinPlayback = false,
+  sideBySide = false,
+  roomy = false,
+  playbackTitle,
 }: PodcastPlaybackContent & {
-  stage: ReactNode | ((artworkHeightBudget: number) => ReactNode);
+  stage:
+    | ReactNode
+    | ((artworkHeightBudget: number, viewport?: StageViewport) => ReactNode);
   liveCaptionsVisible?: boolean;
+  /** Available width for a bounded cover that flexes rather than scrolling. */
+  fitWidth?: number;
   /** Full-screen callers provide the safe-area frame; only the stage scrolls. */
   pinPlayback?: boolean;
 }) {
   const s = useThemedStyles(styles);
-  const [stageHeight, setStageHeight] = useState(Infinity);
-  const stagePadding = tools ? 0 : spacingTokens.md;
+  const [viewport, setViewport] = useState<StageViewport>();
   const onStageLayout = useCallback(
     ({ nativeEvent }: LayoutChangeEvent) => {
-      setStageHeight(Math.max(0, nativeEvent.layout.height - stagePadding));
+      const { width, height } = nativeEvent.layout;
+      setViewport((previous) =>
+        previous &&
+        previous.height === height &&
+        previous.width === width
+          ? previous
+          : { width, height },
+      );
     },
-    [stagePadding],
+    [],
   );
-  const stageContent = typeof stage === "function" ? stage(stageHeight) : stage;
-  const playbackControls = (
-    <PodcastPlaybackControls
-      actions={actions}
-      progress={progress}
-      transport={transport}
-      tools={tools}
-      pinPlayback={pinPlayback}
-    />
+  const stagePadding = tools ? 0 : spacingTokens.md;
+  const stageHeight = Math.max(0, (viewport?.height ?? Infinity) - stagePadding);
+  const bodyWidth = Math.min(fitWidth ?? 0, 2 * PLAYER_COLUMN);
+  const widePane = roomy || (sideBySide && !playbackTitle && bodyWidth >= 658);
+  const paneWidth = sideBySide
+    ? Math.max(bodyWidth / 2, widePane ? WIDE_PLAYBACK_WIDTH : MIN_PLAYBACK_WIDTH)
+    : 0;
+  const stageViewport = fitWidth
+    ? { width: bodyWidth - paneWidth, height: Infinity }
+    : viewport;
+  const stageContent =
+    typeof stage === "function"
+      ? stage(stageHeight, tools ? stageViewport : undefined)
+      : stage;
+  // Stage measurements during a resize shouldn't rebuild the action rail.
+  const playbackControls = useMemo(
+    () => (
+      <PodcastPlaybackControls
+        actions={actions}
+        progress={progress}
+        transport={transport}
+        tools={tools}
+        pinPlayback={pinPlayback}
+        sideBySide={sideBySide}
+        roomy={roomy}
+        widePane={widePane}
+        captionPane={sideBySide && liveCaptionsVisible && !widePane}
+        playbackTitle={playbackTitle}
+      />
+    ),
+    [actions, progress, transport, tools, pinPlayback, sideBySide, roomy, widePane, playbackTitle, liveCaptionsVisible],
   );
   if (pinPlayback) {
     return (
-      <View testID="normal-player-body" style={s.stageViewport}>
+      <View
+        testID="normal-player-body"
+        style={[s.stageViewport, tools && s.playerBody, sideBySide && s.splitBody]}
+      >
         {liveCaptionsVisible ? (
-          <View style={[s.stageViewport, s.liveStage]}>{stageContent}</View>
+          <View style={[s.stageViewport, sideBySide ? s.splitCaptions : s.liveStage]}>
+            {stageContent}
+          </View>
+        ) : fitWidth ? (
+          <View style={[s.stageViewport, s.scrollStage, s.fullStage]}>
+            {stageContent}
+          </View>
         ) : (
           <ScrollView
             testID="normal-player-stage-scroll"
@@ -595,7 +722,12 @@ const styles = createThemedStyles(({ colors }) => ({
     width: "100%",
     maxWidth: PODCAST_FULL_COVER_MAX_SIZE,
     marginBottom: TITLE_ACTION_GAP,
-    gap: 5,
+  },
+  playbackIdentity: { gap: 5 },
+  paneTitle: {
+    width: "100%",
+    paddingHorizontal: PODCAST_PLAYER_INSET,
+    marginBottom: 16,
   },
   fullTitle: {
     color: colors.text.primary,
@@ -617,6 +749,14 @@ const styles = createThemedStyles(({ colors }) => ({
     overflow: "hidden",
   },
   stageViewport: { flex: 1, minHeight: 0 },
+  playerBody: { width: "100%", maxWidth: 2 * PLAYER_COLUMN, alignSelf: "center" },
+  splitBody: { flexDirection: "row" },
+  centerColumn: { width: "100%", maxWidth: PLAYER_COLUMN, alignSelf: "center" },
+  playbackPane: {
+    width: "50%",
+    minWidth: MIN_PLAYBACK_WIDTH,
+    justifyContent: "center",
+  },
   scrollStage: {
     flexGrow: 1,
     alignItems: "center",
@@ -630,6 +770,7 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: PODCAST_PLAYER_INSET,
   },
   liveStage: { paddingHorizontal: STAGE_SIDE_PADDING },
+  splitCaptions: { paddingStart: PODCAST_PLAYER_INSET },
   playbackFooter: {
     flexShrink: 0,
     alignItems: "center",
@@ -640,7 +781,11 @@ const styles = createThemedStyles(({ colors }) => ({
   stageSpacing: { flexBasis: 0, flexGrow: 1, maxHeight: spacingTokens.xxl },
   fullWidthFooter: { paddingHorizontal: 0 },
   insetProgress: { width: "100%", paddingHorizontal: PODCAST_PLAYER_INSET },
-  actionStrip: { flexDirection: "row", alignItems: "center" },
+  actionStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   trailingStepper: { marginStart: 6, marginEnd: PODCAST_PLAYER_INSET },
   actionRow: {
     flexDirection: "row",
@@ -650,12 +795,23 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 1,
   },
   insetActions: { paddingHorizontal: PODCAST_PLAYER_INSET },
+  railFade: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    end: 0,
+    // The final action must be fully opaque at the end of the rail.
+    width: PODCAST_PLAYER_INSET,
+    experimental_backgroundImage: `linear-gradient(to ${I18nManager.isRTL ? "left" : "right"}, ${rgbaToken(colors.surface.canvasRgb, 0)}, ${colors.surface.canvas})`,
+  },
   beforeStepper: {
     flexGrow: 1,
     justifyContent: "center",
     paddingStart: PODCAST_PLAYER_INSET,
     paddingEnd: 0,
   },
+  // Center the viewport, not its contents: overflow must start at the first action.
+  fittedScroller: { flexGrow: 0, flexShrink: 1, overflow: "hidden" },
   actionScroller: { flex: 1, overflow: "hidden" },
   actionButton: {
     flexDirection: "row",
@@ -679,7 +835,7 @@ const styles = createThemedStyles(({ colors }) => ({
     width: 18,
   },
   unavailableAction: { opacity: 0.48 },
-  actionText: { color: colors.text.primary },
+  actionText: { color: colors.text.primary, fontSize: 11 },
   actionPressed: { backgroundColor: colors.surface.raised },
   skipButton: {
     width: 56,
@@ -697,6 +853,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   // Preserve the original 108pt skip-to-play centers, yielding only on narrow screens.
   centerTransport: {
+    direction: "ltr",
     width: "100%",
     maxWidth: 272,
     alignSelf: "center",

@@ -1,8 +1,16 @@
 import React from "react";
-import { Modal, Text, TouchableOpacity, View } from "react-native";
+import {
+  Modal,
+  Platform,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { Download, ListPlus, MoreHorizontal, X } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
+import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { rgbaToken } from "../../styles/tokens";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
@@ -13,6 +21,15 @@ interface PodcastPlayerMoreActionsModalProps {
   onClose: () => void;
   onDownload: () => void;
   onAddToPlaylist: () => void;
+}
+
+function MoreActionsList({ children }: { children: React.ReactNode }) {
+  const actions = <View className="gap-2">{children}</View>;
+  return Platform.OS === "ios" ? (
+    <ScrollView bounces={false} style={{ flexGrow: 0, flexShrink: 1 }}>
+      {actions}
+    </ScrollView>
+  ) : actions;
 }
 
 export function PodcastPlayerMoreActionsModal({
@@ -26,6 +43,7 @@ export function PodcastPlayerMoreActionsModal({
     usePodcastStyles();
   const { colors } = useMobileTheme();
   const { t } = useI18n();
+  const insets = useModalInsets(16);
   const handleDownload = () => {
     onClose();
     onDownload();
@@ -38,6 +56,7 @@ export function PodcastPlayerMoreActionsModal({
 
   return (
     <Modal
+      supportedOrientations={modalSupportedOrientations}
       visible={visible}
       transparent
       animationType="fade"
@@ -46,13 +65,21 @@ export function PodcastPlayerMoreActionsModal({
       <View
         accessibilityViewIsModal
         className="flex-1 justify-end px-4 pb-6"
-        style={{
-          backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.55),
-        }}
+        style={[
+          { backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.55) },
+          insets.sidePadding,
+          Platform.OS === "ios" && {
+            paddingTop: insets.top,
+            paddingBottom: Math.max(insets.bottom, 24),
+          },
+        ]}
       >
         <View
           className="rounded-3xl border bg-surface-card p-4"
-          style={STYLE_PLAYER_FLOATING_SURFACE}
+          style={[
+            STYLE_PLAYER_FLOATING_SURFACE,
+            Platform.OS === "ios" && { flexShrink: 1 },
+          ]}
         >
           <View className="mb-4 flex-row items-start justify-between gap-3">
             <View className="flex-1">
@@ -76,7 +103,7 @@ export function PodcastPlayerMoreActionsModal({
             </TouchableOpacity>
           </View>
 
-          <View className="gap-2">
+          <MoreActionsList>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={downloadLabel}
@@ -112,7 +139,7 @@ export function PodcastPlayerMoreActionsModal({
                 </Text>
               </View>
             </TouchableOpacity>
-          </View>
+          </MoreActionsList>
         </View>
       </View>
     </Modal>

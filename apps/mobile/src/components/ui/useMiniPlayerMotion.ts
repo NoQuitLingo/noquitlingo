@@ -9,7 +9,6 @@ import {
 import {
   AppState,
   Platform,
-  useWindowDimensions,
   type AppStateStatus,
   type LayoutChangeEvent,
   type ViewProps,
@@ -38,6 +37,7 @@ import {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { playMobileHaptic } from "../../lib/mobileHaptics";
+import { isBoundedViewport, useMobileWindowFrame } from "../../lib/mobileWindowInsets";
 import { rgbaToken } from "../../styles/tokens";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
@@ -48,8 +48,8 @@ import {
   getMiniPlayerReleaseSpring,
   getMiniPlayerReleaseTarget,
   MINI_PLAYER_EDGE_COVER_SIZE,
-  MINI_PLAYER_GUTTER,
   MINI_PLAYER_HEIGHT,
+  MINI_PLAYER_GUTTER,
   MINI_PLAYER_RIPPLE_DURATION,
   smoothUnit,
 } from "./miniPlayerDockGeometry";
@@ -78,12 +78,16 @@ const SPRING = {
 };
 
 export function useMiniPlayerMotion({
+  sideInsets,
+  maxWidth,
   collapsed: controlledCollapsed,
   onCollapsedChange,
   visible = true,
   playing = false,
   handoff,
 }: {
+  sideInsets?: { left: number; right: number };
+  maxWidth?: number;
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
   visible?: boolean;
@@ -91,8 +95,10 @@ export function useMiniPlayerMotion({
   handoff?: PlayerBarHandoff;
 }) {
   const { colors, floatingGlassSurface } = useMobileTheme();
-  const viewport = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const viewport = useMobileWindowFrame();
+  const bounded = isBoundedViewport(viewport);
+  const localInsets = useSafeAreaInsets();
+  const insets = sideInsets ?? localInsets;
   const reduceMotion = useReducedMotion();
   const surfaceElevation =
     typeof floatingGlassSurface.elevation === "number"
@@ -119,7 +125,12 @@ export function useMiniPlayerMotion({
   const pullHapticPlayed = useSharedValue(false);
   const progress = useSharedValue(collapsed ? 1 : 0);
   const target = useSharedValue(collapsed ? 1 : 0);
-  const width = useSharedValue(viewport.width);
+  // iOS measures the inner gesture host, already inside both side insets.
+  const left = Platform.OS === "ios" ? 0 : insets.left;
+  const right = Platform.OS === "ios" ? 0 : insets.right;
+  const width = useSharedValue(
+    Platform.OS === "ios" ? viewport.width - insets.left - insets.right : viewport.width,
+  );
   const height = useSharedValue(MINI_PLAYER_HEIGHT);
   const dragOrigin = useSharedValue(0);
   const dragStartTranslation = useSharedValue(0);
@@ -133,13 +144,26 @@ export function useMiniPlayerMotion({
   const impactStrength = useSharedValue(0);
   const impactVelocity = useSharedValue(0);
   const impactArmed = useSharedValue(!collapsed);
+  const expandedPose = useDerivedValue(() =>
+    getMiniPlayerDockPose(
+      width.value,
+      height.value,
+      0,
+      left,
+      right,
+      maxWidth,
+      insets.right === 0,
+    ),
+  );
   const basePose = useDerivedValue(() =>
     getMiniPlayerDockPose(
       width.value,
       height.value,
       progress.value,
-      insets.left,
-      insets.right,
+      left,
+      right,
+      maxWidth,
+      insets.right === 0,
     ),
   );
   const dockPose = useDerivedValue(() => {
@@ -313,21 +337,7 @@ export function useMiniPlayerMotion({
       target.value = next;
       moving.value = true;
       const version = generation.value;
-      const expanded = getMiniPlayerDockPose(
-        width.value,
-        height.value,
-        0,
-        insets.left,
-        insets.right,
-      );
-      const folded = getMiniPlayerDockPose(
-        width.value,
-        height.value,
-        1,
-        insets.left,
-        insets.right,
-      );
-      const distance = Math.max(1, folded.x - expanded.x);
+      const distance = Math.max(1, expandedPose.value.travel);
       impactVelocity.value = next === 1 ? Math.max(120, Math.abs(velocity)) : 0;
       progress.value = withSpring(
         next,
@@ -350,16 +360,13 @@ export function useMiniPlayerMotion({
     },
     [
       dragging,
+      expandedPose,
       generation,
-      height,
       impactVelocity,
-      insets.left,
-      insets.right,
       moving,
       progress,
       publishMotionState,
       target,
-      width,
     ],
   );
 
@@ -514,23 +521,14 @@ export function useMiniPlayerMotion({
           hapticGeneration.value = generation.value;
           pullHapticPlayed.value = false;
           cancelAnimation(progress);
-          const expanded = getMiniPlayerDockPose(
-            width.value,
-            height.value,
-            0,
-            insets.left,
-            insets.right,
-          );
-          const folded = getMiniPlayerDockPose(
-            width.value,
-            height.value,
-            1,
-            insets.left,
-            insets.right,
-          );
           dragOrigin.value = progress.value;
-          dragStartTranslation.value = event.translationX;
-          dragDistance.value = Math.max(1, folded.x - expanded.x);
+          // On short panes the first sample can already span much of the
+          // available travel. Keep the usual activation threshold elsewhere.
+          dragStartTranslation.value = bounded ? 0 : event.translationX;
+          dragDistance.value = Math.max(1, expandedPose.value.travel);
+          if (bounded) {
+            progress.value = Math.min(1, dragOrigin.value + event.translationX / dragDistance.value);
+          }
           dragging.value = true;
           moving.value = true;
           scheduleOnRN(
@@ -575,6 +573,7 @@ export function useMiniPlayerMotion({
           settle(target.value);
         }),
     [
+      bounded,
       dragDistance,
       dragOrigin,
       dragStartTranslation,
@@ -584,8 +583,7 @@ export function useMiniPlayerMotion({
       hapticGeneration,
       height,
       impactVelocity,
-      insets.left,
-      insets.right,
+      expandedPose,
       moving,
       progress,
       publishMotionState,
@@ -598,17 +596,20 @@ export function useMiniPlayerMotion({
   );
 
   const visibilityStyle = useAnimatedStyle(() => ({
-    opacity: returningToMini.value
+    opacity: returningToMini.value && handoff?.preparing?.value
+      ? 1
+      : returningToMini.value
       ? interpolate(
           handoff?.progress.value ?? 0,
-          [0.55, 0.9],
+          // On short panes, avoid a second blurred cover before landing.
+          bounded ? [0.96, 1] : [0.55, 0.9],
           [0, 1],
           Extrapolation.CLAMP,
         )
       : openingFull.value
         ? interpolate(
             handoff?.progress.value ?? 0,
-            [0, 0.3],
+            [0, bounded ? 0.1 : 0.3],
             [1, 0],
             Extrapolation.CLAMP,
           )
@@ -637,13 +638,26 @@ export function useMiniPlayerMotion({
   // The 58pt hit surface includes a transparent border. Keep the glass 56pt
   // tall, with the cover flush to its edges both at rest and at the dock.
   const backingInset = (MINI_PLAYER_HEIGHT - MINI_PLAYER_EDGE_COVER_SIZE) / 2;
-  const backingLayoutStyle = {
-    left: MINI_PLAYER_GUTTER + insets.left + backingInset,
-    right: MINI_PLAYER_GUTTER + insets.right + backingInset,
+  // At rest let Yoga lay out all three layers against the new safe width
+  // in one pass. Measured coordinates are needed only while moving/docked.
+  const fitHost = useDerivedValue(
+    () => Platform.OS === "ios" && !moving.value && target.value === 0,
+  );
+  const plateLayoutStyle = useAnimatedStyle<ViewStyle>(() => ({
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: fitHost.value && maxWidth ? maxWidth + 2 * MINI_PLAYER_GUTTER : "100%",
+  }));
+  const backingLayoutStyle = useAnimatedStyle<ViewStyle>(() => ({
+    ...(Platform.OS === "ios" && {
+      left: fitHost.value ? MINI_PLAYER_GUTTER + backingInset : "auto" as const,
+    }),
+    right: (fitHost.value ? MINI_PLAYER_GUTTER : expandedPose.value.marginRight) + backingInset,
+    width: fitHost.value ? "auto" : expandedPose.value.expandedWidth - 2 * backingInset,
     top: backingInset,
     bottom: backingInset,
     borderRadius: 15,
-  };
+  }));
   // Android's synchronous opacity path can outrun a pending React mount, then
   // flash back to that mount's older opacity for one frame. Keep the chrome
   // fades in Fabric's ordered transactions. This default-valued, non-layout
@@ -670,15 +684,13 @@ export function useMiniPlayerMotion({
       ],
     };
   });
-  const surfaceLayoutStyle = useAnimatedStyle(() => ({
-    width: getMiniPlayerDockPose(
-      width.value,
-      height.value,
-      0,
-      insets.left,
-      insets.right,
-    ).expandedWidth,
-    marginRight: MINI_PLAYER_GUTTER + insets.right,
+  const surfaceLayoutStyle = useAnimatedStyle<ViewStyle>(() => ({
+    width: fitHost.value ? "auto" : expandedPose.value.expandedWidth,
+    marginRight: fitHost.value ? MINI_PLAYER_GUTTER : expandedPose.value.marginRight,
+    ...(Platform.OS === "ios" && {
+      alignSelf: fitHost.value ? "stretch" as const : "flex-end" as const,
+      marginLeft: fitHost.value ? MINI_PLAYER_GUTTER : 0,
+    }),
     borderRadius: 16,
     borderWidth: 1,
     backgroundColor: clearSurface,
@@ -689,10 +701,19 @@ export function useMiniPlayerMotion({
   }));
   const surfaceStyle = useAnimatedStyle((): ViewStyle => {
     const pose = basePose.value;
+    if (fitHost.value) {
+      return { width: "auto", marginRight: MINI_PLAYER_GUTTER, transform: [{ translateX: 0 }] };
+    }
     if (pose.atScreenEdge) {
       return {
+        // The translation already includes travel through the right gutter.
+        // Reset the floating tile to the expanded plate, not its moving margin.
+        ...(Platform.OS === "ios" && {
+          width: pose.expandedWidth,
+          marginRight: expandedPose.value.marginRight,
+        }),
         transform: [
-          { translateX: pose.surfaceLeft - MINI_PLAYER_GUTTER - insets.left },
+          { translateX: pose.surfaceLeft - pose.expandedLeft },
         ],
       };
     }
@@ -713,20 +734,6 @@ export function useMiniPlayerMotion({
       },
     ],
   }));
-  const clipLayoutStyle = useAnimatedStyle(() => {
-    const expanded = getMiniPlayerDockPose(
-      width.value,
-      height.value,
-      0,
-      insets.left,
-      insets.right,
-    );
-    return {
-      width: expanded.atScreenEdge
-        ? Math.max(0, expanded.expandedWidth - 2)
-        : undefined,
-    };
-  });
   const clipStyle = useAnimatedStyle(() => ({
     // Keep the right edge fixed; the full-sized row slides behind it. The
     // moving cover and its badge are siblings, outside this chrome-only clip.
@@ -735,21 +742,24 @@ export function useMiniPlayerMotion({
       : 15 - 5 * basePose.value.progress,
     transform: [{ translateX: chromeMotion.value.viewportOffsetX }],
   }));
-  const rowStyle = useAnimatedStyle(() => ({
-    width: Math.max(
-      0,
-      getMiniPlayerDockPose(
-        width.value,
-        height.value,
-        0,
-        insets.left,
-        insets.right,
-      ).expandedWidth - 2,
-    ),
+  const rowStyle = useAnimatedStyle<ViewStyle>(() => ({
+    width: fitHost.value ? "100%" : Math.max(0, expandedPose.value.expandedWidth - 2),
   }));
   const rowMotionStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: chromeMotion.value.contentOffsetX }],
   }));
+  const controlsMotionStyle = useAnimatedStyle(() => {
+    const pose = basePose.value;
+    // The centred plate doesn't follow a tug. Keep the fading transport
+    // against its right edge until the artwork has taken over.
+    return {
+      transform: [{
+        translateX: pose.atScreenEdge
+          ? 0
+          : pose.expandedLeft + pose.surfaceOffsetX - pose.surfaceLeft,
+      }],
+    };
+  });
   const detailsStyle = useAnimatedStyle<ViewStyle>(() => {
     // The parent already fades in the returning bar with its glass. Do not
     // withhold its title/buttons until navigation retires the cover flight;
@@ -763,13 +773,7 @@ export function useMiniPlayerMotion({
     };
   });
   const progressRingLayoutStyle = useAnimatedStyle(() => {
-    const pose = getMiniPlayerDockPose(
-      width.value,
-      height.value,
-      0,
-      insets.left,
-      insets.right,
-    );
+    const pose = expandedPose.value;
     const canvas = height.value - 2;
     return pose.atScreenEdge
       ? { left: 0, top: 0, width: 19, height: 19 }
@@ -911,16 +915,17 @@ export function useMiniPlayerMotion({
     visibilityStyle,
     interactionProps,
     edgeExclusionProps,
+    plateLayoutStyle,
     backingLayoutStyle,
     backingStyle,
     backingMotionStyle,
     backingViewportStyle,
     surfaceLayoutStyle,
     surfaceStyle,
-    clipLayoutStyle,
     clipStyle,
     rowStyle,
     rowMotionStyle,
+    controlsMotionStyle,
     detailsStyle,
     dockPose,
     edgeConnection,

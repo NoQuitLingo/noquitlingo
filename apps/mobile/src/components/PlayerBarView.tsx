@@ -2,19 +2,20 @@ import {
   ActivityIndicator,
   Platform,
   StyleSheet,
-  Text,
   View,
-  useWindowDimensions,
 } from "react-native";
+import { ChromeText as Text } from "./ui/ChromeText";
 import type { ImageProps } from "expo-image";
 import {
   useCallback,
+  useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   type ReactNode,
   type Ref,
 } from "react";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ListMusic,
   Music,
@@ -30,6 +31,7 @@ import {
 } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
+import { getSafeSidePadding, ReportMiniPlayerHeight, useMobileWindowFrame, useMobileWindowInsets } from "../lib/mobileWindowInsets";
 import { FloatingBarMaterial } from "../navigation/FloatingBarMaterial";
 import { StateTransition } from "./ui/StateTransition";
 import {
@@ -49,10 +51,11 @@ import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
 import { rgbaToken } from "../styles/tokens";
 import { CachedCoverImage } from "./CachedCoverImage";
-import { MiniPlayerEdgeView } from "../../modules/mini-player-edge";
+import { MiniPlayerEdgeView, PlayerDockViewport } from "../../modules/mini-player-edge";
 import type { MiniPlayerEdgeArtwork } from "./ui/miniPlayerEdgeArtwork";
 import {
   MINI_PLAYER_EDGE_COVER_SIZE,
+  MINI_PLAYER_HEIGHT,
   getMiniPlayerDockPose,
 } from "./ui/miniPlayerDockGeometry";
 import { MiniPlayerBloomBackdrop } from "./ui/MiniPlayerBloomBackdrop";
@@ -82,6 +85,8 @@ export type PlayerBarViewProps = {
   shouldPauseOnToggle: boolean;
   bottomClassName?: string;
   bottomOffset?: number;
+  tabBottom?: number;
+  sideInsets?: { left: number; right: number };
   hidden?: boolean;
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
@@ -117,6 +122,8 @@ export function PlayerBarView({
   shouldPauseOnToggle,
   bottomClassName = "bottom-6",
   bottomOffset,
+  tabBottom,
+  sideInsets,
   hidden = false,
   collapsed: controlledCollapsed,
   onCollapsedChange,
@@ -136,14 +143,24 @@ export function PlayerBarView({
   const { colors } = useMobileTheme();
   // Match the main navigation foreground rather than the muted metadata.
   const accessoryIconColor = colors.text.primary;
-  const viewport = useWindowDimensions(),
-    insets = useSafeAreaInsets();
+  const viewport = useMobileWindowFrame();
+  const localInsets = useSafeAreaInsets();
+  const safe = sideInsets ?? localInsets;
+  const physical = useMobileWindowInsets();
+  const BarBounds = Platform.OS === "ios" ? SafeAreaView : View;
+  const maxWidth = Platform.OS === "ios" ? 500 : undefined;
+  const reportHeight = useContext(ReportMiniPlayerHeight);
+  useLayoutEffect(() => {
+    reportHeight?.(MINI_PLAYER_HEIGHT);
+    return () => reportHeight?.(0);
+  }, [reportHeight]);
   const atScreenEdge = getMiniPlayerDockPose(
     viewport.width,
-    58,
+    MINI_PLAYER_HEIGHT,
     0,
-    insets.left,
-    insets.right,
+    safe.left,
+    safe.right,
+    maxWidth,
   ).atScreenEdge;
   const sourceKey =
     typeof artworkSource === "string"
@@ -179,16 +196,17 @@ export function PlayerBarView({
     visibilityStyle,
     interactionProps,
     edgeExclusionProps,
+    plateLayoutStyle,
     backingLayoutStyle,
     backingStyle,
     backingMotionStyle,
     backingViewportStyle,
     surfaceLayoutStyle,
     surfaceStyle,
-    clipLayoutStyle,
     clipStyle,
     rowStyle,
     rowMotionStyle,
+    controlsMotionStyle,
     detailsStyle,
     dockPose,
     edgeConnection,
@@ -208,6 +226,8 @@ export function PlayerBarView({
     progressRingStyle,
     crownSheenStyle,
   } = useMiniPlayerMotion({
+    sideInsets: safe,
+    maxWidth,
     collapsed: controlledCollapsed,
     onCollapsedChange,
     visible: !hidden,
@@ -238,12 +258,19 @@ export function PlayerBarView({
       : isPlaying
         ? t("podcast:player.status.playing")
         : t("podcast:player.status.paused");
-  const durationLabel = formatter.formatDuration(durationSeconds || 0, {
-    maxUnits: 1,
-    unitDisplay: "narrow",
-  });
+  const durationLabel =
+    // Drop the optional duration rather than reading "Paused, 1…" on a
+    // narrow large-type bar. The full player retains the exact timeline.
+    !(Platform.OS === "ios" && viewport.fontScale > 1.5 &&
+      viewport.width - safe.left - safe.right < 460) &&
+    durationSeconds && durationSeconds >= 1
+      ? formatter.formatDuration(durationSeconds, {
+          maxUnits: 1,
+          unitDisplay: "narrow",
+        })
+      : null;
 
-  return (
+  const bar = (
     // The floating cover handles either direction. Keep the actual artwork
     // mounted underneath it so finishing a handoff does not reload the image.
     <GestureDetector gesture={gesture}>
@@ -259,12 +286,28 @@ export function PlayerBarView({
           visibilityStyle,
         ]}
       >
+        <BarBounds
+          pointerEvents="box-none"
+          {...(Platform.OS === "ios" && {
+            edges: ["left", "right"] as const,
+            // UIKit owns the cutout. Only add clearance that the active
+            // tab requires beyond the physical window's safe area.
+            style: getSafeSidePadding({
+              left: Math.max(0, safe.left - physical.left),
+              right: Math.max(0, safe.right - physical.right),
+            }),
+          })}
+        >
         <View
           collapsable={false}
           pointerEvents="box-none"
-          onLayout={onLayout}
-          style={styles.gestureHost}
+          onLayout={(event) => {
+            // The two text lines can exceed the minimum at large font sizes.
+            reportHeight?.(event.nativeEvent.layout.height);
+            onLayout(event);
+          }}
         >
+          <Animated.View pointerEvents="box-none" style={[styles.gestureHost, plateLayoutStyle]}>
           {/* Its left edge follows the cover; the fixed right edge clips the
               unscaled glass as the bar shortens. This layer never owns input. */}
           <Animated.View
@@ -272,7 +315,6 @@ export function PlayerBarView({
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             style={[
-              StyleSheet.absoluteFill,
               styles.backingViewport,
               backingLayoutStyle,
               backingViewportStyle,
@@ -423,7 +465,7 @@ export function PlayerBarView({
             <Animated.View
               testID="mini-player-expanded-content"
               pointerEvents={dockHitTarget ? "none" : "box-none"}
-              style={[styles.clip, clipLayoutStyle, clipStyle]}
+              style={[styles.clip, clipStyle]}
             >
               <Animated.View style={[styles.row, rowStyle, rowMotionStyle]}>
                 {/* Gesture Handler cancels a press when the parent pan wins.
@@ -467,10 +509,12 @@ export function PlayerBarView({
                       className="text-action-primary-bg text-[10px] font-mono"
                       numberOfLines={1}
                     >
-                      {formatter.formatList([playbackLabel, durationLabel], {
-                        style: "short",
-                        type: "unit",
-                      })}
+                      {durationLabel
+                        ? formatter.formatList([playbackLabel, durationLabel], {
+                            style: "short",
+                            type: "unit",
+                          })
+                        : playbackLabel}
                     </Text>
                   </Animated.View>
                 </GesturePressable>
@@ -481,7 +525,7 @@ export function PlayerBarView({
                   importantForAccessibility={
                     controlsHidden ? "no-hide-descendants" : "auto"
                   }
-                  style={[styles.controls, detailsStyle]}
+                  style={[styles.controls, controlsMotionStyle, detailsStyle]}
                 >
                   {hasPlaybackError && !canRetryPlaybackError ? null : (
                     <GesturePressable
@@ -681,10 +725,22 @@ export function PlayerBarView({
               strength={impactStrength}
             />
           </Animated.View>
+          </Animated.View>
         </View>
+        </BarBounds>
       </Animated.View>
     </GestureDetector>
   );
+  return PlayerDockViewport ? (
+    <PlayerDockViewport
+      style={styles.dockViewport}
+      pointerEvents="box-none"
+      measuredWidth={viewport.width}
+      tabBottom={hidden ? null : tabBottom ?? null}
+    >
+      {bar}
+    </PlayerDockViewport>
+  ) : bar;
 }
 
 const artworkDepthStyles = createThemedStyles(({ colors, colorScheme }) => {
@@ -727,6 +783,7 @@ const artworkDepthStyles = createThemedStyles(({ colors, colorScheme }) => {
 });
 
 const styles = StyleSheet.create({
+  dockViewport: { ...StyleSheet.absoluteFill, zIndex: 50 },
   // The recognizer's native host must include the extra touch area. Keep the
   // inner bar's measured geometry and screen position unchanged by offsetting
   // the bottom padding; expanding only a child rect would leave a dead strip.
@@ -744,6 +801,7 @@ const styles = StyleSheet.create({
   },
   swipeHint: { zIndex: 5 },
   backingViewport: {
+    position: "absolute",
     borderRadius: 16,
     overflow: "hidden",
   },
@@ -759,6 +817,9 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   clip: {
+    // The surface already owns the width. An animated width reset to
+    // undefined can retain the narrow panel's clip after a rotation.
+    alignSelf: "stretch",
     overflow: "hidden",
     zIndex: 3,
   },

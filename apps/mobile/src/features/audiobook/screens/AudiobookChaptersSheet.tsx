@@ -3,10 +3,9 @@ import {
   ActivityIndicator,
   FlatList,
   Platform,
-  Text,
-  useWindowDimensions,
   View,
 } from "react-native";
+import { LayoutText as Text } from "../../../components/ui/ChromeText";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Check,
@@ -22,7 +21,11 @@ import { StateTransition } from "../../../components/ui/StateTransition";
 
 import { useAudiobookChapterDownloads } from "../useAudiobookChapterDownloads";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
-import { useMobileWindowBottomInset } from "../../../lib/mobileWindowInsets";
+import {
+  getSafeSidePadding,
+  useMobileWindowFrame,
+  useMobileWindowInsets,
+} from "../../../lib/mobileWindowInsets";
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
@@ -36,10 +39,13 @@ import {
 const CHAPTER_SHEET_FRACTION = 0.75;
 const CHAPTER_SHEET_HANDLE_PADDING = 16;
 const MIN_CHAPTER_ROW_HEIGHT = 64;
+const MAX_HEADING_SCALE = 2;
 
 export function AudiobookChaptersSheet({
   book,
   currentTrackId,
+  visible = true,
+  onRequestClose,
   onDismiss,
   onSelect,
   onRemoved,
@@ -47,6 +53,8 @@ export function AudiobookChaptersSheet({
 }: {
   book: AudiobookBook;
   currentTrackId: string | null;
+  visible?: boolean;
+  onRequestClose?: () => void;
   onDismiss: () => void;
   onSelect: (chapter: AudiobookChapter) => void;
   onRemoved?: () => void;
@@ -56,20 +64,43 @@ export function AudiobookChaptersSheet({
   const { colors } = useMobileTheme();
   const styles = useThemedStyles(chapterStyles);
   const insets = useSafeAreaInsets();
-  const windowBottomInset = useMobileWindowBottomInset();
-  const { height } = useWindowDimensions();
-  const bottomInset = Platform.OS === "ios" ? windowBottomInset : insets.bottom;
+  const windowInsets = useMobileWindowInsets();
+  const { height, width, fontScale } = useMobileWindowFrame();
+  const bottomInset = Platform.OS === "ios" ? windowInsets.bottom : insets.bottom;
+  const { data: downloads, actions: downloadActions } =
+    useAudiobookChapterDownloads(book);
+  const chapters = book.chapters;
+  // Retain the usual three-quarter sheet in portrait. Only cap unused
+  // space when a short landscape pane competes with the player.
+  // Dynamic Type scales the label, not the handle, hit targets or padding.
+  const scale = Math.max(1, fontScale);
+  // The single-line heading fits inside the close target at its scale cap.
+  const headingHeight = 44 + 8 + 1;
+  const rowHeight = Math.max(MIN_CHAPTER_ROW_HEIGHT, 20 * scale + 28) + 1;
+  const shortListHeight =
+    CHAPTER_SHEET_HANDLE_PADDING + headingHeight +
+    (chapters.length + (downloads.supported ? 1 : 0)) * rowHeight;
   const iosDetentHeight = Math.round(
-    Math.max(0, height - insets.top - bottomInset) * CHAPTER_SHEET_FRACTION,
+    Math.min(
+      width > height ? shortListHeight : Infinity,
+      Math.max(0, height - insets.top - bottomInset) * CHAPTER_SHEET_FRACTION,
+    ),
   );
   const usesFixedIosHeight = Platform.OS === "ios" && iosDetentHeight > 0;
+  // A reverse turn puts the camera at the bottom, in the path of the last
+  // row's download control. Inset the controls, not the selected background.
+  const { left, right } = windowInsets;
+  const fullBleed = usesFixedIosHeight && Platform.OS === "ios" &&
+    !Platform.isPad && onRequestClose && (left > 0 || right > 0);
+  const topCorner = width > height ? left > right : right > left;
+  const protectHeading = fullBleed && (left === right ||
+    (topCorner && height - bottomInset - iosDetentHeight < 2 * Math.max(left, right)));
+  const protectRows = fullBleed && (!topCorner || protectHeading);
+  const rowInset = protectRows ? getSafeSidePadding(windowInsets, 8) : undefined;
   const initialChapterCount = usesFixedIosHeight
     ? Math.max(12, Math.ceil(iosDetentHeight / MIN_CHAPTER_ROW_HEIGHT))
     : 12;
   const [removingDownloads, setRemovingDownloads] = useState(false);
-  const { data: downloads, actions: downloadActions } =
-    useAudiobookChapterDownloads(book);
-  const chapters = book.chapters;
   const orderedChapters = useMemo(
     () =>
       [...chapters].sort(
@@ -80,14 +111,21 @@ export function AudiobookChaptersSheet({
 
   const content = (
     <>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.heading}>
+      <View style={[styles.header, protectHeading && getSafeSidePadding(windowInsets, 16)]}>
+        <Text
+          accessibilityRole="header"
+          style={styles.heading}
+          maxFontSizeMultiplier={MAX_HEADING_SCALE}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
           {t("content:audiobook.chapters")}
         </Text>
         <StyledPressable
           accessibilityLabel={t("content:audiobook.closeChapters")}
           accessibilityRole="button"
-          onPress={onDismiss}
+          onPress={onRequestClose ?? onDismiss}
           style={styles.closeButton}
         >
           <X color={colors.text.secondary} size={22} />
@@ -126,17 +164,17 @@ export function AudiobookChaptersSheet({
               setRemovingDownloads(false);
             }
           }}
-          style={styles.removeDownloadsButton}
+          style={[styles.removeDownloadsButton, rowInset]}
         >
           <Trash2 color={colors.text.secondary} size={17} />
-          <Text style={styles.removeDownloadsLabel}>
+          <Text style={styles.removeDownloadsLabel} maxFontSizeMultiplier={1.8}>
             {t("content:audiobook.removeDownloads")}
           </Text>
         </StyledPressable>
       ) : null}
       {downloads.supported && downloads.readFailed ? (
-        <View style={styles.readFailure}>
-          <Text style={styles.downloadStatus}>
+        <View style={[styles.readFailure, rowInset]}>
+          <Text style={[styles.downloadStatus, { flexShrink: 1 }]} maxFontSizeMultiplier={1.8}>
             {t("content:audiobook.loadFailed")}
           </Text>
           <StyledPressable
@@ -144,7 +182,7 @@ export function AudiobookChaptersSheet({
             onPress={() => void downloadActions.retryRead()}
             style={styles.downloadButton}
           >
-            <Text style={styles.downloadStatus}>
+            <Text style={styles.downloadStatus} maxFontSizeMultiplier={1.8}>
               {t("common:actions.retry")}
             </Text>
           </StyledPressable>
@@ -181,7 +219,7 @@ export function AudiobookChaptersSheet({
                   )
                 : t("content:audiobook.notDownloaded");
           return (
-            <View style={[styles.row, selected ? styles.selectedRow : null]}>
+            <View style={[styles.row, rowInset, selected ? styles.selectedRow : null]}>
               <StyledPressable
                 accessibilityRole="button"
                 accessibilityState={{ selected, disabled, busy }}
@@ -284,7 +322,8 @@ export function AudiobookChaptersSheet({
   );
   return (
     <NativeBottomSheet
-      visible
+      visible={visible}
+      iosRequestClose={onRequestClose}
       onDismiss={onDismiss}
       snapPoints={[usesFixedIosHeight ? iosDetentHeight : "75%"]}
       testID="audiobook-player-chapters-sheet"
@@ -342,6 +381,7 @@ const chapterStyles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 8,
   },
   removeDownloadsLabel: {
+    flexShrink: 1,
     color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "600",
